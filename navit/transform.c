@@ -310,6 +310,24 @@ void transform_from_geo(enum projection pro, const struct coord_geo *g, struct c
     }
 }
 
+void transform_from_geo_pcoord(enum projection pro, const struct coord_geo *g, struct pcoord *c)
+{
+    c->pro = pro;
+    switch (pro)
+    {
+    case projection_mg:
+        c->x = g->lng * 6371000.0 * M_PI / 180;
+        c->y = log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0;
+        break;
+    case projection_garmin:
+        c->x = g->lng * geo2gar_units;
+        c->y = g->lat * geo2gar_units;
+        break;
+    default:
+        break;
+    }
+}
+
 void transform_from_to_count(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to,
                              int count)
 {

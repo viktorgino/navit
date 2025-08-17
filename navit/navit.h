@@ -172,6 +172,7 @@ signals:
 
 private slots:
     void onVehiclePositionUpdated(const coord_geo &position);
+    void onPositionChanged(const coord_geo &position);
 
 private:
     NavitConfig &m_config;

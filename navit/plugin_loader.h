@@ -31,6 +31,7 @@ public:
     route *getRoute();
     navigation *getNavigation();
     Vehicle *getVehicle();
+    mapset *getMapset();
 
     QVector<mapset *> &getMapsets();
     QVector<Vehicle *> &getVehicles();
@@ -47,11 +48,11 @@ private:
 
     QVector<Vehicle *> m_vehicles;
 
-    Vehicle *m_current_vehicle;
-    tracking *m_current_tracking;
-    route *m_current_route;
-    navigation *m_current_navigation;
-    mapset *m_current_mapset;
+    Vehicle *m_current_vehicle = nullptr;
+    tracking *m_current_tracking = nullptr;
+    route *m_current_route = nullptr;
+    navigation *m_current_navigation = nullptr;
+    mapset *m_current_mapset = nullptr;
 
     QMap<QString, QString> m_vehiclePlugins;
 

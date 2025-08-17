@@ -217,6 +217,7 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets)
         }
         g_free(attrs);
         m_mapsets.append(ms);
+        m_current_mapset = ms;
     }
 }
 
@@ -229,6 +230,12 @@ navigation *PluginLoader::getNavigation() { return m_current_navigation; }
 Vehicle *PluginLoader::getVehicle() { return m_current_vehicle; }
 
 QVector<mapset *> &PluginLoader::getMapsets() { return m_mapsets; }
+
+mapset *PluginLoader::getMapset()
+{
+    assert(m_current_mapset);
+    return m_current_mapset;
+}
 
 QVector<Vehicle *> &PluginLoader::getVehicles() { return m_vehicles; }
 

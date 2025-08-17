@@ -107,12 +107,9 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
                                                           m_displaylist(m_graphics)
 {
     struct pcoord center;
-    struct coord co;
-    struct coord_geo g;
-    enum projection pro = projection_mg;
     int zoom = 256;
-    g.lat = 53.13;
-    g.lng = 11.70;
+
+    connect(this, &Navit::positionChanged, this, &Navit::onPositionChanged);
 
     m_self.type = attr_navit;
     m_self.u.navit = this;
@@ -127,15 +124,11 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
     m_autozoom_paused = 0;
     m_layout_before_tunnel = "";
 
-    transform_from_geo(pro, &g, &co);
-    center.x = co.x;
-    center.y = co.y;
-    center.pro = pro;
+    transform_from_geo_pcoord(projection::projection_mg, &m_config.center, &center);
     m_trans = transform_new(&center, zoom, (m_config.orientation != -1) ? m_config.orientation : 0);
     m_trans_cursor = transform_new(&center, zoom, (m_config.orientation != -1) ? m_config.orientation : 0);
 
     m_bookmarks = bookmarks_new(&m_self, NULL, m_trans);
-    m_center = m_config.center;
 
     m_prevTs = 0;
 
@@ -158,12 +151,9 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
     dbg(lvl_debug, "return %p", this);
 
     init();
-
-    coord *trans_c = transform_get_center(m_trans);
-    transform_to_geo(transform_get_projection(m_trans), trans_c, &m_center);
 }
 
-// m_plugins.getMapsets().first()
+// m_plugins.getMapset()
 
 /**
  * @brief Get the current mapset
@@ -176,7 +166,7 @@ struct mapset *Navit::get_mapset()
 {
     if (m_plugins.getMapsets().size() > 0)
     {
-        return m_plugins.getMapsets().first();
+        return m_plugins.getMapset();
     }
     else
     {
@@ -362,7 +352,7 @@ void Navit::draw_async(int async)
         return;
     }
     transform_setup_source_rect(m_trans);
-    m_displaylist.draw_graphics(m_plugins.getMapsets().first(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
+    m_displaylist.draw_graphics(m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
 }
 
 void Navit::draw()
@@ -393,7 +383,7 @@ void Navit::map_progress()
     if (m_ready != 3)
         return;
 
-    ms = m_plugins.getMapsets().first();
+    ms = m_plugins.getMapset();
     msh = mapset_open(ms);
     while (msh && (map = mapset_next(msh, 0)))
     {
@@ -1527,7 +1517,7 @@ void Navit::load_dynamic_mapsets()
     }
 
     struct map *map;
-    struct mapset *mapset = m_plugins.getMapsets().first();
+    struct mapset *mapset = m_plugins.getMapset();
     if (m_plugins.getRoute())
     {
         if ((map = route_get_map(m_plugins.getRoute())))
@@ -1613,7 +1603,7 @@ const QVector<map *> Navit::getMaps()
     QVector<map *> ret;
     if (m_plugins.getMapsets().size() > 0)
     {
-        struct mapset *mapset = m_plugins.getMapsets().first();
+        struct mapset *mapset = m_plugins.getMapset();
         struct mapset_handle *handle = mapset_open(mapset);
         struct map *map;
 
@@ -2220,7 +2210,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
     case attr_mapset:
         if (m_plugins.getMapsets().size() > 0)
         {
-            attr->u.mapset = m_plugins.getMapsets().first();
+            attr->u.mapset = m_plugins.getMapset();
             ret = 1;
         }
         else
@@ -2577,7 +2567,10 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt)
     }
     vehicle->draw(&m_graphics, &cursor_pnt, getDirection(vehicle) - transform_get_yaw(m_trans_cursor), getSpeed(vehicle));
 }
-
+void Navit::onPositionChanged(const coord_geo &position)
+{
+    callback_list_call_attr_2(m_attr_cbl, attr_position_coord_geo, this, m_plugins.getVehicle());
+}
 /**
  * @brief Called when the position of a vehicle changes.
  *

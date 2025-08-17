@@ -75,7 +75,7 @@ void build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObjec
     struct coord c;
     QString coordStr = jsonObject.toString();
     coord_geo g;
-    coord_geo *value = static_cast<coord_geo *>(propertyValue.data());
+    coord_geo *value = propertyValue.value<coord_geo *>();
 
     coord_parse(coordStr.toLocal8Bit().data(), projection_mg, &c);
     transform_to_geo(projection_mg, &c, &g);

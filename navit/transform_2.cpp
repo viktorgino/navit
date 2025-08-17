@@ -206,10 +206,10 @@ void transform_point_buf(transformation *t, projection required_projection, QVec
         y += t->offy;
         dbg(lvl_debug, "result: (%d, %d)", x, y);
 
-        if (i != 0 && i != coords.size() - 1 &&
+        if (i > 0 && i != coords.size() - 1 &&
             (coords[i + 1]->getX() != coords[0]->getX() || coords[i + 1]->getY() != coords[0]->getY()))
         {
-            if (i > 0 && transform_points_too_close(point(x, y), result[i - 1], mindist))
+            if (result.size() > 0 && transform_points_too_close(point(x, y), result.last(), mindist))
             {
                 continue;
             }
