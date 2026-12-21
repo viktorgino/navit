@@ -48,12 +48,10 @@ extern "C" {
 #include "plugin.h"
 #include "transform.h"
 #include "util.h"
-#include "event.h"
 #include "coord.h"
 #include "transform.h"
 #include "projection.h"
 #include "point.h"
-#include "callback.h"
 #include "navit_nls.h"
 }
 
@@ -71,7 +69,6 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
     : QObject(parent), m_config(config), m_plugin(factory->instantiate(navit)) {
     assert(m_plugin);
 
-    m_cbl = callback_list_new();
     if (m_config) {
         m_follow = m_config->follow ? 1 : 0;
         m_followCursor = m_follow;
@@ -84,31 +81,8 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
     }
 
     dbg(lvl_debug, "leave");
-    m_log_to_cb = g_hash_table_new(NULL, NULL);
 }
-/**
- * @brief Destroys a vehicle
- *
- */
-Vehicle::~Vehicle() {
-    dbg(lvl_debug, "enter");
-    if (m_animate_timer) {
-        event_remove_timeout(m_animate_timer);
-        m_animate_timer = nullptr;
-    }
-    if (m_animate_callback) {
-        callback_destroy(m_animate_callback);
-        m_animate_callback = nullptr;
-    }
-    if (m_log_to_cb) {
-        g_hash_table_destroy(m_log_to_cb);
-        m_log_to_cb = nullptr;
-    }
-    if (m_cbl) {
-        callback_list_destroy(m_cbl);
-        m_cbl = nullptr;
-    }
-}
+Vehicle::~Vehicle() = default;
 
 /**
  * Creates an attribute iterator to be used with vehicles
@@ -123,32 +97,6 @@ struct attr_iter *Vehicle::attr_iter_new(void *unused) { return (struct attr_ite
 void Vehicle::attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
 
 /**
- * @brief Generic remove function.
- *
- * Used to remove a callback from the vehicle.
- * * @param attr
- */
-int Vehicle::remove_attr(struct attr *attr) {
-    struct callback *cb;
-    switch (attr->type) {
-        case attr_callback:
-            callback_list_remove(m_cbl, attr->u.callback);
-            break;
-        case attr_log:
-            cb = (callback *)g_hash_table_lookup(m_log_to_cb, attr->u.log);
-            if (!cb) return 0;
-            g_hash_table_remove(m_log_to_cb, attr->u.log);
-            callback_list_remove(m_cbl, cb);
-            break;
-        default:
-            qCDebug(lcVehicle) << "Trying to remove generic vehicle attribute" << attr_to_name(attr->type);
-            return 0;
-    }
-    return 1;
-}
-
-void draw_do_callback(Vehicle *vehicle) { vehicle->draw_do(); }
-/**
  * Sets the cursor of a vehicle.
  *
  * * @param cursor A cursor
@@ -156,16 +104,10 @@ void draw_do_callback(Vehicle *vehicle) { vehicle->draw_do(); }
  */
 void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite) {
     if (m_cursor_fixed && !overwrite) return;
-    if (m_animate_callback && m_animate_timer != nullptr) {
-        event_remove_timeout(m_animate_timer);
-        m_animate_timer = NULL;  // dangling pointer! prevent double freeing.
-        callback_destroy(m_animate_callback);
-        m_animate_callback = NULL;  // dangling pointer! prevent double freeing.
-    }
-    if (cursor && cursor->getInterval() > 0) {
-        m_animate_callback = callback_new_1(callback_cast(draw_do_callback), this);
-        m_animate_timer = event_add_timeout(cursor->getInterval(), 1, m_animate_callback);
-    }
+    if (cursor && cursor->getInterval() > 0)
+        m_animation.start(cursor->getInterval(), true);
+    else
+        m_animation.stop();
     /* we changed the cursor, so the overlay (if existing) may need a resize */
     m_need_resize = 1;
     m_cursor = cursor;
@@ -268,7 +210,7 @@ void Vehicle::draw_do() {
 
     m_gra->draw_drag(&m_cursor_pnt);
     m_gra->draw_mode(draw_mode_end);
-    if (m_animate_callback) {
+    if (m_cursor->getInterval() > 0) {
         ++m_sequence;
         LayoutRange *range = m_cursor->getSequenceRange();
         if (range->getMin() != range->getMax()) {
@@ -471,7 +413,6 @@ void Vehicle::log_gpx(struct log *log) {
     //     logstr = g_strconcat_printf(logstr, "\t</extensions>\n");
     // }
     // logstr = g_strconcat_printf(logstr, "</trkpt>\n");
-    // callback_list_call_attr_1(m_cbl, attr_log_gpx, &logstr);
     // log_write(log, logstr, strlen(logstr), 0);
     // g_free(logstr);
 }
@@ -494,7 +435,6 @@ void Vehicle::log_textfile(struct log *log) {
     // if (!m_plugin->position_attr_get( attr_position_coord_geo, &pos_attr))
     //     return;
     // logstr = g_strdup_printf("%f %f type=trackpoint\n", pos_attr.u.coord_geo->lng, pos_attr.u.coord_geo->lat);
-    // callback_list_call_attr_1(m_cbl, attr_log_textfile, &logstr);
     // log_write(log, logstr, strlen(logstr), 0);
 }
 
@@ -561,54 +501,4 @@ void Vehicle::log_binfile(struct log *log) {
     //     }
     //     log_write(log, (char *)buffer_new, (buffer_new[0] + 1) * sizeof(int), flags);
     // }
-}
-
-/**
- * @brief Registers a new log to receive data.
- *
- * @param log The log to write to
- *
- * @return False if the log is of an unknown type, true otherwise (including when {@code attr_type} is missing).
- */
-int Vehicle::add_log(struct log *log) {
-    // struct callback *cb;
-    // struct attr type_attr;
-    // if (!log_get_attr(log, attr_type, &type_attr, NULL))
-    //     return 1;
-
-    // if (!strcmp(type_attr.u.str, "nmea"))
-    // {
-    //     cb = callback_new_attr_2(callback_cast(Vehicle::log_nmea), attr_position_coord_geo,  log);
-    // }
-    // else if (!strcmp(type_attr.u.str, "gpx"))
-    // {
-    //     char *header = "<?xml version='1.0' encoding='UTF-8'?>\n"
-    //                    "<gpx version='1.1' creator='Navit http://navit.sourceforge.net'\n"
-    //                    "     xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'\n"
-    //                    "     xmlns:navit='http://www.navit-project.org/schema/navit'\n"
-    //                    "     xmlns='http://www.topografix.com/GPX/1/1'\n"
-    //                    "     xsi:schemaLocation='http://www.topografix.com/GPX/1/1
-    //                    http://www.topografix.com/GPX/1/1/gpx.xsd'>\n"
-    //                    "<trk>\n"
-    //                    "<trkseg>\n";
-    //     char *trailer = "</trkseg>\n</trk>\n</gpx>\n";
-    //     log_set_header(log, header, strlen(header));
-    //     log_set_trailer(log, trailer, strlen(trailer));
-    //     cb = callback_new_attr_2(callback_cast(Vehicle::log_gpx), attr_position_coord_geo,  log);
-    // }
-    // else if (!strcmp(type_attr.u.str, "textfile"))
-    // {
-    //     char *header = "type=track\n";
-    //     log_set_header(log, header, strlen(header));
-    //     cb = callback_new_attr_2(callback_cast(Vehicle::log_textfile), attr_position_coord_geo,  log);
-    // }
-    // else if (!strcmp(type_attr.u.str, "binfile"))
-    // {
-    //     cb = callback_new_attr_2(callback_cast(Vehicle::log_binfile), attr_position_coord_geo,  log);
-    // }
-    // else
-    //     return 0;
-    // g_hash_table_insert(m_log_to_cb, log, cb);
-    // callback_list_add(m_cbl, cb);
-    return 1;
 }

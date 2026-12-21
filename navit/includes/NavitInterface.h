@@ -12,6 +12,7 @@
 #include "includes/common.h"
 #include <glib.h>
 #include "config_loader_layout.h"
+#include "NavitSignals.h"
 
 struct attr_iter {
     void *iter;
@@ -52,8 +53,6 @@ class NavitInterface {
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
     virtual int populate_search_results_map(GList *search_results, struct coord_rect *r) = 0;
     virtual int set_attr(struct attr *attr) = 0;
-    virtual void add_callback(struct callback *cb) = 0;
-    virtual void remove_callback(struct callback *cb) = 0;
     virtual struct navigation *get_navigation() = 0;
     virtual struct route *get_route() = 0;
     virtual void zoom_level(int level, struct point *p) = 0;
@@ -81,6 +80,8 @@ class NavitInterface {
     virtual NavitVehicleInterface *getVehicle() = 0;
     /** The state at the last update of the position, can be called from any thread */
     virtual NavitVehicleState getVehicleState() const = 0;
+    /** Tells what has changed, as long as this object exists */
+    virtual NavitSignals &getSignals() = 0;
 
     virtual Layout *getCurrentLayout() = 0;
     virtual const QVector<Layout *> &getLayouts() = 0;

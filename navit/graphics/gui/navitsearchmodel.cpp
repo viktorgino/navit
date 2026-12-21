@@ -2,8 +2,6 @@
 
 #include "core/logging.h"
 
-#include "event.h"
-
 SearchWorker::SearchWorker(
     NavitInstance *navit, search_list *searchResultList, QString searchQuery, enum attr_type search_type)
     : m_navitInstance(navit),

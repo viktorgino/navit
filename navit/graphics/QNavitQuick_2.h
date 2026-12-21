@@ -27,9 +27,7 @@
 #include <QVariantMap>
 #include <QPointer>
 #include <QtMath>
-#include <optional>
-
-#include <QThread>
+#include <functional>
 
 #include "navit_wrapper.h"
 extern "C" {
@@ -40,7 +38,6 @@ extern "C" {
 #include "graphics_qt.h"
 #include "navitinstance.h"
 #include "gui/navithelper.h"
-#include "qtgraphicsworker.h"
 
 class QNavitQuick_2 : public QQuickPaintedItem {
     Q_OBJECT
@@ -78,9 +75,6 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void setNavitInstance(NavitInstance *navit);
     int getZoomLevel() const { return m_zoomLevel; }
 
-    static void attributeCallbackHandler(QNavitQuick_2 *navitGraph, NavitHandle *this_, attr *attr);
-    void attributeCallback(attr *attr);
-
    protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -91,7 +85,6 @@ class QNavitQuick_2 : public QQuickPaintedItem {
    private:
     QPointer<GraphicsQt> m_graphics;
     QPointer<NavitInstance> m_navitInstance;
-    QList<struct callback *> m_callbacks;
     int m_pitch = 0;
     bool m_autoZoom = false;
     bool m_followVehicle = false;
@@ -105,9 +98,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
 
     void setNavitNumProperty(enum attr_type type, int value);
     int getNavitNumProperty(enum attr_type type);
-    void setNavitProperty(enum attr_type type, int value);
+    void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
-    void unregisterCallbacks();
    private slots:
     void onMapUpdated(qlonglong scale);
    signals:
@@ -117,15 +109,6 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void pressAndHold(QMouseEvent *mouse);
     void propertiesChanged();
     void zoomLevelChanged();
-
-    void onResizeEvent(NavitInstance *navitInstance, int width, int height);
-    void onMapMove(NavitInstance *navitInstance, QPoint origin, QPoint destination);
-    void onZoomIn(NavitInstance *navitInstance, int zoomLevel, std::optional<QPoint> p);
-    void onZoomOut(NavitInstance *navitInstance, int zoomLevel, std::optional<QPoint> p);
-    void onZoomToRoute(NavitInstance *navitInstance);
-    void onSetNumAttr(NavitInstance *navitInstance, int type, int value);
-    void onSetPitch(NavitInstance *navitInstance, int pitch);
-    void onCenterOnPosition(NavitInstance *navitInstance);
 };
 
 #endif

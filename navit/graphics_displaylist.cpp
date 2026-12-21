@@ -22,7 +22,7 @@ void GraphicsDisplayList::set_transform(const Transform &trans) {
 }
 
 void GraphicsDisplayList::load_mapset(
-    struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags) {
+    struct mapset *mapset, const Transform &trans, Layout *layout, int async, int flags) {
     const int order = trans.order();
 
     dbg(lvl_debug, "enter");
@@ -37,15 +37,14 @@ void GraphicsDisplayList::load_mapset(
     m_mapset = mapset;
     set_transform(trans);
     m_workload = async ? 100 : 0;
-    this->cb = cb;
     seq++;
     m_order = order > 0 ? order : 0;
     busy = 1;
     m_load_timer.start();
     m_layout = layout;
     if (async) {
-        if (!idle_cb) idle_cb = callback_new_3(callback_cast(GraphicsDisplayList::static_do_draw), 0, flags, this);
-        idle_ev = event_add_idle(50, idle_cb);
+        m_flags = flags;
+        m_load_step.start(0, true);
     }
     else
         do_draw(0, flags);
@@ -127,12 +126,6 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
 #pragma endregion
 #pragma region Draw
 
-void GraphicsDisplayList::static_do_draw(int cancel, int flags, void *context) {
-    GraphicsDisplayList *graphics = static_cast<GraphicsDisplayList *>(context);
-    if (graphics == nullptr) return;
-    graphics->do_draw(cancel, flags);
-}
-
 void GraphicsDisplayList::do_draw(int cancel, int flags) {
     struct item *item;
     int workload = 0;
@@ -205,10 +198,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         m_map_selection = NULL;
         m = NULL;
     }
-    if (idle_ev) event_remove_idle(idle_ev);
-    idle_ev = NULL;
-    callback_destroy(idle_cb);
-    idle_cb = NULL;
+    m_load_step.stop();
     busy = 0;
     if (!cancel) qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
     if (!cancel && m_trans) draw(*m_trans, m_layout, flags);
@@ -219,7 +209,6 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     m_map_selection = NULL;
     m = NULL;
     m_mapset_handle = NULL;
-    callback_call_1(cb, cancel);
     /* don't keep a huge buffer because of a single item */
     if (m_coords.size() > DEFAULT_COORD_COUNT) std::vector<struct coord>().swap(m_coords);
 }
@@ -240,11 +229,6 @@ void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags
         xdisplay_draw(layout, order > 0 ? order : 0);
     }
     if (!(flags & 4)) m_graphics.draw_mode(draw_mode_end, flags & 1);
-}
-
-void GraphicsDisplayList::draw_graphics(
-    struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags) {
-    load_mapset(mapset, trans, layout, async, cb, flags);
 }
 
 int GraphicsDisplayList::draw_cancel() {

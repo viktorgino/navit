@@ -1,0 +1,32 @@
+#pragma once
+
+#include <QObject>
+
+#include "navit_core_export.h"
+
+/**
+ * @brief Tells other parts of the application what has changed in Navit
+ *
+ * All signals are emitted from the thread of the core. Slots of objects that belong to another thread are called there.
+ * Slots that are called directly may use everything of the core, and must not wait for another thread.
+ *
+ * The class has to be exported explicitly, plugins can't connect to its signals on Windows otherwise.
+ */
+class NAVIT_CORE_EXPORT NavitSignals : public QObject {
+    Q_OBJECT
+
+   public:
+    using QObject::QObject;
+
+   signals:
+    void orientationChanged(int degrees); /**< -1 if the direction of the vehicle is up */
+    void followCursorChanged(bool enabled);
+    void trackingChanged(bool enabled);
+    void autozoomChanged(bool enabled);
+    void layoutChanged();
+    /** The active vehicle has moved, see NavitInterface::getVehicleState() */
+    void vehicleMoved();
+    void destinationChanged();
+    /** The status of the route calculation or the destinations of the route have changed */
+    void routeChanged();
+};

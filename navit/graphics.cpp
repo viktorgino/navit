@@ -56,7 +56,6 @@ extern "C" {
 #include "util.h"
 #include "callback.h"
 #include "file.h"
-#include "event.h"
 #include "util.h"
 }
 
@@ -177,57 +176,13 @@ int Graphics::set_attr(struct attr *attr) {
 
 void Graphics::set_rect(struct point_rect *pr) { m_r = *pr; }
 
-/**
- * @brief unscale coordinates coming from the graphics backend via callback.
- *
- * @param l pointer to callback list
- * @param pcount number of parameters attached to this callback
- * @param p list of parameters
- * @param context context handed over by callback_list_add_patch_function, gra in this case.
- * @return nothing
- */
-void Graphics::static_dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p, void *context) {
-    Graphics *graphics = static_cast<Graphics *>(context);
-    if (graphics == nullptr) return;
-    graphics->dpi_patch(l, type, pcount, p);
-}
-
-void Graphics::dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p) {
-    /* this is black magic. We scaled all coordinates to the graphics backend
-     * to compensate screen dpi. Since the backends communicate back via the callback
-     * list, we hook this function to unscale the coordinates coming back to
-     * navit before actually calling the callbacks.
-     */
-
-    if ((type == attr_resize) && (pcount >= 2)) {
-        int w, h;
-        w = GPOINTER_TO_INT(p[0]);
-        h = GPOINTER_TO_INT(p[1]);
-        dbg(lvl_debug, "scaling attr_resize %d, %d, %d", pcount, w, h);
-        p[0] = GINT_TO_POINTER(dpi_unscale(w));
-        p[1] = GINT_TO_POINTER(dpi_unscale(h));
-    }
-    if ((type == attr_button) && (pcount >= 3)) {
-        struct point *pnt;
-        pnt = (struct point *)p[2];
-        dbg(lvl_debug, "scaling attr_button %d, %d, %d", pcount, pnt->x, pnt->y);
-        *pnt = dpi_unscale_point(pnt);
-    }
-    if ((type == attr_motion) && (pcount >= 1)) {
-        struct point *pnt;
-        pnt = (struct point *)p[0];
-        dbg(lvl_debug, "scaling attr_motion %d, %d, %d", pcount, pnt->x, pnt->y);
-        *pnt = dpi_unscale_point(pnt);
-    }
-    /* any more?  attr_keypress doesn't come with coordinates */
-}
 Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, QObject *parent)
     : QObject(parent),
       m_parent(std::nullopt),
       m_navit(navit),
       m_graphics_functions(graphicsFunctions),
-      m_callbacks(callback_list_new()),
-      m_graphicsInterface(m_graphics_functions.new_graphics(navit, m_callbacks)),
+      m_graphicsInterface(m_graphics_functions.new_graphics(
+          navit, [this](int w, int h) { emit resized(dpi_unscale(w), dpi_unscale(h)); })),
       m_gcBackground(*this),
       m_gcMiddground(*this),
       m_gcForeground(*this),
@@ -237,10 +192,6 @@ Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, 
     // TODO: Add configurable DPI scaling
 
     m_font_size = 20;
-    // TODO: Add resize callback
-    // if (m_dpi_factor != 1)
-    //     callback_list_call_attr_2(m_callbacks, attr_resize, GINT_TO_POINTER(navit_get_width(parent->u.navit)),
-    //                               GINT_TO_POINTER(navit_get_height(parent->u.navit)));
 }
 
 /**
@@ -268,7 +219,6 @@ Graphics::Graphics(
       m_parent(&parent_graphics),
       m_navit(navit),
       m_graphics_functions(parent_graphics.get_graphics_functions()),
-      m_callbacks(callback_list_new()),
       m_graphicsInterface(m_graphics_functions.new_graphics_overlay(
           parent_graphics.dpi_scale_point(p), parent_graphics.dpi_scale(w), parent_graphics.dpi_scale(h), wraparound,
           parent_graphics.get_graphics_interface())),
@@ -298,21 +248,7 @@ Graphics::Graphics(
     set_rect(&pr);
 }
 
-Graphics::~Graphics() {
-    /* the plugin uses the callbacks */
-    m_graphicsInterface.reset();
-    callback_list_destroy(m_callbacks);
-}
-
-void Graphics::run_on_render_thread(std::function<void()> task, bool wait) {
-    m_graphicsInterface->run_on_render_thread(std::move(task), wait);
-}
-
-void Graphics::post_to_render_thread(std::function<void()> task) {
-    m_graphicsInterface->post_to_render_thread(std::move(task));
-}
-
-void Graphics::stop_render_thread() { m_graphicsInterface->stop_render_thread(); }
+Graphics::~Graphics() = default;
 
 GraphicsFunctions &Graphics::get_graphics_functions() { return m_graphics_functions; }
 
@@ -400,10 +336,6 @@ void Graphics::init() {
  * @author Martin Schaller (04/2008)
  */
 void *Graphics::get_data(const char *type) { return (m_graphicsInterface->get_data(type)); }
-
-void Graphics::add_callback(struct callback *cb) { callback_list_add(m_callbacks, cb); }
-
-void Graphics::remove_callback(struct callback *cb) { callback_list_remove(m_callbacks, cb); }
 
 /**
  * FIXME
@@ -657,11 +589,8 @@ const struct graphics_image *Graphics::image_new(QString &path) {
  * @param mode specify beginning or end of drawing
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_mode(enum draw_mode_num mode, bool call_callback) {
-    if (call_callback) {
-        enum attr_type callback_type = mode == draw_mode_end ? attr_postdraw : attr_predraw;
-        callback_list_call_attr_0(m_callbacks, callback_type);
-    }
+void Graphics::draw_mode(enum draw_mode_num mode, bool is_map) {
+    if (is_map && mode != draw_mode_end) emit predraw();
     m_graphicsInterface->draw_mode(mode);
 }
 

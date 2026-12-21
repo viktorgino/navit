@@ -18,7 +18,6 @@ void navit_handle_resize(NavitHandle navit, int w, int h) { return ((Navit *)nav
 int navit_get_width(NavitHandle navit) { return ((Navit *)navit)->get_width(); }
 int navit_get_height(NavitHandle navit) { return ((Navit *)navit)->get_height(); }
 void navit_set_timeout(NavitHandle navit) { return ((Navit *)navit)->set_timeout(); }
-void navit_handle_motion(NavitHandle navit, struct point *p) { return ((Navit *)navit)->handle_motion(p); }
 void navit_zoom_in(NavitHandle navit, int factor, struct point *p) { return ((Navit *)navit)->zoom_in(factor, p); }
 void navit_zoom_out(NavitHandle navit, int factor, struct point *p) { return ((Navit *)navit)->zoom_out(factor, p); }
 void navit_zoom_in_cursor(NavitHandle navit, int factor) { return ((Navit *)navit)->zoom_in_cursor(factor); }
@@ -75,8 +74,6 @@ int navit_add_attr(NavitHandle navit, struct attr *attr) { return ((Navit *)navi
 int navit_remove_attr(NavitHandle navit, struct attr *attr) { return ((Navit *)navit)->remove_attr(attr); }
 struct attr_iter *navit_attr_iter_new() { return Navit::attr_iter_new(); }
 void navit_attr_iter_destroy(struct attr_iter *iter) { return Navit::attr_iter_destroy(iter); }
-void navit_add_callback(NavitHandle navit, struct callback *cb) { return ((Navit *)navit)->add_callback(cb); }
-void navit_remove_callback(NavitHandle navit, struct callback *cb) { return ((Navit *)navit)->remove_callback(cb); }
 void navit_set_position(NavitHandle navit, struct pcoord *c) { return ((Navit *)navit)->set_position(c); }
 struct gui *navit_get_gui(NavitHandle navit) { return ((Navit *)navit)->get_gui(); }
 struct transformation *navit_get_trans(NavitHandle navit) { return ((Navit *)navit)->get_trans(); }

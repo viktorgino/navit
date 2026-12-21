@@ -145,7 +145,6 @@ enum attr_type;
 enum item_type;
 struct attr;
 struct attr_iter;
-struct callback;
 struct displaylist;
 struct displaylist_handle;
 struct graphics_font;
@@ -220,22 +219,15 @@ class Graphics : public QObject {
     void gc_init();
     void init();
 
-    /**
-     * @brief Run a task on the thread that has to be used for drawing, see NavitGraphicsInterface::run_on_render_thread
-     */
-    void run_on_render_thread(std::function<void()> task, bool wait = false);
-    void post_to_render_thread(std::function<void()> task);
-    void stop_render_thread();
     void *get_data(const char *type);
-    void add_callback(struct callback *cb);
-    void remove_callback(struct callback *cb);
     std::unique_ptr<graphics_font> font_new(int size, int flags);
     std::unique_ptr<graphics_font> named_font_new(const QString &font, int size, int flags);
     /* Images are owned by a cache that is shared with the overlays */
     const struct graphics_image *image_new_scaled(QString &path, int w, int h);
     const struct graphics_image *image_new_scaled_rotated(QString &path, int w, int h, int rotate);
     const struct graphics_image *image_new(QString &path);
-    void draw_mode(enum draw_mode_num mode, bool call_callback = false);
+    /** @param is_map Whether the map is drawn, so that predraw() has to be emitted */
+    void draw_mode(enum draw_mode_num mode, bool is_map = false);
     void draw_lines(GraphicsContext *gc, std::span<const Point2i> p);
     void draw_circle(GraphicsContext *gc, Point2i p, int r);
     void draw_rectangle(GraphicsContext *gc, Point2i p, int w, int h);
@@ -270,14 +262,12 @@ class Graphics : public QObject {
     void draw_polygon_clipped(GraphicsContext *gc, std::span<const Point2i> pin);
     void draw_polyline_clipped(GraphicsContext *gc, std::span<const Point2i> pa, std::span<const int> widths, int poly);
     navit_float get_dpi();
-    void dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p);
     int dpi_scale(int p);
     Point2i dpi_scale_point(Point2i p);
     struct point dpi_scale_point(const struct point *p);
     void label_line(
         GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, std::span<const Point2i> points,
         QString &label);
-    static void static_dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p, void *context);
 
     void set_layout(Layout *layout);
     void draw_background();
@@ -289,12 +279,15 @@ class Graphics : public QObject {
     void font_destroy_all();
     int get_dpi_factor();
 
+   signals:
+    /* These are emitted from the core thread */
+    void resized(int w, int h); /**< The map has a new size, it has to be drawn again */
+    void predraw();             /**< The map is about to be drawn */
+
    private:
     std::optional<Graphics *> m_parent;
     NavitInterface &m_navit;
     GraphicsFunctions &m_graphics_functions;
-
-    callback_list *m_callbacks;
 
     std::unique_ptr<NavitGraphicsInterface> m_graphicsInterface;
     GraphicsContext m_gcBackground;

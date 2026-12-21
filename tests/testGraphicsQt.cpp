@@ -11,7 +11,9 @@
 #include <memory>
 
 #include "config_loader.h"
+#include "core/core_thread.h"
 #include "graphics/graphics_qt.h"
+#include "graphics/gui/navitpoimodel.h"
 #include "navit.h"
 
 extern "C" {
@@ -26,11 +28,15 @@ extern "C" {
 #include "track.h"
 }
 
-/** Two streets and a wood around 51.5 N 0 E */
+/** Two streets, a wood and two cafes around 51.5 N 0 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n0.0000 51.4950\n0.0000 51.5050\n"
     "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
-    "type=poly_wood\n0.0010 51.5010\n0.0060 51.5010\n0.0060 51.5040\n0.0010 51.5040\n0.0010 51.5010\n";
+    "type=poly_wood\n0.0010 51.5010\n0.0060 51.5010\n0.0060 51.5040\n0.0010 51.5040\n0.0010 51.5010\n"
+    "type=poi_cafe label=\"Far Cafe\"\n0.0050 51.5000\n"
+    "type=poi_cafe label=\"Near Cafe\"\n0.0005 51.5000\n"
+    "type=poi_bank label=\"Bank\"\n0.0020 51.5000\n"
+    "type=poi_cafe label=\"Other Town\"\n1.0000 51.5000\n";
 
 static const char *const window_qml = R"(
 import QtQuick
@@ -155,15 +161,58 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(m_map->property("zoomLevel").toInt(), zoomLevel);
     }
 
-    void overlayIsShownWhenFinished() {
-        const auto on_render_thread = [this](std::function<void()> task) {
-            m_graphics->run_on_render_thread(std::move(task), true);
+    void propertiesFollowNavit() {
+        for (const char *name : {"tracking", "autoZoom", "followVehicle"}) {
+            const bool value = m_map->property(name).toBool();
+            QVERIFY(m_map->setProperty(name, !value));
+            QTRY_COMPARE(m_map->property(name).toBool(), !value);
+            QVERIFY(m_map->setProperty(name, value));
+            QTRY_COMPARE(m_map->property(name).toBool(), value);
+        }
+        QVERIFY(m_map->setProperty("orientation", 90));
+        QTRY_COMPARE(m_map->property("orientation").toInt(), 90);
+        QVERIFY(m_map->setProperty("orientation", 0));
+        QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
+    }
+
+    void findsPointsOfInterest() {
+        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        NavitPOIModel model;
+        model.setNavit(navit);
+        const auto names = [&] {
+            QStringList ret;
+            for (int i = 0; i < model.rowCount(); i++)
+                ret << model.data(model.index(i, 0), NavitPOIModel::NameRole).toString();
+            return ret;
         };
+        model.search("poi_cafe", -1, -1, 2000);
+        QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Far Cafe"}));
+        model.search("", -1, -1, 2000);
+        QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Bank", "Far Cafe"}));
+
+        /* no results of an earlier search */
+        for (int i = 0; i < 50; i++) {
+            model.search("", -1, -1, 2000);
+            if (i % 2) QTest::qWait(1);
+            model.search("poi_bank", -1, -1, 2000);
+        }
+        QTRY_COMPARE(names(), QStringList{"Bank"});
+        QTest::qWait(20);
+        QCOMPARE(names(), QStringList{"Bank"});
+        model.search("poi_cafe", -1, -1, 2000);
+        model.reset();
+        QTest::qWait(20);
+        QCOMPARE(names(), QStringList());
+        model.search("", -1, -1, 2000); /* destroyed while searching */
+    }
+
+    void overlayIsShownWhenFinished() {
+        const auto on_core_thread = [](std::function<void()> task) { CoreThread::run(std::move(task), true); };
         std::unique_ptr<GraphicsQt> overlay;
         GraphicsContextQt gc;
         gc.set_foreground(Qt::red);
 
-        on_render_thread([&] {
+        on_core_thread([&] {
             overlay = std::make_unique<GraphicsQt>(point{10, 20}, 8, 4, 0, *m_graphics);
             overlay->draw_mode(draw_mode_begin);
             point origin{0, 0};
@@ -172,7 +221,7 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(m_graphics->frame().overlays.size(), 1);
         QVERIFY(m_graphics->frame().overlays[0].image.isNull());
 
-        on_render_thread([&] {
+        on_core_thread([&] {
             point position{30, 40};
             overlay->draw_drag(&position);
             overlay->draw_mode(draw_mode_end);
@@ -182,9 +231,9 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(frame.overlays[0].image.pixelColor(3, 3), QColor(Qt::red));
         QCOMPARE(frame.overlays[0].position, QPoint(30, 40));
 
-        on_render_thread([&] { overlay->overlay_disable(1); });
+        on_core_thread([&] { overlay->overlay_disable(1); });
         QCOMPARE(m_graphics->frame().overlays.size(), 0);
-        on_render_thread([&] { overlay.reset(); });
+        on_core_thread([&] { overlay.reset(); });
         QCOMPARE(m_graphics->frame().overlays.size(), 0);
     }
 

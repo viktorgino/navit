@@ -35,6 +35,7 @@
 #include <numeric>
 
 #include "navit.h"
+#include "core/core_thread.h"
 #include "core/logging.h"
 #include "runtime_paths.h"
 
@@ -59,7 +60,6 @@ extern "C" {
 #include "track.h"
 #include "vehicle_wrapper.h"
 #include "log.h"
-#include "event.h"
 #include "file.h"
 #include "command.h"
 #include "navit_nls.h"
@@ -119,8 +119,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
       m_trans_cursor(m_trans) {
-    connect(this, &Navit::positionChanged, this, &Navit::onPositionChanged);
-
     m_self.type = attr_navit;
     m_self.u.navit = this;
 
@@ -129,8 +127,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     if (Vehicle *vehicle = m_plugins.getVehicle()) {
         add_vehicle(vehicle);
     }
-
-    m_attr_cbl = callback_list_new();
 
     m_autozoom_active = 0;
     m_autozoom_paused = 0;
@@ -157,14 +153,17 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     // TODO: Only used by traffic
     // m_messages = messagelist_new(attrs);
 
-    // Init graphics callbacks
-    set_graphics();
+    /* both are emitted from the core thread */
+    connect(&m_graphics, &Graphics::resized, this, &Navit::handle_resize, Qt::DirectConnection);
+    connect(&m_graphics, &Graphics::predraw, this, &Navit::predraw, Qt::DirectConnection);
     if (Vehicle *vehicle = m_plugins.getVehicle()) {
         if (!modern_layout->getCursors().isEmpty()) vehicle->set_cursor(modern_layout->getCursors().first(), 1);
     }
     dbg(lvl_debug, "return %p", this);
 
     init();
+
+    CoreThread::start();
 }
 
 // m_plugins.getMapset()
@@ -334,24 +333,23 @@ char *Navit::get_user_data_directory(int create) {
 }
 
 void Navit::draw_async(int async) {
-    m_graphics.run_on_render_thread([this, async] {
+    CoreThread::run([this, async] {
         if (m_blocked) {
             m_blocked |= 2;
             return;
         }
-        m_displaylist.draw_graphics(
-            m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
+        m_displaylist.load_mapset(m_plugins.getMapset(), m_trans, m_layout_current, async, m_graphics_flags | 1);
     });
 }
 
 /**
- * @brief Draw the map as soon as the render thread has handled everything that is already queued
+ * @brief Draw the map as soon as the core thread has handled everything that is already queued
  *
  * Requests that are made before that happens are combined.
  */
 void Navit::requestDraw() {
     if (m_draw_requested.exchange(true)) return;
-    m_graphics.post_to_render_thread([this] {
+    CoreThread::post([this] {
         m_draw_requested = false;
         if (m_ready == 3) draw_async(0);
     });
@@ -362,13 +360,13 @@ void Navit::draw() { requestDraw(); }
 int Navit::get_ready() { return m_ready; }
 
 void Navit::draw_displaylist() {
-    m_graphics.run_on_render_thread([this] {
+    CoreThread::run([this] {
         if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
     });
 }
 
 void Navit::map_progress() {
-    m_graphics.run_on_render_thread([=, this] {
+    CoreThread::run([=, this] {
         struct map *map;
         struct mapset *ms;
         struct mapset_handle *msh;
@@ -407,7 +405,6 @@ void Navit::redraw_route(struct route *route, struct attr *attr) {
 }
 
 void Navit::handle_resize(int w, int h) {
-    int callback = (m_ready == 1);
     m_ready |= 2;
     int firstcall = 0;
 
@@ -431,7 +428,6 @@ void Navit::handle_resize(int w, int h) {
     m_graphics.init();
     struct point_rect rect = {{0, 0}, {w, h}};
     m_graphics.set_rect(&rect);
-    if (callback) callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
     if (m_ready == 3) {
         /* About to resize. Cancel drawing whatever it is */
         m_displaylist.draw_cancel();
@@ -477,59 +473,6 @@ void Navit::set_timeout() {
     follow.type = attr_follow;
     follow.u.num = m_config.center_timeout;
     set_attr(&follow);
-}
-
-void Navit::motion_timeout() {
-    int dx, dy;
-
-    if (m_config.drag_bitmap) {
-        struct point point;
-        point.x = (m_current.x - m_pressed.x);
-        point.y = (m_current.y - m_pressed.y);
-        if (m_graphics.draw_drag(&point)) {
-            m_graphics.overlay_disable(1);
-            m_graphics.draw_mode(draw_mode_end);
-            m_motion_timeout = NULL;
-            return;
-        }
-    }
-    dx = (m_current.x - m_last.x);
-    dy = (m_current.y - m_last.y);
-    if (dx || dy) {
-        m_last = m_current;
-        m_graphics.overlay_disable(1);
-        Transform tr = m_trans;
-        update_transformation(tr, to_point2i(m_pressed), to_point2i(m_current));
-        m_displaylist.draw_cancel();
-        m_displaylist.draw(tr, m_layout_current, m_graphics_flags | 512);
-    }
-    m_motion_timeout = NULL;
-    return;
-}
-
-static void motion_timeout_callback(void *data) {
-    if (data != nullptr) {
-        Navit *navitPtr = static_cast<Navit *>(data);
-        navitPtr->motion_timeout();
-    }
-}
-
-void Navit::handle_motion(struct point *p) {
-    int dx, dy;
-
-    dx = (p->x - m_pressed.x);
-    dy = (p->y - m_pressed.y);
-    if (dx < -8 || dx > 8 || dy < -8 || dy > 8) {
-        if (m_button_timeout) {
-            event_remove_timeout(m_button_timeout);
-            m_button_timeout = NULL;
-        }
-        m_current = *p;
-        if (!m_motion_timeout_callback)
-            m_motion_timeout_callback = callback_new_1(callback_cast(motion_timeout_callback), this);
-        if (!m_motion_timeout)
-            m_motion_timeout = event_add_timeout(m_config.drag_bitmap ? 10 : 100, 0, m_motion_timeout_callback);
-    }
 }
 
 void Navit::scale(long scale, struct point *p, int draw_) {
@@ -611,7 +554,7 @@ void Navit::autozoom(struct coord *c, int speed) {
  */
 
 void Navit::zoom_level(int level, struct point *p) {
-    m_graphics.run_on_render_thread([this, level, fixed = p ? std::make_optional(*p) : std::nullopt]() mutable {
+    CoreThread::run([this, level, fixed = p ? std::make_optional(*p) : std::nullopt]() mutable {
         if (level > 18) {
             level = 18;
         }
@@ -708,41 +651,6 @@ void Navit::predraw() {
     }
 }
 
-static void navit_resize(void *data, int w, int h) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-    navit->handle_resize(w, h);
-}
-
-static void navit_motion(void *data, struct point *p) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-    navit->handle_motion(p);
-}
-
-static void navit_predraw(void *data) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-
-    navit->predraw();
-}
-
-int Navit::set_graphics() {
-    m_resize_callback = callback_new_attr_1(callback_cast(navit_resize), attr_resize, this);
-    m_graphics.add_callback(m_resize_callback);
-    m_motion_callback = callback_new_attr_1(callback_cast(navit_motion), attr_motion, this);
-    m_graphics.add_callback(m_motion_callback);
-    m_predraw_callback = callback_new_attr_1(callback_cast(navit_predraw), attr_predraw, this);
-    m_graphics.add_callback(m_predraw_callback);
-    return 1;
-}
-
 struct vehicleprofile *Navit::get_vehicleprofile() { return m_vehicleprofile; }
 
 GList *Navit::get_vehicleprofiles() { return m_vehicleprofiles; }
@@ -775,8 +683,8 @@ void Navit::mark_navigation_stopped(char *former_destination_file) {
  * @return nothing
  */
 void Navit::set_destination(struct pcoord *c, const char *description, int async) {
-    m_graphics.run_on_render_thread([this, destination = c ? std::make_optional(*c) : std::nullopt,
-                                     label = QByteArray(description), async]() mutable {
+    CoreThread::run([this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description),
+                     async]() mutable {
         struct pcoord *c = destination ? &*destination : nullptr;
         const char *description = label.isNull() ? nullptr : label.constData();
         char *destination_file;
@@ -825,7 +733,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
             }
         }
 
-        callback_list_call_attr_0(m_attr_cbl, attr_destination);
+        emit m_signals.destinationChanged();
 
         if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) requestDraw();
     });
@@ -841,7 +749,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
  * @returns nothing
  */
 void Navit::add_destination_description(struct pcoord *c, const char *description) {
-    m_graphics.run_on_render_thread(
+    CoreThread::run(
         [this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description)]() mutable {
             struct pcoord *c = destination ? &*destination : nullptr;
             const char *description = label.isNull() ? nullptr : label.constData();
@@ -868,8 +776,8 @@ void Navit::add_destination_description(struct pcoord *c, const char *descriptio
  * @returns nothing
  */
 void Navit::set_destinations(struct pcoord *c, int count, const char *description, int async) {
-    m_graphics.run_on_render_thread([this, destinations = std::vector<struct pcoord>(c, c ? c + count : c),
-                                     label = QByteArray(description), async]() mutable {
+    CoreThread::run([this, destinations = std::vector<struct pcoord>(c, c ? c + count : c),
+                     label = QByteArray(description), async]() mutable {
         struct pcoord *c = destinations.data();
         const int count = destinations.size();
         const char *description = label.isNull() ? nullptr : label.constData();
@@ -888,7 +796,7 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
             m_destination_valid = 0;
         if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
 
-        callback_list_call_attr_0(m_attr_cbl, attr_destination);
+        emit m_signals.destinationChanged();
         if (m_plugins.getRoute() && m_ready == 3) requestDraw();
     });
 }
@@ -931,7 +839,7 @@ char *Navit::get_destination_description(int n) {
 }
 
 void Navit::remove_nth_waypoint(int n) {
-    m_graphics.run_on_render_thread([this, n]() mutable {
+    CoreThread::run([this, n]() mutable {
         if (!m_plugins.getRoute()) return;
         if (route_get_destination_count(m_plugins.getRoute()) > 1) {
             route_remove_nth_waypoint(m_plugins.getRoute(), n);
@@ -943,7 +851,7 @@ void Navit::remove_nth_waypoint(int n) {
 }
 
 void Navit::remove_waypoint() {
-    m_graphics.run_on_render_thread([this]() mutable {
+    CoreThread::run([this]() mutable {
         if (!m_plugins.getRoute()) return;
         if (route_get_destination_count(m_plugins.getRoute()) > 1) {
             route_remove_waypoint(m_plugins.getRoute());
@@ -1229,7 +1137,7 @@ void Navit::window_roadbook_destroy() {
 static void navit_window_roadbook_update(void *data) {
     if (data != nullptr) {
         Navit *navitPtr = static_cast<Navit *>(data);
-        navitPtr->motion_timeout();
+        navitPtr->window_roadbook_update();
     }
 }
 
@@ -1258,7 +1166,10 @@ static void navit_redraw_route(void *data, struct route *route, struct attr *att
     }
     Navit *navit = static_cast<Navit *>(data);
     navit->redraw_route(route, attr);
+    emit navit->getSignals().routeChanged();
 }
+
+static void navit_route_destination_changed(Navit *navit) { emit navit->getSignals().routeChanged(); }
 
 static void navit_speak_callback(void *data) {
     if (data == nullptr) {
@@ -1269,7 +1180,6 @@ static void navit_speak_callback(void *data) {
 }
 
 int Navit::init() {
-    int callback;
     char *center_file;
 
     m_w = 0;
@@ -1294,9 +1204,12 @@ int Navit::init() {
     load_dynamic_mapsets();
     if (m_plugins.getRoute()) {
         struct attr callback;
-        m_route_cb = callback_new_attr_1(callback_cast(navit_redraw_route), attr_route_status, this);
+        /* the route destroys them */
         callback.type = attr_callback;
-        callback.u.callback = m_route_cb;
+        callback.u.callback = callback_new_attr_1(callback_cast(navit_redraw_route), attr_route_status, this);
+        route_add_attr(m_plugins.getRoute(), &callback);
+        callback.u.callback =
+            callback_new_attr_1(callback_cast(navit_route_destination_changed), attr_destination, this);
         route_add_attr(m_plugins.getRoute(), &callback);
     }
     if (m_plugins.getNavigation()) {
@@ -1316,12 +1229,9 @@ int Navit::init() {
 
     set_cursors();
 
-    callback_list_call_attr_1(m_attr_cbl, attr_navit, this);
-    callback = (m_ready == 2);
     m_ready |= 1;
     dbg(lvl_info, "ready=%d", m_ready);
     if (m_ready == 3) draw_async(1);
-    if (callback) callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
     return 0;
 }
 
@@ -1447,7 +1357,7 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
 }
 
 void Navit::zoom_to_route(int orientation) {
-    m_graphics.run_on_render_thread([this, orientation]() mutable {
+    CoreThread::run([this, orientation]() mutable {
         struct map *map;
         struct map_rect *mr = NULL;
         struct item *item;
@@ -1488,7 +1398,7 @@ void Navit::zoom_to_route(int orientation) {
  * @returns nothing
  */
 void Navit::set_center(struct pcoord *center, int set_timeout_) {
-    m_graphics.run_on_render_thread([this, center = *center, set_timeout_] {
+    CoreThread::run([this, center = *center, set_timeout_] {
         m_trans.setCenter(convert_projection({center.x, center.y}, center.pro, m_trans.pro()));
         if (set_timeout_) set_timeout();
         requestDraw();
@@ -1657,7 +1567,7 @@ void Navit::drag_map(struct point *origin, struct point *destination) {
  *@param this_ The navit object
  */
 void Navit::set_center_cursor_draw() {
-    m_graphics.run_on_render_thread([=, this] {
+    CoreThread::run([=, this] {
         set_center_cursor(1, 0);
         if (m_ready == 3) draw_async(1);
     });
@@ -1821,9 +1731,22 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             return 1;
     }
     if (attr_updated && !init) {
-        callback_list_call_attr_2(m_attr_cbl, attr->type, this, attr);
-        // if (attr->type == attr_osd_configuration)
-        //     graphics_draw_mode(m_gra, draw_mode_end);
+        switch (attr->type) {
+            case attr_orientation:
+                emit m_signals.orientationChanged(m_config.orientation);
+                break;
+            case attr_follow_cursor:
+                emit m_signals.followCursorChanged(m_config.follow_cursor);
+                break;
+            case attr_tracking:
+                emit m_signals.trackingChanged(m_config.tracking_flag);
+                break;
+            case attr_autozoom_active:
+                emit m_signals.autozoomChanged(m_autozoom_active);
+                break;
+            default:
+                break;
+        }
     }
     return 1;
 }
@@ -1872,9 +1795,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             break;
         case attr_bookmarks:
             attr->u.bookmarks = m_bookmarks;
-            break;
-        case attr_callback_list:
-            attr->u.callback_list = m_attr_cbl;
             break;
         case attr_center:
             c = to_coord(m_trans.center());
@@ -2088,9 +2008,6 @@ int Navit::add_layout(Layout *layout) {
 int Navit::add_attr(struct attr *attr) {
     int ret = 1;
     switch (attr->type) {
-        case attr_callback:
-            add_callback(attr->u.callback);
-            break;
         case attr_log:
             ret = add_log(attr->u.log);
             break;
@@ -2115,16 +2032,12 @@ int Navit::add_attr(struct attr *attr) {
         // m_navit_object.attrs = attr_generic_add_attr(m_navit_object.attrs, attr);
         return 1;
     }
-    callback_list_call_attr_2(m_attr_cbl, attr->type, this, attr);
     return ret;
 }
 
 int Navit::remove_attr(struct attr *attr) {
     int ret = 1;
     switch (attr->type) {
-        case attr_callback:
-            remove_callback(attr->u.callback);
-            break;
         case attr_vehicle:
             qCCritical(lcCore) << "Error removing attrs";
             // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
@@ -2134,10 +2047,6 @@ int Navit::remove_attr(struct attr *attr) {
     }
     return ret;
 }
-
-void Navit::add_callback(struct callback *cb) { callback_list_add(m_attr_cbl, cb); }
-
-void Navit::remove_callback(struct callback *cb) { callback_list_remove(m_attr_cbl, cb); }
 
 static int coord_not_set(struct coord c) { return !(c.x || c.y); }
 
@@ -2168,9 +2077,6 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
     }
     vehicle->draw(&m_graphics, &cursor_pnt, getDirection(vehicle) - m_trans_cursor.yaw(), getSpeed(vehicle));
 }
-void Navit::onPositionChanged(const coord_geo &position) {
-    callback_list_call_attr_2(m_attr_cbl, attr_position_coord_geo, this, m_plugins.getVehicle());
-}
 /**
  * @brief Called when the position of a vehicle changes.
  *
@@ -2180,8 +2086,7 @@ void Navit::onPositionChanged(const coord_geo &position) {
  * <li>Switching between day and night layout (based on the new position timestamp)</li>
  * <li>Updating position, bearing and speed of {@code nv} with the data of the active vehicle
  * (which may be different from the vehicle reporting the update)</li>
- * <li>Invoking callbacks for {@code navit}'s {@code attr_position_coord_geo}
- * attributes</li>
+ * <li>Telling others about it, see NavitSignals::vehicleMoved()</li>
  * <li>Triggering an update of the vehicle's position on the map and, if needed, an update of the
  * visible map area ad orientation</li>
  * <li>Logging a new track point, if enabled</li>
@@ -2189,12 +2094,12 @@ void Navit::onPositionChanged(const coord_geo &position) {
  * <li>Stopping navigation if the destination has been reached</li>
  * </ul>
  *
- * This is done on the render thread, which draws the vehicle and calculates the route.
+ * This is done on the core thread, which draws the vehicle and calculates the route.
  */
 void Navit::onVehiclePositionUpdated() {
     Vehicle *vehicle = qobject_cast<Vehicle *>(sender());
     assert(vehicle);
-    m_graphics.post_to_render_thread([this, vehicle] { updateVehiclePosition(vehicle); });
+    CoreThread::post([this, vehicle] { updateVehiclePosition(vehicle); });
 }
 
 void Navit::updateVehiclePosition(Vehicle *vehicle) {
@@ -2231,7 +2136,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
         else
             route_set_position(m_plugins.getRoute(), &cursor_pc);
     }
-    // callback_list_call_attr_0(m_attr_cbl, attr_position);
     textfile_debug_log("type=trackpoint_tracked");
     if (m_ready == 3) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
@@ -2254,6 +2158,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
         m_vehicle_state = state;
     }
     emit positionChanged(getPosition(vehicle));
+    emit m_signals.vehicleMoved();
 
     /* Finally, if we reached our destination, stop navigation. */
     if (m_plugins.getRoute()) {
@@ -2292,7 +2197,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
  */
 
 void Navit::set_position(struct pcoord *c) {
-    m_graphics.run_on_render_thread([this, position = *c]() mutable {
+    CoreThread::run([this, position = *c]() mutable {
         if (m_plugins.getRoute()) {
             route_set_position(m_plugins.getRoute(), &position);
         }
@@ -2494,7 +2399,7 @@ void Navit::layout_switch() {
 int Navit::set_vehicle_by_name(const QString &name) {
     for (Vehicle *vehicle : m_plugins.getVehicles()) {
         if (vehicle->getName() == name) {
-            m_graphics.run_on_render_thread([&] { set_vehicle(vehicle); }, true);
+            CoreThread::run([&] { set_vehicle(vehicle); }, true);
         }
     }
     return 0;
@@ -2508,12 +2413,12 @@ int Navit::set_layout_by_name(const QString &name) {
     for (Layout *layout : m_layouts) {
         if (layout->getName() == name) {
             if (m_layout_current != layout) {
-                m_graphics.run_on_render_thread(
+                CoreThread::run(
                     [&] {
                         update_current_layout(layout);
                         m_graphics.font_destroy_all();
                         set_cursors();
-                        callback_list_call_attr_0(m_attr_cbl, attr_layout);
+                        emit m_signals.layoutChanged();
                     },
                     true);
                 requestDraw();
@@ -2606,7 +2511,7 @@ NavitVehicleState Navit::getVehicleState() const {
  */
 int Navit::block(int block) {
     int ret = 0;
-    m_graphics.run_on_render_thread(
+    CoreThread::run(
         [&] {
             if (block > 0) {
                 m_blocked |= 1;
@@ -2626,7 +2531,7 @@ int Navit::block(int block) {
  */
 int Navit::get_blocked() { return m_blocked; }
 
-void Navit::shutdown() { m_graphics.stop_render_thread(); }
+void Navit::shutdown() { CoreThread::stop(); }
 
 Navit::~Navit() {
     dbg(lvl_debug, "enter %p", this);
@@ -2656,7 +2561,6 @@ Navit::~Navit() {
         if (maps) g_list_free(maps);
     }
 
-    callback_list_call_attr_1(m_attr_cbl, attr_destroy, this);
     // attr_list_free(m_navit_object.attrs);
 
     if (m_bookmarks) {
@@ -2668,17 +2572,6 @@ Navit::~Navit() {
 
     callback_destroy(m_nav_speech_cb);
     callback_destroy(m_roadbook_callback);
-    callback_destroy(m_motion_timeout_callback);
-
-    m_graphics.remove_callback(m_resize_callback);
-    m_graphics.remove_callback(m_motion_callback);
-    m_graphics.remove_callback(m_predraw_callback);
-
-    callback_destroy(m_resize_callback);
-    callback_destroy(m_motion_callback);
-    callback_destroy(m_predraw_callback);
-
-    /* this also destroys m_route_cb */
     if (m_plugins.getRoute()) route_destroy(m_plugins.getRoute());
 
     map_destroy(m_former_destination);

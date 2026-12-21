@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstddef>
 
-#include "event_qt.h"
+#include "core/core_thread.h"
 
 extern "C" {
 #include "coord.h"
@@ -20,21 +20,36 @@ struct RouteVertex {
 };
 }  // namespace
 
+RouteReader::RouteReader(NavitInterface &navit) : m_navit(navit) {
+    connect(&navit.getSignals(), &NavitSignals::routeChanged, this, &RouteReader::read);
+}
+
+void RouteReader::read() {
+    struct route *route = m_navit.get_route();
+    emit pathsRead(route ? RouteGeometry::readRoute(route) : std::vector<RoutePath>());
+}
+
+RouteGeometry::~RouteGeometry() { stopReader(); }
+
+void RouteGeometry::stopReader() {
+    if (!m_reader) return;
+    disconnect(m_reader, nullptr, this, nullptr);
+    /* it may be reading the route */
+    CoreThread::run([reader = m_reader] { delete reader; });
+    m_reader = nullptr;
+}
+
 void RouteGeometry::setNavit(NavitInstance *navit) {
     if (m_navit == navit) return;
-    m_callbacks.clear();
+    stopReader();
     m_navit = navit;
     if (navit) {
-        /* called from the thread of the core */
-        const auto update = [this, navit] {
-            struct route *route = navit->getNavit().get_route();
-            QMetaObject::invokeMethod(this, [this, paths = route ? readRoute(route) : std::vector<Path>()] {
-                if (paths != m_paths) setPaths(paths);
-            });
-        };
-        m_callbacks.addRoute(navit, attr_route_status, update);
-        m_callbacks.addRoute(navit, attr_destination, update);
-        qt_event_run(update, true);
+        m_reader = new RouteReader(navit->getNavit());
+        connect(m_reader, &RouteReader::pathsRead, this, [this](const std::vector<Path> &paths) {
+            if (paths != m_paths) setPaths(paths);
+        });
+        CoreThread::adopt(m_reader);
+        CoreThread::run([reader = m_reader] { reader->read(); });
     }
     emit navitChanged();
 }
@@ -65,7 +80,7 @@ QRectF RouteGeometry::routeArea() const {
     }
     if (area.isNull() && m_navit) {
         std::vector<struct pcoord> destinations;
-        qt_event_run(
+        CoreThread::run(
             [&] {
                 NavitInterface &navit = m_navit->getNavit();
                 destinations.resize(navit.get_destination_count());

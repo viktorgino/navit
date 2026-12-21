@@ -26,6 +26,7 @@
 #include "config_loader_layout.h"
 #include "config_loader_navit.h"
 
+#include "core/core_thread.h"
 #include "graphics.h"
 
 #include <glib.h>
@@ -46,7 +47,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     ~Vehicle();
 
     void destroy();
-    int remove_attr(struct attr *attr);
     void set_cursor(LayoutCursor *cursor, int overwrite);
     void draw(Graphics *gra, struct point *pnt, int angle, int speed);
 
@@ -92,7 +92,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     NavitVehicleConfig *m_config = nullptr;
     NavitVehiclePlugin *m_plugin = nullptr;
 
-    struct callback_list *m_cbl = nullptr;
     struct log *m_nmea_log = nullptr, *m_gpx_log = nullptr;
     char *m_gpx_desc = nullptr;
 
@@ -108,12 +107,9 @@ class Vehicle : public QObject, public NavitVehicleInterface {
 
     // cursor
     LayoutCursor *m_cursor = nullptr;
-    struct callback *m_animate_callback = nullptr;
-    struct event_timeout *m_animate_timer = nullptr;
     std::unique_ptr<Graphics> m_gra;
     std::unique_ptr<GraphicsContext> m_bg;
     Transform m_trans{{{}, projection_screen}, 16, 0};
-    GHashTable *m_log_to_cb = nullptr;
 
     int m_cursor_fixed = 0;
     struct point m_cursor_pnt{};
@@ -123,12 +119,12 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     int m_angle = 0;
     int m_speed = 0;
     int m_sequence = 0;
+    CoreTimer m_animation{[this] { draw_do(); }};
 
     void log_nmea(struct log *log);
     void log_gpx(struct log *log);
     void log_textfile(struct log *log);
     void log_binfile(struct log *log);
-    int add_log(struct log *log);
 };
 
 #endif

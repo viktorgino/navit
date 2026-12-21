@@ -36,13 +36,14 @@ add_library(
     config_.c
     core/coord_c.cpp
     core/coordinates.cpp
+    core/core_thread.cpp
     core/crash_handler.cpp
+    core/event_c.cpp
     core/geometry.cpp
     core/logging.cpp
     core/map_transform.cpp
     country.c
     data_window.c
-    event.c
     file.c
     geom.c
     graphics.cpp
@@ -80,6 +81,7 @@ add_library(
     vehicleprofile.c
     xmlconfig.c
     includes/NavitConfig.h
+    includes/NavitSignals.h
     config_loader.cpp
     plugin_loader.cpp
     runtime_paths.cpp

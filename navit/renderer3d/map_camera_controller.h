@@ -6,7 +6,6 @@
 #include <QRectF>
 #include <QVector3D>
 
-#include "core_callbacks.h"
 #include "map_camera.h"
 #include "navitinstance.h"
 
@@ -160,8 +159,6 @@ class MapCameraController : public QObject {
     double m_vehicle_time = 0;     /**< Since the last update in seconds */
     double m_vehicle_interval = 1; /**< Expected time between two updates in seconds */
     QElapsedTimer m_vehicle_timer;
-
-    CoreCallbacks m_callbacks; /**< Has to be destroyed first, the callbacks use the other members */
 
     void setCamera(MapCamera camera);
     void setAnimating(bool animating);

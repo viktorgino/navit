@@ -10,7 +10,6 @@
 #include <QThreadPool>
 #include <QTimer>
 
-#include "core_callbacks.h"
 #include "map_camera_controller.h"
 #include "mesh_geometry.h"
 #include "tile_builder.h"
@@ -114,7 +113,6 @@ class MapTileManager : public QAbstractListModel {
     bool m_update_queued = false;
 
     QThreadPool m_pool;
-    CoreCallbacks m_callbacks; /**< Has to be destroyed first, the callbacks use the other members */
 
     void scheduleUpdate();
     void updateTiles();

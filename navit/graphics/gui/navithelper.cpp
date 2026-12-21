@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "../event_qt.h"
+#include "core/core_thread.h"
 
 NavitHelper::NavitHelper() {}
 
@@ -261,7 +261,7 @@ void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {
 }
 
 void NavitHelper::addStop(NavitInterface &navit, int position, QString label, int x, int y) {
-    qt_event_run(
+    CoreThread::run(
         [&navit, position, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
             std::vector<struct pcoord> destinations(navit.get_destination_count());
             destinations.resize(navit.get_destinations(destinations.data(), destinations.size()));
@@ -274,7 +274,7 @@ void NavitHelper::addStop(NavitInterface &navit, int position, QString label, in
 }
 
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {
-    qt_event_run(
+    CoreThread::run(
         [&navit, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
             struct attr attr;
             if (!navit.get_attr(attr_bookmarks, &attr, nullptr) || !attr.u.bookmarks) return;

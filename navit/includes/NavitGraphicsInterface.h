@@ -39,6 +39,11 @@ class NavitGraphicsContextInterface {
     virtual void set_dashes(int width, int offset, unsigned char dash_list[], int n) = 0;
 };
 
+/**
+ * @brief Something to draw on
+ *
+ * All drawing, and everything that changes what is drawn, has to happen on the core thread, see core/core_thread.h
+ */
 class NavitGraphicsInterface {
    public:
     NavitGraphicsInterface() = default;
@@ -80,35 +85,12 @@ class NavitGraphicsInterface {
     virtual int show_native_keyboard(struct graphics_keyboard *kbd) = 0;
     virtual void hide_native_keyboard(struct graphics_keyboard *kbd) = 0;
     virtual navit_float get_dpi() = 0;
-    virtual void resize_callback(int w, int h) = 0;
-
-    /* All drawing, and everything that changes what is drawn, has to happen on the render thread of the graphics. */
-
-    /**
-     * @brief Run a task on the render thread
-     *
-     * The task is run right away if this is called from the render thread, or if the render thread was stopped.
-     *
-     * @param task The task to run
-     * @param wait Return only after the task has finished. Must not be used while holding a lock the render thread
-     * needs.
-     */
-    virtual void run_on_render_thread(std::function<void()> task, bool wait) = 0;
-    /**
-     * @brief Run a task on the render thread, after everything that is already queued there
-     *
-     * Never runs the task from within the call. The task is dropped if the render thread was stopped.
-     */
-    virtual void post_to_render_thread(std::function<void()> task) = 0;
-    /**
-     * @brief Finish what the render thread is doing and stop it. Can be called more than once.
-     */
-    virtual void stop_render_thread() = 0;
 };
 
 /** Functions provided by a graphics plugin */
 struct GraphicsFunctions {
-    std::unique_ptr<NavitGraphicsInterface> (*new_graphics)(NavitInterface &, callback_list *);
+    /** The second parameter has to be called on the core thread when the size of the map has changed */
+    std::unique_ptr<NavitGraphicsInterface> (*new_graphics)(NavitInterface &, std::function<void(int w, int h)>);
     std::unique_ptr<NavitGraphicsInterface> (*new_graphics_overlay)(
         point, int, int, int, NavitGraphicsInterface &parent);
     std::unique_ptr<NavitGraphicsContextInterface> (*new_graphics_context)();

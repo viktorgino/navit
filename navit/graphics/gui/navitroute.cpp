@@ -26,30 +26,18 @@ void listIcons(NavitInstance *navitInstance) {
 }
 
 void NavitRoute::setNavit(NavitInstance *navitInstance) {
+    if (m_navitInstance == navitInstance) return;
+    if (m_navitInstance) disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
     m_navitInstance = navitInstance;
+    if (!m_navitInstance) return;
 
     NavitInterface &navit = m_navitInstance->getNavit();
+    m_destCount = route_get_destination_count(navit.get_route());
 
-    struct callback *cb =
-        callback_new_attr_1(callback_cast(NavitRoute::routeCallbackHandler), attr_position_coord_geo, this);
-    struct callback *cb2 =
-        callback_new_attr_1(callback_cast(NavitRoute::destinationCallbackHandler), attr_destination, this);
-
-    struct route *route = navit.get_route();
-    m_destCount = route_get_destination_count(route);
-
-    navit.add_callback(cb);
-    navit.add_callback(cb2);
-
-    struct attr route_attr;
-
-    if (navit.get_attr(attr_route, &route_attr, nullptr)) {
-        struct attr callback;
-        callback.type = attr_callback;
-        callback.u.callback =
-            callback_new_attr_1(callback_cast(NavitRoute::statusCallbackHandler), attr_route_status, this);
-        route_add_attr(route_attr.u.route, &callback);
-    }
+    const NavitSignals *signal = &navit.getSignals();
+    connect(signal, &NavitSignals::vehicleMoved, this, &NavitRoute::routeUpdate);
+    connect(signal, &NavitSignals::destinationChanged, this, &NavitRoute::destinationUpdate);
+    connect(signal, &NavitSignals::routeChanged, this, &NavitRoute::statusUpdate);
 
     routeUpdate();
 }
@@ -290,16 +278,6 @@ void NavitRoute::statusUpdate() {
             emit statusChanged();
         }
     }
-}
-/* The callbacks may be called from the render thread */
-void NavitRoute::routeCallbackHandler(NavitRoute *navitRoute) {
-    QMetaObject::invokeMethod(navitRoute, &NavitRoute::routeUpdate);
-}
-void NavitRoute::destinationCallbackHandler(NavitRoute *navitRoute) {
-    QMetaObject::invokeMethod(navitRoute, &NavitRoute::destinationUpdate);
-}
-void NavitRoute::statusCallbackHandler(NavitRoute *navitRoute, int status) {
-    QMetaObject::invokeMethod(navitRoute, &NavitRoute::statusUpdate);
 }
 void NavitRoute::cancelNavigation() {
     if (m_navitInstance) {

@@ -7,10 +7,30 @@
 #include <QQuick3DGeometry>
 #include <QRectF>
 
-#include "core_callbacks.h"
 #include "map_camera_controller.h"
 
 struct route;
+
+using RoutePath = std::vector<QPointF>;
+
+/**
+ * @brief Reads the active route each time it changes
+ *
+ * Belongs to the core thread, which is the only one that can use the route.
+ */
+class RouteReader : public QObject {
+    Q_OBJECT
+
+   public:
+    explicit RouteReader(NavitInterface &navit);
+    void read();
+
+   signals:
+    void pathsRead(const std::vector<RoutePath> &paths);
+
+   private:
+    NavitInterface &m_navit;
+};
 
 /**
  * @brief The active route as a ribbon
@@ -27,9 +47,10 @@ class RouteGeometry : public QQuick3DGeometry {
     Q_PROPERTY(QVector3D position READ position NOTIFY positionChanged)
 
    public:
-    using Path = std::vector<QPointF>;
+    using Path = RoutePath;
 
     using QQuick3DGeometry::QQuick3DGeometry;
+    ~RouteGeometry() override;
 
     NavitInstance *navit() const { return m_navit; }
     void setNavit(NavitInstance *navit);
@@ -59,7 +80,8 @@ class RouteGeometry : public QQuick3DGeometry {
     QPointer<MapCameraController> m_camera;
     std::vector<Path> m_paths;
     QPointF m_origin;
-    CoreCallbacks m_callbacks; /**< Has to be destroyed first, the callbacks use the other members */
+    RouteReader *m_reader = nullptr;
 
+    void stopReader();
     void showRoute();
 };

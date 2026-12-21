@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "config_loader.h"
+#include "core/core_thread.h"
 #include "navit.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
@@ -105,6 +106,7 @@ class TestRenderer3d : public QObject {
     QTemporaryDir m_dir;
     NavitConfig m_config;
     std::unique_ptr<Navit> m_navit;
+    std::unique_ptr<QQmlApplicationEngine> m_engine; /**< Only one engine can use the object Navit */
     std::shared_ptr<const MapStyle> m_style;
     std::shared_ptr<TileBuilder> m_builder;
 
@@ -160,6 +162,7 @@ class TestRenderer3d : public QObject {
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
         m_navit = std::make_unique<Navit>(m_config);
+        m_engine = std::make_unique<QQmlApplicationEngine>();
         Layout *layout = m_navit->getCurrentLayout();
         QVERIFY(layout);
         m_style = MapStyle::fromLayout(*layout);
@@ -538,10 +541,36 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    void followsChangesOfNavit() {
+        auto *navit = m_engine->singletonInstance<NavitInstance *>("Navit", "Navit");
+        QVERIFY(navit);
+        MapCameraController controller;
+        controller.setNavit(navit);
+        MapTileManager manager;
+        manager.setNavit(navit);
+        RouteReader reader(navit->getNavit());
+        auto route = std::make_unique<RouteGeometry>();
+        route->setNavit(navit);
+        /* the addresses of the signals are different in the plugin on Windows */
+        QSignalSpy style_spy(&manager, SIGNAL(styleChanged()));
+        QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
+
+        NavitSignals &navit_signals = navit->getNavit().getSignals();
+        CoreThread::run([&] { emit navit_signals.layoutChanged(); });
+        QTRY_COMPARE(style_spy.size(), 1);
+
+        CoreThread::run([&] { emit navit_signals.routeChanged(); });
+        QTRY_COMPARE(route_spy.size(), 1);
+        for (int i = 0; i < 100; i++) {
+            CoreThread::run([&] { emit navit_signals.routeChanged(); });
+            route = std::make_unique<RouteGeometry>();
+            route->setNavit(navit);
+        }
+    }
+
     void viewShowsTheMap() {
-        QQmlApplicationEngine engine;
-        engine.loadData(window_qml);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        m_engine->loadData(window_qml);
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
         QVERIFY(window);
         QObject *loader = window->findChild<QObject *>("loader");
         QVERIFY(loader);
@@ -580,6 +609,7 @@ class TestRenderer3d : public QObject {
 
     void cleanupTestCase() {
         m_builder.reset();
+        m_engine.reset();
         if (m_navit) m_navit->shutdown();
         m_navit.reset();
         QDir::setCurrent(QDir::tempPath());

@@ -93,7 +93,8 @@ class GraphicsContextQt : public NavitGraphicsContextInterface {
 class GraphicsQt : public QObject, public NavitGraphicsInterface {
     Q_OBJECT
    public:
-    GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent = nullptr);
+    /** @param resized Is called on the core thread when the size of the map has changed */
+    GraphicsQt(NavitInterface &navit, std::function<void(int w, int h)> resized, QObject *parent = nullptr);
     GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
     ~GraphicsQt();
 
@@ -126,13 +127,8 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
 
     std::unique_ptr<NavitGraphicsFontInterface> font_new(const QString &family, int size, int flags) override;
 
-    void resize_callback(int w, int h) override;
-    void run_on_render_thread(std::function<void()> task, bool wait) override;
-    void post_to_render_thread(std::function<void()> task) override;
-    void stop_render_thread() override;
     int fullscreen(int on);
     static int static_fullscreen(struct window *w, int on);
-    callback_list *get_callbacks();
 
     void overlay_disable(int disable) override;
     void overlay_resize(struct point *p, int w, int h, int wraparound) override;
@@ -146,10 +142,10 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
    private:
     GraphicsQt *const m_parent; /**< The graphics this is an overlay of, `nullptr` for the root graphics */
     GraphicsQt &m_root;
-    callback_list *m_callbacks = nullptr;
+    std::function<void(int, int)> m_resized;        /**< Only set for the root graphics */
     std::unique_ptr<NavitInstance> m_navitInstance; /**< Only set for the root graphics */
 
-    /* Drawing state, only to be used by the thread that draws (see run_on_render_thread) */
+    /* Drawing state, only to be used by the core thread */
     QElapsedTimer m_elapsedTimer;
     QSize m_size;
     QPoint m_position;

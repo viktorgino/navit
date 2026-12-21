@@ -2,167 +2,112 @@
 
 #include "core/logging.h"
 
-POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, int screenX, int screenY, int distance)
-    : m_navitInstance(navitInstance), m_filter(filter), m_screenX(screenX), m_screenY(screenY), m_distance(distance) {
-    NavitInterface &navit = m_navitInstance->getNavit();
-    struct pcoord pcenter;
+/** Number of items that are read before the core thread can do something else */
+static constexpr int items_per_step = 100;
 
+POISearchWorker::POISearchWorker(NavitInterface &navit, QString filter, int screenX, int screenY, int distance)
+    : m_navit(navit), m_filter(filter), m_screenX(screenX), m_screenY(screenY), m_distance(distance) {}
+
+POISearchWorker::~POISearchWorker() {
+    closeMap();
+    if (m_h) mapset_close(m_h);
+    map_selection_destroy(m_sel);
+}
+
+void POISearchWorker::start() { m_step.start(0, true); }
+
+void POISearchWorker::prepare() {
     if (m_screenX < 0) {
-        m_screenX = navit.get_width() / 2;
-        m_screenY = navit.get_height() / 2;
+        m_screenX = m_navit.get_width() / 2;
+        m_screenY = m_navit.get_height() / 2;
     }
 
-    const Transform *trans = navit.get_trans();
+    const Transform *trans = m_navit.get_trans();
     m_pro = trans->pro();
     /* use the center if there is only sky at this place */
     m_center = to_coord(trans->toMap({m_screenX, m_screenY}).value_or(trans->center()));
 
-    pcenter.x = m_center.x;
-    pcenter.y = m_center.y;
-    pcenter.pro = m_pro;
-
-    int distanceSel = m_distance * transform_scale(abs(m_center.y) + m_distance * 1.5);
-    qCDebug(lcGui) << "distanceSel : " << distanceSel;
-    m_sel = map_selection_rect_new(&(pcenter), distanceSel, 18);
-
-    dbg(lvl_debug, "screenX : %d screenY : %d center is at %x, %x", m_screenX, m_screenY, m_center.x, m_center.y);
-
-    m_h = mapset_open(navit.get_mapset());
+    struct pcoord pcenter = {m_pro, m_center.x, m_center.y};
+    const int distance = m_distance * transform_scale(abs(m_center.y) + m_distance * 1.5);
+    m_sel = map_selection_rect_new(&pcenter, distance, 18);
+    m_h = mapset_open(m_navit.get_mapset());
 }
 
-POISearchWorker::~POISearchWorker() {
-    qCDebug(lcGui) << "Deleting POISearchWorker";
-    finish();
-
-    //    if(m_sel){
-    //        map_selection_destroy(m_sel);
-    //    }
-    //    if(m_h){
-    //        mapset_close(m_h);
-    //    }
-    //    if (m_idleCallback){
-    //        callback_destroy(m_idleCallback);
-    //    }
-}
-void POISearchWorker::start() {
-    qCDebug(lcGui) << "Starting POISearchWorker";
-    this->m_idleCallback = callback_new_1(callback_cast(POISearchWorker::callbackHandler), this);
-    this->m_idle = event_add_idle(100, this->m_idleCallback);
-}
-
-void POISearchWorker::callbackHandler(POISearchWorker this_) { this_.proccess(); }
-void POISearchWorker::proccess() {
-    if (!m_idle || !m_idleCallback) {
-        qCDebug(lcGui) << "  m_idle or m_idleCallbackis null returning";
+void POISearchWorker::process() {
+    if (!m_h) prepare();
+    if (!m_mr && !openNextMap()) {
+        m_step.stop();
         return;
     }
-    if (!m_mr) {
-        qCDebug(lcGui) << "  m_mr is null, proccessMapset";
-        proccessMapset();
-    }
-    else if (!m_item) {
-        qCDebug(lcGui) << "  m_item is null, proccessMapset";
-        map_rect_destroy(m_mr);
-        proccessMapset();
-    }
-
-    if (m_mr) {
-        for (int i = 0; i < 100; i++) {
-            proccessMapsetItem();
-            if (!m_item) {
-                return;
-            }
+    for (int i = 0; i < items_per_step; i++) {
+        struct item *item = map_rect_get_item(m_mr);
+        if (!item) {
+            closeMap();
+            return;
         }
-    }
-    else {
-        qCDebug(lcGui) << "  mr is null, destroying";
-        map_selection_destroy(m_sel);
-        finish();
+        processItem(item);
     }
 }
 
-void POISearchWorker::proccessMapset() {
-    qCDebug(lcGui) << "    Processing mapset";
-    m_m = mapset_next(m_h, 1);
-    if (!m_m) {
-        qCDebug(lcGui) << "  Mapset is null";
-        m_selm = nullptr;
-        m_mr = nullptr;
-        return;
+bool POISearchWorker::openNextMap() {
+    while (struct map *map = m_h ? mapset_next(m_h, 1) : nullptr) {
+        m_selm = map_selection_dup_pro(m_sel, m_pro, map_projection(map));
+        m_mr = map_rect_new(map, m_selm);
+        if (m_mr) return true;
+        closeMap();
     }
-    m_selm = map_selection_dup_pro(m_sel, m_pro, map_projection(m_m));
-    m_mr = map_rect_new(m_m, m_sel);
-
-    dbg(lvl_debug, "mr=%p", m_mr);
+    return false;
 }
 
-void POISearchWorker::proccessMapsetItem() {
-    //    qCDebug(lcGui) << "      Processing mapset Item";
-    if (!m_mr) {
-        return;
-    }
-    m_item = map_rect_get_item(m_mr);
-    if (!m_item) {
-        return;
-    }
-    if (!m_filter.isEmpty() && m_filter != item_to_name(m_item->type)) {
-        return;
-    }
-    NavitInterface &navit = m_navitInstance->getNavit();
+void POISearchWorker::closeMap() {
+    if (m_mr) map_rect_destroy(m_mr);
+    map_selection_destroy(m_selm);
+    m_mr = nullptr;
+    m_selm = nullptr;
+}
+
+void POISearchWorker::processItem(struct item *item) {
+    if (!m_filter.isEmpty() && m_filter != item_to_name(item->type)) return;
+
     struct coord c;
-    int idist = 0;
+    if (!item_is_poi(*item) || !item_coord_get_pro(item, &c, 1, m_pro) || !coord_rect_contains(&m_sel->u.c_rect, &c))
+        return;
+    const int distance = transform_distance(m_pro, &m_center, &c);
+    if (!distance) return;
 
-    if (item_is_poi(*m_item) && item_coord_get_pro(m_item, &c, 1, m_pro) && coord_rect_contains(&m_sel->u.c_rect, &c) &&
-        (idist = transform_distance(m_pro, &m_center, &c)) /* < m_distance*/) {
-        item_attr_rewind(m_item);
-        struct attr attr;
-        char *name;
-        char *icon = NavitHelper::get_icon(navit, m_item).toLocal8Bit().data();
+    const auto to_string = [item](const struct attr &attr) {
+        char *converted = map_convert_string(item->map, attr.u.str);
+        const QString ret = QString::fromUtf8(converted);
+        map_convert_free(converted);
+        return ret;
+    };
+    struct attr attr;
+    item_attr_rewind(item);
+    if (!item_attr_get(item, attr_label, &attr)) return;
+    const QString name = to_string(attr);
+    /* the label of many buildings is just their number */
+    if (item->type == type_poly_building && item_attr_get(item, attr_house_number, &attr) && name == to_string(attr))
+        return;
 
-        if (item_attr_get(m_item, attr_label, &attr)) {
-            name = map_convert_string(m_item->map, attr.u.str);
-
-            if (m_item->type == type_poly_building && item_attr_get(m_item, attr_house_number, &attr)) {
-                if (strcmp(name, map_convert_string_tmp(m_item->map, attr.u.str)) == 0) {
-                    g_free(name);
-                    return;
-                }
-            }
-
-            QString address = NavitHelper::getAddress(navit, c, "");
-            QString label = QString("%0, %1").arg(name).arg(address);
-            QVariantMap coords;
-            coords.insert("x", c.x);
-            coords.insert("y", c.y);
-            coords.insert("pro", m_pro);
-            QVariantMap poi;
-            poi.insert("name", QString::fromUtf8(name));
-            poi.insert("type", QString::fromUtf8(item_to_name(m_item->type)));
-            poi.insert("distance", idist);
-            poi.insert("icon", QString::fromUtf8(icon));
-            poi.insert("coords", coords);
-            poi.insert("address", address);
-            poi.insert("label", label);
-            emit gotSearchResult(poi);
-        }
-    }
-}
-
-void POISearchWorker::finish() {
-    qCDebug(lcGui) << "Finishing worker";
-    if (m_idle) {
-        event_remove_idle(m_idle);
-        m_idle = nullptr;
-    }
+    const QString address = NavitHelper::getAddress(m_navit, c, "");
+    QVariantMap coords;
+    coords.insert("x", c.x);
+    coords.insert("y", c.y);
+    coords.insert("pro", m_pro);
+    QVariantMap poi;
+    poi.insert("name", name);
+    poi.insert("type", QString::fromUtf8(item_to_name(item->type)));
+    poi.insert("distance", distance);
+    poi.insert("icon", NavitHelper::get_icon(m_navit, item));
+    poi.insert("coords", coords);
+    poi.insert("address", address);
+    poi.insert("label", QString("%0, %1").arg(name, address));
+    emit gotSearchResult(poi);
 }
 
 NavitPOIModel::NavitPOIModel(QObject *parent) {}
 
-NavitPOIModel::~NavitPOIModel() {
-    if (m_poiWorker) {
-        delete m_poiWorker;
-    }
-}
+NavitPOIModel::~NavitPOIModel() { stopWorker(); }
 
 void NavitPOIModel::setNavit(NavitInstance *navit) { m_navitInstance = navit; }
 
@@ -230,10 +175,12 @@ QString NavitPOIModel::getAddressString(struct item *item, int prependPostal) {
 
 void NavitPOIModel::stopWorker(bool clearModel) {
     if (m_poiWorker) {
-        m_poiWorker->finish();
-        m_poiWorker->deleteLater();
+        disconnect(m_poiWorker, nullptr, this, nullptr);
+        /* don't wait for it, it may be reading a map */
+        CoreThread::run([worker = m_poiWorker] { delete worker; });
         m_poiWorker = nullptr;
     }
+    m_searchId++;
     if (clearModel) {
         beginResetModel();
         m_pois.clear();
@@ -243,14 +190,17 @@ void NavitPOIModel::stopWorker(bool clearModel) {
 }
 void NavitPOIModel::search(QString filter, int screenX, int screenY, int distance) {
     stopWorker(true);
+    if (!m_navitInstance) return;
 
-    m_poiWorker = new POISearchWorker(m_navitInstance, filter, screenX, screenY, distance);
-    connect(m_poiWorker, &POISearchWorker::gotSearchResult, this, &NavitPOIModel::receiveSearchResult);
+    m_poiWorker = new POISearchWorker(m_navitInstance->getNavit(), filter, screenX, screenY, distance);
+    connect(m_poiWorker, &POISearchWorker::gotSearchResult, this, [this, id = m_searchId](const QVariantMap &poi) {
+        if (id == m_searchId) receiveSearchResult(poi);
+    });
+    CoreThread::adopt(m_poiWorker);
     m_poiWorker->start();
 }
 
-void NavitPOIModel::receiveSearchResult(QVariantMap poi) {
-    modelMutex.lock();
+void NavitPOIModel::receiveSearchResult(const QVariantMap &poi) {
     int index = 0;
     int poiDist = poi.value("distance").toInt();
     for (; index < m_pois.length(); index++) {
@@ -263,7 +213,6 @@ void NavitPOIModel::receiveSearchResult(QVariantMap poi) {
     beginInsertRows(QModelIndex(), index, index);
     m_pois.insert(index, poi);
     endInsertRows();
-    modelMutex.unlock();
 }
 
 void NavitPOIModel::setAsDestination(int index) {

@@ -80,7 +80,7 @@ class Navit : public QObject, public NavitInterface {
     void load_dynamic_mapsets();
 
     /**
-     * @brief Stop drawing and handling events. The objects used by the render thread can be destroyed afterwards.
+     * @brief Stop drawing and handling events. The objects used by the core thread can be destroyed afterwards.
      *
      * This is done by the destructor, but has to be done earlier if something else that uses Navit is destroyed first.
      */
@@ -96,8 +96,6 @@ class Navit : public QObject, public NavitInterface {
     void set_center(struct pcoord *center, int set_timeout_) override;
     int populate_search_results_map(GList *search_results, struct coord_rect *r) override;
     int set_attr(struct attr *attr) override;
-    void add_callback(struct callback *cb) override;
-    void remove_callback(struct callback *cb) override;
     struct navigation *get_navigation() override;
     struct route *get_route() override;
     void zoom_level(int level, struct point *p) override;
@@ -128,6 +126,7 @@ class Navit : public QObject, public NavitInterface {
 
     NavitVehicleInterface *getVehicle() override;
     NavitVehicleState getVehicleState() const override;
+    NavitSignals &getSignals() override { return m_signals; }
 
     // Other public functions
     struct map *get_search_results_map();
@@ -136,7 +135,6 @@ class Navit : public QObject, public NavitInterface {
     void draw_displaylist();
     void handle_resize(int w, int h);
     void set_timeout();
-    void handle_motion(struct point *p);
     void zoom_in_cursor(int factor);
     void zoom_out_cursor(int factor);
     void add_message(const char *message);
@@ -167,7 +165,6 @@ class Navit : public QObject, public NavitInterface {
     int set_vehicle_by_name(const QString &name);
     int block(int block);
     int get_blocked();
-    void motion_timeout();
     void predraw();
     void window_roadbook_update();
     void map_progress();
@@ -176,7 +173,7 @@ class Navit : public QObject, public NavitInterface {
     static char *get_user_data_directory(int create);
 
    signals:
-    /* These may be emitted from the render thread */
+    /* These may be emitted from the core thread */
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
     void fixTypeChanged(double &hdop);
@@ -185,9 +182,9 @@ class Navit : public QObject, public NavitInterface {
 
    private slots:
     void onVehiclePositionUpdated();
-    void onPositionChanged(const coord_geo &position);
 
    private:
+    NavitSignals m_signals;
     NavitConfig &m_config;
     PluginLoader m_plugins;
     Graphics m_graphics;
@@ -204,12 +201,10 @@ class Navit : public QObject, public NavitInterface {
     struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
     struct compass *m_compass = nullptr;
     struct speech *m_speech = nullptr;
-    struct callback_list *m_attr_cbl = nullptr;
     struct window *m_win = nullptr;
-    struct callback *m_nav_speech_cb = nullptr, *m_roadbook_callback = nullptr, *m_route_cb = nullptr;
+    struct callback *m_nav_speech_cb = nullptr, *m_roadbook_callback = nullptr;
     struct datawindow *m_roadbook_window = nullptr;
     struct messagelist *m_messages = nullptr;
-    struct callback *m_resize_callback = nullptr, *m_motion_callback = nullptr, *m_predraw_callback = nullptr;
     struct vehicleprofile *m_vehicleprofile = nullptr;
     struct bookmarks *m_bookmarks = nullptr;
     GList *m_vehicleprofiles = nullptr;
@@ -218,10 +213,6 @@ class Navit : public QObject, public NavitInterface {
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
     struct map *m_former_destination = nullptr;
-    struct point m_pressed{}, m_last{}, m_current{};
-
-    struct event_timeout *m_button_timeout = nullptr, *m_motion_timeout = nullptr;
-    struct callback *m_motion_timeout_callback = nullptr;
     struct log *m_textfile_debug_log = nullptr;
     struct pcoord m_destination{};
     int m_destination_valid = 0;
@@ -258,7 +249,6 @@ class Navit : public QObject, public NavitInterface {
 
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
-    int set_graphics();
     void projection_set(enum projection pro, int draw_);
     void mark_navigation_stopped(char *former_destination_file);
     int former_destinations_active();

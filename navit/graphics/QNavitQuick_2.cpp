@@ -27,9 +27,7 @@
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
-#include "callback.h"
 #include "debug.h"
-#include "event.h"
 
 #include "point.h" /* needs to be before graphics.h */
 
@@ -45,23 +43,22 @@
 #endif
 #include "QNavitQuick_2.h"
 #include "graphics_qt.h"
-#include "event_qt.h"
+#include "core/core_thread.h"
 #include <QPainter>
 
 QNavitQuick_2::QNavitQuick_2(QQuickItem *parent) : QQuickPaintedItem(parent) {
     setAcceptedMouseButtons(Qt::AllButtons);
-
-    connect(this, &QNavitQuick_2::onResizeEvent, qt_timer, &QtGraphicsWorker::resizeEvent);
-    connect(this, &QNavitQuick_2::onMapMove, qt_timer, &QtGraphicsWorker::mapMove);
-    connect(this, &QNavitQuick_2::onZoomIn, qt_timer, &QtGraphicsWorker::zoomIn);
-    connect(this, &QNavitQuick_2::onZoomOut, qt_timer, &QtGraphicsWorker::zoomOut);
-    connect(this, &QNavitQuick_2::onZoomToRoute, qt_timer, &QtGraphicsWorker::zoomToRoute);
-    connect(this, &QNavitQuick_2::onSetNumAttr, qt_timer, &QtGraphicsWorker::setNumAttr);
-    connect(this, &QNavitQuick_2::onCenterOnPosition, qt_timer, &QtGraphicsWorker::centerOnPosition);
-    connect(this, &QNavitQuick_2::onSetPitch, qt_timer, &QtGraphicsWorker::setPitch);
 }
 
-QNavitQuick_2::~QNavitQuick_2() { unregisterCallbacks(); }
+QNavitQuick_2::~QNavitQuick_2() = default;
+
+/** @brief Change something on the core thread, does nothing if there is no Navit */
+void QNavitQuick_2::postToNavit(std::function<void(NavitInterface &navit)> task) {
+    if (!m_navitInstance) return;
+    CoreThread::post([navit = m_navitInstance, task = std::move(task)] {
+        if (navit) task(navit->getNavit());
+    });
+}
 
 void QNavitQuick_2::paint(QPainter *painter) {
     if (!m_graphics) return;
@@ -80,11 +77,14 @@ void QNavitQuick_2::geometryChange(const QRectF &newGeometry, const QRectF &oldG
 }
 
 /**
- * @brief Tell Navit about the size of the map. The render thread changes its buffers, and draws the map again.
+ * @brief Tell Navit about the size of the map. The core thread changes the buffers, and draws the map again.
  */
 void QNavitQuick_2::requestResize() {
     const QSize size = QSizeF(width(), height()).toSize();
-    if (m_navitInstance && !size.isEmpty()) emit onResizeEvent(m_navitInstance, size.width(), size.height());
+    if (size.isEmpty()) return;
+    postToNavit([graphics = m_graphics, size](NavitInterface &) {
+        if (graphics) graphics->resize(size.width(), size.height());
+    });
 }
 
 void QNavitQuick_2::mousePressEvent(QMouseEvent *event) {
@@ -160,25 +160,39 @@ void QNavitQuick_2::onMapUpdated(qlonglong scale) {
     }
 }
 void QNavitQuick_2::mapMove(int originX, int originY, int destinationX, int destinationY) {
-    emit onMapMove(m_navitInstance, QPoint(originX, originY), QPoint(destinationX, destinationY));
+    postToNavit([=](NavitInterface &navit) {
+        struct point origin = {originX, originY}, destination = {destinationX, destinationY};
+        navit.drag_map(&origin, &destination);
+    });
 }
 
-void QNavitQuick_2::zoomIn(int zoomLevel) { emit onZoomIn(m_navitInstance, zoomLevel, std::nullopt); }
-void QNavitQuick_2::zoomOut(int zoomLevel) { emit onZoomOut(m_navitInstance, zoomLevel, std::nullopt); }
+void QNavitQuick_2::zoomIn(int zoomLevel) {
+    postToNavit([=](NavitInterface &navit) { navit.zoom_in(zoomLevel, nullptr); });
+}
+
+void QNavitQuick_2::zoomOut(int zoomLevel) {
+    postToNavit([=](NavitInterface &navit) { navit.zoom_out(zoomLevel, nullptr); });
+}
 
 void QNavitQuick_2::zoomInToPoint(int zoomLevel, int x, int y) {
-    emit onZoomIn(m_navitInstance, zoomLevel, QPoint(x, y));
+    postToNavit([zoomLevel, p = point{x, y}](NavitInterface &navit) mutable { navit.zoom_in(zoomLevel, &p); });
 }
 
 void QNavitQuick_2::zoomOutFromPoint(int zoomLevel, int x, int y) {
-    emit onZoomOut(m_navitInstance, zoomLevel, QPoint(x, y));
+    postToNavit([zoomLevel, p = point{x, y}](NavitInterface &navit) mutable { navit.zoom_out(zoomLevel, &p); });
 }
-void QNavitQuick_2::zoomToRoute() { emit onZoomToRoute(m_navitInstance); }
+
+void QNavitQuick_2::zoomToRoute() {
+    postToNavit([](NavitInterface &navit) { navit.zoom_to_route(1); });
+}
 
 void QNavitQuick_2::setNavitNumProperty(enum attr_type type, int value) {
-    if (m_navitInstance) {
-        emit onSetNumAttr(m_navitInstance, type, value);
-    }
+    postToNavit([type, value](NavitInterface &navit) {
+        struct attr attr;
+        attr.type = type;
+        attr.u.num = value;
+        navit.set_attr(&attr);
+    });
 }
 
 int QNavitQuick_2::getNavitNumProperty(enum attr_type type) {
@@ -191,7 +205,7 @@ int QNavitQuick_2::getNavitNumProperty(enum attr_type type) {
 
 void QNavitQuick_2::setPitch(int pitch) {
     if (m_navitInstance) {
-        emit onSetPitch(m_navitInstance, pitch);
+        postToNavit([pitch](NavitInterface &navit) { navit.setPitch(pitch); });
         m_pitch = pitch;
         emit propertiesChanged();
     }
@@ -210,24 +224,11 @@ void QNavitQuick_2::setOrientation(int orientation) { setNavitNumProperty(attr_o
 
 NavitInstance *QNavitQuick_2::navitInstance() { return m_navitInstance; }
 
-void QNavitQuick_2::unregisterCallbacks() {
-    if (m_navitInstance) {
-        /* the callbacks are called by the render thread */
-        qt_event_run(
-            [this] {
-                for (struct callback *cb : std::as_const(m_callbacks)) m_navitInstance->getNavit().remove_callback(cb);
-            },
-            true);
-    }
-    for (struct callback *cb : std::as_const(m_callbacks)) callback_destroy(cb);
-    m_callbacks.clear();
-}
-
 void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
     if (m_navitInstance == navit) return;
     if (m_navitInstance) {
-        unregisterCallbacks();
         disconnect(m_navitInstance, nullptr, this, nullptr);
+        disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
     }
 
     m_navitInstance = navit;
@@ -235,18 +236,28 @@ void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
     if (m_navitInstance) {
         NavitInterface &navit_interface = m_navitInstance->getNavit();
 
-        /* both are emitted from the render thread */
+        /* both are emitted from the core thread */
         connect(navit, &NavitInstance::mapUpdated, this, &QNavitQuick_2::onMapUpdated, Qt::QueuedConnection);
         connect(navit, &NavitInstance::overlayUpdated, this, [this] { update(); }, Qt::QueuedConnection);
 
-        for (enum attr_type type : {attr_orientation, attr_follow_cursor, attr_tracking, attr_autozoom_active}) {
-            m_callbacks.append(callback_new_attr_1(callback_cast(QNavitQuick_2::attributeCallbackHandler), type, this));
-        }
-        qt_event_run(
-            [this, &navit_interface] {
-                for (struct callback *cb : std::as_const(m_callbacks)) navit_interface.add_callback(cb);
-            },
-            true);
+        const NavitSignals *signal = &navit_interface.getSignals();
+        connect(signal, &NavitSignals::orientationChanged, this, [this](int degrees) {
+            m_orientation = degrees;
+            emit propertiesChanged();
+        });
+        connect(signal, &NavitSignals::followCursorChanged, this, [this](bool enabled) {
+            m_followVehicle = enabled;
+            emit propertiesChanged();
+        });
+        connect(signal, &NavitSignals::trackingChanged, this, [this](bool enabled) {
+            m_tracking = enabled;
+            emit propertiesChanged();
+        });
+        connect(signal, &NavitSignals::autozoomChanged, this, [this](bool enabled) {
+            m_autoZoom = enabled;
+            emit propertiesChanged();
+        });
+
         m_orientation = getNavitNumProperty(attr_orientation);
         m_followVehicle = getNavitNumProperty(attr_follow_cursor);
         m_tracking = getNavitNumProperty(attr_tracking);
@@ -268,33 +279,6 @@ QPoint QNavitQuick_2::coordinateAt(int x, int y) {
     return {c.x, c.y};
 }
 
-void QNavitQuick_2::centerOnPosition() { emit onCenterOnPosition(m_navitInstance); }
-
-void QNavitQuick_2::attributeCallbackHandler(QNavitQuick_2 *navitGraph, NavitHandle *this_, attr *attr) {
-    navitGraph->attributeCallback(attr);
-}
-void QNavitQuick_2::attributeCallback(attr *attr) {
-    /* called from the render thread */
-    QMetaObject::invokeMethod(
-        this, [this, type = attr->type, value = static_cast<int>(attr->u.num)] { setNavitProperty(type, value); });
-}
-
-void QNavitQuick_2::setNavitProperty(enum attr_type type, int value) {
-    switch (type) {
-        case attr_orientation:
-            m_orientation = value;
-            break;
-        case attr_follow_cursor:
-            m_followVehicle = value;
-            break;
-        case attr_tracking:
-            m_tracking = value;
-            break;
-        case attr_autozoom_active:
-            m_autoZoom = value;
-            break;
-        default:
-            return;
-    }
-    emit propertiesChanged();
+void QNavitQuick_2::centerOnPosition() {
+    postToNavit([](NavitInterface &navit) { navit.set_center_cursor_draw(); });
 }

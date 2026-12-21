@@ -15,8 +15,6 @@ qt_add_resources(GUI_QT_QML_QRC "gui/gui_qt_qml.qrc")
 add_library(
     graphics_qt SHARED
     graphics_qt.cpp
-    event_qt.cpp
-    qtgraphicsworker.cpp
     navitinstance.h
     gui/gui_qt_qml.cpp
     gui/navitpoimodel.cpp
@@ -39,8 +37,7 @@ set(NAVIT_RENDERER3D_SHADERS "")
 if(TARGET Qt6::Quick3D)
     target_sources(
         graphics_qt
-        PRIVATE ../renderer3d/core_callbacks.cpp
-                ../renderer3d/label_overlay_controller.cpp
+        PRIVATE ../renderer3d/label_overlay_controller.cpp
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_style.cpp

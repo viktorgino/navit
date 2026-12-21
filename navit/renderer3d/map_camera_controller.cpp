@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "event_qt.h"
+#include "core/core_thread.h"
 
 extern "C" {
 #include "transform.h"
@@ -25,13 +25,13 @@ static double ease(double seconds, double duration) { return 1 - std::exp(-secon
 
 void MapCameraController::setNavit(NavitInstance *navit) {
     if (m_navit == navit) return;
-    m_callbacks.clear();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
         NavitInterface &core = navit->getNavit();
         Point2i center;
         long scale = 16;
-        qt_event_run(
+        CoreThread::run(
             [&] {
                 center = core.get_trans()->center();
                 scale = core.get_trans()->scale();
@@ -49,9 +49,7 @@ void MapCameraController::setNavit(NavitInstance *navit) {
         if (core.get_attr(attr_tracking, &attr, nullptr)) m_tracking = attr.u.num;
         emit settingsChanged();
 
-        m_callbacks.add(navit, attr_position_coord_geo, [this] {
-            QMetaObject::invokeMethod(this, &MapCameraController::readVehicle);
-        });
+        connect(&core.getSignals(), &NavitSignals::vehicleMoved, this, &MapCameraController::readVehicle);
         readVehicle();
     }
     emit navitChanged();
@@ -151,7 +149,7 @@ void MapCameraController::setTracking(bool tracking) {
     if (m_tracking == tracking) return;
     m_tracking = tracking;
     if (m_navit) {
-        qt_event_post([navit = m_navit, tracking] {
+        CoreThread::post([navit = m_navit, tracking] {
             if (!navit) return;
             struct attr attr;
             attr.type = attr_tracking;

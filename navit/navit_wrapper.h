@@ -52,7 +52,6 @@ extern "C" {
     int navit_get_width(NavitHandle navit);
     int navit_get_height(NavitHandle navit);
     void navit_set_timeout(NavitHandle navit);
-    void navit_handle_motion(NavitHandle navit, struct point *p);
     void navit_zoom_in(NavitHandle navit, int factor, struct point *p);
     void navit_zoom_out(NavitHandle navit, int factor, struct point *p);
     void navit_zoom_in_cursor(NavitHandle navit, int factor);
@@ -87,8 +86,6 @@ extern "C" {
     int navit_remove_attr(NavitHandle navit, struct attr *attr);
     struct attr_iter *navit_attr_iter_new(void);
     void navit_attr_iter_destroy(struct attr_iter *iter);
-    void navit_add_callback(NavitHandle navit, struct callback *cb);
-    void navit_remove_callback(NavitHandle navit, struct callback *cb);
     void navit_set_position(NavitHandle navit, struct pcoord *c);
     struct gui *navit_get_gui(NavitHandle navit);
     struct transformation *navit_get_trans(NavitHandle navit);

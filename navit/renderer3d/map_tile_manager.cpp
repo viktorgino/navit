@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <unordered_set>
 
-#include "event_qt.h"
+#include "core/core_thread.h"
 #include "tile_selection.h"
 
 MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
@@ -15,7 +15,6 @@ MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
 }
 
 MapTileManager::~MapTileManager() {
-    m_callbacks.clear();
     cancelJobs();
     /* the maps may be destroyed after this */
     m_pool.waitForDone();
@@ -29,7 +28,7 @@ void MapTileManager::cancelJobs() {
 
 void MapTileManager::setNavit(NavitInstance *navit) {
     if (m_navit == navit) return;
-    m_callbacks.clear();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     cancelJobs();
     m_pool.waitForDone();
     clear();
@@ -37,10 +36,10 @@ void MapTileManager::setNavit(NavitInstance *navit) {
     m_navit = navit;
     if (navit) {
         std::vector<struct map *> maps;
-        qt_event_run([&] { maps = TileBuilder::staticMaps(navit->getNavit().get_mapset()); }, true);
+        CoreThread::run([&] { maps = TileBuilder::staticMaps(navit->getNavit().get_mapset()); }, true);
         m_builder = std::make_shared<TileBuilder>(std::move(maps));
         loadStyle();
-        m_callbacks.add(navit, attr_layout, [this] { QMetaObject::invokeMethod(this, &MapTileManager::reloadStyle); });
+        connect(&navit->getNavit().getSignals(), &NavitSignals::layoutChanged, this, &MapTileManager::reloadStyle);
         scheduleUpdate();
     }
     emit navitChanged();
@@ -58,7 +57,7 @@ void MapTileManager::setSource(std::shared_ptr<TileBuilder> builder, std::shared
 
 void MapTileManager::loadStyle() {
     std::shared_ptr<const MapStyle> style;
-    qt_event_run(
+    CoreThread::run(
         [&] {
             if (Layout *layout = m_navit->getNavit().getCurrentLayout()) style = MapStyle::fromLayout(*layout);
         },

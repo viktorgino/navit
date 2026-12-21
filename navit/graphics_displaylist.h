@@ -10,6 +10,7 @@
 #include <QList>
 #include "graphics.h"
 #include "config_loader_layout.h"
+#include "core/core_thread.h"
 #include "core/map_transform.h"
 
 #include <glib.h>
@@ -19,8 +20,6 @@ extern "C" {
 #include "item.h"
 #include "point.h"
 #include "transform.h"
-#include "callback.h"
-#include "event.h"
 #include "debug.h"
 #include "map.h"
 #include "mapset.h"
@@ -68,12 +67,12 @@ class GraphicsDisplayList {
     std::vector<displayitem *> get_clicked_list(Point2i p, int radius);
     void draw(const Transform &trans, Layout *layout, int flags);
     void do_draw(int cancel, int flags);
-    void load_mapset(
-        struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags);
-
-    static void static_do_draw(int cancel, int flags, void *context);
-    void draw_graphics(
-        struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags);
+    /**
+     * @brief Load the items of the maps and draw them
+     *
+     * @param async Return right away, and load the map while there is nothing else to do
+     */
+    void load_mapset(struct mapset *mapset, const Transform &trans, Layout *layout, int async, int flags);
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
@@ -86,7 +85,6 @@ class GraphicsDisplayList {
     int busy = 0;
     int m_workload = 0;
     QElapsedTimer m_load_timer;
-    struct callback *cb = nullptr;
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;
     std::optional<Transform> m_trans;    /**< The view that the map was loaded or drawn for */
@@ -99,8 +97,8 @@ class GraphicsDisplayList {
     struct map *m = nullptr;
     struct map_selection *m_map_selection = nullptr;
     struct map_rect *m_map_rect = nullptr;
-    struct callback *idle_cb = nullptr;
-    struct event_idle *idle_ev = nullptr;
+    int m_flags = 0; /**< For drawing the map when it is loaded */
+    CoreTimer m_load_step{[this] { do_draw(0, m_flags); }};
     unsigned int seq = 0;
     std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
     std::vector<struct coord> m_coords; /**< Buffer for the coordinates of the item that is being loaded */

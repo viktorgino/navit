@@ -24,7 +24,6 @@ extern "C" {
 #include "search.h"
 #include "bookmarks.h"
 
-#include "callback.h"
 #include "route.h"
 #include "navigation.h"
 #include "graphics.h"
@@ -54,9 +53,6 @@ class NavitRoute : public QObject {
    public:
     NavitRoute();
     void setNavit(NavitInstance *navitInstance);
-    static void routeCallbackHandler(NavitRoute *navitRoute);
-    static void destinationCallbackHandler(NavitRoute *navitRoute);
-    static void statusCallbackHandler(NavitRoute *navitRoute, int status);
     void routeUpdate();
     void destinationUpdate();
     void statusUpdate();

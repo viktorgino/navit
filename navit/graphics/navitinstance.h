@@ -9,9 +9,7 @@ extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
-#include "callback.h"
 #include "debug.h"
-#include "event.h"
 
 #include "point.h" /* needs to be before graphics.h */
 
@@ -42,13 +40,13 @@ class NavitInstance : public QObject {
 
    signals:
     /**
-     * @brief A new picture of the map is ready. Emitted from the render thread.
+     * @brief A new picture of the map is ready. Emitted from the core thread.
      *
      * @param scale The scale the map was drawn with
      */
     void mapUpdated(qlonglong scale);
     /**
-     * @brief The content or position of an overlay has changed. Emitted from the render thread.
+     * @brief The content or position of an overlay has changed. Emitted from the core thread.
      */
     void overlayUpdated();
 

@@ -3,15 +3,12 @@
 
 #include <QAbstractItemModel>
 #include <QDebug>
-#include <QThread>
-#include <QThreadPool>
-#include <QRunnable>
-#include <QMutex>
 #include <QMap>
 #include <QVariant>
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include "core/core_thread.h"
 #include "navitinstance.h"
 #include "navithelper.h"
 
@@ -29,45 +26,50 @@ extern "C" {
 
 #include "mapset.h"
 #include "search.h"
-
-#include "callback.h"
-#include "event.h"
 }
 
+/**
+ * @brief Searches for points of interest around a position
+ *
+ * Reads the maps in small steps, while the core thread has nothing else to do. Has to be destroyed on the core thread.
+ */
 class POISearchWorker : public QObject {
     Q_OBJECT
    public:
-    POISearchWorker(NavitInstance *navitInstance, QString filter, int screenX, int screenY, int distance);
-    ~POISearchWorker();
+    /**
+     * @param filter Name of the item type to search for, empty for all points of interest
+     * @param screenX Position on the screen, negative to use the center of the map
+     * @param distance In meters
+     */
+    POISearchWorker(NavitInterface &navit, QString filter, int screenX, int screenY, int distance);
+    ~POISearchWorker() override;
     void start();
-    void proccess();
-    void proccessMapset();
-    void proccessMapsetItem();
-    void finish();
-    static void callbackHandler(POISearchWorker this_);
+
    signals:
     void gotSearchResult(QVariantMap poi);
 
    private:
-    NavitInstance *m_navitInstance;
+    NavitInterface &m_navit;
     QString m_filter;
     int m_screenX;
     int m_screenY;
     int m_distance;
-    enum projection m_pro;
-    struct mapset_handle *m_h = nullptr;
+
+    enum projection m_pro {};
+    struct coord m_center{};
     struct map_selection *m_sel = nullptr;
-    struct coord m_center;
-
-    struct map *m_m = nullptr;
-
-    struct callback *m_idleCallback = nullptr;
-    struct event_idle *m_idle = nullptr;
-
-    struct item *m_item = nullptr;
+    struct mapset_handle *m_h = nullptr;
+    /* the map that is being read */
+    struct map_selection *m_selm = nullptr;
     struct map_rect *m_mr = nullptr;
 
-    struct map_selection *m_selm = nullptr;
+    CoreTimer m_step{[this] { process(); }};
+
+    void prepare();
+    void process();
+    bool openNextMap();
+    void closeMap();
+    void processItem(struct item *item);
 };
 
 class NavitPOIModel : public QAbstractItemModel {
@@ -103,17 +105,16 @@ class NavitPOIModel : public QAbstractItemModel {
     void addStop(int index, int position);
     void setNavit(NavitInstance *navit);
     void reset();
-   private slots:
-    void receiveSearchResult(QVariantMap poi);
 
    private:
+    void receiveSearchResult(const QVariantMap &poi);
     QList<QVariantMap> m_pois;
     NavitInstance *m_navitInstance = nullptr;
     QStringList m_poiTypes;
     QString getAddressString(struct item *item, int prependPostal);
     void stopWorker(bool clearModel = false);
     POISearchWorker *m_poiWorker = nullptr;
-    QMutex modelMutex;
+    int m_searchId = 0; /**< To recognize results of an earlier search that are still queued */
 };
 
 #endif  // NAVITPOIMODEL_H

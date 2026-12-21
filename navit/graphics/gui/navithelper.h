@@ -24,7 +24,6 @@ extern "C" {
 #include "search.h"
 #include "bookmarks.h"
 
-#include "event.h"
 #include "callback.h"
 }
 

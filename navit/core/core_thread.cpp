@@ -1,0 +1,113 @@
+#include "core/core_thread.h"
+
+#include <atomic>
+#include <mutex>
+
+#include <QCoreApplication>
+#include <QThread>
+#include <QTimer>
+
+#include "core/logging.h"
+
+namespace {
+enum class State { NotStarted, Running, Stopped };
+
+QThread *core_thread = nullptr;
+std::atomic<State> state = State::NotStarted;
+
+/** Belongs to the core thread as long as it is running. All tasks are for it, and the timers are its children. */
+QObject *context() {
+    static QObject *const object = new QObject; /* it could be used until the end of the program, so don't destroy it */
+    return object;
+}
+
+bool is_other_thread() { return state == State::Running && QThread::currentThread() != core_thread; }
+}  // namespace
+
+void CoreThread::start() {
+    if (state == State::Running) return;
+    core_thread = new QThread;
+    core_thread->setObjectName("core");
+    context()->moveToThread(core_thread);
+    state = State::Running;
+    core_thread->start();
+    qCDebug(lcCore) << "Started the core thread";
+}
+
+void CoreThread::stop() {
+    if (state != State::Running) return;
+    Q_ASSERT(is_other_thread());
+
+    QThread *const current = QThread::currentThread();
+    run(
+        [current] {
+            /* drop everything that isn't started yet, the objects it is for are about to be destroyed */
+            QCoreApplication::removePostedEvents(context());
+            const QList<QTimer *> timers = context()->findChildren<QTimer *>(Qt::FindDirectChildrenOnly);
+            for (QTimer *timer : timers) timer->stop();
+            context()->moveToThread(current);
+        },
+        true);
+    core_thread->quit();
+    core_thread->wait();
+    state = State::Stopped;
+    delete core_thread;
+    core_thread = nullptr;
+}
+
+void CoreThread::run(std::function<void()> task, bool wait) {
+    if (!is_other_thread())
+        task();
+    else
+        QMetaObject::invokeMethod(
+            context(), std::move(task), wait ? Qt::BlockingQueuedConnection : Qt::QueuedConnection);
+}
+
+void CoreThread::post(std::function<void()> task) {
+    if (state != State::Stopped) QMetaObject::invokeMethod(context(), std::move(task), Qt::QueuedConnection);
+}
+
+void CoreThread::adopt(QObject *object) {
+    if (is_other_thread()) object->moveToThread(core_thread);
+}
+
+/** The timer doesn't belong to a thread until it is used, because the core thread may be started later */
+static void claim_timer(QTimer *timer) {
+    if (!timer->thread()) timer->moveToThread(QThread::currentThread());
+}
+
+CoreTimer::CoreTimer(std::function<void()> function) : m_timer(new QTimer) {
+    QObject::connect(m_timer, &QTimer::timeout, m_timer, std::move(function));
+    m_timer->moveToThread(nullptr);
+}
+
+CoreTimer::~CoreTimer() {
+    CoreThread::run(
+        [timer = m_timer] {
+            claim_timer(timer);
+            timer->stop();
+            /* it is still used afterwards if this is called by its function */
+            timer->disconnect();
+            timer->deleteLater();
+        },
+        true);
+}
+
+void CoreTimer::start(int interval, bool repeat) {
+    CoreThread::run([timer = m_timer, interval, repeat] {
+        if (state == State::Stopped) return;
+        claim_timer(timer);
+        timer->setParent(context());
+        timer->setSingleShot(!repeat);
+        timer->start(interval);
+    });
+}
+
+void CoreTimer::stop() {
+    CoreThread::run(
+        [timer = m_timer] {
+            claim_timer(timer);
+            timer->stop();
+        },
+        true);
+}

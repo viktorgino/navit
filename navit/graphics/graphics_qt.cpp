@@ -25,9 +25,7 @@ extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
-#include "callback.h"
 #include "debug.h"
-#include "event.h"
 
 #include "point.h" /* needs to be before graphics.h */
 #include "transform.h"
@@ -36,7 +34,6 @@ extern "C" {
 #include "window.h"
 }
 
-#include "event_qt.h"
 #include "graphics_qt.h"
 #include "core/logging.h"
 // #include <QDBusConnection>
@@ -80,15 +77,9 @@ extern "C" {
 #include "renderer3d/vehicle_marker_geometry.h"
 #endif
 
-GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent)
-    : QObject(parent), m_parent(nullptr), m_root(*this), m_callbacks(cbl), m_size(200, 200) {
+GraphicsQt::GraphicsQt(NavitInterface &navit, std::function<void(int, int)> resized, QObject *parent)
+    : QObject(parent), m_parent(nullptr), m_root(*this), m_resized(std::move(resized)), m_size(200, 200) {
     qCDebug(lcGraphics) << "graphics_qt_new";
-
-    /* no event system requested by config. Default to our own */
-    if (!event_request_system("qt", "graphics_qt")) {
-        qFatal("Unable to request default event system for graphics_qt");
-        return;
-    }
 
     m_navitInstance = std::make_unique<NavitInstance>(navit, *this);
     qmlRegisterSingletonInstance("Navit", 1, 0, "Navit", m_navitInstance.get());
@@ -96,20 +87,13 @@ GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *paren
 }
 
 GraphicsQt::GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent)
-    : m_parent(&dynamic_cast<GraphicsQt &>(parent)),
-      m_root(m_parent->m_root),
-      m_callbacks(m_parent->m_callbacks),
-      m_size(w, h),
-      m_position(p.x, p.y) {
+    : m_parent(&dynamic_cast<GraphicsQt &>(parent)), m_root(m_parent->m_root), m_size(w, h), m_position(p.x, p.y) {
     qCDebug(lcGraphics) << "graphics_qt_new::overlay";
     m_parent->overlay_add(*this);
 }
 
 GraphicsQt::~GraphicsQt() {
-    if (m_parent)
-        m_parent->overlay_remove(*this);
-    else
-        stop_render_thread();
+    if (m_parent) m_parent->overlay_remove(*this);
 }
 
 void GraphicsQt::overlay_add(GraphicsQt &overlay) {
@@ -137,12 +121,6 @@ GraphicsFrame GraphicsQt::frame() const {
     if (!m_disable) collect_overlays(frame.overlays);
     return frame;
 }
-
-void GraphicsQt::run_on_render_thread(std::function<void()> task, bool wait) { qt_event_run(std::move(task), wait); }
-
-void GraphicsQt::post_to_render_thread(std::function<void()> task) { qt_event_post(std::move(task)); }
-
-void GraphicsQt::stop_render_thread() { qt_event_stop(); }
 
 /**
  * @brief Render or load an image file
@@ -399,11 +377,6 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
     }
 }
 
-void GraphicsQt::resize_callback(int w, int h) {
-    //        dbg(lvl_debug,"enter (%d, %d)", w, h);
-    callback_list_call_attr_2(m_callbacks, attr_resize, GINT_TO_POINTER(w), GINT_TO_POINTER(h));
-}
-
 void *GraphicsQt::get_data(char const *type) {
     //        dbg(lvl_debug,"enter: %s", type);
     if (strcmp(type, "window") == 0) {
@@ -412,7 +385,7 @@ void *GraphicsQt::get_data(char const *type) {
         win = g_new0(struct window, 1);
         win->priv = this;
         win->fullscreen = static_fullscreen;
-        resize_callback(m_size.width(), m_size.height());
+        m_resized(m_size.width(), m_size.height());
         return win;
     }
     if (strcmp(type, "engine") == 0) {
@@ -488,7 +461,10 @@ void GraphicsQt::overlay_resize(struct point *p, int w, int h, int wraparound) {
 /**
  * @brief Change the size of the picture. Takes effect the next time it is drawn.
  */
-void GraphicsQt::resize(int w, int h) { m_size = QSize(w, h); }
+void GraphicsQt::resize(int w, int h) {
+    m_size = QSize(w, h);
+    if (m_resized) m_resized(w, h);
+}
 
 #pragma region Unimplemented
 
@@ -631,8 +607,9 @@ std::unique_ptr<NavitGraphicsFontInterface> GraphicsQt::font_new(const QString &
 #pragma endregion
 #pragma region "Register plugin"
 
-static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics(NavitInterface &navit, callback_list *cbl) {
-    return std::make_unique<GraphicsQt>(navit, cbl);
+static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics(
+    NavitInterface &navit, std::function<void(int, int)> resized) {
+    return std::make_unique<GraphicsQt>(navit, std::move(resized));
 }
 
 static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics_overlay(
@@ -676,7 +653,6 @@ extern "C" G_MODULE_EXPORT void plugin_init() {
 #endif
 
     plugin_register_category(plugin_category_graphics, "qt", (void *)get_graphics_functions);
-    qt_event_init();
 }
 
 #pragma endregion

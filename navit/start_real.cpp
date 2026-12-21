@@ -34,7 +34,6 @@
 #include "navigation.h"
 #include "track.h"
 #include "debug.h"
-#include "event.h"
 #include "xmlconfig.h"
 #include "file.h"
 #include "search.h"

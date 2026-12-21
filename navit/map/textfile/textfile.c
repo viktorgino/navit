@@ -84,7 +84,7 @@ static int parse_line(struct map_rect_priv *mr, int attr) {
 static int textfile_coord_get(void *priv_data, struct coord *c, int count) {
     struct map_rect_priv *mr = priv_data;
     int ret = 0;
-    dbg(lvl_warning, "enter, count: %d", count);
+    dbg(lvl_debug, "enter, count: %d", count);
     while (count--) {
         if (mr->f && !feof(mr->f) && (!mr->item.id_hi || !mr->eoc) && parse_line(mr, mr->item.id_hi)) {
             if (c) {
