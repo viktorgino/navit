@@ -83,6 +83,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <math.h>
 #include "navit_nls.h"
@@ -1046,7 +1047,7 @@ struct map_selection *route_selection;
 struct map_selection *
 route_rect(int order, struct coord *c1, struct coord *c2, int rel, int abs)
 {
-    int dx, dy, sx = 1, sy = 1, d, m;
+    int dx, dy, d, m;
     struct map_selection *sel = g_new(struct map_selection, 1);
     if (!sel)
     {
@@ -1057,11 +1058,8 @@ route_rect(int order, struct coord *c1, struct coord *c2, int rel, int abs)
     sel->range.min = route_item_first;
     sel->range.max = route_item_last;
     dbg(lvl_debug, "%p %p", c1, c2);
-    dx = c1->x - c2->x;
-    dy = c1->y - c2->y;
-    if (dx < 0)
+    if (c1->x <= c2->x)
     {
-        sx = -1;
         sel->u.c_rect.lu.x = c1->x;
         sel->u.c_rect.rl.x = c2->x;
     }
@@ -1070,22 +1068,20 @@ route_rect(int order, struct coord *c1, struct coord *c2, int rel, int abs)
         sel->u.c_rect.lu.x = c2->x;
         sel->u.c_rect.rl.x = c1->x;
     }
-    if (dy < 0)
-    {
-        sy = -1;
-        sel->u.c_rect.lu.y = c2->y;
-        sel->u.c_rect.rl.y = c1->y;
-    }
-    else
+    if (c1->y >= c2->y)
     {
         sel->u.c_rect.lu.y = c1->y;
         sel->u.c_rect.rl.y = c2->y;
     }
-    if (dx * sx > dy * sy)
-        d = dx * sx;
     else
-        d = dy * sy;
-    m = d * rel / 100 + abs;
+    {
+        sel->u.c_rect.lu.y = c2->y;
+        sel->u.c_rect.rl.y = c1->y;
+    }
+    dx = sel->u.c_rect.rl.x - sel->u.c_rect.lu.x;
+    dy = sel->u.c_rect.lu.y - sel->u.c_rect.rl.y;
+    d = dx > dy ? dx : dy;
+    m = (int)(((int64_t)d * rel) / 100) + abs;
     sel->u.c_rect.lu.x -= m;
     sel->u.c_rect.rl.x += m;
     sel->u.c_rect.lu.y += m;
@@ -2187,10 +2183,14 @@ static int route_seg_speed(struct vehicleprofile *profile, struct route_segment_
 static int route_time_seg(struct vehicleprofile *profile, struct route_segment_data *over,
                           struct route_traffic_distortion *dist)
 {
+    int time = 0;
     int speed = route_seg_speed(profile, over, dist);
     if (!speed)
         return INT_MAX;
-    return over->len * 36 / speed + (dist ? dist->delay : 0);
+    time = over->len * 36 / speed + (dist ? dist->delay : 0);
+    if (!time)
+        time = 1;
+    return time;
 }
 
 /**
@@ -3146,6 +3146,16 @@ route_get_coord_dist(struct route *this_, int dist)
  * @param preferences The routing preferences
  * @return The new route path
  */
+static int route_graph_count_points(struct route_graph *this)
+{
+    int i, count = 0;
+    struct route_graph_point *p;
+    for (i = 0; i < HASH_SIZE; i++)
+        for (p = this->hash[i]; p; p = p->hash_next)
+            count++;
+    return count;
+}
+
 static struct route_path *route_path_new(struct route_graph *this, struct route_path *oldpath, struct route_info *pos,
                                          struct route_info *dst,
                                          struct vehicleprofile *profile)
@@ -3156,6 +3166,7 @@ static struct route_path *route_path_new(struct route_graph *this, struct route_
     int segs = 0, dir;                                            /* number of segments added to graph, direction of first segment */
     int val1 = INT_MAX, val2 = INT_MAX;                           /* total cost for s1 and s2, respectively */
     int val, val1_new, val2_new;
+    int max_segs;
     struct route_path *ret;
 
     if (!pos->street || !dst->street)
@@ -3246,9 +3257,17 @@ static struct route_path *route_path_new(struct route_graph *this, struct route_
     ret->path_hash = item_hash_new();
     dstinfo = NULL;
     posinfo = pos;
+    max_segs = route_graph_count_points(this);
     while (s && !dstinfo)
     { /* following start->seg, which indicates the least costly way to reach our destination */
         segs++;
+        if (segs > max_segs)
+        {
+            dbg(lvl_error, "path walk aborted after %d segments for a graph with %d points: seg chain is cyclic", segs,
+                max_segs);
+            route_path_destroy(ret, 0);
+            return NULL;
+        }
         if (s->start == start)
         {
             if (item_is_equal(s->data.item, dst->street->item) && (s->end->seg == s || !posinfo))
