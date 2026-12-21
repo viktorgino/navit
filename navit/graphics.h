@@ -38,7 +38,6 @@
 #include "NavitInterfaces.h"
 #include "config_loader_layout.h"
 #include "point2i.h"
-#include "navit_wrapper.h"
 #include "core/item_type.h"
 #include "core/map_transform.h"
 #include "graphics_polygons.h"

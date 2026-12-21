@@ -47,7 +47,7 @@ void NavitRoute::updateNextTurn(struct map *map) {
     MapCursor cursor({Map(map)});
     while (MapItem *item = cursor.next()) {
         if (item->type() == type_nav_position || item->type() == type_nav_none) continue;
-        const QString path = QString("%1_bk.svg").arg(graphics_icon_path(item->type().name()));
+        const QString path = QString("%1_bk.svg").arg(Graphics::icon_path(item->type().name()));
         const QUrl nextTurnIcon = QUrl::fromLocalFile(path);
         if (nextTurnIcon != m_nextTurnIcon) {
             m_nextTurnIcon = nextTurnIcon;

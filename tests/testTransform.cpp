@@ -7,7 +7,7 @@
 
 #include <glib.h>
 #include <graphics_polygons.h>
-#include <navit_wrapper.h>
+#include <graphics.h>
 #include "core/plugin_registry.h"
 #include "core/map_transform.h"
 
@@ -159,9 +159,8 @@ class TestTransform : public QObject {
     }
 
     void iconPathAndChargingStationPoi() {
-        QVERIFY(graphics_icon_path(nullptr) == nullptr);
-        char *res = graphics_icon_path("nonexistent_test_icon.png");
-        if (res != nullptr) g_free(res);
+        QVERIFY(Graphics::icon_path("test_icon.png").endsWith("/icons/test_icon.png"));
+        QCOMPARE(Graphics::icon_path("/folder/test_icon.png"), QString("/folder/test_icon.png"));
 
         QCOMPARE(item_from_name("poi_charging_station"), type_poi_charging_station);
         QVERIFY(QFile::exists(QStringLiteral(NAVIT_TEST_ICONS_DIR "/charging_station.svg")));

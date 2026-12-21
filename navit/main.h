@@ -20,8 +20,6 @@
 #ifndef NAVIT_MAIN_H
 #define NAVIT_MAIN_H
 
-#include "navit_wrapper.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -31,9 +29,6 @@ extern "C" {
     struct attr;
     struct iter *main_iter_new(void);
     void main_iter_destroy(struct iter *iter);
-    NavitHandle main_get_navit(struct iter *iter);
-    void main_add_navit(NavitHandle nav);
-    void main_remove_navit(NavitHandle nav);
     int main_add_attr(struct attr *attr);
     int main_remove_attr(struct attr *attr);
     void main_init(const char *program);

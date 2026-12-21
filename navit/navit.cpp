@@ -66,7 +66,6 @@ extern "C" {
 #include "navigation.h"
 #include "speech.h"
 #include "track.h"
-#include "vehicle_wrapper.h"
 #include "log.h"
 #include "file.h"
 #include "navit_nls.h"

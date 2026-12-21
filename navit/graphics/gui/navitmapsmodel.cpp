@@ -92,9 +92,7 @@ void NavitMapsModel::toggleMap(QString name) {
     if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
         struct attr active, activeSet;
-        struct attr_iter *iter;
 
-        iter = navit.attr_iter_new();
         for (map *map : navit.getMaps()) {
             if (getMapLabel(map) == name) {
                 map_get_attr(map, attr_active, &active, nullptr);
@@ -105,7 +103,6 @@ void NavitMapsModel::toggleMap(QString name) {
                 break;
             }
         }
-        navit_attr_iter_destroy(iter);
         update();
     }
 }

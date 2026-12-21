@@ -36,9 +36,6 @@ extern "C" {
 #include "point.h"
 }
 
-typedef void *GraphicsHandle;
-typedef void *GraphicsGCHandle;
-
 class Vehicle : public QObject, public NavitVehicleInterface {
     Q_OBJECT
    public:

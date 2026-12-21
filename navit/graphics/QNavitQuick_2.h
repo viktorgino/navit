@@ -29,7 +29,6 @@
 #include <QtMath>
 #include <functional>
 
-#include "navit_wrapper.h"
 extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */

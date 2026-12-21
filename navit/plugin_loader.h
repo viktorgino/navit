@@ -14,7 +14,6 @@ extern "C" {
 #include "navigation.h"
 #include "mapset.h"
 #include "map.h"
-#include "navit_wrapper.h"
 }
 
 class PluginLoader : public QObject {

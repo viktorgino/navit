@@ -54,7 +54,7 @@ void NavitVehiclesModel::update() {
         m_vehicles.clear();
         endResetModel();
 
-        iter = navit_attr_iter_new();
+        iter = NavitInterface::attr_iter_new();
         struct vehicleprofile *vehicleprofile = navit.get_vehicleprofile();
         QString activeVehicle = "";
         if (vehicleprofile) {
@@ -76,7 +76,7 @@ void NavitVehiclesModel::update() {
             m_vehicles.append(vehicles);
             endInsertRows();
         }
-        navit_attr_iter_destroy(iter);
+        NavitInterface::attr_iter_destroy(iter);
     }
 }
 
