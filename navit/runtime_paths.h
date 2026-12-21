@@ -13,7 +13,8 @@ namespace NavitPaths {
  *   "THIS_IS_THE_NAVIT_WORKING_DIR"), otherwise the folder above the "bin" of the program, or the one that the build
  *   was configured for.
  * - NAVIT_LIBDIR, NAVIT_SHAREDIR, NAVIT_LOCALEDIR, NAVIT_USER_DATADIR, NAVIT_LIBPREFIX and NAVIT_MAPS_DIR get their
- *   default values, which depend on NAVIT_PREFIX and on HOME.
+ *   default values, which depend on NAVIT_PREFIX and on the folder of the user: HOME, or QDir::homePath() if that
+ *   isn't set.
  *
  * A variable that is set already is never changed. Only LC_NUMERIC is always set to "C".
  *

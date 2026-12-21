@@ -451,12 +451,12 @@ class TestUtilities : public QObject {
         QCOMPARE(value("NAVIT_LOCALEDIR"), "/custom/");
         QCOMPARE(value("NAVIT_MAPS_DIR"), "/home/test/.navit/maps");
 
-        /* without HOME the data of the user is in the current folder */
+        /* without HOME, which is usual on Windows, it is the folder that Qt knows for the user. This is new */
         reset();
         qunsetenv("HOME");
         NavitPaths::initEnvironment("/test/navit/bin/navit");
-        QCOMPARE(value("NAVIT_USER_DATADIR"), ".//.navit");
-        QCOMPARE(value("NAVIT_MAPS_DIR"), ".//.navit/maps");
+        QCOMPARE(value("NAVIT_USER_DATADIR"), QDir::homePath() + "/.navit");
+        QCOMPARE(value("NAVIT_MAPS_DIR"), QDir::homePath() + "/.navit/maps");
 
         /* in the folder of a build everything is there, whatever the program is */
         const QString current = QDir::toNativeSeparators(QDir::currentPath());

@@ -159,8 +159,8 @@ void initEnvironment(const QString &program) {
     }
 
     const QString prefix = qEnvironmentVariable("NAVIT_PREFIX");
-    /* Not QDir::homePath(): without HOME, which is usual on Windows, the data of the user is in the current folder */
-    const QString home = qEnvironmentVariable("HOME", QStringLiteral("./"));
+    /* HOME is usually not set on Windows, the folder of the profile of the user is taken then */
+    const QString home = qEnvironmentVariable("HOME", QDir::homePath());
     if (build_folder) {
         setDefault("NAVIT_LIBDIR", prefix);
         setDefault("NAVIT_SHAREDIR", prefix);

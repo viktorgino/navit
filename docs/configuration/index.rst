@@ -13,7 +13,7 @@ Navit is configured with JSON files, which can be changed with any text editor:
 Navit comes with a default version of all of them. Don't change these: copy the file to one of the folders that are searched before instead. The folders are, in this order:
 
 * the current directory,
-* the folder of the user: ``$NAVIT_USER_DATADIR``, by default ``~/.navit`` on Linux,
+* the folder of the user: ``$NAVIT_USER_DATADIR``, by default ``.navit`` in ``$HOME``, or in the folder of your profile if that isn't set, as usual on Windows,
 * the folder where Navit is installed: ``$NAVIT_SHAREDIR``, the folder of the program and ``share/navit`` next to it,
 * the folders for configuration and data of the operating system, for example ``~/.config/navit/Navit`` on Linux.
 
