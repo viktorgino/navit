@@ -47,6 +47,9 @@ add_library(
     core/map_set.cpp
     core/map_transform.cpp
     core/plugin_registry.cpp
+    core/indexed_heap.h
+    core/router.h
+    core/router.cpp
     core/search_service.cpp
     core/sun.cpp
     core/tracking.h

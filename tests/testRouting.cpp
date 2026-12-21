@@ -1,28 +1,22 @@
 #include <QTest>
 
-#include <memory>
 #include <vector>
 
 #include "config_loader.h"
 #include "core/coordinates.h"
+#include "core/router.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 
-extern "C" {
-#include "item.h"
-#include "map.h"
-#include "route.h"
-}
-
 namespace {
 
-struct RouteDeleter {
-    void operator()(struct route *r) const { route_destroy(r); }
-};
-
-struct pcoord makePcoord(double lat, double lng) {
+Point2i makePoint(double lat, double lng) {
     const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
-    return {projection_mg, c->x, c->y};
+    return *c;
+}
+
+RouteWaypoint makeWaypoint(double lat, double lng, const QString &desc = {}) {
+    return {makePoint(lat, lng), projection_mg, desc};
 }
 
 }  // namespace
@@ -39,39 +33,28 @@ class TestRouting : public QObject {
         return nullptr;
     }
 
-    QByteArray runLegacyRoute(
-        struct mapset *mapset, const char *label, const VehicleProfile &prof, struct pcoord start,
-        const std::vector<struct pcoord> &dests) {
-        struct attr *attrs[] = {nullptr};
-        const std::unique_ptr<struct route, RouteDeleter> rt(route_new(nullptr, attrs));
-        route_set_mapset(rt.get(), mapset);
-        route_set_projection(rt.get(), projection_mg);
-        route_set_profile(rt.get(), &prof);
-        route_set_position(rt.get(), &start);
-        std::vector<struct pcoord> d = dests;
-        route_set_destinations(rt.get(), d.data(), static_cast<int>(d.size()), 0);
+    QByteArray runRouter(
+        struct mapset *mapset, const char *label, const VehicleProfile &prof, Point2i start,
+        const std::vector<RouteWaypoint> &dests) {
+        Router router;
+        router.setMapSet(MapSet(mapset));
+        router.setProjection(projection_mg);
+        router.setProfile(&prof);
+        router.setPosition(start, projection_mg, false);
+        router.setDestinations(dests, false);
 
-        struct attr status{}, len{}, time{};
-        const int st = route_get_attr(rt.get(), attr_route_status, &status, nullptr) ? int(status.u.num) : -1;
-        const int length = route_get_attr(rt.get(), attr_destination_length, &len, nullptr) ? int(len.u.num) : -1;
-        const int eta = route_get_attr(rt.get(), attr_destination_time, &time, nullptr) ? int(time.u.num) : -1;
-
-        int segCount = 0;
-        if (struct map *rmap = route_get_map(rt.get())) {
-            if (struct map_rect *mr = map_rect_new(rmap, nullptr)) {
-                while (struct item *it = map_rect_get_item(mr)) {
-                    if (it->type == type_street_route) ++segCount;
-                }
-                map_rect_destroy(mr);
-            }
-        }
-        return QString::asprintf("%s status=%d len=%d time=%d segs=%d", label, st, length, eta, segCount).toUtf8();
+        const RouteResult res = router.result();
+        const int length = res.segments.empty() ? -1 : res.totalDistance;
+        const int eta = res.segments.empty() ? -1 : res.totalTime;
+        return QString::asprintf(
+                   "%s status=%d len=%d time=%d segs=%d", label, static_cast<int>(res.status), length, eta,
+                   static_cast<int>(res.segments.size()))
+            .toUtf8();
     }
 
    private slots:
     void initTestCase() {
         QVERIFY(MapFixture::init());
-        route_init();
 
         NavitVehicleProfilesConfig config;
         QString error;
@@ -84,7 +67,7 @@ class TestRouting : public QObject {
         QVERIFY(profile("car_shortest") != nullptr);
     }
 
-    /** Characterization test against legacy route.c on search_test.bin */
+    /** Verifies exact parity with legacy route.c golden baseline on search_test.bin */
     void goldenRoutes() {
         const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map != nullptr);
@@ -94,29 +77,29 @@ class TestRouting : public QObject {
         QList<QByteArray> lines;
 
         // 1. Ringallee south -> Hafenweg north (car)
-        lines << runLegacyRoute(
-            mapset.get(), "car_ringallee_to_hafenweg", *profile("car"), makePcoord(48.0970, 11.4993),
-            {makePcoord(48.1030, 11.5031)});
+        lines << runRouter(
+            mapset.get(), "car_ringallee_to_hafenweg", *profile("car"), makePoint(48.0970, 11.4993),
+            {makeWaypoint(48.1030, 11.5031)});
 
         // 2. Reverse: Hafenweg north -> Ringallee south (car)
-        lines << runLegacyRoute(
-            mapset.get(), "car_hafenweg_to_ringallee", *profile("car"), makePcoord(48.1030, 11.5031),
-            {makePcoord(48.0970, 11.4993)});
+        lines << runRouter(
+            mapset.get(), "car_hafenweg_to_ringallee", *profile("car"), makePoint(48.1030, 11.5031),
+            {makeWaypoint(48.0970, 11.4993)});
 
         // 3. Hauptstraße west -> Am Markt footway (pedestrian uses footway)
-        lines << runLegacyRoute(
-            mapset.get(), "ped_to_footway", *profile("pedestrian"), makePcoord(48.1002, 11.5010),
-            {makePcoord(48.1039, 11.5045)});
+        lines << runRouter(
+            mapset.get(), "ped_to_footway", *profile("pedestrian"), makePoint(48.1002, 11.5010),
+            {makeWaypoint(48.1039, 11.5045)});
 
         // 4. Multi-waypoint: Ringallee -> Hafenweg -> Hauptstraße east (car)
-        lines << runLegacyRoute(
-            mapset.get(), "car_multi_waypoint", *profile("car"), makePcoord(48.0970, 11.4993),
-            {makePcoord(48.1025, 11.5031), makePcoord(48.1011, 11.5055)});
+        lines << runRouter(
+            mapset.get(), "car_multi_waypoint", *profile("car"), makePoint(48.0970, 11.4993),
+            {makeWaypoint(48.1025, 11.5031), makeWaypoint(48.1011, 11.5055)});
 
         // 5. Disconnected component (Alphastadt -> Dorfstraße in Alphaville, no connecting road)
-        lines << runLegacyRoute(
-            mapset.get(), "car_unreachable", *profile("car"), makePcoord(48.1002, 11.5010),
-            {makePcoord(48.1502, 11.6015)});
+        lines << runRouter(
+            mapset.get(), "car_unreachable", *profile("car"), makePoint(48.1002, 11.5010),
+            {makeWaypoint(48.1502, 11.6015)});
 
         MapFixture::compareWithGolden(lines, "routing_golden.txt");
     }
