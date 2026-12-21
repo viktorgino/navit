@@ -69,7 +69,7 @@ class TestCoreThread : public QObject {
         /* only possible in a new process, see main() */
         QVERIFY(s_posted_thread);
         QCOMPARE(s_posted_early.load(), 1);
-        QTRY_VERIFY(s_timer_early > 1);
+        QVERIFY(s_timer_early > 1);
         QVERIFY(s_posted_thread != QThread::currentThread());
         s_early_timer.reset();
     }
@@ -264,7 +264,8 @@ int main(int argc, char **argv) {
     TestCoreThread::s_early_timer->start(1, true);
     CoreThread::start();
     CoreThread::run([] {}, true);
-    while (!TestCoreThread::s_timer_early) QThread::yieldCurrentThread();
+    /* the timer is stopped after the first test */
+    while (TestCoreThread::s_timer_early < 2) QThread::yieldCurrentThread();
 
     TestCoreThread test;
     return QTest::qExec(&test, argc, argv);

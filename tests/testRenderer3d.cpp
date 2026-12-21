@@ -16,6 +16,7 @@
 #include "config_loader.h"
 #include "core/core_thread.h"
 #include "navit.h"
+#include "runtime_paths.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
 #include "renderer3d/map_camera_controller.h"
@@ -150,6 +151,7 @@ class TestRenderer3d : public QObject {
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
         m_navit = std::make_unique<Navit>(m_config);
         m_engine = std::make_unique<QQmlApplicationEngine>();
+        for (const QString &path : NavitPaths::qmlImportPaths()) m_engine->addImportPath(path);
         Layout *layout = m_navit->getCurrentLayout();
         QVERIFY(layout);
         m_style = MapStyle::fromLayout(*layout);
@@ -584,14 +586,18 @@ class TestRenderer3d : public QObject {
         controller->setYaw(25);
         QTRY_VERIFY(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0);
         for (QAbstractItemModel *model : models) QTRY_VERIFY(model->rowCount() > 0);
-        const QImage image = window->grabWindow();
-        if (QQuickWindow::graphicsApi() == QSGRendererInterface::Software || image.isNull())
+        if (QQuickWindow::graphicsApi() == QSGRendererInterface::Software || window->grabWindow().isNull())
             QSKIP("There is no graphics hardware");
-        QSet<QRgb> colors;
-        for (int y = 0; y < image.height(); y += 3) {
-            for (int x = 0; x < image.width(); x += 3) colors.insert(image.pixel(x, y));
-        }
-        QVERIFY2(colors.size() > 4, qPrintable(QString::number(colors.size())));
+        /* the first images can be empty, the tiles are sent to the graphics card with one of the next ones */
+        const auto count_colors = [window] {
+            const QImage image = window->grabWindow();
+            QSet<QRgb> colors;
+            for (int y = 0; y < image.height(); y += 3) {
+                for (int x = 0; x < image.width(); x += 3) colors.insert(image.pixel(x, y));
+            }
+            return colors.size();
+        };
+        QTRY_VERIFY(count_colors() > 4);
 
         /* labels are placed without asking the view, both have to agree */
         for (const QPointF p : {QPointF(200, 150), {20, 280}, {390, 200}, {100, 60}}) {

@@ -18,6 +18,7 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "navit.h"
+#include "runtime_paths.h"
 
 extern "C" {
 #include "file.h"
@@ -128,6 +129,7 @@ class TestGui : public QObject {
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
         m_navit = std::make_unique<Navit>(m_config);
         m_engine = std::make_unique<QQmlApplicationEngine>();
+        for (const QString &path : NavitPaths::qmlImportPaths()) m_engine->addImportPath(path);
         connect(m_engine.get(), &QQmlEngine::warnings, this, [this](const QList<QQmlError> &warnings) {
             for (const QQmlError &warning : warnings) m_warnings << warning.toString();
         });

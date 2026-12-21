@@ -18,6 +18,10 @@ if(NAVIT_ENABLE_SANITIZERS)
     else()
         add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
         add_link_options(-fsanitize=address,undefined)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            # The callbacks of the C code are called with other types of pointers, only Clang checks this
+            add_compile_options(-fno-sanitize=function)
+        endif()
     endif()
 endif()
 
@@ -27,8 +31,13 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    # The same results on all processors, ARM64 would round a multiplication with an addition only once
+    add_compile_options(-ffp-contract=off)
+endif()
 
 set(NAVIT_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")
 set(NAVIT_VERSION_MINOR "${PROJECT_VERSION_MINOR}")

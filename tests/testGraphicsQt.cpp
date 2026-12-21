@@ -28,6 +28,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/gui/windowinsets.h"
 #include "navit.h"
+#include "runtime_paths.h"
 
 extern "C" {
 #include "file.h"
@@ -170,6 +171,7 @@ class TestGraphicsQt : public QObject {
         m_navit = std::make_unique<Navit>(m_config);
 
         m_engine = std::make_unique<QQmlApplicationEngine>();
+        for (const QString &path : NavitPaths::qmlImportPaths()) m_engine->addImportPath(path);
         m_engine->loadData(window_qml);
         m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
         QVERIFY(m_window);

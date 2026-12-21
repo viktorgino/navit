@@ -205,12 +205,15 @@ class TestBookmarks : public QObject {
     }
 
     void defaultFile() {
-        const QString standard = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/bookmarks.json";
+        /* on Linux it depends on HOME */
+        const auto standard = [] {
+            return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/bookmarks.json";
+        };
         qunsetenv("NAVIT_USER_DATADIR");
-        QCOMPARE(BookmarksStore::defaultFile(), standard);
+        QCOMPARE(BookmarksStore::defaultFile(), standard());
         qputenv("HOME", m_dir->path().toUtf8());
         qputenv("NAVIT_USER_DATADIR", (m_dir->path() + "/.navit").toUtf8());
-        QCOMPARE(BookmarksStore::defaultFile(), standard);
+        QCOMPARE(BookmarksStore::defaultFile(), standard());
         qputenv("NAVIT_USER_DATADIR", (m_dir->path() + "/other").toUtf8());
         QCOMPARE(BookmarksStore::defaultFile(), m_dir->path() + "/other/bookmarks.json");
         qunsetenv("NAVIT_USER_DATADIR");
