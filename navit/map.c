@@ -178,7 +178,7 @@ int map_requires_conversion(struct map *this_) {
     return (this_->meth.charset != NULL && strcmp(this_->meth.charset, "utf-8"));
 }
 
-char *map_converted_string_tmp = NULL;
+static _Thread_local char *map_converted_string_tmp = NULL;
 
 /**
  * @brief Converts a string from a map into a temporary allocated buffer. Conversion is not performed and original

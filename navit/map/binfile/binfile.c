@@ -39,7 +39,6 @@
 #include "callback.h"
 #include "types.h"
 #include "geom.h"
-#include <pthread.h>
 
 static int map_id;
 
@@ -131,7 +130,7 @@ struct map_priv {
     long download_enabled;
     int last_searched_town_id_hi;
     int last_searched_town_id_lo;
-    pthread_mutex_t read_mutex;
+    GRecMutex lock; /**< Protects what the map rects share: changes, downloads and the headers in the file cache */
 };
 
 struct map_rect_priv {
@@ -582,9 +581,11 @@ static int *binfile_item_dup(struct map_priv *m, struct item *item, struct tile 
     dbg(lvl_debug, "id 0x%x,0x%x", entry->id.id_hi, entry->id.id_lo);
 
     memcpy(ret, t->pos, (size + 1) * sizeof(int));
+    g_rec_mutex_lock(&m->lock);
     if (!m->changes)
         m->changes = g_hash_table_new_full(binfile_hash_entry_hash, binfile_hash_entry_equal, g_free, NULL);
     g_hash_table_replace(m->changes, entry, entry);
+    g_rec_mutex_unlock(&m->lock);
     dbg(lvl_debug, "ret %p", ret);
     return ret;
 }
@@ -822,7 +823,10 @@ static int zipfile_to_tile(struct map_priv *m, struct zip_cd *cd, struct tile *t
         fi = m->fis[cd->zipdsk];
     else
         fi = m->fi;
+    /* converts the byte order of the header in the cache */
+    g_rec_mutex_lock(&m->lock);
     lfh = binfile_read_lfh(fi, binfile_cd_offset(cd));
+    g_rec_mutex_unlock(&m->lock);
     zipfn = (char *)(file_data_read(fi, binfile_cd_offset(cd) + sizeof(struct zip_lfh), lfh->zipfnln));
     strncpy(buffer, zipfn, lfh->zipfnln);
     buffer[lfh->zipfnln] = '\0';
@@ -1306,14 +1310,15 @@ static int push_zipfile_tile(struct map_rect_priv *mr, int zipfile, int offset, 
     struct map_priv *m = mr->m;
     struct file *f = m->fi;
     long long cdoffset = m->eoc64 ? m->eoc64->zip64eofst : m->eoc->zipeofst;
-    struct zip_cd *cd = (struct zip_cd *)(file_data_read(f, cdoffset + zipfile * m->cde_size, m->cde_size));
+    struct zip_cd *cd;
+
+    g_rec_mutex_lock(&m->lock);
+    cd = (struct zip_cd *)(file_data_read(f, cdoffset + zipfile * m->cde_size, m->cde_size));
     dbg(lvl_debug, "read from " LONGLONG_FMT " %d bytes", cdoffset + zipfile * m->cde_size, m->cde_size);
+    if (cd) cd_to_cpu(cd);
+    if (cd && !cd->zipcunc && m->url) cd = download(m, mr, cd, zipfile, offset, length, async);
+    g_rec_mutex_unlock(&m->lock);
     if (!cd) return 1;
-    cd_to_cpu(cd);
-    if (!cd->zipcunc && m->url) {
-        cd = download(m, mr, cd, zipfile, offset, length, async);
-        if (!cd) return 1;
-    }
     push_zipfile_tile_do(mr, cd, zipfile, offset, length);
     return 0;
 }
@@ -1573,7 +1578,9 @@ static int push_modified_item(struct map_rect_priv *mr) {
     struct binfile_hash_entry *entry;
     id.id_hi = mr->item.id_hi;
     id.id_lo = mr->item.id_lo;
+    g_rec_mutex_lock(&mr->m->lock);
     entry = g_hash_table_lookup(mr->m->changes, &id);
+    g_rec_mutex_unlock(&mr->m->lock);
     if (entry) {
         struct tile tn;
         tn.pos_next = tn.pos = tn.start = entry->data;
@@ -1589,9 +1596,13 @@ static int push_modified_item(struct map_rect_priv *mr) {
 static struct item *map_rect_get_item_binfile(struct map_rect_priv *mr) {
     struct tile *t;
     struct map_priv *m = mr->m;
-    if (m->download) {
-        download(m, NULL, NULL, 0, 0, 0, 2);
-        return &busy_item;
+    if (m->url) {
+        int busy;
+        g_rec_mutex_lock(&m->lock);
+        busy = m->download != NULL;
+        if (busy) download(m, NULL, NULL, 0, 0, 0, 2);
+        g_rec_mutex_unlock(&m->lock);
+        if (busy) return &busy_item;
     }
     if (mr->status == 1) {
         mr->status = 0;
@@ -1603,12 +1614,8 @@ static struct item *map_rect_get_item_binfile(struct map_rect_priv *mr) {
             return NULL;
         }
         t->pos = t->pos_next;
-        pthread_mutex_lock(&mr->m->read_mutex);
         if (t->pos >= t->end) {
-            if (pop_tile(mr)) {
-                goto cont;
-            }
-            pthread_mutex_unlock(&mr->m->read_mutex);
+            if (pop_tile(mr)) continue;
             return NULL;
         }
 
@@ -1616,38 +1623,20 @@ static struct item *map_rect_get_item_binfile(struct map_rect_priv *mr) {
         binfile_coord_rewind(mr);
         binfile_attr_rewind(mr);
         if ((mr->item.type == type_submap) && (!mr->country_id)) {
-            if (map_parse_submap(mr, 1)) {
-                pthread_mutex_unlock(&mr->m->read_mutex);
-                return &busy_item;
-            }
-            goto cont;
+            if (map_parse_submap(mr, 1)) return &busy_item;
+            continue;
         }
         if (t->mode != 2) {
             mr->item.id_hi = t->zipfile_num;
             mr->item.id_lo = t->pos - t->start;
-            if (mr->m->changes && push_modified_item(mr)) {
-                goto cont;
-            }
+            if (mr->m->changes && push_modified_item(mr)) continue;
         }
         if (mr->country_id) {
             if (mr->item.type == type_countryindex) {
                 map_parse_country_binfile(mr);
             }
-            if (item_is_town(mr->item)) {
-                goto ret;
-            }
-            else {
-                goto cont;
-            }
+            if (!item_is_town(mr->item)) continue;
         }
-        goto ret;
-
-    cont:
-        pthread_mutex_unlock(&mr->m->read_mutex);
-        continue;
-
-    ret:
-        pthread_mutex_unlock(&mr->m->read_mutex);
         return &mr->item;
     }
 }
@@ -2542,6 +2531,7 @@ static void map_binfile_destroy(struct map_priv *m) {
     g_free(m->filename);
     g_free(m->url);
     g_free(m->progress);
+    g_rec_mutex_clear(&m->lock);
     g_free(m);
 }
 
@@ -2582,11 +2572,7 @@ static struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **
     download_enabled = attr_search(attrs, attr_update);
     if (download_enabled) m->download_enabled = download_enabled->u.num;
 
-    int ret = pthread_mutex_init(&m->read_mutex, NULL);
-    if (ret != 0) {
-        dbg(lvl_error, "Error loading read mutex %d", ret);
-        return NULL;
-    }
+    g_rec_mutex_init(&m->lock);
 
     if (!map_binfile_open(m) && !m->check_version && !m->url) {
         map_binfile_destroy(m);

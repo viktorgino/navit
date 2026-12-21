@@ -241,6 +241,16 @@ void cache_flush_data(struct cache *cache, void *data) {
     }
 }
 
+/**
+ * @brief Whether the cache has the data for an id
+ *
+ * Unlike cache_lookup() this doesn't count as an access.
+ */
+int cache_contains(struct cache *cache, void *id) {
+    struct cache_entry *entry = g_hash_table_lookup(cache->hash, id);
+    return entry && (entry->where == &cache->t1 || entry->where == &cache->t2);
+}
+
 void *cache_lookup(struct cache *cache, void *id) {
     struct cache_entry *entry;
 

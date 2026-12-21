@@ -60,6 +60,12 @@ static GHashTable *file_name_hash;
 
 static struct cache *file_cache;
 
+/**
+ * Protects the cache, the names and the position of shared file descriptors, so that maps can be read from several
+ * threads. Recursive because the functions below call each other.
+ */
+static GRecMutex file_lock;
+
 #ifdef HAVE_PRAGMA_PACK
 #pragma pack(push)
 #pragma pack(1)
@@ -311,19 +317,25 @@ unsigned char *file_data_read(struct file *file, long long offset, int size) {
     void *ret;
     if (file->special) return NULL;
     if (file->begin) return file->begin + offset;
+    g_rec_mutex_lock(&file_lock);
     if (file->cache) {
         struct file_cache_id id = {offset, size, file->name_id, 0};
         ret = cache_lookup(file_cache, &id);
-        if (ret) return ret;
+        if (ret) {
+            g_rec_mutex_unlock(&file_lock);
+            return ret;
+        }
         ret = cache_insert_new(file_cache, &id, size);
     }
     else
         ret = g_malloc(size);
     lseek(file->fd, offset, SEEK_SET);
     if (read(file->fd, ret, size) != size) {
-        file_data_free(file, ret);
+        /* must not be found in the cache by the next attempt */
+        file_data_remove(file, ret);
         ret = NULL;
     }
+    g_rec_mutex_unlock(&file_lock);
     return ret;
 }
 
@@ -410,17 +422,22 @@ unsigned char *file_data_read_all(struct file *file) { return file_data_read(fil
 void file_data_flush(struct file *file, long long offset, int size) {
     if (file->cache) {
         struct file_cache_id id = {offset, size, file->name_id, 0};
+        g_rec_mutex_lock(&file_lock);
         cache_flush(file_cache, &id);
+        g_rec_mutex_unlock(&file_lock);
         dbg(lvl_debug, "Flushing " LONGLONG_FMT " %d bytes", offset, size);
     }
 }
 
 int file_data_write(struct file *file, long long offset, int size, const void *data) {
+    int ok;
+    g_rec_mutex_lock(&file_lock);
     file_data_flush(file, offset, size);
     lseek(file->fd, offset, SEEK_SET);
-    if (write(file->fd, data, size) != size) return 0;
-    if (file->size < offset + size) file->size = offset + size;
-    return 1;
+    ok = write(file->fd, data, size) == size;
+    if (ok && file->size < offset + size) file->size = offset + size;
+    g_rec_mutex_unlock(&file_lock);
+    return ok;
 }
 
 int file_get_contents(char *name, unsigned char **buffer, int *size) {
@@ -481,62 +498,81 @@ static int lzma_uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source
 #endif
 }
 
-unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method) {
-    void *ret;
-    char *buffer = 0;
+/**
+ * @brief Uncompress data
+ *
+ * @return True on success
+ */
+static int file_uncompress(void *dest, int size_uncomp, const void *source, int size, int method) {
     uLongf destLen = size_uncomp;
+    switch (method) {
+        case ZIP_COMPRESSION_STORED:
+            if (size > size_uncomp) {
+                dbg(lvl_error, "stored size %d exceeds uncompressed size %d", size, size_uncomp);
+                return 0;
+            }
+            memcpy(dest, source, size);
+            return 1;
+        case ZIP_COMPRESSION_DEFLATE:
+            if (uncompress_int(dest, &destLen, source, size) != Z_OK) {
+                dbg(lvl_error, "uncompress failed");
+                return 0;
+            }
+            return 1;
+#ifdef HAVE_LZMA
+        case ZIP_COMPRESSION_LZMA:
+            if (lzma_uncompress_int(dest, &destLen, source, size) != 0) {
+                dbg(lvl_error, "lzma uncompress failed");
+                return 0;
+            }
+            return 1;
+#endif
+        default:
+            dbg(lvl_error, "unsupported compression method %d", method);
+            return 0;
+    }
+}
+
+unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method) {
+    struct file_cache_id id = {offset, size, file->name_id, 1};
+    void *ret;
+    void *data;
+    char *buffer;
+    int ok;
 
     if (file->cache) {
-        struct file_cache_id id = {offset, size, file->name_id, 1};
-        ret = cache_lookup(file_cache, &id);
+        g_rec_mutex_lock(&file_lock);
+        /* a failed lookup decides how the data is inserted, so there must only be one of them */
+        ret = cache_contains(file_cache, &id) ? cache_lookup(file_cache, &id) : NULL;
+        g_rec_mutex_unlock(&file_lock);
         if (ret) return ret;
-        ret = cache_insert_new(file_cache, &id, size_uncomp);
     }
-    else
-        ret = g_malloc(size_uncomp);
-    lseek(file->fd, offset, SEEK_SET);
 
     buffer = (char *)g_malloc(size);
-    if (read(file->fd, buffer, size) != size) {
-        file_data_remove(file, ret);
-        ret = NULL;
-    }
-    else {
-        switch (method) {
-            case ZIP_COMPRESSION_STORED:
-                if (size <= size_uncomp)
-                    memcpy(ret, buffer, size);
-                else {
-                    dbg(lvl_error, "stored size %d exceeds uncompressed size %d", size, size_uncomp);
-                    file_data_remove(file, ret);
-                    ret = NULL;
-                }
-                break;
-            case ZIP_COMPRESSION_DEFLATE:
-                if (uncompress_int(ret, &destLen, (Bytef *)buffer, size) != Z_OK) {
-                    dbg(lvl_error, "uncompress failed");
-                    file_data_remove(file, ret);
-                    ret = NULL;
-                }
-                break;
-#ifdef HAVE_LZMA
-            case ZIP_COMPRESSION_LZMA:
-                if (lzma_uncompress_int(ret, &destLen, (Bytef *)buffer, size) != 0) {
-                    dbg(lvl_error, "lzma uncompress failed");
-                    file_data_remove(file, ret);
-                    ret = NULL;
-                }
-                break;
-#endif
-            default:
-                dbg(lvl_error, "unsupported compression method %d", method);
-                file_data_remove(file, ret);
-                ret = NULL;
-                break;
-        }
-    }
-    g_free(buffer);
+    g_rec_mutex_lock(&file_lock);
+    lseek(file->fd, offset, SEEK_SET);
+    ok = read(file->fd, buffer, size) == size;
+    g_rec_mutex_unlock(&file_lock);
 
+    /* this takes most of the time, other threads can go on meanwhile */
+    data = g_malloc0(size_uncomp);
+    ok = ok && file_uncompress(data, size_uncomp, buffer, size, method);
+    g_free(buffer);
+    if (!ok) {
+        g_free(data);
+        return NULL;
+    }
+    if (!file->cache) return data;
+
+    g_rec_mutex_lock(&file_lock);
+    /* another thread may have been faster */
+    ret = cache_lookup(file_cache, &id);
+    if (!ret) {
+        ret = cache_insert_new(file_cache, &id, size_uncomp);
+        memcpy(ret, data, size_uncomp);
+    }
+    g_rec_mutex_unlock(&file_lock);
+    g_free(data);
     return ret;
 }
 
@@ -546,7 +582,9 @@ void file_data_free(struct file *file, unsigned char *data) {
         if (data >= file->begin && data < file->end) return;
     }
     if (file->cache && data) {
+        g_rec_mutex_lock(&file_lock);
         cache_entry_destroy(file_cache, data);
+        g_rec_mutex_unlock(&file_lock);
     }
     else
         g_free(data);
@@ -558,7 +596,9 @@ void file_data_remove(struct file *file, unsigned char *data) {
         if (data >= file->begin && data < file->end) return;
     }
     if (file->cache && data) {
+        g_rec_mutex_lock(&file_lock);
         cache_flush_data(file_cache, data);
+        g_rec_mutex_unlock(&file_lock);
     }
     else
         g_free(data);
@@ -921,7 +961,9 @@ void *file_get_os_handle(struct file *file) { return GINT_TO_POINTER(file->fd); 
 
 int file_set_cache_size(int cache_size) {
 #ifdef CACHE_SIZE
+    g_rec_mutex_lock(&file_lock);
     cache_resize(file_cache, cache_size);
+    g_rec_mutex_unlock(&file_lock);
     return 1;
 #else
     return 0;
