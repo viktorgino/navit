@@ -2,10 +2,14 @@ import QtQuick 2.2
 import QtQuick.Window 2.0
 
 Window {
-    width: 200; height: 200
+    width: 200
+    height: 200
+
     Loader {
-        anchors.fill: parent
         id: navit_loader
+
+        anchors.fill: parent
         source: "qrc:/NavitGUI/MainLayout.qml"
     }
+
 }

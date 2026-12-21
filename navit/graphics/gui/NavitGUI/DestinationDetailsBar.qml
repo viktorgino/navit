@@ -1,15 +1,23 @@
+/*##^## Designer {
+    D{i:0;autoSize:true;height:240;width:1200}D{i:1;anchors_height:240}
+}
+ ##^##*/
+
 import QtQuick 2.9
 import QtQuick.Layouts 1.3
 
 Item {
     id: __root
+
     property alias address: addressText.text
 
-    signal routeOverviewClicked ()
+    signal routeOverviewClicked()
     signal poisClicked()
     signal addBookmarkClicked()
-    Rectangle{
+
+    Rectangle {
         id: buttonsBackground
+
         height: parent.height * 0.65
         anchors.right: parent.right
         anchors.left: parent.left
@@ -19,7 +27,8 @@ Item {
         visible: true
 
         Text {
-            id:addressText
+            id: addressText
+
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             verticalAlignment: Text.AlignVCenter
@@ -28,20 +37,22 @@ Item {
             Layout.fillWidth: true
             font.pointSize: 18
         }
-    }
 
+    }
 
     RowLayout {
         id: rowLayout
+
         height: parent.height * 0.25
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         anchors.left: parent.left
         anchors.leftMargin: 0
         spacing: 0
+
         Rectangle {
             color: "#ffffff"
-            radius: height/2
+            radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
             border.width: 1
@@ -53,19 +64,23 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
             }
+
             MouseArea {
                 anchors.fill: parent
                 onClicked: __root.routeOverviewClicked()
             }
+
         }
 
         Rectangle {
             id: rectangle1
+
             color: "#ffffff"
-            radius: height/2
+            radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
             border.width: 1
+
             Text {
                 text: qsTr("POIs")
                 anchors.verticalCenter: parent.verticalCenter
@@ -73,16 +88,19 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 fontSizeMode: Text.HorizontalFit
             }
+
             MouseArea {
                 anchors.fill: parent
                 onClicked: __root.poisClicked()
             }
+
         }
 
         Rectangle {
             id: rectangle
+
             color: "#ffffff"
-            radius: height/2
+            radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
             border.width: 1
@@ -94,28 +112,14 @@ Item {
                 font.pointSize: 16
                 anchors.verticalCenter: parent.verticalCenter
             }
+
             MouseArea {
                 anchors.fill: parent
                 onClicked: __root.addBookmarkClicked()
             }
+
         }
+
     }
+
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/*##^## Designer {
-    D{i:0;autoSize:true;height:240;width:1200}D{i:1;anchors_height:240}
-}
- ##^##*/

@@ -1,19 +1,22 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.3
 import QtQuick.Layouts 1.3
-
 import "icons.js" as Icons
 
 Item {
     id: __root
-    signal itemClicked (var index)
-    signal itemRightClicked (var index)
-    property alias results : listView.model
-    property int boxRadius : 10
+
+    property alias results: listView.model
+    property int boxRadius: 10
+
+    signal itemClicked(var index)
+    signal itemRightClicked(var index)
+
     clip: true
 
     Rectangle {
         id: rectangle
+
         color: "#ffffff"
         anchors.fill: parent
         radius: boxRadius
@@ -21,6 +24,7 @@ Item {
 
     ListView {
         id: listView
+
         clip: true
         anchors.fill: parent
         anchors.topMargin: parent.height * 0.05
@@ -28,13 +32,16 @@ Item {
         anchors.leftMargin: parent.width * 0.05
         anchors.rightMargin: parent.width * 0.05
         currentIndex: -1
+
         delegate: Item {
             id: element
+
             height: 80
             width: listView.width
 
             Text {
                 id: element1
+
                 text: name
                 font.pointSize: 12
                 anchors.left: distanceText.right
@@ -44,6 +51,7 @@ Item {
 
             Text {
                 id: element2
+
                 text: address
                 wrapMode: Text.NoWrap
                 anchors.right: parent.right
@@ -55,9 +63,10 @@ Item {
 
             Text {
                 id: distanceText
+
                 width: height * 2
                 height: parent.height * 0.8
-                text: (distance/1000).toFixed(1)
+                text: (distance / 1000).toFixed(1)
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.left: parent.left
@@ -68,6 +77,7 @@ Item {
 
             Text {
                 id: awayText
+
                 text: qsTr("kilometers away")
                 anchors.horizontalCenter: distanceText.horizontalCenter
                 verticalAlignment: Text.AlignVCenter
@@ -79,36 +89,34 @@ Item {
 
             MouseArea {
                 id: mouseArea
+
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onClicked: {
-                    if(mouse.button === Qt.LeftButton){
-                        __root.itemClicked(index)
-                    }
-                    if(mouse.button === Qt.RightButton){
-                        __root.itemRightClicked(index)
-                    }
+                    if (mouse.button === Qt.LeftButton)
+                        __root.itemClicked(index);
+
+                    if (mouse.button === Qt.RightButton)
+                        __root.itemRightClicked(index);
+
                 }
                 onEntered: {
-                    listView.currentIndex = index
+                    listView.currentIndex = index;
                 }
                 onPressed: {
-                    listView.currentIndex = index
+                    listView.currentIndex = index;
                 }
                 onReleased: {
-                    listView.currentIndex = -1
+                    listView.currentIndex = -1;
                 }
             }
 
         }
+
         highlight: Rectangle {
             color: "lightsteelblue"
         }
+
     }
 
-
 }
-
-
-
-

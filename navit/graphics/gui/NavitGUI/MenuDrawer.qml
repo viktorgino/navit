@@ -1,75 +1,85 @@
+/*##^## Designer {
+    D{i:0;autoSize:true;height:480;width:640}D{i:37;anchors_height:200;anchors_width:200}
+}
+ ##^##*/
+
+import Navit 1.0
+import Navit.Layers 1.0
+import Navit.Layouts 1.0
+import Navit.Maps 1.0
+import Navit.Vehicles 1.0
 import QtQuick 2.9
 import QtQuick.Controls 2.3
 import QtQuick.Layouts 1.3
-import Navit 1.0
-import Navit.Layouts 1.0
-import Navit.Layers 1.0
-import Navit.Vehicles 1.0
-import Navit.Maps 1.0
 
 Item {
     id: __root
-    clip: true
+
     signal closeMenu()
     signal routeOverview()
     signal cancelRoute()
 
-    onStateChanged: {
-        if(state == "searchOpen"){
-            stackView.push(searchResultsComponents)
-        } else {
-            stackView.pop()
-        }
-    }
-    onCloseMenu: {
-        close()
+    function close() {
+        while (menuStack.depth > 1)menuStack.pop()
     }
 
-    function close(){
-        while(menuStack.depth > 1){
-            menuStack.pop();
-        }
-    }
-
-    function menuItemClicked(name, action){
-        switch(action){
+    function menuItemClicked(name, action) {
+        switch (action) {
         case "":
             break;
         case "cancelRoute":
-            __root.cancelRoute()
+            __root.cancelRoute();
             break;
         case "routeOverview":
-            __root.routeOverview()
+            __root.routeOverview();
             break;
         case "routeDetails":
             break;
         case "heightProfile":
             break;
         case "mapRules":
-            menuStack.push(menuListView, {"menuName": name, "model":mapRules})
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": mapRules
+            });
             break;
         case "display":
-            menuStack.push(menuListView, {"menuName": name, "model":menuDisplaySettingsModel})
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": menuDisplaySettingsModel
+            });
             break;
         case "settings":
-            menuStack.push(menuListView, {"menuName": name, "model":menuSettingsModel})
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": menuSettingsModel
+            });
             break;
         case "layouts":
-            menuStack.push(menuListView, {"menuName": name, "model":layoutsModel})
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": layoutsModel
+            });
             break;
         case "setLayout":
             layoutsModel.setLayout(name);
             menuStack.pop();
             break;
         case "layers":
-            menuStack.push(menuListView, {"menuName": name, "model":layersModel})
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": layersModel
+            });
             break;
         case "toggleLayer":
             layersModel.toggleLayer(name);
             break;
         case "vehicles":
             vehiclesModel.update();
-            menuStack.push(menuListView, {"menuName": name, "model":vehiclesModel});
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": vehiclesModel
+            });
             break;
         case "setVehicle":
             vehiclesModel.setVehicle(name);
@@ -77,24 +87,40 @@ Item {
             break;
         case "maps":
             mapsModel.update();
-            menuStack.push(menuListView, {"menuName": name, "model":mapsModel});
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": mapsModel
+            });
             break;
         case "toggleMap":
             mapsModel.toggleMap(name);
-        break;
+            break;
         }
     }
 
-
+    clip: true
+    onStateChanged: {
+        if (state == "searchOpen")
+            stackView.push(searchResultsComponents);
+        else
+            stackView.pop();
+    }
+    onCloseMenu: {
+        close();
+    }
 
     Component {
-        id:menuListView
+        id: menuListView
+
         Item {
             id: menuListViewComponent
+
             property alias model: listView.model
-            property string menuName : ""
+            property string menuName: ""
+
             Item {
                 id: header
+
                 height: parent.height * 0.15
                 anchors.left: parent.left
                 anchors.leftMargin: 0
@@ -102,6 +128,7 @@ Item {
 
                 Image {
                     id: backButton
+
                     visible: menuListViewComponent.StackView.index
                     width: height
                     height: parent.height * 0.8
@@ -114,6 +141,7 @@ Item {
                         anchors.fill: parent
                         onClicked: menuStack.pop()
                     }
+
                 }
 
                 Text {
@@ -128,32 +156,38 @@ Item {
 
                 Image {
                     id: closeButton
+
                     width: height
                     height: parent.height * 0.8
                     anchors.right: parent.right
+                    source: "qrc:/NavitGUI/assets/ionicons/md-close.svg"
+                    anchors.verticalCenter: parent.verticalCenter
+                    mipmap: true
+
                     MouseArea {
                         anchors.fill: parent
                         onClicked: __root.closeMenu()
                     }
-                    source: "qrc:/NavitGUI/assets/ionicons/md-close.svg"
-                    anchors.verticalCenter: parent.verticalCenter
-                    mipmap: true
+
                 }
+
             }
 
             ListView {
                 id: listView
+
                 anchors.topMargin: 1
                 anchors.top: header.bottom
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
-                model:menuModel
+                model: menuModel
+
                 delegate: Item {
                     id: item1
+
                     width: 80
                     height: 40
-
 
                     Text {
                         y: 0
@@ -165,9 +199,9 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
-
                     Image {
                         id: itemImage
+
                         width: height
                         height: parent.height * 0.6
                         anchors.left: parent.left
@@ -176,12 +210,16 @@ Item {
                         source: imageUrl
                         mipmap: true
                     }
+
                     MouseArea {
                         id: mouseArea
+
                         anchors.fill: parent
                         onClicked: __root.menuItemClicked(name, action)
                     }
+
                 }
+
             }
 
         }
@@ -189,7 +227,14 @@ Item {
     }
 
     ListModel {
-        id:menuModel
+        //        ListElement {
+        //            name: "Height Profile"
+        //            action: "heightProfile"
+        //            imageUrl: ""
+        //        }
+
+        id: menuModel
+
         ListElement {
             name: "Cancel Route"
             action: "cancelRoute"
@@ -208,12 +253,6 @@ Item {
             imageUrl: ""
         }
 
-//        ListElement {
-//            name: "Height Profile"
-//            action: "heightProfile"
-//            imageUrl: ""
-//        }
-
         ListElement {
             name: "Map Rules"
             action: "mapRules"
@@ -225,52 +264,64 @@ Item {
             action: "display"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
         }
+
         ListElement {
             name: "Settings"
             action: "settings"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-settings.svg"
         }
+
     }
+
     ListModel {
-        id:mapRules
+        id: mapRules
+
         ListElement {
             name: "Lock on Road"
             action: ""
             imageUrl: ""
         }
+
         ListElement {
             name: "Map follows Vehicle"
             action: ""
             imageUrl: ""
         }
+
         ListElement {
             name: "Plan with Waypoints"
             action: ""
             imageUrl: ""
         }
+
     }
+
     NavitLayouts {
-        id:layoutsModel
-        navit:Navit
+        id: layoutsModel
+
+        navit: Navit
     }
 
     NavitLayers {
-        id:layersModel
-        layout:layoutsModel
+        id: layersModel
+
+        layout: layoutsModel
     }
 
     NavitVehicles {
-        id:vehiclesModel
-        navit:Navit
+        id: vehiclesModel
+
+        navit: Navit
     }
 
     NavitMaps {
-        id:mapsModel
-        navit:Navit
+        id: mapsModel
+
+        navit: Navit
     }
 
     ListModel {
-        id:menuSettingsModel
+        id: menuSettingsModel
 
         ListElement {
             name: "Maps"
@@ -283,10 +334,12 @@ Item {
             action: "vehicles"
             imageUrl: ""
         }
+
     }
 
     ListModel {
-        id:menuDisplaySettingsModel
+        id: menuDisplaySettingsModel
+
         ListElement {
             name: "Layout"
             action: "layouts"
@@ -304,10 +357,12 @@ Item {
             action: "layers"
             imageUrl: ""
         }
+
     }
 
     Rectangle {
         id: rectangle
+
         color: "#ffffff"
         radius: 20
         anchors.fill: parent
@@ -315,6 +370,7 @@ Item {
 
     Rectangle {
         id: contentRect
+
         color: "#a4a4a4"
         radius: 15
         clip: true
@@ -323,28 +379,26 @@ Item {
         anchors.rightMargin: parent.height * 0.02
         anchors.leftMargin: parent.height * 0.02
         anchors.fill: parent
+
         Item {
             id: contentWrapper
+
             clip: true
             anchors.rightMargin: parent.radius
             anchors.leftMargin: parent.radius
             anchors.bottomMargin: parent.radius
             anchors.topMargin: parent.radius
             anchors.fill: parent
+
             StackView {
-                id:menuStack
+                id: menuStack
+
                 anchors.fill: parent
                 initialItem: menuListView
             }
+
         }
+
     }
+
 }
-
-
-
-
-
-/*##^## Designer {
-    D{i:0;autoSize:true;height:480;width:640}D{i:37;anchors_height:200;anchors_width:200}
-}
- ##^##*/

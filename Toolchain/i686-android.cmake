@@ -1,9 +1,15 @@
 set(CMAKE_SYSTEM_NAME GNU)
 
 set(ANDROID TRUE)
-set(ANDROID_API_VERSION 9 CACHE STRING "Android API Version")
-set(ANDROID_NDK_API_VERSION ${ANDROID_API_VERSION} CACHE STRING "Android NDK API Version")
-set(ANDROID_ARCH "x86" CACHE STRING "Android architecture")
+set(ANDROID_API_VERSION
+    9
+    CACHE STRING "Android API Version")
+set(ANDROID_NDK_API_VERSION
+    ${ANDROID_API_VERSION}
+    CACHE STRING "Android NDK API Version")
+set(ANDROID_ARCH
+    "x86"
+    CACHE STRING "Android architecture")
 
 find_program(CMAKE_C_COMPILER NAMES i686-linux-android-gcc i686-linux-android-gcc.exe)
 find_program(CMAKE_CXX_COMPILER NAMES i686-linux-android-g++ i686-linux-android-g++.exe)
@@ -11,7 +17,9 @@ set(PKG_CONFIG_EXECUTABLE "i686-android-pkg-config")
 
 get_filename_component(COMPILER_PATH ${CMAKE_C_COMPILER} PATH)
 
-set(ANDROID_NDK "${COMPILER_PATH}/../../../../.." CACHE STRING "PATH to Android NDK")
+set(ANDROID_NDK
+    "${COMPILER_PATH}/../../../../.."
+    CACHE STRING "PATH to Android NDK")
 
 set(NDK_ARCH_DIR "${ANDROID_NDK}/platforms/android-${ANDROID_NDK_API_VERSION}/arch-x86")
 set(CMAKE_FIND_ROOT_PATH ${NDK_ARCH_DIR})
@@ -19,7 +27,8 @@ set(CMAKE_FIND_ROOT_PATH ${NDK_ARCH_DIR})
 set(CMAKE_REQUIRED_FLAGS "-ldl --sysroot=${NDK_ARCH_DIR} ${EXTRA_COMPILER_FLAGS}")
 set(CMAKE_REQUIRED_INCLUDES "${NDK_ARCH_DIR}/usr/include")
 
-set(NAVIT_COMPILE_FLAGS "-I${NDK_ARCH_DIR}/usr/include -g -D_GNU_SOURCE -DANDROID -fno-short-enums ${CMAKE_REQUIRED_FLAGS}")
+set(NAVIT_COMPILE_FLAGS
+    "-I${NDK_ARCH_DIR}/usr/include -g -D_GNU_SOURCE -DANDROID -fno-short-enums ${CMAKE_REQUIRED_FLAGS}")
 
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "${CMAKE_REQUIRED_FLAGS} -Wl,--no-undefined -Wl,-rpath,/system/lib")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${CMAKE_REQUIRED_FLAGS} -Wl,--no-undefined")

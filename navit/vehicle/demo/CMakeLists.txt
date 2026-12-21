@@ -8,7 +8,10 @@ set(CMAKE_AUTOUIC ON)
 add_library(vehicle_demo MODULE vehicle_demo.cpp)
 
 find_package(PkgConfig REQUIRED)
-find_package(Qt5 COMPONENTS Widgets REQUIRED)
+find_package(
+    Qt5
+    COMPONENTS Widgets
+    REQUIRED)
 
 add_definitions(${Qt5Widgets_DEFINITIONS})
 
