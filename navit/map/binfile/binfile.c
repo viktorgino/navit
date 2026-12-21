@@ -349,22 +349,8 @@ static struct zip_lfh *binfile_read_lfh(struct file *fi, long long offset) {
 }
 
 static unsigned char *binfile_read_content(struct map_priv *m, struct file *fi, long long offset, struct zip_lfh *lfh) {
-    unsigned char *ret=NULL;
-
-    offset+=sizeof(struct zip_lfh)+lfh->zipfnln;
-    switch (lfh->zipmthd) {
-    case 0:
-        offset+=lfh->zipxtraln;
-        ret=file_data_read(fi,offset, lfh->zipuncmp);
-        break;
-    case 8:
-        offset+=lfh->zipxtraln;
-        ret=file_data_read_compressed(fi,offset, lfh->zipsize, lfh->zipuncmp);
-        break;
-    default:
-        dbg(lvl_error,"map file %s: unknown compression method %d", fi->name, lfh->zipmthd);
-    }
-    return ret;
+    offset+=sizeof(struct zip_lfh)+lfh->zipfnln+lfh->zipxtraln;
+    return file_data_read_method(fi, offset, lfh->zipsize, lfh->zipuncmp, lfh->zipmthd);
 }
 
 static int binfile_search_cd(struct map_priv *m, int offset, char *name, int partial, int skip) {
@@ -577,8 +563,6 @@ static int binfile_attr_get(void *priv_data, enum attr_type attr_type, struct at
                     mr->url=binfile_extract(mr->m, mr->m->cachedir, attr->u.str, 1);
                     attr->u.str=mr->url;
                 }
-                if (type == attr_flags && mr->m->map_version < 1)
-                    attr->u.num |= AF_CAR;
             }
             t->pos_attr+=size;
             return 1;
@@ -1380,6 +1364,8 @@ static int push_zipfile_tile(struct map_rect_priv *mr, int zipfile, int offset, 
     long long cdoffset=m->eoc64?m->eoc64->zip64eofst:m->eoc->zipeofst;
     struct zip_cd *cd=(struct zip_cd *)(file_data_read(f, cdoffset + zipfile*m->cde_size, m->cde_size));
     dbg(lvl_debug,"read from "LONGLONG_FMT" %d bytes",cdoffset + zipfile*m->cde_size, m->cde_size);
+    if (!cd)
+        return 1;
     cd_to_cpu(cd);
     if (!cd->zipcunc && m->url) {
         cd=download(m, mr, cd, zipfile, offset, length, async);
@@ -1743,7 +1729,8 @@ static struct item *map_rect_get_item_byid_binfile(struct map_rect_priv *mr, int
     struct tile *t;
     if (mr->m->eoc) {
         while (pop_tile(mr));
-        push_zipfile_tile(mr, id_hi, 0, 0, 0);
+        if (push_zipfile_tile(mr, id_hi, 0, 0, 0))
+            return NULL;
     }
     t=mr->t;
     t->pos=t->start+id_lo;
@@ -2630,13 +2617,16 @@ static void map_binfile_close(struct map_priv *m) {
     file_data_free(m->fi, (unsigned char *)m->eoc);
     file_data_free(m->fi, (unsigned char *)m->eoc64);
     g_free(m->cachedir);
+    m->cachedir = NULL;
     g_free(m->map_release);
+    m->map_release = NULL;
     if (m->fis) {
         for (i = 0 ; i < m->eoc->zipedsk ; i++) {
             file_destroy(m->fis[i]);
         }
     } else
         file_destroy(m->fi);
+    m->fi = NULL;
 }
 
 static void map_binfile_destroy(struct map_priv *m) {

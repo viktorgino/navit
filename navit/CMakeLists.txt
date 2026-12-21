@@ -30,6 +30,9 @@ set(NAVIT_LIBS Qt5::Core Qt5::Quick Qt5::Svg Qt5::Quick3D
     PkgConfig::GMODULE PkgConfig::GLIB2
     ${GLIB_LIBRARIES}
     PkgConfig::FONTCONFIG PkgConfig::ZLIB fib)
+if(LIBLZMA_FOUND)
+    list(APPEND NAVIT_LIBS ${LIBLZMA_LIBRARIES})
+endif(LIBLZMA_FOUND)
 
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
