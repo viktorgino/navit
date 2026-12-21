@@ -222,6 +222,7 @@ int main(int argc, char **argv) {
 
     Navit navit(navitConfig, &engine);
 
+    engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath("navit/");
     engine.addImportPath("navit/graphics");
 

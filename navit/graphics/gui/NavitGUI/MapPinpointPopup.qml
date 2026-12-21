@@ -4,10 +4,10 @@ D{i:2;anchors_width:80}D{i:1;anchors_height:200;anchors_width:200}
 }
  ##^##*/
 
-import QtGraphicalEffects 1.0
-import QtQuick 2.9
-import QtQuick.Controls 2.4
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+import QtQuick.Layouts
 
 Popup {
     id: __root
@@ -137,18 +137,21 @@ Popup {
         width: parent.width - __root.width * 0.1
         height: parent.height - __root.width * 0.1
 
-        DropShadow {
-            anchors.fill: parent
+        MultiEffect {
+            anchors.fill: backgroundRectangle
             source: backgroundRectangle
-            color: "#80000000"
-            // samples: 1 + radius * 2
-            radius: 60
-            spread: 0.2
+            shadowEnabled: true
+            shadowColor: "#80000000"
+            shadowBlur: 0.6
+            shadowHorizontalOffset: 0
+            shadowVerticalOffset: 0
+            autoPaddingEnabled: true
         }
 
         Rectangle {
             id: backgroundRectangle
 
+            visible: false
             color: "#ffffff"
             radius: width * 0.025
             border.width: 0

@@ -6,9 +6,9 @@
 import Navit 1.0
 import Navit.Favourites 1.0
 import Navit.Recents 1.0
-import QtQuick 2.9
-import QtQuick.Controls 2.3
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 Item {
     id: __root

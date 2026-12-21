@@ -49,6 +49,18 @@
     ],
     "plugins": [
         {
+            "path": "libgraphics_qt.dll",
+            "ondemand": true
+        },
+        {
+            "path": "libmap_binfile.dll",
+            "ondemand": true
+        },
+        {
+            "path": "libmap_textfile.dll",
+            "ondemand": true
+        },
+        {
             "path": "navit/*/lib*.so",
             "ondemand": true
         },

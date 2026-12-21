@@ -4,8 +4,7 @@ D{i:1;anchors_height:200;anchors_y:267}
 }
  ##^##*/
 
-import QtGraphicalEffects 1.0
-import QtQuick 2.9
+import QtQuick
 
 Item {
     id: __root

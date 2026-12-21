@@ -35,30 +35,53 @@ add_library(
     ${GUI_QT_QML_QRC}
     ${QT_QRC})
 
-target_link_libraries(
-    graphics_qt
-    PkgConfig::GMODULE
-    PkgConfig::GLIB2
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Quick
-    Qt6::Svg)
+target_link_libraries(graphics_qt PRIVATE PkgConfig::GMODULE PkgConfig::GLIB2 Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
 if(TARGET Qt6::Quick3D)
-    target_link_libraries(graphics_qt Qt6::Quick3D)
+    target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
 set_target_properties(graphics_qt PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt")
-# pass QML and QWIDGET preference to source
 
-add_custom_target(
-    graphics_qml_files ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/navit/NavitGUI
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/gui/NavitGUI
-            ${CMAKE_BINARY_DIR}/navit/NavitGUI)
-add_custom_target(
-    qraphics_qmldir ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/navit/graphics
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/qmldir ${CMAKE_BINARY_DIR}/navit/graphics/qmldir)
+set(NAVIT_GUI_QML_FILES
+    DestinationBar.qml
+    DestinationDetailsBar.qml
+    Instructions.qml
+    MainLayout.qml
+    MapControls.qml
+    MapNavigationBar.qml
+    MapPinpointPopup.qml
+    MenuDrawer.qml
+    POIs.qml
+    SearchDrawer.qml
+    SearchDrawerBreadcrumbs.qml
+    SearchDrawerContextMenu.qml
+    SearchDrawerFavouritesList.qml
+    SearchDrawerMain.qml
+    SearchDrawerRecentsList.qml
+    SearchDrawerSearchResults.qml
+    SpeedGauge.qml
+    icons.js)
+
+set(NAVIT_GUI_QML_PATHS "")
+foreach(QML_FILE ${NAVIT_GUI_QML_FILES})
+    set(QML_PATH "gui/NavitGUI/${QML_FILE}")
+    set_source_files_properties("${QML_PATH}" PROPERTIES QT_RESOURCE_ALIAS "${QML_FILE}")
+    list(APPEND NAVIT_GUI_QML_PATHS "${QML_PATH}")
+endforeach()
+
+qt_add_qml_module(
+    graphics_qt
+    URI
+    NavitGUI
+    VERSION
+    1.0
+    RESOURCE_PREFIX
+    /
+    OUTPUT_DIRECTORY
+    "${CMAKE_BINARY_DIR}/NavitGUI"
+    NO_PLUGIN
+    QML_FILES
+    ${NAVIT_GUI_QML_PATHS})
 
 target_compile_definitions(graphics_qt PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET} HAVE_FREETYPE=${HAVE_FREETYPE})

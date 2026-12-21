@@ -1,7 +1,7 @@
-import NavitGUI 1.0
-import Qt.labs.settings 1.0
-import QtQuick 2.0
-import QtQuick.Window 2.11
+import NavitGUI
+import QtCore
+import QtQuick
+import QtQuick.Window
 
 Window {
     id: window

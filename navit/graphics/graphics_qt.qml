@@ -1,7 +1,7 @@
 import Navit 1.0
-import Navit.Graphics 1.0
-import QtQuick 2.2
-import QtQuick.Window 2.0
+import Navit.Graphics 2.0
+import QtQuick
+import QtQuick.Window
 
 NavitMap {
     id: navit1

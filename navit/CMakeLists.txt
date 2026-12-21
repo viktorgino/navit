@@ -135,7 +135,7 @@ foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
 endforeach()
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
-target_link_libraries(graphics_qt navit_core)
+target_link_libraries(graphics_qt PRIVATE navit_core)
 target_link_libraries(map_binfile navit_core)
 target_link_libraries(map_textfile navit_core)
 target_link_libraries(vehicle_demo navit_core)

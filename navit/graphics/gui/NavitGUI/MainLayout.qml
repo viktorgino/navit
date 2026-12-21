@@ -10,9 +10,9 @@ D{i:38}D{i:39}D{i:36}D{i:41}D{i:40}
 import Navit 1.0
 import Navit.Graphics 2.0
 import Navit.Route 1.0
-import QtQuick 2.9
-import QtQuick.Controls 2.4
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 Item {
     id: __root
