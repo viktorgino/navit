@@ -51,9 +51,7 @@ extern "C" {
      * Some members can be NULL for certain object types: while Navit does not mandate this function to be
      * implemented for every object class, the function may need to be defined for some object classes.
      *
-     * Default implementations are available for every function in the list except `create`, `init` and
-     * `dup`. These can be set directly, or type-specific implementations can call through to them as they
-     * see fit.
+     * Default implementations are available for `ref` and `unref`.
      */
     struct object_func {
         enum attr_type type;                                       /**< The object type */
@@ -61,27 +59,20 @@ extern "C" {
         int (*get_attr)(
             void *, enum attr_type type, struct attr *attr,
             struct attr_iter *iter);                   /**< Function
-                                                        *  to get an attribute of the object,
-                                                        *  set to `navit_object_get_attr` for default behavior */
+                                                        *  to get an attribute of the object */
         struct attr_iter *(*iter_new)(void *);         /**< Function to obtain a new attribute iterator,
-                                                        *  set to `navit_object_attr_iter_new` for default
-                                                        *  behavior, can be NULL for some object types */
+                                                        *  can be NULL for some object types */
         void (*iter_destroy)(struct attr_iter *);      /**< Function to destroy an attribute iterator,
-                                                        *  set to `navit_object_attr_iter_destroy` for default
-                                                        *  behavior, can be NULL for some object types */
+                                                        *  can be NULL for some object types */
         int (*set_attr)(void *, struct attr *attr);    /**< Function to set an attribute,
-                                                        *  set to `navit_object_set_attr` for default behavior,
                                                         *  can be NULL for some object types */
         int (*add_attr)(void *, struct attr *attr);    /**< Function to add an attribute,
-                                                        *  set to `navit_object_add_attr` for default behavior,
                                                         *  can be NULL for some object types */
         int (*remove_attr)(void *, struct attr *attr); /**< Function to remove an attribute,
-                                                        *  set to `navit_object_remove_attr` for default behavior,
                                                         *  can be NULL for some object types */
         int (*init)(void *);                           /**< TODO,
                                                         *  can be NULL for some object types */
         void (*destroy)(void *);                       /**< Function to destroy an object instance,
-                                                        *  set to `navit_object_destroy` for default behavior,
                                                         *  can be NULL */
         void *(*dup)(void *);                          /**< Function to create a copy of an object instance */
         void *(*ref)(void *);                          /**< Function to increase the reference count for an
@@ -106,17 +97,8 @@ extern "C" {
         NAVIT_OBJECT
     };
 
-    struct navit_object *navit_object_new(struct attr **attrs, struct object_func *func, int size);
     struct navit_object *navit_object_ref(struct navit_object *obj);
     void *navit_object_unref(struct navit_object *obj);
-    struct attr_iter *navit_object_attr_iter_new(void *unused);
-    void navit_object_attr_iter_destroy(struct attr_iter *iter);
-    int navit_object_get_attr(struct navit_object *obj, enum attr_type type, struct attr *attr, struct attr_iter *iter);
-    void navit_object_callbacks(struct navit_object *obj, struct attr *attr);
-    int navit_object_set_attr(struct navit_object *obj, struct attr *attr);
-    int navit_object_add_attr(struct navit_object *obj, struct attr *attr);
-    int navit_object_remove_attr(struct navit_object *obj, struct attr *attr);
-    void navit_object_destroy(struct navit_object *obj);
 
 #ifdef __cplusplus
 }

@@ -57,7 +57,6 @@ extern "C" {
 #include "coord.h"
 #include "point.h"
 #include "transform.h"
-#include "param.h"
 #include "file.h"
 #include "navit_nls.h"
 #include "map.h"
@@ -1247,7 +1246,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
         default:
             qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
             qCDebug(lcCore, "calling generic getter method for attribute type %s", attr_to_name(type));
-            // return navit_object_get_attr(&m_navit_object, type, attr, iter);
             return 1;
     }
     attr->type = type;

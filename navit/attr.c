@@ -64,21 +64,6 @@ static struct attr_name attr_names[] = {
 #undef ATTR
 };
 
-static struct c_hash *attr_hash;
-
-void attr_create_hash(void) {
-    int i;
-    attr_hash = c_hash_new(c_hash_string, c_hash_string_equal, NULL);
-    for (i = 0; i < sizeof(attr_names) / sizeof(struct attr_name); i++) {
-        c_hash_insert(attr_hash, attr_names[i].name, (void *)(intptr_t)(attr_names[i].attr));
-    }
-}
-
-void attr_destroy_hash(void) {
-    c_hash_destroy(attr_hash);
-    attr_hash = NULL;
-}
-
 /**
  * @brief Converts a string to an attr_type
  *
@@ -91,7 +76,6 @@ void attr_destroy_hash(void) {
 enum attr_type attr_from_name(const char *name) {
     int i;
 
-    if (attr_hash) return (int)(intptr_t)(c_hash_lookup(attr_hash, name));
     for (i = 0; i < sizeof(attr_names) / sizeof(struct attr_name); i++) {
         if (!strcmp(attr_names[i].name, name)) return attr_names[i].attr;
     }
@@ -671,29 +655,6 @@ struct attr **attr_generic_add_attr(struct attr **attrs, struct attr *attr) {
     return curr;
 }
 
-struct attr **attr_generic_add_attr_list(struct attr **attrs, struct attr **add) {
-    while (add && *add) {
-        attrs = attr_generic_add_attr(attrs, *add);
-        add++;
-    }
-    return attrs;
-}
-
-struct attr **attr_generic_prepend_attr(struct attr **attrs, struct attr *attr) {
-    struct attr **curr = attrs;
-    int i, count = 0;
-    while (curr && *curr) {
-        curr++;
-        count++;
-    }
-    curr = c_new0(struct attr *, count + 2);
-    for (i = 0; i < count; i++) curr[i + 1] = attrs[i];
-    curr[0] = attr_dup(attr);
-    curr[count + 1] = NULL;
-    c_free(attrs);
-    return curr;
-}
-
 /**
  * @brief Removes an attribute from an attribute list.
  *
@@ -731,23 +692,6 @@ struct attr **attr_generic_remove_attr(struct attr **attrs, struct attr *attr) {
     curr[j] = NULL;
     c_free(attrs);
     return curr;
-}
-
-enum attr_type attr_type_begin(enum attr_type type) {
-    if (type < attr_type_item_begin) return attr_none;
-    if (type < attr_type_int_begin) return attr_type_item_begin;
-    if (type < attr_type_string_begin) return attr_type_int_begin;
-    if (type < attr_type_special_begin) return attr_type_string_begin;
-    if (type < attr_type_double_begin) return attr_type_special_begin;
-    if (type < attr_type_coord_geo_begin) return attr_type_double_begin;
-    if (type < attr_type_color_begin) return attr_type_coord_geo_begin;
-    if (type < attr_type_object_begin) return attr_type_color_begin;
-    if (type < attr_type_coord_begin) return attr_type_object_begin;
-    if (type < attr_type_pcoord_begin) return attr_type_coord_begin;
-    if (type < attr_type_callback_begin) return attr_type_pcoord_begin;
-    if (type < attr_type_int64_begin) return attr_type_callback_begin;
-    if (type <= attr_type_int64_end) return attr_type_int64_begin;
-    return attr_none;
 }
 
 /** Whether the value is in attr->u.range, attr->u.data is no pointer then */
@@ -794,16 +738,6 @@ void *attr_data_get(struct attr *attr) {
         return &attr->u.num;
     if (attr_type_is_range(attr->type)) return &attr->u.range;
     return attr->u.data;
-}
-
-void attr_data_set(struct attr *attr, void *data) {
-    if ((attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) ||
-        (attr->type >= attr_type_item_type_begin && attr->type <= attr_type_item_type_end))
-        attr->u.num = *((int *)data);
-    else if (attr_type_is_range(attr->type))
-        attr->u.range = *((struct range *)data);
-    else
-        attr->u.data = data;
 }
 
 void attr_data_set_le(struct attr *attr, void *data) {
@@ -1006,54 +940,4 @@ int attr_from_line(const char *line, const char *name, int *pos, char *val_ret, 
         }
     }
     return 0;
-}
-
-/**
- * @brief Checks if an enumeration of attribute types contains a specific attribute.
- *
- * @param types Points to a NULL-terminated array of pointers to {@code enum attr_type}, which will be searched
- * @param type The attr_type to be searched for
- *
- * @return True if the attribute type was found, false if it was not found or if {@code types} is empty
- */
-int attr_types_contains(enum attr_type *types, enum attr_type type) {
-    while (types && *types != attr_none) {
-        if (*types == type) return 1;
-        types++;
-    }
-    return 0;
-}
-
-/**
- * @brief Check if an enumeration of attribute types contains a specific attribute.
- *
- * This function is mostly identical to {@code attr_types_contains()} but returns the supplied default
- * value if {@code types} is empty.
- *
- * @param types Points to a NULL-terminated array of pointers to {@code enum attr_type}, which will be searched
- * @param type The attr_type to be searched for
- * @param deflt The default value to return if {@code types} is empty.
- *
- * @return True if the attribute type was found, false if it was not found, {@code deflt} if types is empty.
- */
-int attr_types_contains_default(enum attr_type *types, enum attr_type type, int deflt) {
-    if (!types) {
-        return deflt;
-    }
-    return attr_types_contains(types, type);
-}
-
-/**
- * @brief Derive absolute value from relative attribute, given value of the whole range.
- *
- * @param attrval Value of u.num member of attribute capable of holding relative values.
- * @param whole Range counted as 100%.
- * @param treat_neg_as_rel Replace negative absolute values with whole+attr.u.num.
- *
- * @return Absolute value corresponding to given relative value.
- */
-int attr_rel2real(int attrval, int whole, int treat_neg_as_rel) {
-    if (attrval > ATTR_REL_MAXABS) return whole * (attrval - ATTR_REL_RELSHIFT) / 100;
-    if (treat_neg_as_rel && attrval < 0) return whole + attrval;
-    return attrval;
 }

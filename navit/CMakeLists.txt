@@ -78,7 +78,6 @@ add_library(
     mapset.c
     navit.cpp
     navit_object.c
-    param.c
     core/geo_coord.h
     util.cpp
     vehicle.cpp

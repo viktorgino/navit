@@ -138,28 +138,6 @@ int map_set_attr(struct map *this_, struct attr *attr) {
 }
 
 /**
- * @brief Registers a new callback for attribute-change
- *
- * This function registers a new callback function that should be called if the attributes
- * of the map change.
- *
- * @param this_ The map to associate the callback with
- * @param cb The callback to add
- */
-void map_add_callback(struct map *this_, struct callback *cb) { callback_list_add(this_->attr_cbl, cb); }
-
-/**
- * @brief Removes a callback from the list of attribute-change callbacks
- *
- * This function removes one callback from the list of callbacks functions that should be called
- * when attributes of the map change.
- *
- * @param this_ The map to remove the callback from
- * @param cb The callback to remove
- */
-void map_remove_callback(struct map *this_, struct callback *cb) { callback_list_remove(this_->attr_cbl, cb); }
-
-/**
  * @brief Checks if strings from a map have to be converted
  *
  * @param this_ Map to be checked for the need to convert strings
@@ -222,14 +200,6 @@ void map_convert_free(char *str) { c_free(str); }
  * @return The projection of the map
  */
 enum projection map_projection(struct map *this_) { return this_->meth.pro; }
-
-/**
- * @brief Sets the projection of a map
- *
- * @param this_ The map to set the projection of
- * @param pro The projection to be set
- */
-void map_set_projection(struct map *this_, enum projection pro) { this_->meth.pro = pro; }
 
 /**
  * @brief Destroys an opened map
@@ -409,78 +379,6 @@ void map_search_destroy(struct map_search *this_) {
 }
 
 /**
- * @brief Creates a new rectangular map selection
- *
- * @param center Coordinates of the center of the new rectangle
- * @param distance Distance of the rectangle's borders from the center
- * @param order Desired order of the new selection
- * @return The new map selection
- */
-struct map_selection *map_selection_rect_new(struct pcoord *center, int distance, int order) {
-    struct map_selection *ret = c_new0(struct map_selection, 1);
-    ret->order = order;
-    ret->range = item_range_all;
-    ret->u.c_rect.lu.x = center->x - distance;
-    ret->u.c_rect.lu.y = center->y + distance;
-    ret->u.c_rect.rl.x = center->x + distance;
-    ret->u.c_rect.rl.y = center->y - distance;
-    return ret;
-}
-
-/**
- * @brief Duplicates a map selection, transforming coordinates
- *
- * This duplicates a map selection and at the same time transforms the internal
- * coordinates of the selection from one projection to another.
- *
- * @param sel The map selection to be duplicated
- * @param from The projection used for the selection at the moment
- * @param to The projection that should be used for the duplicated selection
- * @return A duplicated, transformed map selection
- */
-struct map_selection *map_selection_dup_pro(struct map_selection *sel, enum projection from, enum projection to) {
-    struct map_selection *next, **last;
-    struct map_selection *ret = NULL;
-    last = &ret;
-    while (sel) {
-        next = c_new(struct map_selection, 1);
-        *next = *sel;
-        if (from != projection_none || to != projection_none) {
-            transform_from_to(&sel->u.c_rect.lu, from, &next->u.c_rect.lu, to);
-            transform_from_to(&sel->u.c_rect.rl, from, &next->u.c_rect.rl, to);
-        }
-        *last = next;
-        last = &next->next;
-        sel = sel->next;
-    }
-    return ret;
-}
-
-/**
- * @brief Duplicates a map selection
- *
- * @param sel The map selection to duplicate
- * @return The duplicated map selection
- */
-struct map_selection *map_selection_dup(struct map_selection *sel) {
-    return map_selection_dup_pro(sel, projection_none, projection_none);
-}
-
-/**
- * @brief Destroys a map selection
- *
- * @param sel The map selection to be destroyed
- */
-void map_selection_destroy(struct map_selection *sel) {
-    struct map_selection *next;
-    while (sel) {
-        next = sel->next;
-        c_free(sel);
-        sel = next;
-    }
-}
-
-/**
  * @brief Checks if a selection contains a rectangle containing an item
  *
  * This function checks if a selection contains a rectangle which exactly contains
@@ -519,18 +417,6 @@ int map_selection_contains_item_rect(struct map_selection *sel, struct item *ite
  * @return True if there is a match, false otherwise
  */
 
-int map_selection_contains_item_range(struct map_selection *sel, int follow, struct item_range *range, int count) {
-    int i;
-    if (!sel) return 1;
-    while (sel) {
-        for (i = 0; i < count; i++) {
-            if (item_range_intersects_range(&sel->range, &range[i])) return 1;
-        }
-        if (!follow) break;
-        sel = sel->next;
-    }
-    return 0;
-}
 /**
  * @brief Checks if a selection contains a item
  *
@@ -542,16 +428,6 @@ int map_selection_contains_item_range(struct map_selection *sel, int follow, str
  * @return True if there is a match, false otherwise
  */
 
-int map_selection_contains_item(struct map_selection *sel, int follow, enum item_type type) {
-    if (!sel) return 1;
-    while (sel) {
-        if (item_range_contains_item(&sel->range, type)) return 1;
-        if (!follow) break;
-        sel = sel->next;
-    }
-    return 0;
-}
-
 /**
  * @brief Checks if a pointer points to the private data of a map
  *
@@ -560,36 +436,6 @@ int map_selection_contains_item(struct map_selection *sel, int follow, enum item
  * @return True if priv is the private data of map
  */
 int map_priv_is(struct map *map, struct map_priv *priv) { return (map->priv == priv); }
-
-void map_dump_filedesc(struct map *map, FILE *out) {
-    struct map_rect *mr = map_rect_new(map, NULL);
-    struct item *item;
-
-    while ((item = map_rect_get_item(mr))) item_dump_filedesc(item, map, out);
-    map_rect_destroy(mr);
-}
-
-void map_dump_file(struct map *map, const char *file) {
-    FILE *f;
-    f = fopen(file, "w");
-    if (f) {
-        map_dump_filedesc(map, f);
-        fclose(f);
-    }
-    else
-        dbg(lvl_error, "failed to open file '%s'", file);
-}
-
-void map_dump(struct map *map) { map_dump_filedesc(map, stdout); }
-
-struct item *map_rect_create_item(struct map_rect *mr, enum item_type type_) {
-    if (mr && mr->priv && mr->m) {
-        return mr->m->meth.map_rect_create_item(mr->priv, type_);
-    }
-    else {
-        return NULL;
-    }
-}
 
 struct object_func map_func = {
     attr_map,

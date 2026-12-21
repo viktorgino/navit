@@ -61,16 +61,6 @@ struct callback *callback_new_attr(void (*func)(void), enum attr_type type, int 
     return ret;
 }
 
-struct callback *callback_new_attr_args(void (*func)(void), enum attr_type type, int count, ...) {
-    int i;
-    void **p = c_alloca(sizeof(void *) * count);
-    va_list ap;
-    va_start(ap, count);
-    for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
-    va_end(ap);
-    return callback_new_attr(func, type, count, p);
-}
-
 struct callback *callback_new(void (*func)(void), int pcount, void **p) {
     return callback_new_attr(func, attr_none, pcount, p);
 }
@@ -85,22 +75,7 @@ struct callback *callback_new_args(void (*func)(void), int count, ...) {
     return callback_new(func, count, p);
 }
 
-void callback_destroy(struct callback *cb) { c_free(cb); }
-
-void callback_set_arg(struct callback *cb, int arg, void *p) {
-    if (arg < 0 || arg > cb->pcount) return;
-    cb->p[arg] = p;
-}
-
 void callback_list_add(struct callback_list *l, struct callback *cb) { l->list = c_list_prepend(l->list, cb); }
-
-struct callback *callback_list_add_new(struct callback_list *l, void (*func)(void), int pcount, void **p) {
-    struct callback *ret;
-
-    ret = callback_new(func, pcount, p);
-    callback_list_add(l, ret);
-    return ret;
-}
 
 void callback_list_remove(struct callback_list *l, struct callback *cb) {
     struct c_list *element;
@@ -170,16 +145,6 @@ void callback_call(struct callback *cb, int pcount, void **p) {
     else {
         dbg(lvl_error, "too many parameters for callback (%d+%d)", cb->pcount, pcount);
     }
-}
-
-void callback_call_args(struct callback *cb, int count, ...) {
-    int i;
-    void **p = c_alloca(sizeof(void *) * count);
-    va_list ap;
-    va_start(ap, count);
-    for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
-    va_end(ap);
-    callback_call(cb, count, p);
 }
 
 void callback_list_call_attr(struct callback_list *l, enum attr_type type, int pcount, void **p) {

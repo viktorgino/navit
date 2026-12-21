@@ -154,41 +154,17 @@ extern "C" {
     struct attr;
     struct coord;
     struct item;
-    struct item_hash;
     struct item_range;
     struct map;
     struct map_selection;
-    void item_create_hash(void);
-    void item_destroy_hash(void);
     int *item_get_default_flags(enum item_type type);
     void item_coord_rewind(struct item *it);
-    int item_coords_left(struct item *it);
     int item_coord_get(struct item *it, struct coord *c, int count);
-    int item_coord_set(struct item *it, struct coord *c, int count, enum change_mode mode);
-    int item_coord_get_within_selection(struct item *it, struct coord *c, int count, struct map_selection *sel);
-    int item_coord_get_within_range(struct item *i, struct coord *c, int max, struct coord *start, struct coord *end);
-    int item_coord_get_pro(struct item *it, struct coord *c, int count, enum projection to);
     int item_coord_is_node(struct item *it);
     void item_attr_rewind(struct item *it);
     int item_attr_get(struct item *it, enum attr_type attr_type, struct attr *attr);
-    int item_attr_set(struct item *it, struct attr *attr, enum change_mode mode);
-    int item_type_set(struct item *it, enum item_type type);
-    struct item *item_new(char *type, int zoom);
     enum item_type item_from_name(const char *name);
     char *item_to_name(enum item_type item);
-    unsigned int item_id_hash(const void *key);
-    int item_id_equal(const void *a, const void *b);
-    void item_id_from_ptr(struct item *item, void *id);
-    struct item_hash *item_hash_new(void);
-    void item_hash_insert(struct item_hash *h, struct item *item, void *val);
-    int item_hash_remove(struct item_hash *h, struct item *item);
-    void *item_hash_lookup(struct item_hash *h, struct item *item);
-    void item_hash_destroy(struct item_hash *h);
-    int item_range_intersects_range(struct item_range *range1, struct item_range *range2);
-    int item_range_contains_item(struct item_range *range, enum item_type type);
-    void item_dump_attr(struct item *item, struct map *map, FILE *out);
-    void item_dump_filedesc(struct item *item, struct map *map, FILE *out);
-    void item_cleanup(void);
 
     /* end of prototypes */
 

@@ -280,35 +280,22 @@ extern "C" {
     void map_unref(struct map *m);
     int map_get_attr(struct map *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter);
     int map_set_attr(struct map *this_, struct attr *attr);
-    void map_add_callback(struct map *this_, struct callback *cb);
-    void map_remove_callback(struct map *this_, struct callback *cb);
     int map_requires_conversion(struct map *this_);
     char *map_convert_string_tmp(struct map *this_, char *str);
     char *map_convert_string(struct map *this_, char *str);
     char *map_convert_dup(char *str);
     void map_convert_free(char *str);
     enum projection map_projection(struct map *this_);
-    void map_set_projection(struct map *this_, enum projection pro);
     void map_destroy(struct map *m);
     struct map_rect *map_rect_new(struct map *m, struct map_selection *sel);
     struct item *map_rect_get_item(struct map_rect *mr);
     struct item *map_rect_get_item_byid(struct map_rect *mr, int id_hi, int id_lo);
-    struct item *map_rect_create_item(struct map_rect *mr, enum item_type type_);
     void map_rect_destroy(struct map_rect *mr);
     struct map_search *map_search_new(struct map *m, struct item *item, struct attr *search_attr, int partial);
     struct item *map_search_get_item(struct map_search *this_);
     void map_search_destroy(struct map_search *this_);
-    struct map_selection *map_selection_rect_new(struct pcoord *center, int distance, int order);
-    struct map_selection *map_selection_dup_pro(struct map_selection *sel, enum projection from, enum projection to);
-    struct map_selection *map_selection_dup(struct map_selection *sel);
-    void map_selection_destroy(struct map_selection *sel);
     int map_selection_contains_item_rect(struct map_selection *sel, struct item *item);
-    int map_selection_contains_item_range(struct map_selection *sel, int follow, struct item_range *range, int count);
-    int map_selection_contains_item(struct map_selection *sel, int follow, enum item_type type);
     int map_priv_is(struct map *map, struct map_priv *priv);
-    void map_dump_filedesc(struct map *map, FILE *out);
-    void map_dump_file(struct map *map, const char *file);
-    void map_dump(struct map *map);
     void map_destroy_do(struct map *m);
     /* end of prototypes */
 

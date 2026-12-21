@@ -32,17 +32,12 @@ extern "C" {
     struct callback_list;
     struct callback_list *callback_list_new(void);
     struct callback *callback_new_attr(void (*func)(void), enum attr_type type, int pcount, void **p);
-    struct callback *callback_new_attr_args(void (*func)(void), enum attr_type type, int count, ...);
     struct callback *callback_new(void (*func)(void), int pcount, void **p);
     struct callback *callback_new_args(void (*func)(void), int count, ...);
-    void callback_destroy(struct callback *cb);
-    void callback_set_arg(struct callback *cb, int arg, void *p);
     void callback_list_add(struct callback_list *l, struct callback *cb);
-    struct callback *callback_list_add_new(struct callback_list *l, void (*func)(void), int pcount, void **p);
     void callback_list_remove(struct callback_list *l, struct callback *cb);
     void callback_list_remove_destroy(struct callback_list *l, struct callback *cb);
     void callback_call(struct callback *cb, int pcount, void **p);
-    void callback_call_args(struct callback *cb, int count, ...);
     void callback_list_call_attr(struct callback_list *l, enum attr_type type, int pcount, void **p);
     void callback_list_call_attr_args(struct callback_list *cbl, enum attr_type type, int count, ...);
     void callback_list_call(struct callback_list *l, int pcount, void **p);
@@ -55,18 +50,6 @@ extern "C" {
 #define callback_new_2(func, p1, p2) callback_new_args(func, 2, p1, p2)
 #define callback_new_3(func, p1, p2, p3) callback_new_args(func, 3, p1, p2, p3)
 #define callback_new_4(func, p1, p2, p3, p4) callback_new_args(func, 4, p1, p2, p3, p4)
-
-#define callback_new_attr_0(func, type) callback_new_attr_args(func, type, 0)
-#define callback_new_attr_1(func, type, p1) callback_new_attr_args(func, type, 1, p1)
-#define callback_new_attr_2(func, type, p1, p2) callback_new_attr_args(func, type, 2, p1, p2)
-#define callback_new_attr_3(func, type, p1, p2, p3) callback_new_attr_args(func, type, 3, p1, p2, p3)
-#define callback_new_attr_4(func, type, p1, p2, p3, p4) callback_new_attr_args(func, type, 4, p1, p2, p3, p4)
-
-#define callback_call_0(cb) callback_call_args(cb, 0)
-#define callback_call_1(cb, p1) callback_call_args(cb, 1, p1)
-#define callback_call_2(cb, p1, p2) callback_call_args(cb, 2, p1, p2)
-#define callback_call_3(cb, p1, p2, p3) callback_call_args(cb, 3, p1, p2, p3)
-#define callback_call_4(cb, p1, p2, p3, p4) callback_call_args(cb, 4, p1, p2, p3, p4)
 
 #define callback_list_call_0(cbl) callback_list_call_args(cbl, 0)
 #define callback_list_call_1(cbl, p1) callback_list_call_args(cbl, 1, p1)

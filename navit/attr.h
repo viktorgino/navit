@@ -209,8 +209,6 @@ extern "C" {
 
     struct attr_iter;
     /* prototypes */
-    void attr_create_hash(void);
-    void attr_destroy_hash(void);
     enum attr_type attr_from_name(const char *name);
     char *attr_to_name(enum attr_type attr);
     struct attr *attr_new_from_text(const char *name, const char *value);
@@ -222,13 +220,9 @@ extern "C" {
         struct attr **attrs, struct attr **def_attrs, enum attr_type type, struct attr *attr, struct attr_iter *iter);
     struct attr **attr_generic_set_attr(struct attr **attrs, struct attr *attr);
     struct attr **attr_generic_add_attr(struct attr **attrs, struct attr *attr);
-    struct attr **attr_generic_add_attr_list(struct attr **attrs, struct attr **add);
-    struct attr **attr_generic_prepend_attr(struct attr **attrs, struct attr *attr);
     struct attr **attr_generic_remove_attr(struct attr **attrs, struct attr *attr);
-    enum attr_type attr_type_begin(enum attr_type type);
     int attr_data_size(struct attr *attr);
     void *attr_data_get(struct attr *attr);
-    void attr_data_set(struct attr *attr, void *data);
     void attr_data_set_le(struct attr *attr, void *data);
     void attr_free_content(struct attr *attr);
     void attr_free(struct attr *attr);
@@ -238,9 +232,6 @@ extern "C" {
     struct attr **attr_list_dup(struct attr **attrs);
     struct attr **attr_list_append(struct attr **attrs, struct attr *attr);
     int attr_from_line(const char *line, const char *name, int *pos, char *val_ret, char *name_ret);
-    int attr_types_contains(enum attr_type *types, enum attr_type type);
-    int attr_types_contains_default(enum attr_type *types, enum attr_type type, int deflt);
-    int attr_rel2real(int attrval, int whole, int treat_neg_as_rel);
 /* end of prototypes */
 #ifdef __cplusplus
 }
