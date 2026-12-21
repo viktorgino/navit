@@ -20,7 +20,7 @@ class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_INTERFACES(NavitVehicleFactory)
 
    public:
-    NavitVehiclePlugin *instantiate(NavitInterface *navit) override;
+    NavitVehiclePlugin *instantiate(NavitInterface *navit, const NavitVehicleConfig &config) override;
 };
 
 class VehicleDemo : public QObject, public NavitVehiclePlugin {

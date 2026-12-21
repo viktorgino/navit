@@ -157,3 +157,19 @@ void NavitVehicleProfilesModel::apply(NavitInterface &navit, int, const Option &
 }
 
 #pragma endregion
+#pragma region Vehicles
+
+void NavitVehiclesModel::connectSignals(const NavitSignals &signal) {
+    connect(&signal, &NavitSignals::vehicleChanged, this, &NavitVehiclesModel::update);
+}
+
+QList<NavitOptionsModel::Option> NavitVehiclesModel::read(NavitInterface &navit) {
+    QList<Option> ret;
+    const QString active = navit.getVehicleName();
+    for (const QString &name : navit.getVehicleNames()) ret.append({name, name == active});
+    return ret;
+}
+
+void NavitVehiclesModel::apply(NavitInterface &navit, int, const Option &option) { navit.setVehicle(option.name); }
+
+#pragma endregion

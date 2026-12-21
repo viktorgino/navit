@@ -116,4 +116,18 @@ class NavitVehicleProfilesModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 };
 
+/** @brief Where the position comes from */
+class NavitVehiclesModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitVehiclesModel(QObject *parent = nullptr) : NavitOptionsModel(true, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+};
+
 #endif  // NAVITOPTIONSMODEL_H

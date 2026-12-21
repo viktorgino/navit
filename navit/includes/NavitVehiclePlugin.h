@@ -3,12 +3,17 @@
 #include <QObject>
 
 #include "NavitInterface.h"
+#include "core/position.h"
 
 #include "coord.h"
 #include "attr.h"
 
+class NavitVehicleConfig;
+
+/** Everything is called from the core thread, which also has to emit the signals */
 class NavitVehiclePlugin {
    public:
+    virtual ~NavitVehiclePlugin() = default;
     virtual int set_attr(struct attr *attr) = 0;
 
     virtual bool isPositionValid() = 0;
@@ -18,17 +23,24 @@ class NavitVehiclePlugin {
     virtual double getDirection() = 0;
     virtual int getFixType() = 0;
     virtual int getLag() = 0;
+    /** What else is known about the position, if anything */
+    virtual PositionDetails getDetails() { return {}; }
 
     // Signals
     virtual void positionValidChanged(const bool &isValid) = 0;
     virtual void positionChanged(const coord_geo &position) = 0;
 };
 
-/** Implemented by the plugins that provide a position, see PluginRegistry */
+/**
+ * @brief Implemented by the plugins that provide a position, see PluginRegistry
+ *
+ * The type of the plugin is the scheme of NavitVehicleConfig::source, for example "gpsd" for "gpsd://localhost".
+ */
 class NavitVehicleFactory {
    public:
     virtual ~NavitVehicleFactory() = default;
-    virtual NavitVehiclePlugin *instantiate(NavitInterface *navit) = 0;
+    /** @param config Exists as long as the vehicle */
+    virtual NavitVehiclePlugin *instantiate(NavitInterface *navit, const NavitVehicleConfig &config) = 0;
 };
 #define NavitVehicleFactory_iid "navit.NavitVehicleFactory"
 Q_DECLARE_INTERFACE(NavitVehicleFactory, NavitVehicleFactory_iid)

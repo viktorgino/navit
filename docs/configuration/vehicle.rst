@@ -1,89 +1,84 @@
 Vehicle Options
 ===============
-It's important to understand the separate but linked Navit concepts of a **vehicle** and [[Vehicleprofile| **vehicleprofile**]] element. A vehicle defines the source of positional data (suchas a USB GPS device), and how to present that data to the user on the map, where the vehicleprofile defines all aspects of routing.
+It's important to understand the separate but linked concepts of a **vehicle** and a **vehicle profile**. A vehicle defines where the position comes from (such as a USB GPS device), while the vehicle profile defines all aspects of routing.
 
-A simple vehicle definition looks like this:
+The vehicles are in the list ``vehicle`` of ``navit.json``:
 
+.. code-block:: json
 
-.. code-block:: xml
+  "vehicle": [
+      {"name": "GPS", "enabled": true, "active": true, "follow": 1, "profilename": "car", "source": "gpsd://localhost"},
+      {"name": "Demo", "enabled": true, "follow": 1, "profilename": "car", "source": "demo://"}
+  ]
 
-  <vehicle name="My" enabled="yes" source="file://dev/ttyS0" active="1"/>
+* **name**: is shown in the menu, where another vehicle can be selected (Settings, Position Source).
+* **source**: where the position comes from, see below. What is before the colon selects the plugin, which has to be in the list ``plugins``.
+* **enabled**: whether the vehicle can be used.
+* **active**: the vehicle that is used when Navit is started. The others aren't connected until they are selected.
+* **follow**: whether the map follows the vehicle. If this is 0 it is only moved when the vehicle leaves the screen.
+* **profilename**: the vehicle profile that belongs to this vehicle.
+* **log**: record where the vehicle was, see below.
 
+Sources
+-------
 
-Here some of the available options:
-* **active**: If set to 1, makes the vehicle the default active one. Routing, view centering and map redraw would be applied to this one by default.
-* **enabled**: If set to yes, Navit connects to the vehicle data source and shows the vehicle on the map.
-* **follow**: map follows after "n" gps updates (where n=0 means only when the vehicle leaves the map->saving CPU time)
-* **source** : source of GPS (required)
-* **profilename**: link the vehicleprofile for this vehicle.
+.. list-table::
+   :header-rows: 1
 
-<!-- do we need to keep this keys or note them elsewhere?
-Obsolete options:
-* **update**: This will force the map to be recentered at your main cursor's position.
-* **color**/**color2**: The color of the cursor is now specified within the cursor tag itself.
-* **animate**: If set to 1, the cursor will be animated as a moving dotted line, to make it easier to see.
--->
+   * - Source
+     - Plugin
+     - Description
+   * - ``qt:``
+     - vehicle_qt
+     - The position from the operating system: GeoClue on Linux, the Location API on Windows.
+   * - ``qt:<name>?<key>=<value>``
+     - vehicle_qt
+     - A plugin of Qt Positioning, if the preferred one doesn't work. ``qt:nmea?nmea.source=serial:COM3`` uses a GPS receiver at a serial port, also on Windows.
+   * - ``gpsd://<host>[:port]``
+     - vehicle_gpsd
+     - gpsd 3.0 or newer. ``"gpsd_query": "r"`` also requests NMEA, for recording it.
+   * - ``file:<path>``
+     - vehicle_file
+     - Replays a recorded track (GPX or NMEA). If it is a device like ``file:/dev/ttyUSB0`` it has to send NMEA, this isn't possible on Windows.
+   * - ``serial:<path>``
+     - vehicle_file
+     - A device that sends NMEA, not on Windows
+   * - ``socket:<host>:<port>[:text]``
+     - vehicle_file
+     - A server that sends NMEA. The text is sent to it after connecting.
+   * - ``pipe:<command>``
+     - vehicle_file
+     - A program that writes NMEA, for example ``pipe:gpspipe -r``
+   * - ``demo://``
+     - vehicle_demo
+     - Drives along the route. Useful to try out Navit, set a position and a destination.
 
-GPS
----
-Most essential detail is the gps source, that need to be adapted to your local setup.
+If a connection is lost Navit tries to connect again, after 1 second at first and then less often.
 
+* **retry_interval**: how many seconds it waits at most, the default is 30.
+* **baudrate**: of a serial port, the default is 4800.
+* **checksum_ignore**: also use NMEA sentences with a wrong checksum.
+* **interval**: milliseconds between the positions of a recorded track. The default is what was recorded, but not more than 5 seconds.
+* **on_eof**: ``stop`` at the end of a recorded track. The default is to start again.
 
-**Local:**
+Recording tracks
+----------------
+To record your trip add a ``log`` to the vehicle:
 
-Windows:
-* source="serial:COM2 baud=4800 parity=N data=8 stop=1"
-** For Locosys GT31 (or BGT31 plugged by USB), settings are: source="serial:COM3 baud=38400 parity=N data=8 stop=1" where COM3 should be replaced by the correct COM over USB number.
+.. code-block:: json
 
-Windows Mobile:
-* source="wince:GPD1:" - using the internal GPS driver, configured from Windows Remote GPS Settings.
-** To use a BT GPS it must be configured as outgoing com port and paired, then selected as hardware port in GPS Settings.
-** To start bluetooth on navit startup add bluetooth="yes". When exiting navit, the previous bluetooth state is recovered.
-* source="wince:COM1:" baudrate="57600"
+  "log": {
+      "enabled": true,
+      "type": "gpx",
+      "data": "track_%Y%m%d-%i.gpx",
+      "flush_size": 100000,
+      "flush_time": 900
+  }
 
-There is useful [http://w5.nuinternet.com/s660100031/SirfTech.htm. SirfTech utility] that can  automatically scan existing serial ports trying different baudrates to detect GPS source.
-
-Linux:
-* source="file:/dev/rfcomm0"	- BlueTooth GPS
-* source="file:/dev/ttyS0"	- serial GPS connected to the first serial port (you may need to add the correct baudrate eg.: freerunner source="file:/dev/ttySAC1" baudrate="9600")
-* source="gpsd_dbus:"           - via dbus, position reported by gpsd
-
-**Network based:**
-If you want to connect multiple tools to your GPS, you need an multiplexer tool, as gpsd or gypsy.
-* source="gpsd://host[:port]"	 - gpsd://localhost, the default one, will try to connect to gpsd on localhost
-* source="socket:ipaddr:post"    - socket connection (expects nmea stream)
-* source="socket:ipaddr:2947:r=1" - connect to gpsd in nmea mode (gpsd versions 2.39 or older)
-* source='socket:ipaddr:2947:?WATCH={"enable":true,"nmea":true};' - connect to gpsd in nmea mode (gpsd versions newer than 2.39)
-* source="gypsy://connectstring" - gypsy
-
-**Tricks:**
-* source="file:/home/myhome/mynmea.log" : here, navit will replay the nmea logfile (under Windows it is currently not possible in Navit)
-* source="pipe:/usr/bin/gpspipe -r" - any executable that produces NMEA output - gpsbabel, gpspipe, ...
-* source="demo://" : to use the demo vehicle. Set your Position and Destination, and vehicle will follow the calculated route. Useful if you have no nmea data source.
-* source="null://" : no GPS at all
-
-Logging tracks
---------------
-To record your trip , you can add a sub-instance "log" to the vehicle. It is possible to add multiple logs.
-
-
-.. code-block:: xml
-
- <log type="gpx" data="track_%Y%m%d%i.gpx" flush_size="1048576" flush_time="900" />
- <log type="nmea" data="track_%Y%m%d%i.nmea" flush_size="1048576" flush_time="900" />
-
-
-This will give a log file named YearMonthDaySequencenumber.gpx/.nmea which will be kept in memory and flushed to disk when it is 1048576 bytes large or the oldest data is older than 900 seconds.
-<!--how to define, where the file get's stored?-->
-
-To display your track for more than one hour, you must use [[binfile]] to create a cache file that get's display <!--do I need to add it as a map source?-->
-
-.. code-block:: xml
-
- <log type="binfile" data="track.bin" flush_size="0"/>
-
-
-For customizing what is stored, see [[GPX]]
+* **type**: ``gpx`` or ``nmea``. NMEA is recorded as it was received, or generated if the source doesn't use it.
+* **data**: name of the file, in the folder for the data of the user if it isn't an absolute path. It can have the variables ``%Y %y %m %d %H %M %S %j`` like strftime, and ``%i`` for a number that isn't used yet. There is a new file as soon as the date in the name is different. An existing file is continued.
+* **flush_size**, **flush_time**: the track is kept in memory until it has this many bytes, or for this many seconds. This is useful if it is stored on an SD card, which is worn out by writing. What isn't written yet is lost if the power fails. If ``flush_size`` is 0 each position is written immediately.
+* **attr_types**: what a GPX file should have, separated by commas: ``position_time_iso8601``, ``position_height``, ``position_fix_type``, ``position_sats_used``, ``position_hdop``, ``position_direction``, ``position_speed``, ``profilename``, ``position_radius``. The default is everything.
 
 Vehicleprofile
 --------------

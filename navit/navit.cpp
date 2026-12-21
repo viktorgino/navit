@@ -128,10 +128,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     m_plugins.loadModules();
 
-    if (Vehicle *vehicle = m_plugins.getVehicle()) {
-        add_vehicle(vehicle);
-    }
-
     m_autozoom_active = 0;
     m_autozoom_paused = 0;
     m_layout_before_tunnel = "";
@@ -161,14 +157,12 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     /* both are emitted from the core thread */
     connect(&m_graphics, &Graphics::resized, this, &Navit::handle_resize, Qt::DirectConnection);
     connect(&m_graphics, &Graphics::predraw, this, &Navit::predraw, Qt::DirectConnection);
-    if (Vehicle *vehicle = m_plugins.getVehicle()) {
-        if (!modern_layout->getCursors().isEmpty()) vehicle->set_cursor(modern_layout->getCursors().first(), 1);
-    }
     dbg(lvl_debug, "return %p", this);
 
     init();
 
     CoreThread::start();
+    if (Vehicle *vehicle = m_plugins.getVehicle()) CoreThread::adopt(vehicle);
     if (Router *router = m_plugins.getRoute()) CoreThread::adopt(router);
     if (Navigation *nav = m_plugins.getNavigation()) CoreThread::adopt(nav);
 #ifdef NAVIT_ENABLE_TRAFFIC
@@ -517,9 +511,7 @@ struct message *Navit::get_messages() { return m_messages ? message_get(m_messag
 
 void Navit::predraw() {
     m_trans_cursor = m_trans;
-    for (Vehicle *vehicle : m_plugins.getVehicles()) {
-        draw_vehicle(vehicle, NULL);
-    }
+    if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, NULL);
 }
 
 void Navit::projection_set(enum projection pro, int draw_) {
@@ -825,7 +817,7 @@ int Navit::init() {
     dbg(lvl_info, "enter graphics %p", &m_graphics);
     dbg(lvl_info, "Initializing graphics");
     dbg(lvl_info, "Setting Vehicle");
-    set_vehicle(m_plugins.getVehicle());
+    use_vehicle();
     load_dynamic_mapsets();
     if (Router *router = m_plugins.getRoute()) {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
@@ -850,7 +842,7 @@ int Navit::init() {
     // TODO: maybe fix
     // messagelist_init(m_messages);
 
-    set_cursors();
+    set_cursor();
 
     m_ready |= 1;
     dbg(lvl_info, "ready=%d", m_ready);
@@ -977,24 +969,14 @@ LayoutCursor *Navit::get_layout_cursor(const QString &name) {
     }
     return nullptr;
 }
-/**
- * Links all vehicles to a cursor depending on the current profile.
- *
- * @param this_ A navit instance
- * @author Ralph Sennhauser (10/2009)
- */
-void Navit::set_cursors() {
-    LayoutCursor *cursor = nullptr;
-    for (Vehicle *vehicle : m_plugins.getVehicles()) {
-        QString cursorName = vehicle->getCursorName();
-
-        if (cursorName == "none")
-            cursor = nullptr;
-        else
-            cursor = get_layout_cursor(vehicle->getCursorName());
-        vehicle->set_cursor(cursor, 0);
-    }
-    return;
+/** Let the vehicle use the cursor of the current layout that has the same name as the one before, or the first one */
+void Navit::set_cursor() {
+    Vehicle *vehicle = m_plugins.getVehicle();
+    if (!vehicle) return;
+    LayoutCursor *cursor = get_layout_cursor(vehicle->getCursorName());
+    if (!cursor && m_layout_current && !m_layout_current->getCursors().isEmpty())
+        cursor = m_layout_current->getCursors().first();
+    vehicle->set_cursor(cursor, 0);
 }
 
 /**
@@ -1623,12 +1605,6 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
  *
  * This is done on the core thread, which draws the vehicle and calculates the route.
  */
-void Navit::onVehiclePositionUpdated(const VehicleFix &fix) {
-    Vehicle *vehicle = qobject_cast<Vehicle *>(sender());
-    assert(vehicle);
-    CoreThread::post([this, vehicle, fix] { updateVehiclePosition(vehicle, fix); });
-}
-
 void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     struct pcoord cursor_pc;
     Tracking *tracking = getActiveTracking(vehicle);
@@ -1644,10 +1620,15 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     /* also needed if the map is drawn by another renderer */
     if (m_ready & 1) layout_switch();
 
-    if (!isPositionValid(vehicle)) return;
-
-    if (vehicle != m_plugins.getVehicle()) {
-        if (m_ready == 3) draw_vehicle(vehicle, NULL);
+    if (!isPositionValid(vehicle)) {
+        /* it doesn't move, or it isn't known where it is any more */
+        std::unique_lock lock(m_vehicle_state_mutex);
+        const bool valid = m_vehicle_state.valid && vehicle->isPositionValid();
+        const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid;
+        m_vehicle_state.speed = 0;
+        m_vehicle_state.valid = valid;
+        lock.unlock();
+        if (changed) emit m_signals.vehicleMoved();
         return;
     }
     coord cursorCoord = get_vehicle_cursor_coords(vehicle);
@@ -1682,7 +1663,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         std::lock_guard lock(m_vehicle_state_mutex);
         m_vehicle_state = state;
     }
-    emit positionChanged(getPosition(vehicle));
     emit m_signals.vehicleMoved();
 
     /* Finally, if we reached our destination, stop navigation. */
@@ -1740,32 +1720,57 @@ bool Navit::setVehicleProfile(const QString &name) {
     return false;
 }
 
-void Navit::set_vehicle(Vehicle *vehicle) {
-    m_plugins.setVehicle(vehicle);
-
-    if (vehicle && setVehicleProfile(vehicle->getProfileName())) return;
+/** Prepare everything for the vehicle of m_plugins, which is new */
+void Navit::use_vehicle() {
+    Vehicle *vehicle = m_plugins.getVehicle();
+    if (vehicle) {
+        {
+            std::lock_guard lock(m_vehicle_state_mutex);
+            m_vehicle_name = vehicle->getName();
+        }
+        connect(vehicle, &Vehicle::positionUpdated, vehicle, [this, vehicle](const VehicleFix &fix) {
+            updateVehiclePosition(vehicle, fix);
+        });
+        set_cursor();
+        if (setVehicleProfile(vehicle->getProfileName())) return;
+    }
     if (m_vehicleprofile) return; /* keep the last one */
     if (!setVehicleProfile("car") && !m_vehicleprofiles.empty()) useVehicleProfile(m_vehicleprofiles.front());
 }
 
-/**
- * @brief Registers a new vehicle.
- *
- * @param this_ The navit instance
- * @param v The vehicle to register
- * @return True for success
- */
-int Navit::add_vehicle(Vehicle *vehicle) {
-    if (!vehicle) return 0;
+bool Navit::setVehicle(const QString &name) {
+    const QList<NavitVehicleConfig *> configs = m_plugins.vehicleConfigs();
+    const auto config = std::ranges::find(configs, name, &NavitVehicleConfig::name);
+    if (config == configs.end()) return false;
+    NavitVehicleFactory *factory = PluginLoader::findVehicle(**config);
+    if (!factory) return false;
+    CoreThread::run([this, config = *config, factory] {
+        if (getVehicleName() == config->name) return;
+        qCInfo(lcCore) << "Using the vehicle" << config->name;
+        m_plugins.setVehicle(*config, *factory);
+        {
+            /* the last position is shown until there is a new one */
+            std::lock_guard lock(m_vehicle_state_mutex);
+            m_vehicle_state.valid = false;
+            m_vehicle_state.speed = 0;
+        }
+        use_vehicle();
+        requestDraw();
+        emit m_signals.vehicleChanged();
+        emit m_signals.vehicleMoved();
+    });
+    return true;
+}
 
-    if (!m_plugins.getVehicles().contains(vehicle)) m_plugins.getVehicles().append(vehicle);
+QString Navit::getVehicleName() const {
+    std::lock_guard lock(m_vehicle_state_mutex);
+    return m_vehicle_name;
+}
 
-    vehicle->connect(vehicle, &Vehicle::positionValidChanged, this, &Navit::positionValidChanged);
-    vehicle->connect(vehicle, &Vehicle::positionUpdated, this, &Navit::onVehiclePositionUpdated);
-    vehicle->connect(vehicle, &Vehicle::fixTypeChanged, this, &Navit::fixTypeChanged);
-    vehicle->connect(vehicle, &Vehicle::hdopChanged, this, &Navit::hdopChanged);
-    vehicle->connect(vehicle, &Vehicle::satellitesChanged, this, &Navit::satellitesChanged);
-    return 1;
+QStringList Navit::getVehicleNames() const {
+    QStringList ret;
+    for (const NavitVehicleConfig *config : m_plugins.vehicleConfigs()) ret << config->name;
+    return ret;
 }
 
 struct gui *Navit::get_gui() { return NULL; }
@@ -1823,15 +1828,6 @@ void Navit::layout_switch() {
     if (const QString &layout = is_day ? day_layout : night_layout; !layout.isEmpty()) set_layout_by_name(layout);
 }
 
-int Navit::set_vehicle_by_name(const QString &name) {
-    for (Vehicle *vehicle : m_plugins.getVehicles()) {
-        if (vehicle->getName() == name) {
-            CoreThread::run([&] { set_vehicle(vehicle); }, true);
-        }
-    }
-    return 0;
-}
-
 int Navit::set_layout_by_name(const QString &name) {
     if (name.isEmpty()) {
         qCWarning(lcCore) << "Empty layout name!";
@@ -1844,7 +1840,7 @@ int Navit::set_layout_by_name(const QString &name) {
                     [&] {
                         update_current_layout(layout);
                         m_graphics.font_destroy_all();
-                        set_cursors();
+                        set_cursor();
                         emit m_signals.layoutChanged();
                     },
                     true);
@@ -1889,8 +1885,6 @@ double Navit::getDirection(Vehicle *vehicle) {
     }
     return vehicle->getDirection();
 }
-
-NavitVehicleInterface *Navit::getVehicle() { return m_plugins.getVehicle(); }
 
 NavitVehicleState Navit::getVehicleState() const {
     std::lock_guard lock(m_vehicle_state_mutex);
@@ -1938,6 +1932,8 @@ int Navit::get_blocked() { return m_blocked; }
 
 void Navit::shutdown() {
     QThread *caller = QThread::currentThread();
+    /* closes its connections and the recorded track, which belong to the core thread */
+    CoreThread::run([this] { m_plugins.destroyVehicle(); }, true);
 #ifdef NAVIT_ENABLE_TRAFFIC
     if (TrafficService *traffic = m_plugins.getTraffic()) {
         traffic->stopProviders();
@@ -1984,9 +1980,6 @@ Navit::~Navit() {
     // attr_list_free(m_navit_object.attrs);
 
     m_bookmarks.setCenter(to_geo(m_trans.pro(), m_trans.center()));
-
-    /* the vehicles use an overlay of m_graphics, which is destroyed before m_plugins */
-    m_plugins.destroyVehicles();
 }
 
 /** @} */

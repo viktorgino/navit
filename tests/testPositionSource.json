@@ -1,0 +1,9 @@
+{
+    "Keys": ["navit-test"],
+    "Provider": "navit-test",
+    "Position": true,
+    "Satellite": false,
+    "Monitor": false,
+    "Priority": 1,
+    "Testable": true
+}

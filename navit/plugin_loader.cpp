@@ -17,7 +17,7 @@ PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObj
 }
 
 PluginLoader::~PluginLoader() {
-    destroyVehicles();
+    destroyVehicle();
     /* everything that reads the maps has to be gone before they are closed */
 #ifdef NAVIT_ENABLE_TRAFFIC
     m_current_traffic.reset();
@@ -29,7 +29,7 @@ PluginLoader::~PluginLoader() {
 }
 
 void PluginLoader::loadModules() {
-    loadVehicles(m_navitConfig.vehicle);
+    loadVehicle();
     loadTracking(m_navitConfig.tracking);
     loadRoute(m_navitConfig.route);
     loadNavigation(m_navitConfig.navigation);
@@ -72,32 +72,38 @@ void PluginLoader::loadPlugins(const QVector<NavitPluginConfig *> &plugins) {
     }
 }
 
-void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
-    for (NavitVehicleConfig *config : configs) {
-        if (!config) {
-            qCWarning(lcConfig) << "Invalid vehicle config!";
-            continue;
-        }
-        if (!config->enabled) continue;
-
-        auto *factory = PluginRegistry::instance().find<NavitVehicleFactory>(config->name);
-        if (!factory) {
-            qCWarning(lcConfig) << "There is no plugin for the vehicle" << config->name << ", available are"
-                                << PluginRegistry::instance().types<NavitVehicleFactory>();
-            continue;
-        }
-        Vehicle *vehicle = new Vehicle(m_navit, config, factory, this);
-
-        m_vehicles.append(vehicle);
-
-        if (config->active) {
-            m_current_vehicle = vehicle;
-        }
+QList<NavitVehicleConfig *> PluginLoader::vehicleConfigs() const {
+    QList<NavitVehicleConfig *> ret;
+    for (NavitVehicleConfig *config : std::as_const(m_navitConfig.vehicle)) {
+        if (config && config->enabled) ret.append(config);
     }
+    return ret;
+}
 
-    if (!m_current_vehicle) {
+void PluginLoader::loadVehicle() {
+    NavitVehicleConfig *active = nullptr;
+    for (NavitVehicleConfig *config : vehicleConfigs()) {
+        if (config->active) active = config;
+    }
+    if (!active)
         qCWarning(lcConfig) << "No active vehicle found!";
+    else if (NavitVehicleFactory *factory = findVehicle(*active))
+        setVehicle(*active, *factory);
+}
+
+NavitVehicleFactory *PluginLoader::findVehicle(const NavitVehicleConfig &config) {
+    auto *factory = PluginRegistry::instance().find<NavitVehicleFactory>(config.source.section(':', 0, 0));
+    if (!factory) {
+        qCWarning(lcConfig) << "There is no plugin for the source" << config.source << "of the vehicle" << config.name
+                            << ", available are" << PluginRegistry::instance().types<NavitVehicleFactory>();
     }
+    return factory;
+}
+
+void PluginLoader::setVehicle(NavitVehicleConfig &config, NavitVehicleFactory &factory) {
+    /* the previous one has to close its connection first, both could use the same device */
+    m_vehicle.reset();
+    m_vehicle = std::make_unique<Vehicle>(m_navit, &config, &factory);
 }
 
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
@@ -208,17 +214,10 @@ SpeechService *PluginLoader::getSpeech() { return m_current_speech.get(); }
 TrafficService *PluginLoader::getTraffic() { return m_current_traffic.get(); }
 #endif
 
-Vehicle *PluginLoader::getVehicle() { return m_current_vehicle; }
+Vehicle *PluginLoader::getVehicle() { return m_vehicle.get(); }
 
 QVector<mapset *> &PluginLoader::getMapsets() { return m_mapsets; }
 
 mapset *PluginLoader::getMapset() { return m_current_mapset; }
 
-QVector<Vehicle *> &PluginLoader::getVehicles() { return m_vehicles; }
-
-void PluginLoader::destroyVehicles() {
-    m_current_vehicle = nullptr;
-    qDeleteAll(m_vehicles);
-    m_vehicles.clear();
-}
-void PluginLoader::setVehicle(Vehicle *vehicle) { m_current_vehicle = vehicle; }
+void PluginLoader::destroyVehicle() { m_vehicle.reset(); }

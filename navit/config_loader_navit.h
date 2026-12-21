@@ -61,17 +61,27 @@ class NavitVehicleConfig : public QObject {
     Q_PROPERTY(bool follow MEMBER follow)
     Q_PROPERTY(bool update MEMBER update)
     Q_PROPERTY(QString gpsd_query MEMBER gpsd_query)
+    Q_PROPERTY(int retry_interval MEMBER retry_interval)
+    Q_PROPERTY(int baudrate MEMBER baudrate)
+    Q_PROPERTY(bool checksum_ignore MEMBER checksum_ignore)
+    Q_PROPERTY(int interval MEMBER interval)
+    Q_PROPERTY(QString on_eof MEMBER on_eof)
     Q_PROPERTY(QString profilename MEMBER profilename)
     Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
 
    public:
     QString name;
-    QString source;
+    QString source; /**< The plugin and what it needs, for example "gpsd://localhost" */
     bool enabled = false;
     bool active = false;
     bool follow = false;
     bool update = false;
-    QString gpsd_query;
+    QString gpsd_query;     /**< Has an "r" to receive NMEA from gpsd, too */
+    int retry_interval = 0; /**< At most this many seconds until it is tried to connect again, 0 for the default */
+    int baudrate = 0;       /**< of a serial port, 0 for the default */
+    bool checksum_ignore = false; /**< Also use NMEA sentences with a wrong checksum */
+    int interval = 0;             /**< Milliseconds between the positions of a track, 0 for what was recorded */
+    QString on_eof;               /**< "stop" at the end of a track instead of starting again */
     QString profilename;
     NavitLogConfig log;
 

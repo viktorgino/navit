@@ -71,6 +71,12 @@ Item {
                 "model": vehicleProfilesModel
             });
             break;
+        case "vehicles":
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": vehiclesModel
+            });
+            break;
         case "maps":
             menuStack.push(menuListView, {
                 "menuName": name,
@@ -291,6 +297,12 @@ Item {
         navit: NavitController
     }
 
+    NavitVehiclesModel {
+        id: vehiclesModel
+
+        navit: NavitController
+    }
+
     NavitMapsModel {
         id: mapsModel
 
@@ -309,6 +321,12 @@ Item {
         ListElement {
             name: "Vehicle"
             action: "vehicleProfiles"
+            imageUrl: ""
+        }
+
+        ListElement {
+            name: "Position Source"
+            action: "vehicles"
             imageUrl: ""
         }
 

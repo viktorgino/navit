@@ -9,6 +9,7 @@ NavitController::NavitController(NavitInterface &navit, NavitGraphicsInterface &
     : m_navit(navit), m_graphics(graphics) {
     instance = this;
     connect(&navit.getSignals(), &NavitSignals::layoutChanged, this, &NavitController::layoutChanged);
+    connect(&navit.getSignals(), &NavitSignals::vehicleChanged, this, &NavitController::vehicleChanged);
     connect(&navit.getSignals(), &NavitSignals::vehicleProfileChanged, this, &NavitController::vehicleProfileChanged);
 }
 

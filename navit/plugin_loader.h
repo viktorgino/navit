@@ -44,10 +44,14 @@ class PluginLoader : public QObject {
     mapset *getMapset();
 
     QVector<mapset *> &getMapsets();
-    QVector<Vehicle *> &getVehicles();
 
-    void setVehicle(Vehicle *vehicle);
-    void destroyVehicles();
+    /** Get the vehicles that are enabled, only one of them exists */
+    QList<NavitVehicleConfig *> vehicleConfigs() const;
+    /** Get the plugin for a vehicle, writes a warning and returns `nullptr` if there is none */
+    static NavitVehicleFactory *findVehicle(const NavitVehicleConfig &config);
+    /** Replace the vehicle, has to be called from the core thread as soon as it is running */
+    void setVehicle(NavitVehicleConfig &config, NavitVehicleFactory &factory);
+    void destroyVehicle();
 
    private:
     NavitConfig &m_navitConfig;
@@ -55,9 +59,7 @@ class PluginLoader : public QObject {
 
     QVector<mapset *> m_mapsets;
 
-    QVector<Vehicle *> m_vehicles;
-
-    Vehicle *m_current_vehicle = nullptr;
+    std::unique_ptr<Vehicle> m_vehicle; /**< `nullptr` if none is active */
     Tracking *m_current_tracking = nullptr;
     std::unique_ptr<Router> m_current_route;
 #ifdef NAVIT_ENABLE_TRAFFIC
@@ -69,7 +71,7 @@ class PluginLoader : public QObject {
 
     void loadDebug(const QVector<NavitDebugConfig *> &debugConfigs);
     void loadPlugins(const QVector<NavitPluginConfig *> &plugins);
-    void loadVehicles(QVector<NavitVehicleConfig *> &configs);
+    void loadVehicle();
     void loadTracking(NavitTrackingConfig &tracking);
     void loadRoute(NavitRouteConfig &route);
     void loadNavigation(NavitNavigationConfig &navigation);

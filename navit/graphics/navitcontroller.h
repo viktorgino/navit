@@ -24,6 +24,8 @@ class NavitController : public QObject {
     Q_PROPERTY(QString layout READ layout WRITE setLayout NOTIFY layoutChanged)
     /** Whether the map has the colours for the night, so that the user interface can use the same */
     Q_PROPERTY(bool dark READ isDark NOTIFY layoutChanged)
+    /** Name of the vehicle, which is where the position comes from */
+    Q_PROPERTY(QString vehicle READ vehicle WRITE setVehicle NOTIFY vehicleChanged)
     Q_PROPERTY(QString vehicleProfile READ vehicleProfile WRITE setVehicleProfile NOTIFY vehicleProfileChanged)
 
    public:
@@ -41,6 +43,8 @@ class NavitController : public QObject {
     QString layout() const;
     void setLayout(const QString &name);
     bool isDark() const;
+    QString vehicle() const { return m_navit.getVehicleName(); }
+    void setVehicle(const QString &name) { m_navit.setVehicle(name); }
     QString vehicleProfile() const;
     void setVehicleProfile(const QString &name);
 
@@ -56,6 +60,7 @@ class NavitController : public QObject {
      */
     void overlayUpdated();
     void layoutChanged();
+    void vehicleChanged();
     void vehicleProfileChanged();
 
    private:

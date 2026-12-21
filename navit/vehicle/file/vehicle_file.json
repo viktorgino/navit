@@ -1,0 +1,4 @@
+{
+    "name": "vehicle_file",
+    "provides": ["file", "pipe", "serial", "socket"]
+}

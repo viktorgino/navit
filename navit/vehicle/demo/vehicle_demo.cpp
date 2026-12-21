@@ -21,7 +21,9 @@
 
 #include <QDateTime>
 
-NavitVehiclePlugin *VehicleDemoFactory::instantiate(NavitInterface *navit) { return new VehicleDemo(navit); }
+NavitVehiclePlugin *VehicleDemoFactory::instantiate(NavitInterface *navit, const NavitVehicleConfig &) {
+    return new VehicleDemo(navit);
+}
 
 VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(parent), m_navit(navit) {
     assert(navit);

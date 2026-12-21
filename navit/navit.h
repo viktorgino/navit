@@ -119,7 +119,9 @@ class Navit : public QObject, public NavitInterface {
     const QVector<map *> getMaps() override;
     void setMapActive(struct map *map, bool active) override;
 
-    NavitVehicleInterface *getVehicle() override;
+    bool setVehicle(const QString &name) override;
+    QString getVehicleName() const override;
+    QStringList getVehicleNames() const override;
     NavitVehicleState getVehicleState() const override;
     NavitSignals &getSignals() override { return m_signals; }
     BookmarksStore &getBookmarks() override { return m_bookmarks; }
@@ -155,7 +157,6 @@ class Navit : public QObject, public NavitInterface {
     int remove_attr(struct attr *attr);
     struct gui *get_gui();
     void layout_switch();
-    int set_vehicle_by_name(const QString &name);
     int block(int block);
     int get_blocked();
     void predraw();
@@ -164,17 +165,6 @@ class Navit : public QObject, public NavitInterface {
     void onRouteUpdated(const RouteResult &result);
 
     static char *get_user_data_directory(int create);
-
-   signals:
-    /* These may be emitted from the core thread */
-    void positionValidChanged(const bool &isValid);
-    void positionChanged(const coord_geo &position);
-    void fixTypeChanged(double &hdop);
-    void hdopChanged(double &hdop);
-    void satellitesChanged(int satellites);
-
-   private slots:
-    void onVehiclePositionUpdated(const VehicleFix &fix);
 
    private:
     NavitSignals m_signals;
@@ -218,6 +208,7 @@ class Navit : public QObject, public NavitInterface {
 
     mutable std::mutex m_vehicle_state_mutex;
     NavitVehicleState m_vehicle_state;
+    QString m_vehicle_name; /**< Name of the vehicle of m_plugins, can also be read if it is replaced */
 
     struct coord_geo m_center{};
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
@@ -229,7 +220,7 @@ class Navit : public QObject, public NavitInterface {
 
     int set_attr_do(struct attr *attr, int init);
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);
-    void set_cursors();
+    void set_cursor();
     void useVehicleProfile(const VehicleProfile &profile);
 
     int restrict_to_range(int value, int min, int max);
@@ -244,8 +235,7 @@ class Navit : public QObject, public NavitInterface {
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
 
     void draw_vehicle(Vehicle *nv, point *pnt);
-    int add_vehicle(Vehicle *v);
-    void set_vehicle(Vehicle *nv);
+    void use_vehicle();
 
     coord get_vehicle_cursor_coords(Vehicle *vehicle);
     Tracking *getActiveTracking(Vehicle *vehicle);

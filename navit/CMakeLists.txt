@@ -4,6 +4,11 @@ add_subdirectory(graphics)
 add_subdirectory(map/binfile)
 add_subdirectory(map/textfile)
 add_subdirectory(vehicle/demo)
+add_subdirectory(vehicle/file)
+add_subdirectory(vehicle/gpsd)
+if(TARGET Qt6::Positioning)
+    add_subdirectory(vehicle/qt)
+endif()
 if(NAVIT_ENABLE_TRAFFIC)
     add_subdirectory(traffic/mock)
 endif()
@@ -51,7 +56,12 @@ add_library(
     core/map_transform.cpp
     core/navigation.h
     core/navigation.cpp
+    core/nmea.h
+    core/nmea.cpp
     core/plugin_registry.cpp
+    core/position.h
+    core/position_vehicle.h
+    core/position_vehicle.cpp
     core/indexed_heap.h
     core/router.h
     core/router.cpp
@@ -59,6 +69,8 @@ add_library(
     core/speech.h
     core/speech.cpp
     core/sun.cpp
+    core/track_file.h
+    core/track_file.cpp
     core/tracking.h
     core/tracking.cpp
     core/translations.cpp

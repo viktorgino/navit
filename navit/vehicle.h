@@ -27,6 +27,7 @@
 #include "config_loader_navit.h"
 
 #include "core/core_thread.h"
+#include "core/track_file.h"
 #include "core/tracking.h"
 #include "graphics.h"
 
@@ -37,26 +38,30 @@ extern "C" {
 #include "point.h"
 }
 
-class Vehicle : public QObject, public NavitVehicleInterface {
+/**
+ * @brief Where the position comes from, and how it is shown on the map
+ *
+ * Belongs to the core thread like its plugin, CoreThread::adopt() has to be used if it wasn't created there.
+ */
+class Vehicle : public QObject {
     Q_OBJECT
    public:
-    Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory, QObject *parent = nullptr);
+    Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory);
     ~Vehicle();
 
-    void destroy();
     void set_cursor(LayoutCursor *cursor, int overwrite);
     void draw(Graphics *gra, struct point *pnt, int angle, int speed);
 
     void draw_do();
 
     // Getters
-    bool isPositionValid() override;
-    coord_geo getPosition() override;
-    QString getIso8601Time() override;
-    double getSpeed() override;
-    double getDirection() override;
-    int getFixType() override;
-    int getLag() override;
+    bool isPositionValid();
+    coord_geo getPosition();
+    QString getIso8601Time();
+    double getSpeed();
+    double getDirection();
+    int getFixType();
+    int getLag();
     VehicleFix getFix();
 
     const int &getFollow();
@@ -70,19 +75,15 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     void setFollowCursor(const int &followCursor);
 
    signals:
-    void positionValidChanged(const bool &isValid);
-    void positionChanged(const coord_geo &position);
     void positionUpdated(const VehicleFix &fix);
-    void fixTypeChanged(double &hdop);
-    void hdopChanged(double &hdop);
-    void satellitesChanged(int satellites);
 
    private slots:
-    void onPluginPositionChanged(const coord_geo &position);
+    void onPluginPositionChanged();
 
    private:
     NavitVehicleConfig *m_config = nullptr;
     NavitVehiclePlugin *m_plugin = nullptr;
+    std::unique_ptr<TrackLog> m_log; /**< Where the track is recorded, can be empty */
 
     QString m_name;
     int m_follow = 0;

@@ -179,7 +179,7 @@ find_package(Freetype)
 find_package(Threads)
 
 # Qt 6 detection
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Quick Svg)
 find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning Quick3D TextToSpeech LinguistTools Test)
 qt_standard_project_setup()
 

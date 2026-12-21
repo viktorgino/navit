@@ -30,17 +30,6 @@ class Router;
 class SpeechService;
 class Tracking;
 
-class NavitVehicleInterface {
-   public:
-    virtual bool isPositionValid() = 0;
-    virtual coord_geo getPosition() = 0;
-    virtual QString getIso8601Time() = 0;
-    virtual double getSpeed() = 0;
-    virtual double getDirection() = 0;
-    virtual int getFixType() = 0;
-    virtual int getLag() = 0;
-};
-
 /**
  * @brief Where the active vehicle is, matched to the street if tracking is enabled
  */
@@ -106,7 +95,19 @@ class NavitInterface {
     /** See NavitConfig::getScreenInsets() */
     virtual QMargins getScreenInsets() const = 0;
 
-    virtual NavitVehicleInterface *getVehicle() = 0;
+    /**
+     * @brief Use another vehicle, which is where the position comes from
+     *
+     * The connection of the previous one is closed. NavitSignals::vehicleChanged() is emitted afterwards.
+     *
+     * @param name One of getVehicleNames()
+     * @return `false` if there is no such vehicle, or no plugin for it
+     */
+    virtual bool setVehicle(const QString &name) = 0;
+    /** Get the name of the vehicle that is used, empty if there is none. Can be called from any thread. */
+    virtual QString getVehicleName() const = 0;
+    /** Get the vehicles that are enabled in the configuration, can be called from any thread */
+    virtual QStringList getVehicleNames() const = 0;
     /** The state at the last update of the position, can be called from any thread */
     virtual NavitVehicleState getVehicleState() const = 0;
     /** Tells what has changed, as long as this object exists */

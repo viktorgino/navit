@@ -7,13 +7,16 @@
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
 
 #include "config_loader.h"
+#include "core/nmea.h"
 #include "core/router.h"
+#include "core/track_file.h"
 #include "navit.h"
 
 extern "C" {
@@ -59,6 +62,25 @@ class TestGui : public QObject {
         return {projection_mg, c.x, c.y};
     }
 
+    /** Drive along Hauptstraße, once per second */
+    static std::vector<GeoCoord> track() {
+        std::vector<GeoCoord> ret;
+        for (int i = 0; i <= 20; i++) ret.push_back({48.1002 + 0.00004 * i, 11.501 + 0.0002 * i});
+        return ret;
+    }
+
+    void writeTrack() {
+        QFile file(m_dir.filePath("track.nmea"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        PositionRecord record;
+        record.fix = {.speed = 55, .direction = 73, .valid = true, .timestampSecs = 1700000000};
+        for (const GeoCoord &coord : track()) {
+            record.fix.coord = coord;
+            record.fix.timestampSecs++;
+            file.write(to_nmea(record));
+        }
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid());
@@ -81,6 +103,18 @@ class TestGui : public QObject {
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
         };
         config["speech"] = QJsonObject{{"enabled", false}};
+        writeTrack();
+        QJsonArray vehicles = config["vehicle"].toArray();
+        vehicles.append(QJsonObject{
+            {"name", "Track"},
+            {"enabled", true},
+            {"profilename", "bike"},
+            {"source", "file:" + m_dir.filePath("track.nmea")},
+            {"interval", 50},
+            {"on_eof", "stop"},
+            {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
+        });
+        config["vehicle"] = vehicles;
         QFile::remove(file.fileName());
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(QJsonDocument(config).toJson());
@@ -116,7 +150,8 @@ class TestGui : public QObject {
         QQuickItem *menu = findItem("MenuDrawer");
         QVERIFY(menu);
         m_layout->setState("menuDrawerOpen");
-        for (const char *action : {"display", "layouts", "layers", "settings", "vehicleProfiles", "maps", "mapRules"}) {
+        for (const char *action :
+             {"display", "layouts", "layers", "settings", "vehicleProfiles", "vehicles", "maps", "mapRules"}) {
             QVERIFY(QMetaObject::invokeMethod(
                 menu, "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(), QVariant(0)));
             QTest::qWait(10);
@@ -152,6 +187,46 @@ class TestGui : public QObject {
         m_window->grabWindow();
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result().segments.empty());
+    }
+
+    /** Replay a track, record it, and go back to the other vehicle */
+    void switchesTheVehicle() {
+        QCOMPARE(m_navit->getVehicleName(), "Demo");
+        QVERIFY(m_navit->getVehicleNames().contains("Track"));
+        QVERIFY(!m_navit->setVehicle("Unknown"));
+        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
+        struct pcoord end = place(48.1030, 11.5031);
+        m_navit->set_destination(&end, "Destination", 1);
+        QVERIFY(m_navit->setVehicle("Track"));
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(m_navit->getVehicleName(), "Track");
+        QCOMPARE(m_navit->getVehicleProfile()->name, "bike");
+
+        /* the position is on the street, and the route begins there */
+        const GeoCoord last = track().back();
+        QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lng - last.lng) < 0.0001);
+        QVERIFY(std::abs(m_navit->getVehicleState().position.lat - last.lat) < 0.0001);
+        QVERIFY(std::abs(m_navit->getVehicleState().speed - 55) < 0.1);
+        QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() == 55);
+        QTRY_VERIFY(!m_navit->get_route()->result().segments.empty());
+
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(m_navit->getVehicleProfile()->name, "car");
+        m_navit->set_destination(nullptr, nullptr, 0);
+
+        QFile file(m_dir.filePath("log.gpx"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString error;
+        const std::vector<PositionRecord> log = read_track(file, false, &error);
+        QCOMPARE(error, "");
+        QCOMPARE(log.size(), track().size());
+        for (std::size_t i = 0; i < log.size(); i++) {
+            QVERIFY(std::abs(log[i].fix.coord.lat - track()[i].lat) < 1e-5);
+            QVERIFY(std::abs(log[i].fix.coord.lng - track()[i].lng) < 1e-5);
+            QCOMPARE(log[i].fix.timestampSecs, 1700000001 + qint64(i));
+            QVERIFY(std::abs(log[i].fix.speed - 55) < 0.1);
+        }
     }
 
     void adaptsToTheSizeOfTheWindow() {

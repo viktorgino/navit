@@ -65,19 +65,15 @@ extern "C" {
  * @return The newly created vehicle object
  */
 
-Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory, QObject *parent)
-    : QObject(parent), m_config(config), m_plugin(factory->instantiate(navit)) {
+Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory)
+    : m_config(config), m_plugin(factory->instantiate(navit, *config)), m_log(TrackLog::create(config->log)) {
     assert(m_plugin);
-
-    if (m_config) {
-        m_follow = m_config->follow ? 1 : 0;
-        m_followCursor = m_follow;
-    }
+    m_follow = m_config->follow ? 1 : 0;
+    m_followCursor = m_follow;
 
     if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin)) {
         pluginObj->setParent(this);
-        connect(pluginObj, SIGNAL(positionValidChanged(bool)), this, SIGNAL(positionValidChanged(bool)));
-        connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SLOT(onPluginPositionChanged(coord_geo)));
+        connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SLOT(onPluginPositionChanged()));
     }
 
     dbg(lvl_debug, "leave");
@@ -231,9 +227,10 @@ VehicleFix Vehicle::getFix() {
     };
 }
 
-void Vehicle::onPluginPositionChanged(const coord_geo &position) {
-    emit positionChanged(position);
-    emit positionUpdated(getFix());
+void Vehicle::onPluginPositionChanged() {
+    const VehicleFix fix = getFix();
+    if (m_log) m_log->add({fix, m_plugin->getDetails()}, m_config->profilename);
+    emit positionUpdated(fix);
 }
 
 const int &Vehicle::getFollow() { return m_follow; }

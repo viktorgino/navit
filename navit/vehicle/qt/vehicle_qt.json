@@ -1,0 +1,4 @@
+{
+    "name": "vehicle_qt",
+    "provides": ["qt", "qt5"]
+}
