@@ -13,3 +13,14 @@
   - `index` (5-byte name):
     - `type_submap` — order `0..18`, `attr_zipfile_ref = 0` referencing `t0000`
 - **Purpose:** Deterministic smoke and regression testing of `map_binfile` loading, item iteration, and attribute decoding without external OSM downloads.
+
+## `search_test.bin`
+
+- **License:** CC0-1.0, all places are invented (they are around 48.1 N 11.5 E)
+- **Source:** `search_test.osm`, converted with `maptool -T 1 -t 2024-01-01T00:00:00 -i search_test.osm search_test.bin`
+- **Content:** Towns in two countries with the index of maptool, a district, streets (one with the same name in two towns), house numbers with interpolation in both directions, POIs and a lake with an island. The members are compressed.
+- **Purpose:** Searching for addresses and points of interest, reading all kinds of items.
+
+## `*_golden.txt`
+
+What the C code did before it was replaced. Run a test with `NAVIT_UPDATE_GOLDEN=1` to write its file again, but only if a change of the behaviour is intended.

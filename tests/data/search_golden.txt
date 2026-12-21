@@ -1,0 +1,97 @@
+# country_all partial 'Ger'
+country=Germany iso2=DE iso3=DEU car=D
+# country_all partial 'ger'
+country=Germany iso2=DE iso3=DEU car=D
+# country_all partial 'united'
+country=United Arab Emirates iso2=AE iso3=ARE car=UAE
+country=United Kingdom iso2=GB iso3=GBR car=GB
+country=Tanzania, United Republic of iso2=TZ iso3=TZA car=EAT
+country=United States Minor Outlying Islands iso2=UM iso3=UMI
+country=United States iso2=US iso3=USA car=USA
+# country_all partial 'kingdom'
+country=United Kingdom iso2=GB iso3=GBR car=GB
+# country_all partial 'DE'
+country=Congo, Democratic Republic of the iso2=CD iso3=COD car=CGO
+country=Germany iso2=DE iso3=DEU car=D
+country=Denmark iso2=DK iso3=DNK car=DK
+country=Korea, Democratic People's Republic of iso2=KP iso3=PRK car=KP
+country=Lao People's Democratic Republic iso2=LA iso3=LAO car=LAO
+# country_all partial 'CH'
+country=Switzerland iso2=CH iso3=CHE car=CH
+country=Chile iso2=CL iso3=CHL car=RCH
+country=China iso2=CN iso3=CHN car=RC
+country=Christmas Island iso2=CX iso3=CXR
+country=Chad iso2=TD iso3=TCD car=TD
+country=Taiwan, Province of China iso2=TW iso3=TWN
+# country_all partial 'Aland'
+country=Aland Islands iso2=AX iso3=ALA car=AX
+# country_all partial 'nowhere'
+# country_all exact 'Austria'
+country=Austria iso2=AT iso3=AUT car=A
+# town_or_district_name partial 'Alp'
+town=Alpendorf 1223144,6017331
+# country_all exact 'Germany'
+country=Germany iso2=DE iso3=DEU car=D
+# town_or_district_name partial 'Alp'
+town=Alphastadt postal=80331 1278741,6116655
+town=Alphaville 1289861,6124984
+town=Alphastadt district=Altstadt 1279631,6117654
+# town_or_district_name partial 'alphas'
+town=Alphastadt postal=80331 1278741,6116655
+town=Alphastadt district=Altstadt 1279631,6117654
+# town_or_district_name partial 'ALT'
+town=Alphastadt district=Altstadt 1279631,6117654
+# town_or_district_name partial 'ört'
+town=Örtlingen 1278741,6133321
+# town_or_district_name partial 'ort'
+town=Örtlingen 1278741,6133321
+# town_or_district_name partial 'stadt'
+# town_or_district_name partial 'x'
+# town_or_district_name exact 'Alphastadt'
+town=Alphastadt postal=80331 1278741,6116655
+town=Alphastadt district=Altstadt 1279631,6117654
+# street_name partial 'H'
+street=Hauptstraße 1278908,6116704
+street=Hafenweg 1279095,6117004
+# street_name partial 'haupt'
+street=Hauptstraße 1278908,6116704
+# street_name partial 'hauptstrasse'
+street=Hauptstraße 1278908,6116704
+# street_name partial 'markt'
+street=Am Markt 1279186,6117287
+# street_name partial 'Dorf'
+# street_name partial 'Ring'
+street=Ringallee 1278632,6116328
+# street_name exact 'Hafenweg'
+street=Hafenweg 1279095,6117004
+# house_number partial ''
+house=1 1279108,6117005
+# street_name partial 'Haupt'
+street=Hauptstraße 1278908,6116704
+# house_number partial ''
+house=4 1278818,6116707
+house=6 1278863,6116721
+house=8 1278907,6116734
+house=3 1278836,6116680
+house=5 1278892,6116697
+house=2 1278752,6116688
+house=10 1278975,6116755
+house=7 1278975,6116721
+house=1 1278752,6116655
+house=12a 1279030,6116771
+house=12b 1279075,6116788
+# house_number partial '1'
+house=10 1278975,6116755
+house=1 1278752,6116655
+house=12a 1279030,6116771
+house=12b 1279075,6116788
+# house_number partial '12'
+house=12a 1279030,6116771
+house=12b 1279075,6116788
+# house_number partial '12B'
+house=12b 1279075,6116788
+# house_number partial '5'
+house=5 1278892,6116697
+# house_number partial '99'
+# house_number exact '1'
+house=1 1278752,6116655
