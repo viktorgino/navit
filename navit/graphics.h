@@ -31,11 +31,16 @@
 
 #include <QObject>
 #include <QDebug>
+#include <QFile>
+#include <QDateTime>
 
 #include "NavitInterfaces.h"
 #include "config_loader_layout.h"
 #include "navit_wrapper.h"
 #include "transform_2.h"
+#include "graphics_polygons.h"
+
+// #include <geos.h>
 
 extern "C"
 {
@@ -302,6 +307,8 @@ private:
     GraphicsContext m_gcMiddground;
     GraphicsContext m_gcForeground;
 
+    QFile m_logFile;
+
     QString m_default_font;
     int m_font_len;
     graphics_font **m_font;
@@ -324,7 +331,6 @@ private:
     struct graphics_font *get_font(int size);
     void draw_polygon_with_holes_clipped(GraphicsContext *gc, QVector<LayoutCoord *> &pin, DisplayitemPolyHoles &holes);
     void clip_polygon(struct point_rect *r, QVector<LayoutCoord *> &in, QVector<LayoutCoord *> &out);
-    void draw_polyline_as_polygon(GraphicsContext *gc, QVector<LayoutCoord *> &pnt, QVector<int> &widths);
     int limit_count(QVector<LayoutCoord *> &coords, int count);
     void multiline_label_draw(GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label, int line_spacing);
     void displayitem_transform_holes(struct transformation *trans, enum projection pro, DisplayitemPolyHoles &in, DisplayitemPolyHoles &out, int mindist);

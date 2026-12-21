@@ -264,7 +264,12 @@ int QNavitQuick_2::getNavitNumProperty(enum attr_type type)
 
 void QNavitQuick_2::setPitch(int pitch)
 {
-    setNavitNumProperty(attr_pitch, pitch);
+    if (m_navitInstance)
+    {
+        m_navitInstance->getNavit().setPitch(pitch);
+        m_pitch = pitch;
+        emit propertiesChanged();
+    }
 }
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle)
@@ -315,18 +320,15 @@ void QNavitQuick_2::setNavitInstance(NavitInstance *navit)
                                                          attr_tracking, this));
         navit_interface.add_callback(callback_new_attr_1(callback_cast(QNavitQuick_2::attributeCallbackHandler),
                                                          attr_autozoom_active, this));
-        navit_interface.add_callback(callback_new_attr_1(callback_cast(QNavitQuick_2::attributeCallbackHandler),
-                                                         attr_pitch, this));
         m_orientation = getNavitNumProperty(attr_orientation);
         m_followVehicle = getNavitNumProperty(attr_follow_cursor);
         m_tracking = getNavitNumProperty(attr_tracking);
         m_autoZoom = getNavitNumProperty(attr_autozoom_active);
-        m_pitch = getNavitNumProperty(attr_pitch);
+        m_pitch = navit_interface.getPitch();
 
-        setNavitNumProperty(attr_autozoom, 1);      // Sets auto zoom secs
-        setNavitNumProperty(attr_autozoom_min, 0);  // Set auto zoom minimum distance
-        setNavitNumProperty(attr_autozoom_max, 30); // Set auto zoom minimum distanceattr_timeout
-        setNavitNumProperty(attr_timeout, 1);       // Set auto zoom minimum distance
+        navit_interface.setAutozoom(1, 0, 30);
+
+        setNavitNumProperty(attr_timeout, 1); // Set auto zoom minimum distance
         emit propertiesChanged();
     }
 }
@@ -383,9 +385,6 @@ void QNavitQuick_2::attributeCallback(attr *attr)
         break;
     case attr_autozoom_active:
         m_autoZoom = attr->u.num;
-        break;
-    case attr_pitch:
-        m_pitch = attr->u.num;
         break;
     default:
         return;

@@ -66,6 +66,9 @@ public:
     virtual void zoom_to_route(int orientation) = 0;
     virtual void set_center_cursor_draw() = 0;
     virtual int set_layout_by_name(const QString &name) = 0;
+    virtual void setPitch(const int &pitch) = 0;
+    virtual void setAutozoom(const int &autozoom, const int &min, const int &max) = 0;
+    virtual int getPitch() = 0;
 
     virtual NavitVehicleInterface *getVehicle() = 0;
 

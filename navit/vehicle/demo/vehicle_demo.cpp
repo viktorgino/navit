@@ -61,11 +61,10 @@ VehicleDemo::~VehicleDemo()
 
 void VehicleDemo::nmea_chksum(char *nmea)
 {
-    int i;
     if (nmea && strlen(nmea) > 3)
     {
         unsigned char csum = 0;
-        for (i = 1; i < strlen(nmea) - 4; i++)
+        for (size_t i = 1; i < strlen(nmea) - 4; i++)
             csum ^= (unsigned char)(nmea[i]);
         sprintf(nmea + strlen(nmea) - 3, "%02X\n", csum);
     }

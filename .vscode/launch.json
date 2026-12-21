@@ -10,6 +10,7 @@
             "request": "launch",
             "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
             "showDisplayString": true,
+            // "program": "${workspaceFolder}/build/tests/test_graphics_polygons",
             "program": "${workspaceFolder}/build/navit_app",
             "args": [],
             "stopAtEntry": false,
@@ -18,6 +19,7 @@
             "externalConsole": false,
             "MIMode": "gdb",
             "preLaunchTask": "CMake: build",
+            // "preLaunchTask": "CMake: build tests",
             "serverLaunchTimeout": "1000",
             "setupCommands": [
                 {

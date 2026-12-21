@@ -99,7 +99,8 @@
         "qmetaproperty": "c",
         "qcolor": "c",
         "qlist": "cpp",
-        "qvector": "cpp"
+        "qvector": "cpp",
+        "qdebug": "cpp"
     },
     "C_Cpp.loggingLevel": "Error"
 }

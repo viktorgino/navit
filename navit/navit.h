@@ -81,6 +81,7 @@ public:
     void load_dynamic_mapsets();
 
     // Interfaces
+    void draw() override;
     int set_vehicleprofile_name(const QString &name) override;
     struct vehicleprofile *get_vehicleprofile() override;
     int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) override;
@@ -97,7 +98,6 @@ public:
     int get_width() override;
     int get_height() override;
     struct transformation *get_trans() override;
-    void draw() override;
     void set_position(struct pcoord *c) override;
     int get_destination_count() override;
     int get_destinations(struct pcoord *pc, int count) override;
@@ -108,6 +108,10 @@ public:
     void zoom_out(int factor, struct point *p) override;
     void zoom_to_route(int orientation) override;
     void set_center_cursor_draw() override;
+
+    void setPitch(const int &pitch) override;
+    void setAutozoom(const int &autozoom, const int &min, const int &max) override;
+    int getPitch() override;
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;
@@ -169,10 +173,12 @@ signals:
     void fixTypeChanged(double &hdop);
     void hdopChanged(double &hdop);
     void satellitesChanged(int satellites);
+    void requestDraw();
 
 private slots:
     void onVehiclePositionUpdated(const coord_geo &position);
     void onPositionChanged(const coord_geo &position);
+    void onDraw();
 
 private:
     NavitConfig &m_config;

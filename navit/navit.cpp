@@ -110,6 +110,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
     int zoom = 256;
 
     connect(this, &Navit::positionChanged, this, &Navit::onPositionChanged);
+    connect(this, &Navit::requestDraw, this, &Navit::onDraw);
 
     m_self.type = attr_navit;
     m_self.u.navit = this;
@@ -355,10 +356,15 @@ void Navit::draw_async(int async)
     m_displaylist.draw_graphics(m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
 }
 
-void Navit::draw()
+void Navit::onDraw()
 {
     if (m_ready == 3)
         draw_async(0);
+}
+
+void Navit::draw()
+{
+    emit requestDraw();
 }
 
 int Navit::get_ready()
@@ -416,7 +422,7 @@ void Navit::redraw_route(struct route *route, struct attr *attr)
         if (m_plugins.getVehicle()->getFollowCursor() <= m_plugins.getVehicle()->getFollow())
             m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
-    draw();
+    emit requestDraw();
 }
 
 void Navit::handle_resize(int w, int h)
@@ -426,7 +432,6 @@ void Navit::handle_resize(int w, int h)
     m_ready |= 2;
     memset(&sel, 0, sizeof(sel));
     int firstcall = 0;
-    struct attr attr;
 
     /* Fix for #1135: Check if pitch was set while w and h were 0. In this case set pitch
      * again so transformation value is set correctly */
@@ -443,9 +448,7 @@ void Navit::handle_resize(int w, int h)
      */
     if (firstcall)
     {
-        attr.type = attr_pitch;
-        attr.u.num = m_config.pitch;
-        set_attr(&attr); // Set pitch again
+        setPitch(m_config.pitch);
     }
 
     sel.u.p_rect.rl.x = w;
@@ -603,7 +606,7 @@ void Navit::scale(long scale, struct point *p, int draw_)
         center->y += c1.y - c2.y;
     }
     if (draw_)
-        draw();
+        emit requestDraw();
 }
 
 void transform_point(transformation *t, projection required_projection, LayoutCoord *coord, LayoutCoord *result)
@@ -772,6 +775,25 @@ void Navit::zoom_out_cursor(int factor)
         zoom_out(2, NULL);
 }
 
+void Navit::setPitch(const int &pitch)
+{
+    if (m_config.pitch != pitch)
+    {
+        m_config.pitch = pitch;
+        transform_set_pitch(m_trans, round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h))); // Pitch corrected for window resolution
+        emit requestDraw();
+    }
+}
+void Navit::setAutozoom(const int &autozoom, const int &min, const int &max)
+{
+    m_config.autozoom_secs = autozoom;
+    m_config.autozoom_min = min;
+    m_config.autozoom_max = max;
+}
+int Navit::getPitch()
+{
+    return round(transform_get_pitch(m_trans) * sqrt(m_w * m_h) / sqrt(240 * 320)); // Pitch corrected for window resolution
+}
 void Navit::add_message(const char *message)
 {
     message_new(m_messages, message);
@@ -853,7 +875,7 @@ void Navit::projection_set(enum projection pro, int draw_)
     transform_set_projection(m_trans, pro);
     transform_from_geo(pro, &g, c);
     if (draw_)
-        draw();
+        emit requestDraw();
 }
 
 void Navit::mark_navigation_stopped(char *former_destination_file)
@@ -934,7 +956,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
     callback_list_call_attr_0(m_attr_cbl, attr_destination);
 
     if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4))
-        draw();
+        emit requestDraw();
 }
 
 /**
@@ -987,7 +1009,7 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
 
     callback_list_call_attr_0(m_attr_cbl, attr_destination);
     if (m_plugins.getRoute() && m_ready == 3)
-        draw();
+        emit requestDraw();
 }
 
 /**
@@ -1714,8 +1736,7 @@ void Navit::set_center(struct pcoord *center, int set_timeout_)
     *c = c2;
     if (set_timeout_)
         set_timeout();
-    if (m_ready == 3)
-        draw();
+    emit requestDraw();
 }
 
 void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_)
@@ -1896,7 +1917,7 @@ void Navit::drag_map(struct point *origin, struct point *destination)
     transform_copy(m_trans, m_trans_cursor);
     m_graphics.overlay_disable(0);
     set_timeout();
-    draw();
+    emit requestDraw();
 }
 
 /**
@@ -1936,8 +1957,7 @@ int Navit::set_attr_do(struct attr *attr, int init)
     switch (attr->type)
     {
     case attr_autozoom:
-        attr_updated = (m_config.autozoom_secs != attr->u.num);
-        m_config.autozoom_secs = attr->u.num;
+        qWarning() << "Trying to set layout";
         break;
     case attr_autozoom_active:
         attr_updated = (m_autozoom_active != attr->u.num);
@@ -1999,24 +2019,13 @@ int Navit::set_attr_do(struct attr *attr, int init)
                 }
             }
             transform_set_yaw(m_trans, dir);
-            if (orient_old != m_config.orientation)
-            {
-#if 0
-                if (m_ready == 3)
-                    draw();
-#endif
-                attr_updated = 1;
-            }
-            if (attr_updated && m_ready == 3)
-                draw();
+            attr_updated = (orient_old != m_config.orientation);
+            if (attr_updated)
+                emit requestDraw();
         }
         break;
     case attr_pitch:
-        attr_updated = (m_config.pitch != attr->u.num);
-        m_config.pitch = attr->u.num;
-        transform_set_pitch(m_trans, round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h))); // Pitch corrected for window resolution
-        if (!init && attr_updated && m_ready == 3)
-            draw();
+        qDebug() << "Trying to set pitch";
         break;
     case attr_projection:
         if (m_trans && transform_get_projection(m_trans) != attr->u.projection)
@@ -2066,15 +2075,7 @@ int Navit::set_attr_do(struct attr *attr, int init)
         attr_updated = (zoom != attr->u.num);
         transform_set_scale(m_trans, attr->u.num);
         if (attr_updated && !init)
-            draw();
-        break;
-    case attr_zoom_min:
-        attr_updated = (attr->u.num != m_config.zoom_min);
-        m_config.zoom_min = attr->u.num;
-        break;
-    case attr_zoom_max:
-        attr_updated = (attr->u.num != m_config.zoom_max);
-        m_config.zoom_max = attr->u.num;
+            emit requestDraw();
         break;
     case attr_message:
         add_message(attr->u.str);
@@ -2105,8 +2106,6 @@ int Navit::set_attr_do(struct attr *attr, int init)
         break;
     default:
         qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-        dbg(lvl_debug, "calling generic setter method for attribute type %s", attr_to_name(attr->type));
-        // return navit_object_set_attr(&m_navit_object, attr);
         return 1;
     }
     if (attr_updated && !init)
@@ -2195,18 +2194,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
     case attr_former_destination_map:
         attr->u.map = m_former_destination;
         break;
-    case attr_gui:
-        break;
-    case attr_layer:
-        qWarning() << "Trying to get layers";
-        break;
-    case attr_layout:
-        qWarning() << "Trying to get layouts";
-        break;
-    case attr_map:
-        qWarning() << "Trying to get maps";
-        return 0;
-        break;
     case attr_mapset:
         if (m_plugins.getMapsets().size() > 0)
         {
@@ -2224,9 +2211,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
         break;
     case attr_orientation:
         attr->u.num = m_config.orientation;
-        break;
-    case attr_pitch:
-        attr->u.num = round(transform_get_pitch(m_trans) * sqrt(m_w * m_h) / sqrt(240 * 320)); // Pitch corrected for window resolution
         break;
     case attr_projection:
         if (m_trans)
@@ -2263,9 +2247,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
     case attr_transformation:
         attr->u.transformation = m_trans;
         break;
-    case attr_vehicle:
-        qDebug() << "Cant get vehicle";
-        return 0;
     case attr_vehicleprofile:
         if (iter)
         {
@@ -2447,48 +2428,20 @@ int Navit::add_attr(struct attr *attr)
     case attr_log:
         ret = add_log(attr->u.log);
         break;
-    case attr_gui:
-        break;
-    case attr_layout:
-        qWarning() << "Can't add layout";
-        break;
-    case attr_route:
-        qWarning() << "Can't add route";
-        break;
-    case attr_mapset:
-        qWarning() << "Can't add mapset";
-        break;
-    case attr_navigation:
-        qWarning() << "Can't add navigation";
-        break;
     case attr_recent_dest:
         m_config.recentdest_count = attr->u.num;
         break;
     case attr_speech:
         m_speech = attr->u.speech;
         break;
-    case attr_trackingo:
-        qWarning() << "Can't add tracking";
-        break;
-    case attr_vehicle:
-        qWarning() << "Can't add vehicle";
-        break;
     case attr_vehicleprofile:
         m_vehicleprofiles = g_list_append(m_vehicleprofiles, attr->u.vehicleprofile);
-        break;
-    case attr_autozoom_min:
-        m_config.autozoom_min = attr->u.num;
-        break;
-    case attr_autozoom_max:
-        m_config.autozoom_max = attr->u.num;
-        break;
-    case attr_layer:
-        qWarning() << "Can't add layer";
         break;
     case attr_script:
     case attr_traffic:
         break;
     default:
+        qCritical() << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
         return 0;
     }
     if (ret)
@@ -2510,7 +2463,7 @@ int Navit::remove_attr(struct attr *attr)
         remove_callback(attr->u.callback);
         break;
     case attr_vehicle:
-        qCritical() << "Error adding attrs";
+        qCritical() << "Error removing attrs";
         // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
         return 1;
     default:
@@ -2702,8 +2655,7 @@ void Navit::set_position(struct pcoord *c)
     {
         route_set_position(m_plugins.getRoute(), c);
     }
-    if (m_ready == 3)
-        draw();
+    emit requestDraw();
 }
 
 int Navit::set_vehicleprofile(struct vehicleprofile *vp)
@@ -2973,8 +2925,7 @@ int Navit::set_layout_by_name(const QString &name)
                 update_current_layout(layout);
                 m_graphics.font_destroy_all();
                 set_cursors();
-                if (m_ready == 3)
-                    draw();
+                emit requestDraw();
             }
         }
     }
@@ -3082,7 +3033,7 @@ int Navit::block(int block)
     if ((m_blocked & 2) || block < 0)
     {
         m_blocked = 0;
-        draw();
+        emit requestDraw();
         return 1;
     }
     m_blocked = 0;

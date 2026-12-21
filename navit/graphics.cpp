@@ -239,7 +239,11 @@ void Graphics::dpi_patch(struct callback_list *l, enum attr_type type, int pcoun
     }
     /* any more?  attr_keypress doesn't come with coordinates */
 }
-
+QString logFileName()
+{
+    QDateTime now = QDateTime::currentDateTime();
+    return now.toString("yyyy-MM-dd_hh-mm-ss-z.log");
+}
 Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions,
                    QObject *parent) : QObject(parent),
                                       m_parent(std::nullopt),
@@ -252,6 +256,10 @@ Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions,
                                       m_gcMiddground(m_contextInterface, this),
                                       m_gcForeground(m_contextInterface, this)
 {
+
+    m_logFile.setFileName(logFileName());
+    m_logFile.open(QIODevice::WriteOnly);
+    m_logFile.close();
 
     /* start with no scaling */
     m_dpi_factor = 1;
@@ -1404,97 +1412,6 @@ void Graphics::display_draw_spikes(struct display_context *dc, QVector<LayoutCoo
     }
 }
 
-static int intersection(LayoutCoord *a1, int adx, int ady, LayoutCoord *b1, int bdx, int bdy, LayoutCoord *res)
-{
-    int n, a, b;
-    n = bdy * adx - bdx * ady;
-    a = bdx * (a1->getY() - b1->getY()) - bdy * (a1->getX() - b1->getX());
-    b = adx * (a1->getY() - b1->getY()) - ady * (a1->getX() - b1->getX());
-    dbg(lvl_debug, "a %d b %d n %d", a, b, n);
-    if (n < 0)
-    {
-        n = -n;
-        a = -a;
-        b = -b;
-    }
-    if (n == 0)
-        return 0;
-    int x = a1->getX() + a * adx / n;
-    int y = a1->getY() + a * ady / n;
-    res->set(x, y);
-    return 1;
-}
-
-struct circle
-{
-    short x, y, fowler;
-} circle64[] = {
-    {0, 128, 0},
-    {13, 127, 13},
-    {25, 126, 25},
-    {37, 122, 38},
-    {49, 118, 53},
-    {60, 113, 67},
-    {71, 106, 85},
-    {81, 99, 104},
-    {91, 91, 128},
-    {99, 81, 152},
-    {106, 71, 171},
-    {113, 60, 189},
-    {118, 49, 203},
-    {122, 37, 218},
-    {126, 25, 231},
-    {127, 13, 243},
-    {128, 0, 256},
-    {127, -13, 269},
-    {126, -25, 281},
-    {122, -37, 294},
-    {118, -49, 309},
-    {113, -60, 323},
-    {106, -71, 341},
-    {99, -81, 360},
-    {91, -91, 384},
-    {81, -99, 408},
-    {71, -106, 427},
-    {60, -113, 445},
-    {49, -118, 459},
-    {37, -122, 474},
-    {25, -126, 487},
-    {13, -127, 499},
-    {0, -128, 512},
-    {-13, -127, 525},
-    {-25, -126, 537},
-    {-37, -122, 550},
-    {-49, -118, 565},
-    {-60, -113, 579},
-    {-71, -106, 597},
-    {-81, -99, 616},
-    {-91, -91, 640},
-    {-99, -81, 664},
-    {-106, -71, 683},
-    {-113, -60, 701},
-    {-118, -49, 715},
-    {-122, -37, 730},
-    {-126, -25, 743},
-    {-127, -13, 755},
-    {-128, 0, 768},
-    {-127, 13, 781},
-    {-126, 25, 793},
-    {-122, 37, 806},
-    {-118, 49, 821},
-    {-113, 60, 835},
-    {-106, 71, 853},
-    {-99, 81, 872},
-    {-91, 91, 896},
-    {-81, 99, 920},
-    {-71, 106, 939},
-    {-60, 113, 957},
-    {-49, 118, 971},
-    {-37, 122, 986},
-    {-25, 126, 999},
-    {-13, 127, 1011},
-};
-
 /**
  * @brief Create a set of points on a circle or on a circular arc
  *
@@ -1577,241 +1494,34 @@ struct circle
 //     }
 // }
 
-static int fowler(int dy, int dx)
+void writePolygonLog(QString tag, QString clss, QFile &file, QVector<LayoutCoord *> &pnt)
 {
-    int adx, ady; /* Absolute Values of Dx and Dy */
-    int code;     /* Angular Region Classification Code */
-
-    adx = (dx < 0) ? -dx : dx; /* Compute the absolute values. */
-    ady = (dy < 0) ? -dy : dy;
-
-    code = (adx < ady) ? 1 : 0;
-    if (dx < 0)
-        code += 2;
-    if (dy < 0)
-        code += 4;
-
-    switch (code)
+    QString line = QString("%1:").arg(tag);
+    for (LayoutCoord *p : pnt)
     {
-    case 0:
-        return (dx == 0) ? 0 : 128 * ady / adx; /* [  0, 45] */
-    case 1:
-        return (256 - (128 * adx / ady)); /* ( 45, 90] */
-    case 3:
-        return (256 + (128 * adx / ady)); /* ( 90,135) */
-    case 2:
-        return (512 - (128 * ady / adx)); /* [135,180] */
-    case 6:
-        return (512 + (128 * ady / adx)); /* (180,225] */
-    case 7:
-        return (768 - (128 * adx / ady)); /* (225,270) */
-    case 5:
-        return (768 + (128 * adx / ady)); /* [270,315) */
-    case 4:
-        return (1024 - (128 * ady / adx)); /* [315,360) */
+        line.append(QString("%1,%2;").arg(p->getX()).arg(p->getY()));
     }
-    return 0;
+    if (line.size() > 0)
+    {
+        line.chop(1);
+    }
+    line.append("\n");
+    file.write(line.toLocal8Bit());
 }
 
-struct draw_polyline_shape
+void writeWidthLog(QString tag, QFile &file, QVector<int> &pnt)
 {
-    int wi;
-    int step;
-    int fow;
-    int dx, dy;
-    int dxw, dyw;
-    int l, lscale;
-};
-struct draw_polyline_context
-{
-    int prec;
-    int positive_pos, negative_pos;
-    QVector<LayoutCoord *> res;
-    struct draw_polyline_shape shape;
-    struct draw_polyline_shape prev_shape;
-};
-
-static void draw_shape_update(struct draw_polyline_shape *shape)
-{
-    shape->dxw = -(shape->dx * shape->wi * shape->lscale) / shape->l;
-    shape->dyw = (shape->dy * shape->wi * shape->lscale) / shape->l;
-}
-
-static void draw_shape(struct draw_polyline_context *ctx, LayoutCoord *pnt, LayoutCoord *next_pnt, int wi)
-{
-    int dxs, dys, lscales;
-    int lscale = 16;
-    int l;
-    struct draw_polyline_shape *shape = &ctx->shape;
-    struct draw_polyline_shape *prev = &ctx->prev_shape;
-
-    *prev = *shape;
-    if (prev->wi != wi && prev->l)
+    QString line = QString("%1:").arg(tag);
+    for (int &p : pnt)
     {
-        prev->wi = wi;
-        draw_shape_update(prev);
+        line.append(QString("%1,").arg(p));
     }
-    shape->wi = wi;
-    shape->dx = (next_pnt->getX() - pnt->getX());
-    shape->dy = (next_pnt->getY() - pnt->getY());
-    if (wi > 16)
-        shape->step = 4;
-    else if (wi > 8)
-        shape->step = 8;
-    else
-        shape->step = 16;
-    dxs = shape->dx * shape->dx;
-    dys = shape->dy * shape->dy;
-    lscales = lscale * lscale;
-    if (dxs + dys > lscales)
-        l = uint_sqrt(dxs + dys) * lscale;
-    else
-        l = uint_sqrt((dxs + dys) * lscales);
-
-    shape->fow = fowler(-shape->dy, shape->dx);
-    dbg(lvl_debug, "fow=%d", shape->fow);
-    if (!l)
-        l = 1;
-    if (wi * lscale > 10000)
-        lscale = 10000 / wi;
-    dbg_assert(wi * lscale <= 10000);
-    shape->l = l;
-    shape->lscale = lscale;
-    shape->wi = wi;
-    draw_shape_update(shape);
-}
-
-static LayoutCoord *draw_point(struct draw_polyline_shape *shape, LayoutCoord *src, LayoutCoord *dst, int pos)
-{
-    int x, y;
-    if (pos)
+    if (line.size() > 0)
     {
-        x = (src->getX() * 2 - shape->dyw) / 2;
-        y = (src->getY() * 2 - shape->dxw) / 2;
+        line.chop(1);
     }
-    else
-    {
-        x = (src->getX() * 2 + shape->dyw) / 2;
-        y = (src->getY() * 2 + shape->dxw) / 2;
-    }
-    dst->set(x, y);
-    return dst;
-}
-
-static void draw_begin(struct draw_polyline_context *ctx, LayoutCoord *p)
-{
-    struct draw_polyline_shape *shape = &ctx->shape;
-    int i, x, y;
-    for (i = 0; i <= 32; i += shape->step)
-    {
-        x = (p->getX() * 256 + (shape->dyw * circle64[i].y) + (shape->dxw * circle64[i].x)) / 256;
-        y = (p->getY() * 256 + (shape->dxw * circle64[i].y) - (shape->dyw * circle64[i].x)) / 256;
-        ctx->res.append(new LayoutCoord(x, y));
-    }
-}
-
-static int draw_middle(struct draw_polyline_context *ctx, LayoutCoord *p)
-{
-    int delta = ctx->prev_shape.fow - ctx->shape.fow;
-    if (delta > 512)
-        delta -= 1024;
-    if (delta < -512)
-        delta += 1024;
-    if (delta < 16 && delta > -16)
-    {
-        ctx->res.prepend(draw_point(&ctx->shape, p, new LayoutCoord(), 0));
-        ctx->res.append(draw_point(&ctx->shape, p, new LayoutCoord(), 1));
-        return 1;
-    }
-    dbg(lvl_debug, "delta %d", delta);
-    if (delta > 0)
-    {
-        LayoutCoord pos, poso;
-        draw_point(&ctx->shape, p, &pos, 1);
-        draw_point(&ctx->prev_shape, p, &poso, 1);
-        if (delta >= 256)
-            return 0;
-        if (intersection(&pos, ctx->shape.dx, ctx->shape.dy, &poso, ctx->prev_shape.dx, ctx->prev_shape.dy,
-                         ctx->res.last()))
-        {
-            delete ctx->res.takeLast();
-            ctx->res.prepend(draw_point(&ctx->prev_shape, p, new LayoutCoord(), 0));
-            ctx->res.prepend(draw_point(&ctx->shape, p, new LayoutCoord(), 0));
-            return 1;
-        }
-    }
-    else
-    {
-        LayoutCoord neg, nego;
-        draw_point(&ctx->shape, p, &neg, 0);
-        draw_point(&ctx->prev_shape, p, &nego, 0);
-        if (delta <= -256)
-            return 0;
-        if (intersection(&neg, ctx->shape.dx, ctx->shape.dy, &nego, ctx->prev_shape.dx, ctx->prev_shape.dy,
-                         ctx->res.first()))
-        {
-            delete ctx->res.takeFirst();
-            ctx->res.append(draw_point(&ctx->prev_shape, p, new LayoutCoord(), 1));
-            ctx->res.append(draw_point(&ctx->shape, p, new LayoutCoord(), 1));
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static void draw_end(struct draw_polyline_context *ctx, LayoutCoord *p)
-{
-    int i, x, y;
-    struct draw_polyline_shape *shape = &ctx->prev_shape;
-    for (i = 0; i <= 32; i += shape->step)
-    {
-        x = (p->getX() * 256 + (shape->dyw * circle64[i].y) - (shape->dxw * circle64[i].x)) / 256;
-        y = (p->getY() * 256 + (shape->dxw * circle64[i].y) + (shape->dyw * circle64[i].x)) / 256;
-        ctx->res.prepend(new LayoutCoord(x, y));
-    }
-}
-
-static void draw_init_ctx(struct draw_polyline_context *ctx, int maxpoints)
-{
-    ctx->prec = 1;
-    ctx->positive_pos = maxpoints / 2;     // 100
-    ctx->negative_pos = maxpoints / 2 - 1; // 99
-}
-
-void Graphics::draw_polyline_as_polygon(GraphicsContext *gc, QVector<LayoutCoord *> &pnt, QVector<int> &widths)
-{
-    int maxpoints = 200;
-    struct draw_polyline_context ctx;
-    int i = 0;
-    int max_circle_points = 20;
-    int count = pnt.size();
-    if (pnt.size() < 2)
-        return;
-    ctx.shape.l = 0;
-    ctx.shape.wi = 0;
-    i = 0;
-    draw_init_ctx(&ctx, maxpoints);
-    draw_shape(&ctx, pnt[0], pnt[1], widths[0]);
-    draw_begin(&ctx, pnt[0]);
-    for (i = 1; i < count - 1; i++)
-    {
-        draw_shape(&ctx, pnt[i], pnt[i + 1], widths[i]);
-        if (ctx.res.size() >= maxpoints - max_circle_points || !draw_middle(&ctx, pnt[i]))
-        {
-            draw_end(&ctx, pnt[i]);
-            ctx.res.prepend(new LayoutCoord(ctx.res.last()));
-            draw_polygon(gc, ctx.res);
-            draw_init_ctx(&ctx, maxpoints);
-            draw_begin(&ctx, pnt[i]);
-        }
-    }
-    draw_shape(&ctx, pnt[count - 2], pnt.last(), widths.last());
-    ctx.prev_shape = ctx.shape;
-    draw_end(&ctx, pnt.last());
-    ctx.res.prepend(new LayoutCoord(ctx.res.last()));
-    draw_polygon(gc, ctx.res);
-
-    qDeleteAll(ctx.res);
+    line.append("\n");
+    file.write(line.toLocal8Bit());
 }
 
 struct wpoint
@@ -1828,18 +1538,17 @@ enum relative_pos
     BELOW = 8
 };
 
-static int relative_pos(struct wpoint *p, struct point_rect *r)
+static enum relative_pos relative_pos(struct wpoint *p, struct point_rect *r)
 {
-    int relative_pos = INSIDE;
     if (p->x < r->lu.x)
-        relative_pos = LEFT_OF;
+        return LEFT_OF;
     else if (p->x > r->rl.x)
-        relative_pos = RIGHT_OF;
+        return RIGHT_OF;
     if (p->y < r->lu.y)
-        relative_pos |= ABOVE;
+        return ABOVE;
     else if (p->y > r->rl.y)
-        relative_pos |= BELOW;
-    return relative_pos;
+        return BELOW;
+    return INSIDE;
 }
 
 static void clip_line_endoint_to_rect_edge(struct wpoint *p, int rel_pos, int dx, int dy, int dw, struct point_rect *clip_rect)
@@ -1881,17 +1590,17 @@ enum clip_result
     CLIPRES_END_CLIPPED = 4,
 };
 
-static int clip_line(struct wpoint *p1, struct wpoint *p2, struct point_rect *clip_rect)
+static clip_result clip_line(struct wpoint *p1, struct wpoint *p2, struct point_rect *clip_rect)
 {
-    int rel_pos1, rel_pos2;
-    int ret = CLIPRES_VISIBLE;
+    enum relative_pos rel_pos1, rel_pos2;
+    clip_result ret = CLIPRES_VISIBLE;
     int dx, dy, dw;
     rel_pos1 = relative_pos(p1, clip_rect);
     if (rel_pos1 != INSIDE)
-        ret |= CLIPRES_START_CLIPPED;
+        ret = CLIPRES_START_CLIPPED;
     rel_pos2 = relative_pos(p2, clip_rect);
     if (rel_pos2 != INSIDE)
-        ret |= CLIPRES_END_CLIPPED;
+        ret = CLIPRES_END_CLIPPED;
     dx = p2->x - p1->x;
     dy = p2->y - p1->y;
     dw = p2->w - p1->w;
@@ -1931,7 +1640,7 @@ void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *>
     QVector<int> _widths;
     struct wpoint segment_start, segment_end;
 
-    int clip_result;
+    enum clip_result clip_result;
     int r_width, r_height;
     struct point_rect r = m_r;
 
@@ -1953,7 +1662,7 @@ void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *>
     for (int i = 1; i < pa.size(); i++)
     {
         segment_start.x = pa[i - 1]->getX();
-        segment_start.y = pa[i - 1]->getX();
+        segment_start.y = pa[i - 1]->getY();
         segment_start.w = widths[(i - 1)];
         segment_end.x = pa[i]->getX();
         segment_end.y = pa[i]->getY();
@@ -1961,7 +1670,7 @@ void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *>
         clip_result = clip_line(&segment_start, &segment_end, &r);
         if (clip_result != CLIPRES_INVISIBLE)
         {
-            if ((i == 1) || (clip_result & CLIPRES_START_CLIPPED))
+            if ((i == 1) || (clip_result == CLIPRES_START_CLIPPED))
             {
                 points_to_draw.append(new LayoutCoord(segment_start.x, segment_start.y));
                 _widths.append(segment_start.w);
@@ -1969,14 +1678,23 @@ void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *>
             points_to_draw.append(new LayoutCoord(segment_end.x, segment_end.y));
             _widths.append(segment_end.w);
         }
-        if ((i == pa.size() - 1) || (clip_result & CLIPRES_END_CLIPPED))
+        if ((i == pa.size() - 1) || (clip_result == CLIPRES_END_CLIPPED))
         {
             // ... then draw the resulting polyline
             if (points_to_draw.size() > 1)
             {
                 if (poly)
                 {
-                    draw_polyline_as_polygon(gc, points_to_draw, _widths);
+                    draw_polyline_context ctx;
+                    draw_polyline_as_polygon(ctx, points_to_draw, _widths);
+                    draw_polygon(gc, ctx.res);
+
+                    m_logFile.open(QIODevice::Append);
+                    writeWidthLog("widths", m_logFile, _widths);
+                    writePolygonLog("p7", "LineString", m_logFile, points_to_draw);
+                    writePolygonLog("p8", "Polygon", m_logFile, ctx.res);
+                    m_logFile.close();
+                    qDeleteAll(ctx.res);
                 }
                 else
                 {
@@ -2069,18 +1787,12 @@ void Graphics::clip_polygon(struct point_rect *rectangle, QVector<LayoutCoord *>
     /* clip all four directions of a rectangle */
     for (int edge = 0; edge < 4; edge++)
     {
-        if (pin->size() == 0)
-        {
-            // No input or all of the points are outside the rect
-            // TODO: investigate edge cases
-            return;
-        }
-        LayoutCoord *first = pin->first();
-        LayoutCoord *last = pin->last();
-
         /* iterate all points in current buffer */
         for (int i = 0; i < pin->size(); i++)
         {
+            int lastId = (pin->size() + (i - 1)) % pin->size();
+            LayoutCoord *first = pin->at(i);
+            LayoutCoord *last = pin->at(lastId);
             if (is_inside(first, rectangle, edge))
             {
                 if (!is_inside(last, rectangle, edge))
@@ -2104,15 +1816,9 @@ void Graphics::clip_polygon(struct point_rect *rectangle, QVector<LayoutCoord *>
                 }
                 /* skip point if outside */
             }
-            /* move one coordinate forward */
-            if (i < pin->size() - 1)
-            {
-                last = first;
-                first = pin->at(i + 1);
-            }
         }
         /* switch buffer */
-        if ((void *)pout == (void *)&temp)
+        if (pout == &temp)
         {
             pout = &out;
             pin = &temp;
@@ -2543,6 +2249,9 @@ void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct d
     LayoutItemGraphElement *element = dc->element;
     int draw_underground = 0;
 
+    // m_logFile.open(QIODevice::Append);
+    // m_logFile.write("START\n");
+    // m_logFile.close();
     while (di)
     {
         // int count = di->count;
@@ -2610,40 +2319,40 @@ void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct d
         }
         case LayoutElementType::LayoutElementCircle:
         {
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-            // displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.first());
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
+            displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.first());
             break;
         }
         case LayoutElementType::LayoutElementText:
         {
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-            // displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, t_holes);
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
+            displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, t_holes);
             break;
         }
         case LayoutElementType::LayoutElementIcon:
         {
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-            // displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.first(), layout);
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
+            displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.first(), layout);
             break;
         }
         case LayoutElementType::LayoutElementImage:
         {
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-            // displayitem_draw_image(di, dc, t_coords.first());
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
+            displayitem_draw_image(di, dc, t_coords.first());
             break;
         }
         case LayoutElementType::LayoutElementArrows:
         {
-            // LayoutArrows *arrows = static_cast<LayoutArrows *>(element);
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, arrows->getWidth(), &width);
-            // display_draw_arrows(dc, t_coords, width, arrows->getOneway());
+            LayoutArrows *arrows = static_cast<LayoutArrows *>(element);
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, arrows->getWidth(), &width);
+            display_draw_arrows(dc, t_coords, width, arrows->getOneway());
             break;
         }
         case LayoutElementType::LayoutElementSpikes:
         {
-            // LayoutSpikes *spikes = static_cast<LayoutSpikes *>(element);
-            // transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, spikes->getWidth(), &width);
-            // display_draw_spikes(dc, t_coords, width, spikes->getDistance());
+            LayoutSpikes *spikes = static_cast<LayoutSpikes *>(element);
+            transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, spikes->getWidth(), &width);
+            display_draw_spikes(dc, t_coords, width, spikes->getDistance());
             break;
         }
         case LayoutElementType::LayoutElementPoint:

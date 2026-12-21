@@ -19,6 +19,7 @@ add_subdirectory (vehicle/demo)
 
 find_package(PkgConfig REQUIRED)
 find_package(Qt5 REQUIRED COMPONENTS Core Quick Svg Quick3D)
+# find_package(GEOS 3.10 REQUIRED)
 
 pkg_check_modules(GMODULE REQUIRED IMPORTED_TARGET gmodule-2.0)
 pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
@@ -37,7 +38,9 @@ add_library (navit_core SHARED announcement.c atom.c attr.c cache.c callback.c c
 event.c file.c geom.c graphics.cpp graphics_displaylist.cpp item.c log.c main.c map.c maps.c
 linguistics.c mapset.c maptype.c messages.c bookmarks.c navit.cpp navit_wrapper.cpp navit_nls.c navigation.c param.c phrase.c plugin.c
 profile.c profile_option.c projection.c roadprofile.c route.c search.c speech.c sunriset.c transform.c track.c transform_2.cpp
-search_houseno_interpol.c traffic.c util.c vehicle.cpp vehicle_wrapper.cpp vehicleprofile.c xmlconfig.c start_real.cpp includes/NavitConfig.h config_loader.cpp plugin_loader.cpp config_loader_navit.h config_loader_layout.h)
+search_houseno_interpol.c traffic.c util.c vehicle.cpp vehicle_wrapper.cpp vehicleprofile.c xmlconfig.c start_real.cpp 
+includes/NavitConfig.h config_loader.cpp plugin_loader.cpp config_loader_navit.h config_loader_layout.h
+graphics_polygons.cpp)
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
 target_link_libraries(navit_core ${NAVIT_LIBS})
