@@ -134,6 +134,18 @@ class NavitSpeechConfig : public QObject {
     double volume = 1.0;
 };
 
+/** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
+class NavitTrafficConfig : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString type MEMBER type REQUIRED)
+    Q_PROPERTY(QString data MEMBER data)
+    Q_PROPERTY(bool enabled MEMBER enabled)
+   public:
+    QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
+    QString data; /**< Given to the plugin */
+    bool enabled = true;
+};
+
 class NavitMap : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString type MEMBER type REQUIRED)
@@ -173,6 +185,7 @@ class NavitConfig : public QObject {
     Q_PROPERTY(NavitRouteConfig *route READ getRoute CONSTANT)
     Q_PROPERTY(NavitNavigationConfig *navigation READ getNavigation CONSTANT)
     Q_PROPERTY(NavitSpeechConfig *speech READ getSpeech CONSTANT)
+    Q_PROPERTY(QVector<NavitTrafficConfig *> traffic MEMBER traffic)
     Q_PROPERTY(QVector<NavitMapset *> mapsets MEMBER mapsets)
 
    public:
@@ -194,6 +207,7 @@ class NavitConfig : public QObject {
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
+    QVector<NavitTrafficConfig *> traffic;
     QVector<NavitMapset *> mapsets;
 
     int tracking_flag = 1;
@@ -249,6 +263,7 @@ Q_DECLARE_METATYPE(NavitRouteConfig *)
 Q_DECLARE_METATYPE(QVector<NavitAnnounceConfig *>)
 Q_DECLARE_METATYPE(NavitNavigationConfig *)
 Q_DECLARE_METATYPE(NavitSpeechConfig *)
+Q_DECLARE_METATYPE(QVector<NavitTrafficConfig *>)
 Q_DECLARE_METATYPE(QVector<NavitMap *>)
 Q_DECLARE_METATYPE(QVector<NavitMapset *>)
 Q_DECLARE_METATYPE(coord_geo *)

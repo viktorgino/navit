@@ -32,9 +32,6 @@
 #include "file.h"
 #include "start_real.h"
 #include "navit_nls.h"
-#ifdef NAVIT_ENABLE_TRAFFIC
-#include "traffic.h"
-#endif
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -51,10 +48,6 @@ int navit_enter(int argc, char *const *argv) {
     navit_nls_main_init();
 
     file_init();
-
-#ifdef NAVIT_ENABLE_TRAFFIC
-    traffic_init();
-#endif
 
     return 0;
 }

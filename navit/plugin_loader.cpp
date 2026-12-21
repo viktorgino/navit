@@ -3,6 +3,7 @@
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 #include <QStandardPaths>
+#include <algorithm>
 
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent)
     : QObject(parent), m_navitConfig(navitConfig), m_navit(navit) {
@@ -16,6 +17,7 @@ void PluginLoader::loadModules() {
     loadRoute(m_navitConfig.route);
     loadNavigation(m_navitConfig.navigation);
     loadSpeech(m_navitConfig.speech);
+    loadTraffic(m_navitConfig.traffic);
     loadMapsets(m_navitConfig.mapsets);
 }
 
@@ -106,6 +108,29 @@ void PluginLoader::loadSpeech(NavitSpeechConfig &speech) {
     }
 }
 
+void PluginLoader::loadTraffic(const QVector<NavitTrafficConfig *> &configs) {
+#ifdef NAVIT_ENABLE_TRAFFIC
+    m_current_traffic = std::make_unique<TrafficService>(m_current_route.get());
+    for (const NavitTrafficConfig *config : configs) {
+        if (!config || !config->enabled) continue;
+        auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(config->type);
+        if (!factory) {
+            qCWarning(lcTraffic) << "There is no plugin for traffic information from" << config->type
+                                 << ", available are" << PluginRegistry::instance().types<NavitTrafficFactory>();
+            continue;
+        }
+        std::unique_ptr<NavitTrafficProvider> provider = factory->create(config->data);
+        if (provider)
+            m_current_traffic->addProvider(std::move(provider));
+        else
+            qCWarning(lcTraffic) << "Can't get traffic information from" << config->type << config->data;
+    }
+#else
+    if (std::ranges::any_of(configs, [](const NavitTrafficConfig *config) { return config && config->enabled; }))
+        qCWarning(lcTraffic) << "Traffic information isn't used, Navit was built without NAVIT_ENABLE_TRAFFIC";
+#endif
+}
+
 void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
     for (NavitMapset *mapset : mapsets) {
         if (!mapset) continue;
@@ -158,6 +183,10 @@ Router *PluginLoader::getRoute() { return m_current_route.get(); }
 Navigation *PluginLoader::getNavigation() { return m_current_navigation.get(); }
 
 SpeechService *PluginLoader::getSpeech() { return m_current_speech.get(); }
+
+#ifdef NAVIT_ENABLE_TRAFFIC
+TrafficService *PluginLoader::getTraffic() { return m_current_traffic.get(); }
+#endif
 
 Vehicle *PluginLoader::getVehicle() { return m_current_vehicle; }
 

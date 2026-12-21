@@ -9,7 +9,6 @@
 
 #include "NavitMapPlugin.h"
 #include "NavitSpeechPlugin.h"
-#include "NavitTrafficPlugin.h"
 #include "core/logging.h"
 #include "plugin.h"
 #include "runtime_paths.h"
@@ -100,13 +99,5 @@ struct map_priv *map_type_new(
     if (auto *factory = PluginRegistry::instance().find<NavitMapFactory>(QString::fromUtf8(type)))
         return factory->create(meth, attrs, cbl);
     qCCritical(lcMap) << "There is no plugin for maps of the type" << type;
-    return nullptr;
-}
-
-struct traffic_priv *traffic_type_new(
-    const char *type, void *navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) {
-    if (auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(QString::fromUtf8(type)))
-        return factory->create(navit, meth, attrs, cbl);
-    qCCritical(lcTraffic) << "There is no plugin for traffic information from" << type;
     return nullptr;
 }

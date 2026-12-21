@@ -175,6 +175,28 @@ class TestConfigLoader : public QObject {
         }
     }
 
+    /** The settings are known even if Navit is built without NAVIT_ENABLE_TRAFFIC */
+    void parsesTraffic() {
+        const auto load = [](const QByteArray &traffic, NavitConfig &config, QString &error) {
+            QTemporaryFile file;
+            if (!file.open()) return false;
+            file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1,\"traffic\":" + traffic + "}");
+            file.flush();
+            return ConfigLoader::loadNavit(file.fileName(), config, &error);
+        };
+        QString error;
+        NavitConfig valid, invalid;
+        QVERIFY2(
+            load(R"([{"type":"mock","data":"a.json"},{"type":"other","enabled":false}])", valid, error),
+            qPrintable(error));
+        QCOMPARE(valid.traffic.size(), 2);
+        QCOMPARE(valid.traffic[0]->type, "mock");
+        QCOMPARE(valid.traffic[0]->data, "a.json");
+        QVERIFY(valid.traffic[0]->enabled);
+        QVERIFY(!valid.traffic[1]->enabled);
+        QVERIFY(!load(R"([{"data":"a.json"}])", invalid, error));
+    }
+
     void parsesCoordGeo() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

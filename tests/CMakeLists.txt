@@ -41,6 +41,10 @@ navit_add_test(test_navigation testNavigation.cpp)
 navit_add_test(test_utilities testUtilities.cpp)
 navit_add_test(test_vehicle_profiles testVehicleProfiles.cpp)
 
+if(NAVIT_ENABLE_TRAFFIC)
+    navit_add_test(test_traffic testTraffic.cpp)
+endif()
+
 navit_add_test(test_file testFile.cpp)
 target_link_libraries(test_file PRIVATE PkgConfig::ZLIB)
 

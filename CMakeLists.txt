@@ -9,7 +9,7 @@ project(
 include_directories("${CMAKE_BINARY_DIR}")
 
 option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-option(NAVIT_ENABLE_TRAFFIC "Enable optional traffic subsystem" OFF)
+option(NAVIT_ENABLE_TRAFFIC "Avoid traffic jams and closed roads, needs a plugin for traffic information" OFF)
 if(NAVIT_ENABLE_SANITIZERS)
     if(MSVC)
         message(WARNING "NAVIT_ENABLE_SANITIZERS is only configured for GCC/Clang builds.")
@@ -254,6 +254,7 @@ endif()
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
 
 message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
+message(STATUS "NAVIT_ENABLE_TRAFFIC: ${NAVIT_ENABLE_TRAFFIC}")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
 message(STATUS "BUILD_MAPTOOL: ${BUILD_MAPTOOL}")
 

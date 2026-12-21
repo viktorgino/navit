@@ -4,6 +4,9 @@ add_subdirectory(graphics)
 add_subdirectory(map/binfile)
 add_subdirectory(map/textfile)
 add_subdirectory(vehicle/demo)
+if(NAVIT_ENABLE_TRAFFIC)
+    add_subdirectory(traffic/mock)
+endif()
 
 set(NAVIT_LIBS
     Qt6::Core
@@ -88,6 +91,12 @@ add_library(
     config_loader_profiles.h
     graphics_polygons.cpp)
 
+# Changes the classes of the core, so that everything that uses them needs to know it
+if(NAVIT_ENABLE_TRAFFIC)
+    target_sources(navit_core PRIVATE core/traffic.h core/traffic.cpp)
+    target_compile_definitions(navit_core PUBLIC NAVIT_ENABLE_TRAFFIC=1)
+endif()
+
 generate_export_header(navit_core EXPORT_MACRO_NAME NAVIT_CORE_EXPORT EXPORT_FILE_NAME
                        "${CMAKE_BINARY_DIR}/navit_core_export.h")
 
@@ -145,6 +154,9 @@ target_link_libraries(graphics_qt PRIVATE navit_core)
 target_link_libraries(map_binfile PRIVATE navit_core)
 target_link_libraries(map_textfile PRIVATE navit_core)
 target_link_libraries(vehicle_demo navit_core)
+if(NAVIT_ENABLE_TRAFFIC)
+    target_link_libraries(traffic_mock PRIVATE navit_core)
+endif()
 
 navit_create_plugins_target()
 

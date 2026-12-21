@@ -59,7 +59,6 @@ extern "C" {
 #include "coord.h"
 #include "point.h"
 #include "transform.h"
-#include "traffic.h"
 #include "param.h"
 #include "data_window.h"
 #include "log.h"
@@ -172,6 +171,9 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     CoreThread::start();
     if (Router *router = m_plugins.getRoute()) CoreThread::adopt(router);
     if (Navigation *nav = m_plugins.getNavigation()) CoreThread::adopt(nav);
+#ifdef NAVIT_ENABLE_TRAFFIC
+    if (TrafficService *traffic = m_plugins.getTraffic()) CoreThread::adopt(traffic);
+#endif
 }
 
 // m_plugins.getMapset()
@@ -873,27 +875,9 @@ void Navit::load_dynamic_mapsets() {
         if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
-    // TODO: fix traffic
-    // struct attr *attr_ = g_new0(attr, 1);
-    // struct attr_iter *iter = attr_iter_new();
-    // map = NULL;
-    // while (get_attr(attr_traffic, attr_, iter))
-    // {
-    //     traffic = (struct traffic *)attr_->u.navit_object;
-    //     traffic_set_mapset(traffic, ms);
-    //     if (m_plugins.getRoute())
-    //         traffic_set_route(traffic, m_plugins.getRoute());
-    //     /* add the first map found */
-    //     if (!map && (map = traffic_get_map(traffic)))
-    //     {
-    //         struct attr map_a;
-    //         map_a.type = attr_map;
-    //         map_a.u.map = map;
-    //         mapset_add_attr(ms, &map_a);
-    //     }
-    // }
-    // attr_iter_destroy(iter);
-    // c_free(attr_);
+#ifdef NAVIT_ENABLE_TRAFFIC
+    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMapSet(MapSet(mapset));
+#endif
 
     resume_navigation();
 }
@@ -1692,6 +1676,9 @@ void Navit::useVehicleProfile(const VehicleProfile &profile) {
     m_vehicleprofile = &profile;
     if (Tracking *tracking = m_plugins.getTracking()) tracking->setProfile(&profile);
     if (Router *router = m_plugins.getRoute()) router->setProfile(&profile);
+#ifdef NAVIT_ENABLE_TRAFFIC
+    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->refresh();
+#endif
     emit m_signals.vehicleProfileChanged();
 }
 
@@ -1902,6 +1889,12 @@ int Navit::get_blocked() { return m_blocked; }
 
 void Navit::shutdown() {
     QThread *caller = QThread::currentThread();
+#ifdef NAVIT_ENABLE_TRAFFIC
+    if (TrafficService *traffic = m_plugins.getTraffic()) {
+        traffic->stopProviders();
+        CoreThread::run([traffic, caller] { traffic->moveToThread(caller); }, true);
+    }
+#endif
     if (Router *router = m_plugins.getRoute()) {
         router->cancel();
         router->waitForIdle();

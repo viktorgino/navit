@@ -80,7 +80,14 @@ class TestGraphicsQt : public QObject {
         config["plugins"] = QJsonArray{
             QJsonObject{{"path", "graphics_qt"}, {"active", true}},
             QJsonObject{{"path", "map_textfile"}, {"active", true}},
+#ifdef NAVIT_ENABLE_TRAFFIC
+            QJsonObject{
+                {"path", "traffic_mock"},
+                { "active",
+                  true }},
+#endif
         };
+        config["traffic"] = QJsonArray{QJsonObject{{"type", "mock"}, {"data", "traffic.json"}}};
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},
         };
@@ -101,6 +108,9 @@ class TestGraphicsQt : public QObject {
         QVERIFY(m_dir.isValid());
         qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
         writeFile("map.txt", map_data);
+        writeFile(
+            "traffic.json",
+            R"({"events": [{"id": "1", "line": ["51.5,0.004", "51.5,0.008"], "direction": "both", "delay": 6000}]})");
         QVERIFY(QFile::copy(
             NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json", m_dir.filePath("navit_layout_car_modern.json")));
         QVERIFY(QFile::copy(
@@ -396,6 +406,32 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(changed.count(), 2);
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(route_time(), -1);
+    }
+
+    /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.
+     */
+    void usesTrafficInformation() {
+        const auto place = [](double lat, double lng) {
+            const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
+            return pcoord{projection_mg, c->x, c->y};
+        };
+        struct pcoord start = place(51.5, -0.009), end = place(51.5, 0.009);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "End", 1);
+        const auto result = [&] { return m_navit->get_route()->result(); };
+        const auto done = [&] {
+            const RouteStatus status = result().status;
+            return status == RouteStatus::DoneNew || status == RouteStatus::DoneIncremental;
+        };
+#ifdef NAVIT_ENABLE_TRAFFIC
+        QTRY_VERIFY(done() && result().totalTime > 60000);
+#else
+        QTRY_VERIFY(done());
+        QVERIFY(result().totalTime < 60000);
+#endif
+        QCOMPARE(result().segments.size(), std::size_t(1));
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(result().segments.empty());
     }
 
     void cleanupTestCase() {

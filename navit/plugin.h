@@ -37,8 +37,6 @@ extern "C" {
     struct callback_list;
     struct map_methods;
     struct map_priv;
-    struct traffic_methods;
-    struct traffic_priv;
 
     typedef struct map_priv *(*map_type_function)(
         struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
@@ -47,13 +45,11 @@ extern "C" {
     void map_type_register(const char *type, map_type_function function);
 
     /*
-     * Create an object of the core or of a plugin. They return NULL if there is no plugin for the type, or if it can't
-     * be created.
+     * Create a map of the core or of a plugin. Returns NULL if there is no plugin for the type, or if it can't be
+     * created.
      */
     struct map_priv *map_type_new(
         const char *type, struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
-    struct traffic_priv *traffic_type_new(
-        const char *type, void *navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl);
 
 #ifdef __cplusplus
 }

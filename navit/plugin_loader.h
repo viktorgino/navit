@@ -11,6 +11,9 @@
 #include "core/router.h"
 #include "core/speech.h"
 #include "core/tracking.h"
+#ifdef NAVIT_ENABLE_TRAFFIC
+#include "core/traffic.h"
+#endif
 #include "vehicle.h"
 
 extern "C" {
@@ -33,6 +36,9 @@ class PluginLoader : public QObject {
     Router *getRoute();
     Navigation *getNavigation();
     SpeechService *getSpeech();
+#ifdef NAVIT_ENABLE_TRAFFIC
+    TrafficService *getTraffic();
+#endif
     Vehicle *getVehicle();
     mapset *getMapset();
 
@@ -53,6 +59,9 @@ class PluginLoader : public QObject {
     Vehicle *m_current_vehicle = nullptr;
     Tracking *m_current_tracking = nullptr;
     std::unique_ptr<Router> m_current_route;
+#ifdef NAVIT_ENABLE_TRAFFIC
+    std::unique_ptr<TrafficService> m_current_traffic; /**< Uses the route, so it has to be destroyed first */
+#endif
     std::unique_ptr<Navigation> m_current_navigation;
     std::unique_ptr<SpeechService> m_current_speech;
     mapset *m_current_mapset = nullptr;
@@ -64,6 +73,7 @@ class PluginLoader : public QObject {
     void loadRoute(NavitRouteConfig &route);
     void loadNavigation(NavitNavigationConfig &navigation);
     void loadSpeech(NavitSpeechConfig &speech);
+    void loadTraffic(const QVector<NavitTrafficConfig *> &configs);
     void loadMapsets(QVector<NavitMapset *> &mapsets);
 };
 

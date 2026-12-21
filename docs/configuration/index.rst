@@ -59,6 +59,12 @@ A number of vehicles can be defined within Navit, depending upon the device and/
 
 .. include:: vehicle.rst
 
+Traffic
+'''''''
+Navit can avoid traffic jams and closed roads if it has a source of traffic information.
+
+.. include:: traffic.rst
+
 Maps
 ''''
 You can use maps from a variety of sources, any number of maps can be configured and enabled at any one time.
