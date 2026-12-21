@@ -69,6 +69,7 @@ std::vector<displayitem> *GraphicsDisplayList::get_items(enum item_type type) {
 void GraphicsDisplayList::update_types() {
     clear_types();
     for (LayoutLayer *layer : m_layout->getLayers()) {
+        if (!layer->getActive()) continue;
         for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
             if (itemgra->getOrder()->getMin() > m_order || itemgra->getOrder()->getMax() < m_order) continue;
             for (item_type type : itemgra->getItemTypes()) add_type(type);

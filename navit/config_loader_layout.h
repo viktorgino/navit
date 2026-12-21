@@ -259,7 +259,7 @@ class LayoutCursor : public QObject {
 
 class LayoutLayer : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString enabled MEMBER m_enabled)
+    Q_PROPERTY(QString enabled READ getEnabled WRITE setEnabled)
     Q_PROPERTY(QString name MEMBER m_name)
     Q_PROPERTY(QString details MEMBER m_details)
     Q_PROPERTY(LayoutRange *order READ getOrder)
@@ -268,7 +268,12 @@ class LayoutLayer : public QObject {
     Q_PROPERTY(QVector<LayoutItemGraph *> itemgraphs MEMBER m_itemgraphs)
 
    public:
-    QString &getEnabled() { return m_enabled; }
+    QString getEnabled() const { return m_enabled; }
+    /** Layers that aren't enabled are loaded, but not drawn */
+    void setEnabled(const QString &enabled) {
+        m_enabled = enabled;
+        m_active = enabled != "no" && enabled != "0" && enabled != "false";
+    }
     QString &getName() { return m_name; }
     QString &getDetails() { return m_details; }
     LayoutRange *getOrder() { return &m_order; }
