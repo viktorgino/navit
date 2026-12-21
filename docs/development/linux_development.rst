@@ -2,6 +2,10 @@
 Linux Development
 =================
 
+.. note::
+
+   This page is about older versions of Navit. See :doc:`building` for the current one.
+
 Build dependencies
 ==================
 

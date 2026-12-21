@@ -2,6 +2,10 @@
 WinCE Development
 =================
 
+.. note::
+
+   This page is about older versions of Navit. See :doc:`building` for the current one.
+
 This is a tutorial for Navit on WinCE/WinMobile. If want just want to download a cab file see [[WinCE]].
 
 This page explains how to build Navit for WinCE/WinMobile with `cegcc <http://cegcc.sourceforge.net>`.

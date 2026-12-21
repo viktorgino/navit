@@ -231,6 +231,33 @@ class TestRouting : public QObject {
         QCOMPARE(rOnly.result().totalDistance, rNo.result().totalDistance);
     }
 
+    void takesTheShortestWayAndOneWayStreets() {
+        // Two ways from A to B: "direct", and "detour" to the north that is more than twice as long
+        const auto distance = [&](const QByteArray &direct_flags, const char *name, const QString &profile_name) {
+            const SyntheticMap map = openTextMap(
+                QString("oneway_%1.txt").arg(name),
+                "type=street_3_city label=\"start\"\n11.4980 48.1000\n11.5000 48.1000\n"
+                "type=street_3_city label=\"direct\"" +
+                    direct_flags +
+                    "\n11.5000 48.1000\n11.5040 48.1000\n"
+                    "type=street_3_city label=\"detour\"\n11.5000 48.1000\n11.5000 48.1030\n11.5040 48.1030\n11.5040 "
+                    "48.1000\n"
+                    "type=street_3_city label=\"end\"\n11.5040 48.1000\n11.5060 48.1000\n");
+            Router router;
+            router.setMapSet(MapSet(map.mapset.get()));
+            router.setProfile(profile(profile_name));
+            router.setPosition(makePoint(48.1000, 11.4990), projection_mg, false);
+            router.setDestination(makeWaypoint(48.1000, 11.5050), false);
+            return router.result().segments.empty() ? -1 : router.result().totalDistance;
+        };
+        const int direct = distance({}, "both", "car");
+        QVERIFY2(direct > 400 && direct < 500, QByteArray::number(direct));
+        QCOMPARE(distance(flagsAttr(AF_ALL | AF_ONEWAY), "forward", "car"), direct);
+        const int detour = distance(flagsAttr(AF_ALL | AF_ONEWAYREV), "backward", "car");
+        QVERIFY2(detour > direct + 600, QByteArray::number(detour));
+        QCOMPARE(distance(flagsAttr(AF_ALL | AF_ONEWAYREV), "walking", "pedestrian"), direct);
+    }
+
     /** Upstream ETA model: car_shortest chooses short slow road via route_weight, estimates ETA via real speed */
     void upstreamEtaVsRouteWeight() {
         const SyntheticMap m = openTextMap(

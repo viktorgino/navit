@@ -116,6 +116,12 @@ foreach(QML_FILE ${NAVIT_GUI_QML_FILES})
 endforeach()
 set_source_files_properties(gui/NavitGUI/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# The modules with the base classes of the C++ types, for qmllint
+set(NAVIT_GUI_QML_DEPENDENCIES QtQuick QtQml.Models)
+if(TARGET Qt6::Quick3D)
+    list(APPEND NAVIT_GUI_QML_DEPENDENCIES QtQuick3D)
+endif()
+
 qt_add_qml_module(
     graphics_qt
     URI
@@ -127,6 +133,8 @@ qt_add_qml_module(
     OUTPUT_DIRECTORY
     "${CMAKE_BINARY_DIR}/NavitGUI"
     NO_PLUGIN
+    DEPENDENCIES
+    ${NAVIT_GUI_QML_DEPENDENCIES}
     QML_FILES
     ${NAVIT_GUI_QML_PATHS}
     RESOURCES

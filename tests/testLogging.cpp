@@ -13,13 +13,20 @@
 #include "core/logging.h"
 #include "plugin_loader.h"
 
+/* A sanitizer would end the program before the crash */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((no_sanitize("undefined")))
+#endif
+static void
+crash() {
+    volatile int *invalid = nullptr;
+    *invalid = 1;
+}
+
 /* What this program does if it is started by one of the tests */
 static int run_child(const QByteArray &action) {
     NavitLogging::init();
-    if (action == "crash") {
-        volatile int *invalid = nullptr;
-        *invalid = 1;
-    }
+    if (action == "crash") crash();
     if (action == "assert") dbg_assert(1 + 1 == 3);
     if (action == "log") {
         NavitLogging::setLevels({{"navit.core", lvl_warning}});

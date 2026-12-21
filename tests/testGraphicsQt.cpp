@@ -352,11 +352,12 @@ class TestGraphicsQt : public QObject {
         NavitLayersModel layers;
         NavitMapsModel maps;
         NavitVehicleProfilesModel profiles;
+        NavitVehiclesModel vehicles;
         const auto mode = QAbstractItemModelTester::FailureReportingMode::QtTest;
         std::vector<std::unique_ptr<QAbstractItemModelTester>> testers;
         for (QAbstractItemModel *model : std::initializer_list<QAbstractItemModel *>{
                  search.addresses(), search.pois(), search.recents(), search.favourites(), &layouts, &layers, &maps,
-                 &profiles}) {
+                 &profiles, &vehicles}) {
             testers.push_back(std::make_unique<QAbstractItemModelTester>(model, mode));
             QCOMPARE(model->rowCount(), 0);
             QCOMPARE(model->columnCount(), 1);
@@ -364,7 +365,7 @@ class TestGraphicsQt : public QObject {
         }
         search.setNavit(navit);
         for (NavitOptionsModel *model :
-             std::initializer_list<NavitOptionsModel *>{&layouts, &layers, &maps, &profiles}) {
+             std::initializer_list<NavitOptionsModel *>{&layouts, &layers, &maps, &profiles, &vehicles}) {
             model->setNavit(navit);
             QVERIFY(model->rowCount() > 0);
             model->select(-1);

@@ -1,3 +1,4 @@
+#include <QAbstractItemModelTester>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -484,6 +485,7 @@ class TestRenderer3d : public QObject {
         controller.setCenter(map_center);
         controller.setZoomLevel(16);
         MapTileManager manager;
+        QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
         manager.setProperty("maxTiles", 20);
         manager.setSource(m_builder, m_style);
         manager.setCamera(&controller);
@@ -567,11 +569,21 @@ class TestRenderer3d : public QObject {
         auto *view = item->property("view").value<QQuickItem *>();
         QVERIFY(controller && tiles && view);
 
+        /* the models of the tiles and labels */
+        std::vector<std::unique_ptr<QAbstractItemModelTester>> testers;
+        const auto models = item->findChildren<QAbstractItemModel *>(Qt::FindDirectChildrenOnly);
+        QCOMPARE(models.size(), 2);
+        for (QAbstractItemModel *model : models) {
+            testers.push_back(std::make_unique<QAbstractItemModelTester>(
+                model, QAbstractItemModelTester::FailureReportingMode::QtTest));
+        }
+
         controller->setCenter(map_center);
         controller->setZoomLevel(16);
         controller->changePitch(40);
         controller->setYaw(25);
         QTRY_VERIFY(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0);
+        for (QAbstractItemModel *model : models) QTRY_VERIFY(model->rowCount() > 0);
         const QImage image = window->grabWindow();
         if (QQuickWindow::graphicsApi() == QSGRendererInterface::Software || image.isNull())
             QSKIP("There is no graphics hardware");

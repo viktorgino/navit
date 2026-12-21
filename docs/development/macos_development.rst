@@ -2,6 +2,10 @@
 MacOS Development
 =================
 
+.. note::
+
+   This page is about older versions of Navit. See :doc:`building` for the current one.
+
 Here are some notes about running navit under Apple Mac OSX.
 
 ================================================================================================================================

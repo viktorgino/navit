@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <climits>
 
 #include <QTest>
 
@@ -58,6 +59,46 @@ class TestGraphicsPolygons : public QObject {
 
         QVERIFY(!ctx.res.empty());
         QVERIFY(ctx.res.front() == ctx.res.back());
+    }
+
+    /** Lines that cross themselves, turn around or have the same point several times */
+    void unusualLines_data() {
+        QTest::addColumn<QVector<QPoint>>("line");
+        QTest::addColumn<int>("width");
+        const QVector<QPoint> eight = {{0, 0}, {100, 100}, {100, 0}, {0, 100}, {0, 0}};
+        QTest::newRow("crosses itself") << eight << 8;
+        QTest::newRow("wider than long") << eight << 300;
+        QTest::newRow("turns around") << QVector<QPoint>{{0, 0}, {100, 0}, {0, 0}, {100, 0}} << 10;
+        QTest::newRow("same point twice") << QVector<QPoint>{{0, 0}, {50, 50}, {50, 50}, {100, 0}} << 10;
+        QTest::newRow("only one point") << QVector<QPoint>{{50, 50}, {50, 50}, {50, 50}} << 10;
+        QTest::newRow("spiral") << QVector<QPoint>{{50, 50}, {60, 50}, {60, 65}, {40, 65}, {40, 40}, {80, 40}, {80, 90}}
+                                << 12;
+        QTest::newRow("no width") << eight << 0;
+        QTest::newRow("large screen") << QVector<QPoint>{{-10000, -10000}, {10000, 10000}, {10000, -10000}} << 20;
+    }
+
+    void unusualLines() {
+        QFETCH(QVector<QPoint>, line);
+        QFETCH(int, width);
+        PointList points;
+        int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+        for (const QPoint &p : line) {
+            points.push_back({p.x(), p.y()});
+            left = std::min(left, p.x()), right = std::max(right, p.x());
+            top = std::min(top, p.y()), bottom = std::max(bottom, p.y());
+        }
+        draw_polyline_context ctx{};
+        draw_polyline_as_polygon(ctx, points, std::vector<int>(points.size(), width));
+
+        /* the outline is closed, and nowhere further away from the line than it has to be */
+        const int margin = width + 2;
+        if (!ctx.res.empty()) QVERIFY(ctx.res.front() == ctx.res.back());
+        for (Point2i p : ctx.res) {
+            QVERIFY2(
+                p.x >= left - margin && p.x <= right + margin && p.y >= top - margin && p.y <= bottom + margin,
+                qPrintable(QString("%1, %2").arg(p.x).arg(p.y)));
+        }
+        if (width && line.count(line[0]) < line.size()) QVERIFY(ctx.res.size() > points.size());
     }
 
     void contextIsReusable() {

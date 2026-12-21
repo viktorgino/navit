@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [master, navit_new]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.9.1
+  QT_MODULES: qtpositioning qtquick3d qtshadertools qtspeech qtmultimedia
+  # The tests don't need a screen or a graphics card
+  QT_QPA_PLATFORM: offscreen
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        build_type: [Debug, Release]
+        include:
+          - compiler: gcc
+            cxx: g++
+          - compiler: clang
+            cxx: clang++
+          - build_type: Debug
+            options: -DNAVIT_ENABLE_SANITIZERS=ON -DNAVIT_ENABLE_TRAFFIC=ON
+          - build_type: Release
+            options: -DBUILD_MAPTOOL=ON
+    env:
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build zlib1g-dev liblzma-dev libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
+            libspeechd2 fonts-dejavu-core
+      - name: Install dependencies of maptool
+        if: matrix.build_type == 'Release'
+        run: >
+          sudo apt-get install -y --no-install-recommends
+          pkg-config libglib2.0-dev libprotobuf-c-dev protobuf-c-compiler
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: ${{ env.QT_MODULES }}
+          cache: true
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} ${{ matrix.options }}
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        env:
+          # Leaks aren't checked: fonts and graphics drivers have some, which hide the ones of Navit
+          ASAN_OPTIONS: detect_leaks=0:strict_string_checks=1:detect_stack_use_after_return=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300
+      - name: Check QML
+        if: matrix.compiler == 'gcc' && matrix.build_type == 'Release'
+        run: cmake --build build --target all_qmllint
+
+  windows:
+    name: Windows MSVC Release
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          modules: ${{ env.QT_MODULES }}
+          cache: true
+      - name: Install dependencies
+        run: vcpkg install zlib:x64-windows liblzma:x64-windows
+      - name: Configure
+        # The plugins are part of the programs: a DLL of MSVC doesn't export the data of the classes for Qt's signals
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300
+
+  embedded-linux:
+    name: Embedded Linux ARM64
+    runs-on: ubuntu-24.04-arm
+    # The Qt of the distribution, as on devices with Debian. GLib's and protobuf-c's headers aren't installed, only
+    # maptool needs them.
+    container: debian:trixie
+    timeout-minutes: 90
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git g++ cmake ninja-build zlib1g-dev liblzma-dev \
+            qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-positioning-dev \
+            qt6-quick3d-dev qt6-quick3d-dev-tools qt6-shadertools-dev qt6-speech-dev qt6-svg-dev qt6-tools-dev \
+            qt6-l10n-tools qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-effects \
+            qml6-module-qtquick3d qml6-module-qtqml-workerscript fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300

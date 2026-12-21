@@ -2,6 +2,10 @@
 Android Development
 ===================
 
+.. note::
+
+   This page is about older versions of Navit. See :doc:`building` for the current one.
+
 Developing for Android
 ======================
 

@@ -77,7 +77,7 @@ extern "C" {
 #define AF_MOPED (1 << 28)
 #define AF_HORSE (1 << 29)
 #define AF_BIKE (1 << 30)
-#define AF_PEDESTRIAN (1 << 31)
+#define AF_PEDESTRIAN ((int)(1u << 31))
 
 #define AF_PBH (AF_PEDESTRIAN | AF_BIKE | AF_HORSE)
 #define AF_MOTORIZED_FAST                                                                           \
@@ -232,7 +232,6 @@ extern "C" {
     void attr_data_set_le(struct attr *attr, void *data);
     void attr_free_content(struct attr *attr);
     void attr_free(struct attr *attr);
-    void attr_free_g(struct attr *attr, void *unused); /* to use as GFunc in glib context */
     void attr_dup_content(struct attr *src, struct attr *dst);
     struct attr *attr_dup(struct attr *attr);
     void attr_list_free(struct attr **attrs);
