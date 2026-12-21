@@ -56,7 +56,7 @@ class PluginLoader : public QObject {
 
     QObject *loadPlugin(QString path);
 
-    void loadQtPlugins(const NavitPluginConfig *plugin);
+    void loadQtPlugins(const NavitPluginConfig *plugin, const QString &resolvedPattern);
 
     void loadDebug(QVector<NavitDebugConfig *> &debugConfigs);
     void loadPlugins(QVector<NavitPluginConfig *> &plugins);

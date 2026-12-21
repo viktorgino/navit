@@ -81,6 +81,7 @@ add_library(
     includes/NavitConfig.h
     config_loader.cpp
     plugin_loader.cpp
+    runtime_paths.cpp
     config_loader_navit.h
     config_loader_layout.h
     graphics_polygons.cpp)

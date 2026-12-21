@@ -1,4 +1,5 @@
 #include "plugin_loader.h"
+#include "runtime_paths.h"
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -46,28 +47,29 @@ void PluginLoader::loadDebug(QVector<NavitDebugConfig *> &debugConfigs) {
 void PluginLoader::loadPlugins(QVector<NavitPluginConfig *> &plugins) {
     for (const NavitPluginConfig *plugin : plugins) {
         if (!plugin || !plugin->active) continue;
-        QByteArray pathBytes = plugin->path.toLocal8Bit();
+        const QString resolvedPattern = NavitPaths::resolvePluginPattern(plugin->path);
+        QByteArray pathBytes = resolvedPattern.toLocal8Bit();
         struct plugin *pl = plugin_new(pathBytes.data(), plugin->active, plugin->lazy, plugin->ondemand);
         if (pl && plugin_has_init(pl)) {
             m_plugins.append(pl);
         }
         else {
-            loadQtPlugins(plugin);
+            loadQtPlugins(plugin, resolvedPattern);
         }
     }
 }
 
-void PluginLoader::loadQtPlugins(const NavitPluginConfig *plugin) {
+void PluginLoader::loadQtPlugins(const NavitPluginConfig *plugin, const QString &resolvedPattern) {
     struct file_wordexp *we;
     int i, count;
     char **array;
 
-    if (!plugin || plugin->path.isEmpty()) {
+    if (!plugin || resolvedPattern.isEmpty()) {
         dbg(lvl_error, "Invalid path_pattern");
         return;
     }
 
-    QByteArray pathBytes = plugin->path.toLocal8Bit();
+    QByteArray pathBytes = resolvedPattern.toLocal8Bit();
     dbg(lvl_debug, "path=\"%s\", active=%d, lazy=%d, ondemand=%d", pathBytes.constData(), plugin->active, plugin->lazy,
         plugin->ondemand);
 

@@ -33,6 +33,7 @@
 #include <time.h>
 
 #include "navit.h"
+#include "runtime_paths.h"
 
 extern "C" {
 #include "debug.h"
@@ -138,8 +139,9 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     Layout *modern_layout = new Layout();
     QString layoutError;
-    if (!ConfigLoader::loadLayout("navit_layout_car_modern.json", *modern_layout, &layoutError)) {
-        qWarning() << "Failed to load layout 'navit_layout_car_modern.json':" << layoutError;
+    const QString layoutPath = NavitPaths::resolveConfigFile(QStringLiteral("navit_layout_car_modern.json"));
+    if (!ConfigLoader::loadLayout(layoutPath, *modern_layout, &layoutError)) {
+        qWarning() << "Failed to load layout" << layoutPath << ":" << layoutError;
     }
     add_layout(modern_layout);
     update_current_layout(modern_layout);

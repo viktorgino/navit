@@ -54,6 +54,7 @@
 
 #include "config_loader.h"
 #include "plugin_loader.h"
+#include "runtime_paths.h"
 #include "navit.h"
 
 int main_argc;
@@ -214,17 +215,18 @@ int main(int argc, char **argv) {
     NavitConfig navitConfig;
 
     QString configError;
-    if (!ConfigLoader::loadNavit("navit.json", navitConfig, &configError)) {
-        qCritical() << "Failed to load navit.json:" << configError;
+    const QString configPath = NavitPaths::resolveConfigFile(QStringLiteral("navit.json"));
+    if (!ConfigLoader::loadNavit(configPath, navitConfig, &configError)) {
+        qCritical() << "Failed to load" << configPath << ":" << configError;
         navit_exit();
         return -1;
     }
 
     Navit navit(navitConfig, &engine);
 
-    engine.addImportPath(QStringLiteral("qrc:/"));
-    engine.addImportPath("navit/");
-    engine.addImportPath("navit/graphics");
+    for (const QString &importPath : NavitPaths::qmlImportPaths()) {
+        engine.addImportPath(importPath);
+    }
 
     engine.load(QUrl(QStringLiteral("qrc:/mainWindow.qml")));
     if (engine.rootObjects().isEmpty()) return -1;
