@@ -1,87 +1,129 @@
 #include "config_loader.h"
 
-typedef void (*NewTypeBuilder)(const QVariant &, QVariant &, QObject *);
-typedef LayoutItemGraphElement *(*NewItemGraphItemBuilder)(const QVariant &, QObject *);
+using NewTypeBuilder = bool (*)(const QVariant &, QVariant &, QObject *, QString *);
+using NewItemGraphItemBuilder = LayoutItemGraphElement *(*)(const QVariant &, QObject *, QString *);
 
-template <typename T>
-void build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *parent);
-
-template <typename T>
-void build_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent);
-
-void build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent);
-
-template <typename T>
-LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *parent);
-
-void build_range(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent)
+static bool setError(QString *error, const QString &message)
 {
-    QString rangeStr = jsonObject.toString();
+    if (error)
+        *error = message;
+    qWarning() << "ConfigLoader:" << message;
+    return false;
+}
+
+template <typename T>
+bool build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *parent, QString *error);
+
+template <typename T>
+bool build_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error);
+
+bool build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error);
+
+template <typename T>
+LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *parent, QString *error);
+
+bool build_range(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent, QString *error)
+{
+    Q_UNUSED(parent);
+    QString rangeStr = jsonObject.toString().trimmed();
 
     LayoutRange *range = propertyValue.value<LayoutRange *>();
-    assert(range);
+    if (!range)
+        return setError(error, QStringLiteral("Invalid LayoutRange property pointer"));
 
     int min = 0;
     int max = 32767;
-    if (!rangeStr.contains("-"))
+    if (!rangeStr.contains('-'))
     {
-        min = rangeStr.toInt();
+        bool ok = false;
+        min = rangeStr.toInt(&ok);
+        if (!ok)
+            return setError(error, QStringLiteral("Invalid range value: '%1'").arg(rangeStr));
         max = min;
     }
-    else if (rangeStr.startsWith("-"))
+    else if (rangeStr.startsWith('-'))
     {
-        rangeStr = rangeStr.remove(0, 1);
-        max = rangeStr.toInt();
+        QString maxStr = rangeStr.mid(1);
+        bool ok = false;
+        max = maxStr.toInt(&ok);
+        if (!ok)
+            return setError(error, QStringLiteral("Invalid upper-bound range value: '%1'").arg(rangeStr));
     }
     else
     {
-        QStringList minMax = rangeStr.split("-");
-        assert(minMax.size() == 2);
-        min = minMax[0].toInt();
-        max = minMax[1].toInt();
+        QStringList minMax = rangeStr.split('-');
+        if (minMax.size() != 2)
+            return setError(error, QStringLiteral("Invalid range syntax: '%1'").arg(rangeStr));
+        bool okMin = false;
+        min = minMax[0].toInt(&okMin);
+        if (!okMin)
+            return setError(error, QStringLiteral("Invalid range minimum: '%1'").arg(rangeStr));
+        if (!minMax[1].isEmpty())
+        {
+            bool okMax = false;
+            max = minMax[1].toInt(&okMax);
+            if (!okMax)
+                return setError(error, QStringLiteral("Invalid range maximum: '%1'").arg(rangeStr));
+        }
     }
 
     range->setProperty("min", min);
     range->setProperty("max", max);
+    return true;
 }
 
-void build_item_type(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent)
+bool build_item_type(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent, QString *error)
 {
+    Q_UNUSED(parent);
     QVector<item_type> *listPtr = static_cast<QVector<item_type> *>(propertyValue.data());
-    assert(listPtr);
+    if (!listPtr)
+        return setError(error, QStringLiteral("Invalid QVector<item_type> property pointer"));
 
-    QStringList itemTypes = jsonObject.toString().split(",");
-    for (QString itemType : itemTypes)
+    QStringList itemTypes = jsonObject.toString().split(',', Qt::SkipEmptyParts);
+    for (const QString &itemType : itemTypes)
     {
-        listPtr->append(item_from_name(itemType.toLocal8Bit().data()));
+        QByteArray bytes = itemType.trimmed().toLocal8Bit();
+        listPtr->append(item_from_name(bytes.constData()));
     }
+    return true;
 }
-void build_int_list(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent)
+
+bool build_int_list(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent, QString *error)
 {
+    Q_UNUSED(parent);
     QVector<int> *listPtr = static_cast<QVector<int> *>(propertyValue.data());
-    assert(listPtr);
+    if (!listPtr)
+        return setError(error, QStringLiteral("Invalid QVector<int> property pointer"));
 
-    QStringList itemTypes = jsonObject.toString().split(",");
-    for (QString itemType : itemTypes)
+    QStringList items = jsonObject.toString().split(',', Qt::SkipEmptyParts);
+    for (const QString &item : items)
     {
-        listPtr->append(itemType.toInt());
+        bool ok = false;
+        int val = item.trimmed().toInt(&ok);
+        if (!ok)
+            return setError(error, QStringLiteral("Invalid integer in list: '%1'").arg(item));
+        listPtr->append(val);
     }
-
-    // listPtr->append(0); // Don't think we need this
+    return true;
 }
 
-void build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent)
+bool build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent, QString *error)
 {
-    struct coord c;
-    QString coordStr = jsonObject.toString();
-    coord_geo g;
+    Q_UNUSED(parent);
     coord_geo *value = propertyValue.value<coord_geo *>();
+    if (!value)
+        return setError(error, QStringLiteral("Invalid coord_geo* property pointer"));
 
-    coord_parse(coordStr.toLocal8Bit().data(), projection_mg, &c);
+    struct coord c{};
+    coord_geo g{};
+    QByteArray coordBytes = jsonObject.toString().toLocal8Bit();
+    if (!coord_parse(coordBytes.data(), projection_mg, &c))
+        return setError(error, QStringLiteral("Failed to parse coordinate: '%1'").arg(jsonObject.toString()));
+
     transform_to_geo(projection_mg, &c, &g);
-
     value->lat = g.lat;
     value->lng = g.lng;
+    return true;
 }
 
 const static QMap<QString, NewTypeBuilder> typeBuilders{
@@ -118,7 +160,7 @@ const static QMap<QString, NewItemGraphItemBuilder> itemGraphItemBuilders{
     {"image", build_itemgraph_item<LayoutImage>},
 };
 
-void populateProperties(const QMetaObject *configMeta, QVariantMap &jsonObjectMap, QObject *configObject, QObject *parent)
+bool populateProperties(const QMetaObject *configMeta, QVariantMap &jsonObjectMap, QObject *configObject, QObject *parent, QString *error)
 {
     for (int i = configMeta->propertyOffset(); i < configMeta->propertyCount(); i++)
     {
@@ -130,153 +172,209 @@ void populateProperties(const QMetaObject *configMeta, QVariantMap &jsonObjectMa
         // Make sure required properties are set from config
         if ((configValue.isNull() && property.isRequired()))
         {
-            qDebug() << "Property " << name << " is required, but not set" << jsonObjectMap.value("name");
-            assert(false);
+            return setError(error, QStringLiteral("Required property '%1' is missing on %2 (name=%3)")
+                                       .arg(QString::fromLatin1(name),
+                                            QString::fromLatin1(configMeta->className()),
+                                            jsonObjectMap.value("name").toString()));
         }
         if (configValue.isValid())
         {
             if (property.type() == QVariant::Type::UserType)
             {
-                // Custom types
                 QVariant propertyValue = configObject->property(name);
                 if (!typeBuilders.contains(typeName))
                 {
-                    qWarning() << "No type builder for " << typeName << " on: " << name;
-                    assert(false);
+                    return setError(error, QStringLiteral("No type builder for '%1' on property '%2'")
+                                               .arg(QString::fromLatin1(typeName), QString::fromLatin1(name)));
                 }
                 if (!propertyValue.isValid())
                 {
-                    qWarning() << "Invalid property value for " << typeName << " on: " << name;
-                    assert(false);
+                    return setError(error, QStringLiteral("Invalid property value for '%1' on property '%2'")
+                                               .arg(QString::fromLatin1(typeName), QString::fromLatin1(name)));
                 }
-                typeBuilders.value(typeName)(configValue, propertyValue, parent);
+                if (!typeBuilders.value(typeName)(configValue, propertyValue, parent, error))
+                    return false;
                 configObject->setProperty(name, propertyValue);
             }
             else
             {
-                // Built-in simple types
                 property.write(configObject, configValue);
             }
-            // Remove already added properties so they don't get populated twice
             jsonObjectMap.remove(name);
         }
     }
-    // If there's a parent populate its properties too
     if (configMeta->superClass())
     {
-        populateProperties(configMeta->superClass(), jsonObjectMap, configObject, parent);
+        if (!populateProperties(configMeta->superClass(), jsonObjectMap, configObject, parent, error))
+            return false;
     }
+    return true;
 }
 
 template <typename T>
-void build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *parent)
+bool build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *parent, QString *error)
 {
+    Q_UNUSED(parent);
     T *configObject = configVariant.value<T *>();
-    assert(configObject);
-    assert(jsonObject.type() == QVariant::Type::Map);
+    if (!configObject)
+        return setError(error, QStringLiteral("Null target config object for struct"));
+    if (jsonObject.type() != QVariant::Type::Map)
+        return setError(error, QStringLiteral("Expected JSON object for %1").arg(QString::fromLatin1(T::staticMetaObject.className())));
+
     QVariantMap jsonObjectMap = jsonObject.toMap();
     const QMetaObject &configMeta = configObject->staticMetaObject;
-    populateProperties(&configMeta, jsonObjectMap, configObject, configObject);
-};
+    return populateProperties(&configMeta, jsonObjectMap, configObject, configObject, error);
+}
 
 template <typename T>
-void build_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent)
+bool build_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error)
 {
-    assert(jsonList.type() == QVariant::Type::List);
+    if (jsonList.type() != QVariant::Type::List)
+        return setError(error, QStringLiteral("Expected JSON array for list of %1").arg(QString::fromLatin1(T::staticMetaObject.className())));
+
     QVector<T *> *listPtr = static_cast<QVector<T *> *>(propertyValue.data());
-    assert(listPtr);
+    if (!listPtr)
+        return setError(error, QStringLiteral("Null list property pointer"));
 
     for (const QVariant &jsonItem : jsonList.toList())
     {
         T *newItem = new T;
         newItem->setParent(parent);
         QVariant newItemVariant = QVariant::fromValue(newItem);
-        build_struct<T>(jsonItem, newItemVariant, parent);
+        if (!build_struct<T>(jsonItem, newItemVariant, parent, error))
+        {
+            delete newItem;
+            return false;
+        }
         listPtr->append(newItem);
     }
+    return true;
 }
 
-LayoutElementType element_type_from_string(const QString type)
+static bool element_type_from_string(const QString &type, LayoutElementType &outType)
 {
     if (type == "point")
-        return LayoutElementType::LayoutElementPoint;
+        outType = LayoutElementType::LayoutElementPoint;
     else if (type == "polyline")
-        return LayoutElementType::LayoutElementPolyline;
+        outType = LayoutElementType::LayoutElementPolyline;
     else if (type == "polygon")
-        return LayoutElementType::LayoutElementPolygon;
+        outType = LayoutElementType::LayoutElementPolygon;
     else if (type == "circle")
-        return LayoutElementType::LayoutElementCircle;
+        outType = LayoutElementType::LayoutElementCircle;
     else if (type == "text")
-        return LayoutElementType::LayoutElementText;
+        outType = LayoutElementType::LayoutElementText;
     else if (type == "icon")
-        return LayoutElementType::LayoutElementIcon;
+        outType = LayoutElementType::LayoutElementIcon;
     else if (type == "image")
-        return LayoutElementType::LayoutElementImage;
+        outType = LayoutElementType::LayoutElementImage;
     else if (type == "arrows")
-        return LayoutElementType::LayoutElementArrows;
+        outType = LayoutElementType::LayoutElementArrows;
     else if (type == "spikes")
-        return LayoutElementType::LayoutElementSpikes;
+        outType = LayoutElementType::LayoutElementSpikes;
     else
-        assert(false);
-};
+        return false;
+    return true;
+}
 
 template <typename T>
-LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *parent)
+LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *parent, QString *error)
 {
-    // Exctract type and remove it from map
-    assert(jsonItem.type() == QVariant::Type::Map);
+    if (jsonItem.type() != QVariant::Type::Map)
+    {
+        setError(error, QStringLiteral("Expected JSON object for item graph element"));
+        return nullptr;
+    }
+
     QVariantMap jsonObjectMap = jsonItem.toMap();
-    LayoutElementType type = element_type_from_string(jsonObjectMap["type"].toString());
+    const QString typeStr = jsonObjectMap["type"].toString();
+    LayoutElementType type = LayoutElementPoint;
+    if (!element_type_from_string(typeStr, type))
+    {
+        setError(error, QStringLiteral("Unknown item graph element type: '%1'").arg(typeStr));
+        return nullptr;
+    }
     jsonObjectMap.remove("type");
 
     T *newItem = new T(type);
     newItem->setParent(parent);
     QVariant newItemVariant = QVariant::fromValue(newItem);
-    build_struct<T>(jsonObjectMap, newItemVariant, parent);
+    if (!build_struct<T>(jsonObjectMap, newItemVariant, parent, error))
+    {
+        delete newItem;
+        return nullptr;
+    }
     return newItem;
 }
 
-void build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent)
+bool build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error)
 {
-    assert(jsonList.type() == QVariant::Type::List);
+    if (jsonList.type() != QVariant::Type::List)
+        return setError(error, QStringLiteral("Expected JSON array for item graph elements"));
+
     QVector<LayoutItemGraphElement *> *configPtr = static_cast<QVector<LayoutItemGraphElement *> *>(propertyValue.data());
-    assert(configPtr);
+    if (!configPtr)
+        return setError(error, QStringLiteral("Null item graph element list pointer"));
+
     for (const QVariant &jsonItem : jsonList.toList())
     {
-        assert(jsonItem.type() == QVariant::Type::Map);
+        if (jsonItem.type() != QVariant::Type::Map)
+            return setError(error, QStringLiteral("Expected JSON object inside item graph elements list"));
+
         QVariantMap itemProperties = jsonItem.toMap();
-
         QString type = itemProperties.value("type").toString();
-        assert(itemGraphItemBuilders.contains(type));
+        if (!itemGraphItemBuilders.contains(type))
+            return setError(error, QStringLiteral("Unsupported item graph element type: '%1'").arg(type));
 
-        LayoutItemGraphElement *graphItem = itemGraphItemBuilders.value(type)(jsonItem, parent);
+        LayoutItemGraphElement *graphItem = itemGraphItemBuilders.value(type)(jsonItem, parent, error);
+        if (!graphItem)
+            return false;
         configPtr->append(graphItem);
     }
+    return true;
 }
 
 template <typename T>
-void ConfigLoader::loadFromJson(const QVariant &configJson, QObject &configObject)
+bool ConfigLoader::loadFromJson(const QVariant &configJson, QObject &configObject, QString *error)
 {
     QVariant configVariant = QVariant::fromValue(&configObject);
-    build_struct<T>(configJson, configVariant, &configObject);
+    return build_struct<T>(configJson, configVariant, &configObject, error);
 }
+
 template <typename T>
-void ConfigLoader::loadFromFile(const QString &fileName, QObject &configObject)
+bool ConfigLoader::loadFromFile(const QString &fileName, QObject &configObject, QString *error)
 {
-    QFile file;
-    file.setFileName(fileName);
-    file.open(QIODevice::ReadOnly | QIODevice::Text);
-    QJsonDocument jsonDocument = QJsonDocument::fromJson(QString(file.readAll()).toUtf8());
+    QFile file(fileName);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        return setError(error, QStringLiteral("Failed to open '%1': %2").arg(fileName, file.errorString()));
+    }
+
+    const QByteArray raw = file.readAll();
     file.close();
-    loadFromJson<T>(jsonDocument.toVariant(), configObject);
+
+    QJsonParseError parseError{};
+    QJsonDocument jsonDocument = QJsonDocument::fromJson(raw, &parseError);
+    if (parseError.error != QJsonParseError::NoError)
+    {
+        return setError(error, QStringLiteral("JSON parse error in '%1' at offset %2: %3")
+                                   .arg(fileName)
+                                   .arg(parseError.offset)
+                                   .arg(parseError.errorString()));
+    }
+    if (jsonDocument.isNull() || !jsonDocument.isObject())
+    {
+        return setError(error, QStringLiteral("Expected root JSON object in '%1'").arg(fileName));
+    }
+
+    return loadFromJson<T>(jsonDocument.toVariant(), configObject, error);
 }
 
-void ConfigLoader::loadNavit(QString fileName, NavitConfig &navitConfig)
+bool ConfigLoader::loadNavit(const QString &fileName, NavitConfig &navitConfig, QString *error)
 {
-    loadFromFile<NavitConfig>(fileName, navitConfig);
+    return loadFromFile<NavitConfig>(fileName, navitConfig, error);
 }
 
-void ConfigLoader::loadLayout(QString fileName, Layout &layout)
+bool ConfigLoader::loadLayout(const QString &fileName, Layout &layout, QString *error)
 {
-    loadFromFile<Layout>(fileName, layout);
+    return loadFromFile<Layout>(fileName, layout, error);
 }

@@ -17,11 +17,11 @@ class NavitLogConfig : public QObject
     Q_PROPERTY(QString attr_types MEMBER attr_types)
 
 public:
-    bool enabled;
+    bool enabled = false;
     QString type;
     QString data;
-    int flush_size;
-    int flush_time;
+    int flush_size = 0;
+    int flush_time = 0;
     QString attr_types;
 };
 
@@ -34,9 +34,9 @@ class NavitPluginConfig : public QObject
     Q_PROPERTY(bool lazy MEMBER lazy)
 public:
     QString path;
-    bool active = 1;
-    bool lazy;
-    bool ondemand;
+    bool active = true;
+    bool lazy = false;
+    bool ondemand = false;
 };
 
 class NavitDebugConfig : public QObject
@@ -47,7 +47,7 @@ class NavitDebugConfig : public QObject
     Q_PROPERTY(QString dbg_level MEMBER dbg_level)
 public:
     QString name = "error";
-    int level;
+    int level = 0;
     QString dbg_level;
 };
 
@@ -67,10 +67,10 @@ class NavitVehicleConfig : public QObject
 public:
     QString name;
     QString source;
-    bool enabled;
-    bool active;
-    bool follow;
-    bool update;
+    bool enabled = false;
+    bool active = false;
+    bool follow = false;
+    bool update = false;
     QString gpsd_query;
     QString profilename;
     NavitLogConfig log;
@@ -87,7 +87,7 @@ class NavitTrackingConfig : public QObject
     Q_OBJECT
     Q_PROPERTY(int cdf_histsize MEMBER cdf_histsize)
 public:
-    int cdf_histsize;
+    int cdf_histsize = 0;
 };
 
 class NavitRouteConfig : public QObject
@@ -95,7 +95,7 @@ class NavitRouteConfig : public QObject
     Q_OBJECT
     Q_PROPERTY(int destination_distance MEMBER destination_distance)
 public:
-    int destination_distance;
+    int destination_distance = 0;
 };
 
 class NavitAnnounceConfig : public QObject
@@ -108,9 +108,9 @@ class NavitAnnounceConfig : public QObject
     Q_PROPERTY(QString unit MEMBER unit REQUIRED)
 public:
     QString type;
-    int level0;
-    int level1;
-    int level2;
+    int level0 = 0;
+    int level1 = 0;
+    int level2 = 0;
     QString unit;
 };
 
@@ -174,12 +174,12 @@ class NavitConfig : public QObject
     Q_PROPERTY(QVector<NavitMapset *> mapsets MEMBER mapsets)
 
 public:
-    coord_geo center;
-    int zoom;
-    bool vehicle_tracking;
+    coord_geo center = {0.0, 0.0};
+    int zoom = 256;
+    bool vehicle_tracking = false;
     int orientation = -1;
-    int recent_dest;
-    bool drag_bitmap;
+    int recent_dest = 0;
+    bool drag_bitmap = false;
     QString default_layout;
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
@@ -199,17 +199,17 @@ public:
     int autozoom_min = 7;
     int autozoom_max = 2097152;
     int use_mousewheel = 1;
-    int pitch;
+    int pitch = 0;
     int follow_cursor = 1;
     int zoom_min = 1;
     int zoom_max = 2097152;
     int radius = 30;
-    int flags;
+    int flags = 0;
     /* 1=No graphics ok */
     /* 2=No gui ok */
     int border = 16;
-    int imperial;
-    int waypoints_flag;
+    int imperial = 0;
+    int waypoints_flag = 0;
     bool auto_switch = true; /*auto switching between day/night layout enabled ?*/
 
 private:

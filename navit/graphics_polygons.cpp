@@ -70,7 +70,7 @@ struct circle
     {-13, 127, 1011},
 };
 
-static LayoutCoord *intersection(LayoutCoord *a1, int adx, int ady, LayoutCoord *b1, int bdx, int bdy, LayoutCoord *res)
+static LayoutCoord *intersection(LayoutCoord *a1, int adx, int ady, LayoutCoord *b1, int bdx, int bdy)
 {
     int n, a, b;
     n = bdy * adx - bdx * ady;
@@ -222,7 +222,7 @@ static int draw_middle(struct draw_polyline_context *ctx, LayoutCoord *p)
         draw_point(&ctx->prev_shape, p, &poso, 1);
         if (delta >= 256)
             return 0;
-        LayoutCoord *inters = intersection(&pos, ctx->shape.dx, ctx->shape.dy, &poso, ctx->prev_shape.dx, ctx->prev_shape.dy, inters);
+        LayoutCoord *inters = intersection(&pos, ctx->shape.dx, ctx->shape.dy, &poso, ctx->prev_shape.dx, ctx->prev_shape.dy);
         if (inters != nullptr)
         {
             ctx->res.append(inters);
@@ -238,7 +238,7 @@ static int draw_middle(struct draw_polyline_context *ctx, LayoutCoord *p)
         draw_point(&ctx->prev_shape, p, &nego, 0);
         if (delta <= -256)
             return 0;
-        LayoutCoord *inters = intersection(&neg, ctx->shape.dx, ctx->shape.dy, &nego, ctx->prev_shape.dx, ctx->prev_shape.dy, inters);
+        LayoutCoord *inters = intersection(&neg, ctx->shape.dx, ctx->shape.dy, &nego, ctx->prev_shape.dx, ctx->prev_shape.dy);
         if (inters != nullptr)
         {
             ctx->res.prepend(inters);

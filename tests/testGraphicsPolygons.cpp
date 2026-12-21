@@ -1,450 +1,215 @@
-// #include <graphics_polygons.h>
-// #include <QFile>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <iostream>
 
-// void writePolygonLog(QFile &file, QVector<LayoutCoord *> &pnt)
-// {
-//     file.open(QIODevice::Append);
-//     QString line;
-//     for (LayoutCoord *p : pnt)
-//     {
-//         line.append(QString("%1,%2;").arg(p->getX()).arg(p->getY()));
-//     }
-//     if (line.size() > 0)
-//     {
-//         line.chop(1);
-//     }
-//     line.append("\n");
-//     file.write(line.toLocal8Bit());
-//     file.close();
-// }
+#include <QCoreApplication>
+#include <QFile>
+#include <QTemporaryFile>
 
-// int main()
-// {
-//     QVector<LayoutCoord *> points = {
-//         new LayoutCoord(1172, 87),
-//         new LayoutCoord(1177, 88),
-//         new LayoutCoord(1179, 89),
-//         new LayoutCoord(1181, 90),
-//         new LayoutCoord(1193, 91),
-//         new LayoutCoord(1195, 90),
-//         new LayoutCoord(1206, 88),
-//         new LayoutCoord(1205, 87),
-//         new LayoutCoord(1204, 84),
-//         new LayoutCoord(1204, 80),
-//         new LayoutCoord(1203, 79),
-//         new LayoutCoord(1201, 79),
-//         new LayoutCoord(1190, 79),
-//         new LayoutCoord(1189, 78),
-//         new LayoutCoord(1176, 75),
-//         new LayoutCoord(1172, 75),
-//         new LayoutCoord(1170, 75),
-//         new LayoutCoord(1165, 75),
-//         new LayoutCoord(1161, 76),
-//         new LayoutCoord(1159, 77),
-//         new LayoutCoord(1158, 79),
-//         new LayoutCoord(1161, 80),
-//         new LayoutCoord(1162, 81),
-//         new LayoutCoord(1164, 81),
-//         new LayoutCoord(1169, 83),
-//     };
-//     QVector widths = {
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//         2,
-//     };
-//     draw_polyline_context ctx;
-//     QFile file("polygon.txt");
-//     file.resize(0);
-//     draw_polyline_as_polygon(ctx, points, widths);
-//     writePolygonLog(file, points);
-//     writePolygonLog(file, ctx.res);
-//     qDeleteAll(ctx.res);
-//     qDeleteAll(points);
-// }
-#include <QVector>
-#define ALLOCA_COORD_LIMIT 16384
-struct point
-{
-    int x;
-    int y;
-};
+#include <graphics_polygons.h>
+#include <config_loader.h>
+#include <navit_wrapper.h>
+#include <glib.h>
 
-struct draw_polyline_shape
+static int test_draw_polyline_as_polygon()
 {
-    int wi;
-    int step;
-    int fow;
-    int dx, dy;
-    int dxw, dyw;
-    int l, lscale;
-};
-struct draw_polyline_context
-{
-    int prec;
-    int ppos, npos;
-    struct point *res;
-    struct draw_polyline_shape shape;
-    struct draw_polyline_shape prev_shape;
-};
+    QVector<LayoutCoord *> points = {
+        new LayoutCoord(1172, 87),
+        new LayoutCoord(1177, 88),
+        new LayoutCoord(1179, 89),
+        new LayoutCoord(1181, 90),
+        new LayoutCoord(1193, 91),
+        new LayoutCoord(1195, 90),
+        new LayoutCoord(1206, 88),
+        new LayoutCoord(1205, 87),
+        new LayoutCoord(1204, 84),
+        new LayoutCoord(1204, 80),
+        new LayoutCoord(1203, 79),
+        new LayoutCoord(1201, 79),
+        new LayoutCoord(1190, 79),
+        new LayoutCoord(1189, 78),
+        new LayoutCoord(1176, 75),
+        new LayoutCoord(1172, 75),
+        new LayoutCoord(1170, 75),
+        new LayoutCoord(1165, 75),
+        new LayoutCoord(1161, 76),
+        new LayoutCoord(1159, 77),
+        new LayoutCoord(1158, 79),
+        new LayoutCoord(1161, 80),
+        new LayoutCoord(1162, 81),
+        new LayoutCoord(1164, 81),
+        new LayoutCoord(1169, 83),
+    };
+    QVector<int> widths(points.size(), 2);
 
-struct circle
-{
-    short x, y, fowler;
-} circle64[] = {
-    {0, 128, 0},
-    {13, 127, 13},
-    {25, 126, 25},
-    {37, 122, 38},
-    {49, 118, 53},
-    {60, 113, 67},
-    {71, 106, 85},
-    {81, 99, 104},
-    {91, 91, 128},
-    {99, 81, 152},
-    {106, 71, 171},
-    {113, 60, 189},
-    {118, 49, 203},
-    {122, 37, 218},
-    {126, 25, 231},
-    {127, 13, 243},
-    {128, 0, 256},
-    {127, -13, 269},
-    {126, -25, 281},
-    {122, -37, 294},
-    {118, -49, 309},
-    {113, -60, 323},
-    {106, -71, 341},
-    {99, -81, 360},
-    {91, -91, 384},
-    {81, -99, 408},
-    {71, -106, 427},
-    {60, -113, 445},
-    {49, -118, 459},
-    {37, -122, 474},
-    {25, -126, 487},
-    {13, -127, 499},
-    {0, -128, 512},
-    {-13, -127, 525},
-    {-25, -126, 537},
-    {-37, -122, 550},
-    {-49, -118, 565},
-    {-60, -113, 579},
-    {-71, -106, 597},
-    {-81, -99, 616},
-    {-91, -91, 640},
-    {-99, -81, 664},
-    {-106, -71, 683},
-    {-113, -60, 701},
-    {-118, -49, 715},
-    {-122, -37, 730},
-    {-126, -25, 743},
-    {-127, -13, 755},
-    {-128, 0, 768},
-    {-127, 13, 781},
-    {-126, 25, 793},
-    {-122, 37, 806},
-    {-118, 49, 821},
-    {-113, 60, 835},
-    {-106, 71, 853},
-    {-99, 81, 872},
-    {-91, 91, 896},
-    {-81, 99, 920},
-    {-71, 106, 939},
-    {-60, 113, 957},
-    {-49, 118, 971},
-    {-37, 122, 986},
-    {-25, 126, 999},
-    {-13, 127, 1011},
-};
-/**
- * @brief Fast compute of square root for unsigned ints
- *
- * @param n The input number
- * @return sqrt(n)
- */
-unsigned int uint_sqrt(unsigned int n)
-{
-    unsigned int h, p = 0, q = 1, r = n;
+    draw_polyline_context ctx{};
+    draw_polyline_as_polygon(ctx, points, widths);
 
-    /* avoid q rollover */
-    if (n >= (1 << (sizeof(n) * 8 - 2)))
+    int failures = 0;
+    if (ctx.res.size() < points.size())
     {
-        q = 1 << (sizeof(n) * 8 - 2);
+        std::cerr << "FAIL: expected polygon output size >= " << points.size()
+                  << ", got " << ctx.res.size() << "\n";
+        failures++;
     }
-    else
+
+    int minX = 1158 - 20;
+    int maxX = 1206 + 20;
+    int minY = 75 - 20;
+    int maxY = 91 + 20;
+    for (int i = 0; i < ctx.res.size(); i++)
     {
-        while (q <= n)
+        LayoutCoord *p = ctx.res[i];
+        if (!p)
         {
-            q <<= 2;
+            std::cerr << "FAIL: null point at index " << i << "\n";
+            failures++;
+            continue;
         }
-        q >>= 2;
-    }
-
-    while (q != 0)
-    {
-        h = p + q;
-        p >>= 1;
-        if (r >= h)
+        if (p->getX() < minX || p->getX() > maxX || p->getY() < minY || p->getY() > maxY)
         {
-            p += q;
-            r -= h;
+            std::cerr << "FAIL: point " << i << " out of bounds: (" << p->getX() << ", " << p->getY() << ")\n";
+            failures++;
         }
-        q >>= 2;
     }
-    return p;
-}
-static int intersection(struct point *a1, int adx, int ady, struct point *b1, int bdx, int bdy, struct point *res)
-{
-    int n, a, b;
-    n = bdy * adx - bdx * ady;
-    a = bdx * (a1->y - b1->y) - bdy * (a1->x - b1->x);
-    b = adx * (a1->y - b1->y) - ady * (a1->x - b1->x);
-    if (n < 0)
+
+    // Also verify short input (< 2 points) is a safe no-op
+    draw_polyline_context emptyCtx{};
+    QVector<LayoutCoord *> single = { new LayoutCoord(10, 20) };
+    QVector<int> singleWidth = { 4 };
+    draw_polyline_as_polygon(emptyCtx, single, singleWidth);
+    if (!emptyCtx.res.isEmpty())
     {
-        n = -n;
-        a = -a;
-        b = -b;
+        std::cerr << "FAIL: expected empty output for single-point polyline\n";
+        failures++;
     }
-    if (n == 0)
-        return 0;
-    res->x = a1->x + a * adx / n;
-    res->y = a1->y + a * ady / n;
-    return 1;
-}
-static int fowler(int dy, int dx)
-{
-    int adx, ady; /* Absolute Values of Dx and Dy */
-    int code;     /* Angular Region Classification Code */
 
-    adx = (dx < 0) ? -dx : dx; /* Compute the absolute values. */
-    ady = (dy < 0) ? -dy : dy;
-
-    code = (adx < ady) ? 1 : 0;
-    if (dx < 0)
-        code += 2;
-    if (dy < 0)
-        code += 4;
-
-    switch (code)
-    {
-    case 0:
-        return (dx == 0) ? 0 : 128 * ady / adx; /* [  0, 45] */
-    case 1:
-        return (256 - (128 * adx / ady)); /* ( 45, 90] */
-    case 3:
-        return (256 + (128 * adx / ady)); /* ( 90,135) */
-    case 2:
-        return (512 - (128 * ady / adx)); /* [135,180] */
-    case 6:
-        return (512 + (128 * ady / adx)); /* (180,225] */
-    case 7:
-        return (768 - (128 * adx / ady)); /* (225,270) */
-    case 5:
-        return (768 + (128 * adx / ady)); /* [270,315) */
-    case 4:
-        return (1024 - (128 * ady / adx)); /* [315,360) */
-    }
-    return 0;
-}
-static void draw_shape_update(struct draw_polyline_shape *shape)
-{
-    shape->dxw = -(shape->dx * shape->wi * shape->lscale) / shape->l;
-    shape->dyw = (shape->dy * shape->wi * shape->lscale) / shape->l;
+    qDeleteAll(ctx.res);
+    qDeleteAll(points);
+    qDeleteAll(single);
+    return failures;
 }
 
-static void draw_shape(struct draw_polyline_context *ctx, struct point *pnt, int wi)
+static int test_config_loader()
 {
-    int dxs, dys, lscales;
-    int lscale = 16;
-    int l;
-    struct draw_polyline_shape *shape = &ctx->shape;
-    struct draw_polyline_shape *prev = &ctx->prev_shape;
+    int failures = 0;
 
-    *prev = *shape;
-    if (prev->wi != wi && prev->l)
+    // 1. Missing file returns false with descriptive error
     {
-        prev->wi = wi;
-        draw_shape_update(prev);
+        NavitConfig cfg;
+        QString err;
+        bool ok = ConfigLoader::loadNavit("nonexistent_navit_config_12345.json", cfg, &err);
+        if (ok || err.isEmpty())
+        {
+            std::cerr << "FAIL: missing config file should fail with error message\n";
+            failures++;
+        }
     }
-    shape->wi = wi;
-    shape->dx = (pnt[1].x - pnt[0].x);
-    shape->dy = (pnt[1].y - pnt[0].y);
-    if (wi > 16)
-        shape->step = 4;
-    else if (wi > 8)
-        shape->step = 8;
-    else
-        shape->step = 16;
-    dxs = shape->dx * shape->dx;
-    dys = shape->dy * shape->dy;
-    lscales = lscale * lscale;
-    if (dxs + dys > lscales)
-        l = uint_sqrt(dxs + dys) * lscale;
-    else
-        l = uint_sqrt((dxs + dys) * lscales);
 
-    shape->fow = fowler(-shape->dy, shape->dx);
-    if (!l)
-        l = 1;
-    if (wi * lscale > 10000)
-        lscale = 10000 / wi;
-    shape->l = l;
-    shape->lscale = lscale;
-    shape->wi = wi;
-    draw_shape_update(shape);
+    // 2. Malformed JSON returns false with descriptive error
+    {
+        QTemporaryFile tmp;
+        if (tmp.open())
+        {
+            tmp.write("{ invalid json !!!");
+            tmp.flush();
+            NavitConfig cfg;
+            QString err;
+            bool ok = ConfigLoader::loadNavit(tmp.fileName(), cfg, &err);
+            if (ok || err.isEmpty())
+            {
+                std::cerr << "FAIL: malformed JSON should fail with error message\n";
+                failures++;
+            }
+        }
+        else
+        {
+            std::cerr << "FAIL: unable to create temporary file for malformed JSON test\n";
+            failures++;
+        }
+    }
+
+    // 3. Valid navit.json and navit_layout_car_modern.json load cleanly
+#ifdef NAVIT_TEST_CONFIG_DIR
+    const QString cfgDir = QStringLiteral(NAVIT_TEST_CONFIG_DIR);
+    {
+        NavitConfig cfg;
+        QString err;
+        bool ok = ConfigLoader::loadNavit(cfgDir + "/navit.json", cfg, &err);
+        if (!ok)
+        {
+            std::cerr << "FAIL: failed to load navit.json: " << err.toStdString() << "\n";
+            failures++;
+        }
+    }
+    {
+        Layout layout;
+        QString err;
+        bool ok = ConfigLoader::loadLayout(cfgDir + "/navit_layout_car_modern.json", layout, &err);
+        if (!ok)
+        {
+            std::cerr << "FAIL: failed to load navit_layout_car_modern.json: " << err.toStdString() << "\n";
+            failures++;
+        }
+        else if (layout.getCursors().isEmpty() || layout.getCursors()[0]->getItemgra().size() < 2)
+        {
+            std::cerr << "FAIL: expected cursors/itemgra in navit_layout_car_modern.json\n";
+            failures++;
+        }
+        else
+        {
+            // Verify open-ended "3-" range parses as min=3, max=32767
+            LayoutRange *sr = layout.getCursors()[0]->getItemgra()[1]->getSpeedRange();
+            if (sr->getMin() != 3 || sr->getMax() != 32767)
+            {
+                std::cerr << "FAIL: expected speed_range '3-' -> [3, 32767], got ["
+                          << sr->getMin() << ", " << sr->getMax() << "]\n";
+                failures++;
+            }
+        }
+    }
+#endif
+
+    return failures;
 }
 
-static void draw_point(struct draw_polyline_shape *shape, struct point *src, struct point *dst, int pos)
+static int test_graphics_icon_path()
 {
-    if (pos)
+    int failures = 0;
+    char *nullRes = graphics_icon_path(nullptr);
+    if (nullRes != nullptr)
     {
-        dst->x = (src->x * 2 - shape->dyw) / 2;
-        dst->y = (src->y * 2 - shape->dxw) / 2;
+        std::cerr << "FAIL: graphics_icon_path(nullptr) should return nullptr\n";
+        g_free(nullRes);
+        failures++;
     }
-    else
+
+    char *res = graphics_icon_path("nonexistent_test_icon.png");
+    if (res != nullptr)
     {
-        dst->x = (src->x * 2 + shape->dyw) / 2;
-        dst->y = (src->y * 2 + shape->dxw) / 2;
+        // Ownership must be g_free-able without crashing or UAF
+        size_t len = std::strlen(res);
+        (void)len;
+        g_free(res);
     }
+    return failures;
 }
 
-static void draw_begin(struct draw_polyline_context *ctx, struct point *p)
+int main(int argc, char **argv)
 {
-    struct draw_polyline_shape *shape = &ctx->shape;
-    int i;
-    for (i = 0; i <= 32; i += shape->step)
-    {
-        ctx->res[ctx->ppos].x = (p->x * 256 + (shape->dyw * circle64[i].y) + (shape->dxw * circle64[i].x)) / 256;
-        ctx->res[ctx->ppos].y = (p->y * 256 + (shape->dxw * circle64[i].y) - (shape->dyw * circle64[i].x)) / 256;
-        ctx->ppos++;
-    }
-}
+    QCoreApplication app(argc, argv);
 
-static int draw_middle(struct draw_polyline_context *ctx, struct point *p)
-{
-    int delta = ctx->prev_shape.fow - ctx->shape.fow;
-    if (delta > 512)
-        delta -= 1024;
-    if (delta < -512)
-        delta += 1024;
-    if (delta < 16 && delta > -16)
+    int failures = 0;
+    failures += test_draw_polyline_as_polygon();
+    failures += test_config_loader();
+    failures += test_graphics_icon_path();
+
+    if (failures > 0)
     {
-        draw_point(&ctx->shape, p, &ctx->res[ctx->npos--], 0);
-        draw_point(&ctx->shape, p, &ctx->res[ctx->ppos++], 1);
+        std::cerr << "FAILED with " << failures << " error(s)\n";
         return 1;
     }
-    if (delta > 0)
-    {
-        struct point pos, poso;
-        draw_point(&ctx->shape, p, &pos, 1);
-        draw_point(&ctx->prev_shape, p, &poso, 1);
-        if (delta >= 256)
-            return 0;
-        if (intersection(&pos, ctx->shape.dx, ctx->shape.dy, &poso, ctx->prev_shape.dx, ctx->prev_shape.dy,
-                         &ctx->res[ctx->ppos]))
-        {
-            ctx->ppos++;
-            draw_point(&ctx->prev_shape, p, &ctx->res[ctx->npos--], 0);
-            draw_point(&ctx->shape, p, &ctx->res[ctx->npos--], 0);
-            return 1;
-        }
-    }
-    else
-    {
-        struct point neg, nego;
-        draw_point(&ctx->shape, p, &neg, 0);
-        draw_point(&ctx->prev_shape, p, &nego, 0);
-        if (delta <= -256)
-            return 0;
-        if (intersection(&neg, ctx->shape.dx, ctx->shape.dy, &nego, ctx->prev_shape.dx, ctx->prev_shape.dy,
-                         &ctx->res[ctx->npos]))
-        {
-            ctx->npos--;
-            draw_point(&ctx->prev_shape, p, &ctx->res[ctx->ppos++], 1);
-            draw_point(&ctx->shape, p, &ctx->res[ctx->ppos++], 1);
-            return 1;
-        }
-    }
+    std::cout << "PASS: all Phase 1 baseline tests succeeded\n";
     return 0;
-}
-
-static void draw_end(struct draw_polyline_context *ctx, struct point *p)
-{
-    int i;
-    struct draw_polyline_shape *shape = &ctx->prev_shape;
-    for (i = 0; i <= 32; i += shape->step)
-    {
-        ctx->res[ctx->npos].x = (p->x * 256 + (shape->dyw * circle64[i].y) - (shape->dxw * circle64[i].x)) / 256;
-        ctx->res[ctx->npos].y = (p->y * 256 + (shape->dxw * circle64[i].y) + (shape->dyw * circle64[i].x)) / 256;
-        ctx->npos--;
-    }
-}
-
-static void draw_init_ctx(struct draw_polyline_context *ctx, int maxpoints)
-{
-    ctx->prec = 1;
-    ctx->ppos = maxpoints / 2;
-    ctx->npos = maxpoints / 2 - 1;
-}
-
-static void graphics_draw_polyline_as_polygon(struct draw_polyline_context &ctx, struct graphics_gc *gc,
-                                              struct point *pnt, int count, int *width)
-{
-    int maxpoints = 200;
-    struct draw_polyline_context ctx;
-    int i = 0;
-    int max_circle_points = 20;
-    if (count < 2)
-        return;
-    ctx.shape.l = 0;
-    ctx.shape.wi = 0;
-    if (maxpoints < ALLOCA_COORD_LIMIT)
-        ctx.res = g_alloca(sizeof(struct point) * maxpoints);
-    else
-        ctx.res = g_malloc(sizeof(struct point) * maxpoints);
-    i = 0;
-    draw_init_ctx(&ctx, maxpoints);
-    draw_shape(&ctx, pnt, *width++);
-    draw_begin(&ctx, &pnt[0]);
-    for (i = 1; i < count - 1; i++)
-    {
-        draw_shape(&ctx, pnt + i, *width++);
-        if (ctx.npos < max_circle_points || ctx.ppos >= maxpoints - max_circle_points || !draw_middle(&ctx, &pnt[i]))
-        {
-            draw_end(&ctx, &pnt[i]);
-            ctx.res[ctx.npos] = ctx.res[ctx.ppos - 1];
-            graphics_draw_polygon(gra, gc, ctx.res + ctx.npos, ctx.ppos - ctx.npos);
-            draw_init_ctx(&ctx, maxpoints);
-            draw_begin(&ctx, &pnt[i]);
-        }
-    }
-    draw_shape(&ctx, &pnt[count - 2], *width++);
-    ctx.prev_shape = ctx.shape;
-    draw_end(&ctx, &pnt[count - 1]);
-    ctx.res[ctx.npos] = ctx.res[ctx.ppos - 1];
-    graphics_draw_polygon(gra, gc, ctx.res + ctx.npos, ctx.ppos - ctx.npos);
-    if (maxpoints >= ALLOCA_COORD_LIMIT)
-        g_free(ctx.res);
 }

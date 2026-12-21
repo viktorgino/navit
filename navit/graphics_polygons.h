@@ -1,9 +1,9 @@
 #pragma once
 
+#include <glib.h>
 #include "config_loader_layout.h"
 extern "C"
 {
-#include <glib.h>
 #include "util.h"
 }
 

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QVariant>
 
 #include "config_loader_navit.h"
@@ -18,12 +19,12 @@
 class ConfigLoader
 {
 public:
-    static void loadNavit(QString fileName, NavitConfig &navitConfig);
-    static void loadLayout(QString fileName, Layout &layout);
+    static bool loadNavit(const QString &fileName, NavitConfig &navitConfig, QString *error = nullptr);
+    static bool loadLayout(const QString &fileName, Layout &layout, QString *error = nullptr);
 
 private:
     template <typename T>
-    static void loadFromFile(const QString &fileName, QObject &configObject);
+    static bool loadFromFile(const QString &fileName, QObject &configObject, QString *error = nullptr);
     template <typename T>
-    static void loadFromJson(const QVariant &configJson, QObject &configObject);
+    static bool loadFromJson(const QVariant &configJson, QObject &configObject, QString *error = nullptr);
 };

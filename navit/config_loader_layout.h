@@ -62,8 +62,8 @@ public:
     }
 
 private:
-    int m_x;
-    int m_y;
+    int m_x = 0;
+    int m_y = 0;
 };
 
 class LayoutRange : public QObject
@@ -83,8 +83,8 @@ public:
     }
 
 private:
-    int m_min;
-    int m_max;
+    int m_min = 0;
+    int m_max = 32767;
 };
 
 class LayoutItemGraphElement : public QObject
@@ -120,10 +120,10 @@ public:
     }
 
 private:
-    LayoutElementType m_type;
+    LayoutElementType m_type = LayoutElementPoint;
     QColor m_color;
-    int m_oneway;
-    int m_text_size;
+    int m_oneway = 0;
+    int m_text_size = 0;
     QVector<LayoutCoord *> m_coords;
     Q_ENUM(LayoutElementType)
 };
@@ -146,8 +146,8 @@ public:
     }
 
 private:
-    int m_width;
-    int m_distance;
+    int m_width = 0;
+    int m_distance = 0;
 };
 
 class LayoutArrows : public LayoutItemGraphElement
@@ -163,7 +163,7 @@ public:
     }
 
 private:
-    int m_width;
+    int m_width = 0;
 };
 
 class LayoutIcon : public LayoutItemGraphElement
@@ -205,11 +205,11 @@ public:
 
 private:
     QString m_src;
-    int m_w;
-    int m_h;
-    int m_x;
-    int m_y;
-    int m_rotation;
+    int m_w = 0;
+    int m_h = 0;
+    int m_x = 0;
+    int m_y = 0;
+    int m_rotation = 0;
 };
 
 class LayoutCircle : public LayoutItemGraphElement
@@ -235,8 +235,8 @@ public:
     }
 
 private:
-    int m_radius;
-    int m_width;
+    int m_radius = 0;
+    int m_width = 0;
     QColor m_background_color;
 };
 
@@ -289,11 +289,11 @@ public:
     }
 
 private:
-    int m_width;
+    int m_width = 0;
     QVector<int> m_dash;
-    int m_offset;
-    int m_directed;
-    int m_radius;
+    int m_offset = 0;
+    int m_directed = 0;
+    int m_radius = 0;
 };
 
 class LayoutPolygon : public LayoutItemGraphElement
@@ -335,11 +335,11 @@ public:
 
 private:
     QString m_src;
-    int m_w;
-    int m_h;
-    int m_x;
-    int m_y;
-    int m_rotation;
+    int m_w = 0;
+    int m_h = 0;
+    int m_x = 0;
+    int m_y = 0;
+    int m_rotation = 0;
 };
 
 class LayoutImage : public LayoutItemGraphElement
@@ -434,11 +434,11 @@ public:
     }
 
 private:
-    int m_w;
-    int m_h;
+    int m_w = 0;
+    int m_h = 0;
     QVector<LayoutItemGraph *> m_itemgra;
     QString m_name;
-    int m_interval;
+    int m_interval = 0;
     LayoutRange m_sequence_range;
 };
 
@@ -561,9 +561,9 @@ private:
     QString m_font;
     QString m_daylayout;
     QString m_nightlayout;
-    int m_icon_w;
-    int m_icon_h;
-    int m_underground_alpha;
+    int m_icon_w = 0;
+    int m_icon_h = 0;
+    int m_underground_alpha = 0;
     QVector<LayoutCursor *> m_cursors;
     QVector<LayoutLayer *> m_layers;
 };
