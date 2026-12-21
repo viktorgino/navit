@@ -9,6 +9,7 @@
 #include <shared_mutex>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
@@ -109,6 +110,49 @@ QString category_pattern(const QString &name) {
     return known ? category : QString();
 }
 
+/** @brief A file descriptor that is closed when it isn't needed any more */
+class UniqueFd {
+   public:
+    explicit UniqueFd(int fd = -1) : m_fd(fd) {}
+    UniqueFd(UniqueFd &&other) noexcept : m_fd(other.release()) {}
+    UniqueFd &operator=(UniqueFd &&other) noexcept {
+        std::swap(m_fd, other.m_fd);
+        return *this;
+    }
+    ~UniqueFd() {
+        if (m_fd < 0) return;
+#ifdef _WIN32
+        _close(m_fd);
+#else
+        close(m_fd);
+#endif
+    }
+
+    int get() const { return m_fd; }
+    explicit operator bool() const { return m_fd >= 0; }
+    /** Give the descriptor to something else, which has to close it */
+    int release() { return std::exchange(m_fd, -1); }
+
+   private:
+    int m_fd;
+};
+
+UniqueFd open_log_file(const QString &path) {
+#ifdef _WIN32
+    int file = -1;
+    _wsopen_s(
+        &file, QDir::toNativeSeparators(path).toStdWString().c_str(), _O_WRONLY | _O_CREAT | _O_APPEND | _O_BINARY,
+        _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    return UniqueFd(file);
+#else
+    return UniqueFd(open(QFile::encodeName(path).constData(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644));
+#endif
+}
+
+/**
+ * The file that is written to, negative if there is none. It stays open until it is replaced or the program ends,
+ * because messages are logged and the crash handler can write to it at any time.
+ */
 std::atomic<int> log_file = -1;
 std::mutex log_file_mutex;
 QtMessageHandler previous_handler = nullptr;
@@ -210,31 +254,22 @@ void NavitLogging::setTimestamps(bool enabled) {
 }
 
 bool NavitLogging::setLogFile(const QString &path) {
-    int file = -1;
+    UniqueFd file;
     if (!path.isEmpty()) {
-#ifdef _WIN32
-        _wsopen_s(
-            &file, QDir::toNativeSeparators(path).toStdWString().c_str(), _O_WRONLY | _O_CREAT | _O_APPEND | _O_BINARY,
-            _SH_DENYNO, _S_IREAD | _S_IWRITE);
-#else
-        file = open(QFile::encodeName(path).constData(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-#endif
-        if (file < 0) {
+        file = open_log_file(path);
+        if (!file) {
             qCWarning(lcConfig) << "Can't write to the log file" << path;
             return false;
         }
     }
+    const bool opened = static_cast<bool>(file);
     {
         std::lock_guard lock(log_file_mutex);
-        const int old = log_file.exchange(file);
-        CrashHandler::setLogFile(file);
-#ifdef _WIN32
-        if (old >= 0) _close(old);
-#else
-        if (old >= 0) close(old);
-#endif
+        /* nothing writes to the previous file any more when it is closed, at the end of this block */
+        const UniqueFd old(log_file.exchange(file.get()));
+        CrashHandler::setLogFile(file.release());
     }
-    if (file >= 0) write_log_file("Navit log started\n");
+    if (opened) write_log_file("Navit log started\n");
     return true;
 }
 

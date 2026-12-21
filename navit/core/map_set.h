@@ -18,6 +18,21 @@ extern "C" {
 }
 
 struct mapset;
+struct mapset_handle;
+
+struct MapRectDeleter {
+    void operator()(struct map_rect *rect) const { map_rect_destroy(rect); }
+};
+
+/** @brief A query of a map of the C interface, from `map_rect_new()`. The map has to exist longer. */
+using MapRectPtr = std::unique_ptr<struct map_rect, MapRectDeleter>;
+
+struct MapSetHandleDeleter {
+    void operator()(struct mapset_handle *handle) const;
+};
+
+/** @brief Goes through the maps of a mapset of the C interface, from `mapset_open()` */
+using MapSetHandlePtr = std::unique_ptr<struct mapset_handle, MapSetHandleDeleter>;
 
 /**
  * @brief A map that is opened by a plugin or created by the core
@@ -160,16 +175,12 @@ class MapCursor {
     MapItem &item() { return m_item; }
 
    private:
-    struct RectDeleter {
-        void operator()(struct map_rect *rect) const { map_rect_destroy(rect); }
-    };
-
     std::vector<Map> m_maps;
     std::size_t m_next_map = 0;
     MapQuery m_query;
     const std::atomic<bool> *m_canceled;
     struct map_selection m_selection{}; /**< For the current map, which has a pointer to it */
-    std::unique_ptr<struct map_rect, RectDeleter> m_rect;
+    MapRectPtr m_rect;
     MapItem m_item;
 
     bool openNextMap();

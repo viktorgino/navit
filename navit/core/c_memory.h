@@ -5,6 +5,7 @@
 #include <string.h>
 
 #ifdef __cplusplus
+#include <memory>
 #include <string_view>
 
 /** A copy for the C code, which frees it with c_free() */
@@ -41,6 +42,16 @@ __attribute__((format(printf, 1, 2)))
 
 #ifdef __cplusplus
 }
+
+struct CFree {
+    void operator()(void *memory) const { c_free(memory); }
+};
+
+/** Memory of the C code that is freed with c_free() when it isn't needed any more */
+template <class T>
+using CPtr = std::unique_ptr<T, CFree>;
+/** A text that a function of the C code has allocated, for example with c_strdup() */
+using CString = CPtr<char>;
 #endif
 
 #define c_new(type, count) ((type *)c_alloc(sizeof(type) * (count)))

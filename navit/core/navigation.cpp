@@ -44,9 +44,9 @@ struct StreetMeta {
 StreetMeta readStreetMeta(const ItemRef &ref, int direction) {
     StreetMeta meta;
     if (!ref.map) return meta;
-    struct map_rect *mr = map_rect_new(ref.map, nullptr);
+    const MapRectPtr mr(map_rect_new(ref.map, nullptr));
     if (!mr) return meta;
-    if (struct item *it = map_rect_get_item_byid(mr, ref.id_hi, ref.id_lo)) {
+    if (struct item *it = map_rect_get_item_byid(mr.get(), ref.id_hi, ref.id_lo)) {
         MapItem mi(it);
         meta.name = mi.text(attr_street_name);
         meta.systematic = mi.text(attr_street_name_systematic);
@@ -56,7 +56,6 @@ StreetMeta readStreetMeta(const ItemRef &ref, int direction) {
                 mi.text(direction >= 0 ? attr_street_destination_forward : attr_street_destination_backward);
         }
     }
-    map_rect_destroy(mr);
     return meta;
 }
 

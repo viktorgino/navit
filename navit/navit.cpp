@@ -768,16 +768,7 @@ void Navit::load_dynamic_mapsets() {
 
 const QVector<map *> Navit::getMaps() {
     QVector<map *> ret;
-    if (m_plugins.getMapsets().size() > 0) {
-        struct mapset *mapset = m_plugins.getMapset();
-        struct mapset_handle *handle = mapset_open(mapset);
-        struct map *map;
-
-        while (handle && (map = mapset_next(handle, 0))) {
-            ret.append(map);
-        }
-        mapset_close(handle);
-    }
+    for (const Map &map : MapSet(m_plugins.getMapset()).maps(MapUse::Any)) ret.append(map.handle());
     return ret;
 }
 
@@ -1744,27 +1735,17 @@ void Navit::shutdown() {
 
 Navit::~Navit() {
     dbg(lvl_debug, "enter %p", this);
-    struct map *map;
-    struct attr attr;
     shutdown();
     m_displaylist.draw_cancel();
 
-    for (const MapSetPtr &owned : m_plugins.getMapsets()) {
-        struct mapset *mapset = owned.get();
-        std::vector<struct map *> traffic_maps;
-        struct mapset_handle *msh;
-        msh = mapset_open(mapset);
-        while (msh && (map = mapset_next(msh, 0))) {
-            /* Add traffic map (identified by the `attr_traffic` attribute) to list of maps to remove */
-            if (map_get_attr(map, attr_traffic, &attr, NULL)) traffic_maps.push_back(map);
-        }
-        mapset_close(msh);
-
-        /* Remove traffic maps, if any */
-        for (struct map *traffic_map : traffic_maps) {
+    for (const MapSetPtr &mapset : m_plugins.getMapsets()) {
+        /* Remove the traffic maps (identified by the `attr_traffic` attribute), if any */
+        for (const Map &map : MapSet(mapset.get()).maps(MapUse::Any)) {
+            struct attr attr;
+            if (!map_get_attr(map.handle(), attr_traffic, &attr, nullptr)) continue;
             attr.type = attr_map;
-            attr.u.map = traffic_map;
-            mapset_remove_attr(mapset, &attr);
+            attr.u.map = map.handle();
+            mapset_remove_attr(mapset.get(), &attr);
             attr_free_content(&attr);
         }
     }

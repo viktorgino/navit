@@ -261,10 +261,8 @@ unsigned char *file_data_read(struct file *file, long long offset, int size) {
     if (f->begin) return offset >= 0 && size >= 0 && offset + size <= f->size ? f->begin + offset : nullptr;
     std::lock_guard lock(file_lock);
     if (!f->cache) {
-        auto *data = static_cast<unsigned char *>(c_alloc(size));
-        if (read_at(f, offset, data, size)) return data;
-        c_free(data);
-        return nullptr;
+        CPtr<unsigned char> data(static_cast<unsigned char *>(c_alloc(size)));
+        return read_at(f, offset, data.get(), size) ? data.release() : nullptr;
     }
     const CacheKey key{offset, size, f->name_id, false};
     if (unsigned char *data = file_cache->find(key)) return data;
@@ -293,11 +291,8 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
 
     /* this takes most of the time, other threads can go on meanwhile */
     if (!f->cache) {
-        auto *data = static_cast<unsigned char *>(c_alloc(size_uncomp));
-        std::memset(data, 0, size_uncomp);
-        if (uncompress(data, size_uncomp, compressed.data(), size, method)) return data;
-        c_free(data);
-        return nullptr;
+        CPtr<unsigned char> data(static_cast<unsigned char *>(c_alloc0(size_uncomp)));
+        return uncompress(data.get(), size_uncomp, compressed.data(), size, method) ? data.release() : nullptr;
     }
     auto data = std::make_unique<unsigned char[]>(size_uncomp > 0 ? size_uncomp : 1);
     if (!uncompress(data.get(), size_uncomp, compressed.data(), size, method)) return nullptr;

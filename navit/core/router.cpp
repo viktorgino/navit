@@ -655,18 +655,16 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
             sel.range.min = route_item_first;
             sel.range.max = route_item_last;
 
-            struct map_rect *mr = map_rect_new(m.handle(), &sel);
+            const MapRectPtr mr(map_rect_new(m.handle(), &sel));
             if (!mr) continue;
 
             std::vector<struct coord> rawCoords;
             std::vector<bool> isNodeFlags;
 
             uint32_t itemCounter = 0;
-            while (struct item *item = map_rect_get_item(mr)) {
-                if ((++itemCounter & 255u) == 0 && canceled && canceled->load(std::memory_order_relaxed)) {
-                    map_rect_destroy(mr);
+            while (struct item *item = map_rect_get_item(mr.get())) {
+                if ((++itemCounter & 255u) == 0 && canceled && canceled->load(std::memory_order_relaxed))
                     return nullptr;
-                }
                 if (item == &busy_item) continue;
 
                 // Turn restrictions (3-node items: from -> via -> to)
@@ -807,7 +805,6 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
                     emitEdge(segStart, rawCoords.size() - 1, offset);
                 }
             }
-            map_rect_destroy(mr);
         }
     }
 

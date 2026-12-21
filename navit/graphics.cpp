@@ -56,6 +56,15 @@ extern "C" {
 #include "util.h"
 }
 
+namespace {
+struct WordexpDeleter {
+    void operator()(struct file_wordexp *wordexp) const { file_wordexp_destroy(wordexp); }
+};
+
+/** The files that match a pattern, from `file_wordexp_new()` */
+using WordexpPtr = std::unique_ptr<struct file_wordexp, WordexpDeleter>;
+}  // namespace
+
 constexpr QColor COLOR_WHITE_ = QColor(0xff, 0xff, 0xff, 0xff);
 constexpr QColor COLOR_BLACK_ = QColor(0x00, 0x00, 0x00, 0xff);
 constexpr QColor COLOR_BACKGROUND_ = QColor(0xFF, 0xEF, 0xB7, 0xFF);
@@ -475,7 +484,6 @@ void Graphics::image_new_helper(
  * @author Martin Schaller (04/2008)
  */
 const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
-    struct file_wordexp *we;
     int i;
     char **paths;
     const QString key = QString("%1*%2*%3*%4").arg(path).arg(w).arg(h).arg(rotate);
@@ -485,10 +493,10 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
     image->height = h;
     image->width = w;
 
-    we = file_wordexp_new(path.toLocal8Bit().data());
-    paths = file_wordexp_get_array(we);
+    const WordexpPtr we(file_wordexp_new(path.toLocal8Bit().data()));
+    paths = file_wordexp_get_array(we.get());
 
-    for (i = 0; i < file_wordexp_get_count(we) && !image->priv; i++) {
+    for (i = 0; i < file_wordexp_get_count(we.get()) && !image->priv; i++) {
         char *ext;
         char *s;
         char *pathi = paths[i];
@@ -546,8 +554,6 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
             image.get(), QString::fromLocal8Bit(pathi), QString::fromLocal8Bit(pathi, s - pathi), newwidth, newheight,
             rotate);
     }
-
-    file_wordexp_destroy(we);
 
     if (!image->priv) {
         dbg(lvl_warning, "No image for %s", path.toLocal8Bit().data());
@@ -1239,9 +1245,9 @@ struct graphics_font *Graphics::get_font(int size) {
  */
 static QString resource_path(QString name, const QString &directory) {
     if (name.contains("$")) {
-        struct file_wordexp *wordexp = file_wordexp_new(name.toLocal8Bit().data());
-        if (file_wordexp_get_count(wordexp)) name = QString::fromLocal8Bit(file_wordexp_get_array(wordexp)[0]);
-        file_wordexp_destroy(wordexp);
+        const WordexpPtr wordexp(file_wordexp_new(name.toLocal8Bit().data()));
+        if (file_wordexp_get_count(wordexp.get()))
+            name = QString::fromLocal8Bit(file_wordexp_get_array(wordexp.get())[0]);
     }
     if (name.contains("/")) return name;
 #ifdef HAVE_API_ANDROID

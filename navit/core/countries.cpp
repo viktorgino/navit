@@ -286,15 +286,14 @@ int country_id_from_iso2(const char *code) {
 }
 
 std::vector<const Country *> search_countries(const QString &text, bool partial) {
-    char *query = linguistics_casefold(text.toUtf8().constData());
+    const CString query(linguistics_casefold(text.toUtf8().constData()));
     const int mode = linguistics_cmp_expand | linguistics_cmp_words | (partial ? linguistics_cmp_partial : 0);
-    const auto matches = [&](const char *name) { return *name && !linguistics_compare(name, query, mode); };
+    const auto matches = [&](const char *name) { return *name && !linguistics_compare(name, query.get(), mode); };
     std::vector<const Country *> ret;
     for (const Country &country : country_table) {
         if (matches(country.iso3) || matches(country.iso2) || matches(country.car) ||
             matches(navit_nls_gettext(country.name)))
             ret.push_back(&country);
     }
-    c_free(query);
     return ret;
 }

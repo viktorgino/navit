@@ -7,6 +7,14 @@ extern "C" {
 #include "navit_object.h"
 }
 
+namespace {
+struct MapConvertFree {
+    void operator()(char *text) const { map_convert_free(text); }
+};
+}  // namespace
+
+void MapSetHandleDeleter::operator()(struct mapset_handle *handle) const { mapset_close(handle); }
+
 void MapSetUnref::operator()(struct mapset *mapset) const {
     navit_object_unref(reinterpret_cast<struct navit_object *>(mapset));
 }
@@ -14,10 +22,8 @@ void MapSetUnref::operator()(struct mapset *mapset) const {
 QString map_text(struct map *map, const char *text) {
     if (!text) return {};
     if (!map || !map_requires_conversion(map)) return QString::fromUtf8(text);
-    char *converted = map_convert_string(map, const_cast<char *>(text));
-    const QString ret = QString::fromUtf8(converted);
-    map_convert_free(converted);
-    return ret;
+    const std::unique_ptr<char, MapConvertFree> converted(map_convert_string(map, const_cast<char *>(text)));
+    return QString::fromUtf8(converted.get());
 }
 
 QString Map::type() const {
@@ -33,9 +39,8 @@ bool Map::isFile() const {
 std::vector<Map> MapSet::maps(MapUse use) const {
     std::vector<Map> ret;
     if (!m_mapset) return ret;
-    struct mapset_handle *handle = mapset_open(m_mapset);
-    while (struct map *map = mapset_next(handle, static_cast<int>(use))) ret.emplace_back(map);
-    mapset_close(handle);
+    const MapSetHandlePtr handle(mapset_open(m_mapset));
+    while (struct map *map = mapset_next(handle.get(), static_cast<int>(use))) ret.emplace_back(map);
     return ret;
 }
 

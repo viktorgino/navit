@@ -163,16 +163,15 @@ void Tracking::refreshStreetMetadata(const std::optional<ItemRef> &ref) {
 
     if (!ref || !ref->map) return;
 
-    struct map_rect *mr = map_rect_new(ref->map, nullptr);
+    const MapRectPtr mr(map_rect_new(ref->map, nullptr));
     if (!mr) return;
-    if (struct item *item = map_rect_get_item_byid(mr, ref->id_hi, ref->id_lo)) {
+    if (struct item *item = map_rect_get_item_byid(mr.get(), ref->id_hi, ref->id_lo)) {
         MapItem mi(item, m_pro);
         m_cachedStreetName = mi.text(attr_street_name);
         m_cachedStreetNameSystematic = mi.text(attr_street_name_systematic);
         if (const std::optional<int> ms = mi.number(attr_maxspeed)) m_cachedSpeedLimit = *ms;
         if (const std::optional<int> cid = mi.number(attr_country_id)) m_cachedCountryId = *cid;
     }
-    map_rect_destroy(mr);
 }
 
 int Tracking::angleDelta(int vehicleAngle, int streetAngle, int streetFlags) const {
