@@ -19,7 +19,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "bookmarks.h"
 
 #include "route.h"
 #include "navigation.h"
@@ -93,11 +92,8 @@ class NavitRoute : public QObject {
     QUrl m_nextTurnIcon;
     Status m_status;
 
-    QString m_lastDestination;
-    struct pcoord m_lastDestinationCoord;
     int m_destCount;
 
-    QString getLastDestination(pcoord *pc);
     void updateNextTurn(struct map *map);
     QStringList getDirections() { return m_directions; }
     QString getDistance() { return m_distance; }

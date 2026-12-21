@@ -19,8 +19,10 @@ navit_add_plugin(
     navitinstance.h
     gui/gui_qt_qml.cpp
     gui/navitpoimodel.cpp
-    gui/navitrecentsmodel.cpp
-    gui/navitfavouritesmodel.cpp
+    gui/navitplacesmodel.cpp
+    gui/navitplacesmodel.h
+    gui/navitrecentsmodel.h
+    gui/navitfavouritesmodel.h
     gui/navitsearchmodel.cpp
     gui/navithelper.cpp
     gui/navitroute.cpp

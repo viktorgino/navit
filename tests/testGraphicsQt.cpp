@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
@@ -13,7 +14,11 @@
 #include "config_loader.h"
 #include "core/core_thread.h"
 #include "graphics/graphics_qt.h"
+#include "graphics/gui/navitfavouritesmodel.h"
+#include "graphics/gui/navithelper.h"
 #include "graphics/gui/navitpoimodel.h"
+#include "graphics/gui/navitrecentsmodel.h"
+#include "graphics/gui/navitsearchmodel.h"
 #include "navit.h"
 
 extern "C" {
@@ -165,6 +170,74 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(m_map->property("orientation").toInt(), 90);
         QVERIFY(m_map->setProperty("orientation", 0));
         QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
+    }
+
+    void modelsFollowTheBookmarks() {
+        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        BookmarksStore &store = navit->getNavit().getBookmarks();
+        const auto labels = [](const NavitPlacesModel &model) {
+            QStringList ret;
+            for (int i = 0; i < model.rowCount(); i++)
+                ret << model.data(model.index(i, 0), NavitPlacesModel::LabelRole).toString();
+            return ret;
+        };
+        store.addFavourite({"Zoo", {48.1, 11.5}});
+        NavitFavouritesModel favourites;
+        favourites.setNavit(navit);
+        QCOMPARE(labels(favourites), QStringList{"Zoo"});
+        NavitRecentsModel recents;
+        recents.setNavit(navit);
+        QCOMPARE(labels(recents), QStringList());
+
+        NavitHelper::addBookmark(navit->getNavit(), "Park", 1280000, 6120000);
+        QTRY_COMPARE(labels(favourites), (QStringList{"Zoo", "Park"}));
+        QCOMPARE(
+            favourites.data(favourites.index(1, 0), NavitPlacesModel::CoordinatesRole).toPoint(),
+            QPoint(1280000, 6120000));
+        favourites.move(1, 0);
+        favourites.rename(1, "Animals");
+        QTRY_COMPARE(labels(favourites), (QStringList{"Park", "Animals"}));
+
+        favourites.setAsDestination(1);
+        QTRY_COMPARE(labels(recents), QStringList{"Animals"});
+        favourites.remove(0);
+        favourites.remove(5);
+        QTRY_COMPARE(labels(favourites), QStringList{"Animals"});
+        recents.addAsBookmark(0); /* it is one already */
+        recents.remove(0);
+        QTRY_COMPARE(labels(recents), QStringList());
+        QCOMPARE(labels(favourites), QStringList{"Animals"});
+    }
+
+    void findsAddressStepByStep() {
+        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        NavitSearchModel model;
+        model.setNavit(navit);
+        QSignalSpy place(&model, &NavitSearchModel::placeRequested);
+        model.setSearchType(NavitSearchModel::SearchCountry);
+        QCOMPARE(model.getSearchType(), NavitSearchModel::SearchCountry);
+        for (const char *text : {"G", "Ge", "Germ"}) model.setSearchQuery(text);
+        QTRY_COMPARE(model.rowCount(), 1);
+        QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::NameRole).toString(), "Germany");
+        QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::DistanceRole).toInt(), -1);
+        model.viewResultOnMap(0); /* it has no position */
+        model.select(0);
+        QCOMPARE(model.property("country").toString(), "Germany");
+        QCOMPARE(model.getSearchType(), NavitSearchModel::SearchTown);
+        QCOMPARE(model.getSearchQuery(), "");
+        QCOMPARE(model.rowCount(), 0);
+        /* a step can't be left out */
+        model.setSearchType(NavitSearchModel::SearchHouse);
+        QCOMPARE(model.getSearchType(), NavitSearchModel::SearchTown);
+        model.setSearchType(NavitSearchModel::SearchCountry);
+        QCOMPARE(model.getSearchQuery(), "Germ");
+        QCOMPARE(model.property("country").toString(), "");
+        QTRY_COMPARE(model.rowCount(), 1);
+        QCOMPARE(place.size(), 0);
+        model.setSearchQuery("Fr");
+        model.reset(); /* while it waits */
+        QTest::qWait(300);
+        QCOMPARE(model.rowCount(), 0);
     }
 
     void findsPointsOfInterest() {

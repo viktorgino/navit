@@ -81,14 +81,10 @@ void NavitHelper::addStop(NavitInterface &navit, int position, QString label, in
         false);
 }
 
+GeoCoord NavitHelper::toGeo(NavitInterface &navit, int x, int y) { return to_geo(navit.get_trans()->pro(), {x, y}); }
+
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {
-    CoreThread::run(
-        [&navit, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
-            struct attr attr;
-            if (!navit.get_attr(attr_bookmarks, &attr, nullptr) || !attr.u.bookmarks) return;
-            bookmarks_add_bookmark(attr.u.bookmarks, &c, label.constData());
-        },
-        false);
+    navit.getBookmarks().addFavourite({label, toGeo(navit, x, y)});
 }
 
 QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &custom_icon) {

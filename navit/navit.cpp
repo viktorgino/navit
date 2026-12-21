@@ -39,6 +39,7 @@
 #include <QDateTime>
 
 #include "navit.h"
+#include "core/bookmarks_import.h"
 #include "core/c_memory.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
@@ -73,7 +74,6 @@ extern "C" {
 #include "util.h"
 #include "messages.h"
 #include "vehicleprofile.h"
-#include "bookmarks.h"
 #include "attr.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
@@ -83,9 +83,6 @@ extern "C" {
 #include "libc.h"
 #endif
 }
-
-/* define string for bookmark handling */
-#define TEXTFILE_COMMENT_NAVI_STOPPED "# navigation stopped\n"
 
 /**
  * @defgroup navit The navit core instance
@@ -134,7 +131,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     m_autozoom_paused = 0;
     m_layout_before_tunnel = "";
 
-    m_bookmarks = bookmarks_new(&m_self, NULL, &m_trans);
+    m_bookmarks.setRecentsLimit(m_config.recentdest_count);
+    if (m_bookmarks.isNew()) import_old_bookmarks(m_bookmarks, get_user_data_directory(false));
 
     m_layout_switch_time = 0;
 
@@ -543,18 +541,6 @@ void Navit::projection_set(enum projection pro, int draw_) {
     if (draw_) requestDraw();
 }
 
-void Navit::mark_navigation_stopped(char *former_destination_file) {
-    FILE *f;
-    f = fopen(former_destination_file, "a");
-    if (f) {
-        fprintf(f, "%s", TEXTFILE_COMMENT_NAVI_STOPPED);
-        fclose(f);
-    }
-    else {
-        dbg(lvl_error, "Error setting mark in destination file %s: %s", former_destination_file, strerror(errno));
-    }
-}
-
 /**
  * Start or add a given set of coordinates for route computing
  *
@@ -569,31 +555,15 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
     CoreThread::run([this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description),
                      async]() mutable {
         struct pcoord *c = destination ? &*destination : nullptr;
-        const char *description = label.isNull() ? nullptr : label.constData();
-        char *destination_file;
-        destination_file = bookmarks_get_destination_file(TRUE);
+        const QString text = QString::fromUtf8(label);
+        m_destination_valid = c != nullptr;
         if (c) {
             m_destination = *c;
-            m_destination_valid = 1;
-
-            dbg(lvl_debug, "c=(%i,%i)", c->x, c->y);
-            bookmarks_append_destinations(
-                m_former_destination, destination_file, c, 1, type_former_destination, description,
-                m_config.recentdest_count);
+            m_bookmarks.addRecent({text, to_geo(c->pro, {c->x, c->y})});
         }
-        else {
-            m_destination_valid = 0;
-            bookmarks_append_destinations(
-                m_former_destination, destination_file, NULL, 0, type_former_destination, NULL,
-                m_config.recentdest_count);
-            mark_navigation_stopped(destination_file);
-        }
-        c_free(destination_file);
 
         if (m_plugins.getRoute()) {
             struct attr attr;
-            int dstcount;
-
             get_attr(attr_waypoints_flag, &attr, NULL);
             if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
                 route_set_destination(m_plugins.getRoute(), c, async);
@@ -601,18 +571,8 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
             else {
                 route_append_destination(m_plugins.getRoute(), c, async);
             }
-
-            dstcount = route_get_destination_count(m_plugins.getRoute());
-            if (dstcount > 0) {
-                destination_file = bookmarks_get_destination_file(TRUE);
-                std::vector<struct pcoord> destinations(dstcount);
-                route_get_destinations(m_plugins.getRoute(), destinations.data(), dstcount);
-                bookmarks_append_destinations(
-                    m_former_destination, destination_file, destinations.data(), dstcount, type_former_itinerary,
-                    description, m_config.recentdest_count);
-                c_free(destination_file);
-            }
         }
+        save_destinations(text);
 
         emit m_signals.destinationChanged();
 
@@ -630,19 +590,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
  * @returns nothing
  */
 void Navit::add_destination_description(struct pcoord *c, const char *description) {
-    CoreThread::run(
-        [this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description)]() mutable {
-            struct pcoord *c = destination ? &*destination : nullptr;
-            const char *description = label.isNull() ? nullptr : label.constData();
-            char *destination_file;
-            if (c) {
-                destination_file = bookmarks_get_destination_file(TRUE);
-                bookmarks_append_destinations(
-                    m_former_destination, destination_file, c, 1, type_former_destination, description,
-                    m_config.recentdest_count);
-                c_free(destination_file);
-            }
-        });
+    if (c) m_bookmarks.addRecent({QString::fromUtf8(description), to_geo(c->pro, {c->x, c->y})});
 }
 
 /**
@@ -661,21 +609,10 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
                      label = QByteArray(description), async]() mutable {
         struct pcoord *c = destinations.data();
         const int count = destinations.size();
-        const char *description = label.isNull() ? nullptr : label.constData();
-        char *destination_file;
-        if (c && count) {
-            m_destination = c[count - 1];
-            m_destination_valid = 1;
-
-            destination_file = bookmarks_get_destination_file(TRUE);
-            bookmarks_append_destinations(
-                m_former_destination, destination_file, c, count, type_former_itinerary, description,
-                m_config.recentdest_count);
-            c_free(destination_file);
-        }
-        else
-            m_destination_valid = 0;
+        m_destination_valid = count > 0;
+        if (count) m_destination = c[count - 1];
         if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
+        save_destinations(QString::fromUtf8(label));
 
         emit m_signals.destinationChanged();
         if (m_plugins.getRoute() && m_ready == 3) requestDraw();
@@ -724,6 +661,7 @@ void Navit::remove_nth_waypoint(int n) {
         if (!m_plugins.getRoute()) return;
         if (route_get_destination_count(m_plugins.getRoute()) > 1) {
             route_remove_nth_waypoint(m_plugins.getRoute(), n);
+            save_destinations({});
         }
         else {
             set_destination(NULL, NULL, 0);
@@ -736,6 +674,7 @@ void Navit::remove_waypoint() {
         if (!m_plugins.getRoute()) return;
         if (route_get_destination_count(m_plugins.getRoute()) > 1) {
             route_remove_waypoint(m_plugins.getRoute());
+            save_destinations({});
         }
         else {
             set_destination(NULL, NULL, 0);
@@ -759,73 +698,34 @@ int Navit::check_route() {
     return 0;
 }
 
-int Navit::former_destinations_active() {
-    char *destination_file_name = bookmarks_get_destination_file(FALSE);
-    FILE *destination_file;
-    int active = 0;
-    char lastline[100];
-    destination_file = fopen(destination_file_name, "r");
-    if (destination_file) {
-        while (fgets(lastline, sizeof(lastline), destination_file));
-        fclose(destination_file);
-        /*forcefully terminate the string, there is no proper fgets error handling.*/
-        lastline[sizeof(lastline) - 1] = 0;
-        if (strcmp(lastline, TEXTFILE_COMMENT_NAVI_STOPPED)) {
-            active = 1;
-        }
+/**
+ * @brief Remember where the route goes to, for resuming the navigation
+ *
+ * @param label Name of the destination. The one before is kept if this is empty.
+ */
+void Navit::save_destinations(const QString &label) {
+    std::vector<struct pcoord> destinations(get_destination_count());
+    destinations.resize(get_destinations(destinations.data(), destinations.size()));
+    SavedDestination saved{.label = label};
+    for (const struct pcoord &c : destinations) saved.waypoints << to_geo(c.pro, {c.x, c.y});
+    if (label.isEmpty()) {
+        if (const std::optional<SavedDestination> previous = m_bookmarks.destination()) saved.label = previous->label;
     }
-    c_free(destination_file_name);
-    return active;
+    m_bookmarks.setDestination(saved);
 }
 
-struct map *Navit::read_former_destinations_from_file() {
-    struct attr type, data, no_warn, flags, *attrs[5];
-    char *destination_file = bookmarks_get_destination_file(FALSE);
-    struct map *m;
-
-    char textfile_str[] = "textfile";
-    type.type = attr_type;
-    type.u.str = textfile_str;
-
-    data.type = attr_data;
-    data.u.str = destination_file;
-
-    no_warn.type = attr_no_warning_if_map_file_missing;
-    no_warn.u.num = 1;
-
-    flags.type = attr_flags;
-    flags.u.num = 1;
-
-    attrs[0] = &type;
-    attrs[1] = &data;
-    attrs[2] = &flags;
-    attrs[3] = &no_warn;
-    attrs[4] = NULL;
-
-    m = map_new(NULL, attrs);
-    c_free(destination_file);
-    return m;
-}
-
-void Navit::add_former_destinations_from_file() {
-    struct item *item;
-    struct map_rect *mr;
-
-    m_former_destination = read_former_destinations_from_file();
-    if (!m_plugins.getRoute() || !former_destinations_active() || !m_plugins.getVehicle()) return;
-    mr = map_rect_new(m_former_destination, NULL);
-    if (!mr) return;
-    std::vector<struct pcoord> destinations; /* of the last item */
-    const enum projection pro = map_projection(m_former_destination);
-    while ((item = map_rect_get_item(mr))) {
-        if (item->type == type_former_itinerary || item->type == type_former_itinerary_part) {
-            struct coord c;
-            destinations.clear();
-            while (item_coord_get(item, &c, 1)) destinations.push_back({pro, c.x, c.y});
-        }
+/** Go on with the navigation if it was active when the program or the power was turned off */
+void Navit::resume_navigation() {
+    if (!m_plugins.getRoute() || !m_plugins.getVehicle()) return;
+    const std::optional<SavedDestination> saved = m_bookmarks.destination();
+    if (!saved) return;
+    std::vector<struct pcoord> destinations;
+    for (const GeoCoord &waypoint : saved->waypoints) {
+        if (const std::optional<Point2i> c = from_geo(m_trans.pro(), waypoint))
+            destinations.push_back({m_trans.pro(), c->x, c->y});
     }
-    map_rect_destroy(mr);
     if (destinations.empty()) return;
+    qCInfo(lcCore) << "Resuming the navigation to" << saved->label;
     if (destinations.size() == 1)
         route_set_destination(m_plugins.getRoute(), destinations.data(), 1);
     else
@@ -998,8 +898,6 @@ static void navit_speak_callback(void *data) {
 }
 
 int Navit::init() {
-    char *center_file;
-
     m_w = 0;
     m_h = 0;
 
@@ -1038,9 +936,9 @@ int Navit::init() {
         if (m_plugins.getRoute()) navigation_set_route(m_plugins.getNavigation(), m_plugins.getRoute());
     }
     dbg(lvl_info, "Setting Center");
-    center_file = bookmarks_get_center_file(FALSE);
-    bookmarks_set_center_from_file(m_bookmarks, center_file);
-    c_free(center_file);
+    if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
+        if (const std::optional<Point2i> position = from_geo(m_trans.pro(), *center)) m_trans.setCenter(*position);
+    }
 
     // TODO: maybe fix
     // messagelist_init(m_messages);
@@ -1136,7 +1034,7 @@ void Navit::load_dynamic_mapsets() {
             map_set_attr(map, &active);
         }
     }
-    add_former_destinations_from_file();
+    resume_navigation();
 }
 
 const QVector<map *> Navit::getMaps() {
@@ -1468,6 +1366,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
         case attr_recent_dest:
             attr_updated = (m_config.recentdest_count != attr->u.num);
             m_config.recentdest_count = attr->u.num;
+            m_bookmarks.setRecentsLimit(m_config.recentdest_count);
             break;
         case attr_speech:
             if (m_speech && m_speech != attr->u.speech) {
@@ -1578,12 +1477,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
         case attr_imperial:
             attr->u.num = m_config.imperial;
             break;
-        case attr_bookmark_map:
-            attr->u.map = bookmarks_get_map(m_bookmarks);
-            break;
-        case attr_bookmarks:
-            attr->u.bookmarks = m_bookmarks;
-            break;
         case attr_center:
             c = to_coord(m_trans.center());
             transform_to_geo(m_trans.pro(), &c, &m_center);
@@ -1600,9 +1493,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             if (!m_plugins.getVehicle()) return 0;
             if (!m_plugins.getVehicle()) return 0;
             attr->u.num = m_plugins.getVehicle()->getFollowCursor();
-            break;
-        case attr_former_destination_map:
-            attr->u.map = m_former_destination;
             break;
         case attr_mapset:
             if (m_plugins.getMapsets().size() > 0) {
@@ -1948,23 +1838,11 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
             case 1:
                 description = route_get_destination_description(m_plugins.getRoute(), 0);
                 route_remove_waypoint(m_plugins.getRoute());
-                count = route_get_destination_count(m_plugins.getRoute());
-                destinations.resize(count);
-                route_get_destinations(m_plugins.getRoute(), destinations.data(), count);
-                destination_file = bookmarks_get_destination_file(TRUE);
-                bookmarks_append_destinations(
-                    m_former_destination, destination_file, destinations.data(), count, type_former_itinerary_part,
-                    description, m_config.recentdest_count);
-                c_free(destination_file);
+                save_destinations(QString::fromUtf8(description));
                 c_free(description);
                 break;
             case 2:
-                destination_file = bookmarks_get_destination_file(TRUE);
-                bookmarks_append_destinations(
-                    m_former_destination, destination_file, NULL, 0, type_former_itinerary_part, NULL,
-                    m_config.recentdest_count);
                 set_destination(NULL, NULL, 0);
-                c_free(destination_file);
                 break;
         }
     }
@@ -2264,18 +2142,11 @@ Navit::~Navit() {
 
     // attr_list_free(m_navit_object.attrs);
 
-    if (m_bookmarks) {
-        char *center_file = bookmarks_get_center_file(TRUE);
-        bookmarks_write_center_to_file(m_bookmarks, center_file);
-        c_free(center_file);
-        bookmarks_destroy(m_bookmarks);
-    }
+    m_bookmarks.setCenter(to_geo(m_trans.pro(), m_trans.center()));
 
     callback_destroy(m_nav_speech_cb);
     callback_destroy(m_roadbook_callback);
     if (m_plugins.getRoute()) route_destroy(m_plugins.getRoute());
-
-    map_destroy(m_former_destination);
 
     /* the vehicles use an overlay of m_graphics, which is destroyed before m_plugins */
     m_plugins.destroyVehicles();

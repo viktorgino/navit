@@ -169,53 +169,21 @@ void NavitRoute::routeUpdate() {
     statusUpdate();
 }
 
-QString NavitRoute::getLastDestination(struct pcoord *pc) {
-    if (m_navitInstance) {
-        NavitInterface &navit = m_navitInstance->getNavit();
-        struct map *formerdests;
-        struct map_rect *mr_formerdests;
-        struct item *item;
-        struct attr attr;
-
-        if (!navit.get_attr(attr_former_destination_map, &attr, nullptr)) return "";
-
-        formerdests = attr.u.map;
-        if (!formerdests) return "";
-
-        mr_formerdests = map_rect_new(formerdests, nullptr);
-        if (!mr_formerdests) return "";
-
-        pc->pro = map_projection(formerdests);
-
-        QString ret;
-        while ((item = map_rect_get_item(mr_formerdests))) {
-            struct coord c;
-            if (item->type != type_former_destination) continue;
-            if (!item_attr_get(item, attr_label, &attr)) continue;
-
-            if (item_coord_get(item, &c, 1)) {
-                pc->x = c.x;
-                pc->y = c.y;
-                ret = attr.u.str;
-            }
-        }
-        map_rect_destroy(mr_formerdests);
-        return ret;
-    }
-
-    return "";
-}
 void NavitRoute::destinationUpdate() {
     NavitInterface &navit = m_navitInstance->getNavit();
     struct route *route = navit.get_route();
     int destCount = route_get_destination_count(route);
 
     if (destCount > m_destCount) {
-        QString destination = getLastDestination(&m_lastDestinationCoord);
-
-        navit.set_center(&m_lastDestinationCoord, 1);
-        navit.zoom_level(4, nullptr);
-        emit destinationAdded(destination);
+        const QList<SavedPlace> recents = navit.getBookmarks().recents();
+        const enum projection pro = navit.get_trans()->pro();
+        if (!recents.isEmpty()) {
+            const Point2i position = from_geo(pro, recents.first().geo).value_or(Point2i{});
+            struct pcoord center = {pro, position.x, position.y};
+            navit.set_center(&center, 1);
+            navit.zoom_level(4, nullptr);
+        }
+        emit destinationAdded(recents.isEmpty() ? QString() : recents.first().label);
     }
     else if (destCount < m_destCount) {
         emit destinationRemoved();

@@ -40,6 +40,8 @@ add_library(
     core/geometry.cpp
     core/house_numbers.cpp
     core/address.cpp
+    core/bookmarks_import.cpp
+    core/bookmarks_store.cpp
     core/logging.cpp
     core/map_search.cpp
     core/map_set.cpp
@@ -60,7 +62,6 @@ add_library(
     linguistics.cpp
     mapset.c
     messages.c
-    bookmarks.c
     navit.cpp
     navit_wrapper.cpp
     navit_object.c

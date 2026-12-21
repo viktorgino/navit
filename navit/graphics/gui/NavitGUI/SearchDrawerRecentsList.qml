@@ -68,6 +68,12 @@ ListView {
                         break;
                     }
                 }
+
+                MenuItem {
+                    text: "Delete"
+                    onTriggered: navitRecentsModel.remove(index)
+                }
+
             }
 
         }

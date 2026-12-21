@@ -24,6 +24,7 @@ function(navit_add_test TEST_NAME)
 endfunction()
 
 navit_add_test(test_graphics_polygons testGraphicsPolygons.cpp)
+navit_add_test(test_bookmarks testBookmarks.cpp)
 navit_add_test(test_config_loader testConfigLoader.cpp)
 navit_add_test(test_displaylist testDisplayList.cpp)
 navit_add_test(test_coord testCoord.cpp)

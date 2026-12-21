@@ -20,6 +20,8 @@ struct attr_iter {
     size_t index = 0;
 };
 
+class BookmarksStore;
+
 class NavitVehicleInterface {
    public:
     virtual bool isPositionValid() = 0;
@@ -79,6 +81,8 @@ class NavitInterface {
     virtual NavitVehicleState getVehicleState() const = 0;
     /** Tells what has changed, as long as this object exists */
     virtual NavitSignals &getSignals() = 0;
+    /** Can be used by any thread */
+    virtual BookmarksStore &getBookmarks() = 0;
 
     virtual Layout *getCurrentLayout() = 0;
     virtual const QVector<Layout *> &getLayouts() = 0;

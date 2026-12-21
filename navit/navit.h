@@ -31,6 +31,7 @@
 #include "graphics.h"
 #include "config_loader.h"
 #include "plugin_loader.h"
+#include "core/bookmarks_store.h"
 #include "core/map_transform.h"
 #include "graphics_displaylist.h"
 
@@ -119,6 +120,7 @@ class Navit : public QObject, public NavitInterface {
     NavitVehicleInterface *getVehicle() override;
     NavitVehicleState getVehicleState() const override;
     NavitSignals &getSignals() override { return m_signals; }
+    BookmarksStore &getBookmarks() override { return m_bookmarks; }
 
     // Other public functions
     void draw_async(int async);
@@ -134,7 +136,6 @@ class Navit : public QObject, public NavitInterface {
     void remove_nth_waypoint(int n);
     void remove_waypoint();
     int check_route();
-    struct map *read_former_destinations_from_file(void);
     void textfile_debug_log(const char *fmt, ...);
     void textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...);
     void say(const char *text);
@@ -196,12 +197,11 @@ class Navit : public QObject, public NavitInterface {
     struct datawindow *m_roadbook_window = nullptr;
     struct messagelist *m_messages = nullptr;
     struct vehicleprofile *m_vehicleprofile = nullptr;
-    struct bookmarks *m_bookmarks = nullptr;
+    BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     std::vector<struct vehicleprofile *> m_vehicleprofiles;
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
-    struct map *m_former_destination = nullptr;
     struct log *m_textfile_debug_log = nullptr;
     struct pcoord m_destination{};
     int m_destination_valid = 0;
@@ -239,9 +239,8 @@ class Navit : public QObject, public NavitInterface {
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
     void projection_set(enum projection pro, int draw_);
-    void mark_navigation_stopped(char *former_destination_file);
-    int former_destinations_active();
-    void add_former_destinations_from_file();
+    void save_destinations(const QString &label);
+    void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
 
     void draw_vehicle(Vehicle *nv, point *pnt);

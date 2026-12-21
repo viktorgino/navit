@@ -1,0 +1,262 @@
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+#include <thread>
+
+#include "core/bookmarks_import.h"
+#include "core/bookmarks_store.h"
+#include "core/coordinates.h"
+#include "map_fixture.h"
+
+static const SavedPlace zoo{"Zoo", {52.508, 13.337}};
+static const SavedPlace park{"Park \"am See\" \u00e4\u00f6", {-33.9, 151.2}};
+static const SavedPlace harbour{"Harbour", {53.54, 9.98}};
+
+static QStringList labels(const QList<SavedPlace> &places) {
+    QStringList ret;
+    for (const SavedPlace &place : places) ret << place.label;
+    return ret;
+}
+
+class TestBookmarks : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    QString m_file;
+
+    void write(const QString &path, const QByteArray &data) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(data), data.size());
+    }
+    QByteArray read(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(MapFixture::init());
+        QStandardPaths::setTestModeEnabled(true);
+    }
+    void init() {
+        m_dir = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_dir->isValid());
+        /* the folder is created if it is needed */
+        m_file = m_dir->filePath("some/folder/bookmarks.json");
+    }
+
+    void startsEmpty() {
+        const BookmarksStore store(m_file);
+        QVERIFY(store.isNew());
+        QVERIFY(store.favourites().isEmpty());
+        QVERIFY(store.recents().isEmpty());
+        QVERIFY(!store.home() && !store.work() && !store.destination() && !store.center());
+        QVERIFY(!QFile::exists(m_file));
+    }
+
+    void keepsEverything() {
+        {
+            BookmarksStore store(m_file);
+            store.addFavourite(zoo);
+            store.addFavourite(park);
+            store.setHome(harbour);
+            store.setWork(zoo);
+            store.addRecent(harbour);
+            store.setDestination(SavedDestination{{zoo.geo, park.geo}, "Tour"});
+            store.setCenter({1.25, -2.5});
+        }
+        const BookmarksStore store(m_file);
+        QVERIFY(!store.isNew());
+        QCOMPARE(labels(store.favourites()), (QStringList{zoo.label, park.label}));
+        QVERIFY(store.favourites()[1].geo == park.geo);
+        QCOMPARE(store.home()->label, harbour.label);
+        QCOMPARE(store.work()->label, zoo.label);
+        QCOMPARE(labels(store.recents()), QStringList{harbour.label});
+        QCOMPARE(store.destination()->label, "Tour");
+        QCOMPARE(store.destination()->waypoints, (QList<GeoCoord>{zoo.geo, park.geo}));
+        QVERIFY(store.center() == (GeoCoord{1.25, -2.5}));
+    }
+
+    void changesFavourites() {
+        BookmarksStore store(m_file);
+        QSignalSpy changed(&store, &BookmarksStore::bookmarksChanged);
+        QVERIFY(changed.isValid());
+        QVERIFY(store.addFavourite(zoo));
+        QVERIFY(store.addFavourite(park));
+        QVERIFY(store.addFavourite(harbour));
+        QVERIFY(!store.addFavourite(park));
+        QCOMPARE(changed.size(), 3);
+
+        QVERIFY(store.moveFavourite(2, 0));
+        QVERIFY(store.renameFavourite(1, "Animals"));
+        QCOMPARE(labels(store.favourites()), (QStringList{"Harbour", "Animals", park.label}));
+        QVERIFY(store.removeFavourite(0));
+        QCOMPARE(labels(store.favourites()), (QStringList{"Animals", park.label}));
+        QCOMPARE(changed.size(), 6);
+
+        for (int index : {-1, 2}) {
+            QVERIFY(!store.removeFavourite(index));
+            QVERIFY(!store.renameFavourite(index, "x"));
+            QVERIFY(!store.moveFavourite(index, 0));
+            QVERIFY(!store.moveFavourite(0, index));
+        }
+        QCOMPARE(changed.size(), 6);
+        QCOMPARE(labels(BookmarksStore(m_file).favourites()), (QStringList{"Animals", park.label}));
+
+        store.setHome(zoo);
+        store.setHome(std::nullopt);
+        QCOMPARE(changed.size(), 8);
+        QVERIFY(!BookmarksStore(m_file).home());
+    }
+
+    void changesRecents() {
+        BookmarksStore store(m_file);
+        QSignalSpy changed(&store, &BookmarksStore::recentsChanged);
+        store.setRecentsLimit(3);
+        store.addRecent(zoo);
+        store.addRecent(park);
+        store.addRecent(zoo);
+        QCOMPARE(labels(store.recents()), (QStringList{"Zoo", park.label}));
+        /* the name of a known place is used */
+        store.addRecent({"", park.geo});
+        QCOMPARE(labels(store.recents()), (QStringList{park.label, "Zoo"}));
+        store.addRecent({"", {10, 20}});
+        QVERIFY(!store.recents().first().label.isEmpty());
+        QCOMPARE(changed.size(), 5);
+
+        for (int i = 0; i < 10; i++) store.addRecent({QString::number(i), {i + 0.5, 0}});
+        QCOMPARE(labels(store.recents()), (QStringList{"9", "8", "7"}));
+        QVERIFY(store.removeRecent(1));
+        QVERIFY(!store.removeRecent(2));
+        QCOMPARE(labels(BookmarksStore(m_file).recents()), (QStringList{"9", "7"}));
+        store.clearRecents();
+        QVERIFY(BookmarksStore(m_file).recents().isEmpty());
+    }
+
+    void removesDestination() {
+        BookmarksStore store(m_file);
+        store.setDestination(std::nullopt);
+        QVERIFY(!QFile::exists(m_file));
+        store.setDestination(SavedDestination{{zoo.geo}, "Zoo"});
+        QVERIFY(BookmarksStore(m_file).destination());
+        store.setDestination(SavedDestination{{}, "nowhere"});
+        QVERIFY(!BookmarksStore(m_file).destination());
+    }
+
+    void brokenFileIsKept_data() {
+        QTest::addColumn<QByteArray>("data");
+        QTest::newRow("empty") << QByteArray();
+        QTest::newRow("zeros") << QByteArray(500, '\0');
+        QTest::newRow("cut off") << QByteArray(R"({"favourites": [{"label": "Zoo", "lat": 5)");
+        QTest::newRow("array") << QByteArray("[1, 2]");
+    }
+    void brokenFileIsKept() {
+        QFETCH(QByteArray, data);
+        const QString file = m_dir->filePath("bookmarks.json");
+        write(file, data);
+        BookmarksStore store(file);
+        /* the files of an old version are not imported again */
+        QVERIFY(!store.isNew());
+        QVERIFY(store.favourites().isEmpty());
+        QCOMPARE(read(file + ".broken"), data);
+        QVERIFY(store.addFavourite(zoo));
+        QCOMPARE(labels(BookmarksStore(file).favourites()), QStringList{"Zoo"});
+    }
+
+    void skipsInvalidPlaces() {
+        const QString file = m_dir->filePath("bookmarks.json");
+        write(file, R"({"favourites": [{"label": "no position"}, {"label": "a", "lat": 91, "lng": 0}, 5, null,
+            {"label": "b", "lat": "1", "lng": 0}, {"label": "Zoo", "lat": 52, "lng": 13}],
+            "recents": {}, "home": [], "destination": {"waypoints": [1]}, "center": "x"})");
+        const BookmarksStore store(file);
+        QCOMPARE(labels(store.favourites()), QStringList{"Zoo"});
+        QVERIFY(store.recents().isEmpty());
+        QVERIFY(!store.home() && !store.destination() && !store.center());
+    }
+
+    void keepsUnknownData() {
+        const QString file = m_dir->filePath("bookmarks.json");
+        write(file, R"({"future": {"a": [1, 2]}, "favourites": []})");
+        BookmarksStore(file).addFavourite(zoo);
+        const QJsonObject root = QJsonDocument::fromJson(read(file)).object();
+        QCOMPARE(root["future"]["a"][1].toInt(), 2);
+        QCOMPARE(root["favourites"][0]["label"].toString(), "Zoo");
+    }
+
+    void severalThreads() {
+        BookmarksStore store(m_file);
+        store.setRecentsLimit(0);
+        std::vector<std::thread> threads;
+        for (int thread = 0; thread < 4; thread++) {
+            threads.emplace_back([&store, thread] {
+                for (int i = 0; i < 10; i++)
+                    store.addRecent({QString("%1 %2").arg(thread).arg(i), {i + 0.5, thread + 0.5}});
+            });
+        }
+        for (std::thread &thread : threads) thread.join();
+        QCOMPARE(store.recents().size(), 40);
+        QCOMPARE(BookmarksStore(m_file).recents().size(), 40);
+    }
+
+    void defaultFile() {
+        const QString standard = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/bookmarks.json";
+        qunsetenv("NAVIT_USER_DATADIR");
+        QCOMPARE(BookmarksStore::defaultFile(), standard);
+        qputenv("HOME", m_dir->path().toUtf8());
+        qputenv("NAVIT_USER_DATADIR", (m_dir->path() + "/.navit").toUtf8());
+        QCOMPARE(BookmarksStore::defaultFile(), standard);
+        qputenv("NAVIT_USER_DATADIR", (m_dir->path() + "/other").toUtf8());
+        QCOMPARE(BookmarksStore::defaultFile(), m_dir->path() + "/other/bookmarks.json");
+        qunsetenv("NAVIT_USER_DATADIR");
+    }
+
+    void importsOldFiles() {
+        const QByteArray bookmarks =
+            "type=bookmark_folder label=\"Holiday\" path=\"/\"\n"
+            "mg:0x13835e 0x5d5576 type=bookmark label=\"Beach\" path=\"Holiday\"\n"
+            "mg:0x13835f 0x5d5577 type=bookmark label=\"Old Town\"\n";
+        const QByteArray destinations =
+            "mg:0x13835e 0x5d5576 type=former_destination label=\"First\"\n"
+            "mg:0x13835f 0x5d5599 type=former_destination label=\"Second\"\n"
+            "type=former_itinerary label=\"Second\"\n"
+            "mg:0x13835e 0x5d5576\n"
+            "mg:0x13835f 0x5d5599\n";
+        write(m_dir->filePath("bookmark.txt"), bookmarks);
+        write(m_dir->filePath("destination.txt"), destinations);
+        write(m_dir->filePath("center.txt"), "mg: 0x13835e 0x5d5576\n");
+        {
+            BookmarksStore store(m_file);
+            import_old_bookmarks(store, m_dir->path());
+        }
+        const BookmarksStore store(m_file);
+        QCOMPARE(labels(store.favourites()), (QStringList{"Beach", "Old Town"}));
+        QVERIFY(from_geo(projection_mg, store.favourites()[0].geo) == (Point2i{0x13835e, 0x5d5576}));
+        QCOMPARE(labels(store.recents()), (QStringList{"Second", "First"}));
+        QVERIFY(store.destination());
+        QCOMPARE(store.destination()->label, "Second");
+        QCOMPARE(store.destination()->waypoints.size(), 2);
+        QVERIFY(from_geo(projection_mg, *store.center()) == (Point2i{0x13835e, 0x5d5576}));
+        /* the old files are still there */
+        QCOMPARE(read(m_dir->filePath("bookmark.txt")), bookmarks);
+
+        /* the navigation was stopped */
+        write(m_dir->filePath("destination.txt"), destinations + "# navigation stopped\n");
+        BookmarksStore stopped(m_dir->filePath("stopped.json"));
+        import_old_bookmarks(stopped, m_dir->path());
+        QCOMPARE(stopped.recents().size(), 2);
+        QVERIFY(!stopped.destination());
+
+        BookmarksStore nothing(m_dir->filePath("nothing.json"));
+        import_old_bookmarks(nothing, m_dir->filePath("missing"));
+        QVERIFY(!QFile::exists(m_dir->filePath("nothing.json")));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestBookmarks)
+#include "testBookmarks.moc"

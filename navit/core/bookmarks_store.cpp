@@ -1,0 +1,319 @@
+#include "core/bookmarks_store.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+#include "core/logging.h"
+
+extern "C" {
+#include "navit_nls.h"
+}
+
+#pragma region Conversion
+
+static QJsonObject to_json(const GeoCoord &geo) { return {{"lat", geo.lat}, {"lng", geo.lng}}; }
+
+static QJsonObject to_json(const SavedPlace &place) {
+    QJsonObject ret = to_json(place.geo);
+    ret["label"] = place.label;
+    return ret;
+}
+
+template <class T>
+static QJsonArray to_json(const QList<T> &list) {
+    QJsonArray ret;
+    for (const T &element : list) ret.append(to_json(element));
+    return ret;
+}
+
+static bool read(const QJsonValue &value, GeoCoord &geo) {
+    const QJsonValue lat = value["lat"], lng = value["lng"];
+    if (!lat.isDouble() || !lng.isDouble()) return false;
+    geo.lat = lat.toDouble();
+    geo.lng = lng.toDouble();
+    return std::abs(geo.lat) <= 90 && std::abs(geo.lng) <= 180;
+}
+
+static bool read(const QJsonValue &value, SavedPlace &place) {
+    place.label = value["label"].toString();
+    return read(value, place.geo);
+}
+
+template <class T>
+static void read(const QJsonValue &value, std::optional<T> &optional) {
+    T element;
+    if (read(value, element)) optional = element;
+}
+
+template <class T>
+static QList<T> read_list(const QJsonValue &value) {
+    QList<T> ret;
+    for (const QJsonValue &element : value.toArray()) {
+        T item;
+        if (read(element, item)) ret << item;
+    }
+    return ret;
+}
+
+#pragma endregion
+#pragma region File
+
+bool SavedPlace::isAt(const GeoCoord &other) const {
+    constexpr double tolerance = 1e-5;
+    return std::abs(geo.lat - other.lat) < tolerance && std::abs(geo.lng - other.lng) < tolerance;
+}
+
+BookmarksStore::BookmarksStore(const QString &file, QObject *parent) : QObject(parent), m_file(file) { load(); }
+
+QString BookmarksStore::defaultFile() {
+    /* main_init() sets it to ~/.navit if the user hasn't changed it */
+    QString folder = qEnvironmentVariable("NAVIT_USER_DATADIR");
+    const QString old_default = qEnvironmentVariable("HOME", QDir::homePath()) + "/.navit";
+    if (folder.isEmpty() || QDir::cleanPath(folder) == QDir::cleanPath(old_default))
+        folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return QDir(folder).filePath("bookmarks.json");
+}
+
+void BookmarksStore::load() {
+    QFile file(m_file);
+    if (!file.exists()) {
+        m_new = true;
+        return;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        /* it still has the places, so it must not be replaced */
+        qCWarning(lcCore) << "Can't read" << m_file << file.errorString();
+        m_read_only = true;
+        return;
+    }
+    QJsonParseError error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
+    file.close();
+    if (!document.isObject()) {
+        const QString copy = m_file + ".broken";
+        qCWarning(lcCore) << "Can't use" << m_file << error.errorString() << "- it is kept as" << copy;
+        QFile::remove(copy);
+        m_read_only = !QFile::rename(m_file, copy);
+        return;
+    }
+
+    QJsonObject root = document.object();
+    m_favourites = read_list<SavedPlace>(root.take("favourites"));
+    m_recents = read_list<SavedPlace>(root.take("recents"));
+    read(root.take("home"), m_home);
+    read(root.take("work"), m_work);
+    read(root.take("center"), m_center);
+    const QJsonValue destination = root.take("destination");
+    const QList<GeoCoord> waypoints = read_list<GeoCoord>(destination["waypoints"]);
+    if (!waypoints.isEmpty()) m_destination = {waypoints, destination["label"].toString()};
+    m_unknown = root;
+}
+
+void BookmarksStore::save() const {
+    if (m_read_only) return;
+    QJsonObject root = m_unknown;
+    root["favourites"] = to_json(m_favourites);
+    root["recents"] = to_json(m_recents);
+    if (m_home) root["home"] = to_json(*m_home);
+    if (m_work) root["work"] = to_json(*m_work);
+    if (m_center) root["center"] = to_json(*m_center);
+    if (m_destination)
+        root["destination"] =
+            QJsonObject{{"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->label}};
+
+    /* replaces the old file when everything is on the disk */
+    QDir().mkpath(QFileInfo(m_file).path());
+    QSaveFile file(m_file);
+    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
+        qCWarning(lcCore) << "Can't save" << m_file << file.errorString();
+}
+
+void BookmarksStore::import(
+    const QList<SavedPlace> &favourites, const QList<SavedPlace> &recents,
+    const std::optional<SavedDestination> &destination) {
+    {
+        std::lock_guard lock(m_mutex);
+        m_favourites << favourites;
+        m_recents << recents;
+        limitRecents();
+        if (destination) m_destination = destination;
+        save();
+    }
+    if (!favourites.isEmpty()) emit bookmarksChanged();
+    if (!recents.isEmpty()) emit recentsChanged();
+}
+
+#pragma endregion
+#pragma region Favourites
+
+QList<SavedPlace> BookmarksStore::favourites() const {
+    std::lock_guard lock(m_mutex);
+    return m_favourites;
+}
+
+bool BookmarksStore::addFavourite(const SavedPlace &place) {
+    {
+        std::lock_guard lock(m_mutex);
+        const auto is_same = [&](const SavedPlace &other) {
+            return other.label == place.label && other.isAt(place.geo);
+        };
+        if (std::ranges::any_of(m_favourites, is_same)) return false;
+        m_favourites << place;
+        save();
+    }
+    emit bookmarksChanged();
+    return true;
+}
+
+bool BookmarksStore::renameFavourite(int index, const QString &label) {
+    {
+        std::lock_guard lock(m_mutex);
+        if (index < 0 || index >= m_favourites.size()) return false;
+        m_favourites[index].label = label;
+        save();
+    }
+    emit bookmarksChanged();
+    return true;
+}
+
+bool BookmarksStore::removeFavourite(int index) {
+    {
+        std::lock_guard lock(m_mutex);
+        if (index < 0 || index >= m_favourites.size()) return false;
+        m_favourites.removeAt(index);
+        save();
+    }
+    emit bookmarksChanged();
+    return true;
+}
+
+bool BookmarksStore::moveFavourite(int from, int to) {
+    {
+        std::lock_guard lock(m_mutex);
+        const auto is_valid = [&](int index) { return index >= 0 && index < m_favourites.size(); };
+        if (!is_valid(from) || !is_valid(to)) return false;
+        if (from == to) return true;
+        m_favourites.move(from, to);
+        save();
+    }
+    emit bookmarksChanged();
+    return true;
+}
+
+std::optional<SavedPlace> BookmarksStore::home() const {
+    std::lock_guard lock(m_mutex);
+    return m_home;
+}
+
+void BookmarksStore::setHome(const std::optional<SavedPlace> &place) {
+    {
+        std::lock_guard lock(m_mutex);
+        m_home = place;
+        save();
+    }
+    emit bookmarksChanged();
+}
+
+std::optional<SavedPlace> BookmarksStore::work() const {
+    std::lock_guard lock(m_mutex);
+    return m_work;
+}
+
+void BookmarksStore::setWork(const std::optional<SavedPlace> &place) {
+    {
+        std::lock_guard lock(m_mutex);
+        m_work = place;
+        save();
+    }
+    emit bookmarksChanged();
+}
+
+#pragma endregion
+#pragma region Destinations
+
+QList<SavedPlace> BookmarksStore::recents() const {
+    std::lock_guard lock(m_mutex);
+    return m_recents;
+}
+
+void BookmarksStore::limitRecents() {
+    if (m_recents_limit > 0 && m_recents.size() > m_recents_limit) m_recents.resize(m_recents_limit);
+}
+
+void BookmarksStore::addRecent(const SavedPlace &place) {
+    {
+        std::lock_guard lock(m_mutex);
+        SavedPlace recent = place;
+        const auto known = std::ranges::find_if(m_recents, [&](const SavedPlace &other) {
+            return other.isAt(place.geo) && (place.label.isEmpty() || other.label == place.label);
+        });
+        if (known != m_recents.end()) {
+            recent.label = known->label;
+            m_recents.erase(known);
+        }
+        if (recent.label.isEmpty()) recent.label = QString::fromUtf8(_("Map Point"));
+        m_recents.prepend(recent);
+        limitRecents();
+        save();
+    }
+    emit recentsChanged();
+}
+
+bool BookmarksStore::removeRecent(int index) {
+    {
+        std::lock_guard lock(m_mutex);
+        if (index < 0 || index >= m_recents.size()) return false;
+        m_recents.removeAt(index);
+        save();
+    }
+    emit recentsChanged();
+    return true;
+}
+
+void BookmarksStore::clearRecents() {
+    {
+        std::lock_guard lock(m_mutex);
+        m_recents.clear();
+        save();
+    }
+    emit recentsChanged();
+}
+
+void BookmarksStore::setRecentsLimit(int limit) {
+    std::lock_guard lock(m_mutex);
+    m_recents_limit = limit;
+}
+
+std::optional<SavedDestination> BookmarksStore::destination() const {
+    std::lock_guard lock(m_mutex);
+    return m_destination;
+}
+
+void BookmarksStore::setDestination(const std::optional<SavedDestination> &destination) {
+    std::lock_guard lock(m_mutex);
+    const bool has_destination = destination && !destination->waypoints.isEmpty();
+    if (!has_destination && !m_destination) return;
+    m_destination = has_destination ? destination : std::nullopt;
+    save();
+}
+
+std::optional<GeoCoord> BookmarksStore::center() const {
+    std::lock_guard lock(m_mutex);
+    return m_center;
+}
+
+void BookmarksStore::setCenter(const GeoCoord &center) {
+    std::lock_guard lock(m_mutex);
+    m_center = center;
+    save();
+}
+
+#pragma endregion

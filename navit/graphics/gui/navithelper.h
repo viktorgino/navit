@@ -6,6 +6,7 @@
 #include <QVariant>
 
 #include "core/address.h"
+#include "core/bookmarks_store.h"
 #include "core/map_set.h"
 #include "navit.h"
 #include "navitinstance.h"
@@ -21,7 +22,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "bookmarks.h"
 
 #include "callback.h"
 }
@@ -39,6 +39,7 @@ class NavitHelper {
     static pcoord coordToPcoord(NavitInterface &navit, int x, int y);
     static void setDestination(NavitInterface &navit, QString label, int x, int y);
     static void setPosition(NavitInterface &navit, int x, int y);
+    static GeoCoord toGeo(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
     static void addStop(NavitInterface &navit, int position, QString label, int x, int y);
     /**

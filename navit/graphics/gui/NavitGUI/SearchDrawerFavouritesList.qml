@@ -5,8 +5,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 ListView {
-    //        navitFavouritesModel.showFavourites();
-
     id: __root
 
     clip: true
@@ -74,6 +72,7 @@ ListView {
 
                 MenuItem {
                     text: "Delete"
+                    onTriggered: navitFavouritesModel.remove(index)
                 }
 
             }

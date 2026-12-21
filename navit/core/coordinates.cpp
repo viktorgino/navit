@@ -129,10 +129,10 @@ std::optional<Point2i> from_geo(projection pro, const GeoCoord &geo) {
     switch (pro) {
         case projection_mg: {
             const QPointF c = mercator_from_geo(geo);
-            return Point2i{to_int(c.x()), to_int(c.y())};
+            return Point2i{to_int(std::round(c.x())), to_int(std::round(c.y()))};
         }
         case projection_garmin:
-            return Point2i{to_int(geo.lng * garmin_units), to_int(geo.lat * garmin_units)};
+            return Point2i{to_int(std::round(geo.lng * garmin_units)), to_int(std::round(geo.lat * garmin_units))};
         default:
             return std::nullopt;
     }

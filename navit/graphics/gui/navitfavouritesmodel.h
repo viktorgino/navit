@@ -1,54 +1,27 @@
 #ifndef NAVITFAVOURITESMODEL_H
 #define NAVITFAVOURITESMODEL_H
 
-#include <QAbstractItemModel>
-#include <QDebug>
+#include "navitplacesmodel.h"
 
-#include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
-#include "navit.h"
-
-#include "coord.h"
-#include "attr.h"
-#include "map.h"
-#include "transform.h"
-
-#include "mapset.h"
-#include "bookmarks.h"
-
-#include "navitinstance.h"
-#include "navithelper.h"
-
-class NavitFavouritesModel : public QAbstractItemModel {
+/** @brief The bookmarks of the user */
+class NavitFavouritesModel : public NavitPlacesModel {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
    public:
-    enum FavouriteModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole };
+    using NavitPlacesModel::NavitPlacesModel;
 
-    NavitFavouritesModel(QObject *parent = 0);
+    Q_INVOKABLE void rename(int index, const QString &label) {
+        if (isValid(index)) store()->renameFavourite(index, label);
+    }
+    Q_INVOKABLE void move(int from, int to) {
+        if (isValid(from) && isValid(to)) store()->moveFavourite(from, to);
+    }
 
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QHash<int, QByteArray> roleNames() const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    Qt::ItemFlags flags(const QModelIndex &index) const override;
-    bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
-
-    QModelIndex index(int row, int column, const QModelIndex &parent = QModelIndex()) const override;
-    QModelIndex parent(const QModelIndex &child) const override;
-    int columnCount(const QModelIndex &parent = QModelIndex()) const override;
-
-    void setNavit(NavitInstance *navit);
-
-    Q_INVOKABLE void showFavourites();
-    Q_INVOKABLE void setAsDestination(int index);
-    Q_INVOKABLE void setAsPosition(int index);
-    Q_INVOKABLE void addAsBookmark(int index);
-    Q_INVOKABLE void addStop(int index, int position);
-
-   private:
-    QList<QVariantMap> m_favourites;
-    NavitInstance *m_navitInstance = nullptr;
-    void update();
+   protected:
+    void connectStore(BookmarksStore &store) override {
+        connect(&store, &BookmarksStore::bookmarksChanged, this, &NavitFavouritesModel::update);
+    }
+    QList<SavedPlace> read(const BookmarksStore &store) const override { return store.favourites(); }
+    void removeFrom(BookmarksStore &store, int index) override { store.removeFavourite(index); }
 };
 
 #endif  // NAVITFAVOURITESMODEL_H

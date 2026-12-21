@@ -68,7 +68,7 @@ GeoCoord geo_from_utm(double easting, double northing, int zone, bool northern);
 
 /** @return A coordinate at 0/0 if there is no conversion for the projection */
 GeoCoord to_geo(projection pro, Point2i c);
-/** @return Nothing if there is no conversion for the projection */
+/** @return The closest coordinate, nothing if there is no conversion for the projection */
 std::optional<Point2i> from_geo(projection pro, const GeoCoord &geo);
 /** Convert a coordinate from one projection to another. The target has to be supported by from_geo(). */
 Point2i convert_projection(Point2i c, projection from, projection to);
