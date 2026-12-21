@@ -53,8 +53,7 @@
  * parameters as varargs. May be NULL; then no message is printed, and all timers with the
  * same or higher level are reset.
  */
-void profile_timer(int level, const char *module, const char *function, const char *fmt, ...)
-{
+void profile_timer(int level, const char *module, const char *function, const char *fmt, ...) {
 #ifndef _WIN32
     va_list ap;
     static struct timeval last[PROFILE_LEVEL_MAX + 1];
@@ -62,15 +61,11 @@ void profile_timer(int level, const char *module, const char *function, const ch
     double msec;
     char buffer[strlen(module) + 20];
 
-    if (level < 0)
-        level = 0;
-    if (level > PROFILE_LEVEL_MAX)
-        level = PROFILE_LEVEL_MAX;
-    if (fmt)
-    {
+    if (level < 0) level = 0;
+    if (level > PROFILE_LEVEL_MAX) level = PROFILE_LEVEL_MAX;
+    if (fmt) {
         gettimeofday(&curr, NULL);
-        msec = (curr.tv_usec - last[level].tv_usec) / ((double)1000) +
-               (curr.tv_sec - last[level].tv_sec) * 1000;
+        msec = (curr.tv_usec - last[level].tv_usec) / ((double)1000) + (curr.tv_sec - last[level].tv_sec) * 1000;
 
         sprintf(buffer, "profile:%s", module);
         va_start(ap, fmt);
@@ -79,11 +74,9 @@ void profile_timer(int level, const char *module, const char *function, const ch
         debug_printf(lvl_debug, buffer, strlen(buffer), function, strlen(function), 0, " %7.1f ms\n", msec);
         gettimeofday(&last[level], NULL);
     }
-    else
-    {
+    else {
         gettimeofday(&curr, NULL);
-        while (level <= PROFILE_LEVEL_MAX)
-            last[level++] = curr;
+        while (level <= PROFILE_LEVEL_MAX) last[level++] = curr;
     }
 #endif /*_WIN32*/
 }

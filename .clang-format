@@ -1,0 +1,10 @@
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 120
+AlignAfterOpenBracket: AlwaysBreak
+BreakBeforeBraces: Custom
+BraceWrapping:
+    BeforeElse: true
+IndentExternBlock: Indent
+# Include order is significant in this code base (config.h first, platform headers, etc.)
+SortIncludes: Never

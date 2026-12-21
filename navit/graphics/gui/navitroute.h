@@ -8,15 +8,14 @@
 #include "navitinstance.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -37,8 +36,7 @@ extern "C"
 #include "navit.h"
 #include "navithelper.h"
 
-class NavitRoute : public QObject
-{
+class NavitRoute : public QObject {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
     Q_PROPERTY(QStringList directions READ getDirections NOTIFY propertiesChanged)
@@ -52,7 +50,7 @@ class NavitRoute : public QObject
     Q_PROPERTY(QUrl nextTurnIcon READ getNextTurnIcon NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurn READ getNextTurn NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ getNextTurnDistance NOTIFY nextTurnChanged)
-public:
+   public:
     NavitRoute();
     void setNavit(NavitInstance *navitInstance);
     static void routeCallbackHandler(NavitRoute *navitRoute);
@@ -62,8 +60,7 @@ public:
     void destinationUpdate();
     void statusUpdate();
 
-    enum Status
-    {
+    enum Status {
         Invalid = status_invalid,
         NoRoute = status_no_route,
         Idle = status_no_destination,
@@ -73,20 +70,20 @@ public:
     };
 
     Q_ENUMS(Status)
-signals:
+   signals:
     void propertiesChanged();
     void destinationAdded(QString destination);
     void destinationRemoved();
     void navigationFinished();
     void statusChanged();
     void nextTurnChanged();
-public slots:
+   public slots:
     void setDestination(QString label, int x, int y);
     void setPosition(int x, int y);
     void addStop(QString label, int x, int y, int position);
     void cancelNavigation();
 
-private:
+   private:
     NavitInstance *m_navitInstance = nullptr;
     QStringList m_directions;
     QString m_distance;
@@ -106,50 +103,17 @@ private:
 
     QString getLastDestination(pcoord *pc);
     void updateNextTurn(struct map *map);
-    QStringList getDirections()
-    {
-        return m_directions;
-    }
-    QString getDistance()
-    {
-        return m_distance;
-    }
-    QString getTimeLeft()
-    {
-        return m_timeLeft;
-    }
-    QString getArrivalTime()
-    {
-        return m_arrivalTime;
-    }
-    QString getCurrentStreet()
-    {
-        return m_currentStreet;
-    }
-    QString getNextTurn()
-    {
-        return m_nextTurn;
-    }
-    QString getNextTurnDistance()
-    {
-        return m_nextTurnDistance;
-    }
-    int getSpeed()
-    {
-        return m_speed;
-    }
-    int getSpeedLimit()
-    {
-        return m_speedLimit;
-    }
-    Status getStatus()
-    {
-        return m_status;
-    }
-    QUrl getNextTurnIcon()
-    {
-        return m_nextTurnIcon;
-    }
+    QStringList getDirections() { return m_directions; }
+    QString getDistance() { return m_distance; }
+    QString getTimeLeft() { return m_timeLeft; }
+    QString getArrivalTime() { return m_arrivalTime; }
+    QString getCurrentStreet() { return m_currentStreet; }
+    QString getNextTurn() { return m_nextTurn; }
+    QString getNextTurnDistance() { return m_nextTurnDistance; }
+    int getSpeed() { return m_speed; }
+    int getSpeedLimit() { return m_speedLimit; }
+    Status getStatus() { return m_status; }
+    QUrl getNextTurnIcon() { return m_nextTurnIcon; }
 };
 
-#endif // NAVITROUTE_H
+#endif  // NAVITROUTE_H

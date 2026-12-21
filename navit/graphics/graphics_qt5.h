@@ -44,17 +44,15 @@
 struct graphics_gc_priv;
 struct graphics_priv;
 
-struct graphics_image_priv
-{
+struct graphics_image_priv {
     QPixmap *pixmap;
 };
 
 class GraphicsQt5;
 
-class GraphicsContextQt5 : public QObject, public NavitGraphicsContextInterface
-{
+class GraphicsContextQt5 : public QObject, public NavitGraphicsContextInterface {
     Q_OBJECT
-public:
+   public:
     GraphicsContextQt5();
     ~GraphicsContextQt5();
     void set_linewidth(int width) override;
@@ -69,7 +67,7 @@ public:
     QPen &bg_pen();
     QBrush &bg_brush();
 
-private:
+   private:
     GraphicsQt5 *m_graphics;
     QPen m_pen;
     QBrush m_brush;
@@ -77,10 +75,9 @@ private:
     QBrush m_bg_brush;
 };
 
-class GraphicsQt5 : public QObject, public NavitGraphicsInterface
-{
+class GraphicsQt5 : public QObject, public NavitGraphicsInterface {
     Q_OBJECT
-public:
+   public:
 #if HAVE_FREETYPE
     GraphicsQt5(Navit &nav, graphics_methods *meth, callback_list *cbl);
 #error "GraphicsQt5 doesn't implement freetype"
@@ -96,16 +93,23 @@ public:
     void draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count) override;
     void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) override;
     void draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) override;
-    void draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font, QString &text, struct point *p, int dx, int dy) override;
+    void draw_text(
+        NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font,
+        QString &text, struct point *p, int dx, int dy) override;
     void draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img) override;
-    void draw_image_warp(NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) override;
-    void draw_polygon_with_holes(NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount, struct point **holes) override;
+    void draw_image_warp(
+        NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) override;
+    void draw_polygon_with_holes(
+        NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount,
+        struct point **holes) override;
     void draw_drag(struct point *p) override;
     void background_gc(NavitGraphicsContextInterface *gc) override;
-    struct graphics_image_priv *image_new(struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) override;
+    struct graphics_image_priv *image_new(
+        struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) override;
     void image_free(struct graphics_image_priv *priv) override;
     void *get_data(const char *type) override;
-    void get_text_bbox(struct graphics_font_priv *font, QString &text, int dx, int dy, struct point *ret, int estimate) override;
+    void get_text_bbox(
+        struct graphics_font_priv *font, QString &text, int dx, int dy, struct point *ret, int estimate) override;
     int set_attr(struct attr *attr) override;
     int show_native_keyboard(struct graphics_keyboard *kbd) override;
     void hide_native_keyboard(struct graphics_keyboard *kbd) override;
@@ -133,10 +137,10 @@ public:
     GraphicsContextQt5 *get_background_gc();
 
     NavitInstance &get_navit_instance();
-signals:
+   signals:
     void update();
 
-private:
+   private:
     GraphicsQt5 *m_parent;
     callback_list *m_callbacks;
     NavitInstance m_navitInstance;

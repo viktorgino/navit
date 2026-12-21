@@ -21,8 +21,7 @@
 #define NAVIT_TRANSFORM_H
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
 #include <math.h>
@@ -35,8 +34,7 @@ extern "C"
     /**
      * @brief The parameters needed to transform a map for display.
      */
-    struct transformation
-    {
+    struct transformation {
         int yaw; /* Rotation angle */
         int pitch;
         int ddd;           /* 3d mode/isometric view active? (0/1) */
@@ -83,7 +81,8 @@ extern "C"
     struct transformation *transform_new(struct pcoord *center, int scale, int yaw);
     int transform_get_hog(struct transformation *this_);
     void transform_set_hog(struct transformation *this_, int hog);
-    int transform_get_attr(struct transformation *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter);
+    int transform_get_attr(
+        struct transformation *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter);
     int transform_set_attr(struct transformation *this_, struct attr *attr);
     int transformation_get_order_base(struct transformation *this_);
     void transform_set_order_base(struct transformation *this_, int order_base);
@@ -91,11 +90,14 @@ extern "C"
     void transform_to_geo(enum projection pro, const struct coord *c, struct coord_geo *g);
     void transform_from_geo_pcoord(enum projection pro, const struct coord_geo *g, struct pcoord *c);
     void transform_from_geo(enum projection pro, const struct coord_geo *g, struct coord *c);
-    void transform_from_to_count(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to, int count);
+    void transform_from_to_count(
+        struct coord *cfrom, enum projection from, struct coord *cto, enum projection to, int count);
     void transform_from_to(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to);
     void transform_geo_to_cart(struct coord_geo *geo, navit_float a, navit_float b, struct coord_geo_cart *cart);
     void transform_cart_to_geo(struct coord_geo_cart *cart, navit_float a, navit_float b, struct coord_geo *geo);
-    void transform_utm_to_geo(const double UTMEasting, const double UTMNorthing, int ZoneNumber, int NorthernHemisphere, struct coord_geo *geo);
+    void transform_utm_to_geo(
+        const double UTMEasting, const double UTMNorthing, int ZoneNumber, int NorthernHemisphere,
+        struct coord_geo *geo);
     int transform_reverse(struct transformation *t, struct point *p, struct coord *c);
     double transform_pixels_to_map_distance(struct transformation *transformation, int pixels);
     enum projection transform_get_projection(struct transformation *this_);
@@ -128,7 +130,8 @@ extern "C"
     navit_float transform_distance_sq_float(struct coord *c1, struct coord *c2);
     int transform_distance_sq_pc(struct pcoord *c1, struct pcoord *c2);
     int transform_distance_line_sq(struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt);
-    navit_float transform_distance_line_sq_float(struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt);
+    navit_float transform_distance_line_sq_float(
+        struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt);
     int transform_distance_polyline_sq(struct coord *c, int count, struct coord *ref, struct coord *lpnt, int *pos);
     int transform_douglas_peucker(struct coord *in, int count, int dist_sq, struct coord *out);
     int transform_douglas_peucker_float(struct coord *in, int count, navit_float dist_sq, struct coord *out);

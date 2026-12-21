@@ -21,8 +21,7 @@
 #define NAVIT_PROFILE_H
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 #ifdef _WIN32
 #define __PRETTY_FUNCTION__ __FUNCTION__

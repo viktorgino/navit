@@ -8,19 +8,13 @@
 #include "navitinstance.h"
 #include "navitlayoutsmodel.h"
 
-class NavitLayersModel : public QAbstractItemModel
-{
+class NavitLayersModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitLayoutsModel *layout MEMBER m_navitLayoutsInstance WRITE setNavitLayers)
-public:
+   public:
     NavitLayersModel(QObject *parent = 0);
 
-    enum LayersModelRoles
-    {
-        NameRole = Qt::UserRole + 1,
-        ActionRole,
-        ImageUrlRole
-    };
+    enum LayersModelRoles { NameRole = Qt::UserRole + 1, ActionRole, ImageUrlRole };
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -35,10 +29,10 @@ public:
     void setNavitLayers(NavitLayoutsModel *navitLayouts);
     Q_INVOKABLE void toggleLayer(QString name);
 
-private:
+   private:
     QList<QVariantMap> m_layers;
     NavitLayoutsModel *m_navitLayoutsInstance = nullptr;
     void update();
 };
 
-#endif // NAVITLAYERS_H
+#endif  // NAVITLAYERS_H

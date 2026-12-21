@@ -16,15 +16,14 @@
 #include "navithelper.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -35,10 +34,9 @@ extern "C"
 #include "event.h"
 }
 
-class POISearchWorker : public QObject
-{
+class POISearchWorker : public QObject {
     Q_OBJECT
-public:
+   public:
     POISearchWorker(NavitInstance *navitInstance, QString filter, int screenX, int screenY, int distance);
     ~POISearchWorker();
     void start();
@@ -47,10 +45,10 @@ public:
     void proccessMapsetItem();
     void finish();
     static void callbackHandler(POISearchWorker this_);
-signals:
+   signals:
     void gotSearchResult(QVariantMap poi);
 
-private:
+   private:
     NavitInstance *m_navitInstance;
     QString m_filter;
     int m_screenX;
@@ -72,13 +70,11 @@ private:
     struct map_selection *m_selm = nullptr;
 };
 
-class NavitPOIModel : public QAbstractItemModel
-{
+class NavitPOIModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
-public:
-    enum POIModelRoles
-    {
+   public:
+    enum POIModelRoles {
         NameRole = Qt::UserRole + 1,
         TypeRole,
         DistanceRole,
@@ -99,7 +95,7 @@ public:
     QModelIndex index(int row, int column, const QModelIndex &parent = QModelIndex()) const override;
     QModelIndex parent(const QModelIndex &child) const override;
     int columnCount(const QModelIndex &parent = QModelIndex()) const override;
-public slots:
+   public slots:
     void search(QString filter, int screenX = -1, int screenY = -1, int distance = 15000);
     void setAsDestination(int index);
     void setAsPosition(int index);
@@ -107,10 +103,10 @@ public slots:
     void addStop(int index, int position);
     void setNavit(NavitInstance *navit);
     void reset();
-private slots:
+   private slots:
     void receiveSearchResult(QVariantMap poi);
 
-private:
+   private:
     QList<QVariantMap> m_pois;
     NavitInstance *m_navitInstance = nullptr;
     QStringList m_poiTypes;
@@ -120,4 +116,4 @@ private:
     QMutex modelMutex;
 };
 
-#endif // NAVITPOIMODEL_H
+#endif  // NAVITPOIMODEL_H

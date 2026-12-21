@@ -12,7 +12,7 @@
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -23,16 +23,11 @@
 #include "navitinstance.h"
 #include "navithelper.h"
 
-class NavitFavouritesModel : public QAbstractItemModel
-{
+class NavitFavouritesModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
-public:
-    enum FavouriteModelRoles
-    {
-        LabelRole = Qt::UserRole + 1,
-        CoordinatesRole
-    };
+   public:
+    enum FavouriteModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole };
 
     NavitFavouritesModel(QObject *parent = 0);
 
@@ -54,10 +49,10 @@ public:
     Q_INVOKABLE void addAsBookmark(int index);
     Q_INVOKABLE void addStop(int index, int position);
 
-private:
+   private:
     QList<QVariantMap> m_favourites;
     NavitInstance *m_navitInstance = nullptr;
     void update();
 };
 
-#endif // NAVITFAVOURITESMODEL_H
+#endif  // NAVITFAVOURITESMODEL_H

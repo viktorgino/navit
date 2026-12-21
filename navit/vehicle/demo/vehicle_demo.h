@@ -6,8 +6,7 @@
 #include "NavitInterfaces.h"
 #include <cmath>
 
-extern "C"
-{
+extern "C" {
 #include "callback.h"
 #include "debug.h"
 #include "event.h"
@@ -18,20 +17,18 @@ extern "C"
 #include "transform.h"
 }
 
-class VehicleDemoFactory : public QObject, public NavitVehicleFactory
-{
+class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID NavitVehicleFactory_iid FILE "test.json")
     Q_INTERFACES(NavitVehicleFactory)
 
-public:
+   public:
     NavitVehiclePlugin *instantiate(NavitInterface *navit) override;
 };
 
-class VehicleDemo : public QObject, public NavitVehiclePlugin
-{
+class VehicleDemo : public QObject, public NavitVehiclePlugin {
     Q_OBJECT
-public:
+   public:
     explicit VehicleDemo(NavitInterface *navit, QObject *parent = nullptr);
     ~VehicleDemo();
 
@@ -48,11 +45,11 @@ public:
 
     void timer();
 
-signals:
+   signals:
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
 
-private:
+   private:
     NavitInterface *m_navit = nullptr;
 
     int set_attr_do(struct attr *attr);

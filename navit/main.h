@@ -23,8 +23,7 @@
 #include "navit_wrapper.h"
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
     /* prototypes */

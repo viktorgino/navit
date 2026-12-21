@@ -59,8 +59,7 @@ struct speech_priv {
 int qt5_espeak_SynthCallback(short* wav, int numsamples, espeak_EVENT* events) {
     struct speech_priv* pr = NULL;
     dbg(lvl_debug, "Callback %d samples", numsamples);
-    if (events != NULL)
-        pr = (struct speech_priv*)events->user_data;
+    if (events != NULL) pr = (struct speech_priv*)events->user_data;
     if ((pr != NULL) && (pr->audio != NULL)) {
         pr->audio->addSamples(wav, numsamples);
     }
@@ -78,13 +77,14 @@ static bool qt5_espeak_init_espeak(struct speech_priv* sr, struct attr** attrs) 
     path = attr_search(attrs, attr_path);
     if (path) {
         sr->path_home = g_strdup(path->u.str);
-    } else {
+    }
+    else {
 #if INTERNAL_ESPEAK
         sr->path_home = g_strdup_printf("%s", getenv("NAVIT_SHAREDIR"));
 #else
         /* since no path was given by config, we don't know the path to external
-        * espeak data.
-        * so give NULL to use default path */
+         * espeak data.
+         * so give NULL to use default path */
         sr->path_home = NULL;
 #endif
     }
@@ -117,7 +117,8 @@ static bool qt5_espeak_init_language(struct speech_priv* pr, struct attr** attrs
     language = attr_search(attrs, attr_language);
     if (language) {
         lang_str = g_strdup(language->u.str);
-    } else {
+    }
+    else {
         char* lang_env = getenv("LANG");
         if (lang_env != NULL) {
             char* country;
@@ -144,8 +145,7 @@ static bool qt5_espeak_init_language(struct speech_priv* pr, struct attr** attrs
     voice_spec.variant = 0;
 
     error = espeak_SetVoiceByProperties(&voice_spec);
-    if (lang_str != NULL)
-        g_free(lang_str);
+    if (lang_str != NULL) g_free(lang_str);
     if (error != EE_OK) {
         dbg(lvl_error, "Unable to set Language");
         return false;
@@ -171,10 +171,8 @@ static bool qt5_espeak_init_audio(struct speech_priv* sr, const char* category) 
 static int qt5_espeak_say(struct speech_priv* sr, const char* text) {
     espeak_ERROR error;
     dbg(lvl_debug, "Say \"%s\"", text);
-    error = espeak_Synth(text, strlen(text), 0, POS_CHARACTER, 0,
-                         espeakCHARS_UTF8, NULL, sr);
-    if (error != EE_OK)
-        dbg(lvl_error, "Unable to speak! error == %d", error);
+    error = espeak_Synth(text, strlen(text), 0, POS_CHARACTER, 0, espeakCHARS_UTF8, NULL, sr);
+    if (error != EE_OK) dbg(lvl_error, "Unable to speak! error == %d", error);
 
     return 0;
 }
@@ -183,15 +181,15 @@ static int qt5_espeak_say(struct speech_priv* sr, const char* text) {
 static void qt5_espeak_destroy(struct speech_priv* sr) {
     dbg(lvl_debug, "Enter");
 
-    if (sr->path_home != NULL)
-        g_free(sr->path_home);
+    if (sr->path_home != NULL) g_free(sr->path_home);
     /* destroy handle */
     g_free(sr);
 }
 
 /* the plugin interface for speech */
 static struct speech_methods qt5_espeak_meth = {
-    qt5_espeak_destroy, qt5_espeak_say,
+    qt5_espeak_destroy,
+    qt5_espeak_say,
 };
 
 /* create new instance of this.
@@ -199,8 +197,7 @@ static struct speech_methods qt5_espeak_meth = {
  * attr - get decoded attributes from config
  * parent - get parent attributes from config
  */
-static struct speech_priv* qt5_espeak_new(struct speech_methods* meth, struct attr** attrs,
-        struct attr* parent) {
+static struct speech_priv* qt5_espeak_new(struct speech_methods* meth, struct attr** attrs, struct attr* parent) {
     struct speech_priv* sr = NULL;
     dbg(lvl_debug, "Enter");
 

@@ -50,21 +50,17 @@
  * @param[inout] buffer current tile number, after call next tile number
  * @return void
  */
-static void next_tile(char *buffer)
-{
+static void next_tile(char *buffer) {
     int done = 0;
     int len;
     len = strlen(buffer);
 
-    while ((len > 0) && (!done))
-    {
-        if (buffer[len - 1] == 'd')
-        {
+    while ((len > 0) && (!done)) {
+        if (buffer[len - 1] == 'd') {
             buffer[len - 1] = 'a';
             len--;
         }
-        else
-        {
+        else {
             buffer[len - 1]++;
             done = 1;
         }
@@ -79,15 +75,12 @@ static void next_tile(char *buffer)
  * @param[in] b2 - another rectangle
  * @return 1 if they overlap, 0 otherwise
  */
-static int itembin_bbox_intersects(struct rect *b1, struct rect *b2)
-{
+static int itembin_bbox_intersects(struct rect *b1, struct rect *b2) {
     // If one rectangle is on left side of other
-    if (b1->l.x > b2->h.x || b2->l.x > b1->h.x)
-        return 0;
+    if (b1->l.x > b2->h.x || b2->l.x > b1->h.x) return 0;
 
     // If one rectangle is above other
-    if (b1->h.y < b2->l.y || b2->h.y < b1->l.y)
-        return 0;
+    if (b1->h.y < b2->l.y || b2->h.y < b1->l.y) return 0;
 
     return 1;
 }
@@ -104,28 +97,26 @@ static int itembin_bbox_intersects(struct rect *b1, struct rect *b2)
  * @param[in] edge - edge of rectangle to use. 0 left, 1 right, 2 bottom, 3 top
  * @param[out] ret - resulting intersection point
  */
-static void itembin_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, int edge, struct coord *ret)
-{
+static void itembin_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, int edge, struct coord *ret) {
     double dy = p2->y - p1->y;
     double dx = p2->x - p1->x;
-    switch (edge)
-    {
-    case 0:
-        ret->x = r->l.x;
-        ret->y = p1->y + (r->l.x - p1->x) * dy / dx;
-        break;
-    case 1:
-        ret->x = r->h.x;
-        ret->y = p1->y + (r->h.x - p1->x) * dy / dx;
-        break;
-    case 2:
-        ret->y = r->l.y;
-        ret->x = p1->x + (r->l.y - p1->y) * dx / dy;
-        break;
-    case 3:
-        ret->y = r->h.y;
-        ret->x = p1->x + (r->h.y - p1->y) * dx / dy;
-        break;
+    switch (edge) {
+        case 0:
+            ret->x = r->l.x;
+            ret->y = p1->y + (r->l.x - p1->x) * dy / dx;
+            break;
+        case 1:
+            ret->x = r->h.x;
+            ret->y = p1->y + (r->h.x - p1->x) * dy / dx;
+            break;
+        case 2:
+            ret->y = r->l.y;
+            ret->x = p1->x + (r->l.y - p1->y) * dx / dy;
+            break;
+        case 3:
+            ret->y = r->h.y;
+            ret->x = p1->x + (r->h.y - p1->y) * dx / dy;
+            break;
     }
 }
 
@@ -138,14 +129,12 @@ static void itembin_poly_intersection(struct coord *p1, struct coord *p2, struct
  * @param[out y - returns y coordinate of intersection of line with x if intersecting
  * @returns - 0 if not intersecting, 1 if y could be calculated.
  */
-static int itembin_line_intersect_x(struct coord *p1, struct coord *p2, int x, int *y)
-{
+static int itembin_line_intersect_x(struct coord *p1, struct coord *p2, int x, int *y) {
     struct rect r;
     struct coord ret;
     memset(&r, 0, sizeof(r));
     r.l.x = x;
-    if (((p1->x > x) && (p2->x < x)) || ((p2->x > x) && (p1->x < x)))
-    {
+    if (((p1->x > x) && (p2->x < x)) || ((p2->x > x) && (p1->x < x))) {
         itembin_poly_intersection(p1, p2, &r, 0, &ret);
         *y = ret.y;
         return 1;
@@ -164,8 +153,7 @@ static int itembin_line_intersect_x(struct coord *p1, struct coord *p2, int x, i
  * @param[in] ccount - number of coordinates in poly
  * @return 0 if outside 1 if inside
  */
-static int itembin_poly_is_in(struct coord *pt, struct coord *poly, int ccount)
-{
+static int itembin_poly_is_in(struct coord *pt, struct coord *poly, int ccount) {
     int intersect_count = 0;
     /* p is first element in current buffer */
     struct coord *p = poly;
@@ -174,28 +162,21 @@ static int itembin_poly_is_in(struct coord *pt, struct coord *poly, int ccount)
     int i;
 
     /* using x coordinate to trace. So pt is on trace */
-    for (i = 0; i < ccount; i++)
-    {
-        if (p->x < pt->x)
-        {
-            if (s->x > pt->x)
-            {
+    for (i = 0; i < ccount; i++) {
+        if (p->x < pt->x) {
+            if (s->x > pt->x) {
                 int y = 0;
                 /* we crossed the ray. calculate crossing point*/
                 if (itembin_line_intersect_x(p, s, pt->x, &y))
-                    if (y < pt->y)
-                        intersect_count++;
+                    if (y < pt->y) intersect_count++;
             }
         }
-        else
-        {
-            if (s->x < pt->x)
-            {
+        else {
+            if (s->x < pt->x) {
                 int y = 0;
                 /* we crossed the ray. calculate crossing point*/
                 if (itembin_line_intersect_x(p, s, pt->x, &y))
-                    if (y < pt->y)
-                        intersect_count++;
+                    if (y < pt->y) intersect_count++;
             }
         }
         /* move one coordinate forward */
@@ -211,8 +192,7 @@ static int itembin_poly_is_in(struct coord *pt, struct coord *poly, int ccount)
 /**
  * @brief data structure to eas up slicing
  */
-struct slice_result
-{
+struct slice_result {
     int count;            /**< number of loops / parts in coord */
     int *ccount;          /**< array of numbers of coordinates per part*/
     struct coord **coord; /**< array of coordinate arrays*/
@@ -222,8 +202,7 @@ struct slice_result
  * @brief data structure to transfer data between this and the multipolygon
  *  code in osm.c
  */
-struct itembin_loop_combiner_context
-{
+struct itembin_loop_combiner_context {
     /** combiner input */
     int count;
     int *ccount;
@@ -238,8 +217,7 @@ struct itembin_loop_combiner_context
 /**
  * @brief data structure to make partd of an item easily avalable for the slicer code
  */
-struct slicerpolygon
-{
+struct slicerpolygon {
     struct item_bin *ib; /**< reference to the original item */
     /* transfer through the layers */
     FILE *reference;
@@ -265,33 +243,23 @@ struct slicerpolygon
  *
  * @param c - context to clear
  */
-static void clear_loop_combiner_context(struct itembin_loop_combiner_context *c)
-{
+static void clear_loop_combiner_context(struct itembin_loop_combiner_context *c) {
     int i;
-    for (i = 0; i < c->count; i++)
-    {
-        if (c->part[i] != NULL)
-            g_free(c->part[i]);
+    for (i = 0; i < c->count; i++) {
+        if (c->part[i] != NULL) g_free(c->part[i]);
     }
-    if (c->ccount != NULL)
-        g_free(c->ccount);
+    if (c->ccount != NULL) g_free(c->ccount);
 
-    if (c->part != NULL)
-        g_free(c->part);
+    if (c->part != NULL) g_free(c->part);
 
-    for (i = 0; i < c->sequence_count; i++)
-    {
-        if (c->sequences[i] != NULL)
-            g_free(c->sequences[i]);
+    for (i = 0; i < c->sequence_count; i++) {
+        if (c->sequences[i] != NULL) g_free(c->sequences[i]);
     }
-    if (c->scount != NULL)
-        g_free(c->scount);
+    if (c->scount != NULL) g_free(c->scount);
 
-    if (c->direction != NULL)
-        g_free(c->direction);
+    if (c->direction != NULL) g_free(c->direction);
 
-    if (c->sequences != NULL)
-        g_free(c->sequences);
+    if (c->sequences != NULL) g_free(c->sequences);
 }
 
 /**
@@ -299,18 +267,13 @@ static void clear_loop_combiner_context(struct itembin_loop_combiner_context *c)
  *
  * @param r - context to clear
  */
-static void clear_slice_result(struct slice_result *r)
-{
+static void clear_slice_result(struct slice_result *r) {
     int i;
-    for (i = 0; i < r->count; i++)
-    {
-        if (r->coord[i] != NULL)
-            g_free(r->coord[i]);
+    for (i = 0; i < r->count; i++) {
+        if (r->coord[i] != NULL) g_free(r->coord[i]);
     }
-    if (r->ccount != NULL)
-        g_free(r->ccount);
-    if (r->coord != NULL)
-        g_free(r->coord);
+    if (r->ccount != NULL) g_free(r->ccount);
+    if (r->coord != NULL) g_free(r->coord);
 
     memset(r, 0, sizeof(*r));
 }
@@ -326,8 +289,7 @@ static void clear_slice_result(struct slice_result *r)
  * @param[in] part - new part coordinate array to add
  * @param[in] ccount - number of coordinates in new part array.
  */
-static void itembin_slice_add_part(struct slice_result *r, struct coord *part, int ccount)
-{
+static void itembin_slice_add_part(struct slice_result *r, struct coord *part, int ccount) {
     r->ccount = g_realloc(r->ccount, sizeof(int) * (r->count + 1));
     r->ccount[r->count] = ccount;
     r->coord = g_realloc(r->coord, sizeof(struct coord *) * (r->count + 1));
@@ -353,8 +315,7 @@ static void dump_coords(struct coord *coords, int ccount, FILE* file) {
  *
  * @param[inout] r - slice result to reassign to loops.
  */
-static void itembin_loop_combiner(struct slice_result *r)
-{
+static void itembin_loop_combiner(struct slice_result *r) {
     struct slice_result out;
     struct itembin_loop_combiner_context c;
     memset(&out, 0, sizeof(out));
@@ -364,8 +325,7 @@ static void itembin_loop_combiner(struct slice_result *r)
     c.count = r->count;
     c.ccount = g_malloc(r->count * sizeof(int));
     c.part = g_malloc(r->count * sizeof(struct item_bin *));
-    for (i = 0; i < c.count; i++)
-    {
+    for (i = 0; i < c.count; i++) {
         c.ccount[i] = r->ccount[i];
         c.part[i] = (struct item_bin *)g_malloc(r->ccount[i] * sizeof(struct coord) + sizeof(struct item_bin));
         c.part[i]->type = 0;
@@ -374,10 +334,10 @@ static void itembin_loop_combiner(struct slice_result *r)
         c.part[i]->len = (sizeof(struct item_bin) / 4) - 1 + c.part[i]->clen;
     }
     /* call multipolygon processing part */
-    c.sequence_count = process_multipolygons_find_loops(0, c.count, c.part, &(c.scount), &(c.sequences), &(c.direction));
+    c.sequence_count =
+        process_multipolygons_find_loops(0, c.count, c.part, &(c.scount), &(c.sequences), &(c.direction));
     /* assemble new slice_result */
-    for (i = 0; i < c.sequence_count; i++)
-    {
+    for (i = 0; i < c.sequence_count; i++) {
         int ccount = 0;
         struct coord *loop = NULL;
         /* count total coordinates for new loop */
@@ -405,16 +365,13 @@ static void itembin_loop_combiner(struct slice_result *r)
  * @param[in] axis - 1 if x axis, 0 if y axis
  * @return <1 a<b 0 a==b >1 a>b
  */
-static inline int itembin_sort_coordinates_xy(const void *a, const void *b, int axis)
-{
+static inline int itembin_sort_coordinates_xy(const void *a, const void *b, int axis) {
     struct coord *c1 = (struct coord *)a;
     struct coord *c2 = (struct coord *)b;
-    if (axis)
-    {
+    if (axis) {
         return (c1->x - c2->x);
     }
-    else
-    {
+    else {
         return (c1->y - c2->y);
     }
 }
@@ -425,10 +382,7 @@ static inline int itembin_sort_coordinates_xy(const void *a, const void *b, int 
  * @param[in] b - coordinate b
  * @return <1 a<b 0 a==b >1 a>b
  */
-static int itembin_sort_coordinates_x(const void *a, const void *b)
-{
-    return itembin_sort_coordinates_xy(a, b, 1);
-}
+static int itembin_sort_coordinates_x(const void *a, const void *b) { return itembin_sort_coordinates_xy(a, b, 1); }
 
 /**
  * @brief sort functions for qsort to sort coordinates along y axis
@@ -436,10 +390,7 @@ static int itembin_sort_coordinates_x(const void *a, const void *b)
  * @param[in] b - coordinate b
  * @return <1 a<b 0 a==b >1 a>b
  */
-static int itembin_sort_coordinates_y(const void *a, const void *b)
-{
-    return itembin_sort_coordinates_xy(a, b, 0);
-}
+static int itembin_sort_coordinates_y(const void *a, const void *b) { return itembin_sort_coordinates_xy(a, b, 0); }
 
 /**
  * @brief srt coordinates along cut edge
@@ -448,17 +399,16 @@ static int itembin_sort_coordinates_y(const void *a, const void *b)
  * @param[in] ccpunt - number of coords in coord
  * @param[in] edge - 0 or 1, sort along y axis, 2 or 3 sort along x axis
  */
-static void itembin_sort_coordinates(struct coord *coord, int ccount, int edge)
-{
+static void itembin_sort_coordinates(struct coord *coord, int ccount, int edge) {
     if ((edge == 0) || (edge == 1))
         qsort(coord, ccount, sizeof(struct coord), itembin_sort_coordinates_y);
     else
         qsort(coord, ccount, sizeof(struct coord), itembin_sort_coordinates_x);
 }
 
-static void itembin_slice_part_direction(struct coord *p_in, int p_in_ccount, struct slice_result *p_out, int edge,
-                                         struct rect *box, struct coord **cutpoints, int *cutpoint_ccount)
-{
+static void itembin_slice_part_direction(
+    struct coord *p_in, int p_in_ccount, struct slice_result *p_out, int edge, struct rect *box,
+    struct coord **cutpoints, int *cutpoint_ccount) {
     int i;
 
     /* get some space */
@@ -474,12 +424,9 @@ static void itembin_slice_part_direction(struct coord *p_in, int p_in_ccount, st
     struct coord *s = p_in + p_in_ccount - 1;
 
     /* iterate all point in this loop, remember the cut points, remember the parts */
-    for (i = 0; i < p_in_ccount; i++)
-    {
-        if (geom_is_inside(p, box, edge))
-        {
-            if (!geom_is_inside(s, box, edge))
-            {
+    for (i = 0; i < p_in_ccount; i++) {
+        if (geom_is_inside(p, box, edge)) {
+            if (!geom_is_inside(s, box, edge)) {
                 struct coord pi;
                 /* current segment crosses border from outside to inside. Add crossing point with border first */
                 itembin_poly_intersection(s, p, box, edge, &pi);
@@ -490,10 +437,8 @@ static void itembin_slice_part_direction(struct coord *p_in, int p_in_ccount, st
             /* add point if inside */
             part[part_ccount++] = *p;
         }
-        else
-        {
-            if (geom_is_inside(s, box, edge))
-            {
+        else {
+            if (geom_is_inside(s, box, edge)) {
                 struct coord pi;
                 /*current segment crosses border from inside to outside. Add crossing point with border */
                 itembin_poly_intersection(p, s, box, edge, &pi);
@@ -513,31 +458,27 @@ static void itembin_slice_part_direction(struct coord *p_in, int p_in_ccount, st
         s = p;
         p++;
     }
-    if (part_ccount > 0)
-    {
+    if (part_ccount > 0) {
         /* some points left. We started not at the border */
-        if (geom_is_inside(p_in, box, edge))
-            part[part_ccount++] = *(p_in);
+        if (geom_is_inside(p_in, box, edge)) part[part_ccount++] = *(p_in);
         itembin_slice_add_part(p_out, part, part_ccount);
         /* do NOT free this part as it has been added */
     }
-    else
-    {
+    else {
         /* we allocated a new buffer for the next part, but there were no points left. */
         g_free(part);
     }
 }
 
-static void itembin_slice_direction(struct slice_result *p_in_outer, struct slice_result *p_in_inner,
-                                    struct slice_result *p_out_outer, struct slice_result *p_out_inner, int edge, struct rect *box)
-{
+static void itembin_slice_direction(
+    struct slice_result *p_in_outer, struct slice_result *p_in_inner, struct slice_result *p_out_outer,
+    struct slice_result *p_out_inner, int edge, struct rect *box) {
     int outer;
     int inner;
     int outer_cutpoint_ccount = 0;
     struct coord *outer_cutpoints = NULL;
     // fprintf(stderr,"going to slice %d loops %d holes\n", p_in_outer->count, p_in_inner->count);
-    for (outer = 0; outer < p_in_outer->count; outer++)
-    {
+    for (outer = 0; outer < p_in_outer->count; outer++) {
         int i;
         /* get some space */
         int cutpoint_ccount = 0;
@@ -546,23 +487,20 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
         ;
 
         /* cut this loop into pieces */
-        itembin_slice_part_direction(p_in_outer->coord[outer], p_in_outer->ccount[outer], p_out_outer, edge,
-                                     box, &cutpoints, &cutpoint_ccount);
-        if (cutpoint_ccount > 0)
-        {
-            outer_cutpoints = g_realloc(outer_cutpoints, (outer_cutpoint_ccount + cutpoint_ccount) * sizeof(struct coord));
-            for (i = 0; i < cutpoint_ccount; i++)
-            {
+        itembin_slice_part_direction(
+            p_in_outer->coord[outer], p_in_outer->ccount[outer], p_out_outer, edge, box, &cutpoints, &cutpoint_ccount);
+        if (cutpoint_ccount > 0) {
+            outer_cutpoints =
+                g_realloc(outer_cutpoints, (outer_cutpoint_ccount + cutpoint_ccount) * sizeof(struct coord));
+            for (i = 0; i < cutpoint_ccount; i++) {
                 outer_cutpoints[outer_cutpoint_ccount + i] = cutpoints[i];
             }
             outer_cutpoint_ccount += cutpoint_ccount;
         }
         /* clear the cutpoints if we got any */
-        if (cutpoints != NULL)
-            g_free(cutpoints);
+        if (cutpoints != NULL) g_free(cutpoints);
     }
-    for (inner = 0; inner < p_in_inner->count; inner++)
-    {
+    for (inner = 0; inner < p_in_inner->count; inner++) {
         int i;
         /* get some space */
         int cutpoint_ccount = 0;
@@ -572,33 +510,29 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
         memset(&temp, 0, sizeof(temp));
 
         /* cut this loop into pieces */
-        itembin_slice_part_direction(p_in_inner->coord[inner], p_in_inner->ccount[inner], &temp, edge,
-                                     box, &cutpoints, &cutpoint_ccount);
+        itembin_slice_part_direction(
+            p_in_inner->coord[inner], p_in_inner->ccount[inner], &temp, edge, box, &cutpoints, &cutpoint_ccount);
 
         /* if we have cutlines, we need to add the remains of this loop to outer loop */
-        if (cutpoint_ccount > 0)
-        {
+        if (cutpoint_ccount > 0) {
             int a;
-            outer_cutpoints = g_realloc(outer_cutpoints, (outer_cutpoint_ccount + cutpoint_ccount) * sizeof(struct coord));
-            for (i = 0; i < cutpoint_ccount; i++)
-            {
+            outer_cutpoints =
+                g_realloc(outer_cutpoints, (outer_cutpoint_ccount + cutpoint_ccount) * sizeof(struct coord));
+            for (i = 0; i < cutpoint_ccount; i++) {
                 outer_cutpoints[outer_cutpoint_ccount + i] = cutpoints[i];
             }
             outer_cutpoint_ccount += cutpoint_ccount;
             /* move the parts to the outer loop */
-            for (a = 0; a < temp.count; a++)
-            {
+            for (a = 0; a < temp.count; a++) {
                 itembin_slice_add_part(p_out_outer, temp.coord[a], temp.ccount[a]);
                 /* unlink from tem not to get freed later by clear_slice_result */
                 temp.coord[a] = NULL;
             }
         }
-        else
-        {
+        else {
             int a;
             /* move the parts to the inner loop */
-            for (a = 0; a < temp.count; a++)
-            {
+            for (a = 0; a < temp.count; a++) {
                 itembin_slice_add_part(p_out_inner, temp.coord[a], temp.ccount[a]);
                 /* unlink from tem not to get freed later by clear_slice_result */
                 temp.coord[a] = NULL;
@@ -607,13 +541,11 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
         /* clear temp */
         clear_slice_result(&temp);
         /* clear the cutpoints if we got any */
-        if (cutpoints != NULL)
-            g_free(cutpoints);
+        if (cutpoints != NULL) g_free(cutpoints);
     }
 
     /* calculate and add the outer cut lines (there are no inner) */
-    if (outer_cutpoint_ccount > 0)
-    {
+    if (outer_cutpoint_ccount > 0) {
         int i;
         struct coord *part;
         /* sort the cut points */
@@ -621,8 +553,7 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
         itembin_sort_coordinates(outer_cutpoints, outer_cutpoint_ccount, edge);
         // dump_coords(outer_cutpoints, outer_cutpoint_ccount, stderr);
         /* add the cut lines */
-        for (i = 0; i < outer_cutpoint_ccount; i += 2)
-        {
+        for (i = 0; i < outer_cutpoint_ccount; i += 2) {
             part = g_malloc(sizeof(struct coord) * 4);
             part[0] = outer_cutpoints[i];
             part[1] = outer_cutpoints[i];
@@ -633,8 +564,7 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
         }
     }
 
-    if (outer_cutpoints != NULL)
-        g_free(outer_cutpoints);
+    if (outer_cutpoints != NULL) g_free(outer_cutpoints);
     /* reassemble the parts to loops */
     // fprintf(stderr, "reassemble %d outer parts\n", p_out_outer->count);
     itembin_loop_combiner(p_out_outer);
@@ -643,26 +573,24 @@ static void itembin_slice_direction(struct slice_result *p_in_outer, struct slic
     // fprintf(stderr, "slicing resulted in %d parts outer, %d parts inner\n", p_out_outer->count, p_out_inner->count);
 }
 
-static void itembin_write_slice_result(struct slicerpolygon *sp, struct slice_result *outer,
-                                       struct slice_result *inner)
-{
+static void itembin_write_slice_result(
+    struct slicerpolygon *sp, struct slice_result *outer, struct slice_result *inner) {
     int i;
     int hole_size = 0;
     /* calculate maximum space for loops */
-    for (i = 0; i < inner->count; i++)
-    {
+    for (i = 0; i < inner->count; i++) {
         /* add space for the coordnates */
         hole_size += inner->ccount[i] * sizeof(struct coord);
         /* add space for attr overhead */
         hole_size += sizeof(int) * 8;
     }
-    for (i = 0; i < outer->count; i++)
-    {
+    for (i = 0; i < outer->count; i++) {
         int h;
         struct item_bin *out;
         char buffer[50];
         snprintf(buffer, 50, "slice %d", sp->number);
-        out = g_malloc(sizeof(struct item_bin) + (outer->ccount[i] * sizeof(struct coord)) + sp->f_attr_len + 50 + hole_size);
+        out = g_malloc(
+            sizeof(struct item_bin) + (outer->ccount[i] * sizeof(struct coord)) + sp->f_attr_len + 50 + hole_size);
         out->type = sp->ib->type;
         out->clen = outer->ccount[i] * 2;
         memcpy(out + 1, outer->coord[i], outer->ccount[i] * sizeof(struct coord));
@@ -670,8 +598,7 @@ static void itembin_write_slice_result(struct slicerpolygon *sp, struct slice_re
         out->len = ((sizeof(struct item_bin) + sp->f_attr_len) / 4) - 1 + out->clen;
         item_bin_add_attr_string(out, attr_debug, buffer);
         /* add holes */
-        for (h = 0; h < inner->count; h++)
-        {
+        for (h = 0; h < inner->count; h++) {
             if (itembin_poly_is_in(inner->coord[h], outer->coord[i], outer->ccount[i]))
                 item_bin_add_hole(out, inner->coord[h], inner->ccount[h]);
         }
@@ -680,8 +607,7 @@ static void itembin_write_slice_result(struct slicerpolygon *sp, struct slice_re
     }
 }
 
-static void itembin_slice(struct slicerpolygon *sp, struct rect *box)
-{
+static void itembin_slice(struct slicerpolygon *sp, struct rect *box) {
     int i;
     struct slice_result inner;
     struct slice_result outer;
@@ -708,10 +634,8 @@ static void itembin_slice(struct slicerpolygon *sp, struct rect *box)
     inner.count = 0;
     inner.ccount = g_malloc(sizeof(int) * sp->hole_count);
     inner.coord = g_malloc(sizeof(struct coord *) * sp->hole_count);
-    for (i = 0; i < sp->hole_count; i++)
-    {
-        if (itembin_bbox_intersects(&sp->holes_bbox[i], box))
-        {
+    for (i = 0; i < sp->hole_count; i++) {
+        if (itembin_bbox_intersects(&sp->holes_bbox[i], box)) {
             // fprintf(stderr, "Got intersecting hole %d %d coords\n",i,sp->ccount[i]);
             inner.coord[inner.count] = g_malloc(sizeof(struct coord) * sp->ccount[i]);
             memcpy(inner.coord[inner.count], sp->holes[i], sizeof(struct coord) * sp->ccount[i]);
@@ -722,22 +646,19 @@ static void itembin_slice(struct slicerpolygon *sp, struct rect *box)
     // fprintf(stderr,"%d holes intersecting this tile\n", inner.count);
 
     /* cut for all 4 directions */
-    for (i = 0; i < 4; i++)
-    {
+    for (i = 0; i < 4; i++) {
         itembin_slice_direction(p_in_outer, p_in_inner, p_out_outer, p_out_inner, i, box);
         /* clear old input */
         clear_slice_result(p_in_outer);
         clear_slice_result(p_in_inner);
         /* switch buffer */
-        if (p_in_outer == &outer)
-        {
+        if (p_in_outer == &outer) {
             p_out_outer = &outer;
             p_in_outer = &out_outer;
             p_out_inner = &inner;
             p_in_inner = &out_inner;
         }
-        else
-        {
+        else {
             p_out_outer = &out_outer;
             p_in_outer = &outer;
             p_out_inner = &out_inner;
@@ -761,16 +682,13 @@ static void itembin_slice(struct slicerpolygon *sp, struct rect *box)
  * @param[out] out - space for filtered attr. At least size long.
  * @param[in] remove - type of item to remove from attr
  */
-static int itembin_filter_attr(struct attr_bin *in, int size, struct attr_bin *out, enum attr_type remove)
-{
+static int itembin_filter_attr(struct attr_bin *in, int size, struct attr_bin *out, enum attr_type remove) {
     int nout = 0;
     char *in_pos = (char *)in;
     char *out_pos = (char *)out;
-    while (in_pos < ((char *)in) + size)
-    {
+    while (in_pos < ((char *)in) + size) {
         struct attr_bin *reader = (struct attr_bin *)in_pos;
-        if (reader->type != remove)
-        {
+        if (reader->type != remove) {
             /* write it */
             struct attr_bin *writer = (struct attr_bin *)out_pos;
             memcpy(writer, reader, (reader->len + 1) * 4);
@@ -788,16 +706,11 @@ static int itembin_filter_attr(struct attr_bin *in, int size, struct attr_bin *o
  * @brief free structure filled by itembin_disassemble
  * @param sp structure to free
  */
-static void itembin_slicerpolygon_free(struct slicerpolygon *sp)
-{
-    if (sp->ccount != NULL)
-        g_free(sp->ccount);
-    if (sp->holes != NULL)
-        g_free(sp->holes);
-    if (sp->holes_bbox != NULL)
-        g_free(sp->holes_bbox);
-    if (sp->f_attrs != NULL)
-        g_free(sp->f_attrs);
+static void itembin_slicerpolygon_free(struct slicerpolygon *sp) {
+    if (sp->ccount != NULL) g_free(sp->ccount);
+    if (sp->holes != NULL) g_free(sp->holes);
+    if (sp->holes_bbox != NULL) g_free(sp->holes_bbox);
+    if (sp->f_attrs != NULL) g_free(sp->f_attrs);
 }
 
 /**
@@ -809,8 +722,7 @@ static void itembin_slicerpolygon_free(struct slicerpolygon *sp)
  * @param[in] ib item to disassemble
  * @param{out] out structure containing the parsing result.
  */
-static void itembin_disassemble(struct item_bin *ib, struct slicerpolygon *out)
-{
+static void itembin_disassemble(struct item_bin *ib, struct slicerpolygon *out) {
     struct attr_bin *ab = NULL;
     /* basic setup*/
     out->ib = ib;
@@ -823,8 +735,7 @@ static void itembin_disassemble(struct item_bin *ib, struct slicerpolygon *out)
     out->holes = NULL;
     out->holes_bbox = NULL;
     /* scan for holes and extract pointers to coordinates */
-    while ((ab = item_bin_get_attr_bin(ib, attr_poly_hole, ab)) != NULL)
-    {
+    while ((ab = item_bin_get_attr_bin(ib, attr_poly_hole, ab)) != NULL) {
         /* got one hole */
         /* realloc ccount and holes and holes_bbox*/
         out->ccount = g_realloc(out->ccount, sizeof(int) * (out->hole_count + 1));
@@ -854,8 +765,7 @@ static void itembin_disassemble(struct item_bin *ib, struct slicerpolygon *out)
     //         out->attr_len, out->f_attr_len);
 }
 
-void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *reference, char *buffer, int min)
-{
+void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *reference, char *buffer, int min) {
     char tilecode[22];
     char tileend[22];
     struct slicerpolygon sp;
@@ -863,19 +773,16 @@ void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *ref
     int is_relation = 0;
 
     /* for now only slice polygons and things > min. */
-    if (ib->type < type_area || min <= tile_len(buffer))
-    {
+    if (ib->type < type_area || min <= tile_len(buffer)) {
         tile_write_item_to_tile(info, ib, reference, buffer);
         return;
     }
 
     id = item_bin_get_attr(ib, attr_osm_wayid, NULL);
-    if (id != NULL)
-    {
+    if (id != NULL) {
         is_relation = 0;
     }
-    else
-    {
+    else {
         id = item_bin_get_attr(ib, attr_osm_relationid, NULL);
         is_relation = 1;
     }
@@ -890,13 +797,15 @@ void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *ref
     memcpy(tileend, buffer, tile_len(buffer));
     next_tile(tileend);
 
-    if (id != NULL)
-    {
+    if (id != NULL) {
         if (is_relation)
-            osm_info("relation", *id, 0, "slice down %d steps from %s to (%s - %s)\n", min - tile_len(buffer), buffer, tilecode,
-                     tileend);
+            osm_info(
+                "relation", *id, 0, "slice down %d steps from %s to (%s - %s)\n", min - tile_len(buffer), buffer,
+                tilecode, tileend);
         else
-            osm_info("way", *id, 0, "slice down %d steps from %s to (%s - %s)\n", min - tile_len(buffer), buffer, tilecode, tileend);
+            osm_info(
+                "way", *id, 0, "slice down %d steps from %s to (%s - %s)\n", min - tile_len(buffer), buffer, tilecode,
+                tileend);
     }
     itembin_disassemble(ib, &sp);
     sp.reference = reference;
@@ -905,8 +814,7 @@ void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *ref
     sp.number = 0;
 
     /* for all tiles in range. Allow this to overflow if tile_len(buffer) == 0*/
-    do
-    {
+    do {
         struct rect bbox;
         /* get tile rectangle. One might like slicing without overlap, but since the
          * overlapping tiles do not cover the same area per tile code than the
@@ -914,8 +822,7 @@ void itembin_nicer_slicer(struct tile_info *info, struct item_bin *ib, FILE *ref
         tile_bbox(tilecode, &bbox, overlap);
 
         /* only process tiles which do intersect wit ib's bbox */
-        if (!itembin_bbox_intersects(&sp.bbox, &bbox))
-        {
+        if (!itembin_bbox_intersects(&sp.bbox, &bbox)) {
             next_tile(tilecode);
             sp.number++;
             continue;

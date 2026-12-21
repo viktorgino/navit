@@ -38,83 +38,65 @@
 
 static int map_id;
 
-static void remove_comment_line(char *line)
-{
-    if (line[0] == TEXTFILE_COMMENT_CHAR)
-    {
+static void remove_comment_line(char *line) {
+    if (line[0] == TEXTFILE_COMMENT_CHAR) {
         line = '\0';
     }
 }
 
-static void get_line(struct map_rect_priv *mr)
-{
-    if (mr->f)
-    {
+static void get_line(struct map_rect_priv *mr) {
+    if (mr->f) {
         if (!mr->m->is_pipe)
             mr->pos = ftell(mr->f);
         else
             mr->pos += mr->lastlen;
-        if (fgets(mr->line, TEXTFILE_LINE_SIZE, mr->f) == NULL)
-        {
+        if (fgets(mr->line, TEXTFILE_LINE_SIZE, mr->f) == NULL) {
             dbg(lvl_error, "Unable to get line (%s)", strerror(errno));
             mr->line[0] = 0;
         }
         dbg(lvl_debug, "read textfile line: %s", mr->line);
         remove_comment_line(mr->line);
         mr->lastlen = strlen(mr->line) + 1;
-        if (strlen(mr->line) >= TEXTFILE_LINE_SIZE - 1)
-            dbg(lvl_error, "line too long: %s", mr->line);
+        if (strlen(mr->line) >= TEXTFILE_LINE_SIZE - 1) dbg(lvl_error, "line too long: %s", mr->line);
     }
 }
 
-static void map_destroy_textfile(struct map_priv *m)
-{
+static void map_destroy_textfile(struct map_priv *m) {
     g_free(m->filename);
-    if (m->charset)
-    {
+    if (m->charset) {
         g_free(m->charset);
     }
     g_free(m);
 }
 
-static void textfile_coord_rewind(void *priv_data)
-{
-}
+static void textfile_coord_rewind(void *priv_data) {}
 
-static int parse_line(struct map_rect_priv *mr, int attr)
-{
+static int parse_line(struct map_rect_priv *mr, int attr) {
     int pos;
 
     pos = coord_parse(mr->line, projection_mg, &mr->c);
-    if (pos < strlen(mr->line) && attr)
-    {
+    if (pos < strlen(mr->line) && attr) {
         strcpy(mr->attrs, mr->line + pos);
     }
     return pos;
 }
 
-static int textfile_coord_get(void *priv_data, struct coord *c, int count)
-{
+static int textfile_coord_get(void *priv_data, struct coord *c, int count) {
     struct map_rect_priv *mr = priv_data;
     int ret = 0;
     dbg(lvl_warning, "enter, count: %d", count);
-    while (count--)
-    {
-        if (mr->f && !feof(mr->f) && (!mr->item.id_hi || !mr->eoc) && parse_line(mr, mr->item.id_hi))
-        {
-            if (c)
-            {
+    while (count--) {
+        if (mr->f && !feof(mr->f) && (!mr->item.id_hi || !mr->eoc) && parse_line(mr, mr->item.id_hi)) {
+            if (c) {
                 *c = mr->c;
                 dbg(lvl_debug, "c=0x%x,0x%x", c->x, c->y);
                 c++;
             }
             ret++;
             get_line(mr);
-            if (mr->item.id_hi)
-                mr->eoc = 1;
+            if (mr->item.id_hi) mr->eoc = 1;
         }
-        else
-        {
+        else {
             mr->more = 0;
             break;
         }
@@ -122,37 +104,31 @@ static int textfile_coord_get(void *priv_data, struct coord *c, int count)
     return ret;
 }
 
-static void textfile_attr_rewind(void *priv_data)
-{
+static void textfile_attr_rewind(void *priv_data) {
     struct map_rect_priv *mr = priv_data;
     mr->attr_pos = 0;
     mr->attr_last = attr_none;
 }
 
-static void textfile_encode_attr(char *attr_val, enum attr_type attr_type, struct attr *attr)
-{
+static void textfile_encode_attr(char *attr_val, enum attr_type attr_type, struct attr *attr) {
     if (attr_type >= attr_type_int_begin && attr_type <= attr_type_int_end)
         attr->u.num = atoi(attr_val);
     else
         attr->u.str = attr_val;
 }
 
-static int textfile_attr_get(void *priv_data, enum attr_type attr_type, struct attr *attr)
-{
+static int textfile_attr_get(void *priv_data, enum attr_type attr_type, struct attr *attr) {
     struct map_rect_priv *mr = priv_data;
     char *str = NULL;
     dbg(lvl_debug, "mr=%p attrs='%s' ", mr, mr->attrs);
-    if (attr_type != mr->attr_last)
-    {
+    if (attr_type != mr->attr_last) {
         dbg(lvl_debug, "reset attr_pos");
         mr->attr_pos = 0;
         mr->attr_last = attr_type;
     }
-    if (attr_type == attr_any)
-    {
+    if (attr_type == attr_any) {
         dbg(lvl_debug, "attr_any");
-        if (attr_from_line(mr->attrs, NULL, &mr->attr_pos, mr->attr, mr->attr_name))
-        {
+        if (attr_from_line(mr->attrs, NULL, &mr->attr_pos, mr->attr, mr->attr_name)) {
             attr_type = attr_from_name(mr->attr_name);
             dbg(lvl_debug, "found attr '%s' 0x%x", mr->attr_name, attr_type);
             attr->type = attr_type;
@@ -160,12 +136,10 @@ static int textfile_attr_get(void *priv_data, enum attr_type attr_type, struct a
             return 1;
         }
     }
-    else
-    {
+    else {
         str = attr_to_name(attr_type);
         dbg(lvl_debug, "attr='%s' ", str);
-        if (attr_from_line(mr->attrs, str, &mr->attr_pos, mr->attr, NULL))
-        {
+        if (attr_from_line(mr->attrs, str, &mr->attr_pos, mr->attr, NULL)) {
             textfile_encode_attr(mr->attr, attr_type, attr);
             dbg(lvl_debug, "found");
             return 1;
@@ -182,8 +156,7 @@ static struct item_methods methods_textfile = {
     textfile_attr_get,
 };
 
-static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct map_selection *sel)
-{
+static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct map_selection *sel) {
     struct map_rect_priv *mr;
 
     dbg(lvl_debug, "enter");
@@ -197,20 +170,18 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
     mr->item.id_lo = 0;
     mr->item.meth = &methods_textfile;
     mr->item.priv_data = mr;
-    if (map->is_pipe)
-    {
+    if (map->is_pipe) {
 #ifdef HAVE_POPEN
         char *oargs, *args = g_strdup(map->filename), *sep = " ";
         enum layer_type lay;
         g_free(mr->args);
-        while (sel)
-        {
+        while (sel) {
             oargs = args;
-            args = g_strdup_printf("%s 0x%x 0x%x 0x%x 0x%x", oargs, sel->u.c_rect.lu.x, sel->u.c_rect.lu.y, sel->u.c_rect.rl.x,
-                                   sel->u.c_rect.rl.y);
+            args = g_strdup_printf(
+                "%s 0x%x 0x%x 0x%x 0x%x", oargs, sel->u.c_rect.lu.x, sel->u.c_rect.lu.y, sel->u.c_rect.rl.x,
+                sel->u.c_rect.rl.y);
             g_free(oargs);
-            for (lay = layer_town; lay < layer_end; lay++)
-            {
+            for (lay = layer_town; lay < layer_end; lay++) {
                 oargs = args;
                 args = g_strdup_printf("%s%s%d", oargs, sep, sel->order);
                 g_free(oargs);
@@ -227,14 +198,11 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
         dbg(lvl_error, "unable to work with pipes %s", map->filename);
 #endif
     }
-    else
-    {
+    else {
         mr->f = fopen(map->filename, "r");
     }
-    if (!mr->f)
-    {
-        if (!(errno == ENOENT && map->no_warning_if_map_file_missing))
-        {
+    if (!mr->f) {
+        if (!(errno == ENOENT && map->no_warning_if_map_file_missing)) {
             dbg(lvl_error, "error opening textfile %s: %s", map->filename, strerror(errno));
         }
     }
@@ -242,56 +210,42 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
     return mr;
 }
 
-static void map_rect_destroy_textfile(struct map_rect_priv *mr)
-{
-    if (mr->f)
-    {
-        if (mr->m->is_pipe)
-        {
+static void map_rect_destroy_textfile(struct map_rect_priv *mr) {
+    if (mr->f) {
+        if (mr->m->is_pipe) {
 #ifdef HAVE_POPEN
             pclose(mr->f);
 #endif
         }
-        else
-        {
+        else {
             fclose(mr->f);
         }
     }
     g_free(mr);
 }
 
-static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr)
-{
+static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr) {
     char *p, type[TEXTFILE_LINE_SIZE];
     dbg(lvl_debug, "map_rect_get_item_textfile id_hi=%d line=%s", mr->item.id_hi, mr->line);
-    if (!mr->f)
-    {
+    if (!mr->f) {
         return NULL;
     }
-    while (mr->more)
-    {
+    while (mr->more) {
         struct coord c;
         textfile_coord_get(mr, &c, 1);
     }
-    for (;;)
-    {
-        if (feof(mr->f))
-        {
+    for (;;) {
+        if (feof(mr->f)) {
             dbg(lvl_debug, "map_rect_get_item_textfile: eof %d", mr->item.id_hi);
-            if (mr->m->flags & 1)
-            {
-                if (!mr->item.id_hi)
-                    return NULL;
+            if (mr->m->flags & 1) {
+                if (!mr->item.id_hi) return NULL;
                 mr->item.id_hi = 0;
             }
-            else
-            {
-                if (mr->item.id_hi)
-                    return NULL;
+            else {
+                if (mr->item.id_hi) return NULL;
                 mr->item.id_hi = 1;
             }
-            if (mr->m->is_pipe)
-            {
+            if (mr->m->is_pipe) {
 #ifdef HAVE_POPEN
                 pclose(mr->f);
                 mr->f = popen(mr->args, "r");
@@ -299,20 +253,16 @@ static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr)
                 mr->lastlen = 0;
 #endif
             }
-            else
-            {
+            else {
                 fseek(mr->f, 0, SEEK_SET);
                 clearerr(mr->f);
             }
             get_line(mr);
         }
-        if ((p = strchr(mr->line, '\n')))
-            *p = '\0';
-        if (mr->item.id_hi)
-        {
+        if ((p = strchr(mr->line, '\n'))) *p = '\0';
+        if (mr->item.id_hi) {
             mr->attrs[0] = '\0';
-            if (!parse_line(mr, 1))
-            {
+            if (!parse_line(mr, 1)) {
                 get_line(mr);
                 continue;
             }
@@ -320,16 +270,13 @@ static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr)
             mr->eoc = 0;
             mr->item.id_lo = mr->pos;
         }
-        else
-        {
-            if (parse_line(mr, 1))
-            {
+        else {
+            if (parse_line(mr, 1)) {
                 get_line(mr);
                 continue;
             }
             dbg(lvl_debug, "map_rect_get_item_textfile: line found");
-            if (!mr->line[0])
-            {
+            if (!mr->line[0]) {
                 get_line(mr);
                 continue;
             }
@@ -339,15 +286,12 @@ static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr)
             dbg(lvl_debug, "mr=%p attrs=%s", mr, mr->attrs);
         }
         dbg(lvl_debug, "get_attrs %s", mr->attrs);
-        if (attr_from_line(mr->attrs, "type", NULL, type, NULL))
-        {
+        if (attr_from_line(mr->attrs, "type", NULL, type, NULL)) {
             dbg(lvl_debug, "type='%s'", type);
             mr->item.type = item_from_name(type);
-            if (mr->item.type == type_none)
-                dbg(lvl_error, "Warning: type '%s' unknown", type);
+            if (mr->item.type == type_none) dbg(lvl_error, "Warning: type '%s' unknown", type);
         }
-        else
-        {
+        else {
             get_line(mr);
             continue;
         }
@@ -358,10 +302,8 @@ static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr)
     }
 }
 
-static struct item *map_rect_get_item_byid_textfile(struct map_rect_priv *mr, int id_hi, int id_lo)
-{
-    if (mr->m->is_pipe)
-    {
+static struct item *map_rect_get_item_byid_textfile(struct map_rect_priv *mr, int id_hi, int id_lo) {
+    if (mr->m->is_pipe) {
 #ifndef _WIN32
         pclose(mr->f);
         mr->f = popen(mr->args, "r");
@@ -386,8 +328,7 @@ static struct map_methods map_methods_textfile = {
     map_rect_get_item_byid_textfile,
 };
 
-static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl)
-{
+static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     struct map_priv *m;
     struct attr *data = attr_search(attrs, attr_data);
     struct attr *charset = attr_search(attrs, attr_charset);
@@ -397,13 +338,11 @@ static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr *
     int len, is_pipe = 0;
     char *wdata;
     char **wexp_data;
-    if (!data)
-        return NULL;
+    if (!data) return NULL;
     dbg(lvl_debug, "map_new_textfile %s", data->u.str);
     wdata = g_strdup(data->u.str);
     len = strlen(wdata);
-    if (len && wdata[len - 1] == '|')
-    {
+    if (len && wdata[len - 1] == '|') {
         wdata[len - 1] = '\0';
         is_pipe = 1;
     }
@@ -416,11 +355,9 @@ static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr *
     m->filename = g_strdup(wexp_data[0]);
     m->is_pipe = is_pipe;
     m->no_warning_if_map_file_missing = (no_warn != NULL) && (no_warn->u.num);
-    if (flags)
-        m->flags = flags->u.num;
+    if (flags) m->flags = flags->u.num;
     dbg(lvl_debug, "map_new_textfile %s %s", m->filename, wdata);
-    if (charset)
-    {
+    if (charset) {
         m->charset = g_strdup(charset->u.str);
         meth->charset = m->charset;
     }
@@ -429,8 +366,7 @@ static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr *
     return m;
 }
 
-G_MODULE_EXPORT void plugin_init(void)
-{
+G_MODULE_EXPORT void plugin_init(void) {
     dbg(lvl_debug, "textfile: plugin_init");
     plugin_register_category(plugin_category_map, "textfile", map_new_textfile);
 }

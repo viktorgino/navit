@@ -38,5 +38,4 @@ typedef uint32_t u32;
 #define LONGLONG_HEX_FMT "%llx"
 #endif
 
-
 #endif

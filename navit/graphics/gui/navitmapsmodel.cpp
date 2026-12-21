@@ -1,11 +1,8 @@
 #include "navitmapsmodel.h"
 
-NavitMapsModel::NavitMapsModel(QObject *parent)
-{
-}
+NavitMapsModel::NavitMapsModel(QObject *parent) {}
 
-QHash<int, QByteArray> NavitMapsModel::roleNames() const
-{
+QHash<int, QByteArray> NavitMapsModel::roleNames() const {
     QHash<int, QByteArray> roles;
     roles[NameRole] = "name";
     roles[ActionRole] = "action";
@@ -13,10 +10,8 @@ QHash<int, QByteArray> NavitMapsModel::roleNames() const
     return roles;
 }
 
-QVariant NavitMapsModel::data(const QModelIndex &index, int role) const
-{
-    if (index.row() < 0 || index.row() >= m_maps.count())
-        return QVariant();
+QVariant NavitMapsModel::data(const QModelIndex &index, int role) const {
+    if (index.row() < 0 || index.row() >= m_maps.count()) return QVariant();
 
     const QVariantMap *poi = &m_maps.at(index.row());
 
@@ -29,76 +24,51 @@ QVariant NavitMapsModel::data(const QModelIndex &index, int role) const
     return QVariant();
 }
 
-int NavitMapsModel::rowCount(const QModelIndex &parent) const
-{
-    return m_maps.count();
-}
+int NavitMapsModel::rowCount(const QModelIndex &parent) const { return m_maps.count(); }
 
-Qt::ItemFlags NavitMapsModel::flags(const QModelIndex &index) const
-{
-    return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-}
+Qt::ItemFlags NavitMapsModel::flags(const QModelIndex &index) const { return Qt::ItemIsEnabled | Qt::ItemIsSelectable; }
 
-bool NavitMapsModel::setData(const QModelIndex &index, const QVariant &value, int role)
-{
-    return false;
-}
+bool NavitMapsModel::setData(const QModelIndex &index, const QVariant &value, int role) { return false; }
 
-QModelIndex NavitMapsModel::index(int row, int column, const QModelIndex &parent) const
-{
+QModelIndex NavitMapsModel::index(int row, int column, const QModelIndex &parent) const {
     return createIndex(row, column);
 }
 
-QModelIndex NavitMapsModel::parent(const QModelIndex &child) const
-{
-    return QModelIndex();
-}
+QModelIndex NavitMapsModel::parent(const QModelIndex &child) const { return QModelIndex(); }
 
-int NavitMapsModel::columnCount(const QModelIndex &parent) const
-{
-    return 0;
-}
+int NavitMapsModel::columnCount(const QModelIndex &parent) const { return 0; }
 
-void NavitMapsModel::setNavit(NavitInstance *navit)
-{
+void NavitMapsModel::setNavit(NavitInstance *navit) {
     m_navitInstance = navit;
     update();
 }
 
-QString NavitMapsModel::getMapLabel(struct map *map)
-{
+QString NavitMapsModel::getMapLabel(struct map *map) {
     struct attr description, type, data;
     QStringList nameList;
     QString name;
-    if (map_get_attr(map, attr_description, &description, nullptr))
-    {
+    if (map_get_attr(map, attr_description, &description, nullptr)) {
         name = description.u.str;
     }
-    else
-    {
-        if (map_get_attr(map, attr_type, &type, nullptr))
-        {
+    else {
+        if (map_get_attr(map, attr_type, &type, nullptr)) {
             nameList << type.u.str;
         }
-        if (map_get_attr(map, attr_data, &data, nullptr))
-        {
+        if (map_get_attr(map, attr_data, &data, nullptr)) {
             nameList << data.u.str;
         }
         name = nameList.join(":");
     }
     return name;
 }
-void NavitMapsModel::update()
-{
-    if (m_navitInstance)
-    {
+void NavitMapsModel::update() {
+    if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
         struct attr active;
 
         beginResetModel();
         m_maps.clear();
-        for (map *map : navit.getMaps())
-        {
+        for (map *map : navit.getMaps()) {
             QVariantMap maps;
             // TODO : Internal GUI has option for download? gui_internal_cmd_map_download
 
@@ -106,12 +76,10 @@ void NavitMapsModel::update()
             maps.insert("action", "toggleMap");
 
             map_get_attr(map, attr_active, &active, nullptr);
-            if (active.u.num)
-            {
+            if (active.u.num) {
                 maps.insert("imageUrl", "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg");
             }
-            else
-            {
+            else {
                 maps.insert("imageUrl", "");
             }
             m_maps.append(maps);
@@ -120,19 +88,15 @@ void NavitMapsModel::update()
     }
 }
 
-void NavitMapsModel::toggleMap(QString name)
-{
-    if (m_navitInstance)
-    {
+void NavitMapsModel::toggleMap(QString name) {
+    if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
         struct attr active, activeSet;
         struct attr_iter *iter;
 
         iter = navit.attr_iter_new();
-        for (map *map : navit.getMaps())
-        {
-            if (getMapLabel(map) == name)
-            {
+        for (map *map : navit.getMaps()) {
+            if (getMapLabel(map) == name) {
                 map_get_attr(map, attr_active, &active, nullptr);
                 activeSet.type = attr_active;
                 activeSet.u.num = 1 - active.u.num;

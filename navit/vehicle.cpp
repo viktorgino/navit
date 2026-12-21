@@ -31,8 +31,7 @@
 
 #include "vehicle.h"
 
-extern "C"
-{
+extern "C" {
 #include <stdio.h>
 #include <string.h>
 #include <glib.h>
@@ -66,21 +65,17 @@ extern "C"
  * @return The newly created vehicle object
  */
 
-Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory, QObject *parent) : QObject(parent),
-                                                                                                                     m_config(config),
-                                                                                                                     m_plugin(factory->instantiate(navit))
-{
+Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory, QObject *parent)
+    : QObject(parent), m_config(config), m_plugin(factory->instantiate(navit)) {
     assert(m_plugin);
 
     m_cbl = callback_list_new();
-    if (m_config)
-    {
+    if (m_config) {
         m_follow = m_config->follow ? 1 : 0;
         m_followCursor = m_follow;
     }
 
-    if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin))
-    {
+    if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin)) {
         pluginObj->setParent(this);
         connect(pluginObj, SIGNAL(positionValidChanged(bool)), this, SIGNAL(positionValidChanged(bool)));
         connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SIGNAL(positionChanged(coord_geo)));
@@ -100,16 +95,13 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
  * @brief Destroys a vehicle
  *
  */
-Vehicle::~Vehicle()
-{
+Vehicle::~Vehicle() {
     dbg(lvl_debug, "enter");
-    if (m_animate_timer)
-    {
+    if (m_animate_timer) {
         event_remove_timeout(m_animate_timer);
         m_animate_timer = nullptr;
     }
-    if (m_animate_callback)
-    {
+    if (m_animate_callback) {
         callback_destroy(m_animate_callback);
         m_animate_callback = nullptr;
     }
@@ -117,18 +109,15 @@ Vehicle::~Vehicle()
     m_bg = nullptr;
     delete m_gra;
     m_gra = nullptr;
-    if (m_trans)
-    {
+    if (m_trans) {
         transform_destroy(m_trans);
         m_trans = nullptr;
     }
-    if (m_log_to_cb)
-    {
+    if (m_log_to_cb) {
         g_hash_table_destroy(m_log_to_cb);
         m_log_to_cb = nullptr;
     }
-    if (m_cbl)
-    {
+    if (m_cbl) {
         callback_list_destroy(m_cbl);
         m_cbl = nullptr;
     }
@@ -137,21 +126,14 @@ Vehicle::~Vehicle()
 /**
  * Creates an attribute iterator to be used with vehicles
  */
-struct attr_iter *
-Vehicle::attr_iter_new(void *unused)
-{
-    return (struct attr_iter *)g_new0(void *, 1);
-}
+struct attr_iter *Vehicle::attr_iter_new(void *unused) { return (struct attr_iter *)g_new0(void *, 1); }
 
 /**
  * Destroys a vehicle attribute iterator
  *
  * @param iter a vehicle attr_iter
  */
-void Vehicle::attr_iter_destroy(struct attr_iter *iter)
-{
-    g_free(iter);
-}
+void Vehicle::attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
 
 /**
  * @brief Generic remove function.
@@ -159,51 +141,41 @@ void Vehicle::attr_iter_destroy(struct attr_iter *iter)
  * Used to remove a callback from the vehicle.
  * * @param attr
  */
-int Vehicle::remove_attr(struct attr *attr)
-{
+int Vehicle::remove_attr(struct attr *attr) {
     struct callback *cb;
-    switch (attr->type)
-    {
-    case attr_callback:
-        callback_list_remove(m_cbl, attr->u.callback);
-        break;
-    case attr_log:
-        cb = (callback *)g_hash_table_lookup(m_log_to_cb, attr->u.log);
-        if (!cb)
+    switch (attr->type) {
+        case attr_callback:
+            callback_list_remove(m_cbl, attr->u.callback);
+            break;
+        case attr_log:
+            cb = (callback *)g_hash_table_lookup(m_log_to_cb, attr->u.log);
+            if (!cb) return 0;
+            g_hash_table_remove(m_log_to_cb, attr->u.log);
+            callback_list_remove(m_cbl, cb);
+            break;
+        default:
+            qDebug() << "Trying to remove generic vehicle attribute" << attr_to_name(attr->type);
             return 0;
-        g_hash_table_remove(m_log_to_cb, attr->u.log);
-        callback_list_remove(m_cbl, cb);
-        break;
-    default:
-        qDebug() << "Trying to remove generic vehicle attribute" << attr_to_name(attr->type);
-        return 0;
     }
     return 1;
 }
 
-void draw_do_callback(Vehicle *vehicle)
-{
-    vehicle->draw_do();
-}
+void draw_do_callback(Vehicle *vehicle) { vehicle->draw_do(); }
 /**
  * Sets the cursor of a vehicle.
  *
  * * @param cursor A cursor
  * @author Ralph Sennhauser (10/2009)
  */
-void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite)
-{
-    if (m_cursor_fixed && !overwrite)
-        return;
-    if (m_animate_callback && m_animate_timer != nullptr)
-    {
+void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite) {
+    if (m_cursor_fixed && !overwrite) return;
+    if (m_animate_callback && m_animate_timer != nullptr) {
         event_remove_timeout(m_animate_timer);
-        m_animate_timer = NULL; // dangling pointer! prevent double freeing.
+        m_animate_timer = NULL;  // dangling pointer! prevent double freeing.
         callback_destroy(m_animate_callback);
-        m_animate_callback = NULL; // dangling pointer! prevent double freeing.
+        m_animate_callback = NULL;  // dangling pointer! prevent double freeing.
     }
-    if (cursor && cursor->getInterval() > 0)
-    {
+    if (cursor && cursor->getInterval() > 0) {
         m_animate_callback = callback_new_1(callback_cast(draw_do_callback), this);
         m_animate_timer = event_add_timeout(cursor->getInterval(), 1, m_animate_callback);
     }
@@ -214,8 +186,7 @@ void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite)
     /* if the graphics was already created, but a NULL cursor was set, we need to disable
      * otherwise stale overlay
      */
-    if (m_gra)
-    {
+    if (m_gra) {
         if (m_cursor)
             m_gra->overlay_disable(0);
         else
@@ -232,20 +203,16 @@ void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite)
  * @param angle The angle relative to the map.
  * @param speed The speed of the vehicle.
  */
-void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed)
-{
+void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
     struct point sc;
-    if (angle < 0)
-        angle += 360;
+    if (angle < 0) angle += 360;
     dbg(lvl_debug, "point %d,%d", pnt->x, pnt->y);
     m_cursor_pnt = *pnt;
     m_angle = angle;
     m_speed = speed;
-    if (!m_cursor)
-        return;
+    if (!m_cursor) return;
 
-    if ((m_need_resize) || !(m_gra))
-    {
+    if ((m_need_resize) || !(m_gra)) {
         /* recalculate real size of the required overlay */
         navit_float radius;
 
@@ -266,17 +233,14 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed)
     /* move the cursor point from te center to the top left*/
     m_cursor_pnt.x -= (m_real_w / 2);
     m_cursor_pnt.y -= (m_real_h / 2);
-    dbg(lvl_debug, "real point %d,%d real size %d,%d", m_cursor_pnt.x, m_cursor_pnt.y, m_real_w,
-        m_real_h);
+    dbg(lvl_debug, "real point %d,%d real size %d,%d", m_cursor_pnt.x, m_cursor_pnt.y, m_real_w, m_real_h);
 
-    if (!m_gra)
-    {
+    if (!m_gra) {
         QColor c;
         m_need_resize = 0;
 
         m_gra = new Graphics(gra->get_navit_interface(), *gra, &m_cursor_pnt, m_real_w, m_real_h, 0);
-        if (m_gra)
-        {
+        if (m_gra) {
             m_gra->init();
             GraphicsFunctions &graphics_functions = ((Graphics *)m_gra)->get_graphics_functions();
 
@@ -288,8 +252,7 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed)
             m_gra->background_gc(m_bg);
         }
     }
-    else if (m_need_resize)
-    {
+    else if (m_need_resize) {
         /* seems the cursor was changed. Need to resize */
         m_need_resize = 0;
         m_gra->overlay_resize(&m_cursor_pnt, m_real_w, m_real_h, 0);
@@ -298,8 +261,7 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed)
     draw_do();
 }
 
-void Vehicle::draw_do()
-{
+void Vehicle::draw_do() {
     LayoutCoord p(0, 0);
     int speed = m_speed;
     int angle = m_angle;
@@ -307,23 +269,20 @@ void Vehicle::draw_do()
     char *label = nullptr;
     int match = 0;
 
-    if (!m_cursor || !m_gra)
-        return;
+    if (!m_cursor || !m_gra) return;
 
     transform_set_yaw(m_trans, -m_angle);
     m_gra->draw_mode(draw_mode_begin);
 
     /* clear old content by overwriting with an rectangle */
     m_gra->draw_rectangle(m_bg, &p, m_real_w, m_real_h);
-    for (LayoutItemGraph *itemGraph : m_cursor->getItemgra())
-    {
+    for (LayoutItemGraph *itemGraph : m_cursor->getItemgra()) {
         LayoutRange *speed_range = itemGraph->getSpeedRange();
         LayoutRange *angle_range = itemGraph->getAngleRange();
         LayoutRange *sequence_range = itemGraph->getSequenceRange();
-        if (speed >= speed_range->getMin() && speed <= speed_range->getMax() &&
-            angle >= angle_range->getMin() && angle <= angle_range->getMax() &&
-            sequence >= sequence_range->getMin() && sequence <= sequence_range->getMax())
-        {
+        if (speed >= speed_range->getMin() && speed <= speed_range->getMax() && angle >= angle_range->getMin() &&
+            angle <= angle_range->getMax() && sequence >= sequence_range->getMin() &&
+            sequence <= sequence_range->getMax()) {
             match = 1;
             m_gra->draw_itemgra(itemGraph, m_trans, label);
         }
@@ -331,17 +290,13 @@ void Vehicle::draw_do()
 
     m_gra->draw_drag(&m_cursor_pnt);
     m_gra->draw_mode(draw_mode_end);
-    if (m_animate_callback)
-    {
+    if (m_animate_callback) {
         ++m_sequence;
         LayoutRange *range = m_cursor->getSequenceRange();
-        if (range->getMin() != range->getMax())
-        {
-            if (range->getMax() < m_sequence)
-                m_sequence = range->getMin();
+        if (range->getMin() != range->getMax()) {
+            if (range->getMax() < m_sequence) m_sequence = range->getMin();
         }
-        else if (!match)
-        {
+        else if (!match) {
             m_sequence = 0;
         }
     }
@@ -354,65 +309,48 @@ double Vehicle::getDirection() { return m_plugin->getDirection(); }
 int Vehicle::getFixType() { return m_plugin->getFixType(); }
 int Vehicle::getLag() { return m_plugin->getLag(); }
 
-double *Vehicle::getSpeedPtr()
-{
+double *Vehicle::getSpeedPtr() {
     m_attrSpeed = getSpeed();
     return &m_attrSpeed;
 }
 
-double *Vehicle::getDirectionPtr()
-{
+double *Vehicle::getDirectionPtr() {
     m_attrDirection = getDirection();
     return &m_attrDirection;
 }
 
-coord_geo *Vehicle::getPositionPtr()
-{
+coord_geo *Vehicle::getPositionPtr() {
     m_attrGeo = getPosition();
     return &m_attrGeo;
 }
 
-char *Vehicle::getIso8601TimePtr()
-{
+char *Vehicle::getIso8601TimePtr() {
     m_attrIso8601 = getIso8601Time().toLocal8Bit();
     return m_attrIso8601.data();
 }
 
-const int &Vehicle::getFollow()
-{
-    return m_follow;
-}
-const int &Vehicle::getFollowCursor()
-{
-    return m_followCursor;
-}
-const QString &Vehicle::getName()
-{
+const int &Vehicle::getFollow() { return m_follow; }
+const int &Vehicle::getFollowCursor() { return m_followCursor; }
+const QString &Vehicle::getName() {
     static const QString empty;
     return m_config ? m_config->name : empty;
 }
-const QString &Vehicle::getCursorName()
-{
+const QString &Vehicle::getCursorName() {
     static const QString empty;
     return m_cursor ? m_cursor->getName() : empty;
 }
-const QString &Vehicle::getProfileName()
-{
+const QString &Vehicle::getProfileName() {
     static const QString empty;
     return m_config ? m_config->profilename : empty;
 }
 
-void Vehicle::setFollowCursor(const int &followCursor)
-{
-    m_followCursor = followCursor;
-}
+void Vehicle::setFollowCursor(const int &followCursor) { m_followCursor = followCursor; }
 /**
  * @brief Writes to an NMEA log.
  *
  * @param log The log to write to
  */
-void Vehicle::log_nmea(struct log *log)
-{
+void Vehicle::log_nmea(struct log *log) {
     // struct attr pos_attr;
     // if (!m_plugin->position_attr_get)
     //     return;
@@ -430,8 +368,7 @@ void Vehicle::log_nmea(struct log *log)
  * to be inserted. If {@code *logstr} is NULL, a new string will be created for the extensions section.
  * Upon returning, {@code *logstr} will point to the new string with the additional tag inserted.
  */
-void Vehicle::log_gpx_add_tag(char *tag, char **logstr)
-{
+void Vehicle::log_gpx_add_tag(char *tag, char **logstr) {
     // char *ext_start = "\t<extensions>\n";
     // char *ext_end = "\t</extensions>\n";
     // char *trkpt_end = "</trkpt>";
@@ -473,8 +410,7 @@ void Vehicle::log_gpx_add_tag(char *tag, char **logstr)
  *
  * @param log The log to write to
  */
-void Vehicle::log_gpx(struct log *log)
-{
+void Vehicle::log_gpx(struct log *log) {
     // struct attr attr, *attrp, fix_attr;
     // enum attr_type *attr_types;
     // char *logstr;
@@ -513,32 +449,41 @@ void Vehicle::log_gpx(struct log *log)
     //     g_free(m_gpx_desc);
     //     m_gpx_desc = NULL;
     // }
-    // if (attr_types_contains_default(attr_types, attr_position_height, 0) && m_plugin->position_attr_get( attr_position_height, &attr))
+    // if (attr_types_contains_default(attr_types, attr_position_height, 0) && m_plugin->position_attr_get(
+    // attr_position_height, &attr))
     //     logstr = g_strconcat_printf(logstr, "\t<ele>%.6f</ele>\n", *attr.u.numd);
-    // // <magvar> magnetic variation in degrees; we might use position_magnetic_direction and position_direction to figure it out
-    // // <geoidheight> Height (in meters) of geoid (mean sea level) above WGS84 earth ellipsoid. As defined in NMEA GGA message (field 11, which vehicle_wince.c ignores)
+    // // <magvar> magnetic variation in degrees; we might use position_magnetic_direction and position_direction to
+    // figure it out
+    // // <geoidheight> Height (in meters) of geoid (mean sea level) above WGS84 earth ellipsoid. As defined in NMEA GGA
+    // message (field 11, which vehicle_wince.c ignores)
     // // <name> GPS name (arbitrary)
     // // <cmt> comment
     // // <src> Source of data
     // // <link> Link to additional information (URL)
     // // <sym> Text of GPS symbol name
     // // <type> Type (classification)
-    // // <fix> Type of GPS fix {'none'|'2d'|'3d'|'dgps'|'pps'}, leave out if unknown. Similar to position_fix_type but more detailed.
-    // if (attr_types_contains_default(attr_types, attr_position_sats_used, 0) && m_plugin->position_attr_get( attr_position_sats_used, &attr))
+    // // <fix> Type of GPS fix {'none'|'2d'|'3d'|'dgps'|'pps'}, leave out if unknown. Similar to position_fix_type but
+    // more detailed. if (attr_types_contains_default(attr_types, attr_position_sats_used, 0) &&
+    // m_plugin->position_attr_get( attr_position_sats_used, &attr))
     //     logstr = g_strconcat_printf(logstr, "\t<sat>%d</sat>\n", attr.u.num);
-    // if (attr_types_contains_default(attr_types, attr_position_hdop, 0) && m_plugin->position_attr_get( attr_position_hdop, &attr))
+    // if (attr_types_contains_default(attr_types, attr_position_hdop, 0) && m_plugin->position_attr_get(
+    // attr_position_hdop, &attr))
     //     logstr = g_strconcat_printf(logstr, "\t<hdop>%.6f</hdop>\n", *attr.u.numd);
     // // <vdop>, <pdop> Vertical and position dilution of precision, no corresponding attribute
-    // if (attr_types_contains_default(attr_types, attr_position_direction, 0) && m_plugin->position_attr_get( attr_position_direction, &attr))
+    // if (attr_types_contains_default(attr_types, attr_position_direction, 0) && m_plugin->position_attr_get(
+    // attr_position_direction, &attr))
     //     logstr = g_strconcat_printf(logstr, "\t<course>%.1f</course>\n", *attr.u.numd);
-    // if (attr_types_contains_default(attr_types, attr_position_speed, 0) && m_plugin->position_attr_get( attr_position_speed, &attr))
+    // if (attr_types_contains_default(attr_types, attr_position_speed, 0) && m_plugin->position_attr_get(
+    // attr_position_speed, &attr))
     //     logstr = g_strconcat_printf(logstr, "\t<speed>%.2f</speed>\n", (*attr.u.numd / 3.6));
-    // if (attr_types_contains_default(attr_types, attr_profilename, 0) && (attrp = attr_search(m_attrs, attr_profilename)))
+    // if (attr_types_contains_default(attr_types, attr_profilename, 0) && (attrp = attr_search(m_attrs,
+    // attr_profilename)))
     // {
-    //     logstr = g_strconcat_printf(logstr, "%s\t\t<navit:profilename>%s</navit:profilename>\n", extensions, attrp->u.str);
-    //     extensions = "";
+    //     logstr = g_strconcat_printf(logstr, "%s\t\t<navit:profilename>%s</navit:profilename>\n", extensions,
+    //     attrp->u.str); extensions = "";
     // }
-    // if (attr_types_contains_default(attr_types, attr_position_radius, 0) && m_plugin->position_attr_get( attr_position_radius, &attr))
+    // if (attr_types_contains_default(attr_types, attr_position_radius, 0) && m_plugin->position_attr_get(
+    // attr_position_radius, &attr))
     // {
     //     logstr = g_strconcat_printf(logstr, "%s\t\t<navit:radius>%.2f</navit:radius>\n", extensions, *attr.u.numd);
     //     extensions = "";
@@ -558,8 +503,7 @@ void Vehicle::log_gpx(struct log *log)
  *
  * @param log The log to write to
  */
-void Vehicle::log_textfile(struct log *log)
-{
+void Vehicle::log_textfile(struct log *log) {
     // struct attr pos_attr, fix_attr;
     // char *logstr;
     // if (!m_plugin->position_attr_get)
@@ -581,8 +525,7 @@ void Vehicle::log_textfile(struct log *log)
  *
  * @param log The log to write to
  */
-void Vehicle::log_binfile(struct log *log)
-{
+void Vehicle::log_binfile(struct log *log) {
     // struct attr pos_attr, fix_attr;
     // int *buffer;
     // int *buffer_new;
@@ -649,8 +592,7 @@ void Vehicle::log_binfile(struct log *log)
  *
  * @return False if the log is of an unknown type, true otherwise (including when {@code attr_type} is missing).
  */
-int Vehicle::add_log(struct log *log)
-{
+int Vehicle::add_log(struct log *log) {
     // struct callback *cb;
     // struct attr type_attr;
     // if (!log_get_attr(log, attr_type, &type_attr, NULL))
@@ -667,7 +609,8 @@ int Vehicle::add_log(struct log *log)
     //                    "     xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'\n"
     //                    "     xmlns:navit='http://www.navit-project.org/schema/navit'\n"
     //                    "     xmlns='http://www.topografix.com/GPX/1/1'\n"
-    //                    "     xsi:schemaLocation='http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd'>\n"
+    //                    "     xsi:schemaLocation='http://www.topografix.com/GPX/1/1
+    //                    http://www.topografix.com/GPX/1/1/gpx.xsd'>\n"
     //                    "<trk>\n"
     //                    "<trkseg>\n";
     //     char *trailer = "</trkseg>\n</trk>\n</gpx>\n";

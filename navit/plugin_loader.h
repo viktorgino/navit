@@ -7,8 +7,7 @@
 #include "config_loader.h"
 #include "vehicle.h"
 
-extern "C"
-{
+extern "C" {
 #include "debug.h"
 #include "plugin.h"
 #include "track.h"
@@ -19,10 +18,9 @@ extern "C"
 #include "navit_wrapper.h"
 }
 
-class PluginLoader : public QObject
-{
+class PluginLoader : public QObject {
     Q_OBJECT
-public:
+   public:
     PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent = nullptr);
 
     void loadModules();
@@ -38,7 +36,7 @@ public:
 
     void setVehicle(Vehicle *vehicle);
 
-private:
+   private:
     NavitConfig &m_navitConfig;
     NavitInterface *m_navit;
 

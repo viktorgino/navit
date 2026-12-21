@@ -54,8 +54,7 @@
 #define unsetenv(a) putenv(a "=")
 #endif
 
-struct xistate
-{
+struct xistate {
     struct xistate *parent;
     struct xistate *child;
     const gchar *element;
@@ -63,8 +62,7 @@ struct xistate
     const gchar **attribute_values;
 };
 
-struct xmldocument
-{
+struct xmldocument {
     const gchar *href;
     const gchar *xpointer;
     gpointer user_data;
@@ -74,8 +72,7 @@ struct xmldocument
     int level;
 };
 
-struct xmlstate
-{
+struct xmlstate {
     const gchar **attribute_names;
     const gchar **attribute_values;
     struct xmlstate *parent;
@@ -87,14 +84,12 @@ struct xmlstate
     struct xmldocument *document;
 };
 
-struct attr_fixme
-{
+struct attr_fixme {
     char *element;
     char **attr_fixme;
 };
 
-static struct attr **convert_to_attrs(struct xmlstate *state, struct attr_fixme *fixme)
-{
+static struct attr **convert_to_attrs(struct xmlstate *state, struct attr_fixme *fixme) {
     const gchar **attribute_name = state->attribute_names;
     const gchar **attribute_value = state->attribute_values;
     const gchar *name;
@@ -102,27 +97,23 @@ static struct attr **convert_to_attrs(struct xmlstate *state, struct attr_fixme 
     struct attr **ret;
     static int fixme_count;
 
-    while (*attribute_name)
-    {
+    while (*attribute_name) {
         count++;
         attribute_name++;
     }
     ret = g_new(struct attr *, count + 1);
     attribute_name = state->attribute_names;
     count = 0;
-    while (*attribute_name)
-    {
+    while (*attribute_name) {
         name = *attribute_name;
-        if (fixme)
-        {
+        if (fixme) {
             char **attr_fixme = fixme->attr_fixme;
-            while (attr_fixme[0])
-            {
-                if (!strcmp(name, attr_fixme[0]))
-                {
+            while (attr_fixme[0]) {
+                if (!strcmp(name, attr_fixme[0])) {
                     name = attr_fixme[1];
                     if (fixme_count++ < 10)
-                        dbg(lvl_error, "Please change attribute '%s' to '%s' in <%s />", attr_fixme[0], attr_fixme[1], fixme->element);
+                        dbg(lvl_error, "Please change attribute '%s' to '%s' in <%s />", attr_fixme[0], attr_fixme[1],
+                            fixme->element);
                     break;
                 }
                 attr_fixme += 2;
@@ -141,30 +132,26 @@ static struct attr **convert_to_attrs(struct xmlstate *state, struct attr_fixme 
     return ret;
 }
 
-static const char *find_attribute(struct xmlstate *state, const char *attribute, int required)
-{
+static const char *find_attribute(struct xmlstate *state, const char *attribute, int required) {
     const gchar **attribute_name = state->attribute_names;
     const gchar **attribute_value = state->attribute_values;
-    while (*attribute_name)
-    {
-        if (!g_ascii_strcasecmp(attribute, *attribute_name))
-            return *attribute_value;
+    while (*attribute_name) {
+        if (!g_ascii_strcasecmp(attribute, *attribute_name)) return *attribute_value;
         attribute_name++;
         attribute_value++;
     }
     if (required)
-        g_set_error(state->error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "element '%s' is missing attribute '%s'",
-                    state->element, attribute);
+        g_set_error(
+            state->error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "element '%s' is missing attribute '%s'",
+            state->element, attribute);
     return NULL;
 }
 
-static int find_boolean(struct xmlstate *state, const char *attribute, int deflt, int required)
-{
+static int find_boolean(struct xmlstate *state, const char *attribute, int deflt, int required) {
     const char *value;
 
     value = find_attribute(state, attribute, required);
-    if (!value)
-        return deflt;
+    if (!value) return deflt;
     if (g_ascii_strcasecmp(value, "no") && g_ascii_strcasecmp(value, "0") && g_ascii_strcasecmp(value, "false"))
         return 1;
     return 0;
@@ -176,16 +163,14 @@ static int find_boolean(struct xmlstate *state, const char *attribute, int deflt
  * * @param val the string value to convert
  * * @returns int value of converted string
  * */
-static int convert_number(const char *val)
-{
+static int convert_number(const char *val) {
     if (val)
         return g_ascii_strtoull(val, NULL, 0);
     else
         return 0;
 }
 
-static int xmlconfig_announce(struct xmlstate *state)
-{
+static int xmlconfig_announce(struct xmlstate *state) {
     const char *type, *value;
     char key[32];
     int level[3];
@@ -194,10 +179,8 @@ static int xmlconfig_announce(struct xmlstate *state)
     char *tok, *type_str, *str;
 
     type = find_attribute(state, "type", 1);
-    if (!type)
-        return 0;
-    for (i = 0; i < 3; i++)
-    {
+    if (!type) return 0;
+    for (i = 0; i < 3; i++) {
         sprintf(key, "level%d", i);
         value = find_attribute(state, key, 0);
         if (value)
@@ -207,15 +190,12 @@ static int xmlconfig_announce(struct xmlstate *state)
     }
     type_str = g_strdup(type);
     str = type_str;
-    while ((tok = strtok(str, ",")))
-    {
+    while ((tok = strtok(str, ","))) {
         itype = item_from_name(tok);
-        if (itype != type_none)
-        {
+        if (itype != type_none) {
             navigation_set_announce(state->parent->element_attr.u.data, itype, level);
         }
-        else
-        {
+        else {
             dbg(lvl_error, "Invalid type for announcement: %s", tok);
         }
         str = NULL;
@@ -239,11 +219,9 @@ static int xmlconfig_announce(struct xmlstate *state)
 #define DESTROY(x) (void (*)(void *))(x)
 
 // static struct object_func object_funcs[] = {
-//     {attr_announcement, NEW(announcement_new), GET(announcement_get_attr), NULL, NULL, SET(announcement_set_attr), ADD(announcement_add_attr)},
-//     {attr_arrows, NEW(arrows_new)},
-//     {attr_spikes, NEW(spikes_new)},
-//     {attr_circle, NEW(circle_new), NULL, NULL, NULL, NULL, ADD(element_add_attr)},
-//     {attr_coord, NEW(coord_new_from_attrs)},
+//     {attr_announcement, NEW(announcement_new), GET(announcement_get_attr), NULL, NULL, SET(announcement_set_attr),
+//     ADD(announcement_add_attr)}, {attr_arrows, NEW(arrows_new)}, {attr_spikes, NEW(spikes_new)}, {attr_circle,
+//     NEW(circle_new), NULL, NULL, NULL, NULL, ADD(element_add_attr)}, {attr_coord, NEW(coord_new_from_attrs)},
 //     {attr_cursor, NEW(cursor_new), NULL, NULL, NULL, NULL, ADD(cursor_add_attr)},
 //     {attr_debug, NEW(debug_new)},
 //     {attr_icon, NEW(icon_new), NULL, NULL, NULL, NULL, ADD(element_add_attr)},
@@ -256,50 +234,46 @@ static int xmlconfig_announce(struct xmlstate *state)
 //     {attr_text, NEW(text_new)},
 // };
 
-struct object_func *
-object_func_lookup(enum attr_type type)
-{
+struct object_func *object_func_lookup(enum attr_type type) {
     // int i;
-    switch (type)
-    {
-    case attr_config:
-        return &config_func;
-    case attr_log:
-        return &log_func;
-    case attr_map:
-        return &map_func;
-    case attr_maps:
-        return &maps_func;
-    case attr_mapset:
-        return &mapset_func;
-    case attr_navigation:
-        return &navigation_func;
-    case attr_profile_option:
-        return &profile_option_func;
-    case attr_roadprofile:
-        return &roadprofile_func;
-    case attr_route:
-        return &route_func;
-    case attr_trackingo:
-        return &tracking_func;
-    case attr_speech:
-        return &speech_func;
-    case attr_traffic:
-        return &traffic_func;
-    case attr_vehicleprofile:
-        return &vehicleprofile_func;
-    default:
-        // for (i = 0; i < sizeof(object_funcs) / sizeof(struct object_func); i++)
-        // {
-        //     if (object_funcs[i].type == type)
-        //         return &object_funcs[i];
-        // }
-        return NULL;
+    switch (type) {
+        case attr_config:
+            return &config_func;
+        case attr_log:
+            return &log_func;
+        case attr_map:
+            return &map_func;
+        case attr_maps:
+            return &maps_func;
+        case attr_mapset:
+            return &mapset_func;
+        case attr_navigation:
+            return &navigation_func;
+        case attr_profile_option:
+            return &profile_option_func;
+        case attr_roadprofile:
+            return &roadprofile_func;
+        case attr_route:
+            return &route_func;
+        case attr_trackingo:
+            return &tracking_func;
+        case attr_speech:
+            return &speech_func;
+        case attr_traffic:
+            return &traffic_func;
+        case attr_vehicleprofile:
+            return &vehicleprofile_func;
+        default:
+            // for (i = 0; i < sizeof(object_funcs) / sizeof(struct object_func); i++)
+            // {
+            //     if (object_funcs[i].type == type)
+            //         return &object_funcs[i];
+            // }
+            return NULL;
     }
 }
 
-struct element_func
-{
+struct element_func {
     char *name;
     char *parent;
     int (*func)(struct xmlstate *state);
@@ -329,26 +303,16 @@ static char *attr_fixme_circle[] = {
 };
 
 static struct attr_fixme attr_fixmes[] = {
-    {"item", attr_fixme_itemgra},
-    {"itemgra", attr_fixme_itemgra},
-    {"text", attr_fixme_text},
-    {"label", attr_fixme_text},
-    {"circle", attr_fixme_circle},
-    {NULL, NULL},
+    {"item", attr_fixme_itemgra}, {"itemgra", attr_fixme_itemgra}, {"text", attr_fixme_text},
+    {"label", attr_fixme_text},   {"circle", attr_fixme_circle},   {NULL, NULL},
 };
 
 static char *element_fixmes[] = {
-    "item",
-    "itemgra",
-    "label",
-    "text",
-    NULL,
-    NULL,
+    "item", "itemgra", "label", "text", NULL, NULL,
 };
 
-static void initStatic(void)
-{
-    elements = g_new0(struct element_func, 46); // 45 is a number of elements + ending NULL element
+static void initStatic(void) {
+    elements = g_new0(struct element_func, 46);  // 45 is a number of elements + ending NULL element
 
     elements[0].name = "config";
     elements[0].parent = NULL;
@@ -589,13 +553,9 @@ static void initStatic(void)
  * * @returns nothing
  * */
 
-static void start_element(xml_context *context,
-                          const gchar *element_name,
-                          const gchar **attribute_names,
-                          const gchar **attribute_values,
-                          gpointer user_data,
-                          xmlerror **error)
-{
+static void start_element(
+    xml_context *context, const gchar *element_name, const gchar **attribute_names, const gchar **attribute_values,
+    gpointer user_data, xmlerror **error) {
     struct xmlstate *new = NULL, **parent = user_data;
     struct element_func *e = elements, *func = NULL;
     struct attr_fixme *attr_fixme = attr_fixmes;
@@ -607,23 +567,17 @@ static void start_element(xml_context *context,
     struct attr *parent_attr;
     dbg(lvl_info, "name='%s' parent='%s'", element_name, *parent ? (*parent)->element : NULL);
 
-    if (!strcmp(element_name, "xml"))
-        return;
+    if (!strcmp(element_name, "xml")) return;
     /* determine if we have to fix any attributes */
-    while (attr_fixme[0].element)
-    {
-        if (!strcmp(element_name, attr_fixme[0].element))
-            break;
+    while (attr_fixme[0].element) {
+        if (!strcmp(element_name, attr_fixme[0].element)) break;
         attr_fixme++;
     }
-    if (!attr_fixme[0].element)
-        attr_fixme = NULL;
+    if (!attr_fixme[0].element) attr_fixme = NULL;
 
     /* tell user to fix  deprecated element names */
-    while (element_fixme[0])
-    {
-        if (!strcmp(element_name, element_fixme[0]))
-        {
+    while (element_fixme[0]) {
+        if (!strcmp(element_name, element_fixme[0])) {
             element_name = element_fixme[1];
             if (fixme_count++ < 10)
                 dbg(lvl_error, "Please change <%s /> to <%s /> in config file", element_fixme[0], element_fixme[1]);
@@ -633,12 +587,9 @@ static void start_element(xml_context *context,
     /* validate that this element is valid
      * and that the element has a valid parent */
     possible_parents = g_strdup("");
-    if (*parent)
-        parent_name = (*parent)->element;
-    while (e->name)
-    {
-        if (!g_ascii_strcasecmp(element_name, e->name))
-        {
+    if (*parent) parent_name = (*parent)->element;
+    while (e->name) {
+        if (!g_ascii_strcasecmp(element_name, e->name)) {
             found = 1;
             s = g_strconcat(possible_parents, sep, e->parent, NULL);
             g_free(possible_parents);
@@ -650,18 +601,18 @@ static void start_element(xml_context *context,
         }
         e++;
     }
-    if (!found)
-    {
-        g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_UNKNOWN_ELEMENT,
-                    "Unknown element '%s'", element_name);
+    if (!found) {
+        g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_UNKNOWN_ELEMENT, "Unknown element '%s'", element_name);
         g_free(possible_parents);
         return;
     }
-    if (!func)
-    {
-        g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT,
-                    "Element '%s' within unexpected context '%s'. Expected '%s'%s",
-                    element_name, parent_name, possible_parents, !strcmp(possible_parents, "config") ? "\nPlease add <config> </config> tags at the beginning/end of your navit.xml" : "");
+    if (!func) {
+        g_set_error(
+            error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT,
+            "Element '%s' within unexpected context '%s'. Expected '%s'%s", element_name, parent_name, possible_parents,
+            !strcmp(possible_parents, "config")
+                ? "\nPlease add <config> </config> tags at the beginning/end of your navit.xml"
+                : "");
         g_free(possible_parents);
         return;
     }
@@ -677,24 +628,18 @@ static void start_element(xml_context *context,
     new->func = func;
     new->object_func = NULL;
     *parent = new;
-    if (!find_boolean(new, "enabled", 1, 0))
-        return;
-    if (new->parent && !new->parent->element_attr.u.data)
-        return;
-    if (func->func)
-    {
-        if (!func->func(new))
-        {
+    if (!find_boolean(new, "enabled", 1, 0)) return;
+    if (new->parent && !new->parent->element_attr.u.data) return;
+    if (func->func) {
+        if (!func->func(new)) {
             return;
         }
     }
-    else
-    {
+    else {
         struct attr **attrs;
 
         new->object_func = object_func_lookup(func->type);
-        if (!new->object_func)
-            return;
+        if (!new->object_func) return;
         attrs = convert_to_attrs(new, attr_fixme);
         new->element_attr.type = attr_none;
         if (!new->parent || new->parent->element_attr.type == attr_none)
@@ -702,35 +647,25 @@ static void start_element(xml_context *context,
         else
             parent_attr = &new->parent->element_attr;
         new->element_attr.u.data = new->object_func->create(parent_attr, attrs);
-        if (!new->element_attr.u.data)
-            return;
+        if (!new->element_attr.u.data) return;
         new->element_attr.type = attr_from_name(element_name);
-        if (new->element_attr.type == attr_none)
-            dbg(lvl_error, "failed to create object of type '%s'", element_name);
-        if (new->element_attr.type == attr_tracking)
-            new->element_attr.type = attr_trackingo;
-        if (new->parent && new->parent->object_func && new->parent->object_func->add_attr)
+        if (new->element_attr.type == attr_none) dbg(lvl_error, "failed to create object of type '%s'", element_name);
+        if (new->element_attr.type == attr_tracking) new->element_attr.type = attr_trackingo;
+        if (new->parent &&new->parent->object_func &&new->parent->object_func->add_attr)
             new->parent->object_func->add_attr(new->parent->element_attr.u.data, &new->element_attr);
     }
     return;
 }
 
 /* Called for close tags </foo> */
-static void end_element(xml_context *context,
-                        const gchar *element_name,
-                        gpointer user_data,
-                        xmlerror **error)
-{
+static void end_element(xml_context *context, const gchar *element_name, gpointer user_data, xmlerror **error) {
     struct xmlstate *curr, **state = user_data;
 
-    if (!strcmp(element_name, "xml"))
-        return;
+    if (!strcmp(element_name, "xml")) return;
     dbg(lvl_info, "name='%s'", element_name);
     curr = *state;
-    if (curr->object_func && curr->object_func->init)
-        curr->object_func->init(curr->element_attr.u.data);
-    if (curr->object_func && curr->object_func->unref)
-        curr->object_func->unref(curr->element_attr.u.data);
+    if (curr->object_func && curr->object_func->init) curr->object_func->init(curr->element_attr.u.data);
+    if (curr->object_func && curr->object_func->unref) curr->object_func->unref(curr->element_attr.u.data);
     *state = curr->parent;
     g_free(curr);
 }
@@ -746,9 +681,9 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error);
  * @param doc_old The current document being parsed (before moving to the one referenced in this xi:include
  * @param[out] error A description of the error encountered if any
  */
-static void xinclude(xml_context *context, const gchar **attribute_names, const gchar **attribute_values,
-                     struct xmldocument *doc_old, xmlerror **error)
-{
+static void xinclude(
+    xml_context *context, const gchar **attribute_names, const gchar **attribute_values, struct xmldocument *doc_old,
+    xmlerror **error) {
     struct xmldocument doc_new;
     struct file_wordexp *we;
     int i, count;
@@ -758,95 +693,80 @@ static void xinclude(xml_context *context, const gchar **attribute_names, const 
     char *doc_base = NULL;
     char *tmp = NULL;
 
-    if (doc_old->level >= 16)
-    {
+    if (doc_old->level >= 16) {
         g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include recursion too deep");
         return;
     }
     dbg(lvl_debug, "At level %d, processing xi:include in document href=\"%s\"", doc_old->level, doc_old->href);
     memset(&doc_new, 0, sizeof(doc_new));
     i = 0;
-    while (attribute_names[i])
-    {
-        if (!g_ascii_strcasecmp("href", attribute_names[i]))
-        {
+    while (attribute_names[i]) {
+        if (!g_ascii_strcasecmp("href", attribute_names[i])) {
             if (!href)
                 href = attribute_values[i];
-            else
-            {
+            else {
                 g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include has more than one href");
                 return;
             }
         }
-        else if (!g_ascii_strcasecmp("xpointer", attribute_names[i]))
-        {
+        else if (!g_ascii_strcasecmp("xpointer", attribute_names[i])) {
             if (!doc_new.xpointer)
                 doc_new.xpointer = attribute_values[i];
-            else
-            {
-                g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include has more than one xpointer");
+            else {
+                g_set_error(
+                    error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include has more than one xpointer");
                 return;
             }
         }
-        else
-        {
+        else {
             g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include has invalid attributes");
             return;
         }
         i++;
     }
-    if (!doc_new.xpointer && !href)
-    {
+    if (!doc_new.xpointer && !href) {
         g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_INVALID_CONTENT, "xi:include has neither href nor xpointer");
         return;
     }
     doc_new.level = doc_old->level + 1;
     doc_new.user_data = doc_old->user_data;
-    if (!href)
-    {
-        dbg(lvl_debug, "no href%s, using own ref '%s'", doc_new.xpointer ? " (but xpointer provided)" : "", doc_old->href);
+    if (!href) {
+        dbg(lvl_debug, "no href%s, using own ref '%s'", doc_new.xpointer ? " (but xpointer provided)" : "",
+            doc_old->href);
         doc_new.href = doc_old->href;
-        if (file_exists(doc_new.href))
-        {
+        if (file_exists(doc_new.href)) {
             parse_file(&doc_new, error);
         }
-        else
-        {
+        else {
             dbg(lvl_error, "Unable to include %s", doc_new.href);
         }
     }
-    else
-    {
+    else {
         dbg(lvl_debug, "expanding '%s'", href);
         we = file_wordexp_new(href);
         we_files = file_wordexp_get_array(we); /* Expand wildcards (if any) into a list of files */
         count = file_wordexp_get_count(we);
         dbg(lvl_debug, "%d results", count);
-        for (i = 0; i < count; i++)
-        {
+        for (i = 0; i < count; i++) {
             included_filename = g_strdup(we_files[i]);
-            if (*included_filename != '\0')
-            { /* Non empty href */
-                if (!g_path_is_absolute(included_filename))
-                {                                                 /* The filename's path is relative */
+            if (*included_filename != '\0') {                     /* Non empty href */
+                if (!g_path_is_absolute(included_filename)) {     /* The filename's path is relative */
                     doc_base = g_path_get_dirname(doc_old->href); /* Get our own absolute path */
-                    if (*doc_base && file_is_dir(doc_base))
-                    {
+                    if (*doc_base && file_is_dir(doc_base)) {
                         tmp = included_filename;
                         included_filename = g_strconcat(doc_base, G_DIR_SEPARATOR_S, tmp, NULL);
                         g_free(tmp); /* Free initial included_filename buffer (saved in tmp) */
                     }
                     g_free(doc_base);
-                    dbg(lvl_debug, "converted relative filename='%s' to absolute filename='%s'", we_files[i], included_filename);
+                    dbg(lvl_debug, "converted relative filename='%s' to absolute filename='%s'", we_files[i],
+                        included_filename);
                 }
                 dbg(lvl_debug, "result[%d]='%s'", i, included_filename);
-                if (file_exists(included_filename))
-                {
+                if (file_exists(included_filename)) {
                     doc_new.href = included_filename;
                     parse_file(&doc_new, error); /* Now run the parser on the included XML file */
                 }
-                else
-                {
+                else {
                     dbg(lvl_error, "Unable to include '%s'", included_filename);
                 }
             }
@@ -856,34 +776,26 @@ static void xinclude(xml_context *context, const gchar **attribute_names, const 
     }
 }
 
-static int strncmp_len(const char *s1, int s1len, const char *s2)
-{
+static int strncmp_len(const char *s1, int s1len, const char *s2) {
     int ret;
     ret = strncmp(s1, s2, s1len);
-    if (ret)
-        return ret;
+    if (ret) return ret;
     return strlen(s2) - s1len;
 }
 
-static int xpointer_value(const char *test, int len, struct xistate *elem, const char **out, int out_len)
-{
+static int xpointer_value(const char *test, int len, struct xistate *elem, const char **out, int out_len) {
     int i, ret = 0;
-    if (len <= 0 || out_len <= 0)
-    {
+    if (len <= 0 || out_len <= 0) {
         return 0;
     }
-    if (!(strncmp_len(test, len, "name(.)")))
-    {
+    if (!(strncmp_len(test, len, "name(.)"))) {
         out[0] = elem->element;
         return 1;
     }
-    if (test[0] == '@')
-    {
+    if (test[0] == '@') {
         i = 0;
-        while (elem->attribute_names[i] && out_len > 0)
-        {
-            if (!strncmp_len(test + 1, len - 1, elem->attribute_names[i]))
-            {
+        while (elem->attribute_names[i] && out_len > 0) {
+            if (!strncmp_len(test + 1, len - 1, elem->attribute_names[i])) {
                 out[ret++] = elem->attribute_values[i];
                 out_len--;
             }
@@ -894,140 +806,105 @@ static int xpointer_value(const char *test, int len, struct xistate *elem, const
     return 0;
 }
 
-static int xpointer_test(const char *test, int len, struct xistate *elem)
-{
+static int xpointer_test(const char *test, int len, struct xistate *elem) {
     int eq, i, count, vlen, cond_req = 1, cond = 0;
     char c;
     const char *tmp[16];
-    if (!len)
-        return 0;
+    if (!len) return 0;
     c = test[len - 1];
-    if (c != '\'' && c != '"')
-        return 0;
+    if (c != '\'' && c != '"') return 0;
     eq = strcspn(test, "=");
-    if (eq >= len || test[eq + 1] != c)
-        return 0;
+    if (eq >= len || test[eq + 1] != c) return 0;
     vlen = eq;
-    if (eq > 0 && test[eq - 1] == '!')
-    {
+    if (eq > 0 && test[eq - 1] == '!') {
         cond_req = 0;
         vlen--;
     }
     count = xpointer_value(test, vlen, elem, tmp, 16);
-    for (i = 0; i < count; i++)
-    {
-        if (!strncmp_len(test + eq + 2, len - eq - 3, tmp[i]))
-            cond = 1;
+    for (i = 0; i < count; i++) {
+        if (!strncmp_len(test + eq + 2, len - eq - 3, tmp[i])) cond = 1;
     }
-    if (cond == cond_req)
-        return 1;
+    if (cond == cond_req) return 1;
     return 0;
 }
 
-static int xpointer_element_match(const char *xpointer, int len, struct xistate *elem)
-{
+static int xpointer_element_match(const char *xpointer, int len, struct xistate *elem) {
     int start, tlen;
     start = strcspn(xpointer, "[");
-    if (start > len)
-        start = len;
-    if (strncmp_len(xpointer, start, elem->element) && (start != 1 || xpointer[0] != '*'))
-        return 0;
-    if (start == len)
-        return 1;
-    if (xpointer[len - 1] != ']')
-        return 0;
-    for (;;)
-    {
+    if (start > len) start = len;
+    if (strncmp_len(xpointer, start, elem->element) && (start != 1 || xpointer[0] != '*')) return 0;
+    if (start == len) return 1;
+    if (xpointer[len - 1] != ']') return 0;
+    for (;;) {
         start++;
         tlen = strcspn(xpointer + start, "]");
-        if (start + tlen > len)
-            return 1;
-        if (!xpointer_test(xpointer + start, tlen, elem))
-            return 0;
+        if (start + tlen > len) return 1;
+        if (!xpointer_test(xpointer + start, tlen, elem)) return 0;
         start += tlen + 1;
     }
 }
 
-static int xpointer_xpointer_match(const char *xpointer, int len, struct xistate *first)
-{
+static int xpointer_xpointer_match(const char *xpointer, int len, struct xistate *first) {
     const char *c;
     int s;
     dbg(lvl_info, "%s", xpointer);
-    if (xpointer[0] != '/')
-        return 0;
+    if (xpointer[0] != '/') return 0;
     c = xpointer + 1;
     len--;
-    do
-    {
+    do {
         s = strcspn(c, "/");
-        if (s > len)
-            s = len;
-        if (!xpointer_element_match(c, s, first))
-            return 0;
+        if (s > len) s = len;
+        if (!xpointer_element_match(c, s, first)) return 0;
         first = first->child;
         c += s + 1;
         len -= s + 1;
     } while (len > 0 && first);
-    if (len > 0)
-        return 0;
+    if (len > 0) return 0;
     return 1;
 }
 
-static int xpointer_match(const char *xpointer, struct xistate *first)
-{
+static int xpointer_match(const char *xpointer, struct xistate *first) {
     char *prefix = "xpointer(";
     int len;
-    if (!xpointer)
-        return 1;
+    if (!xpointer) return 1;
     len = strlen(xpointer);
-    if (strncmp(xpointer, prefix, strlen(prefix)))
-        return 0;
-    if (xpointer[len - 1] != ')')
-        return 0;
+    if (strncmp(xpointer, prefix, strlen(prefix))) return 0;
+    if (xpointer[len - 1] != ')') return 0;
     return xpointer_xpointer_match(xpointer + strlen(prefix), len - strlen(prefix) - 1, first);
 }
 
-static void xi_start_element(xml_context *context,
-                             const gchar *element_name,
-                             const gchar **attribute_names,
-                             const gchar **attribute_values,
-                             gpointer user_data,
-                             xmlerror **error)
-{
+static void xi_start_element(
+    xml_context *context, const gchar *element_name, const gchar **attribute_names, const gchar **attribute_values,
+    gpointer user_data, xmlerror **error) {
     struct xmldocument *doc = user_data;
     struct xistate *xistate;
     int i, count = 0;
-    while (attribute_names[count++ * XML_ATTR_DISTANCE])
-        ;
+    while (attribute_names[count++ * XML_ATTR_DISTANCE]);
     xistate = g_new0(struct xistate, 1);
     xistate->element = element_name;
     xistate->attribute_names = g_new0(const char *, count);
     xistate->attribute_values = g_new0(const char *, count);
-    for (i = 0; i < count; i++)
-    {
-        if (attribute_names[i * XML_ATTR_DISTANCE] && attribute_values[i * XML_ATTR_DISTANCE])
-        {
+    for (i = 0; i < count; i++) {
+        if (attribute_names[i * XML_ATTR_DISTANCE] && attribute_values[i * XML_ATTR_DISTANCE]) {
             xistate->attribute_names[i] = g_strdup(attribute_names[i * XML_ATTR_DISTANCE]);
             xistate->attribute_values[i] = g_strdup(attribute_values[i * XML_ATTR_DISTANCE]);
         }
     }
     xistate->parent = doc->last;
 
-    if (doc->last)
-    {
+    if (doc->last) {
         doc->last->child = xistate;
     }
     else
         doc->first = xistate;
     doc->last = xistate;
-    if (doc->active > 0 || xpointer_match(doc->xpointer, doc->first))
-    {
-        if (!g_ascii_strcasecmp("xi:include", element_name))
-        {
+    if (doc->active > 0 || xpointer_match(doc->xpointer, doc->first)) {
+        if (!g_ascii_strcasecmp("xi:include", element_name)) {
             xinclude(context, xistate->attribute_names, xistate->attribute_values, doc, error);
             return;
         }
-        start_element(context, element_name, xistate->attribute_names, xistate->attribute_values, doc->user_data, error);
+        start_element(
+            context, element_name, xistate->attribute_names, xistate->attribute_values, doc->user_data, error);
         doc->active++;
     }
 }
@@ -1041,11 +918,7 @@ static void xi_start_element(xml_context *context,
  * * @returns nothing
  * */
 
-static void xi_end_element(xml_context *context,
-                           const gchar *element_name,
-                           gpointer user_data,
-                           xmlerror **error)
-{
+static void xi_end_element(xml_context *context, const gchar *element_name, gpointer user_data, xmlerror **error) {
     struct xmldocument *doc = user_data;
     struct xistate *xistate = doc->last;
     int i = 0;
@@ -1054,17 +927,14 @@ static void xi_end_element(xml_context *context,
         doc->first = NULL;
     else
         doc->last->child = NULL;
-    if (doc->active > 0)
-    {
-        if (!g_ascii_strcasecmp("xi:include", element_name))
-        {
+    if (doc->active > 0) {
+        if (!g_ascii_strcasecmp("xi:include", element_name)) {
             return;
         }
         end_element(context, element_name, doc->user_data, error);
         doc->active--;
     }
-    while (xistate->attribute_names[i])
-    {
+    while (xistate->attribute_names[i]) {
         g_free((char *)(xistate->attribute_names[i]));
         g_free((char *)(xistate->attribute_values[i]));
         i++;
@@ -1076,20 +946,12 @@ static void xi_end_element(xml_context *context,
 
 /* Called for character data */
 /* text is not nul-terminated */
-static void xi_text(xml_context *context,
-                    const gchar *text,
-                    gsize text_len,
-                    gpointer user_data,
-                    xmlerror **error)
-{
+static void xi_text(xml_context *context, const gchar *text, gsize text_len, gpointer user_data, xmlerror **error) {
     struct xmldocument *doc = user_data;
     int i;
-    if (doc->active)
-    {
-        for (i = 0; i < text_len; i++)
-        {
-            if (!isspace(text[i]))
-            {
+    if (doc->active) {
+        for (i = 0; i < text_len; i++) {
+            if (!isspace(text[i])) {
                 struct xmldocument *doc = user_data;
                 struct xmlstate *curr, **state = doc->user_data;
                 struct attr attr;
@@ -1108,20 +970,14 @@ static void xi_text(xml_context *context,
 }
 
 #if USE_EZXML
-static void parse_node_text(ezxml_t node, void *data, void (*start)(void *, const char *, const char **, const char **, void *, void *),
-                            void (*end)(void *, const char *, void *, void *),
-                            void (*text)(void *, const char *, int, void *, void *))
-{
-    while (node)
-    {
-        if (start)
-            start(NULL, node->name, (const char **)node->attr, (const char **)(node->attr + 1), data, NULL);
-        if (text && node->txt)
-            text(NULL, node->txt, strlen(node->txt), data, NULL);
-        if (node->child)
-            parse_node_text(node->child, data, start, end, text);
-        if (end)
-            end(NULL, node->name, data, NULL);
+static void parse_node_text(
+    ezxml_t node, void *data, void (*start)(void *, const char *, const char **, const char **, void *, void *),
+    void (*end)(void *, const char *, void *, void *), void (*text)(void *, const char *, int, void *, void *)) {
+    while (node) {
+        if (start) start(NULL, node->name, (const char **)node->attr, (const char **)(node->attr + 1), data, NULL);
+        if (text && node->txt) text(NULL, node->txt, strlen(node->txt), data, NULL);
+        if (node->child) parse_node_text(node->child, data, start, end, text);
+        if (end) end(NULL, node->name, data, NULL);
         node = node->ordered;
     }
 }
@@ -1139,24 +995,22 @@ static void parse_node_text(ezxml_t node, void *data, void (*start)(void *, cons
  *
  * @return True on success, false on failure.
  */
-int xml_parse_file(char *filename, void *data,
-                   void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
-                   void (*end)(xml_context *, const char *, void *, GError **),
-                   void (*text)(xml_context *, const char *, gsize, void *, GError **))
-{
+int xml_parse_file(
+    char *filename, void *data,
+    void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
+    void (*end)(xml_context *, const char *, void *, GError **),
+    void (*text)(xml_context *, const char *, gsize, void *, GError **)) {
     int ret = 0;
 #if !USE_EZXML
     gchar *contents;
     gsize len;
 
-    if (g_file_get_contents(filename, &contents, &len, NULL))
-    {
+    if (g_file_get_contents(filename, &contents, &len, NULL)) {
         dbg(lvl_debug, "XML data:\n%s\n", contents);
         ret = xml_parse_text(contents, data, start, end, text);
         g_free(contents);
     }
-    else
-    {
+    else {
         dbg(lvl_error, "could not open XML file");
     }
 #else
@@ -1164,19 +1018,16 @@ int xml_parse_file(char *filename, void *data,
     ezxml_t root;
 
     f = fopen(filename, "rb");
-    if (f)
-    {
+    if (f) {
         root = ezxml_parse_fp(f);
         fclose(f);
-        if (root)
-        {
+        if (root) {
             parse_node_text(root, data, start, end, text);
             ezxml_free(root);
             ret = 1;
         }
     }
-    else
-    {
+    else {
         dbg(lvl_error, "could not open XML file");
     }
 #endif
@@ -1195,34 +1046,31 @@ int xml_parse_file(char *filename, void *data,
  *
  * @return True on success, false on failure.
  */
-int xml_parse_text(const char *document, void *data,
-                   void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
-                   void (*end)(xml_context *, const char *, void *, GError **),
-                   void (*text)(xml_context *, const char *, gsize, void *, GError **))
-{
+int xml_parse_text(
+    const char *document, void *data,
+    void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
+    void (*end)(xml_context *, const char *, void *, GError **),
+    void (*text)(xml_context *, const char *, gsize, void *, GError **)) {
 #if !USE_EZXML
     GMarkupParser parser = {start, end, text, NULL, NULL};
     xml_context *context;
     gboolean result;
 
-    if (!document)
-    {
+    if (!document) {
         dbg(lvl_error, "FATAL: No XML data supplied.");
         return 0;
     }
     context = g_markup_parse_context_new(&parser, 0, data, NULL);
     result = g_markup_parse_context_parse(context, document, strlen(document), NULL);
     g_markup_parse_context_free(context);
-    if (!result)
-    {
+    if (!result) {
         dbg(lvl_error, "FATAL: Cannot parse data as XML: '%s'", document);
         return 0;
     }
 #else
     char *str = g_strdup(document);
     ezxml_t root = ezxml_parse_str(str, strlen(str));
-    if (!root)
-        return 0;
+    if (!root) return 0;
     parse_node_text(root, data, start, end, text);
     ezxml_free(root);
     g_free(str);
@@ -1232,12 +1080,7 @@ int xml_parse_text(const char *document, void *data,
 
 #if !USE_EZXML
 
-static const GMarkupParser parser = {
-    xi_start_element,
-    xi_end_element,
-    xi_text,
-    NULL,
-    NULL};
+static const GMarkupParser parser = {xi_start_element, xi_end_element, xi_text, NULL, NULL};
 /**
  * * Parse the contents of the configuration file
  * *
@@ -1246,8 +1089,7 @@ static const GMarkupParser parser = {
  * * @returns boolean TRUE or FALSE
  * */
 
-static gboolean parse_file(struct xmldocument *document, xmlerror **error)
-{
+static gboolean parse_file(struct xmldocument *document, xmlerror **error) {
     xml_context *context;
     gchar *contents, *message;
     gsize len;
@@ -1261,8 +1103,7 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
 #endif
     context = g_markup_parse_context_new(&parser, G_MARKUP_TREAT_CDATA_AS_TEXT, document, NULL);
 
-    if (!g_file_get_contents(document->href, &contents, &len, error))
-    {
+    if (!g_file_get_contents(document->href, &contents, &len, error)) {
         g_markup_parse_context_free(context);
         return FALSE;
     }
@@ -1272,8 +1113,7 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
     newxmldir = g_strdup(document->href);
     if ((sep = strrchr(newxmldir, '/')))
         *sep = '\0';
-    else
-    {
+    else {
         g_free(newxmldir);
         newxmldir = g_strdup(".");
     }
@@ -1283,8 +1123,7 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
     document->first = NULL;
     document->last = NULL;
     result = g_markup_parse_context_parse(context, contents, len, error);
-    if (!result && error && *error)
-    {
+    if (!result && error && *error) {
         g_markup_parse_context_get_position(context, &line, &chr);
         message = g_strdup_printf("%s at line %d, char %d\n", (*error)->message, line, chr);
         g_free((*error)->message);
@@ -1307,32 +1146,25 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
     return result;
 }
 #else
-static void parse_node(struct xmldocument *document, ezxml_t node)
-{
-    while (node)
-    {
+static void parse_node(struct xmldocument *document, ezxml_t node) {
+    while (node) {
         xi_start_element(NULL, node->name, node->attr, node->attr + 1, document, NULL);
-        if (node->txt)
-            xi_text(NULL, node->txt, strlen(node->txt), document, NULL);
-        if (node->child)
-            parse_node(document, node->child);
+        if (node->txt) xi_text(NULL, node->txt, strlen(node->txt), document, NULL);
+        if (node->child) parse_node(document, node->child);
         xi_end_element(NULL, node->name, document, NULL);
         node = node->ordered;
     }
 }
 
-static gboolean parse_file(struct xmldocument *document, xmlerror **error)
-{
+static gboolean parse_file(struct xmldocument *document, xmlerror **error) {
     FILE *f;
     ezxml_t root;
 
     f = fopen(document->href, "rb");
-    if (!f)
-        return FALSE;
+    if (!f) return FALSE;
     root = ezxml_parse_fp(f);
     fclose(f);
-    if (!root)
-        return FALSE;
+    if (!root) return FALSE;
     document->active = document->xpointer ? 0 : 1;
     document->first = NULL;
     document->last = NULL;
@@ -1351,8 +1183,7 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
  * * @returns boolean TRUE or FALSE (if error detected)
  * */
 
-gboolean config_load(const char *filename, xmlerror **error)
-{
+gboolean config_load(const char *filename, xmlerror **error) {
     struct xmldocument document;
     struct xmlstate *curr = NULL;
     gboolean result;
@@ -1366,8 +1197,7 @@ gboolean config_load(const char *filename, xmlerror **error)
     document.href = filename;
     document.user_data = &curr;
     result = parse_file(&document, error);
-    if (result && curr)
-    {
+    if (result && curr) {
         g_set_error(error, G_MARKUP_ERROR, G_MARKUP_ERROR_PARSE, "element '%s' not closed", curr->element);
         result = FALSE;
     }
@@ -1377,11 +1207,9 @@ gboolean config_load(const char *filename, xmlerror **error)
     return result;
 }
 
-int navit_object_set_methods(void *in, int in_size, void *out, int out_size)
-{
+int navit_object_set_methods(void *in, int in_size, void *out, int out_size) {
     int ret, size = out_size;
-    if (out_size > in_size)
-    {
+    if (out_size > in_size) {
         ret = -1;
         size = in_size;
         memset((char *)out + in_size, 0, out_size - in_size);
@@ -1394,9 +1222,7 @@ int navit_object_set_methods(void *in, int in_size, void *out, int out_size)
     return ret;
 }
 
-struct navit_object *
-navit_object_new(struct attr **attrs, struct object_func *func, int size)
-{
+struct navit_object *navit_object_new(struct attr **attrs, struct object_func *func, int size) {
     struct navit_object *ret = g_malloc0(size);
     ret->func = func;
     ret->attrs = attr_list_dup(attrs);
@@ -1404,41 +1230,28 @@ navit_object_new(struct attr **attrs, struct object_func *func, int size)
     return ret;
 }
 
-struct navit_object *
-navit_object_ref(struct navit_object *obj)
-{
+struct navit_object *navit_object_ref(struct navit_object *obj) {
     obj->refcount++;
     dbg(lvl_debug, "refcount %s %p %d", attr_to_name(obj->func->type), obj, obj->refcount);
     return obj;
 }
 
-void *navit_object_unref(struct navit_object *obj)
-{
-    if (obj)
-    {
+void *navit_object_unref(struct navit_object *obj) {
+    if (obj) {
         obj->refcount--;
         dbg(lvl_debug, "refcount %s %p %d", attr_to_name(obj->func->type), obj, obj->refcount);
-        if (obj->refcount <= 0 && obj->func && obj->func->destroy)
-            obj->func->destroy(obj);
+        if (obj->refcount <= 0 && obj->func && obj->func->destroy) obj->func->destroy(obj);
     }
     return NULL;
 }
 
-struct attr_iter
-{
+struct attr_iter {
     void *last;
 };
 
-struct attr_iter *
-navit_object_attr_iter_new(void *unused)
-{
-    return g_new0(struct attr_iter, 1);
-}
+struct attr_iter *navit_object_attr_iter_new(void *unused) { return g_new0(struct attr_iter, 1); }
 
-void navit_object_attr_iter_destroy(struct attr_iter *iter)
-{
-    g_free(iter);
-}
+void navit_object_attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
 
 /**
  * @brief Generic get function
@@ -1465,35 +1278,29 @@ void navit_object_attr_iter_destroy(struct attr_iter *iter)
  *
  * @return True if a matching attribute was found, false if not.
  */
-int navit_object_get_attr(struct navit_object *obj, enum attr_type type, struct attr *attr, struct attr_iter *iter)
-{
+int navit_object_get_attr(struct navit_object *obj, enum attr_type type, struct attr *attr, struct attr_iter *iter) {
     return attr_generic_get_attr(obj->attrs, NULL, type, attr, iter);
 }
 
-void navit_object_callbacks(struct navit_object *obj, struct attr *attr)
-{
+void navit_object_callbacks(struct navit_object *obj, struct attr *attr) {
     if (obj->attrs && obj->attrs[0] && obj->attrs[0]->type == attr_callback_list)
         callback_list_call_attr_2(obj->attrs[0]->u.callback_list, attr->type, attr->u.data, 0);
 }
 
-int navit_object_set_attr(struct navit_object *obj, struct attr *attr)
-{
+int navit_object_set_attr(struct navit_object *obj, struct attr *attr) {
     dbg(lvl_debug, "enter, obj=%p, attr=%p (%s)", obj, attr, attr_to_name(attr->type));
     obj->attrs = attr_generic_set_attr(obj->attrs, attr);
     navit_object_callbacks(obj, attr);
     return 1;
 }
 
-int navit_object_add_attr(struct navit_object *obj, struct attr *attr)
-{
+int navit_object_add_attr(struct navit_object *obj, struct attr *attr) {
     dbg(lvl_debug, "enter, obj=%p, attr=%p (%s)", obj, attr, attr_to_name(attr->type));
-    if (attr->type == attr_callback)
-    {
+    if (attr->type == attr_callback) {
         struct callback_list *cbl;
         if (obj->attrs && obj->attrs[0] && obj->attrs[0]->type == attr_callback_list)
             cbl = obj->attrs[0]->u.callback_list;
-        else
-        {
+        else {
             struct attr attr;
             cbl = callback_list_new();
             attr.type = attr_callback_list;
@@ -1509,12 +1316,9 @@ int navit_object_add_attr(struct navit_object *obj, struct attr *attr)
     return 1;
 }
 
-int navit_object_remove_attr(struct navit_object *obj, struct attr *attr)
-{
-    if (attr->type == attr_callback)
-    {
-        if (obj->attrs && obj->attrs[0] && obj->attrs[0]->type == attr_callback_list)
-        {
+int navit_object_remove_attr(struct navit_object *obj, struct attr *attr) {
+    if (attr->type == attr_callback) {
+        if (obj->attrs && obj->attrs[0] && obj->attrs[0]->type == attr_callback_list) {
             callback_list_remove(obj->attrs[0]->u.callback_list, attr->u.callback);
             return 1;
         }
@@ -1527,8 +1331,7 @@ int navit_object_remove_attr(struct navit_object *obj, struct attr *attr)
     return 1;
 }
 
-void navit_object_destroy(struct navit_object *obj)
-{
+void navit_object_destroy(struct navit_object *obj) {
     attr_list_free(obj->attrs);
     g_free(obj);
 }

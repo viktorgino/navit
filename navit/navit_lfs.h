@@ -41,13 +41,13 @@
 #ifdef __MSVCRT__
 
 #undef lseek
-#define lseek(fd,offset,whence) _lseeki64(fd,offset,whence)
+#define lseek(fd, offset, whence) _lseeki64(fd, offset, whence)
 
 #undef ftello
 #define ftello(f) ftello64(f)
 
 #undef fseeko
-#define fseeko(f,offset,whence) fseeko64(f,offset,whence)
+#define fseeko(f, offset, whence) fseeko64(f, offset, whence)
 
 #undef off_t
 #define off_t long long
@@ -69,4 +69,3 @@
 
 #define __NAVIT_LFS_H__
 #endif
-

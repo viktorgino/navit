@@ -2,13 +2,11 @@
 
 #include <glib.h>
 #include "config_loader_layout.h"
-extern "C"
-{
+extern "C" {
 #include "util.h"
 }
 
-struct draw_polyline_shape
-{
+struct draw_polyline_shape {
     int wi;
     int step;
     int fow;
@@ -17,8 +15,7 @@ struct draw_polyline_shape
     int l, lscale;
 };
 
-struct draw_polyline_context
-{
+struct draw_polyline_context {
     QVector<LayoutCoord *> res;
     struct draw_polyline_shape shape;
     struct draw_polyline_shape prev_shape;

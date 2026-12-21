@@ -13,14 +13,13 @@
 #include "navithelper.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -35,15 +34,13 @@ extern "C"
 
 Q_DECLARE_METATYPE(struct item *)
 
-struct Address
-{
+struct Address {
     QString country;
     QString town;
     QString street;
     QString house;
 };
-struct SearchResult
-{
+struct SearchResult {
     int index;
     QString distance;
     QString addressString;
@@ -55,24 +52,23 @@ struct SearchResult
 
 Q_DECLARE_METATYPE(SearchResult)
 
-class SearchWorker : public QThread
-{
+class SearchWorker : public QThread {
     Q_OBJECT
-public:
-    SearchWorker(NavitInstance *navit, struct search_list *searchResultList, QString searchQuery, enum attr_type search_type);
+   public:
+    SearchWorker(
+        NavitInstance *navit, struct search_list *searchResultList, QString searchQuery, enum attr_type search_type);
     void run() override;
-signals:
+   signals:
     void gotSearchResult(SearchResult result);
 
-private:
+   private:
     NavitInstance *m_navitInstance;
     struct search_list *m_searchResultList;
     QString m_searchQuery;
     enum attr_type m_search_type;
 };
 
-class NavitSearchModel : public QAbstractItemModel
-{
+class NavitSearchModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
     Q_PROPERTY(SearchType currentSearchType READ getSearchType WRITE changeSearchType NOTIFY searchTypeChanged)
@@ -82,20 +78,12 @@ class NavitSearchModel : public QAbstractItemModel
     Q_PROPERTY(QString street READ getStreet NOTIFY addressChanged)
     Q_PROPERTY(QString house READ getHouse NOTIFY addressChanged)
 
-public:
-    enum SearchModelRoles
-    {
-        LabelRole = Qt::UserRole + 1,
-        NameRole,
-        IconRole,
-        AddressRole,
-        DistanceRole
-    };
+   public:
+    enum SearchModelRoles { LabelRole = Qt::UserRole + 1, NameRole, IconRole, AddressRole, DistanceRole };
 
-    enum SearchType
-    {
+    enum SearchType {
         SearchCountry = attr_country_all,
-        SearchTown = attr_town_or_district_name, // attr_town_or_district_name or attr_town_postal
+        SearchTown = attr_town_or_district_name,  // attr_town_or_district_name or attr_town_postal
         SearchStreet = attr_street_name,
         SearchHouse = attr_house_number
     };
@@ -115,7 +103,7 @@ public:
 
     void setNavit(NavitInstance *navitInstance);
     void search_list_set_default_country();
-public slots:
+   public slots:
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
@@ -130,14 +118,14 @@ public slots:
     void select(int index);
     void search();
     void reset();
-signals:
+   signals:
     void searchTypeChanged();
     void searchQueryChanged();
     void addressChanged();
-private slots:
+   private slots:
     void receiveSearchResult(SearchResult result);
 
-private:
+   private:
     NavitInstance *m_navitInstance = nullptr;
 
     QList<SearchResult> m_searchResults;
@@ -168,22 +156,10 @@ private:
 
     void viewOnMap(SearchResult pointMap);
 
-    QString getCountry()
-    {
-        return m_address.address.country;
-    }
-    QString getTown()
-    {
-        return m_address.address.town;
-    }
-    QString getStreet()
-    {
-        return m_address.address.street;
-    }
-    QString getHouse()
-    {
-        return m_address.address.house;
-    }
+    QString getCountry() { return m_address.address.country; }
+    QString getTown() { return m_address.address.town; }
+    QString getStreet() { return m_address.address.street; }
+    QString getHouse() { return m_address.address.house; }
 };
 
-#endif // NAVITSEARCHMODEL_H
+#endif  // NAVITSEARCHMODEL_H

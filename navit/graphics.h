@@ -44,8 +44,7 @@
 
 #include <glib.h>
 
-extern "C"
-{
+extern "C" {
 #include "coord.h"
 #include "item.h"
 #include "point.h"
@@ -75,8 +74,7 @@ struct graphics_keyboard_priv;
 /**
  * Describes an instance of the native on-screen keyboard or other input method.
  */
-struct graphics_keyboard
-{
+struct graphics_keyboard {
     int w; /**< The width of the area obscured by the keyboard (-1 for full width) */
     int h; /**< The height of the area obscured by the keyboard (-1 for full height) */
     /* TODO mode is currently a copy of the respective value in the internal GUI and uses the same values.
@@ -109,32 +107,27 @@ struct graphics_keyboard
  * elements, while constraining other elements such as OSDs or UI controls to an area that is guaranteed
  * to be visible as long as Navit is in the foreground.
  */
-struct padding
-{
+struct padding {
     int left;
     int top;
     int right;
     int bottom;
 };
 
-struct graphics_font_methods
-{
+struct graphics_font_methods {
     void (*font_destroy)(struct graphics_font_priv *font);
 };
 
-struct graphics_font
-{
+struct graphics_font {
     struct graphics_font_priv *priv;
     struct graphics_font_methods meth;
 };
 
-struct graphics_image_methods
-{
+struct graphics_image_methods {
     void (*image_destroy)(struct graphics_image_priv *img);
 };
 
-struct graphics_image
-{
+struct graphics_image {
     struct graphics_image_priv *priv;
     struct graphics_image_methods meth;
     int width;
@@ -142,8 +135,7 @@ struct graphics_image
     struct point hot;
 };
 
-struct graphics_data_image
-{
+struct graphics_data_image {
     void *data;
     int size;
 };
@@ -157,8 +149,7 @@ struct graphics_data_image
  * polygon hole structure, and if label != NULL, a series of zero terminated
  * strings followed by another zero for label.
  */
-struct displayitem
-{
+struct displayitem {
     struct displayitem *next = nullptr;
     struct item item{};
     QString label;
@@ -167,12 +158,10 @@ struct displayitem
     int flags = 0;
     QVector<LayoutCoord *> coords;
 
-    ~displayitem()
-    {
+    ~displayitem() {
         qDeleteAll(coords);
         coords.clear();
-        for (auto &hole : holes)
-        {
+        for (auto &hole : holes) {
             qDeleteAll(hole);
         }
         holes.clear();
@@ -199,9 +188,8 @@ struct transformation;
 
 class Graphics;
 
-class GraphicsContext
-{
-public:
+class GraphicsContext {
+   public:
     GraphicsContext(NavitGraphicsContextInterface &contextInterface, Graphics *graphics);
     ~GraphicsContext();
     void set_foreground(const QColor &c);
@@ -212,12 +200,11 @@ public:
 
     NavitGraphicsContextInterface &get_context_interface();
 
-private:
+   private:
     NavitGraphicsContextInterface &m_contextInterface;
     Graphics *m_graphics;
 };
-struct display_context
-{
+struct display_context {
     Graphics *gra;
     LayoutItemGraphElement *element;
     GraphicsContext *gc;
@@ -230,12 +217,13 @@ struct display_context
     int maxlen;
 };
 
-class Graphics : public QObject
-{
+class Graphics : public QObject {
     Q_OBJECT
-public:
+   public:
     Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, QObject *parent = nullptr);
-    Graphics(NavitInterface &navit, Graphics &parent_graphics, point *p, int w, int h, int wraparound, QObject *parent = nullptr);
+    Graphics(
+        NavitInterface &navit, Graphics &parent_graphics, point *p, int w, int h, int wraparound,
+        QObject *parent = nullptr);
     ~Graphics();
     GraphicsFunctions &get_graphics_functions();
     NavitGraphicsInterface &get_graphics_interface();
@@ -262,7 +250,9 @@ public:
     void draw_circle(GraphicsContext *gc, LayoutCoord *p, int r);
     void draw_rectangle(GraphicsContext *gc, LayoutCoord *p, int w, int h);
     void draw_rectangle_rounded(GraphicsContext *gc, struct point *plu, int w, int h, int r, int fill);
-    void draw_text(GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, LayoutCoord *p, int dx, int dy);
+    void draw_text(
+        GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, LayoutCoord *p, int dx,
+        int dy);
     void draw_polygon(GraphicsContext *gc, QVector<LayoutCoord *> &pin);
     void get_text_bbox(struct graphics_font *font, QString &text, int dx, int dy, struct point *ret, int estimate);
     void overlay_disable(int disable);
@@ -276,7 +266,8 @@ public:
     QString texture_path(QString &texture);
     void draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t, char *label);
 
-    void display_draw_arrow(LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled);
+    void display_draw_arrow(
+        LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled);
 
     struct item *displayitem_get_item(struct displayitem *di);
     int displayitem_get_coord_count(struct displayitem *di);
@@ -293,8 +284,11 @@ public:
     int dpi_scale(int p);
     struct point dpi_scale_point(LayoutCoord *point);
     struct point dpi_scale_point(point *point);
-    void label_line(GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, QVector<LayoutCoord *> points, QString &label);
-    void display_add(struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
+    void label_line(
+        GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, QVector<LayoutCoord *> points,
+        QString &label);
+    void display_add(
+        struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
     static void static_dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p, void *context);
 
     GHashTable *getImageCacheHash();
@@ -306,7 +300,7 @@ public:
     void font_destroy_all();
     int get_dpi_factor();
 
-private:
+   private:
     std::optional<Graphics *> m_parent;
     NavitInterface &m_navit;
     GraphicsFunctions &m_graphics_functions;
@@ -344,18 +338,29 @@ private:
     void draw_polygon_with_holes_clipped(GraphicsContext *gc, QVector<LayoutCoord *> &pin, DisplayitemPolyHoles &holes);
     void clip_polygon(struct point_rect *r, QVector<LayoutCoord *> &in, QVector<LayoutCoord *> &out);
     int limit_count(QVector<LayoutCoord *> &coords, int count);
-    void multiline_label_draw(GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label, int line_spacing);
-    void displayitem_transform_holes(struct transformation *trans, enum projection pro, DisplayitemPolyHoles &in, DisplayitemPolyHoles &out, int mindist);
+    void multiline_label_draw(
+        GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label,
+        int line_spacing);
+    void displayitem_transform_holes(
+        struct transformation *trans, enum projection pro, DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
+        int mindist);
     void displayitem_free_holes(DisplayitemPolyHoles &holes);
     void displayitem_draw_polygon(struct display_context *dc, QVector<LayoutCoord *> &pa, DisplayitemPolyHoles &holes);
     void draw_polygon_with_holes(GraphicsContext *gc, QVector<LayoutCoord *> &pin, DisplayitemPolyHoles &holes);
-    void displayitem_draw_polyline(struct display_context *dc, LayoutPolyline *element, QVector<LayoutCoord *> &pa, QVector<int> &widths);
-    void displayitem_draw_circle(struct displayitem *di, struct display_context *dc, LayoutCircle *element, LayoutCoord *pa);
-    void displayitem_draw_text(struct displayitem *di, struct display_context *dc, LayoutText *element, QVector<LayoutCoord *> &coords, DisplayitemPolyHoles &holes);
-    void displayitem_draw_icon(struct displayitem *di, struct display_context *dc, LayoutIcon *element, LayoutCoord *pa, Layout *layout);
+    void displayitem_draw_polyline(
+        struct display_context *dc, LayoutPolyline *element, QVector<LayoutCoord *> &pa, QVector<int> &widths);
+    void displayitem_draw_circle(
+        struct displayitem *di, struct display_context *dc, LayoutCircle *element, LayoutCoord *pa);
+    void displayitem_draw_text(
+        struct displayitem *di, struct display_context *dc, LayoutText *element, QVector<LayoutCoord *> &coords,
+        DisplayitemPolyHoles &holes);
+    void displayitem_draw_icon(
+        struct displayitem *di, struct display_context *dc, LayoutIcon *element, LayoutCoord *pa, Layout *layout);
     void display_draw_arrows(struct display_context *dc, QVector<LayoutCoord *> &pnt, QVector<int> &widths, int filled);
-    void display_draw_spike(LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc);
-    void display_draw_spikes(struct display_context *dc, QVector<LayoutCoord *> &pnt, QVector<int> &widths, int distance);
+    void display_draw_spike(
+        LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc);
+    void display_draw_spikes(
+        struct display_context *dc, QVector<LayoutCoord *> &pnt, QVector<int> &widths, int distance);
     void displayitem_draw_image(struct displayitem *di, struct display_context *dc, LayoutCoord *pa);
 };
 

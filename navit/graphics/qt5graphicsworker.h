@@ -8,8 +8,7 @@
 #include <QHash>
 
 #include "navit.h"
-extern "C"
-{
+extern "C" {
 #include "config.h"
 
 #include "callback.h"
@@ -32,27 +31,23 @@ extern "C"
 #include "graphics_qt5.h"
 #include <QSocketNotifier>
 
-class Qt5GraphicsWorker : public QObject
-{
+class Qt5GraphicsWorker : public QObject {
     Q_OBJECT
-public:
+   public:
     Qt5GraphicsWorker(QObject *parent = nullptr);
-    struct eventWatch
-    {
+    struct eventWatch {
         QSocketNotifier *sn;
         struct callback *cb;
         int fd;
     };
 
-    struct eventTimeout
-    {
+    struct eventTimeout {
         int id;
         struct callback *cb;
         int type;
     };
 
-    struct eventIdle
-    {
+    struct eventIdle {
         int id;
         struct callback *cb;
     };
@@ -71,13 +66,13 @@ public:
     void setNumAttr(NavitInstance *navitInstance, int type, int value);
     void centerOnPosition(NavitInstance *navitInstance);
 
-signals:
+   signals:
     void addIdle(struct eventIdle *ei);
     void addTimeout(struct eventTimeout *et, int timeout);
     void removeIdle(struct eventIdle *ei);
     void removeTimeout(struct eventTimeout *et);
 
-public slots:
+   public slots:
     void watchEvent(int id);
 
     void addIdleHandler(struct eventIdle *ei);
@@ -85,12 +80,12 @@ public slots:
     void removeIdleHandler(struct eventIdle *ei);
     void removeTimeoutHandler(struct eventTimeout *et);
 
-protected:
+   protected:
     void timerEvent(QTimerEvent *event);
 
-private:
+   private:
 };
 
 extern Qt5GraphicsWorker *qt5_timer;
 
-#endif // QT5GRAPHICSWORKER_H
+#endif  // QT5GRAPHICSWORKER_H

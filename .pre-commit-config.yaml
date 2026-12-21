@@ -1,0 +1,31 @@
+# Install once with:  pip install pre-commit && pre-commit install
+# Run on everything:  pre-commit run --all-files
+exclude: |
+  (?x)^(
+    navit/fib-1\.1/|
+    navit/support/|
+    navit/graphics/gui/NavitGUI/assets/|
+    po/|
+    docs/
+  )
+repos:
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v19.1.0
+    hooks:
+      - id: clang-format
+        types_or: [c, c++]
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 25.1.0
+    hooks:
+      - id: black
+        args: [--line-length=120]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-yaml
+        exclude: ^\.circleci/
+      - id: check-json
+        exclude: ^\.vscode/

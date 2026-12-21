@@ -54,22 +54,18 @@ static void event_qt5_remove_timeout(struct event_timeout *to);
 Qt5GraphicsWorker *qt5_timer = nullptr;
 QThread *qt5_event_thread = nullptr;
 
-static void event_qt5_main_loop_run(void)
-{
-    qDebug() << "Starting mainloop";
-}
+static void event_qt5_main_loop_run(void) { qDebug() << "Starting mainloop"; }
 
-static void event_qt5_main_loop_quit(void)
-{
+static void event_qt5_main_loop_quit(void) {
     qDebug() << "Quitting mainloop";
 
     exit(0);
 }
 
-static struct event_watch *event_qt5_add_watch(int fd, enum event_watch_cond cond, struct callback *cb)
-{
+static struct event_watch *event_qt5_add_watch(int fd, enum event_watch_cond cond, struct callback *cb) {
     qDebug() << "Adding watch : " << fd;
-    struct Qt5GraphicsWorker::eventWatch *ew = (Qt5GraphicsWorker::eventWatch *)malloc(sizeof(struct Qt5GraphicsWorker::eventWatch));
+    struct Qt5GraphicsWorker::eventWatch *ew =
+        (Qt5GraphicsWorker::eventWatch *)malloc(sizeof(struct Qt5GraphicsWorker::eventWatch));
     ew->fd = fd;
     ew->cb = cb;
 
@@ -79,8 +75,7 @@ static struct event_watch *event_qt5_add_watch(int fd, enum event_watch_cond con
     return (event_watch *)ew;
 }
 
-static void event_qt5_remove_watch(struct event_watch *ew)
-{
+static void event_qt5_remove_watch(struct event_watch *ew) {
     Qt5GraphicsWorker::eventWatch *watch = (Qt5GraphicsWorker::eventWatch *)ew;
     qDebug() << "Removing watch : " << watch->fd;
     qt5_timer->m_watches.remove(watch->fd);
@@ -88,9 +83,9 @@ static void event_qt5_remove_watch(struct event_watch *ew)
     g_free(watch);
 }
 
-static struct event_timeout *event_qt5_add_timeout(int timeout, int multi, struct callback *cb)
-{
-    struct Qt5GraphicsWorker::eventTimeout *et = (Qt5GraphicsWorker::eventTimeout *)malloc(sizeof(struct Qt5GraphicsWorker::eventTimeout));
+static struct event_timeout *event_qt5_add_timeout(int timeout, int multi, struct callback *cb) {
+    struct Qt5GraphicsWorker::eventTimeout *et =
+        (Qt5GraphicsWorker::eventTimeout *)malloc(sizeof(struct Qt5GraphicsWorker::eventTimeout));
     et->type = !!multi;
     et->cb = cb;
 
@@ -98,77 +93,55 @@ static struct event_timeout *event_qt5_add_timeout(int timeout, int multi, struc
     return (event_timeout *)et;
 }
 
-static void event_qt5_remove_timeout(struct event_timeout *et)
-{
+static void event_qt5_remove_timeout(struct event_timeout *et) {
     Qt5GraphicsWorker::eventTimeout *timeout = (Qt5GraphicsWorker::eventTimeout *)et;
     qDebug() << "Removing timeout : " << timeout->id;
     emit qt5_timer->removeTimeout(timeout);
 }
 
-static struct event_idle *event_qt5_add_idle(int priority, struct callback *cb)
-{
-    struct Qt5GraphicsWorker::eventIdle *et = (Qt5GraphicsWorker::eventIdle *)malloc(sizeof(struct Qt5GraphicsWorker::eventIdle));
+static struct event_idle *event_qt5_add_idle(int priority, struct callback *cb) {
+    struct Qt5GraphicsWorker::eventIdle *et =
+        (Qt5GraphicsWorker::eventIdle *)malloc(sizeof(struct Qt5GraphicsWorker::eventIdle));
     et->cb = cb;
 
     emit qt5_timer->addIdle(et);
     return (struct event_idle *)et;
 }
 
-static struct event_thread *event_qt5_add_thread(struct callback *cb)
-{
-    return nullptr;
-}
+static struct event_thread *event_qt5_add_thread(struct callback *cb) { return nullptr; }
 
-static void event_qt5_remove_idle(struct event_idle *ev)
-{
+static void event_qt5_remove_idle(struct event_idle *ev) {
     Qt5GraphicsWorker::eventIdle *idle = (Qt5GraphicsWorker::eventIdle *)ev;
     qDebug() << "Removing idle : " << idle->id;
     emit qt5_timer->removeIdle(idle);
 }
 
-static void event_qt5_call_callback(struct callback_list *cb)
-{
-    qDebug() << "event_qt5_call_callback";
-}
+static void event_qt5_call_callback(struct callback_list *cb) { qDebug() << "event_qt5_call_callback"; }
 
 static struct event_methods event_qt5_methods = {
-    event_qt5_main_loop_run,
-    event_qt5_main_loop_quit,
-    event_qt5_add_watch,
-    event_qt5_remove_watch,
-    event_qt5_add_timeout,
-    event_qt5_remove_timeout,
-    event_qt5_add_idle,
-    event_qt5_remove_idle,
-    event_qt5_add_thread,
-    event_qt5_call_callback,
+    event_qt5_main_loop_run, event_qt5_main_loop_quit, event_qt5_add_watch, event_qt5_remove_watch,
+    event_qt5_add_timeout,   event_qt5_remove_timeout, event_qt5_add_idle,  event_qt5_remove_idle,
+    event_qt5_add_thread,    event_qt5_call_callback,
 };
-static struct event_priv *event_qt5_new(struct event_methods *meth)
-{
+static struct event_priv *event_qt5_new(struct event_methods *meth) {
     QThread::currentThread()->setObjectName("main");
     *meth = event_qt5_methods;
 
     qDebug() << "Starting event thread : " << QThread::currentThread();
 
-    if (!qt5_timer)
-    {
+    if (!qt5_timer) {
         qt5_timer = new Qt5GraphicsWorker();
     }
 
-    if (!qt5_event_thread)
-    {
+    if (!qt5_event_thread) {
         qt5_event_thread = new QThread;
         qt5_event_thread->setObjectName("event thread");
         qt5_event_thread->start();
     }
-    if (qt5_timer)
-    {
+    if (qt5_timer) {
         qt5_timer->moveToThread(qt5_event_thread);
     }
     return nullptr;
 }
 
-void qt5_event_init(void)
-{
-    plugin_register_category(plugin_category_event, "qt5", (void *)event_qt5_new);
-}
+void qt5_event_init(void) { plugin_register_category(plugin_category_event, "qt5", (void *)event_qt5_new); }

@@ -30,8 +30,7 @@
 #include "plugin_loader.h"
 #include "transform_2.h"
 
-extern "C"
-{
+extern "C" {
 #include "coord.h"
 #include "point.h"
 #include "attr.h"
@@ -45,8 +44,7 @@ typedef struct _GList GList;
 #endif
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
     /* prototypes */
     enum attr_type;
@@ -71,10 +69,9 @@ extern "C"
 }
 #endif
 
-class Navit : public QObject, public NavitInterface
-{
+class Navit : public QObject, public NavitInterface {
     Q_OBJECT
-public:
+   public:
     Navit(NavitConfig &navitConfig, QObject *parent = nullptr);
     ~Navit();
 
@@ -167,7 +164,7 @@ public:
 
     static char *get_user_data_directory(int create);
 
-signals:
+   signals:
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
     void fixTypeChanged(double &hdop);
@@ -175,12 +172,12 @@ signals:
     void satellitesChanged(int satellites);
     void requestDraw();
 
-private slots:
+   private slots:
     void onVehiclePositionUpdated(const coord_geo &position);
     void onPositionChanged(const coord_geo &position);
     void onDraw();
 
-private:
+   private:
     NavitConfig &m_config;
     PluginLoader m_plugins;
     Graphics m_graphics;

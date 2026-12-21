@@ -23,9 +23,8 @@
 
 #ifndef WINDOW_H
 #define WINDOW_H
-struct window
-{
-	void *priv;									   /**< Private data of the graphics implementation */
-	int (*fullscreen)(struct window *win, int on); /**< Method to toggle fullscreen mode */
+struct window {
+    void *priv;                                    /**< Private data of the graphics implementation */
+    int (*fullscreen)(struct window *win, int on); /**< Method to toggle fullscreen mode */
 };
 #endif

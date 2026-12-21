@@ -8,15 +8,14 @@
 #include "navitinstance.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -26,19 +25,13 @@ extern "C"
 #include "mapset.h"
 }
 
-class NavitMapsModel : public QAbstractItemModel
-{
+class NavitMapsModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
-public:
+   public:
     NavitMapsModel(QObject *parent = 0);
 
-    enum MapsModelRoles
-    {
-        NameRole = Qt::UserRole + 1,
-        ActionRole,
-        ImageUrlRole
-    };
+    enum MapsModelRoles { NameRole = Qt::UserRole + 1, ActionRole, ImageUrlRole };
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -54,10 +47,10 @@ public:
     Q_INVOKABLE void toggleMap(QString name);
     Q_INVOKABLE void update();
 
-private:
+   private:
     QList<QVariantMap> m_maps;
     NavitInstance *m_navitInstance = nullptr;
     QString getMapLabel(struct map *map);
 };
 
-#endif // NAVITMAPSMODEL_H
+#endif  // NAVITMAPSMODEL_H

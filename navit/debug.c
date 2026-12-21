@@ -66,14 +66,11 @@ static FILE *debug_fp;
 
 #if defined(_WIN32) || defined(__CEGCC__)
 
-static void sigsegv(int sig)
-{
-}
+static void sigsegv(int sig) {}
 
 #else
 #include <unistd.h>
-static void sigsegv(int sig)
-{
+static void sigsegv(int sig) {
     char buffer[256];
     int retval;
     if (segv_level > 1)
@@ -86,8 +83,7 @@ static void sigsegv(int sig)
 }
 #endif
 
-void debug_init(const char *program_name)
-{
+void debug_init(const char *program_name) {
 #ifndef HAVE_API_ANDROID
     gdb_program = g_strdup(program_name);
     signal(SIGSEGV, sigsegv);
@@ -100,28 +96,21 @@ void debug_init(const char *program_name)
 #endif
 }
 
-static void debug_update_level(gpointer key, gpointer value, gpointer user_data)
-{
-    if (max_debug_level < GPOINTER_TO_INT(value))
-        max_debug_level = GPOINTER_TO_INT(value);
+static void debug_update_level(gpointer key, gpointer value, gpointer user_data) {
+    if (max_debug_level < GPOINTER_TO_INT(value)) max_debug_level = GPOINTER_TO_INT(value);
 }
 
-void debug_set_global_level(dbg_level level, int override_old_value)
-{
-    if (global_debug_level == GLOBAL_DEBUG_LEVEL_UNSET || override_old_value)
-    {
+void debug_set_global_level(dbg_level level, int override_old_value) {
+    if (global_debug_level == GLOBAL_DEBUG_LEVEL_UNSET || override_old_value) {
         global_debug_level = level;
-        if (max_debug_level < global_debug_level)
-        {
+        if (max_debug_level < global_debug_level) {
             max_debug_level = global_debug_level;
         }
     }
 }
 
-void debug_level_set(const char *name, dbg_level level)
-{
-    if (!strcmp(name, "segv"))
-    {
+void debug_level_set(const char *name, dbg_level level) {
+    if (!strcmp(name, "segv")) {
 #ifndef HAVE_API_ANDROID
         segv_level = level;
         if (segv_level)
@@ -130,56 +119,42 @@ void debug_level_set(const char *name, dbg_level level)
             signal(SIGSEGV, NULL);
 #endif
     }
-    else if (!strcmp(name, "timestamps"))
-    {
+    else if (!strcmp(name, "timestamps")) {
         timestamp_prefix = level;
     }
-    else if (!strcmp(name, DEBUG_MODULE_GLOBAL))
-    {
+    else if (!strcmp(name, DEBUG_MODULE_GLOBAL)) {
         debug_set_global_level(level, 0);
     }
-    else
-    {
+    else {
         g_hash_table_insert(debug_hash, g_strdup(name), GINT_TO_POINTER(level));
         g_hash_table_foreach(debug_hash, debug_update_level, NULL);
     }
 }
 
-static dbg_level parse_dbg_level(struct attr *dbg_level_attr, struct attr *level_attr)
-{
-    if (dbg_level_attr)
-    {
-        if (!strcmp(dbg_level_attr->u.str, "error"))
-        {
+static dbg_level parse_dbg_level(struct attr *dbg_level_attr, struct attr *level_attr) {
+    if (dbg_level_attr) {
+        if (!strcmp(dbg_level_attr->u.str, "error")) {
             return lvl_error;
         }
-        if (!strcmp(dbg_level_attr->u.str, "warning"))
-        {
+        if (!strcmp(dbg_level_attr->u.str, "warning")) {
             return lvl_warning;
         }
-        if (!strcmp(dbg_level_attr->u.str, "info"))
-        {
+        if (!strcmp(dbg_level_attr->u.str, "info")) {
             return lvl_info;
         }
-        if (!strcmp(dbg_level_attr->u.str, "debug"))
-        {
+        if (!strcmp(dbg_level_attr->u.str, "debug")) {
             return lvl_debug;
         }
         dbg(lvl_error, "Invalid debug level in config: '%s'", dbg_level_attr->u.str);
     }
-    else if (level_attr)
-    {
-        if (level_attr->u.num >= lvl_error &&
-            level_attr->u.num <= lvl_debug)
-            return level_attr->u.num;
+    else if (level_attr) {
+        if (level_attr->u.num >= lvl_error && level_attr->u.num <= lvl_debug) return level_attr->u.num;
         dbg(lvl_error, "Invalid debug level in config: %ld", level_attr->u.num);
     }
     return lvl_unset;
 }
 
-struct debug *
-debug_new(struct attr *parent, struct attr **attrs)
-{
+struct debug *debug_new(struct attr *parent, struct attr **attrs) {
     struct attr *name, *dbg_level_attr, *level_attr;
     dbg_level level;
     name = attr_search(attrs, attr_name);
@@ -187,46 +162,37 @@ debug_new(struct attr *parent, struct attr **attrs)
     level_attr = attr_search(attrs, attr_level);
     level = parse_dbg_level(dbg_level_attr, level_attr);
 #ifdef HAVE_SOCKET
-    if (!name && level == lvl_unset)
-    {
+    if (!name && level == lvl_unset) {
         struct attr *socket_attr = attr_search(attrs, attr_socket);
         char *p, *s;
-        if (!socket_attr)
-            return NULL;
+        if (!socket_attr) return NULL;
         s = g_strdup(socket_attr->u.str);
         p = strchr(s, ':');
-        if (!p)
-        {
+        if (!p) {
             g_free(s);
             return NULL;
         }
         *p++ = '\0';
         debug_sin.sin_family = AF_INET;
-        if (!inet_aton(s, &debug_sin.sin_addr))
-        {
+        if (!inet_aton(s, &debug_sin.sin_addr)) {
             g_free(s);
             return NULL;
         }
         debug_sin.sin_port = ntohs(atoi(p));
-        if (debug_socket == -1)
-            debug_socket = socket(PF_INET, SOCK_DGRAM, 0);
+        if (debug_socket == -1) debug_socket = socket(PF_INET, SOCK_DGRAM, 0);
         g_free(s);
         return (struct debug *)&dummy;
     }
 #endif
-    if (!name || level == lvl_unset)
-        return NULL;
+    if (!name || level == lvl_unset) return NULL;
     debug_level_set(name->u.str, level);
     return (struct debug *)&dummy;
 }
 
-dbg_level debug_level_get(const char *message_category)
-{
-    if (!debug_hash)
-        return DEFAULT_DEBUG_LEVEL;
+dbg_level debug_level_get(const char *message_category) {
+    if (!debug_hash) return DEFAULT_DEBUG_LEVEL;
     gpointer level = g_hash_table_lookup(debug_hash, message_category);
-    if (!level)
-    {
+    if (!level) {
         return DEFAULT_DEBUG_LEVEL;
     }
     return GPOINTER_TO_INT(level);
@@ -235,14 +201,14 @@ dbg_level debug_level_get(const char *message_category)
 /**
  * @brief Write a timestamp to a string buffer
  *
- * Timestamp has the format "HH:MM:SS:mmm|" (with mmm=milliseconds), or under Windows "SSSSS:uuuuuu|" (with uuuuuu=microseconds)
+ * Timestamp has the format "HH:MM:SS:mmm|" (with mmm=milliseconds), or under Windows "SSSSS:uuuuuu|" (with
+ * uuuuuu=microseconds)
  *
  * @param[out] buffer The buffer to write to
  *
  * @warning Buffer overflow may occur on @p buffer, if it is less than 14-bytes long (13 chars will be stored at max)
  */
-static void debug_timestamp(char *buffer)
-{
+static void debug_timestamp(char *buffer) {
 #if defined HAVE_API_WIN32_CE || defined _WIN32
     LARGE_INTEGER counter, frequency;
     double val;
@@ -257,51 +223,43 @@ static void debug_timestamp(char *buffer)
 #else
     struct timeval tv;
 
-    if (gettimeofday(&tv, NULL) == -1)
-        return;
+    if (gettimeofday(&tv, NULL) == -1) return;
     /* Timestamps are UTC */
-    sprintf(buffer,
-            "%02d:%02d:%02d.%03d|",
-            (int)(tv.tv_sec / 3600) % 24,
-            (int)(tv.tv_sec / 60) % 60,
-            (int)tv.tv_sec % 60,
-            (int)tv.tv_usec / 1000);
+    sprintf(
+        buffer, "%02d:%02d:%02d.%03d|", (int)(tv.tv_sec / 3600) % 24, (int)(tv.tv_sec / 60) % 60, (int)tv.tv_sec % 60,
+        (int)tv.tv_usec / 1000);
 #endif
 }
 
-static char *dbg_level_to_string(dbg_level level)
-{
-    switch (level)
-    {
-    case lvl_unset:
-        return "-unset-";
-    case lvl_error:
-        return "error";
-    case lvl_warning:
-        return "warning";
-    case lvl_info:
-        return "info";
-    case lvl_debug:
-        return "debug";
+static char *dbg_level_to_string(dbg_level level) {
+    switch (level) {
+        case lvl_unset:
+            return "-unset-";
+        case lvl_error:
+            return "error";
+        case lvl_warning:
+            return "warning";
+        case lvl_info:
+            return "info";
+        case lvl_debug:
+            return "debug";
     }
     return "-invalid level-";
 }
 
 #ifdef HAVE_API_ANDROID
-static android_LogPriority dbg_level_to_android(dbg_level level)
-{
-    switch (level)
-    {
-    case lvl_unset:
-        return ANDROID_LOG_UNKNOWN;
-    case lvl_error:
-        return ANDROID_LOG_ERROR;
-    case lvl_warning:
-        return ANDROID_LOG_WARN;
-    case lvl_info:
-        return ANDROID_LOG_INFO;
-    case lvl_debug:
-        return ANDROID_LOG_DEBUG;
+static android_LogPriority dbg_level_to_android(dbg_level level) {
+    switch (level) {
+        case lvl_unset:
+            return ANDROID_LOG_UNKNOWN;
+        case lvl_error:
+            return ANDROID_LOG_ERROR;
+        case lvl_warning:
+            return ANDROID_LOG_WARN;
+        case lvl_info:
+            return ANDROID_LOG_INFO;
+        case lvl_debug:
+            return ANDROID_LOG_DEBUG;
     }
     return ANDROID_LOG_UNKNOWN;
 }
@@ -310,27 +268,31 @@ static android_LogPriority dbg_level_to_android(dbg_level level)
 /**
  * @brief Write a log message
  *
- * @param level The level of the message. The message will only be written if \p level is higher than the minimum (global, per module or per function)
+ * @param level The level of the message. The message will only be written if \p level is higher than the minimum
+ * (global, per module or per function)
  * @param module The name of the module that is initiating the log message
  * @param mlen The length of string \p module
  * @param function The name of the function that is initiating the log message
  * @param flen The length of string \p function
- * @param prefix Force prepending the message with context information (a timestamp, if timestamp_prefix is set), and the module and function name
+ * @param prefix Force prepending the message with context information (a timestamp, if timestamp_prefix is set), and
+ * the module and function name
  * @param fmt The format string that specifies how subsequent arguments are output
  * @param ap A list of arguments to use for substitution in the format string
  */
-void debug_vprintf(dbg_level level, const char *module, const int mlen, const char *function, const int flen,
-                   int prefix, const char *fmt, va_list ap)
-{
+void debug_vprintf(
+    dbg_level level, const char *module, const int mlen, const char *function, const int flen, int prefix,
+    const char *fmt, va_list ap) {
     char *end; /* Pointer to the NUL terminating byte of debug_message */
     char debug_message[4096];
-    char *message_origin = debug_message + sizeof(debug_message) - 1; /* message_origin is actually stored at the very end of debug_message buffer */
-    size_t len;                                                       /* Length of the currently processed C-string */
+    char *message_origin = debug_message + sizeof(debug_message) -
+                           1; /* message_origin is actually stored at the very end of debug_message buffer */
+    size_t len;               /* Length of the currently processed C-string */
 
     /* Here we store a description of the source of the debugging message (message_origin)
      * For this, we use the last bytes of the debug_message[] buffer.
      * For example, if message_origin is "gui_internal:gui_internal_set_attr", debug_message[] will contain:
-     * "gui_internal:gui_internal_set_attr\0" with '\0' being the last byte (stored in debug_message[sizeof(debug_message) -1])
+     * "gui_internal:gui_internal_set_attr\0" with '\0' being the last byte (stored in
+     * debug_message[sizeof(debug_message) -1])
      */
 
     *message_origin = '\0'; /* Force string termination of message_origin (last byte of debug_message) */
@@ -355,42 +317,46 @@ void debug_vprintf(dbg_level level, const char *module, const int mlen, const ch
     dbg_assert(message_origin >= debug_message);
     memmove(message_origin, module, len);
 
-    /* The source of the debug message has been created, is terminated with '\0' and stored at the very end of the debug_message buffer. */
+    /* The source of the debug message has been created, is terminated with '\0' and stored at the very end of the
+     * debug_message buffer. */
 
-    if (global_debug_level >= level || debug_level_get(module) >= level || debug_level_get(message_origin) >= level)
-    {
+    if (global_debug_level >= level || debug_level_get(module) >= level || debug_level_get(message_origin) >= level) {
         /* Do we output a debug message, based on the current debug level set */
 #if defined(DEBUG_WIN32_CE_MESSAGEBOX)
         wchar_t muni[4096];
 #endif
         debug_message[0] = '\0';
         end = debug_message;
-        if (prefix)
-        {
-            if (timestamp_prefix)
-            {
+        if (prefix) {
+            if (timestamp_prefix) {
                 /* Do we prepend with a timestamp? */
                 dbg_assert(sizeof(debug_message) >= 14);
                 debug_timestamp(debug_message);
                 len = strlen(debug_message);
                 end = debug_message + len;
             }
-            /* When we reach this part of the code, end is a pointer to the beginning of the debug message (inside the buffer debug_message) */
-            g_strlcpy(end, dbg_level_to_string(level),
-                      sizeof(debug_message) - (end - debug_message)); /* Add the debug level for the current debug message level */
+            /* When we reach this part of the code, end is a pointer to the beginning of the debug message (inside the
+             * buffer debug_message) */
+            g_strlcpy(
+                end, dbg_level_to_string(level),
+                sizeof(debug_message) -
+                    (end - debug_message)); /* Add the debug level for the current debug message level */
             len = strlen(debug_message);
-            end = debug_message + len;                               /* Have len points to the end of the constructed string */
+            end = debug_message + len; /* Have len points to the end of the constructed string */
             dbg_assert(end < debug_message + sizeof(debug_message)); /* Make sure we don't get any overflow */
             *end++ = ':';
             /* In the code below, we add the message_origin to the debug message */
             len = strlen(message_origin);
             dbg_assert(end + len < debug_message + sizeof(debug_message)); /* Make sure we don't get any overflow */
-            memmove(end, message_origin, len);                             /* We use memmove here as both message_origin and destination may overlap */
-            message_origin =
-                NULL; /* Warning: from this point, we must not use the pointer message_origin as the content of the debug_message may be overwritten at any time. */
+            memmove(
+                end, message_origin, len); /* We use memmove here as both message_origin and destination may overlap */
+            message_origin = NULL; /* Warning: from this point, we must not use the pointer message_origin as the
+                                      content of the debug_message may be overwritten at any time. */
             end += len;
-            dbg_assert(end + 1 < debug_message + sizeof(
-                                                     debug_message)); /* Make sure we don't get any overflow for both ':' and terminating '\0' */
+            dbg_assert(
+                end + 1 <
+                debug_message +
+                    sizeof(debug_message)); /* Make sure we don't get any overflow for both ':' and terminating '\0' */
             *end++ = ':';
             *end = '\0'; /* Force termination of the string */
             /* When we get here, debug_message contains:
@@ -403,23 +369,24 @@ void debug_vprintf(dbg_level level, const char *module, const int mlen, const ch
 #define vsnprintf _vsnprintf
 #endif
         len = strlen(debug_message);
-        vsnprintf(end, sizeof(debug_message) - len, fmt,
-                  ap);               /* Concatenate the debug log message itself to the prefix constructed above */
+        vsnprintf(
+            end, sizeof(debug_message) - len, fmt,
+            ap);                     /* Concatenate the debug log message itself to the prefix constructed above */
         len = strlen(debug_message); /* Adjust len to store the length of the current string */
         end = debug_message + len;   /* Adjust end to point to the terminating '\0' of the current string */
 
-        /* In the code below, we prepend the end-of-line sequence to the current string pointed by debug_message ("\r\n" for Windows, "\r" otherwise */
+        /* In the code below, we prepend the end-of-line sequence to the current string pointed by debug_message ("\r\n"
+         * for Windows, "\r" otherwise */
 #ifdef HAVE_API_WIN32_BASE
-        if (len + 1 < sizeof(debug_message) - 1)
-        {
-            /* For Windows platforms, add \r at the end of the buffer (if any room), make sure that we have room for one more character */
+        if (len + 1 < sizeof(debug_message) - 1) {
+            /* For Windows platforms, add \r at the end of the buffer (if any room), make sure that we have room for one
+             * more character */
             *end++ = '\r';
             len++;
             *end = '\0';
         }
 #endif
-        if (len + 1 < sizeof(debug_message))
-        { /* Add \n at the end of the buffer (if any room) */
+        if (len + 1 < sizeof(debug_message)) { /* Add \n at the end of the buffer (if any room) */
             *end++ = '\n';
             len++;
             *end = '\0';
@@ -432,15 +399,13 @@ void debug_vprintf(dbg_level level, const char *module, const int mlen, const ch
         __android_log_print(dbg_level_to_android(level), "navit", "%s", debug_message);
 #else
 #ifdef HAVE_SOCKET
-        if (debug_socket != -1)
-        {
+        if (debug_socket != -1) {
             sendto(debug_socket, debug_message, len, 0, (struct sockaddr *)&debug_sin, sizeof(debug_sin));
             return;
         }
 #endif
         FILE *fp = debug_fp;
-        if (!fp)
-            fp = stderr;
+        if (!fp) fp = stderr;
         fprintf(fp, "%s", debug_message);
         fflush(fp);
 #endif
@@ -448,38 +413,33 @@ void debug_vprintf(dbg_level level, const char *module, const int mlen, const ch
     }
 }
 
-void debug_printf(dbg_level level, const char *module, const int mlen, const char *function, const int flen,
-                  int prefix, const char *fmt, ...)
-{
+void debug_printf(
+    dbg_level level, const char *module, const int mlen, const char *function, const int flen, int prefix,
+    const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     debug_vprintf(level, module, mlen, function, flen, prefix, fmt, ap);
     va_end(ap);
 }
 
-void debug_assert_fail(const char *module, const int mlen, const char *function, const int flen, const char *file,
-                       int line, const char *expr)
-{
+void debug_assert_fail(
+    const char *module, const int mlen, const char *function, const int flen, const char *file, int line,
+    const char *expr) {
     debug_printf(lvl_error, module, mlen, function, flen, 1, "%s:%d assertion failed:%s\n", file, line, expr);
     abort();
 }
 
-void debug_destroy(void)
-{
-    if (!debug_fp)
-        return;
-    if (debug_fp == stderr || debug_fp == stdout)
-        return;
+void debug_destroy(void) {
+    if (!debug_fp) return;
+    if (debug_fp == stderr || debug_fp == stdout) return;
     fclose(debug_fp);
     debug_fp = NULL;
 }
 
-void debug_set_logfile(const char *path)
-{
+void debug_set_logfile(const char *path) {
     FILE *fp;
     fp = fopen(path, "a");
-    if (fp)
-    {
+    if (fp) {
         debug_destroy();
         debug_fp = fp;
         fprintf(debug_fp, "Navit log started\n");
@@ -487,8 +447,7 @@ void debug_set_logfile(const char *path)
     }
 }
 
-struct malloc_head
-{
+struct malloc_head {
     int magic;
     int size;
     char *where;
@@ -497,39 +456,32 @@ struct malloc_head
     struct malloc_head *next;
 } *malloc_heads;
 
-struct malloc_tail
-{
+struct malloc_tail {
     int magic;
 };
 
 int mallocs, debug_malloc_size, debug_malloc_size_m;
 
-void debug_dump_mallocs(void)
-{
+void debug_dump_mallocs(void) {
     struct malloc_head *head = malloc_heads;
     int i;
     dbg(lvl_debug, "mallocs %d", mallocs);
-    while (head)
-    {
+    while (head) {
         fprintf(stderr, "unfreed malloc from %s of size %d\n", head->where, head->size);
-        for (i = 0; i < 8; i++)
-            fprintf(stderr, "\tlist *%p\n", head->return_address[i]);
+        for (i = 0; i < 8; i++) fprintf(stderr, "\tlist *%p\n", head->return_address[i]);
         head = head->next;
     }
 }
 
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wframe-address" // We know what we are doing here, suppress warning
-void *debug_malloc(const char *where, int line, const char *func, int size)
-{
+#pragma GCC diagnostic ignored "-Wframe-address"  // We know what we are doing here, suppress warning
+void *debug_malloc(const char *where, int line, const char *func, int size) {
     struct malloc_head *head;
     struct malloc_tail *tail;
-    if (!size)
-        return NULL;
+    if (!size) return NULL;
     mallocs++;
     debug_malloc_size += size;
-    if (debug_malloc_size / (1024 * 1024) != debug_malloc_size_m)
-    {
+    if (debug_malloc_size / (1024 * 1024) != debug_malloc_size_m) {
         debug_malloc_size_m = debug_malloc_size / (1024 * 1024);
         dbg(lvl_debug, "malloced %d kb", debug_malloc_size / 1024);
     }
@@ -539,8 +491,7 @@ void *debug_malloc(const char *where, int line, const char *func, int size)
     head->prev = NULL;
     head->next = malloc_heads;
     malloc_heads = head;
-    if (head->next)
-        head->next->prev = head;
+    if (head->next) head->next->prev = head;
     head->where = g_strdup_printf("%s:%d %s", where, line, func);
 #if !defined(__GNUC__)
 #define __builtin_return_address(x) NULL
@@ -560,55 +511,45 @@ void *debug_malloc(const char *where, int line, const char *func, int size)
 }
 #pragma GCC diagnostic pop
 
-void *debug_malloc0(const char *where, int line, const char *func, int size)
-{
+void *debug_malloc0(const char *where, int line, const char *func, int size) {
     void *ret = debug_malloc(where, line, func, size);
-    if (ret)
-        memset(ret, 0, size);
+    if (ret) memset(ret, 0, size);
     return ret;
 }
 
-void *debug_realloc(const char *where, int line, const char *func, void *ptr, int size)
-{
+void *debug_realloc(const char *where, int line, const char *func, void *ptr, int size) {
     void *ret = debug_malloc(where, line, func, size);
-    if (ret && ptr)
-        memcpy(ret, ptr, size);
+    if (ret && ptr) memcpy(ret, ptr, size);
     debug_free(where, line, func, ptr);
     return ret;
 }
 
-char *debug_strdup(const char *where, int line, const char *func, const char *ptr)
-{
+char *debug_strdup(const char *where, int line, const char *func, const char *ptr) {
     int size;
     char *ret;
 
-    if (!ptr)
-        return NULL;
+    if (!ptr) return NULL;
     size = strlen(ptr) + 1;
     ret = debug_malloc(where, line, func, size);
     memcpy(ret, ptr, size);
     return ret;
 }
 
-char *debug_guard(const char *where, int line, const char *func, char *str)
-{
+char *debug_guard(const char *where, int line, const char *func, char *str) {
     char *ret = debug_strdup(where, line, func, str);
     g_free(str);
     return ret;
 }
 
-void debug_free(const char *where, int line, const char *func, void *ptr)
-{
+void debug_free(const char *where, int line, const char *func, void *ptr) {
     struct malloc_head *head;
     struct malloc_tail *tail;
-    if (!ptr)
-        return;
+    if (!ptr) return;
     mallocs--;
     head = (struct malloc_head *)((unsigned char *)ptr - sizeof(*head));
     tail = (struct malloc_tail *)((unsigned char *)ptr + head->size);
     debug_malloc_size -= head->size;
-    if (head->magic != 0xdeadbeef || tail->magic != 0xdeadbef0)
-    {
+    if (head->magic != 0xdeadbeef || tail->magic != 0xdeadbef0) {
         fprintf(stderr, "Invalid free from %s:%d %s\n", where, line, func);
     }
     head->magic = 0;
@@ -617,19 +558,14 @@ void debug_free(const char *where, int line, const char *func, void *ptr)
         head->prev->next = head->next;
     else
         malloc_heads = head->next;
-    if (head->next)
-        head->next->prev = head->prev;
+    if (head->next) head->next->prev = head->prev;
     free(head->where);
     free(head);
 }
 
-void debug_free_func(void *ptr)
-{
-    debug_free("unknown", 0, "unknown", ptr);
-}
+void debug_free_func(void *ptr) { debug_free("unknown", 0, "unknown", ptr); }
 
-void debug_finished(void)
-{
+void debug_finished(void) {
     debug_dump_mallocs();
     g_free(gdb_program);
     g_hash_table_destroy(debug_hash);

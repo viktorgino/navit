@@ -34,8 +34,7 @@
 
 #include "navit.h"
 
-extern "C"
-{
+extern "C" {
 #include "debug.h"
 #include "callback.h"
 #include "item.h"
@@ -94,22 +93,20 @@ extern "C"
  * @{
  */
 
-GraphicsFunctions &getGraphicsFunctions()
-{
+GraphicsFunctions &getGraphicsFunctions() {
     auto ret = reinterpret_cast<GraphicsFunctions *(*)()>(plugin_get_category(plugin_category_graphics, "qt5"));
-    if (!ret)
-    {
+    if (!ret) {
         qFatal("Graphics plugin 'qt5' not loaded! Ensure graphics_qt5 plugin is in the configured plugin path.");
     }
     return *static_cast<GraphicsFunctions *>(ret());
 }
 
-Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
-                                                          m_config(navitConfig),
-                                                          m_plugins(m_config, this, this),
-                                                          m_graphics(*this, getGraphicsFunctions(), this),
-                                                          m_displaylist(m_graphics)
-{
+Navit::Navit(NavitConfig &navitConfig, QObject *parent)
+    : QObject(parent),
+      m_config(navitConfig),
+      m_plugins(m_config, this, this),
+      m_graphics(*this, getGraphicsFunctions(), this),
+      m_displaylist(m_graphics) {
     struct pcoord center;
     int zoom = 256;
 
@@ -121,8 +118,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
 
     m_plugins.loadModules();
 
-    if (Vehicle *vehicle = m_plugins.getVehicle())
-    {
+    if (Vehicle *vehicle = m_plugins.getVehicle()) {
         add_vehicle(vehicle);
     }
 
@@ -142,8 +138,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
 
     Layout *modern_layout = new Layout();
     QString layoutError;
-    if (!ConfigLoader::loadLayout("navit_layout_car_modern.json", *modern_layout, &layoutError))
-    {
+    if (!ConfigLoader::loadLayout("navit_layout_car_modern.json", *modern_layout, &layoutError)) {
         qWarning() << "Failed to load layout 'navit_layout_car_modern.json':" << layoutError;
     }
     add_layout(modern_layout);
@@ -159,10 +154,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
 
     // Init graphics callbacks
     set_graphics();
-    if (Vehicle *vehicle = m_plugins.getVehicle())
-    {
-        if (!modern_layout->getCursors().isEmpty())
-            vehicle->set_cursor(modern_layout->getCursors().first(), 1);
+    if (Vehicle *vehicle = m_plugins.getVehicle()) {
+        if (!modern_layout->getCursors().isEmpty()) vehicle->set_cursor(modern_layout->getCursors().first(), 1);
     }
     dbg(lvl_debug, "return %p", this);
 
@@ -178,14 +171,11 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
  *
  * @return A pointer to the current mapset
  */
-struct mapset *Navit::get_mapset()
-{
-    if (m_plugins.getMapsets().size() > 0)
-    {
+struct mapset *Navit::get_mapset() {
+    if (m_plugins.getMapsets().size() > 0) {
         return m_plugins.getMapset();
     }
-    else
-    {
+    else {
         dbg(lvl_error, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
     }
     return NULL;
@@ -198,20 +188,16 @@ struct mapset *Navit::get_mapset()
  *
  * @return A pointer to the map named "search_results" or NULL if there wasa failure
  */
-struct map *Navit::get_search_results_map()
-{
-
+struct map *Navit::get_search_results_map() {
     struct mapset *ms;
     struct map *map;
 
     ms = get_mapset();
 
-    if (!ms)
-        return NULL;
+    if (!ms) return NULL;
 
     map = mapset_get_map_by_name(ms, "search_results");
-    if (!map)
-    {
+    if (!map) {
         struct attr *attrs[10], attrmap;
         enum attr_type types[] = {attr_position_longitude, attr_position_latitude, attr_label, attr_none};
         int i;
@@ -243,11 +229,9 @@ struct map *Navit::get_search_results_map()
 
         attrmap.type = attr_map;
         map = attrmap.u.map = map_new(NULL, attrs);
-        if (map)
-            mapset_add_attr(ms, &attrmap);
+        if (map) mapset_add_attr(ms, &attrmap);
 
-        for (i = 0; attrs[i]; i++)
-            g_free(attrs[i]);
+        for (i = 0; attrs[i]; i++) g_free(attrs[i]);
     }
     return map;
 }
@@ -266,8 +250,7 @@ struct map *Navit::get_search_results_map()
  *                           or NULL if no zone needs to be computed
  * @return The number of results actually added to the map
  */
-int Navit::populate_search_results_map(GList *search_results, struct coord_rect *r)
-{
+int Navit::populate_search_results_map(GList *search_results, struct coord_rect *r) {
     struct map *map;
     struct map_rect *mr;
     struct item *item;
@@ -276,38 +259,31 @@ int Navit::populate_search_results_map(GList *search_results, struct coord_rect 
     char *name_label;
 
     map = get_search_results_map();
-    if (!map)
-        return 0;
+    if (!map) return 0;
 
     mr = map_rect_new(map, NULL);
 
-    if (!mr)
-        return 0;
+    if (!mr) return 0;
 
     /* Clean the map */
-    while ((item = map_rect_get_item(mr)) != NULL)
-    {
+    while ((item = map_rect_get_item(mr)) != NULL) {
         item_type_set(item, type_none);
     }
 
-    if (!search_results)
-    {
+    if (!search_results) {
         map_rect_destroy(mr);
         dbg(lvl_warning, "NULL result table - only map clean up is done.");
         return 0;
     }
 
     /* Populate the map with search results*/
-    for (curr_result = search_results, count = 0; curr_result; curr_result = g_list_next(curr_result))
-    {
+    for (curr_result = search_results, count = 0; curr_result; curr_result = g_list_next(curr_result)) {
         struct lcoord *point = (struct lcoord *)curr_result->data;
         struct item *it;
-        if (point->label == NULL)
-            continue;
+        if (point->label == NULL) continue;
         dbg(lvl_info, "%s", point->label);
         it = map_rect_create_item(mr, type_found_item);
-        if (it)
-        {
+        if (it) {
             struct attr a;
             item_coord_set(it, &(point->c), 1, change_mode_modify);
             a.type = attr_label;
@@ -315,8 +291,7 @@ int Navit::populate_search_results_map(GList *search_results, struct coord_rect 
             square_shape_str(name_label);
             a.u.str = name_label;
             item_attr_set(it, &a, change_mode_modify);
-            if (r)
-            {
+            if (r) {
                 if (!count++)
                     r->lu = r->rl = point->c;
                 else
@@ -328,10 +303,7 @@ int Navit::populate_search_results_map(GList *search_results, struct coord_rect 
     return count;
 }
 
-struct tracking *Navit::get_tracking()
-{
-    return m_plugins.getTracking();
-}
+struct tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
 
 /**
  * @brief	Get the user data directory.
@@ -343,15 +315,12 @@ struct tracking *Navit::get_tracking()
  * destination.txt, bookmark.txt, ...)
  *
  */
-char *Navit::get_user_data_directory(int create)
-{
+char *Navit::get_user_data_directory(int create) {
     char *dir;
     dir = getenv("NAVIT_USER_DATADIR");
-    if (create && !file_exists(dir))
-    {
+    if (create && !file_exists(dir)) {
         dbg(lvl_debug, "creating dir %s", dir);
-        if (file_mkdir(dir, 1))
-        {
+        if (file_mkdir(dir, 1)) {
             dbg(lvl_error, "failed creating dir %s", dir);
             return NULL;
         }
@@ -359,11 +328,8 @@ char *Navit::get_user_data_directory(int create)
     return dir;
 }
 
-void Navit::draw_async(int async)
-{
-
-    if (m_blocked)
-    {
+void Navit::draw_async(int async) {
+    if (m_blocked) {
         m_blocked |= 2;
         return;
     }
@@ -371,45 +337,31 @@ void Navit::draw_async(int async)
     m_displaylist.draw_graphics(m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
 }
 
-void Navit::onDraw()
-{
-    if (m_ready == 3)
-        draw_async(0);
+void Navit::onDraw() {
+    if (m_ready == 3) draw_async(0);
 }
 
-void Navit::draw()
-{
-    emit requestDraw();
+void Navit::draw() { emit requestDraw(); }
+
+int Navit::get_ready() { return m_ready; }
+
+void Navit::draw_displaylist() {
+    if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
 }
 
-int Navit::get_ready()
-{
-    return m_ready;
-}
-
-void Navit::draw_displaylist()
-{
-    if (m_ready == 3)
-        m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
-}
-
-void Navit::map_progress()
-{
+void Navit::map_progress() {
     struct map *map;
     struct mapset *ms;
     struct mapset_handle *msh;
     struct attr attr;
     LayoutCoord p(10, 32);
 
-    if (m_ready != 3)
-        return;
+    if (m_ready != 3) return;
 
     ms = m_plugins.getMapset();
     msh = mapset_open(ms);
-    while (msh && (map = mapset_next(msh, 0)))
-    {
-        if (map_get_attr(map, attr_progress, &attr, NULL))
-        {
+    while (msh && (map = mapset_next(msh, 0))) {
+        if (map_get_attr(map, attr_progress, &attr, NULL)) {
             QString str = QString("%1           ").arg(attr.u.str);
             m_graphics.draw_mode(draw_mode_begin);
             m_graphics.draw_text_std(16, str, &p);
@@ -420,28 +372,21 @@ void Navit::map_progress()
     mapset_close(msh);
 }
 
-void Navit::redraw_route(struct route *route, struct attr *attr)
-{
+void Navit::redraw_route(struct route *route, struct attr *attr) {
     int updated;
-    if (attr->type != attr_route_status)
-        return;
+    if (attr->type != attr_route_status) return;
     updated = attr->u.num;
-    if (m_ready != 3)
-        return;
-    if (updated != route_status_path_done_new)
-        return;
-    if (m_plugins.getVehicle())
-    {
-        if (m_plugins.getVehicle()->getFollowCursor() == 1)
-            return;
+    if (m_ready != 3) return;
+    if (updated != route_status_path_done_new) return;
+    if (m_plugins.getVehicle()) {
+        if (m_plugins.getVehicle()->getFollowCursor() == 1) return;
         if (m_plugins.getVehicle()->getFollowCursor() <= m_plugins.getVehicle()->getFollow())
             m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
     emit requestDraw();
 }
 
-void Navit::handle_resize(int w, int h)
-{
+void Navit::handle_resize(int w, int h) {
     struct map_selection sel;
     int callback = (m_ready == 1);
     m_ready |= 2;
@@ -450,8 +395,7 @@ void Navit::handle_resize(int w, int h)
 
     /* Fix for #1135: Check if pitch was set while w and h were 0. In this case set pitch
      * again so transformation value is set correctly */
-    if (m_w == 0 && m_h == 0)
-    {
+    if (m_w == 0 && m_h == 0) {
         firstcall = 1;
     }
 
@@ -461,8 +405,7 @@ void Navit::handle_resize(int w, int h)
     /* Fix for #1135: Now w and h are set initially, we can set pitch value again
      *
      */
-    if (firstcall)
-    {
+    if (firstcall) {
         setPitch(m_config.pitch);
     }
 
@@ -471,10 +414,8 @@ void Navit::handle_resize(int w, int h)
     transform_set_screen_selection(m_trans, &sel);
     m_graphics.init();
     m_graphics.set_rect(&sel.u.p_rect);
-    if (callback)
-        callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
-    if (m_ready == 3)
-    {
+    if (callback) callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
+    if (m_ready == 3) {
         /* About to resize. Cancel drawing whatever it is */
         m_displaylist.draw_cancel();
         /* draw again even if we did not cancel anything */
@@ -482,31 +423,21 @@ void Navit::handle_resize(int w, int h)
     }
 }
 
-int Navit::get_width()
-{
-    return m_w;
-}
+int Navit::get_width() { return m_w; }
 
-int Navit::get_height()
-{
-    return m_h;
-}
+int Navit::get_height() { return m_h; }
 
-int Navit::restrict_to_range(int value, int min, int max)
-{
-    if (value > max)
-    {
+int Navit::restrict_to_range(int value, int min, int max) {
+    if (value > max) {
         value = max;
     }
-    if (value < min)
-    {
+    if (value < min) {
         value = min;
     }
     return value;
 }
 
-void Navit::restrict_map_center_to_world_boundingbox(struct transformation *tr, struct coord *new_center)
-{
+void Navit::restrict_map_center_to_world_boundingbox(struct transformation *tr, struct coord *new_center) {
     new_center->x = restrict_to_range(new_center->x, WORLD_BOUNDINGBOX_MIN_X, WORLD_BOUNDINGBOX_MAX_X);
     new_center->y = restrict_to_range(new_center->y, WORLD_BOUNDINGBOX_MIN_Y, WORLD_BOUNDINGBOX_MAX_Y);
 }
@@ -514,42 +445,36 @@ void Navit::restrict_map_center_to_world_boundingbox(struct transformation *tr, 
 /**
  * @brief Change map center position by translating from "old" to "new".
  */
-void Navit::update_transformation(struct transformation *tr, struct point *old, struct point *new_)
-{
+void Navit::update_transformation(struct transformation *tr, struct point *old, struct point *new_) {
     /* Code for rotation was removed in rev. 5252; see Trac #1078. */
     struct coord coord_old, coord_new;
     struct coord center_new, *center_old;
-    if (!transform_reverse(tr, old, &coord_old))
-        return;
-    if (!transform_reverse(tr, new_, &coord_new))
-        return;
+    if (!transform_reverse(tr, old, &coord_old)) return;
+    if (!transform_reverse(tr, new_, &coord_new)) return;
     center_old = transform_get_center(tr);
     center_new.x = center_old->x + coord_old.x - coord_new.x;
     center_new.y = center_old->y + coord_old.y - coord_new.y;
     restrict_map_center_to_world_boundingbox(tr, &center_new);
-    dbg(lvl_debug, "change center from 0x%x,0x%x to 0x%x,0x%x", center_old->x, center_old->y, center_new.x, center_new.y);
+    dbg(lvl_debug, "change center from 0x%x,0x%x to 0x%x,0x%x", center_old->x, center_old->y, center_new.x,
+        center_new.y);
     transform_set_center(tr, &center_new);
 }
 
-void Navit::set_timeout()
-{
+void Navit::set_timeout() {
     struct attr follow;
     follow.type = attr_follow;
     follow.u.num = m_config.center_timeout;
     set_attr(&follow);
 }
 
-void Navit::motion_timeout()
-{
+void Navit::motion_timeout() {
     int dx, dy;
 
-    if (m_config.drag_bitmap)
-    {
+    if (m_config.drag_bitmap) {
         struct point point;
         point.x = (m_current.x - m_pressed.x);
         point.y = (m_current.y - m_pressed.y);
-        if (m_graphics.draw_drag(&point))
-        {
+        if (m_graphics.draw_drag(&point)) {
             m_graphics.overlay_disable(1);
             m_graphics.draw_mode(draw_mode_end);
             m_motion_timeout = NULL;
@@ -558,8 +483,7 @@ void Navit::motion_timeout()
     }
     dx = (m_current.x - m_last.x);
     dy = (m_current.y - m_last.y);
-    if (dx || dy)
-    {
+    if (dx || dy) {
         struct transformation *tr;
         m_last = m_current;
         m_graphics.overlay_disable(1);
@@ -573,25 +497,20 @@ void Navit::motion_timeout()
     return;
 }
 
-static void motion_timeout_callback(void *data)
-{
-    if (data != nullptr)
-    {
+static void motion_timeout_callback(void *data) {
+    if (data != nullptr) {
         Navit *navitPtr = static_cast<Navit *>(data);
         navitPtr->motion_timeout();
     }
 }
 
-void Navit::handle_motion(struct point *p)
-{
+void Navit::handle_motion(struct point *p) {
     int dx, dy;
 
     dx = (p->x - m_pressed.x);
     dy = (p->y - m_pressed.y);
-    if (dx < -8 || dx > 8 || dy < -8 || dy > 8)
-    {
-        if (m_button_timeout)
-        {
+    if (dx < -8 || dx > 8 || dy < -8 || dy > 8) {
+        if (m_button_timeout) {
             event_remove_timeout(m_button_timeout);
             m_button_timeout = NULL;
         }
@@ -603,29 +522,22 @@ void Navit::handle_motion(struct point *p)
     }
 }
 
-void Navit::scale(long scale, struct point *p, int draw_)
-{
+void Navit::scale(long scale, struct point *p, int draw_) {
     struct coord c1, c2, *center;
-    if (scale < m_config.zoom_min)
-        scale = m_config.zoom_min;
-    if (scale > m_config.zoom_max)
-        scale = m_config.zoom_max;
-    if (p)
-        transform_reverse(m_trans, p, &c1);
+    if (scale < m_config.zoom_min) scale = m_config.zoom_min;
+    if (scale > m_config.zoom_max) scale = m_config.zoom_max;
+    if (p) transform_reverse(m_trans, p, &c1);
     transform_set_scale(m_trans, scale);
-    if (p)
-    {
+    if (p) {
         transform_reverse(m_trans, p, &c2);
         center = transform_center(m_trans);
         center->x += c1.x - c2.x;
         center->y += c1.y - c2.y;
     }
-    if (draw_)
-        emit requestDraw();
+    if (draw_) emit requestDraw();
 }
 
-void transform_point(transformation *t, projection required_projection, LayoutCoord *coord, LayoutCoord *result)
-{
+void transform_point(transformation *t, projection required_projection, LayoutCoord *coord, LayoutCoord *result) {
     QVector<LayoutCoord *> coords;
     QVector<LayoutCoord *> results;
 
@@ -644,8 +556,7 @@ void transform_point(transformation *t, projection required_projection, LayoutCo
  * @param speed The vehicles speed in meters per second
  * @param dir The direction into which the vehicle moves
  */
-void Navit::autozoom(struct coord *c, int speed)
-{
+void Navit::autozoom(struct coord *c, int speed) {
     struct point pc;
     LayoutCoord centerTrans;
     LayoutCoord center(c);
@@ -653,13 +564,11 @@ void Navit::autozoom(struct coord *c, int speed)
     double new_scale;
     long scale_;
 
-    if (!m_autozoom_active)
-    {
+    if (!m_autozoom_active) {
         return;
     }
 
-    if (m_autozoom_paused)
-    {
+    if (m_autozoom_paused) {
         m_autozoom_paused--;
         return;
     }
@@ -678,25 +587,19 @@ void Navit::autozoom(struct coord *c, int speed)
      * screen. This doesn't necessarily mean the point is visible because of
      * perspective etc. Quite rough, but should be enough. */
 
-    if (w > h)
-    {
+    if (w > h) {
         new_scale = (double)distance / h * 16;
     }
-    else
-    {
+    else {
         new_scale = (double)distance / w * 16;
     }
 
-    if (abs((int)new_scale - (int)scale_) < 2)
-    {
-        return; // Smoothing
+    if (abs((int)new_scale - (int)scale_) < 2) {
+        return;  // Smoothing
     }
-    if (new_scale > m_config.autozoom_max)
-        new_scale = m_config.autozoom_max;
-    if (new_scale < m_config.autozoom_min)
-        new_scale = m_config.autozoom_min;
-    if (new_scale != scale_)
-        scale((long)new_scale, &pc, 0);
+    if (new_scale > m_config.autozoom_max) new_scale = m_config.autozoom_max;
+    if (new_scale < m_config.autozoom_min) new_scale = m_config.autozoom_min;
+    if (new_scale != scale_) scale((long)new_scale, &pc, 0);
 }
 
 /**
@@ -708,21 +611,17 @@ void Navit::autozoom(struct coord *c, int speed)
  * @returns nothing
  */
 
-void Navit::zoom_level(int level, struct point *p)
-{
-    if (level > 18)
-    {
+void Navit::zoom_level(int level, struct point *p) {
+    if (level > 18) {
         level = 18;
     }
-    if (level < 0)
-    {
+    if (level < 0) {
         level = 0;
     }
 
     long scale_ = 2 << level;
 
-    if (m_autozoom_active)
-    {
+    if (m_autozoom_active) {
         m_autozoom_paused = 10;
     }
     scale(scale_, p, 1);
@@ -736,15 +635,12 @@ void Navit::zoom_level(int level, struct point *p)
  * @param p The invariant point (if set to NULL, default to center)
  * @returns nothing
  */
-void Navit::zoom_in(int factor, struct point *p)
-{
+void Navit::zoom_in(int factor, struct point *p) {
     long scale_ = transform_get_scale(m_trans) / factor;
-    if (m_autozoom_active)
-    {
+    if (m_autozoom_active) {
         m_autozoom_paused = 10;
     }
-    if (scale_ < 1)
-        scale_ = 1;
+    if (scale_ < 1) scale_ = 1;
     scale(scale_, p, 1);
 }
 
@@ -756,21 +652,17 @@ void Navit::zoom_in(int factor, struct point *p)
  * @param p The invariant point (if set to NULL, default to center)
  * @returns nothing
  */
-void Navit::zoom_out(int factor, struct point *p)
-{
+void Navit::zoom_out(int factor, struct point *p) {
     long scale_ = transform_get_scale(m_trans) * factor;
-    if (m_autozoom_active)
-    {
+    if (m_autozoom_active) {
         m_autozoom_paused = 10;
     }
     scale(scale_, p, 1);
 }
 
-void Navit::zoom_in_cursor(int factor)
-{
+void Navit::zoom_in_cursor(int factor) {
     struct point p;
-    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL))
-    {
+    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL)) {
         zoom_in(factor, &p);
         m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
@@ -778,11 +670,9 @@ void Navit::zoom_in_cursor(int factor)
         zoom_in(factor, NULL);
 }
 
-void Navit::zoom_out_cursor(int factor)
-{
+void Navit::zoom_out_cursor(int factor) {
     struct point p;
-    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL))
-    {
+    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL)) {
         zoom_out(2, &p);
         m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
@@ -790,68 +680,53 @@ void Navit::zoom_out_cursor(int factor)
         zoom_out(2, NULL);
 }
 
-void Navit::setPitch(const int &pitch)
-{
-    if (m_config.pitch != pitch)
-    {
+void Navit::setPitch(const int &pitch) {
+    if (m_config.pitch != pitch) {
         m_config.pitch = pitch;
-        transform_set_pitch(m_trans, round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h))); // Pitch corrected for window resolution
+        transform_set_pitch(
+            m_trans,
+            round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h)));  // Pitch corrected for window resolution
         emit requestDraw();
     }
 }
-void Navit::setAutozoom(const int &autozoom, const int &min, const int &max)
-{
+void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
     m_config.autozoom_secs = autozoom;
     m_config.autozoom_min = min;
     m_config.autozoom_max = max;
 }
-int Navit::getPitch()
-{
-    return round(transform_get_pitch(m_trans) * sqrt(m_w * m_h) / sqrt(240 * 320)); // Pitch corrected for window resolution
+int Navit::getPitch() {
+    return round(
+        transform_get_pitch(m_trans) * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
 }
-void Navit::add_message(const char *message)
-{
-    message_new(m_messages, message);
-}
+void Navit::add_message(const char *message) { message_new(m_messages, message); }
 
-struct message *Navit::get_messages()
-{
-    return message_get(m_messages);
-}
+struct message *Navit::get_messages() { return message_get(m_messages); }
 
-void Navit::predraw()
-{
+void Navit::predraw() {
     transform_copy(m_trans, m_trans_cursor);
-    for (Vehicle *vehicle : m_plugins.getVehicles())
-    {
+    for (Vehicle *vehicle : m_plugins.getVehicles()) {
         draw_vehicle(vehicle, NULL);
     }
 }
 
-static void navit_resize(void *data, int w, int h)
-{
-    if (data == nullptr)
-    {
+static void navit_resize(void *data, int w, int h) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
     navit->handle_resize(w, h);
 }
 
-static void navit_motion(void *data, struct point *p)
-{
-    if (data == nullptr)
-    {
+static void navit_motion(void *data, struct point *p) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
     navit->handle_motion(p);
 }
 
-static void navit_predraw(void *data)
-{
-    if (data == nullptr)
-    {
+static void navit_predraw(void *data) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
@@ -859,8 +734,7 @@ static void navit_predraw(void *data)
     navit->predraw();
 }
 
-int Navit::set_graphics()
-{
+int Navit::set_graphics() {
     m_resize_callback = callback_new_attr_1(callback_cast(navit_resize), attr_resize, this);
     m_graphics.add_callback(m_resize_callback);
     m_motion_callback = callback_new_attr_1(callback_cast(navit_motion), attr_motion, this);
@@ -870,18 +744,11 @@ int Navit::set_graphics()
     return 1;
 }
 
-struct vehicleprofile *Navit::get_vehicleprofile()
-{
-    return m_vehicleprofile;
-}
+struct vehicleprofile *Navit::get_vehicleprofile() { return m_vehicleprofile; }
 
-GList *Navit::get_vehicleprofiles()
-{
-    return m_vehicleprofiles;
-}
+GList *Navit::get_vehicleprofiles() { return m_vehicleprofiles; }
 
-void Navit::projection_set(enum projection pro, int draw_)
-{
+void Navit::projection_set(enum projection pro, int draw_) {
     struct coord_geo g;
     struct coord *c;
 
@@ -889,21 +756,17 @@ void Navit::projection_set(enum projection pro, int draw_)
     transform_to_geo(transform_get_projection(m_trans), c, &g);
     transform_set_projection(m_trans, pro);
     transform_from_geo(pro, &g, c);
-    if (draw_)
-        emit requestDraw();
+    if (draw_) emit requestDraw();
 }
 
-void Navit::mark_navigation_stopped(char *former_destination_file)
-{
+void Navit::mark_navigation_stopped(char *former_destination_file) {
     FILE *f;
     f = fopen(former_destination_file, "a");
-    if (f)
-    {
+    if (f) {
         fprintf(f, "%s", TEXTFILE_COMMENT_NAVI_STOPPED);
         fclose(f);
     }
-    else
-    {
+    else {
         dbg(lvl_error, "Error setting mark in destination file %s: %s", former_destination_file, strerror(errno));
     }
 }
@@ -913,56 +776,52 @@ void Navit::mark_navigation_stopped(char *former_destination_file)
  *
  * @param navit The navit instance
  * @param c The coordinate to start routing to
- * @param description A label which allows the user to later identify this destination in the former destinations selection
+ * @param description A label which allows the user to later identify this destination in the former destinations
+ * selection
  * @param async Set to 1 to do route calculation asynchronously
  * @return nothing
  */
-void Navit::set_destination(struct pcoord *c, const char *description, int async)
-{
+void Navit::set_destination(struct pcoord *c, const char *description, int async) {
     char *destination_file;
     destination_file = bookmarks_get_destination_file(TRUE);
-    if (c)
-    {
+    if (c) {
         m_destination = *c;
         m_destination_valid = 1;
 
         dbg(lvl_debug, "c=(%i,%i)", c->x, c->y);
-        bookmarks_append_destinations(m_former_destination, destination_file, c, 1, type_former_destination, description,
-                                      m_config.recentdest_count);
+        bookmarks_append_destinations(
+            m_former_destination, destination_file, c, 1, type_former_destination, description,
+            m_config.recentdest_count);
     }
-    else
-    {
+    else {
         m_destination_valid = 0;
-        bookmarks_append_destinations(m_former_destination, destination_file, NULL, 0, type_former_destination, NULL,
-                                      m_config.recentdest_count);
+        bookmarks_append_destinations(
+            m_former_destination, destination_file, NULL, 0, type_former_destination, NULL, m_config.recentdest_count);
         mark_navigation_stopped(destination_file);
     }
     g_free(destination_file);
 
-    if (m_plugins.getRoute())
-    {
+    if (m_plugins.getRoute()) {
         struct attr attr;
         int dstcount;
         struct pcoord *pc;
 
         get_attr(attr_waypoints_flag, &attr, NULL);
-        if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0)
-        {
+        if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
             route_set_destination(m_plugins.getRoute(), c, async);
         }
-        else
-        {
+        else {
             route_append_destination(m_plugins.getRoute(), c, async);
         }
 
         dstcount = route_get_destination_count(m_plugins.getRoute());
-        if (dstcount > 0)
-        {
+        if (dstcount > 0) {
             destination_file = bookmarks_get_destination_file(TRUE);
             pc = g_new(struct pcoord, dstcount);
             route_get_destinations(m_plugins.getRoute(), pc, dstcount);
-            bookmarks_append_destinations(m_former_destination, destination_file, pc, dstcount, type_former_itinerary,
-                                          description, m_config.recentdest_count);
+            bookmarks_append_destinations(
+                m_former_destination, destination_file, pc, dstcount, type_former_itinerary, description,
+                m_config.recentdest_count);
             g_free(pc);
             g_free(destination_file);
         }
@@ -970,8 +829,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
 
     callback_list_call_attr_0(m_attr_cbl, attr_destination);
 
-    if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4))
-        emit requestDraw();
+    if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) emit requestDraw();
 }
 
 /**
@@ -979,17 +837,17 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
  *
  * @param navit The navit instance
  * @param c The coordinate to start routing to
- * @param description A label which allows the user to later identify this destination in the former destinations selection
+ * @param description A label which allows the user to later identify this destination in the former destinations
+ * selection
  * @returns nothing
  */
-void Navit::add_destination_description(struct pcoord *c, const char *description)
-{
+void Navit::add_destination_description(struct pcoord *c, const char *description) {
     char *destination_file;
-    if (c)
-    {
+    if (c) {
         destination_file = bookmarks_get_destination_file(TRUE);
-        bookmarks_append_destinations(m_former_destination, destination_file, c, 1, type_former_destination, description,
-                                      m_config.recentdest_count);
+        bookmarks_append_destinations(
+            m_former_destination, destination_file, c, 1, type_former_destination, description,
+            m_config.recentdest_count);
         g_free(destination_file);
     }
 }
@@ -1000,31 +858,29 @@ void Navit::add_destination_description(struct pcoord *c, const char *descriptio
  * @param this_ The navit instance
  * @param c The coordinate to start routing to
  * @param count Number of items in {@code dst}
- * @param description A label which allows the user to later identify this destination in the former destinations selection
+ * @param description A label which allows the user to later identify this destination in the former destinations
+ * selection
  * @param async If routing should be done asynchronously
  * @returns nothing
  */
-void Navit::set_destinations(struct pcoord *c, int count, const char *description, int async)
-{
+void Navit::set_destinations(struct pcoord *c, int count, const char *description, int async) {
     char *destination_file;
-    if (c && count)
-    {
+    if (c && count) {
         m_destination = c[count - 1];
         m_destination_valid = 1;
 
         destination_file = bookmarks_get_destination_file(TRUE);
-        bookmarks_append_destinations(m_former_destination, destination_file, c, count, type_former_itinerary, description,
-                                      m_config.recentdest_count);
+        bookmarks_append_destinations(
+            m_former_destination, destination_file, c, count, type_former_itinerary, description,
+            m_config.recentdest_count);
         g_free(destination_file);
     }
     else
         m_destination_valid = 0;
-    if (m_plugins.getRoute())
-        route_set_destinations(m_plugins.getRoute(), c, count, async);
+    if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
 
     callback_list_call_attr_0(m_attr_cbl, attr_destination);
-    if (m_plugins.getRoute() && m_ready == 3)
-        emit requestDraw();
+    if (m_plugins.getRoute() && m_ready == 3) emit requestDraw();
 }
 
 /**
@@ -1043,10 +899,8 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
  * @param count Capacity of `pc`
  * @return The number of destinations stored in `pc`, never greater than `count`
  */
-int Navit::get_destinations(struct pcoord *pc, int count)
-{
-    if (!m_plugins.getRoute())
-        return 0;
+int Navit::get_destinations(struct pcoord *pc, int count) {
+    if (!m_plugins.getRoute()) return 0;
     return route_get_destinations(m_plugins.getRoute(), pc, count);
 }
 
@@ -1056,44 +910,32 @@ int Navit::get_destinations(struct pcoord *pc, int count)
  * @param this The Navit instance
  * @return destination count for the route, or 0 if the Navit instance has no route
  */
-int Navit::get_destination_count()
-{
-    if (!m_plugins.getRoute())
-        return 0;
+int Navit::get_destination_count() {
+    if (!m_plugins.getRoute()) return 0;
     return route_get_destination_count(m_plugins.getRoute());
 }
 
-char *Navit::get_destination_description(int n)
-{
-    if (!m_plugins.getRoute())
-        return NULL;
+char *Navit::get_destination_description(int n) {
+    if (!m_plugins.getRoute()) return NULL;
     return route_get_destination_description(m_plugins.getRoute(), n);
 }
 
-void Navit::remove_nth_waypoint(int n)
-{
-    if (!m_plugins.getRoute())
-        return;
-    if (route_get_destination_count(m_plugins.getRoute()) > 1)
-    {
+void Navit::remove_nth_waypoint(int n) {
+    if (!m_plugins.getRoute()) return;
+    if (route_get_destination_count(m_plugins.getRoute()) > 1) {
         route_remove_nth_waypoint(m_plugins.getRoute(), n);
     }
-    else
-    {
+    else {
         set_destination(NULL, NULL, 0);
     }
 }
 
-void Navit::remove_waypoint()
-{
-    if (!m_plugins.getRoute())
-        return;
-    if (route_get_destination_count(m_plugins.getRoute()) > 1)
-    {
+void Navit::remove_waypoint() {
+    if (!m_plugins.getRoute()) return;
+    if (route_get_destination_count(m_plugins.getRoute()) > 1) {
         route_remove_waypoint(m_plugins.getRoute());
     }
-    else
-    {
+    else {
         set_destination(NULL, NULL, 0);
     }
 }
@@ -1106,32 +948,26 @@ void Navit::remove_waypoint()
  * @param this_ The navit struct whose route should be checked.
  * @return True if the route is set, false otherwise.
  */
-int Navit::check_route()
-{
-    if (m_plugins.getRoute())
-    {
+int Navit::check_route() {
+    if (m_plugins.getRoute()) {
         return route_get_path_set(m_plugins.getRoute());
     }
 
     return 0;
 }
 
-int Navit::former_destinations_active()
-{
+int Navit::former_destinations_active() {
     char *destination_file_name = bookmarks_get_destination_file(FALSE);
     FILE *destination_file;
     int active = 0;
     char lastline[100];
     destination_file = fopen(destination_file_name, "r");
-    if (destination_file)
-    {
-        while (fgets(lastline, sizeof(lastline), destination_file))
-            ;
+    if (destination_file) {
+        while (fgets(lastline, sizeof(lastline), destination_file));
         fclose(destination_file);
         /*forcefully terminate the string, there is no proper fgets error handling.*/
         lastline[sizeof(lastline) - 1] = 0;
-        if (strcmp(lastline, TEXTFILE_COMMENT_NAVI_STOPPED))
-        {
+        if (strcmp(lastline, TEXTFILE_COMMENT_NAVI_STOPPED)) {
             active = 1;
         }
     }
@@ -1139,8 +975,7 @@ int Navit::former_destinations_active()
     return active;
 }
 
-struct map *Navit::read_former_destinations_from_file()
-{
+struct map *Navit::read_former_destinations_from_file() {
     struct attr type, data, no_warn, flags, *attrs[5];
     char *destination_file = bookmarks_get_destination_file(FALSE);
     struct map *m;
@@ -1169,8 +1004,7 @@ struct map *Navit::read_former_destinations_from_file()
     return m;
 }
 
-void Navit::add_former_destinations_from_file()
-{
+void Navit::add_former_destinations_from_file() {
     struct item *item;
     int i, valid = 0, count = 0, maxcount = 1;
     struct coord *c = g_new(struct coord, maxcount);
@@ -1178,30 +1012,23 @@ void Navit::add_former_destinations_from_file()
     struct map_rect *mr;
 
     m_former_destination = read_former_destinations_from_file();
-    if (!m_plugins.getRoute() || !former_destinations_active() || !m_plugins.getVehicle())
-        return;
+    if (!m_plugins.getRoute() || !former_destinations_active() || !m_plugins.getVehicle()) return;
     mr = map_rect_new(m_former_destination, NULL);
-    while ((item = map_rect_get_item(mr)))
-    {
-        if (item->type == type_former_itinerary || item->type == type_former_itinerary_part)
-        {
+    while ((item = map_rect_get_item(mr))) {
+        if (item->type == type_former_itinerary || item->type == type_former_itinerary_part) {
             count = item_coord_get(item, c, maxcount);
-            while (count == maxcount)
-            {
+            while (count == maxcount) {
                 maxcount *= 2;
                 c = (struct coord *)g_realloc(c, sizeof(struct coord) * maxcount);
                 count += item_coord_get(item, &c[count], maxcount - count);
             }
-            if (count)
-                valid = 1;
+            if (count) valid = 1;
         }
     }
     map_rect_destroy(mr);
-    if (valid && count > 0)
-    {
+    if (valid && count > 0) {
         pc = g_new(struct pcoord, count);
-        for (i = 0; i < count; i++)
-        {
+        for (i = 0; i < count; i++) {
             pc[i].pro = map_projection(m_former_destination);
             pc[i].x = c[i].x;
             pc[i].y = c[i].y;
@@ -1217,17 +1044,14 @@ void Navit::add_former_destinations_from_file()
     g_free(c);
 }
 
-void Navit::textfile_debug_log(const char *fmt, ...)
-{
+void Navit::textfile_debug_log(const char *fmt, ...) {
     va_list ap;
     char *str1, *str2;
     va_start(ap, fmt);
-    if (m_textfile_debug_log && m_plugins.getVehicle())
-    {
+    if (m_textfile_debug_log && m_plugins.getVehicle()) {
         coord position = get_vehicle_cursor_coords(m_plugins.getVehicle());
         str1 = g_strdup_vprintf(fmt, ap);
-        str2 = g_strdup_printf("0x%x 0x%x%s%s\n", position.x, position.y, strlen(str1) ? " " : "",
-                               str1);
+        str2 = g_strdup_printf("0x%x 0x%x%s%s\n", position.x, position.y, strlen(str1) ? " " : "", str1);
         log_write(m_textfile_debug_log, str2, strlen(str2), (log_flags)0);
         g_free(str2);
         g_free(str1);
@@ -1235,13 +1059,11 @@ void Navit::textfile_debug_log(const char *fmt, ...)
     va_end(ap);
 }
 
-void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...)
-{
+void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...) {
     va_list ap;
     char *str1, *str2;
     va_start(ap, fmt);
-    if (m_textfile_debug_log && m_plugins.getVehicle())
-    {
+    if (m_textfile_debug_log && m_plugins.getVehicle()) {
         str1 = g_strdup_vprintf(fmt, ap);
         str2 = g_strdup_printf("0x%x 0x%x%s%s\n", pc->x, pc->y, strlen(str1) ? " " : "", str1);
         log_write(m_textfile_debug_log, str2, strlen(str2), (log_flags)0);
@@ -1251,45 +1073,32 @@ void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...)
     va_end(ap);
 }
 
-void Navit::say(const char *text)
-{
+void Navit::say(const char *text) {
     struct attr attr;
-    if (m_speech)
-    {
-        if (!speech_get_attr(m_speech, attr_active, &attr, NULL))
-            attr.u.num = 1;
+    if (m_speech) {
+        if (!speech_get_attr(m_speech, attr_active, &attr, NULL)) attr.u.num = 1;
         dbg(lvl_debug, "this_.speech->active %ld", attr.u.num);
-        if (attr.u.num)
-            speech_say(m_speech, text);
+        if (attr.u.num) speech_say(m_speech, text);
     }
 }
 
-void Navit::speak()
-{
+void Navit::speak() {
     struct navigation *nav = m_plugins.getNavigation();
     struct map *map = NULL;
     struct map_rect *mr = NULL;
     struct item *item;
     struct attr attr;
 
-    if (!speech_get_attr(m_speech, attr_active, &attr, NULL))
-        attr.u.num = 1;
+    if (!speech_get_attr(m_speech, attr_active, &attr, NULL)) attr.u.num = 1;
     dbg(lvl_debug, "this_.speech->active %ld", attr.u.num);
-    if (!attr.u.num)
-        return;
+    if (!attr.u.num) return;
 
-    if (nav)
-        map = navigation_get_map(nav);
-    if (map)
-        mr = map_rect_new(map, NULL);
-    if (mr)
-    {
-        while ((item = map_rect_get_item(mr)) && (item->type == type_nav_position || item->type == type_nav_none))
-            ;
-        if (item && item_attr_get(item, attr_navigation_speech, &attr))
-        {
-            if (*attr.u.str != '\0')
-            {
+    if (nav) map = navigation_get_map(nav);
+    if (map) mr = map_rect_new(map, NULL);
+    if (mr) {
+        while ((item = map_rect_get_item(mr)) && (item->type == type_nav_position || item->type == type_nav_none));
+        if (item && item_attr_get(item, attr_navigation_speech, &attr)) {
+            if (*attr.u.str != '\0') {
                 speech_say(m_speech, attr.u.str);
                 add_message(attr.u.str);
             }
@@ -1299,8 +1108,7 @@ void Navit::speak()
     }
 }
 
-void Navit::window_roadbook_update()
-{
+void Navit::window_roadbook_update() {
     struct navigation *nav = m_plugins.getNavigation();
     struct map *map = NULL;
     struct map_rect *mr = NULL;
@@ -1311,28 +1119,21 @@ void Navit::window_roadbook_update()
 
     /* Respect the Imperial attribute as we enlighten the user. */
     int imperial = FALSE; /* default to using metric measures. */
-    if (get_attr(attr_imperial, &attr, NULL))
-        imperial = attr.u.num;
+    if (get_attr(attr_imperial, &attr, NULL)) imperial = attr.u.num;
 
     dbg(lvl_debug, "enter");
     datawindow_mode(m_roadbook_window, 1);
-    if (nav)
-        map = navigation_get_map(nav);
-    if (map)
-        mr = map_rect_new(map, NULL);
+    if (nav) map = navigation_get_map(nav);
+    if (map) mr = map_rect_new(map, NULL);
     dbg(lvl_debug, "nav=%p map=%p mr=%p", nav, map, mr);
-    if (mr)
-    {
+    if (mr) {
         dbg(lvl_debug, "while loop");
-        while ((item = map_rect_get_item(mr)))
-        {
+        while ((item = map_rect_get_item(mr))) {
             dbg(lvl_debug, "item=%p", item);
             attr.u.str = NULL;
-            if (item->type != type_nav_position)
-            {
+            if (item->type != type_nav_position) {
                 item_attr_get(item, attr_navigation_long, &attr);
-                if (attr.u.str == NULL)
-                {
+                if (attr.u.str == NULL) {
                     continue;
                 }
                 dbg(lvl_info, "Command='%s'", attr.u.str);
@@ -1347,17 +1148,15 @@ void Navit::window_roadbook_update()
             dbg(lvl_info, "Length=%ld in meters", attr.u.num);
             param[1].name = _("Length");
 
-            if (attr.u.num >= 2000)
-            {
-                param[1].value = g_strdup_printf("%5.1f %s",
-                                                 imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
-                                                 imperial == TRUE ? _("mi") : _("km"));
+            if (attr.u.num >= 2000) {
+                param[1].value = g_strdup_printf(
+                    "%5.1f %s", imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
+                    imperial == TRUE ? _("mi") : _("km"));
             }
-            else
-            {
-                param[1].value = g_strdup_printf("%7.0f %s",
-                                                 imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
-                                                 imperial == TRUE ? _("feet") : _("m"));
+            else {
+                param[1].value = g_strdup_printf(
+                    "%7.0f %s", imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
+                    imperial == TRUE ? _("feet") : _("m"));
             }
 
             /* Time to next maneuver. */
@@ -1365,12 +1164,10 @@ void Navit::window_roadbook_update()
             dbg(lvl_info, "Time=%ld", attr.u.num);
             secs = attr.u.num / 10;
             param[2].name = _("Time");
-            if (secs >= 3600)
-            {
+            if (secs >= 3600) {
                 param[2].value = g_strdup_printf("%d:%02d:%02d", secs / 60, (secs / 60) % 60, secs % 60);
             }
-            else
-            {
+            else {
                 param[2].value = g_strdup_printf("%d:%02d", secs / 60, secs % 60);
             }
 
@@ -1378,17 +1175,15 @@ void Navit::window_roadbook_update()
             item_attr_get(item, attr_destination_length, &attr);
             dbg(lvl_info, "Destlength=%ld in meters.", attr.u.num);
             param[3].name = _("Destination Length");
-            if (attr.u.num >= 2000)
-            {
-                param[3].value = g_strdup_printf("%5.1f %s",
-                                                 imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
-                                                 imperial == TRUE ? _("mi") : _("km"));
+            if (attr.u.num >= 2000) {
+                param[3].value = g_strdup_printf(
+                    "%5.1f %s", imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
+                    imperial == TRUE ? _("mi") : _("km"));
             }
-            else
-            {
-                param[3].value = g_strdup_printf("%7.0f %s",
-                                                 imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
-                                                 imperial == TRUE ? _("feet") : _("m"));
+            else {
+                param[3].value = g_strdup_printf(
+                    "%7.0f %s", imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
+                    imperial == TRUE ? _("feet") : _("m"));
             }
 
             /* Time from next maneuver to destination. */
@@ -1396,12 +1191,10 @@ void Navit::window_roadbook_update()
             dbg(lvl_info, "Desttime=%ld", attr.u.num);
             secs = attr.u.num / 10;
             param[4].name = _("Destination Time");
-            if (secs >= 3600)
-            {
+            if (secs >= 3600) {
                 param[4].value = g_strdup_printf("%d:%02d:%02d", secs / 3600, (secs / 60) % 60, secs % 60);
             }
-            else
-            {
+            else {
                 param[4].value = g_strdup_printf("%d:%02d", secs / 60, secs % 60);
             }
             datawindow_add(m_roadbook_window, param, 5);
@@ -1411,8 +1204,7 @@ void Navit::window_roadbook_update()
     datawindow_mode(m_roadbook_window, 0);
 }
 
-void Navit::window_roadbook_destroy()
-{
+void Navit::window_roadbook_destroy() {
     dbg(lvl_debug, "enter");
     navigation_unregister_callback(m_plugins.getNavigation(), attr_navigation_long, m_roadbook_callback);
     callback_destroy(m_roadbook_callback);
@@ -1420,19 +1212,15 @@ void Navit::window_roadbook_destroy()
     m_roadbook_callback = NULL;
 }
 
-static void navit_window_roadbook_update(void *data)
-{
-    if (data != nullptr)
-    {
+static void navit_window_roadbook_update(void *data) {
+    if (data != nullptr) {
         Navit *navitPtr = static_cast<Navit *>(data);
         navitPtr->motion_timeout();
     }
 }
 
-void Navit::window_roadbook_new()
-{
-    if (m_roadbook_callback || m_roadbook_window)
-    {
+void Navit::window_roadbook_new() {
+    if (m_roadbook_callback || m_roadbook_window) {
         return;
     }
 
@@ -1441,10 +1229,8 @@ void Navit::window_roadbook_new()
     window_roadbook_update();
 }
 
-static void navit_map_progress(void *data)
-{
-    if (data == nullptr)
-    {
+static void navit_map_progress(void *data) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
@@ -1452,28 +1238,23 @@ static void navit_map_progress(void *data)
     navit->map_progress();
 }
 
-static void navit_redraw_route(void *data, struct route *route, struct attr *attr)
-{
-    if (data == nullptr)
-    {
+static void navit_redraw_route(void *data, struct route *route, struct attr *attr) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
     navit->redraw_route(route, attr);
 }
 
-static void navit_speak_callback(void *data)
-{
-    if (data == nullptr)
-    {
+static void navit_speak_callback(void *data) {
+    if (data == nullptr) {
         return;
     }
     Navit *navit = static_cast<Navit *>(data);
     navit->speak();
 }
 
-int Navit::init()
-{
+int Navit::init() {
     int callback;
     char *center_file;
 
@@ -1487,8 +1268,7 @@ int Navit::init()
     //     exit(1);
     // }
 
-    if (m_speech && m_plugins.getNavigation())
-    {
+    if (m_speech && m_plugins.getNavigation()) {
         struct attr speech;
         speech.type = attr_speech;
         speech.u.speech = m_speech;
@@ -1498,23 +1278,19 @@ int Navit::init()
     dbg(lvl_info, "Setting Vehicle");
     set_vehicle(m_plugins.getVehicle());
     load_dynamic_mapsets();
-    if (m_plugins.getRoute())
-    {
+    if (m_plugins.getRoute()) {
         struct attr callback;
         m_route_cb = callback_new_attr_1(callback_cast(navit_redraw_route), attr_route_status, this);
         callback.type = attr_callback;
         callback.u.callback = m_route_cb;
         route_add_attr(m_plugins.getRoute(), &callback);
     }
-    if (m_plugins.getNavigation())
-    {
-        if (m_speech)
-        {
+    if (m_plugins.getNavigation()) {
+        if (m_speech) {
             m_nav_speech_cb = callback_new_1(callback_cast(navit_speak_callback), this);
             navigation_register_callback(m_plugins.getNavigation(), attr_navigation_speech, m_nav_speech_cb);
         }
-        if (m_plugins.getRoute())
-            navigation_set_route(m_plugins.getNavigation(), m_plugins.getRoute());
+        if (m_plugins.getRoute()) navigation_set_route(m_plugins.getNavigation(), m_plugins.getRoute());
     }
     dbg(lvl_info, "Setting Center");
     center_file = bookmarks_get_center_file(FALSE);
@@ -1530,24 +1306,19 @@ int Navit::init()
     callback = (m_ready == 2);
     m_ready |= 1;
     dbg(lvl_info, "ready=%d", m_ready);
-    if (m_ready == 3)
-        draw_async(1);
-    if (callback)
-        callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
+    if (m_ready == 3) draw_async(1);
+    if (callback) callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
     return 0;
 }
 
-void Navit::load_dynamic_mapsets()
-{
+void Navit::load_dynamic_mapsets() {
     dbg(lvl_info, "Adding dynamic maps to mapset");
-    if (m_plugins.getMapsets().size() == 0)
-    {
+    if (m_plugins.getMapsets().size() == 0) {
         dbg(lvl_error, "FATAL: No mapset available. Please add a (valid) mapset to your configuration.");
         exit(1);
     }
 
-    for (struct map *m : getMaps())
-    {
+    for (struct map *m : getMaps()) {
         // pass new callback instance for each map in the mapset to make map callback list destruction work correctly
         struct callback *pcb = callback_new_attr_1(callback_cast(navit_map_progress), attr_progress, this);
         map_add_callback(m, pcb);
@@ -1555,17 +1326,14 @@ void Navit::load_dynamic_mapsets()
 
     struct map *map;
     struct mapset *mapset = m_plugins.getMapset();
-    if (m_plugins.getRoute())
-    {
-        if ((map = route_get_map(m_plugins.getRoute())))
-        {
+    if (m_plugins.getRoute()) {
+        if ((map = route_get_map(m_plugins.getRoute()))) {
             struct attr map_a;
             map_a.type = attr_map;
             map_a.u.map = map;
             mapset_add_attr(mapset, &map_a);
         }
-        if ((map = route_get_graph_map(m_plugins.getRoute())))
-        {
+        if ((map = route_get_graph_map(m_plugins.getRoute()))) {
             struct attr map_a, active;
             map_a.type = attr_map;
             map_a.u.map = map;
@@ -1577,11 +1345,9 @@ void Navit::load_dynamic_mapsets()
         route_set_mapset(m_plugins.getRoute(), mapset);
         route_set_projection(m_plugins.getRoute(), transform_get_projection(m_trans));
     }
-    if (m_plugins.getTracking())
-    {
+    if (m_plugins.getTracking()) {
         tracking_set_mapset(m_plugins.getTracking(), mapset);
-        if (m_plugins.getRoute())
-            tracking_set_route(m_plugins.getTracking(), m_plugins.getRoute());
+        if (m_plugins.getRoute()) tracking_set_route(m_plugins.getTracking(), m_plugins.getRoute());
     }
 
     // TODO: fix traffic
@@ -1606,10 +1372,8 @@ void Navit::load_dynamic_mapsets()
     // attr_iter_destroy(iter);
     // g_free(attr_);
 
-    if (m_plugins.getNavigation())
-    {
-        if ((map = navigation_get_map(m_plugins.getNavigation())))
-        {
+    if (m_plugins.getNavigation()) {
+        if ((map = navigation_get_map(m_plugins.getNavigation()))) {
             struct attr map_a, active;
             map_a.type = attr_map;
             map_a.u.map = map;
@@ -1619,10 +1383,8 @@ void Navit::load_dynamic_mapsets()
             map_set_attr(map, &active);
         }
     }
-    if (m_plugins.getTracking())
-    {
-        if ((map = tracking_get_map(m_plugins.getTracking())))
-        {
+    if (m_plugins.getTracking()) {
+        if ((map = tracking_get_map(m_plugins.getTracking()))) {
             struct attr map_a, active;
             map_a.type = attr_map;
             map_a.u.map = map;
@@ -1635,17 +1397,14 @@ void Navit::load_dynamic_mapsets()
     add_former_destinations_from_file();
 }
 
-const QVector<map *> Navit::getMaps()
-{
+const QVector<map *> Navit::getMaps() {
     QVector<map *> ret;
-    if (m_plugins.getMapsets().size() > 0)
-    {
+    if (m_plugins.getMapsets().size() > 0) {
         struct mapset *mapset = m_plugins.getMapset();
         struct mapset_handle *handle = mapset_open(mapset);
         struct map *map;
 
-        while (handle && (map = mapset_next(handle, 0)))
-        {
+        while (handle && (map = mapset_next(handle, 0))) {
             ret.append(map);
         }
         mapset_close(handle);
@@ -1653,8 +1412,7 @@ const QVector<map *> Navit::getMaps()
     return ret;
 }
 
-void Navit::zoom_to_rect(struct coord_rect *r)
-{
+void Navit::zoom_to_rect(struct coord_rect *r) {
     struct coord c;
     int w, h, scale = 16;
 
@@ -1664,8 +1422,7 @@ void Navit::zoom_to_rect(struct coord_rect *r)
     transform_get_size(m_trans, &w, &h);
     dbg(lvl_debug, "center 0x%x,0x%x w %d h %d", c.x, c.y, w, h);
     dbg(lvl_debug, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
-    while (scale < 1 << 20)
-    {
+    while (scale < 1 << 20) {
         LayoutCoord p1, p2;
         LayoutCoord lu(&r->lu);
         LayoutCoord rl(&r->rl);
@@ -1674,40 +1431,33 @@ void Navit::zoom_to_rect(struct coord_rect *r)
         transform_point(m_trans, transform_get_projection(m_trans), &lu, &p1);
         transform_point(m_trans, transform_get_projection(m_trans), &rl, &p2);
         dbg(lvl_debug, "%d,%d-%d,%d", p1.getX(), p1.getY(), p2.getX(), p2.getY());
-        if (p1.getX() < 0 || p2.getX() < 0 || p1.getX() > w || p2.getX() > w ||
-            p1.getY() < 0 || p2.getY() < 0 || p1.getY() > h || p2.getY() > h)
+        if (p1.getX() < 0 || p2.getX() < 0 || p1.getX() > w || p2.getX() > w || p1.getY() < 0 || p2.getY() < 0 ||
+            p1.getY() > h || p2.getY() > h)
             scale *= 2;
         else
             break;
     }
     dbg(lvl_debug, "scale=%d (0x%x) of %d (0x%x)", scale, scale, 1 << 20, 1 << 20);
-    if (m_ready == 3)
-        draw_async(0);
+    if (m_ready == 3) draw_async(0);
 }
 
-void Navit::zoom_to_route(int orientation)
-{
+void Navit::zoom_to_route(int orientation) {
     struct map *map;
     struct map_rect *mr = NULL;
     struct item *item;
     struct coord c;
     struct coord_rect r;
     int count = 0;
-    if (!m_plugins.getRoute())
-        return;
+    if (!m_plugins.getRoute()) return;
     dbg(lvl_debug, "enter");
     map = route_get_map(m_plugins.getRoute());
     dbg(lvl_debug, "map=%p", map);
-    if (map)
-        mr = map_rect_new(map, NULL);
+    if (map) mr = map_rect_new(map, NULL);
     dbg(lvl_debug, "mr=%p", mr);
-    if (mr)
-    {
-        while ((item = map_rect_get_item(mr)))
-        {
+    if (mr) {
+        while ((item = map_rect_get_item(mr))) {
             dbg(lvl_debug, "item=%s", item_to_name(item->type));
-            while (item_coord_get(item, &c, 1))
-            {
+            while (item_coord_get(item, &c, 1)) {
                 dbg(lvl_debug, "coord");
                 if (!count)
                     r.lu = r.rl = c;
@@ -1718,10 +1468,8 @@ void Navit::zoom_to_route(int orientation)
         }
         map_rect_destroy(mr);
     }
-    if (!count)
-        return;
-    if (orientation != -1)
-        transform_set_yaw(m_trans, orientation);
+    if (!count) return;
+    if (orientation != -1) transform_set_yaw(m_trans, orientation);
     zoom_to_rect(&r);
 }
 
@@ -1732,30 +1480,25 @@ void Navit::zoom_to_route(int orientation)
  * @param center The point where to center the map, including its projection
  * @returns nothing
  */
-void Navit::set_center(struct pcoord *center, int set_timeout_)
-{
+void Navit::set_center(struct pcoord *center, int set_timeout_) {
     struct coord *c = transform_center(m_trans);
     struct coord c1, c2;
     enum projection pro = transform_get_projection(m_trans);
-    if (pro != center->pro)
-    {
+    if (pro != center->pro) {
         c1.x = center->x;
         c1.y = center->y;
         transform_from_to(&c1, center->pro, &c2, pro);
     }
-    else
-    {
+    else {
         c2.x = center->x;
         c2.y = center->y;
     }
     *c = c2;
-    if (set_timeout_)
-        set_timeout();
+    if (set_timeout_) set_timeout();
     emit requestDraw();
 }
 
-void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_)
-{
+void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_) {
     int width, height;
     struct point po;
     transform_set_center(m_trans, c);
@@ -1763,16 +1506,12 @@ void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_ti
     po.x = width / 2;
     po.y = height / 2;
     update_transformation(m_trans, &po, p);
-    if (set_timeout_)
-        set_timeout();
+    if (set_timeout_) set_timeout();
 }
 
-LayoutCursor *Navit::get_layout_cursor(const QString &name)
-{
-    for (LayoutCursor *cursor : m_layout_current->getCursors())
-    {
-        if (cursor->getName() == name)
-        {
+LayoutCursor *Navit::get_layout_cursor(const QString &name) {
+    for (LayoutCursor *cursor : m_layout_current->getCursors()) {
+        if (cursor->getName() == name) {
             return cursor;
         }
     }
@@ -1784,11 +1523,9 @@ LayoutCursor *Navit::get_layout_cursor(const QString &name)
  * @param this_ A navit instance
  * @author Ralph Sennhauser (10/2009)
  */
-void Navit::set_cursors()
-{
+void Navit::set_cursors() {
     LayoutCursor *cursor = nullptr;
-    for (Vehicle *vehicle : m_plugins.getVehicles())
-    {
+    for (Vehicle *vehicle : m_plugins.getVehicles()) {
         QString cursorName = vehicle->getCursorName();
 
         if (cursorName == "none")
@@ -1815,54 +1552,45 @@ void Navit::set_cursors()
  *
  * @return Always 1
  */
-int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir)
-{
+int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
     assert(m_plugins.getVehicle());
 
     int width, height;
     struct padding *padding = NULL;
 
-    float offset = m_config.radius; // Cursor offset from the center of the screen (percent).
+    float offset = m_config.radius;  // Cursor offset from the center of the screen (percent).
 
     padding = (struct padding *)m_graphics.get_data("padding");
 
     transform_get_size(m_trans, &width, &height);
     dbg(lvl_debug, "width=%d height=%d", width, height);
 
-    if (padding)
-    {
+    if (padding) {
         width -= (padding->left + padding->right);
         height -= (padding->top + padding->bottom);
         dbg(lvl_debug, "corrected for padding: width=%d height=%d", width, height);
     }
 
-    if (m_config.orientation == -1 || keep_orientation)
-    {
+    if (m_config.orientation == -1 || keep_orientation) {
         p->x = 50 * width / 100;
         p->y = (50 + offset) * height / 100;
-        if (dir)
-            *dir = keep_orientation ? m_config.orientation : getDirection(m_plugins.getVehicle());
+        if (dir) *dir = keep_orientation ? m_config.orientation : getDirection(m_plugins.getVehicle());
     }
-    else
-    {
+    else {
         int mdir;
-        if (m_plugins.getTracking() && m_config.tracking_flag)
-        {
+        if (m_plugins.getTracking() && m_config.tracking_flag) {
             mdir = tracking_get_angle(m_plugins.getTracking()) - m_config.orientation;
         }
-        else
-        {
+        else {
             mdir = getDirection(m_plugins.getVehicle()) - m_config.orientation;
         }
 
         p->x = (50 - offset * sin(M_PI * mdir / 180.)) * width / 100;
         p->y = (50 + offset * cos(M_PI * mdir / 180.)) * height / 100;
-        if (dir)
-            *dir = m_config.orientation;
+        if (dir) *dir = m_config.orientation;
     }
 
-    if (padding)
-    {
+    if (padding) {
         p->x += padding->left;
         p->y += padding->top;
     }
@@ -1872,8 +1600,7 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir)
     return 1;
 }
 
-coord Navit::get_vehicle_cursor_coords(Vehicle *vehicle)
-{
+coord Navit::get_vehicle_cursor_coords(Vehicle *vehicle) {
     coord cursorPosition;
     coord_geo position = getPosition(vehicle);
     transform_from_geo(transform_get_projection(m_trans), &position, &cursorPosition);
@@ -1893,23 +1620,19 @@ coord Navit::get_vehicle_cursor_coords(Vehicle *vehicle)
  * @param keep_orientation Whether to maintain the current map orientation. If false, the map will be rotated
  * so that the bearing of the vehicle is up.
  */
-void Navit::set_center_cursor(int autozoom_, int keep_orientation)
-{
+void Navit::set_center_cursor(int autozoom_, int keep_orientation) {
     int dir;
     struct point pn;
-    if (!m_plugins.getVehicle())
-    {
+    if (!m_plugins.getVehicle()) {
         return;
     }
-    if (!isPositionValid(m_plugins.getVehicle()))
-        return;
+    if (!isPositionValid(m_plugins.getVehicle())) return;
 
     coord cursorPosition = get_vehicle_cursor_coords(m_plugins.getVehicle());
     get_cursor_pnt(&pn, keep_orientation, &dir);
     transform_set_yaw(m_trans, dir);
     set_center_coord_screen(&cursorPosition, &pn, 0);
-    if (autozoom_)
-    {
+    if (autozoom_) {
         autozoom(&cursorPosition, getSpeed(m_plugins.getVehicle()));
     }
 }
@@ -1925,8 +1648,7 @@ void Navit::set_center_cursor(int autozoom_, int keep_orientation)
  * @returns nothing
  */
 
-void Navit::drag_map(struct point *origin, struct point *destination)
-{
+void Navit::drag_map(struct point *origin, struct point *destination) {
     update_transformation(m_trans, origin, destination);
     m_graphics.draw_drag(destination);
     transform_copy(m_trans, m_trans_cursor);
@@ -1943,15 +1665,12 @@ void Navit::drag_map(struct point *origin, struct point *destination)
  *
  *@param this_ The navit object
  */
-void Navit::set_center_cursor_draw()
-{
+void Navit::set_center_cursor_draw() {
     set_center_cursor(1, 0);
-    if (m_ready == 3)
-        draw_async(1);
+    if (m_ready == 3) draw_async(1);
 }
 
-void Navit::set_center_screen(struct point *p, int set_timeout)
-{
+void Navit::set_center_screen(struct point *p, int set_timeout) {
     struct coord c;
     struct pcoord pc;
     transform_reverse(m_trans, p, &c);
@@ -1961,170 +1680,157 @@ void Navit::set_center_screen(struct point *p, int set_timeout)
     set_center(&pc, set_timeout);
 }
 
-int Navit::set_attr_do(struct attr *attr, int init)
-{
+int Navit::set_attr_do(struct attr *attr, int init) {
     int dir = 0, orient_old = 0, attr_updated = 0;
     struct coord co;
     long zoom;
 
     dbg(lvl_debug, "enter, this_=%p, attr=%p (%s), init=%d", this, attr, attr_to_name(attr->type), init);
 
-    switch (attr->type)
-    {
-    case attr_autozoom:
-        qWarning() << "Trying to set layout";
-        break;
-    case attr_autozoom_active:
-        attr_updated = (m_autozoom_active != attr->u.num);
-        m_autozoom_active = attr->u.num;
-        break;
-    case attr_center:
-        transform_from_geo(transform_get_projection(m_trans), attr->u.coord_geo, &co);
-        dbg(lvl_debug, "0x%x,0x%x", co.x, co.y);
-        transform_set_center(m_trans, &co);
-        break;
-    case attr_drag_bitmap:
-        attr_updated = (m_config.drag_bitmap != !!attr->u.num);
-        m_config.drag_bitmap = !!attr->u.num;
-        break;
-    case attr_flags:
-        attr_updated = (m_config.flags != attr->u.num);
-        m_config.flags = attr->u.num;
-        break;
-    case attr_flags_graphics:
-        attr_updated = (m_graphics_flags != attr->u.num);
-        m_graphics_flags = attr->u.num;
-        break;
-    case attr_follow:
-        m_plugins.getVehicle()->setFollowCursor(attr->u.num);
-        return 0;
-    case attr_default_layout:
-        if (!attr->u.str)
+    switch (attr->type) {
+        case attr_autozoom:
+            qWarning() << "Trying to set layout";
+            break;
+        case attr_autozoom_active:
+            attr_updated = (m_autozoom_active != attr->u.num);
+            m_autozoom_active = attr->u.num;
+            break;
+        case attr_center:
+            transform_from_geo(transform_get_projection(m_trans), attr->u.coord_geo, &co);
+            dbg(lvl_debug, "0x%x,0x%x", co.x, co.y);
+            transform_set_center(m_trans, &co);
+            break;
+        case attr_drag_bitmap:
+            attr_updated = (m_config.drag_bitmap != !!attr->u.num);
+            m_config.drag_bitmap = !!attr->u.num;
+            break;
+        case attr_flags:
+            attr_updated = (m_config.flags != attr->u.num);
+            m_config.flags = attr->u.num;
+            break;
+        case attr_flags_graphics:
+            attr_updated = (m_graphics_flags != attr->u.num);
+            m_graphics_flags = attr->u.num;
+            break;
+        case attr_follow:
+            m_plugins.getVehicle()->setFollowCursor(attr->u.num);
             return 0;
-        m_config.default_layout = QString(attr->u.str);
-        attr_updated = 1;
-        break;
-    case attr_layout:
-        qWarning() << "Trying to set layout";
-        break;
-    case attr_layout_name:
-        qWarning() << "Trying to set layout by name!";
-        return 0;
-    case attr_map_border:
-        if (m_config.border != attr->u.num)
-        {
-            m_config.border = attr->u.num;
+        case attr_default_layout:
+            if (!attr->u.str) return 0;
+            m_config.default_layout = QString(attr->u.str);
             attr_updated = 1;
-        }
-        break;
-    case attr_orientation:
-        orient_old = m_config.orientation;
-        m_config.orientation = attr->u.num;
-        if (!init)
-        {
-            if (m_config.orientation != -1)
-            {
-                dir = m_config.orientation;
+            break;
+        case attr_layout:
+            qWarning() << "Trying to set layout";
+            break;
+        case attr_layout_name:
+            qWarning() << "Trying to set layout by name!";
+            return 0;
+        case attr_map_border:
+            if (m_config.border != attr->u.num) {
+                m_config.border = attr->u.num;
+                attr_updated = 1;
             }
-            else
-            {
-                if (m_plugins.getVehicle())
-                {
-                    dir = getDirection(m_plugins.getVehicle());
+            break;
+        case attr_orientation:
+            orient_old = m_config.orientation;
+            m_config.orientation = attr->u.num;
+            if (!init) {
+                if (m_config.orientation != -1) {
+                    dir = m_config.orientation;
                 }
+                else {
+                    if (m_plugins.getVehicle()) {
+                        dir = getDirection(m_plugins.getVehicle());
+                    }
+                }
+                transform_set_yaw(m_trans, dir);
+                attr_updated = (orient_old != m_config.orientation);
+                if (attr_updated) emit requestDraw();
             }
-            transform_set_yaw(m_trans, dir);
-            attr_updated = (orient_old != m_config.orientation);
-            if (attr_updated)
-                emit requestDraw();
-        }
-        break;
-    case attr_pitch:
-        qDebug() << "Trying to set pitch";
-        break;
-    case attr_projection:
-        if (m_trans && transform_get_projection(m_trans) != attr->u.projection)
-        {
-            projection_set(attr->u.projection, !init);
-            attr_updated = 1;
-        }
-        break;
-    case attr_radius:
-        attr_updated = (m_config.radius != attr->u.num);
-        m_config.radius = attr->u.num;
-        break;
-    case attr_recent_dest:
-        attr_updated = (m_config.recentdest_count != attr->u.num);
-        m_config.recentdest_count = attr->u.num;
-        break;
-    case attr_speech:
-        if (m_speech && m_speech != attr->u.speech)
-        {
-            attr_updated = 1;
-            m_speech = attr->u.speech;
-        }
-        break;
-    case attr_timeout:
-        attr_updated = (m_config.center_timeout != attr->u.num);
-        m_config.center_timeout = attr->u.num;
-        break;
-    case attr_tracking:
-        attr_updated = (m_config.tracking_flag != !!attr->u.num);
-        m_config.tracking_flag = !!attr->u.num;
-        break;
-    case attr_transformation:
-        m_trans = attr->u.transformation;
-        break;
-    case attr_use_mousewheel:
-        attr_updated = (m_config.use_mousewheel != !!attr->u.num);
-        m_config.use_mousewheel = !!attr->u.num;
-        break;
-    case attr_vehicle:
-        qDebug() << "Can't set vehicle";
-        return 0;
-    case attr_vehicleprofile:
-        attr_updated = set_vehicleprofile(attr->u.vehicleprofile);
-        break;
-    case attr_zoom:
-        zoom = transform_get_scale(m_trans);
-        attr_updated = (zoom != attr->u.num);
-        transform_set_scale(m_trans, attr->u.num);
-        if (attr_updated && !init)
-            emit requestDraw();
-        break;
-    case attr_message:
-        add_message(attr->u.str);
-        break;
-    case attr_follow_cursor:
-        attr_updated = (m_config.follow_cursor != !!attr->u.num);
-        m_config.follow_cursor = !!attr->u.num;
-        break;
-    case attr_imperial:
-        attr_updated = (m_config.imperial != attr->u.num);
-        m_config.imperial = attr->u.num;
-        break;
-    case attr_waypoints_flag:
-        attr_updated = (m_config.waypoints_flag != !!attr->u.num);
-        m_config.waypoints_flag = !!attr->u.num;
-        break;
-    case attr_tunnel_nightlayout:
-        attr_updated = (m_config.tunnel_nightlayout != !!attr->u.num);
-        m_config.tunnel_nightlayout = !!attr->u.num;
-        break;
-    case attr_layout_daynightauto:
-        attr_updated = (m_config.auto_switch != !!attr->u.num);
-        m_config.auto_switch = !!attr->u.num;
-        break;
-    case attr_sunrise_degrees:
-        attr_updated = (m_config.sunrise_degrees != attr->u.num);
-        m_config.sunrise_degrees = attr->u.num;
-        break;
-    default:
-        qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-        return 1;
+            break;
+        case attr_pitch:
+            qDebug() << "Trying to set pitch";
+            break;
+        case attr_projection:
+            if (m_trans && transform_get_projection(m_trans) != attr->u.projection) {
+                projection_set(attr->u.projection, !init);
+                attr_updated = 1;
+            }
+            break;
+        case attr_radius:
+            attr_updated = (m_config.radius != attr->u.num);
+            m_config.radius = attr->u.num;
+            break;
+        case attr_recent_dest:
+            attr_updated = (m_config.recentdest_count != attr->u.num);
+            m_config.recentdest_count = attr->u.num;
+            break;
+        case attr_speech:
+            if (m_speech && m_speech != attr->u.speech) {
+                attr_updated = 1;
+                m_speech = attr->u.speech;
+            }
+            break;
+        case attr_timeout:
+            attr_updated = (m_config.center_timeout != attr->u.num);
+            m_config.center_timeout = attr->u.num;
+            break;
+        case attr_tracking:
+            attr_updated = (m_config.tracking_flag != !!attr->u.num);
+            m_config.tracking_flag = !!attr->u.num;
+            break;
+        case attr_transformation:
+            m_trans = attr->u.transformation;
+            break;
+        case attr_use_mousewheel:
+            attr_updated = (m_config.use_mousewheel != !!attr->u.num);
+            m_config.use_mousewheel = !!attr->u.num;
+            break;
+        case attr_vehicle:
+            qDebug() << "Can't set vehicle";
+            return 0;
+        case attr_vehicleprofile:
+            attr_updated = set_vehicleprofile(attr->u.vehicleprofile);
+            break;
+        case attr_zoom:
+            zoom = transform_get_scale(m_trans);
+            attr_updated = (zoom != attr->u.num);
+            transform_set_scale(m_trans, attr->u.num);
+            if (attr_updated && !init) emit requestDraw();
+            break;
+        case attr_message:
+            add_message(attr->u.str);
+            break;
+        case attr_follow_cursor:
+            attr_updated = (m_config.follow_cursor != !!attr->u.num);
+            m_config.follow_cursor = !!attr->u.num;
+            break;
+        case attr_imperial:
+            attr_updated = (m_config.imperial != attr->u.num);
+            m_config.imperial = attr->u.num;
+            break;
+        case attr_waypoints_flag:
+            attr_updated = (m_config.waypoints_flag != !!attr->u.num);
+            m_config.waypoints_flag = !!attr->u.num;
+            break;
+        case attr_tunnel_nightlayout:
+            attr_updated = (m_config.tunnel_nightlayout != !!attr->u.num);
+            m_config.tunnel_nightlayout = !!attr->u.num;
+            break;
+        case attr_layout_daynightauto:
+            attr_updated = (m_config.auto_switch != !!attr->u.num);
+            m_config.auto_switch = !!attr->u.num;
+            break;
+        case attr_sunrise_degrees:
+            attr_updated = (m_config.sunrise_degrees != attr->u.num);
+            m_config.sunrise_degrees = attr->u.num;
+            break;
+        default:
+            qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
+            return 1;
     }
-    if (attr_updated && !init)
-    {
+    if (attr_updated && !init) {
         callback_list_call_attr_2(m_attr_cbl, attr->type, this, attr);
         // if (attr->type == attr_osd_configuration)
         //     graphics_draw_mode(m_gra, draw_mode_end);
@@ -2132,182 +1838,161 @@ int Navit::set_attr_do(struct attr *attr, int init)
     return 1;
 }
 
-int Navit::set_attr(struct attr *attr)
-{
-    return set_attr_do(attr, 0);
-}
+int Navit::set_attr(struct attr *attr) { return set_attr_do(attr, 0); }
 
-int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter)
-{
+int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
     struct message *msg;
     struct coord *c;
     int len, offset;
     int ret = 1;
 
-    switch (type)
-    {
-    case attr_message:
-        msg = get_messages();
+    switch (type) {
+        case attr_message:
+            msg = get_messages();
 
-        if (!msg)
-        {
-            return 0;
-        }
-
-        len = 0;
-        while (msg)
-        {
-            len += strlen(msg->text) + 1;
-            msg = msg->next;
-        }
-        attr->u.str = (char *)g_malloc(len + 1);
-
-        msg = get_messages();
-        offset = 0;
-        while (msg)
-        {
-            g_stpcpy((attr->u.str + offset), msg->text);
-            offset += strlen(msg->text);
-            attr->u.str[offset] = '\n';
-            offset++;
-
-            msg = msg->next;
-        }
-
-        attr->u.str[len] = '\0';
-        break;
-    case attr_imperial:
-        attr->u.num = m_config.imperial;
-        break;
-    case attr_bookmark_map:
-        attr->u.map = bookmarks_get_map(m_bookmarks);
-        break;
-    case attr_bookmarks:
-        attr->u.bookmarks = m_bookmarks;
-        break;
-    case attr_callback_list:
-        attr->u.callback_list = m_attr_cbl;
-        break;
-    case attr_center:
-        c = transform_get_center(m_trans);
-        transform_to_geo(transform_get_projection(m_trans), c, &m_center);
-        attr->u.coord_geo = &m_center;
-        break;
-    case attr_destination:
-        if (!m_destination_valid)
-            return 0;
-        attr->u.pcoord = &m_destination;
-        break;
-    case attr_displaylist:
-        attr->u.displaylist = &m_displaylist;
-        return (attr->u.displaylist != NULL);
-    case attr_follow:
-        if (!m_plugins.getVehicle())
-            return 0;
-        attr->u.num = m_plugins.getVehicle()->getFollowCursor();
-        break;
-    case attr_former_destination_map:
-        attr->u.map = m_former_destination;
-        break;
-    case attr_mapset:
-        if (m_plugins.getMapsets().size() > 0)
-        {
-            attr->u.mapset = m_plugins.getMapset();
-            ret = 1;
-        }
-        else
-        {
-            qWarning() << "No mapsets";
-            return 0;
-        }
-        break;
-    case attr_navigation:
-        attr->u.navigation = m_plugins.getNavigation();
-        break;
-    case attr_orientation:
-        attr->u.num = m_config.orientation;
-        break;
-    case attr_projection:
-        if (m_trans)
-        {
-            attr->u.num = transform_get_projection(m_trans);
-        }
-        else
-        {
-            return 0;
-        }
-        break;
-    case attr_route:
-        attr->u.route = m_plugins.getRoute();
-        break;
-    case attr_speech:
-        if (m_speech)
-        {
-            attr->u.speech = m_speech;
-        }
-        else
-        {
-            return 0;
-        }
-        break;
-    case attr_timeout:
-        attr->u.num = m_config.center_timeout;
-        break;
-    case attr_tracking:
-        attr->u.num = m_config.tracking_flag;
-        break;
-    case attr_trackingo:
-        attr->u.tracking = m_plugins.getTracking();
-        break;
-    case attr_transformation:
-        attr->u.transformation = m_trans;
-        break;
-    case attr_vehicleprofile:
-        if (iter)
-        {
-            if (iter->u.list)
-            {
-                iter->u.list = g_list_next(iter->u.list);
-            }
-            else
-            {
-                iter->u.list = m_vehicleprofiles;
-            }
-            if (!iter->u.list)
+            if (!msg) {
                 return 0;
-            attr->u.vehicleprofile = (struct vehicleprofile *)iter->u.list->data;
-        }
-        else
-        {
-            attr->u.vehicleprofile = m_vehicleprofile;
-        }
-        break;
-    case attr_zoom:
-        attr->u.num = transform_get_scale(m_trans);
-        break;
-    case attr_autozoom_active:
-        attr->u.num = m_autozoom_active;
-        break;
-    case attr_follow_cursor:
-        attr->u.num = m_config.follow_cursor;
-        break;
-    case attr_waypoints_flag:
-        attr->u.num = m_config.waypoints_flag;
-        break;
-    case attr_tunnel_nightlayout:
-        attr->u.num = m_config.tunnel_nightlayout;
-        break;
-    case attr_layout_daynightauto:
-        attr->u.num = m_config.auto_switch;
-        break;
-    case attr_sunrise_degrees:
-        attr->u.num = m_config.sunrise_degrees;
-        break;
-    default:
-        qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-        dbg(lvl_debug, "calling generic getter method for attribute type %s", attr_to_name(type));
-        // return navit_object_get_attr(&m_navit_object, type, attr, iter);
-        return 1;
+            }
+
+            len = 0;
+            while (msg) {
+                len += strlen(msg->text) + 1;
+                msg = msg->next;
+            }
+            attr->u.str = (char *)g_malloc(len + 1);
+
+            msg = get_messages();
+            offset = 0;
+            while (msg) {
+                g_stpcpy((attr->u.str + offset), msg->text);
+                offset += strlen(msg->text);
+                attr->u.str[offset] = '\n';
+                offset++;
+
+                msg = msg->next;
+            }
+
+            attr->u.str[len] = '\0';
+            break;
+        case attr_imperial:
+            attr->u.num = m_config.imperial;
+            break;
+        case attr_bookmark_map:
+            attr->u.map = bookmarks_get_map(m_bookmarks);
+            break;
+        case attr_bookmarks:
+            attr->u.bookmarks = m_bookmarks;
+            break;
+        case attr_callback_list:
+            attr->u.callback_list = m_attr_cbl;
+            break;
+        case attr_center:
+            c = transform_get_center(m_trans);
+            transform_to_geo(transform_get_projection(m_trans), c, &m_center);
+            attr->u.coord_geo = &m_center;
+            break;
+        case attr_destination:
+            if (!m_destination_valid) return 0;
+            attr->u.pcoord = &m_destination;
+            break;
+        case attr_displaylist:
+            attr->u.displaylist = &m_displaylist;
+            return (attr->u.displaylist != NULL);
+        case attr_follow:
+            if (!m_plugins.getVehicle()) return 0;
+            attr->u.num = m_plugins.getVehicle()->getFollowCursor();
+            break;
+        case attr_former_destination_map:
+            attr->u.map = m_former_destination;
+            break;
+        case attr_mapset:
+            if (m_plugins.getMapsets().size() > 0) {
+                attr->u.mapset = m_plugins.getMapset();
+                ret = 1;
+            }
+            else {
+                qWarning() << "No mapsets";
+                return 0;
+            }
+            break;
+        case attr_navigation:
+            attr->u.navigation = m_plugins.getNavigation();
+            break;
+        case attr_orientation:
+            attr->u.num = m_config.orientation;
+            break;
+        case attr_projection:
+            if (m_trans) {
+                attr->u.num = transform_get_projection(m_trans);
+            }
+            else {
+                return 0;
+            }
+            break;
+        case attr_route:
+            attr->u.route = m_plugins.getRoute();
+            break;
+        case attr_speech:
+            if (m_speech) {
+                attr->u.speech = m_speech;
+            }
+            else {
+                return 0;
+            }
+            break;
+        case attr_timeout:
+            attr->u.num = m_config.center_timeout;
+            break;
+        case attr_tracking:
+            attr->u.num = m_config.tracking_flag;
+            break;
+        case attr_trackingo:
+            attr->u.tracking = m_plugins.getTracking();
+            break;
+        case attr_transformation:
+            attr->u.transformation = m_trans;
+            break;
+        case attr_vehicleprofile:
+            if (iter) {
+                if (iter->u.list) {
+                    iter->u.list = g_list_next(iter->u.list);
+                }
+                else {
+                    iter->u.list = m_vehicleprofiles;
+                }
+                if (!iter->u.list) return 0;
+                attr->u.vehicleprofile = (struct vehicleprofile *)iter->u.list->data;
+            }
+            else {
+                attr->u.vehicleprofile = m_vehicleprofile;
+            }
+            break;
+        case attr_zoom:
+            attr->u.num = transform_get_scale(m_trans);
+            break;
+        case attr_autozoom_active:
+            attr->u.num = m_autozoom_active;
+            break;
+        case attr_follow_cursor:
+            attr->u.num = m_config.follow_cursor;
+            break;
+        case attr_waypoints_flag:
+            attr->u.num = m_config.waypoints_flag;
+            break;
+        case attr_tunnel_nightlayout:
+            attr->u.num = m_config.tunnel_nightlayout;
+            break;
+        case attr_layout_daynightauto:
+            attr->u.num = m_config.auto_switch;
+            break;
+        case attr_sunrise_degrees:
+            attr->u.num = m_config.sunrise_degrees;
+            break;
+        default:
+            qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
+            dbg(lvl_debug, "calling generic getter method for attribute type %s", attr_to_name(type));
+            // return navit_object_get_attr(&m_navit_object, type, attr, iter);
+            return 1;
     }
     attr->type = type;
     return ret;
@@ -2321,78 +2006,62 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
  *
  * @return The first layout match (if any), or NULL if there was no match
  */
-Layout *Navit::get_layout_by_name(const QString &name)
-{
+Layout *Navit::get_layout_by_name(const QString &name) {
     Layout *result = nullptr;
 
-    if (!name.isEmpty())
-        return nullptr;
+    if (!name.isEmpty()) return nullptr;
 
-    for (Layout *layout : m_layouts)
-    {
-        if (layout->getName() == name)
-        {
+    for (Layout *layout : m_layouts) {
+        if (layout->getName() == name) {
             result = layout;
         }
     }
     return result;
 }
 
-Layout *Navit::getCurrentLayout()
-{
-    return m_layout_current;
-}
+Layout *Navit::getCurrentLayout() { return m_layout_current; }
 
-const QVector<Layout *> &Navit::getLayouts()
-{
-    return m_layouts;
-}
+const QVector<Layout *> &Navit::getLayouts() { return m_layouts; }
 
 /**
  * @brief Set the current layout
  *
  * @param this_ The navit instance
- * @param layout The layout to set as default (if NULL, we will set the current layout according to the default name stored in m_default_layout_name
+ * @param layout The layout to set as default (if NULL, we will set the current layout according to the default name
+ * stored in m_default_layout_name
  *
- * @note If argument @p layout is NULL and the default layout name in the config file does not exist or has not been provided in the config file, the default layout is unchanged
+ * @note If argument @p layout is NULL and the default layout name in the config file does not exist or has not been
+ * provided in the config file, the default layout is unchanged
  */
-void Navit::update_current_layout(Layout *layout)
-{
+void Navit::update_current_layout(Layout *layout) {
     Layout *default_layout = NULL;
 
-    if (layout)
-    {
+    if (layout) {
         m_layout_current = layout;
     }
-    else
-    {
-        if (!m_config.default_layout.isEmpty())
-        { /* If a default layout name was provided */
+    else {
+        if (!m_config.default_layout.isEmpty()) { /* If a default layout name was provided */
             default_layout = get_layout_by_name(m_config.default_layout);
-            if (default_layout)
-            {
-                dbg(lvl_debug, "Found the config-specified default layout '%s'", m_config.default_layout.toLocal8Bit().data());
+            if (default_layout) {
+                dbg(lvl_debug, "Found the config-specified default layout '%s'",
+                    m_config.default_layout.toLocal8Bit().data());
                 m_layout_current = default_layout;
                 return;
             }
-            else
-            {
-                dbg(lvl_warning, "No definition exists in config for specified default layout '%s'", m_config.default_layout.toLocal8Bit().data());
+            else {
+                dbg(lvl_warning, "No definition exists in config for specified default layout '%s'",
+                    m_config.default_layout.toLocal8Bit().data());
             }
         }
     }
 }
 
-int Navit::add_log(struct log *log)
-{
+int Navit::add_log(struct log *log) {
     struct attr type_attr;
-    if (!log_get_attr(log, attr_type, &type_attr, NULL))
-        return 0;
-    if (!strcmp(type_attr.u.str, "textfile_debug"))
-    {
+    if (!log_get_attr(log, attr_type, &type_attr, NULL)) return 0;
+    if (!strcmp(type_attr.u.str, "textfile_debug")) {
         char header[] = "type=track_tracked\n";
-        if (m_textfile_debug_log)
-            return 0;
+        if (m_textfile_debug_log) return 0;
         log_set_header(log, header, strlen(header));
         m_textfile_debug_log = log;
         return 1;
@@ -2400,8 +2069,7 @@ int Navit::add_log(struct log *log)
     return 0;
 }
 
-int Navit::add_layout(Layout *layout)
-{
+int Navit::add_layout(Layout *layout) {
     int is_default = 0;
     int is_active = 0;
     layout->setParent(this);
@@ -2416,51 +2084,46 @@ int Navit::add_layout(Layout *layout)
      * lets set the last parsed layout active, which either matches default_layout_name or
      * bears the "active" tag, or is the first layout ever parsed.
      */
-    if ((!layout->getName().isEmpty()) && (!m_config.default_layout.isEmpty()))
-    {
-        if (layout->getName() == m_config.default_layout)
-            is_default = 1;
+    if ((!layout->getName().isEmpty()) && (!m_config.default_layout.isEmpty())) {
+        if (layout->getName() == m_config.default_layout) is_default = 1;
     }
 
     is_active = layout->getActive();
-    qDebug("add layout '%s' is_default %d, is_active %d", layout->getName().toLocal8Bit().data(), is_default, is_active);
-    if (is_default || is_active || !m_layout_current)
-    {
+    qDebug(
+        "add layout '%s' is_default %d, is_active %d", layout->getName().toLocal8Bit().data(), is_default, is_active);
+    if (is_default || is_active || !m_layout_current) {
         m_layout_current = layout;
         return 1;
     }
     return 0;
 }
 
-int Navit::add_attr(struct attr *attr)
-{
+int Navit::add_attr(struct attr *attr) {
     int ret = 1;
-    switch (attr->type)
-    {
-    case attr_callback:
-        add_callback(attr->u.callback);
-        break;
-    case attr_log:
-        ret = add_log(attr->u.log);
-        break;
-    case attr_recent_dest:
-        m_config.recentdest_count = attr->u.num;
-        break;
-    case attr_speech:
-        m_speech = attr->u.speech;
-        break;
-    case attr_vehicleprofile:
-        m_vehicleprofiles = g_list_append(m_vehicleprofiles, attr->u.vehicleprofile);
-        break;
-    case attr_script:
-    case attr_traffic:
-        break;
-    default:
-        qCritical() << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
-        return 0;
+    switch (attr->type) {
+        case attr_callback:
+            add_callback(attr->u.callback);
+            break;
+        case attr_log:
+            ret = add_log(attr->u.log);
+            break;
+        case attr_recent_dest:
+            m_config.recentdest_count = attr->u.num;
+            break;
+        case attr_speech:
+            m_speech = attr->u.speech;
+            break;
+        case attr_vehicleprofile:
+            m_vehicleprofiles = g_list_append(m_vehicleprofiles, attr->u.vehicleprofile);
+            break;
+        case attr_script:
+        case attr_traffic:
+            break;
+        default:
+            qCritical() << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
+            return 0;
     }
-    if (ret)
-    {
+    if (ret) {
         qCritical() << "Error adding attrs";
         // m_navit_object.attrs = attr_generic_add_attr(m_navit_object.attrs, attr);
         return 1;
@@ -2469,38 +2132,27 @@ int Navit::add_attr(struct attr *attr)
     return ret;
 }
 
-int Navit::remove_attr(struct attr *attr)
-{
+int Navit::remove_attr(struct attr *attr) {
     int ret = 1;
-    switch (attr->type)
-    {
-    case attr_callback:
-        remove_callback(attr->u.callback);
-        break;
-    case attr_vehicle:
-        qCritical() << "Error removing attrs";
-        // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
-        return 1;
-    default:
-        return 0;
+    switch (attr->type) {
+        case attr_callback:
+            remove_callback(attr->u.callback);
+            break;
+        case attr_vehicle:
+            qCritical() << "Error removing attrs";
+            // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
+            return 1;
+        default:
+            return 0;
     }
     return ret;
 }
 
-void Navit::add_callback(struct callback *cb)
-{
-    callback_list_add(m_attr_cbl, cb);
-}
+void Navit::add_callback(struct callback *cb) { callback_list_add(m_attr_cbl, cb); }
 
-void Navit::remove_callback(struct callback *cb)
-{
-    callback_list_remove(m_attr_cbl, cb);
-}
+void Navit::remove_callback(struct callback *cb) { callback_list_remove(m_attr_cbl, cb); }
 
-static int coord_not_set(struct coord c)
-{
-    return !(c.x || c.y);
-}
+static int coord_not_set(struct coord c) { return !(c.x || c.y); }
 
 /**
  * Toggle the cursor update : refresh the map each time the cursor has moved (instead of only when it reaches a border)
@@ -2511,32 +2163,28 @@ static int coord_not_set(struct coord c)
  * @returns nothing
  */
 
-void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt)
-{
+void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
     struct point cursor_pnt;
     enum projection pro;
 
     coord cursorCoord = get_vehicle_cursor_coords(vehicle);
 
-    if (m_blocked || coord_not_set(cursorCoord))
-        return;
+    if (m_blocked || coord_not_set(cursorCoord)) return;
     if (pnt)
         cursor_pnt = *pnt;
-    else
-    {
+    else {
         LayoutCoord c(&cursorCoord);
         LayoutCoord pnt;
         pro = transform_get_projection(m_trans_cursor);
-        if (!pro)
-            return;
+        if (!pro) return;
         transform_point(m_trans_cursor, pro, &c, &pnt);
         cursor_pnt.x = pnt.getX();
         cursor_pnt.y = pnt.getY();
     }
-    vehicle->draw(&m_graphics, &cursor_pnt, getDirection(vehicle) - transform_get_yaw(m_trans_cursor), getSpeed(vehicle));
+    vehicle->draw(
+        &m_graphics, &cursor_pnt, getDirection(vehicle) - transform_get_yaw(m_trans_cursor), getSpeed(vehicle));
 }
-void Navit::onPositionChanged(const coord_geo &position)
-{
+void Navit::onPositionChanged(const coord_geo &position) {
     callback_list_call_attr_2(m_attr_cbl, attr_position_coord_geo, this, m_plugins.getVehicle());
 }
 /**
@@ -2559,8 +2207,7 @@ void Navit::onPositionChanged(const coord_geo &position)
  *
  * @param this_ The navit object
  */
-void Navit::onVehiclePositionUpdated(const coord_geo &position)
-{
+void Navit::onVehiclePositionUpdated(const coord_geo &position) {
     struct pcoord cursor_pc;
     struct point cursor_pnt, *pnt = &cursor_pnt;
     struct tracking *tracking = NULL;
@@ -2576,22 +2223,16 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position)
     assert(vehicle);
 
     // profile(0, NULL);
-    if (m_ready == 3)
-        layout_switch();
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
-        tracking = m_plugins.getTracking();
-    if (tracking)
-    {
+    if (m_ready == 3) layout_switch();
+    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    if (tracking) {
         tracking_update(tracking, vehicle, m_vehicleprofile, pro);
     }
 
-    if (!isPositionValid(vehicle))
-        return;
+    if (!isPositionValid(vehicle)) return;
 
-    if (vehicle != m_plugins.getVehicle())
-    {
-        if (m_ready == 3)
-            draw_vehicle(vehicle, NULL);
+    if (vehicle != m_plugins.getVehicle()) {
+        if (m_ready == 3) draw_vehicle(vehicle, NULL);
         // profile(0, "return 3\n");
         return;
     }
@@ -2600,8 +2241,7 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position)
     cursor_pc.x = cursorCoord.x;
     cursor_pc.y = cursorCoord.y;
     cursor_pc.pro = pro;
-    if (m_plugins.getRoute())
-    {
+    if (m_plugins.getRoute()) {
         if (tracking)
             route_set_position_from_tracking(m_plugins.getRoute(), tracking, pro);
         else
@@ -2609,8 +2249,7 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position)
     }
     // callback_list_call_attr_0(m_attr_cbl, attr_position);
     textfile_debug_log("type=trackpoint_tracked");
-    if (m_ready == 3)
-    {
+    if (m_ready == 3) {
         LayoutCoord c(&cursorCoord);
         LayoutCoord p(&cursor_pnt);
         transform_point(m_trans_cursor, pro, &c, &p);
@@ -2628,29 +2267,29 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position)
     emit positionChanged(getPosition(vehicle));
 
     /* Finally, if we reached our destination, stop navigation. */
-    if (m_plugins.getRoute())
-    {
-        switch (route_destination_reached(m_plugins.getRoute()))
-        {
-        case 1:
-            description = route_get_destination_description(m_plugins.getRoute(), 0);
-            route_remove_waypoint(m_plugins.getRoute());
-            count = route_get_destination_count(m_plugins.getRoute());
-            pc = (struct pcoord *)g_alloca(sizeof(*pc) * count);
-            route_get_destinations(m_plugins.getRoute(), pc, count);
-            destination_file = bookmarks_get_destination_file(TRUE);
-            bookmarks_append_destinations(m_former_destination, destination_file, pc, count, type_former_itinerary_part,
-                                          description, m_config.recentdest_count);
-            g_free(destination_file);
-            g_free(description);
-            break;
-        case 2:
-            destination_file = bookmarks_get_destination_file(TRUE);
-            bookmarks_append_destinations(m_former_destination, destination_file, NULL, 0, type_former_itinerary_part, NULL,
-                                          m_config.recentdest_count);
-            set_destination(NULL, NULL, 0);
-            g_free(destination_file);
-            break;
+    if (m_plugins.getRoute()) {
+        switch (route_destination_reached(m_plugins.getRoute())) {
+            case 1:
+                description = route_get_destination_description(m_plugins.getRoute(), 0);
+                route_remove_waypoint(m_plugins.getRoute());
+                count = route_get_destination_count(m_plugins.getRoute());
+                pc = (struct pcoord *)g_alloca(sizeof(*pc) * count);
+                route_get_destinations(m_plugins.getRoute(), pc, count);
+                destination_file = bookmarks_get_destination_file(TRUE);
+                bookmarks_append_destinations(
+                    m_former_destination, destination_file, pc, count, type_former_itinerary_part, description,
+                    m_config.recentdest_count);
+                g_free(destination_file);
+                g_free(description);
+                break;
+            case 2:
+                destination_file = bookmarks_get_destination_file(TRUE);
+                bookmarks_append_destinations(
+                    m_former_destination, destination_file, NULL, 0, type_former_itinerary_part, NULL,
+                    m_config.recentdest_count);
+                set_destination(NULL, NULL, 0);
+                g_free(destination_file);
+                break;
         }
     }
     // profile(0, "return 5\n");
@@ -2664,36 +2303,27 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position)
  * @returns nothing
  */
 
-void Navit::set_position(struct pcoord *c)
-{
-    if (m_plugins.getRoute())
-    {
+void Navit::set_position(struct pcoord *c) {
+    if (m_plugins.getRoute()) {
         route_set_position(m_plugins.getRoute(), c);
     }
     emit requestDraw();
 }
 
-int Navit::set_vehicleprofile(struct vehicleprofile *vp)
-{
-    if (m_vehicleprofile == vp)
-        return 0;
+int Navit::set_vehicleprofile(struct vehicleprofile *vp) {
+    if (m_vehicleprofile == vp) return 0;
     m_vehicleprofile = vp;
-    if (m_plugins.getRoute())
-        route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
+    if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
     return 1;
 }
 
-int Navit::set_vehicleprofile_name(const QString &name)
-{
+int Navit::set_vehicleprofile_name(const QString &name) {
     struct attr attr;
     GList *l;
     l = m_vehicleprofiles;
-    while (l)
-    {
-        if (vehicleprofile_get_attr((vehicleprofile *)l->data, attr_name, &attr, NULL))
-        {
-            if (attr.u.str != name)
-            {
+    while (l) {
+        if (vehicleprofile_get_attr((vehicleprofile *)l->data, attr_name, &attr, NULL)) {
+            if (attr.u.str != name) {
                 set_vehicleprofile((vehicleprofile *)l->data);
                 return 1;
             }
@@ -2703,35 +2333,26 @@ int Navit::set_vehicleprofile_name(const QString &name)
     return 0;
 }
 
-void Navit::set_vehicle(Vehicle *vehicle)
-{
+void Navit::set_vehicle(Vehicle *vehicle) {
     m_plugins.setVehicle(vehicle);
 
-    if (vehicle != nullptr)
-    {
-        if (set_vehicleprofile_name(vehicle->getProfileName()))
-            return;
+    if (vehicle != nullptr) {
+        if (set_vehicleprofile_name(vehicle->getProfileName())) return;
     }
-    if (!m_vehicleprofile)
-    { // When deactivating vehicle, keep the last profile if any
-        if (!set_vehicleprofile_name("car"))
-        {
+    if (!m_vehicleprofile) {  // When deactivating vehicle, keep the last profile if any
+        if (!set_vehicleprofile_name("car")) {
             /* We do not have a fallback "car" profile
              * so lets set any profile */
             GList *l;
             l = m_vehicleprofiles;
-            if (l)
-            {
+            if (l) {
                 m_vehicleprofile = (vehicleprofile *)l->data;
-                if (m_plugins.getRoute())
-                    route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
+                if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
             }
         }
     }
-    else
-    {
-        if (m_plugins.getRoute())
-            route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
+    else {
+        if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
     }
 }
 
@@ -2742,13 +2363,10 @@ void Navit::set_vehicle(Vehicle *vehicle)
  * @param v The vehicle to register
  * @return True for success
  */
-int Navit::add_vehicle(Vehicle *vehicle)
-{
-    if (!vehicle)
-        return 0;
+int Navit::add_vehicle(Vehicle *vehicle) {
+    if (!vehicle) return 0;
 
-    if (!m_plugins.getVehicles().contains(vehicle))
-        m_plugins.getVehicles().append(vehicle);
+    if (!m_plugins.getVehicles().contains(vehicle)) m_plugins.getVehicles().append(vehicle);
 
     vehicle->connect(vehicle, &Vehicle::positionValidChanged, this, &Navit::positionValidChanged);
     vehicle->connect(vehicle, &Vehicle::positionChanged, this, &Navit::onVehiclePositionUpdated);
@@ -2758,28 +2376,15 @@ int Navit::add_vehicle(Vehicle *vehicle)
     return 1;
 }
 
-struct gui *Navit::get_gui()
-{
-    return NULL;
-}
+struct gui *Navit::get_gui() { return NULL; }
 
-struct transformation *Navit::get_trans()
-{
-    return m_trans;
-}
+struct transformation *Navit::get_trans() { return m_trans; }
 
-struct route *Navit::get_route()
-{
-    return m_plugins.getRoute();
-}
+struct route *Navit::get_route() { return m_plugins.getRoute(); }
 
-struct navigation *Navit::get_navigation()
-{
-    return m_plugins.getNavigation();
-}
+struct navigation *Navit::get_navigation() { return m_plugins.getNavigation(); }
 
-void Navit::layout_switch()
-{
+void Navit::layout_switch() {
     int currTs = 0;
     double trise, tset;
     int year, month, day;
@@ -2787,11 +2392,9 @@ void Navit::layout_switch()
     int after_sunset = FALSE;
     int tunnel = tracking_get_current_tunnel(m_plugins.getTracking());
 
-    if (!m_plugins.getVehicle())
-        return;
+    if (!m_plugins.getVehicle()) return;
 
-    if ((!m_layout_current->getDaylayout().isEmpty()) || (!m_layout_current->getNightlayout().isEmpty()))
-    {
+    if ((!m_layout_current->getDaylayout().isEmpty()) || (!m_layout_current->getNightlayout().isEmpty())) {
         // Ok, we know that we have profile to switch
 
         // Check that we aren't calculating too fast
@@ -2799,16 +2402,12 @@ void Navit::layout_switch()
         dbg(lvl_debug, "currTs: %02u:%02u", currTs % 86400 / 3600, ((currTs % 86400) % 3600) / 60);
         dbg(lvl_debug, "prevTs: %02u:%02u", m_prevTs % 86400 / 3600, ((m_prevTs % 86400) % 3600) / 60);
 
-        if (m_config.auto_switch == FALSE)
-            return;
+        if (m_config.auto_switch == FALSE) return;
 
-        if (m_config.tunnel_nightlayout)
-        {
-            if (tunnel)
-            {
+        if (m_config.tunnel_nightlayout) {
+            if (tunnel) {
                 // store the current layout name
-                if (m_layout_before_tunnel != "")
-                    m_layout_before_tunnel = m_layout_current->getName();
+                if (m_layout_before_tunnel != "") m_layout_before_tunnel = m_layout_current->getName();
 
                 // We are in a tunnel and if we have a nightlayout -> switch to nightlayout
 
@@ -2816,10 +2415,8 @@ void Navit::layout_switch()
                 dbg(lvl_debug, "tunnel -> nightlayout");
                 return;
             }
-            else
-            {
-                if (m_layout_current->getDaylayout() != m_layout_before_tunnel)
-                {
+            else {
+                if (m_layout_current->getDaylayout() != m_layout_before_tunnel) {
                     // restore previous layout
                     set_layout_by_name(m_layout_current->getDaylayout());
                     dbg(lvl_debug, "tunnel end -> daylayout");
@@ -2830,17 +2427,17 @@ void Navit::layout_switch()
             }
         }
 
-        if (currTs - (m_prevTs) < 60)
-        {
+        if (currTs - (m_prevTs) < 60) {
             // We've have to wait a little
             return;
         }
 
-        if (sscanf(m_plugins.getVehicle()->getIso8601Time().toLocal8Bit().data(), "%d-%02d-%02dT", &year, &month, &day) != 3)
+        if (sscanf(
+                m_plugins.getVehicle()->getIso8601Time().toLocal8Bit().data(), "%d-%02d-%02dT", &year, &month, &day) !=
+            3)
             return;
-        if (!isPositionValid(m_plugins.getVehicle()))
-        {
-            return; // No valid fix yet
+        if (!isPositionValid(m_plugins.getVehicle())) {
+            return;  // No valid fix yet
         }
 
         // if (vehicle_get_attr(m_plugins.getVehicle()->vehicle, attr_position_coord_geo, &geo_attr, NULL) != 1)
@@ -2851,9 +2448,8 @@ void Navit::layout_switch()
         coord_geo position = m_plugins.getVehicle()->getPosition();
 
         // We calculate sunrise anyway, cause it is needed both for day and for night
-        if (__sunriset__(year, month, day, position.lng, position.lat, m_config.sunrise_degrees, 1, &trise,
-                         &tset) != 0)
-        {
+        if (__sunriset__(year, month, day, position.lng, position.lat, m_config.sunrise_degrees, 1, &trise, &tset) !=
+            0) {
             dbg(lvl_debug, "near the pole sun never rises/sets, so we should never switch profiles");
             dbg(lvl_debug, "trise: %02u:%02u", HOURS(trise), MINUTES(trise));
             dbg(lvl_debug, "tset: %02u:%02u", HOURS(tset), MINUTES(tset));
@@ -2865,50 +2461,39 @@ void Navit::layout_switch()
         dbg(lvl_debug, "tset: %02u:%02u", HOURS(tset), MINUTES(tset));
 
         // We want any times to be in [0;1439].
-        if (trise < 0)
-            trise += 24;
-        if (tset >= 24)
-            tset -= 24;
+        if (trise < 0) trise += 24;
+        if (tset >= 24) tset -= 24;
 
-        int trmin = HOURS(trise) * 60 + MINUTES(trise); // rise time in minutes
-        int tsmin = HOURS(tset) * 60 + MINUTES(tset);   // set time in minutes
-        int tcur = (currTs % 86400) / 60;               // minutes elapsed today
+        int trmin = HOURS(trise) * 60 + MINUTES(trise);  // rise time in minutes
+        int tsmin = HOURS(tset) * 60 + MINUTES(tset);    // set time in minutes
+        int tcur = (currTs % 86400) / 60;                // minutes elapsed today
 
-        if (trmin <= tcur)
-        { // use <= to have defined values for after_sunrise for any value of tcur
+        if (trmin <= tcur) {  // use <= to have defined values for after_sunrise for any value of tcur
             after_sunrise = TRUE;
         }
 
-        if (tsmin > trmin)
-        { // set > rise
-            if (trmin <= tcur)
-            {
+        if (tsmin > trmin) {  // set > rise
+            if (trmin <= tcur) {
                 after_sunrise = TRUE;
             }
-            if (tsmin <= tcur || trmin > tcur)
-            {
+            if (tsmin <= tcur || trmin > tcur) {
                 after_sunset = TRUE;
             }
         }
-        else
-        { // rise > set
-            if ((tcur <= tsmin) || (tcur >= trmin))
-            {
+        else {  // rise > set
+            if ((tcur <= tsmin) || (tcur >= trmin)) {
                 after_sunrise = TRUE;
             }
-            if (tcur > tsmin && tcur < trmin)
-            {
+            if (tcur > tsmin && tcur < trmin) {
                 after_sunset = TRUE;
             }
         }
 
-        if (after_sunrise && !after_sunset && (!m_layout_current->getDaylayout().isEmpty()))
-        {
+        if (after_sunrise && !after_sunset && (!m_layout_current->getDaylayout().isEmpty())) {
             set_layout_by_name(m_layout_current->getDaylayout());
             dbg(lvl_debug, "layout set to day");
         }
-        else if (after_sunset && (!m_layout_current->getNightlayout().isEmpty()))
-        {
+        else if (after_sunset && (!m_layout_current->getNightlayout().isEmpty())) {
             set_layout_by_name(m_layout_current->getNightlayout());
             dbg(lvl_debug, "layout set to night");
         }
@@ -2916,31 +2501,23 @@ void Navit::layout_switch()
     }
 }
 
-int Navit::set_vehicle_by_name(const QString &name)
-{
-    for (Vehicle *vehicle : m_plugins.getVehicles())
-    {
-        if (vehicle->getName() == name)
-        {
+int Navit::set_vehicle_by_name(const QString &name) {
+    for (Vehicle *vehicle : m_plugins.getVehicles()) {
+        if (vehicle->getName() == name) {
             set_vehicle(vehicle);
         }
     }
     return 0;
 }
 
-int Navit::set_layout_by_name(const QString &name)
-{
-    if (name.isEmpty())
-    {
+int Navit::set_layout_by_name(const QString &name) {
+    if (name.isEmpty()) {
         qWarning() << "Empty layout name!";
         return -1;
     }
-    for (Layout *layout : m_layouts)
-    {
-        if (layout->getName() == name)
-        {
-            if (m_layout_current != layout)
-            {
+    for (Layout *layout : m_layouts) {
+        if (layout->getName() == name) {
+            if (m_layout_current != layout) {
                 update_current_layout(layout);
                 m_graphics.font_destroy_all();
                 set_cursors();
@@ -2950,78 +2527,59 @@ int Navit::set_layout_by_name(const QString &name)
     }
     return 0;
 }
-bool Navit::isPositionValid(Vehicle *vehicle)
-{
+bool Navit::isPositionValid(Vehicle *vehicle) {
     struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
-        tracking = m_plugins.getTracking();
-    if (tracking)
-    {
+    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_valid, &attr, nullptr);
         return attr.u.num == attr_position_valid_valid;
     }
-    else
-    {
+    else {
         return vehicle->isPositionValid();
     }
 }
-coord_geo Navit::getPosition(Vehicle *vehicle)
-{
+coord_geo Navit::getPosition(Vehicle *vehicle) {
     struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
-        tracking = m_plugins.getTracking();
-    if (tracking)
-    {
+    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_coord_geo, &attr, nullptr);
         coord_geo ret = *attr.u.coord_geo;
         return ret;
     }
-    else
-    {
+    else {
         return vehicle->getPosition();
     }
 }
-double Navit::getSpeed(Vehicle *vehicle)
-{
+double Navit::getSpeed(Vehicle *vehicle) {
     struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
-        tracking = m_plugins.getTracking();
-    if (tracking)
-    {
+    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_speed, &attr, nullptr);
         double ret = *attr.u.numd;
         return ret;
     }
-    else
-    {
+    else {
         return vehicle->getSpeed();
     }
 }
-double Navit::getDirection(Vehicle *vehicle)
-{
+double Navit::getDirection(Vehicle *vehicle) {
     struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
-        tracking = m_plugins.getTracking();
-    if (tracking)
-    {
+    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_direction, &attr, nullptr);
         double ret = *attr.u.numd;
         return ret;
     }
-    else
-    {
+    else {
         return vehicle->getDirection();
     }
 }
 
-NavitVehicleInterface *Navit::getVehicle()
-{
-    return m_plugins.getVehicle();
-}
+NavitVehicleInterface *Navit::getVehicle() { return m_plugins.getVehicle(); }
 /**
  * @brief Blocks or unblocks redraw operations.
  *
@@ -3040,17 +2598,13 @@ NavitVehicleInterface *Navit::getVehicle()
  *
  * @return {@code true} if a redraw operation was triggered, {@code false} if not
  */
-int Navit::block(int block)
-{
-    if (block > 0)
-    {
+int Navit::block(int block) {
+    if (block > 0) {
         m_blocked |= 1;
-        if (m_displaylist.draw_cancel())
-            m_blocked |= 2;
+        if (m_displaylist.draw_cancel()) m_blocked |= 2;
         return 0;
     }
-    if ((m_blocked & 2) || block < 0)
-    {
+    if ((m_blocked & 2) || block < 0) {
         m_blocked = 0;
         emit requestDraw();
         return 1;
@@ -3062,51 +2616,41 @@ int Navit::block(int block)
 /**
  * @brief Returns whether redraw operations are currently blocked.
  */
-int Navit::get_blocked()
-{
-    return m_blocked;
-}
+int Navit::get_blocked() { return m_blocked; }
 
-Navit::~Navit()
-{
+Navit::~Navit() {
     dbg(lvl_debug, "enter %p", this);
     GList *mapsets;
     struct map *map;
     struct attr attr;
     m_displaylist.draw_cancel();
 
-    for (mapset *mapset : m_plugins.getMapsets())
-    {
+    for (mapset *mapset : m_plugins.getMapsets()) {
         GList *maps = NULL;
         struct mapset_handle *msh;
         msh = mapset_open(mapset);
-        while (msh && (map = mapset_next(msh, 0)))
-        {
+        while (msh && (map = mapset_next(msh, 0))) {
             /* Add traffic map (identified by the `attr_traffic` attribute) to list of maps to remove */
-            if (map_get_attr(map, attr_traffic, &attr, NULL))
-                maps = g_list_append(maps, map);
+            if (map_get_attr(map, attr_traffic, &attr, NULL)) maps = g_list_append(maps, map);
         }
         mapset_close(msh);
 
         /* Remove traffic maps, if any */
-        while (maps)
-        {
+        while (maps) {
             attr.type = attr_map;
             attr.u.map = (struct map *)maps->data;
             mapset_remove_attr(mapset, &attr);
             attr_free_content(&attr);
             maps = g_list_next(maps);
         }
-        if (maps)
-            g_list_free(maps);
+        if (maps) g_list_free(maps);
         mapsets = g_list_next(mapsets);
     }
 
     callback_list_call_attr_1(m_attr_cbl, attr_destroy, this);
     // attr_list_free(m_navit_object.attrs);
 
-    if (m_bookmarks)
-    {
+    if (m_bookmarks) {
         char *center_file = bookmarks_get_center_file(TRUE);
         bookmarks_write_center_to_file(m_bookmarks, center_file);
         g_free(center_file);
@@ -3126,8 +2670,7 @@ Navit::~Navit()
     callback_destroy(m_predraw_callback);
 
     callback_destroy(m_route_cb);
-    if (m_plugins.getRoute())
-        route_destroy(m_plugins.getRoute());
+    if (m_plugins.getRoute()) route_destroy(m_plugins.getRoute());
 
     map_destroy(m_former_destination);
 

@@ -2,8 +2,7 @@
 
 extern void *route_selection;
 
-struct displaylist_handle
-{
+struct displaylist_handle {
     GraphicsDisplayList *dl;
     struct displayitem *di;
     int hashidx;
@@ -16,27 +15,20 @@ struct displaylist_handle
 
 #pragma region Init
 
-GraphicsDisplayList::GraphicsDisplayList(Graphics &graphics) : m_graphics(graphics)
-{
+GraphicsDisplayList::GraphicsDisplayList(Graphics &graphics) : m_graphics(graphics) {
     m_display_context.maxlen = ALLOCA_COORD_LIMIT;
 
-    for (auto &hash_entry : m_hash_entries)
-    {
+    for (auto &hash_entry : m_hash_entries) {
         hash_entry.di = nullptr;
         hash_entry.type = type_none;
     }
 }
 
-void GraphicsDisplayList::update_layers(QVector<LayoutLayer *> layers, int order)
-{
-    for (LayoutLayer *layer : layers)
-    {
-        for (LayoutItemGraph *itemgra : layer->getItemgraphs())
-        {
-            if (itemgra->getOrder()->getMin() <= order && itemgra->getOrder()->getMax() >= order)
-            {
-                for (item_type type : itemgra->getItemTypes())
-                {
+void GraphicsDisplayList::update_layers(QVector<LayoutLayer *> layers, int order) {
+    for (LayoutLayer *layer : layers) {
+        for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
+            if (itemgra->getOrder()->getMin() <= order && itemgra->getOrder()->getMax() >= order) {
+                for (item_type type : itemgra->getItemTypes()) {
                     set_hash_entry(type);
                 }
             }
@@ -44,8 +36,8 @@ void GraphicsDisplayList::update_layers(QVector<LayoutLayer *> layers, int order
     }
 }
 
-void GraphicsDisplayList::load_mapset(struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags)
-{
+void GraphicsDisplayList::load_mapset(
+    struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags) {
     int order = transform_get_order(trans);
 
     coord_geo geo;
@@ -53,10 +45,8 @@ void GraphicsDisplayList::load_mapset(struct mapset *mapset, struct transformati
     qDebug() << "Current pos: " << geo.lat << geo.lng;
 
     dbg(lvl_debug, "enter");
-    if (busy)
-    {
-        if (async == 1)
-            return;
+    if (busy) {
+        if (async == 1) return;
         do_draw(1, flags);
     }
     xdisplay_free();
@@ -64,20 +54,16 @@ void GraphicsDisplayList::load_mapset(struct mapset *mapset, struct transformati
 
     m_display_context.gra = &m_graphics;
     m_mapset = mapset;
-    if (m_display_context.trans && m_display_context.trans != trans)
-        transform_destroy(m_display_context.trans);
-    if (m_display_context.trans != trans)
-        m_display_context.trans = transform_dup(trans);
+    if (m_display_context.trans && m_display_context.trans != trans) transform_destroy(m_display_context.trans);
+    if (m_display_context.trans != trans) m_display_context.trans = transform_dup(trans);
     m_workload = async ? 100 : 0;
     this->cb = cb;
     seq++;
     m_order = order > 0 ? order : 0;
     busy = 1;
     m_layout = layout;
-    if (async)
-    {
-        if (!idle_cb)
-            idle_cb = callback_new_3(callback_cast(GraphicsDisplayList::static_do_draw), 0, flags, this);
+    if (async) {
+        if (!idle_cb) idle_cb = callback_new_3(callback_cast(GraphicsDisplayList::static_do_draw), 0, flags, this);
         idle_ev = event_add_idle(50, idle_cb);
     }
     else
@@ -87,52 +73,40 @@ void GraphicsDisplayList::load_mapset(struct mapset *mapset, struct transformati
 #pragma endregion
 #pragma region Hash
 
-void GraphicsDisplayList::clear_hash()
-{
-    for (auto &hash_entry : m_hash_entries)
-    {
+void GraphicsDisplayList::clear_hash() {
+    for (auto &hash_entry : m_hash_entries) {
         hash_entry.type = type_none;
     }
 }
 
-void GraphicsDisplayList::update_hash()
-{
+void GraphicsDisplayList::update_hash() {
     m_max_offset = 0;
     clear_hash();
     update_layers(m_layout->getLayers(), m_order);
     // dbg(lvl_debug, "max offset %d", max_offset);
 }
 
-struct hash_entry *GraphicsDisplayList::get_hash_entry(enum item_type type)
-{
+struct hash_entry *GraphicsDisplayList::get_hash_entry(enum item_type type) {
     int hashidx = (type * 2654435761UL) & (HASH_SIZE - 1);
     int offset = m_max_offset;
-    do
-    {
-        if (!m_hash_entries[hashidx].type)
-            return nullptr;
-        if (m_hash_entries[hashidx].type == type)
-            return &m_hash_entries[hashidx];
+    do {
+        if (!m_hash_entries[hashidx].type) return nullptr;
+        if (m_hash_entries[hashidx].type == type) return &m_hash_entries[hashidx];
         hashidx = (hashidx + 1) & (HASH_SIZE - 1);
     } while (offset-- > 0);
     return nullptr;
 }
 
-struct hash_entry *GraphicsDisplayList::set_hash_entry(enum item_type type)
-{
+struct hash_entry *GraphicsDisplayList::set_hash_entry(enum item_type type) {
     int hashidx = (type * 2654435761UL) & (HASH_SIZE - 1);
     int offset = 0;
-    for (;;)
-    {
-        if (!m_hash_entries[hashidx].type)
-        {
+    for (;;) {
+        if (!m_hash_entries[hashidx].type) {
             m_hash_entries[hashidx].type = type;
-            if (m_max_offset < offset)
-                m_max_offset = offset;
+            if (m_max_offset < offset) m_max_offset = offset;
             return &m_hash_entries[hashidx];
         }
-        if (m_hash_entries[hashidx].type == type)
-            return &m_hash_entries[hashidx];
+        if (m_hash_entries[hashidx].type == type) return &m_hash_entries[hashidx];
         hashidx = (hashidx + 1) & (HASH_SIZE - 1);
         offset++;
     }
@@ -142,8 +116,7 @@ struct hash_entry *GraphicsDisplayList::set_hash_entry(enum item_type type)
 #pragma endregion
 #pragma region Handle
 
-struct displaylist_handle *GraphicsDisplayList::open()
-{
+struct displaylist_handle *GraphicsDisplayList::open() {
     struct displaylist_handle *ret;
 
     ret = g_new0(struct displaylist_handle, 1);
@@ -152,41 +125,30 @@ struct displaylist_handle *GraphicsDisplayList::open()
     return ret;
 }
 
-struct displayitem *GraphicsDisplayList::next(struct displaylist_handle *dlh)
-{
+struct displayitem *GraphicsDisplayList::next(struct displaylist_handle *dlh) {
     struct displayitem *ret;
-    if (!dlh)
-        return NULL;
-    for (;;)
-    {
-        if (dlh->di)
-        {
+    if (!dlh) return NULL;
+    for (;;) {
+        if (dlh->di) {
             ret = dlh->di;
             dlh->di = ret->next;
             break;
         }
-        if (dlh->hashidx == HASH_SIZE)
-        {
+        if (dlh->hashidx == HASH_SIZE) {
             ret = NULL;
             break;
         }
-        if (m_hash_entries[dlh->hashidx].type)
-            dlh->di = m_hash_entries[dlh->hashidx].di;
+        if (m_hash_entries[dlh->hashidx].type) dlh->di = m_hash_entries[dlh->hashidx].di;
         dlh->hashidx++;
     }
     return ret;
 }
 
-void GraphicsDisplayList::close(struct displaylist_handle *dlh)
-{
-    g_free(dlh);
-}
+void GraphicsDisplayList::close(struct displaylist_handle *dlh) { g_free(dlh); }
 
-GraphicsDisplayList::~GraphicsDisplayList()
-{
+GraphicsDisplayList::~GraphicsDisplayList() {
     xdisplay_free();
-    if (m_display_context.trans)
-        transform_destroy(m_display_context.trans);
+    if (m_display_context.trans) transform_destroy(m_display_context.trans);
 }
 
 #pragma endregion
@@ -198,13 +160,10 @@ GraphicsDisplayList::~GraphicsDisplayList()
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void GraphicsDisplayList::xdisplay_free()
-{
-    for (auto &hash_entry : m_hash_entries)
-    {
+void GraphicsDisplayList::xdisplay_free() {
+    for (auto &hash_entry : m_hash_entries) {
         struct displayitem *di = hash_entry.di;
-        while (di)
-        {
+        while (di) {
             struct displayitem *next = di->next;
             delete di;
             di = next;
@@ -213,18 +172,14 @@ void GraphicsDisplayList::xdisplay_free()
     }
 }
 
-void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout)
-{
+void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout) {
     struct hash_entry *entry;
-    for (LayoutItemGraphElement *element : itemGraph->getElements())
-    {
+    for (LayoutItemGraphElement *element : itemGraph->getElements()) {
         m_display_context.element = element;
-        for (item_type type : itemGraph->getItemTypes())
-        {
+        for (item_type type : itemGraph->getItemTypes()) {
             m_display_context.type = type;
             entry = get_hash_entry(type);
-            if (entry && entry->di)
-            {
+            if (entry && entry->di) {
                 m_graphics.displayitem_draw(entry->di, layout, &m_display_context);
                 m_graphics.display_context_free(&m_display_context);
             }
@@ -233,10 +188,8 @@ void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Lay
     }
 }
 
-void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout)
-{
-    for (LayoutItemGraph *itemGraph : layer->getItemgraphs())
-    {
+void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout) {
+    for (LayoutItemGraph *itemGraph : layer->getItemgraphs()) {
         if (order >= itemGraph->getOrder()->getMin() && order <= itemGraph->getOrder()->getMax())
             xdisplay_draw_elements(itemGraph, layout);
     }
@@ -248,14 +201,10 @@ void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Lay
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order)
-{
-
+void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
     m_graphics.set_z_order(0);
-    for (LayoutLayer *layer : layout->getLayers())
-    {
-        if (layer->getActive())
-        {
+    for (LayoutLayer *layer : layout->getLayers()) {
+        if (layer->getActive()) {
             // TODO: fix layer references
             // if (lay->ref)
             // lay = lay->ref;
@@ -267,16 +216,13 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order)
 #pragma endregion
 #pragma region Draw
 
-void GraphicsDisplayList::static_do_draw(int cancel, int flags, void *context)
-{
+void GraphicsDisplayList::static_do_draw(int cancel, int flags, void *context) {
     GraphicsDisplayList *graphics = static_cast<GraphicsDisplayList *>(context);
-    if (graphics == nullptr)
-        return;
+    if (graphics == nullptr) return;
     graphics->do_draw(cancel, flags);
 }
 
-void GraphicsDisplayList::do_draw(int cancel, int flags)
-{
+void GraphicsDisplayList::do_draw(int cancel, int flags) {
     struct item *item;
     int count;
     int max = m_display_context.maxlen;
@@ -287,36 +233,28 @@ void GraphicsDisplayList::do_draw(int cancel, int flags)
     enum projection pro;
     int need_free = 0;
 
-    if (max < ALLOCA_COORD_LIMIT)
-    {
+    if (max < ALLOCA_COORD_LIMIT) {
         ca = (coord *)g_alloca(sizeof(struct coord) * max);
         need_free = 0;
     }
-    else
-    {
+    else {
         ca = (coord *)g_malloc(sizeof(struct coord) * max);
         need_free = 1;
     }
 
-    if (m_order != m_order_hashed || m_layout != m_layout_hashed)
-    {
+    if (m_order != m_order_hashed || m_layout != m_layout_hashed) {
         update_hash();
         m_order_hashed = m_order;
         m_layout_hashed = m_layout;
     }
-    if (m_display_context.trans)
-    {
+    if (m_display_context.trans) {
         pro = transform_get_projection(m_display_context.trans);
     }
-    while (!cancel)
-    {
-        if (!m_mapset_handle)
-            m_mapset_handle = mapset_open(m_mapset);
-        if (!m)
-        {
+    while (!cancel) {
+        if (!m_mapset_handle) m_mapset_handle = mapset_open(m_mapset);
+        if (!m) {
             m = mapset_next(m_mapset_handle, 1);
-            if (!m)
-            {
+            if (!m) {
                 mapset_close(m_mapset_handle);
                 m_mapset_handle = NULL;
                 break;
@@ -329,20 +267,15 @@ void GraphicsDisplayList::do_draw(int cancel, int flags)
                 m_map_selection = get_selection();
             m_map_rect = map_rect_new(m, m_map_selection);
         }
-        if (m_map_rect)
-        {
-            while ((item = map_rect_get_item(m_map_rect)))
-            {
+        if (m_map_rect) {
+            while ((item = map_rect_get_item(m_map_rect))) {
                 int label_count = 0;
                 char *labels[2];
                 struct hash_entry *entry;
                 int coords_left;
-                if (item == &busy_item)
-                {
-                    if (m_workload)
-                    {
-                        if (need_free)
-                        {
+                if (item == &busy_item) {
+                    if (m_workload) {
+                        if (need_free) {
                             g_free(ca);
                         }
                         return;
@@ -351,89 +284,73 @@ void GraphicsDisplayList::do_draw(int cancel, int flags)
                         continue;
                 }
                 entry = get_hash_entry(item->type);
-                if (!entry)
-                    continue;
+                if (!entry) continue;
                 count = item_coord_get_within_selection(item, ca, item->type < type_line ? 1 : max, m_map_selection);
                 /* abort if no coordinates within selection at all */
-                if (!count)
-                    continue;
+                if (!count) continue;
                 /* handle overflow */
-                if (count == max)
-                {
+                if (count == max) {
                     /* get required space */
                     item_coord_rewind(item);
                     coords_left = item_coords_left(item);
                     /* increase to required space, or double space if we couldn't get required space */
-                    if (coords_left > 0)
-                    {
+                    if (coords_left > 0) {
                         m_display_context.maxlen = (coords_left + 2);
                     }
-                    else
-                    {
+                    else {
                         m_display_context.maxlen = max * 2;
                     }
-                    dbg(lvl_error, "point count overflow %d for %s " ITEM_ID_FMT ". Increase to %d", count, item_to_name(item->type),
-                        ITEM_ID_ARGS(*item), m_display_context.maxlen);
+                    dbg(lvl_error, "point count overflow %d for %s " ITEM_ID_FMT ". Increase to %d", count,
+                        item_to_name(item->type), ITEM_ID_ARGS(*item), m_display_context.maxlen);
                     /* remember the new maximum */
                     max = m_display_context.maxlen;
                     /* get more memory */
-                    if (need_free)
-                        g_free(ca);
+                    if (need_free) g_free(ca);
                     ca = (coord *)g_malloc(sizeof(struct coord) * (m_display_context.maxlen));
                     need_free = 1;
                     /* try again to get coordinates */
                     item_coord_rewind(item);
-                    count = item_coord_get_within_selection(item, ca, item->type < type_line ? 1 : max, m_map_selection);
+                    count =
+                        item_coord_get_within_selection(item, ca, item->type < type_line ? 1 : max, m_map_selection);
                     /* check if we got valid coordinates in second attempt. If not don't try to draw this at all */
-                    if (count <= 0)
-                    {
+                    if (count <= 0) {
                         continue;
                     }
                 }
                 /* transform the coordinates */
-                if (m_display_context.pro != pro)
-                    transform_from_to_count(ca, m_display_context.pro, ca, pro, count);
+                if (m_display_context.pro != pro) transform_from_to_count(ca, m_display_context.pro, ca, pro, count);
 
                 /* remember the peak coordinates actually used */
-                if (used < count)
-                    used = count;
+                if (used < count) used = count;
 
-                if (item_is_custom_poi(*item))
-                {
+                if (item_is_custom_poi(*item)) {
                     if (item_attr_get(item, attr_icon_src, &attr2))
                         labels[1] = map_convert_string(m, attr2.u.str);
                     else
                         labels[1] = NULL;
                     label_count = 2;
                 }
-                else
-                {
+                else {
                     labels[1] = NULL;
                     label_count = 0;
                 }
-                if (item_attr_get(item, attr_label, &attr))
-                {
+                if (item_attr_get(item, attr_label, &attr)) {
                     labels[0] = attr.u.str;
-                    if (!label_count)
-                        label_count = 2;
+                    if (!label_count) label_count = 2;
                 }
                 else
                     labels[0] = NULL;
-                if (conv && label_count)
-                {
+                if (conv && label_count) {
                     labels[0] = map_convert_string(m, labels[0]);
                     display_add(entry, item, count, ca, labels, label_count);
                     map_convert_free(labels[0]);
                 }
                 else
                     display_add(entry, item, count, ca, labels, label_count);
-                if (labels[1])
-                    map_convert_free(labels[1]);
+                if (labels[1]) map_convert_free(labels[1]);
                 workload++;
-                if (workload == m_workload)
-                {
-                    if (need_free)
-                    {
+                if (workload == m_workload) {
+                    if (need_free) {
                         g_free(ca);
                     }
                     return;
@@ -441,24 +358,20 @@ void GraphicsDisplayList::do_draw(int cancel, int flags)
             }
             map_rect_destroy(m_map_rect);
         }
-        if (!route_selection)
-            map_selection_destroy(m_map_selection);
+        if (!route_selection) map_selection_destroy(m_map_selection);
         m_map_rect = NULL;
         m_map_selection = NULL;
         m = NULL;
     }
-    if (idle_ev)
-        event_remove_idle(idle_ev);
+    if (idle_ev) event_remove_idle(idle_ev);
     idle_ev = NULL;
     callback_destroy(idle_cb);
     idle_cb = NULL;
     busy = 0;
     process_selection();
-    if (!cancel)
-        draw(m_display_context.trans, m_layout, flags);
+    if (!cancel) draw(m_display_context.trans, m_layout, flags);
     map_rect_destroy(m_map_rect);
-    if (!route_selection)
-        map_selection_destroy(m_map_selection);
+    if (!route_selection) map_selection_destroy(m_map_selection);
     mapset_close(m_mapset_handle);
     m_map_rect = NULL;
     m_map_selection = NULL;
@@ -466,51 +379,41 @@ void GraphicsDisplayList::do_draw(int cancel, int flags)
     m_mapset_handle = NULL;
     callback_call_1(cb, cancel);
     /* check if we can shrink item buffer next time */
-    if ((m_display_context.maxlen > ALLOCA_COORD_LIMIT) && (used < ALLOCA_COORD_LIMIT))
-    {
+    if ((m_display_context.maxlen > ALLOCA_COORD_LIMIT) && (used < ALLOCA_COORD_LIMIT)) {
         dbg(lvl_debug, "Shrink memory. %d actually used", used);
         m_display_context.maxlen = ALLOCA_COORD_LIMIT;
     }
     /* clean up if required */
-    if (need_free)
-    {
+    if (need_free) {
         g_free(ca);
     }
 }
 
-void GraphicsDisplayList::draw(struct transformation *trans, Layout *layout, int flags)
-{
+void GraphicsDisplayList::draw(struct transformation *trans, Layout *layout, int flags) {
     int order = transform_get_order(trans);
-    if (m_display_context.trans && m_display_context.trans != trans)
-        transform_destroy(m_display_context.trans);
-    if (m_display_context.trans != trans)
-        m_display_context.trans = transform_dup(trans);
+    if (m_display_context.trans && m_display_context.trans != trans) transform_destroy(m_display_context.trans);
+    if (m_display_context.trans != trans) m_display_context.trans = transform_dup(trans);
     m_display_context.gra = &m_graphics;
     m_display_context.mindist = flags & 512 ? 15 : 2;
     // FIXME find a better place to set the background color
     m_graphics.set_layout(layout);
     m_graphics.draw_mode((flags & 8) ? draw_mode_begin_clear : draw_mode_begin, flags & 1);
-    if (!(flags & 2))
-    {
+    if (!(flags & 2)) {
         m_graphics.draw_background();
     }
-    if (layout)
-    {
+    if (layout) {
         xdisplay_draw(layout, order > 0 ? order : 0);
     }
-    if (!(flags & 4))
-        m_graphics.draw_mode(draw_mode_end, flags & 1);
+    if (!(flags & 4)) m_graphics.draw_mode(draw_mode_end, flags & 1);
 }
 
-void GraphicsDisplayList::draw_graphics(struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags)
-{
+void GraphicsDisplayList::draw_graphics(
+    struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags) {
     load_mapset(mapset, trans, layout, async, cb, flags);
 }
 
-int GraphicsDisplayList::draw_cancel()
-{
-    if (!busy)
-        return 0;
+int GraphicsDisplayList::draw_cancel() {
+    if (!busy) return 0;
     do_draw(1, 0);
     return 1;
 }
@@ -526,15 +429,12 @@ int GraphicsDisplayList::draw_cancel()
  * @param p changeable pointer to buffer. Advanced by the size used
  * @returns pointer to newly created holes structure
  */
-void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item *item, char **p)
-{
+void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item *item, char **p) {
     struct attr attr;
     item_attr_rewind(item);
-    while (item_attr_get(item, attr_poly_hole, &attr))
-    {
+    while (item_attr_get(item, attr_poly_hole, &attr)) {
         QVector<LayoutCoord *> hole;
-        for (int i = 0; i < attr.u.poly_hole->coord_count; i++)
-        {
+        for (int i = 0; i < attr.u.poly_hole->coord_count; i++) {
             coord &c = attr.u.poly_hole->coord[i];
             hole.append(new LayoutCoord(c.x, c.y));
         }
@@ -542,16 +442,15 @@ void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item 
     }
 }
 
-void GraphicsDisplayList::display_add(struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count)
-{
+void GraphicsDisplayList::display_add(
+    struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count) {
     struct displayitem *di = new displayitem;
     char *p;
     struct attr attr;
 
     /* check for and remember flags (for underground drawing) */
     item_attr_rewind(item);
-    if (item_attr_get(item, attr_flags, &attr))
-    {
+    if (item_attr_get(item, attr_flags, &attr)) {
         di->flags = attr.u.num;
     }
 
@@ -559,23 +458,18 @@ void GraphicsDisplayList::display_add(struct hash_entry *entry, struct item *ite
     di->z_order = 0;
 
     display_add_holes(di, item, &p);
-    if (label && label_count)
-    {
-        for (int i = 0; i < label_count; i++)
-        {
-            if (label[i])
-            {
+    if (label && label_count) {
+        for (int i = 0; i < label_count; i++) {
+            if (label[i]) {
                 di->label.append(label[i]);
             }
-            else
-            {
+            else {
                 di->label.append("");
             }
         }
     }
 
-    for (int i = 0; i < count; i++)
-    {
+    for (int i = 0; i < count; i++) {
         di->coords.append(new LayoutCoord(&c[i]));
     }
 
@@ -585,26 +479,22 @@ void GraphicsDisplayList::display_add(struct hash_entry *entry, struct item *ite
 #pragma endregion
 #pragma region Selection
 
-struct map_selection *GraphicsDisplayList::get_selection()
-{
+struct map_selection *GraphicsDisplayList::get_selection() {
     return transform_get_selection(m_display_context.trans, m_display_context.pro, m_order);
 }
 
-void GraphicsDisplayList::process_selection()
-{
+void GraphicsDisplayList::process_selection() {
     GList *curr;
 
     curr = m_selection;
-    while (curr)
-    {
+    while (curr) {
         struct item *item = (struct item *)curr->data;
         process_selection_item(item);
         curr = g_list_next(curr);
     }
 }
 
-void GraphicsDisplayList::process_selection_item(struct item *item)
-{
+void GraphicsDisplayList::process_selection_item(struct item *item) {
 #if 0 /* FIXME */
     struct displayitem di,*di_res;
     GHashTable *h;
@@ -642,8 +532,7 @@ void GraphicsDisplayList::process_selection_item(struct item *item)
 #endif
 }
 
-void GraphicsDisplayList::add_selection(struct item *item, enum item_type type)
-{
+void GraphicsDisplayList::add_selection(struct item *item, enum item_type type) {
     struct item *item_dup = g_new(struct item, 1);
     *item_dup = *item;
     item_dup->priv_data = (void *)type;
@@ -651,20 +540,16 @@ void GraphicsDisplayList::add_selection(struct item *item, enum item_type type)
     process_selection_item(item_dup);
 }
 
-void GraphicsDisplayList::remove_selection(struct item *item, enum item_type type)
-{
+void GraphicsDisplayList::remove_selection(struct item *item, enum item_type type) {
     GList *curr;
     int found;
 
-    for (;;)
-    {
+    for (;;) {
         curr = m_selection;
         found = 0;
-        while (curr)
-        {
+        while (curr) {
             struct item *sitem = (struct item *)curr->data;
-            if (item_is_equal(*item, *sitem))
-            {
+            if (item_is_equal(*item, *sitem)) {
 #if 0 /* FIXME */
                 if (dl) {
                     struct displayitem di;
@@ -684,15 +569,12 @@ void GraphicsDisplayList::remove_selection(struct item *item, enum item_type typ
                 break;
             }
         }
-        if (!found)
-            return;
+        if (!found) return;
     }
 }
 
-void GraphicsDisplayList::clear_selection()
-{
-    while (m_selection)
-    {
+void GraphicsDisplayList::clear_selection() {
+    while (m_selection) {
         struct item *item = (struct item *)m_selection->data;
         remove_selection(item, *(enum item_type *)item->priv_data);
     }
@@ -701,52 +583,36 @@ void GraphicsDisplayList::clear_selection()
 #pragma endregion
 #pragma region Distance
 
-int GraphicsDisplayList::within_dist_point(LayoutCoord *p0, LayoutCoord *p1, int dist)
-{
-    if (p0->getX() == 32767 || p0->getY() == 32767 || p1->getX() == 32767 || p1->getY() == 32767)
-        return 0;
-    if (p0->getX() == -32768 || p0->getY() == -32768 || p1->getX() == -32768 || p1->getY() == -32768)
-        return 0;
-    if ((p0->getX() - p1->getX()) * (p0->getX() - p1->getX()) + (p0->getY() - p1->getY()) * (p0->getY() - p1->getY()) <= dist * dist)
-    {
+int GraphicsDisplayList::within_dist_point(LayoutCoord *p0, LayoutCoord *p1, int dist) {
+    if (p0->getX() == 32767 || p0->getY() == 32767 || p1->getX() == 32767 || p1->getY() == 32767) return 0;
+    if (p0->getX() == -32768 || p0->getY() == -32768 || p1->getX() == -32768 || p1->getY() == -32768) return 0;
+    if ((p0->getX() - p1->getX()) * (p0->getX() - p1->getX()) + (p0->getY() - p1->getY()) * (p0->getY() - p1->getY()) <=
+        dist * dist) {
         return 1;
     }
     return 0;
 }
 
-int GraphicsDisplayList::within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, LayoutCoord *line_p1, int dist)
-{
+int GraphicsDisplayList::within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, LayoutCoord *line_p1, int dist) {
     int vx, vy, wx, wy;
     int c1, c2;
     LayoutCoord line_p;
 
-    if (line_p0->getX() < line_p1->getX())
-    {
-        if (p->getX() < line_p0->getX() - dist)
-            return 0;
-        if (p->getX() > line_p1->getX() + dist)
-            return 0;
+    if (line_p0->getX() < line_p1->getX()) {
+        if (p->getX() < line_p0->getX() - dist) return 0;
+        if (p->getX() > line_p1->getX() + dist) return 0;
     }
-    else
-    {
-        if (p->getX() < line_p1->getX() - dist)
-            return 0;
-        if (p->getX() > line_p0->getX() + dist)
-            return 0;
+    else {
+        if (p->getX() < line_p1->getX() - dist) return 0;
+        if (p->getX() > line_p0->getX() + dist) return 0;
     }
-    if (line_p0->getY() < line_p1->getY())
-    {
-        if (p->getY() < line_p0->getY() - dist)
-            return 0;
-        if (p->getY() > line_p1->getY() + dist)
-            return 0;
+    if (line_p0->getY() < line_p1->getY()) {
+        if (p->getY() < line_p0->getY() - dist) return 0;
+        if (p->getY() > line_p1->getY() + dist) return 0;
     }
-    else
-    {
-        if (p->getY() < line_p1->getY() - dist)
-            return 0;
-        if (p->getY() > line_p0->getY() + dist)
-            return 0;
+    else {
+        if (p->getY() < line_p1->getY() - dist) return 0;
+        if (p->getY() > line_p0->getY() + dist) return 0;
     }
 
     vx = line_p1->getX() - line_p0->getX();
@@ -755,65 +621,52 @@ int GraphicsDisplayList::within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, 
     wy = p->getY() - line_p0->getY();
 
     c1 = vx * wx + vy * wy;
-    if (c1 <= 0)
-        return within_dist_point(p, line_p0, dist);
+    if (c1 <= 0) return within_dist_point(p, line_p0, dist);
     c2 = vx * vx + vy * vy;
-    if (c2 <= c1)
-        return within_dist_point(p, line_p1, dist);
+    if (c2 <= c1) return within_dist_point(p, line_p1, dist);
 
     line_p.set(line_p0->getX() + vx * c1 / c2, line_p0->getY() + vy * c1 / c2);
     return within_dist_point(p, &line_p, dist);
 }
 
-int GraphicsDisplayList::within_dist_polyline(LayoutCoord *p, QVector<LayoutCoord *> &line_pnt, int dist, int close)
-{
-    if (line_pnt.size() < 2)
-        return 0;
+int GraphicsDisplayList::within_dist_polyline(LayoutCoord *p, QVector<LayoutCoord *> &line_pnt, int dist, int close) {
+    if (line_pnt.size() < 2) return 0;
     int i;
-    for (i = 0; i < line_pnt.size() - 1; i++)
-    {
-        if (within_dist_line(p, line_pnt[i], line_pnt[i + 1], dist))
-        {
+    for (i = 0; i < line_pnt.size() - 1; i++) {
+        if (within_dist_line(p, line_pnt[i], line_pnt[i + 1], dist)) {
             return 1;
         }
     }
-    if (close)
-        return (within_dist_line(p, line_pnt.first(), line_pnt.last(), dist));
+    if (close) return (within_dist_line(p, line_pnt.first(), line_pnt.last(), dist));
     return 0;
 }
 
-int GraphicsDisplayList::within_dist_polygon(LayoutCoord *p, QVector<LayoutCoord *> &poly_pnt, int dist)
-{
-    if (poly_pnt.size() < 3)
-        return 0;
+int GraphicsDisplayList::within_dist_polygon(LayoutCoord *p, QVector<LayoutCoord *> &poly_pnt, int dist) {
+    if (poly_pnt.size() < 3) return 0;
     int i, j, c = 0;
-    for (i = 0, j = poly_pnt.size() - 1; i < poly_pnt.size(); j = i++)
-    {
+    for (i = 0, j = poly_pnt.size() - 1; i < poly_pnt.size(); j = i++) {
         if ((((poly_pnt[i]->getY() <= p->getY()) && (p->getY() < poly_pnt[j]->getY())) ||
              ((poly_pnt[j]->getY() <= p->getY()) && (p->getY() < poly_pnt[i]->getY()))) &&
-            (p->getX() < (poly_pnt[j]->getX() - poly_pnt[i]->getX()) * (p->getY() - poly_pnt[i]->getY()) / (poly_pnt[j]->getY() - poly_pnt[i]->getY()) + poly_pnt[i]->getX()))
+            (p->getX() < (poly_pnt[j]->getX() - poly_pnt[i]->getX()) * (p->getY() - poly_pnt[i]->getY()) /
+                                 (poly_pnt[j]->getY() - poly_pnt[i]->getY()) +
+                             poly_pnt[i]->getX()))
             c = !c;
     }
-    if (!c)
-        return within_dist_polyline(p, poly_pnt, dist, 1);
+    if (!c) return within_dist_polyline(p, poly_pnt, dist, 1);
     return c;
 }
 
-int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, LayoutCoord *p, int dist)
-{
+int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, LayoutCoord *p, int dist) {
     int result;
     QVector<LayoutCoord *> pa;
 
     transform_point_buf(m_display_context.trans, m_display_context.pro, di->coords, pa, 0, 0, NULL);
-    if (pa.isEmpty())
-        return 0;
+    if (pa.isEmpty()) return 0;
 
-    if (di->item.type < type_line)
-    {
+    if (di->item.type < type_line) {
         result = within_dist_point(p, pa[0], dist);
     }
-    else if (di->item.type < type_area)
-    {
+    else if (di->item.type < type_area) {
         result = within_dist_polyline(p, pa, dist, 0);
     }
     else
@@ -827,23 +680,18 @@ int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, LayoutC
 #pragma endregion
 #pragma region Misc
 
-int GraphicsDisplayList::cmp_zorder(const struct displayitem *a, const struct displayitem *b)
-{
-    if (a->z_order > b->z_order)
-        return -1;
-    if (a->z_order < b->z_order)
-        return 1;
+int GraphicsDisplayList::cmp_zorder(const struct displayitem *a, const struct displayitem *b) {
+    if (a->z_order > b->z_order) return -1;
+    if (a->z_order < b->z_order) return 1;
     return 0;
 }
 
-GList *GraphicsDisplayList::get_clicked_list(LayoutCoord *p, int radius)
-{
+GList *GraphicsDisplayList::get_clicked_list(LayoutCoord *p, int radius) {
     GList *l = NULL;
     struct displayitem *di;
     struct displaylist_handle *dlh = open();
 
-    while ((di = next(dlh)))
-    {
+    while ((di = next(dlh))) {
         if (di->z_order > 0 && displayitem_within_dist(di, p, radius))
             l = g_list_insert_sorted(l, (gpointer)di, (GCompareFunc)GraphicsDisplayList::cmp_zorder);
     }

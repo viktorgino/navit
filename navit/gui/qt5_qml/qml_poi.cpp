@@ -1,22 +1,13 @@
 #include "qml_poi.h"
 
-PoiObject::PoiObject(QObject *parent)
-    : QObject(parent) {
-}
+PoiObject::PoiObject(QObject *parent) : QObject(parent) {}
 
 PoiObject::PoiObject(
-    const QString &name,
-    const QString &type,
-    const int distance,
-    const QString &icon,
-    struct pcoord &coords,
+    const QString &name, const QString &type, const int distance, const QString &icon, struct pcoord &coords,
     QObject *parent)
-    : QObject(parent), m_coords(coords), m_name(name), m_type(type), m_icon(icon)  {
-}
+    : QObject(parent), m_coords(coords), m_name(name), m_type(type), m_icon(icon) {}
 
-QString PoiObject::name() const {
-    return m_name;
-}
+QString PoiObject::name() const { return m_name; }
 
 void PoiObject::setName(const QString &name) {
     if (name != m_name) {
@@ -25,9 +16,7 @@ void PoiObject::setName(const QString &name) {
     }
 }
 
-QString PoiObject::type() const {
-    return m_type;
-}
+QString PoiObject::type() const { return m_type; }
 
 void PoiObject::setType(const QString &type) {
     if (type != m_type) {
@@ -36,9 +25,7 @@ void PoiObject::setType(const QString &type) {
     }
 }
 
-float PoiObject::distance() const {
-    return m_distance/1000;
-}
+float PoiObject::distance() const { return m_distance / 1000; }
 
 void PoiObject::setDistance(const int distance) {
     if (distance != m_distance) {
@@ -54,10 +41,6 @@ void PoiObject::setIcon(const QString &icon) {
     }
 }
 
-QString PoiObject::icon() const {
-    return m_icon;
-}
+QString PoiObject::icon() const { return m_icon; }
 
-struct pcoord PoiObject::coords() const {
-    return m_coords;
-}
+struct pcoord PoiObject::coords() const { return m_coords; }

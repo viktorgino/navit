@@ -39,8 +39,7 @@ static int speechd_say(struct speech_priv *this, const char *text) {
     int err;
 
     err = spd_say(this->conn, SPD_MESSAGE, text);
-    if (err != 1)
-        return 1;
+    if (err != 1) return 1;
     return 0;
 }
 
@@ -58,19 +57,15 @@ static struct speech_priv *speechd_new(struct speech_methods *meth, struct attr 
     struct speech_priv *this;
     SPDConnection *conn;
 
-    conn = spd_open("navit","main",NULL,SPD_MODE_SINGLE);
-    if (! conn)
-        return NULL;
-    this=g_new(struct speech_priv,1);
+    conn = spd_open("navit", "main", NULL, SPD_MODE_SINGLE);
+    if (!conn) return NULL;
+    this = g_new(struct speech_priv, 1);
     if (this) {
-        this->conn=conn;
-        *meth=speechd_meth;
+        this->conn = conn;
+        *meth = speechd_meth;
         spd_set_punctuation(conn, SPD_PUNCT_NONE);
     }
     return this;
 }
 
-
-void plugin_init(void) {
-    plugin_register_category_speech("speech_dispatcher", speechd_new);
-}
+void plugin_init(void) { plugin_register_category_speech("speech_dispatcher", speechd_new); }

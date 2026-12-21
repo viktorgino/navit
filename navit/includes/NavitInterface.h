@@ -13,19 +13,16 @@
 #include <glib.h>
 #include "config_loader_layout.h"
 
-struct attr_iter
-{
+struct attr_iter {
     void *iter;
-    union
-    {
+    union {
         GList *list;
         struct mapset_handle *mapset_handle;
     } u;
 };
 
-class NavitVehicleInterface
-{
-public:
+class NavitVehicleInterface {
+   public:
     virtual bool isPositionValid() = 0;
     virtual coord_geo getPosition() = 0;
     virtual QString getIso8601Time() = 0;
@@ -35,9 +32,8 @@ public:
     virtual int getLag() = 0;
 };
 
-class NavitInterface
-{
-public:
+class NavitInterface {
+   public:
     virtual int set_vehicleprofile_name(const QString &name) = 0;
     virtual struct vehicleprofile *get_vehicleprofile() = 0;
     virtual int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) = 0;
@@ -76,13 +72,7 @@ public:
     virtual const QVector<Layout *> &getLayouts() = 0;
     virtual const QVector<map *> getMaps() = 0;
 
-    static struct attr_iter *attr_iter_new()
-    {
-        return g_new0(struct attr_iter, 1);
-    }
+    static struct attr_iter *attr_iter_new() { return g_new0(struct attr_iter, 1); }
 
-    static void attr_iter_destroy(struct attr_iter *iter)
-    {
-        g_free(iter);
-    }
+    static void attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
 };

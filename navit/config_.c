@@ -31,41 +31,32 @@
 #include "libc.h"
 #endif
 
-struct config
-{
+struct config {
     NAVIT_OBJECT
 } *config;
 
-struct config *
-config_get(void)
-{
-    return config;
-}
+struct config *config_get(void) { return config; }
 
 int config_empty_ok;
 
 int configured;
 
-struct attr_iter
-{
+struct attr_iter {
     void *iter;
 };
 
-void config_destroy(struct config *this_)
-{
+void config_destroy(struct config *this_) {
     attr_list_free(this_->attrs);
     g_free(config);
     exit(0);
 }
 
-static void config_terminate(int sig)
-{
+static void config_terminate(int sig) {
     dbg(lvl_debug, "terminating");
     config_destroy(config);
 }
 
-static void config_new_int(void)
-{
+static void config_new_int(void) {
     config = g_new0(struct config, 1);
 #ifndef HAVE_API_WIN32_CE
     signal(SIGTERM, config_terminate);
@@ -79,81 +70,60 @@ static void config_new_int(void)
 #endif
 }
 
-int config_get_attr(struct config *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter)
-{
+int config_get_attr(struct config *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter) {
     return attr_generic_get_attr(this_->attrs, NULL, type, attr, iter);
 }
 
-static int config_set_attr_int(struct config *this_, struct attr *attr)
-{
-    switch (attr->type)
-    {
-    case attr_language:
-        g_setenv("LANG", attr->u.str, 1);
-        return 1;
-    case attr_cache_size:
-        return file_set_cache_size(attr->u.num);
-    default:
-        return 0;
+static int config_set_attr_int(struct config *this_, struct attr *attr) {
+    switch (attr->type) {
+        case attr_language:
+            g_setenv("LANG", attr->u.str, 1);
+            return 1;
+        case attr_cache_size:
+            return file_set_cache_size(attr->u.num);
+        default:
+            return 0;
     }
 }
 
-int config_set_attr(struct config *this_, struct attr *attr)
-{
+int config_set_attr(struct config *this_, struct attr *attr) {
     if (config_set_attr_int(this_, attr))
         return navit_object_set_attr((struct navit_object *)this_, attr);
     else
         return 0;
 }
 
-int config_add_attr(struct config *this_, struct attr *attr)
-{
-    if (!config)
-    {
+int config_add_attr(struct config *this_, struct attr *attr) {
+    if (!config) {
         config_new_int();
         this_ = config;
     }
     return navit_object_add_attr((struct navit_object *)this_, attr);
 }
 
-int config_remove_attr(struct config *this_, struct attr *attr)
-{
+int config_remove_attr(struct config *this_, struct attr *attr) {
     return navit_object_remove_attr((struct navit_object *)this_, attr);
 }
 
-struct attr_iter *
-config_attr_iter_new(void *unused)
-{
-    return navit_object_attr_iter_new(unused);
-}
+struct attr_iter *config_attr_iter_new(void *unused) { return navit_object_attr_iter_new(unused); }
 
-void config_attr_iter_destroy(struct attr_iter *iter)
-{
-    navit_object_attr_iter_destroy(iter);
-}
+void config_attr_iter_destroy(struct attr_iter *iter) { navit_object_attr_iter_destroy(iter); }
 
-struct config *
-config_new(struct attr *parent, struct attr **attrs)
-{
-    if (configured)
-    {
+struct config *config_new(struct attr *parent, struct attr **attrs) {
+    if (configured) {
         dbg(lvl_error, "only one config allowed");
         return config;
     }
-    if (parent)
-    {
+    if (parent) {
         dbg(lvl_error, "no parent in config allowed");
         return NULL;
     }
-    if (!config)
-        config_new_int();
+    if (!config) config_new_int();
     config->func = &config_func;
     navit_object_ref((struct navit_object *)config);
     config->attrs = attr_generic_add_attr_list(config->attrs, attrs);
-    while (*attrs)
-    {
-        if (!config_set_attr_int(config, *attrs))
-        {
+    while (*attrs) {
+        if (!config_set_attr_int(config, *attrs)) {
             dbg(lvl_error, "failed to set attribute '%s'", attr_to_name((*attrs)->type));
             config_destroy(config);
             config = NULL;

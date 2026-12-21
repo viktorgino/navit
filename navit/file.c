@@ -65,8 +65,7 @@ static struct cache *file_cache;
 #pragma pack(1)
 #endif
 
-struct file_cache_id
-{
+struct file_cache_id {
     long long offset;
     int size;
     int file_name_id;
@@ -78,8 +77,7 @@ struct file_cache_id
 #endif
 
 #ifdef HAVE_SOCKET
-static int file_socket_connect(char *host, char *service)
-{
+static int file_socket_connect(char *host, char *service) {
     struct addrinfo hints;
     struct addrinfo *result, *rp;
     int fd = -1, s;
@@ -90,18 +88,14 @@ static int file_socket_connect(char *host, char *service)
     hints.ai_flags = 0;
     hints.ai_protocol = 0;
     s = getaddrinfo(host, service, &hints, &result);
-    if (s != 0)
-    {
+    if (s != 0) {
         dbg(lvl_error, "getaddrinfo error %s", gai_strerror(s));
         return -1;
     }
-    for (rp = result; rp != NULL; rp = rp->ai_next)
-    {
+    for (rp = result; rp != NULL; rp = rp->ai_next) {
         fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-        if (fd != -1)
-        {
-            if (connect(fd, rp->ai_addr, rp->ai_addrlen) != -1)
-                break;
+        if (fd != -1) {
+            if (connect(fd, rp->ai_addr, rp->ai_addrlen) != -1) break;
             close(fd);
             fd = -1;
         }
@@ -110,52 +104,40 @@ static int file_socket_connect(char *host, char *service)
     return fd;
 }
 
-static void file_http_request(struct file *file, char *method, char *host, char *path, char *header, int persistent)
-{
-    char *request = g_strdup_printf("%s %s HTTP/1.0\r\nUser-Agent: navit %s\r\nHost: %s\r\n%s%s%s\r\n", method, path,
-                                    NAVIT_VERSION,
-                                    host, persistent ? "Connection: Keep-Alive\r\n" : "", header ? header : "", header ? "\r\n" : "");
+static void file_http_request(struct file *file, char *method, char *host, char *path, char *header, int persistent) {
+    char *request = g_strdup_printf(
+        "%s %s HTTP/1.0\r\nUser-Agent: navit %s\r\nHost: %s\r\n%s%s%s\r\n", method, path, NAVIT_VERSION, host,
+        persistent ? "Connection: Keep-Alive\r\n" : "", header ? header : "", header ? "\r\n" : "");
     int retval = write(file->fd, request, strlen(request));
     dbg(lvl_debug, "%s returned %d", request, retval);
     file->requests++;
 }
 
-static int file_request_do(struct file *file, struct attr **options, int connect)
-{
+static int file_request_do(struct file *file, struct attr **options, int connect) {
     struct attr *attr;
     char *name;
 
-    if (!options)
-        return 0;
+    if (!options) return 0;
     attr = attr_search(options, attr_url);
-    if (!attr)
-        return 0;
+    if (!attr) return 0;
     name = attr->u.str;
-    if (!name)
-        return 0;
+    if (!name) return 0;
     g_free(file->name);
     file->name = g_strdup(name);
-    if (!strncmp(name, "http://", 7))
-    {
+    if (!strncmp(name, "http://", 7)) {
         char *host = g_strdup(name + 7);
         char *port = strchr(host, ':');
         char *path = strchr(name + 7, '/');
         char *method = "GET";
         char *header = NULL;
         int persistent = 0;
-        if ((attr = attr_search(options, attr_http_method)) && attr->u.str)
-            method = attr->u.str;
-        if ((attr = attr_search(options, attr_http_header)) && attr->u.str)
-            header = attr->u.str;
-        if ((attr = attr_search(options, attr_persistent)))
-            persistent = attr->u.num;
-        if (path)
-            host[path - name - 7] = '\0';
-        if (port)
-            *port++ = '\0';
+        if ((attr = attr_search(options, attr_http_method)) && attr->u.str) method = attr->u.str;
+        if ((attr = attr_search(options, attr_http_header)) && attr->u.str) header = attr->u.str;
+        if ((attr = attr_search(options, attr_persistent))) persistent = attr->u.num;
+        if (path) host[path - name - 7] = '\0';
+        if (port) *port++ = '\0';
         dbg(lvl_debug, "host=%s path=%s", host, path);
-        if (connect)
-            file->fd = file_socket_connect(host, port ? port : "80");
+        if (connect) file->fd = file_socket_connect(host, port ? port : "80");
         file_http_request(file, method, host, path, header, persistent);
         file->special = 1;
         g_free(host);
@@ -164,31 +146,25 @@ static int file_request_do(struct file *file, struct attr **options, int connect
 }
 #endif
 
-static unsigned char *file_http_header_end(unsigned char *str, int len)
-{
+static unsigned char *file_http_header_end(unsigned char *str, int len) {
     int i;
-    for (i = 0; i + 1 < len; i += 2)
-    {
-        if (str[i + 1] == '\n')
-        {
+    for (i = 0; i + 1 < len; i += 2) {
+        if (str[i + 1] == '\n') {
             if (str[i] == '\n')
                 return str + i + 2;
             else if (str[i] == '\r' && i + 3 < len && str[i + 2] == '\r' && str[i + 3] == '\n')
                 return str + i + 4;
             --i;
         }
-        else if (str[i + 1] == '\r')
-        {
-            if (i + 4 < len && str[i + 2] == '\n' && str[i + 3] == '\r' && str[i + 4] == '\n')
-                return str + i + 5;
+        else if (str[i + 1] == '\r') {
+            if (i + 4 < len && str[i + 2] == '\n' && str[i + 3] == '\r' && str[i + 4] == '\n') return str + i + 5;
             --i;
         }
     }
     return NULL;
 }
 
-int file_request(struct file *f, struct attr **options)
-{
+int file_request(struct file *f, struct attr **options) {
 #ifdef HAVE_SOCKET
     return file_request_do(f, options, 0);
 #else
@@ -196,54 +172,43 @@ int file_request(struct file *f, struct attr **options)
 #endif
 }
 
-char *file_http_header(struct file *f, char *header)
-{
-    if (!f->headers)
-        return NULL;
+char *file_http_header(struct file *f, char *header) {
+    if (!f->headers) return NULL;
     return g_hash_table_lookup(f->headers, header);
 }
 
-struct file *
-file_create(char *name, struct attr **options)
-{
+struct file *file_create(char *name, struct attr **options) {
     struct file *file = g_new0(struct file, 1);
     struct attr *attr;
     int open_flags = O_LARGEFILE | O_BINARY;
 
-    if (options && (attr = attr_search(options, attr_url)))
-    {
+    if (options && (attr = attr_search(options, attr_url))) {
 #ifdef HAVE_SOCKET
         file_request_do(file, options, 1);
 #endif
     }
-    else
-    {
-        if (options && (attr = attr_search(options, attr_readwrite)) && attr->u.num)
-        {
+    else {
+        if (options && (attr = attr_search(options, attr_readwrite)) && attr->u.num) {
             open_flags |= O_RDWR;
-            if ((attr = attr_search(options, attr_create)) && attr->u.num)
-                open_flags |= O_CREAT | O_TRUNC;
+            if ((attr = attr_search(options, attr_create)) && attr->u.num) open_flags |= O_CREAT | O_TRUNC;
         }
         else
             open_flags |= O_RDONLY;
         file->name = g_strdup(name);
         file->fd = open(name, open_flags, 0666);
-        if (file->fd == -1)
-        {
+        if (file->fd == -1) {
             g_free(file->name);
             g_free(file);
             return NULL;
         }
         dbg(lvl_debug, "fd=%d", file->fd);
         file->size = lseek(file->fd, 0, SEEK_END);
-        if (file->size < 0)
-            file->size = 0;
+        if (file->size < 0) file->size = 0;
         dbg(lvl_debug, "size=" LONGLONG_FMT "", file->size);
         file->name_id = (long)atom(name);
     }
 #ifdef CACHE_SIZE
-    if (!options || !(attr = attr_search(options, attr_cache)) || attr->u.num)
-        file->cache = 1;
+    if (!options || !(attr = attr_search(options, attr_cache)) || attr->u.num) file->cache = 1;
 #endif
     dbg_assert(file != NULL);
     return file;
@@ -268,11 +233,9 @@ file_create_url(char *url) {
  * @param name The path to the filesystem element
  * @return !=0 (true) if @p name is a directory
  */
-int file_is_dir(const char *name)
-{
+int file_is_dir(const char *name) {
     struct stat buf;
-    if (!stat(name, &buf))
-    {
+    if (!stat(name, &buf)) {
         return S_ISDIR(buf.st_mode);
     }
     return 0;
@@ -284,31 +247,23 @@ int file_is_dir(const char *name)
  * @param name The path to the filesystem element
  * @return !=0 (true) if @p name is a regular file
  */
-int file_is_reg(const char *name)
-{
+int file_is_reg(const char *name) {
     struct stat buf;
-    if (!stat(name, &buf))
-    {
+    if (!stat(name, &buf)) {
         return S_ISREG(buf.st_mode);
     }
     return 0;
 }
 
-long long file_size(struct file *file)
-{
-    return file->size;
-}
+long long file_size(struct file *file) { return file->size; }
 
-int file_mkdir(char *name, int pflag)
-{
+int file_mkdir(char *name, int pflag) {
     char *buffer = g_alloca(sizeof(char) * (strlen(name) + 1));
     int ret;
     char *next;
     dbg(lvl_debug, "enter %s %d", name, pflag);
-    if (!pflag)
-    {
-        if (file_is_dir(name))
-            return 0;
+    if (!pflag) {
+        if (file_is_dir(name)) return 0;
 #if defined HAVE_API_WIN32_BASE || defined _WIN32
         return mkdir(name);
 #else
@@ -317,24 +272,19 @@ int file_mkdir(char *name, int pflag)
     }
     strcpy(buffer, name);
     next = buffer;
-    while ((next = strchr(next, '/')))
-    {
+    while ((next = strchr(next, '/'))) {
         *next = '\0';
-        if (*buffer)
-        {
+        if (*buffer) {
             ret = file_mkdir(buffer, 0);
-            if (ret)
-                return ret;
+            if (ret) return ret;
         }
         *next++ = '/';
     }
-    if (pflag == 2)
-        return 0;
+    if (pflag == 2) return 0;
     return file_mkdir(buffer, 0);
 }
 
-int file_mmap(struct file *file)
-{
+int file_mmap(struct file *file) {
 #if 0
     int mmap_size=file->size+1024*1024;
 #else
@@ -345,8 +295,7 @@ int file_mmap(struct file *file)
 #else
     file->begin = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, file->fd, 0);
     dbg_assert(file->begin != NULL);
-    if (file->begin == (void *)0xffffffff)
-    {
+    if (file->begin == (void *)0xffffffff) {
         perror("mmap");
         return 0;
     }
@@ -358,54 +307,42 @@ int file_mmap(struct file *file)
     return 1;
 }
 
-unsigned char *file_data_read(struct file *file, long long offset, int size)
-{
+unsigned char *file_data_read(struct file *file, long long offset, int size) {
     void *ret;
-    if (file->special)
-        return NULL;
-    if (file->begin)
-        return file->begin + offset;
-    if (file->cache)
-    {
+    if (file->special) return NULL;
+    if (file->begin) return file->begin + offset;
+    if (file->cache) {
         struct file_cache_id id = {offset, size, file->name_id, 0};
         ret = cache_lookup(file_cache, &id);
-        if (ret)
-            return ret;
+        if (ret) return ret;
         ret = cache_insert_new(file_cache, &id, size);
     }
     else
         ret = g_malloc(size);
     lseek(file->fd, offset, SEEK_SET);
-    if (read(file->fd, ret, size) != size)
-    {
+    if (read(file->fd, ret, size) != size) {
         file_data_free(file, ret);
         ret = NULL;
     }
     return ret;
 }
 
-static void file_process_headers(struct file *file, unsigned char *headers)
-{
+static void file_process_headers(struct file *file, unsigned char *headers) {
     char *tok;
     char *cl;
-    if (file->headers)
-        g_hash_table_destroy(file->headers);
+    if (file->headers) g_hash_table_destroy(file->headers);
     file->headers = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-    while ((tok = strtok((char *)headers, "\r\n")))
-    {
+    while ((tok = strtok((char *)headers, "\r\n"))) {
         char *sep;
         tok = g_strdup(tok);
         sep = strchr(tok, ':');
-        if (!sep)
-            sep = strchr(tok, '/');
-        if (!sep)
-        {
+        if (!sep) sep = strchr(tok, '/');
+        if (!sep) {
             g_free(tok);
             continue;
         }
         *sep++ = '\0';
-        if (*sep == ' ')
-            sep++;
+        if (*sep == ' ') sep++;
         strtolower(tok, tok);
         dbg(lvl_debug, "header '%s'='%s'", tok, sep);
         g_hash_table_insert(file->headers, tok, sep);
@@ -420,57 +357,44 @@ static void file_process_headers(struct file *file, unsigned char *headers)
 #endif
 }
 
-static void file_shift_buffer(struct file *file, int amount)
-{
+static void file_shift_buffer(struct file *file, int amount) {
     memmove(file->buffer, file->buffer + amount, file->buffer_len - amount);
     file->buffer_len -= amount;
 }
 
-unsigned char *file_data_read_special(struct file *file, int size, int *size_ret)
-{
+unsigned char *file_data_read_special(struct file *file, int size, int *size_ret) {
     unsigned char *ret, *hdr;
     int rets = 0, rd;
     int buffer_size = 8192;
     int eof = 0;
-    if (!file->special)
-        return NULL;
-    if (!file->buffer)
-        file->buffer = g_malloc(buffer_size);
+    if (!file->special) return NULL;
+    if (!file->buffer) file->buffer = g_malloc(buffer_size);
     ret = g_malloc(size);
-    while ((size > 0 || file->requests) && (!eof || file->buffer_len))
-    {
+    while ((size > 0 || file->requests) && (!eof || file->buffer_len)) {
         int toread = buffer_size - file->buffer_len;
-        if (toread >= 4096 && !eof)
-        {
-            if (!file->requests && toread > size)
-                toread = size;
+        if (toread >= 4096 && !eof) {
+            if (!file->requests && toread > size) toread = size;
             rd = read(file->fd, file->buffer + file->buffer_len, toread);
-            if (rd > 0)
-            {
+            if (rd > 0) {
                 file->buffer_len += rd;
             }
             else
                 eof = 1;
         }
-        if (file->requests)
-        {
+        if (file->requests) {
             dbg(lvl_debug, "checking header");
-            if ((hdr = file_http_header_end(file->buffer, file->buffer_len)))
-            {
+            if ((hdr = file_http_header_end(file->buffer, file->buffer_len))) {
                 hdr[-1] = '\0';
                 dbg(lvl_debug, "found %s", file->buffer);
                 file_process_headers(file, file->buffer);
                 file_shift_buffer(file, hdr - file->buffer);
                 file->requests--;
-                if (file_http_header(file, "location"))
-                    break;
+                if (file_http_header(file, "location")) break;
             }
         }
-        if (!file->requests)
-        {
+        if (!file->requests) {
             rd = file->buffer_len;
-            if (rd > size)
-                rd = size;
+            if (rd > size) rd = size;
             memcpy(ret + rets, file->buffer, rd);
             file_shift_buffer(file, rd);
             rets += rd;
@@ -481,38 +405,28 @@ unsigned char *file_data_read_special(struct file *file, int size, int *size_ret
     return ret;
 }
 
-unsigned char *file_data_read_all(struct file *file)
-{
-    return file_data_read(file, 0, file->size);
-}
+unsigned char *file_data_read_all(struct file *file) { return file_data_read(file, 0, file->size); }
 
-void file_data_flush(struct file *file, long long offset, int size)
-{
-    if (file->cache)
-    {
+void file_data_flush(struct file *file, long long offset, int size) {
+    if (file->cache) {
         struct file_cache_id id = {offset, size, file->name_id, 0};
         cache_flush(file_cache, &id);
         dbg(lvl_debug, "Flushing " LONGLONG_FMT " %d bytes", offset, size);
     }
 }
 
-int file_data_write(struct file *file, long long offset, int size, const void *data)
-{
+int file_data_write(struct file *file, long long offset, int size, const void *data) {
     file_data_flush(file, offset, size);
     lseek(file->fd, offset, SEEK_SET);
-    if (write(file->fd, data, size) != size)
-        return 0;
-    if (file->size < offset + size)
-        file->size = offset + size;
+    if (write(file->fd, data, size) != size) return 0;
+    if (file->size < offset + size) file->size = offset + size;
     return 1;
 }
 
-int file_get_contents(char *name, unsigned char **buffer, int *size)
-{
+int file_get_contents(char *name, unsigned char **buffer, int *size) {
     struct file *file;
     file = file_create(name, 0);
-    if (!file)
-        return 0;
+    if (!file) return 0;
     file->cache = 0;
     *size = file_size(file);
     *buffer = file_data_read_all(file);
@@ -520,8 +434,7 @@ int file_get_contents(char *name, unsigned char **buffer, int *size)
     return 1;
 }
 
-static int uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen)
-{
+static int uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen) {
     z_stream stream;
     int err;
 
@@ -534,15 +447,12 @@ static int uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLo
     stream.zfree = (free_func)0;
 
     err = inflateInit2(&stream, -MAX_WBITS);
-    if (err != Z_OK)
-        return err;
+    if (err != Z_OK) return err;
 
     err = inflate(&stream, Z_FINISH);
-    if (err != Z_STREAM_END)
-    {
+    if (err != Z_STREAM_END) {
         inflateEnd(&stream);
-        if (err == Z_NEED_DICT || (err == Z_BUF_ERROR && stream.avail_in == 0))
-            return Z_DATA_ERROR;
+        if (err == Z_NEED_DICT || (err == Z_BUF_ERROR && stream.avail_in == 0)) return Z_DATA_ERROR;
         return err;
     }
     *destLen = stream.total_out;
@@ -551,15 +461,13 @@ static int uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLo
     return err;
 }
 
-static int lzma_uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen)
-{
+static int lzma_uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen) {
 #ifdef HAVE_LZMA
     size_t in_pos = 0;
     size_t out_pos = 0;
     uint64_t memlimit = UINT64_MAX;
     lzma_ret ret = lzma_stream_buffer_decode(&memlimit, 0, NULL, source, &in_pos, sourceLen, dest, &out_pos, *destLen);
-    if (ret == LZMA_OK)
-    {
+    if (ret == LZMA_OK) {
         *destLen = (uLongf)out_pos;
         return 0;
     }
@@ -573,18 +481,15 @@ static int lzma_uncompress_int(Bytef *dest, uLongf *destLen, const Bytef *source
 #endif
 }
 
-unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method)
-{
+unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method) {
     void *ret;
     char *buffer = 0;
     uLongf destLen = size_uncomp;
 
-    if (file->cache)
-    {
+    if (file->cache) {
         struct file_cache_id id = {offset, size, file->name_id, 1};
         ret = cache_lookup(file_cache, &id);
-        if (ret)
-            return ret;
+        if (ret) return ret;
         ret = cache_insert_new(file_cache, &id, size_uncomp);
     }
     else
@@ -592,48 +497,42 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
     lseek(file->fd, offset, SEEK_SET);
 
     buffer = (char *)g_malloc(size);
-    if (read(file->fd, buffer, size) != size)
-    {
+    if (read(file->fd, buffer, size) != size) {
         file_data_remove(file, ret);
         ret = NULL;
     }
-    else
-    {
-        switch (method)
-        {
-        case ZIP_COMPRESSION_STORED:
-            if (size <= size_uncomp)
-                memcpy(ret, buffer, size);
-            else
-            {
-                dbg(lvl_error, "stored size %d exceeds uncompressed size %d", size, size_uncomp);
-                file_data_remove(file, ret);
-                ret = NULL;
-            }
-            break;
-        case ZIP_COMPRESSION_DEFLATE:
-            if (uncompress_int(ret, &destLen, (Bytef *)buffer, size) != Z_OK)
-            {
-                dbg(lvl_error, "uncompress failed");
-                file_data_remove(file, ret);
-                ret = NULL;
-            }
-            break;
+    else {
+        switch (method) {
+            case ZIP_COMPRESSION_STORED:
+                if (size <= size_uncomp)
+                    memcpy(ret, buffer, size);
+                else {
+                    dbg(lvl_error, "stored size %d exceeds uncompressed size %d", size, size_uncomp);
+                    file_data_remove(file, ret);
+                    ret = NULL;
+                }
+                break;
+            case ZIP_COMPRESSION_DEFLATE:
+                if (uncompress_int(ret, &destLen, (Bytef *)buffer, size) != Z_OK) {
+                    dbg(lvl_error, "uncompress failed");
+                    file_data_remove(file, ret);
+                    ret = NULL;
+                }
+                break;
 #ifdef HAVE_LZMA
-        case ZIP_COMPRESSION_LZMA:
-            if (lzma_uncompress_int(ret, &destLen, (Bytef *)buffer, size) != 0)
-            {
-                dbg(lvl_error, "lzma uncompress failed");
+            case ZIP_COMPRESSION_LZMA:
+                if (lzma_uncompress_int(ret, &destLen, (Bytef *)buffer, size) != 0) {
+                    dbg(lvl_error, "lzma uncompress failed");
+                    file_data_remove(file, ret);
+                    ret = NULL;
+                }
+                break;
+#endif
+            default:
+                dbg(lvl_error, "unsupported compression method %d", method);
                 file_data_remove(file, ret);
                 ret = NULL;
-            }
-            break;
-#endif
-        default:
-            dbg(lvl_error, "unsupported compression method %d", method);
-            file_data_remove(file, ret);
-            ret = NULL;
-            break;
+                break;
         }
     }
     g_free(buffer);
@@ -641,62 +540,47 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
     return ret;
 }
 
-void file_data_free(struct file *file, unsigned char *data)
-{
-    if (file->begin)
-    {
-        if (data == file->begin)
-            return;
-        if (data >= file->begin && data < file->end)
-            return;
+void file_data_free(struct file *file, unsigned char *data) {
+    if (file->begin) {
+        if (data == file->begin) return;
+        if (data >= file->begin && data < file->end) return;
     }
-    if (file->cache && data)
-    {
+    if (file->cache && data) {
         cache_entry_destroy(file_cache, data);
     }
     else
         g_free(data);
 }
 
-void file_data_remove(struct file *file, unsigned char *data)
-{
-    if (file->begin)
-    {
-        if (data == file->begin)
-            return;
-        if (data >= file->begin && data < file->end)
-            return;
+void file_data_remove(struct file *file, unsigned char *data) {
+    if (file->begin) {
+        if (data == file->begin) return;
+        if (data >= file->begin && data < file->end) return;
     }
-    if (file->cache && data)
-    {
+    if (file->cache && data) {
         cache_flush_data(file_cache, data);
     }
     else
         g_free(data);
 }
 
-int file_exists(char const *name)
-{
+int file_exists(char const *name) {
     struct stat buf;
-    if (!stat(name, &buf))
-        return 1;
+    if (!stat(name, &buf)) return 1;
     return 0;
 }
 
-void file_remap_readonly(struct file *f)
-{
+void file_remap_readonly(struct file *f) {
 #if defined(_WIN32) || defined(__CEGCC__)
 #else
     void *begin;
     munmap(f->begin, f->size);
     begin = mmap(f->begin, f->size, PROT_READ, MAP_PRIVATE, f->fd, 0);
-    if (f->begin != begin)
-        printf("remap failed\n");
+    if (f->begin != begin) printf("remap failed\n");
 #endif
 }
 
-void file_unmap(struct file *f)
-{
+void file_unmap(struct file *f) {
 #if defined(_WIN32) || defined(__CEGCC__)
     mmap_unmap_win32(f->begin, f->map_handle, f->map_file);
 #else
@@ -705,27 +589,21 @@ void file_unmap(struct file *f)
 }
 
 #ifndef _WIN32
-void *file_opendir(char *dir)
-{
-    return opendir(dir);
-}
+void *file_opendir(char *dir) { return opendir(dir); }
 #else
-struct file_dir_win32
-{
+struct file_dir_win32 {
     HANDLE hFind;
     WIN32_FIND_DATAA findData;
     int hasFirst;
     char nameBuf[MAX_PATH];
 };
 
-void *file_opendir(char *dir)
-{
+void *file_opendir(char *dir) {
     struct file_dir_win32 *d = g_new0(struct file_dir_win32, 1);
     char *fname = g_alloca(sizeof(char) * (strlen(dir) + 4));
     sprintf(fname, "%s\\*", dir);
     d->hFind = FindFirstFileA(fname, &d->findData);
-    if (d->hFind == INVALID_HANDLE_VALUE)
-    {
+    if (d->hFind == INVALID_HANDLE_VALUE) {
         g_free(d);
         return NULL;
     }
@@ -735,30 +613,24 @@ void *file_opendir(char *dir)
 #endif
 
 #ifndef _WIN32
-char *file_readdir(void *hnd)
-{
+char *file_readdir(void *hnd) {
     struct dirent *ent;
 
     ent = readdir(hnd);
-    if (!ent)
-        return NULL;
+    if (!ent) return NULL;
     return ent->d_name;
 }
 #else
-char *file_readdir(void *hnd)
-{
+char *file_readdir(void *hnd) {
     struct file_dir_win32 *d = (struct file_dir_win32 *)hnd;
-    if (!d)
-        return NULL;
-    if (d->hasFirst)
-    {
+    if (!d) return NULL;
+    if (d->hasFirst) {
         d->hasFirst = 0;
         strncpy(d->nameBuf, d->findData.cFileName, MAX_PATH - 1);
         d->nameBuf[MAX_PATH - 1] = '\0';
         return d->nameBuf;
     }
-    if (FindNextFileA(d->hFind, &d->findData))
-    {
+    if (FindNextFileA(d->hFind, &d->findData)) {
         strncpy(d->nameBuf, d->findData.cFileName, MAX_PATH - 1);
         d->nameBuf[MAX_PATH - 1] = '\0';
         return d->nameBuf;
@@ -768,24 +640,17 @@ char *file_readdir(void *hnd)
 #endif /* _WIN32 */
 
 #ifndef _WIN32
-void file_closedir(void *hnd)
-{
-    closedir(hnd);
-}
+void file_closedir(void *hnd) { closedir(hnd); }
 #else
-void file_closedir(void *hnd)
-{
+void file_closedir(void *hnd) {
     struct file_dir_win32 *d = (struct file_dir_win32 *)hnd;
-    if (!d)
-        return;
+    if (!d) return;
     FindClose(d->hFind);
     g_free(d);
 }
 #endif /* _WIN32 */
 
-struct file *
-file_create_caseinsensitive(char *name, struct attr **options)
-{
+struct file *file_create_caseinsensitive(char *name, struct attr **options) {
     char *dirname = g_alloca(sizeof(char) * (strlen(name) + 1));
     char *filename;
     char *p;
@@ -793,30 +658,23 @@ file_create_caseinsensitive(char *name, struct attr **options)
     struct file *ret;
 
     ret = file_create(name, options);
-    if (ret)
-        return ret;
+    if (ret) return ret;
 
     strcpy(dirname, name);
     p = dirname + strlen(name);
-    while (p > dirname)
-    {
-        if (*p == '/')
-            break;
+    while (p > dirname) {
+        if (*p == '/') break;
         p--;
     }
     *p = 0;
     d = file_opendir(dirname);
-    if (d)
-    {
+    if (d) {
         *p++ = '/';
-        while ((filename = file_readdir(d)))
-        {
-            if (!g_ascii_strcasecmp(filename, p))
-            {
+        while ((filename = file_readdir(d))) {
+            if (!g_ascii_strcasecmp(filename, p)) {
                 strcpy(p, filename);
                 ret = file_create(dirname, options);
-                if (ret)
-                    break;
+                if (ret) break;
             }
         }
         file_closedir(d);
@@ -824,27 +682,22 @@ file_create_caseinsensitive(char *name, struct attr **options)
     return ret;
 }
 
-void file_fsync(struct file *f)
-{
+void file_fsync(struct file *f) {
 #ifdef HAVE_FSYNC
     fsync(f->fd);
 #endif
 }
 
-void file_destroy(struct file *f)
-{
-    if (f->headers)
-        g_hash_table_destroy(f->headers);
-    switch (f->special)
-    {
-    case 0:
-    case 1:
-        close(f->fd);
-        break;
+void file_destroy(struct file *f) {
+    if (f->headers) g_hash_table_destroy(f->headers);
+    switch (f->special) {
+        case 0:
+        case 1:
+            close(f->fd);
+            break;
     }
 
-    if (f->begin != NULL)
-    {
+    if (f->begin != NULL) {
         file_unmap(f);
     }
 
@@ -854,95 +707,72 @@ void file_destroy(struct file *f)
 }
 
 #ifdef HAVE_WORDEXP
-struct file_wordexp
-{
+struct file_wordexp {
     int err;
     char *pattern;
     wordexp_t we;
 };
 
-struct file_wordexp *
-file_wordexp_new(const char *pattern)
-{
+struct file_wordexp *file_wordexp_new(const char *pattern) {
     struct file_wordexp *ret = g_new0(struct file_wordexp, 1);
 
     ret->pattern = g_strdup(pattern);
     ret->err = wordexp(pattern, &ret->we, 0);
-    if (ret->err)
-        dbg(lvl_debug, "wordexp('%s') returned %d", pattern, ret->err);
+    if (ret->err) dbg(lvl_debug, "wordexp('%s') returned %d", pattern, ret->err);
     return ret;
 }
 
-int file_wordexp_get_count(struct file_wordexp *wexp)
-{
-    if (wexp->err)
-        return 1;
+int file_wordexp_get_count(struct file_wordexp *wexp) {
+    if (wexp->err) return 1;
     return wexp->we.we_wordc;
 }
 
-char **file_wordexp_get_array(struct file_wordexp *wexp)
-{
-    if (wexp->err)
-        return &wexp->pattern;
+char **file_wordexp_get_array(struct file_wordexp *wexp) {
+    if (wexp->err) return &wexp->pattern;
     return wexp->we.we_wordv;
 }
 
-void file_wordexp_destroy(struct file_wordexp *wexp)
-{
-    if (!wexp->err)
-        wordfree(&wexp->we);
+void file_wordexp_destroy(struct file_wordexp *wexp) {
+    if (!wexp->err) wordfree(&wexp->we);
     g_free(wexp->pattern);
     g_free(wexp);
 }
 #else
-struct file_wordexp
-{
+struct file_wordexp {
     char *pattern;
     char **matches;
     int count;
 };
 
-static char *file_expand_env_vars(const char *input)
-{
+static char *file_expand_env_vars(const char *input) {
     GString *out = g_string_new("");
     const char *p = input;
-    while (*p)
-    {
-        if (*p == '$')
-        {
+    while (*p) {
+        if (*p == '$') {
             p++;
             const char *start = p;
             char *var_name = NULL;
-            if (*p == '{')
-            {
+            if (*p == '{') {
                 p++;
                 start = p;
-                while (*p && *p != '}')
-                    p++;
+                while (*p && *p != '}') p++;
                 var_name = g_strndup(start, p - start);
-                if (*p == '}')
-                    p++;
+                if (*p == '}') p++;
             }
-            else
-            {
-                while (*p && (g_ascii_isalnum(*p) || *p == '_'))
-                    p++;
+            else {
+                while (*p && (g_ascii_isalnum(*p) || *p == '_')) p++;
                 var_name = g_strndup(start, p - start);
             }
-            if (var_name && *var_name)
-            {
+            if (var_name && *var_name) {
                 const char *val = getenv(var_name);
-                if (val)
-                    g_string_append(out, val);
+                if (val) g_string_append(out, val);
             }
-            else
-            {
+            else {
                 g_string_append_c(out, '$');
             }
             g_free(var_name);
         }
-        else
-        {
+        else {
             g_string_append_c(out, *p++);
         }
     }
@@ -950,36 +780,30 @@ static char *file_expand_env_vars(const char *input)
 }
 
 #ifdef _WIN32
-static void file_glob_win32(const char *pattern, GPtrArray *results)
-{
+static void file_glob_win32(const char *pattern, GPtrArray *results) {
     const char *wild = strpbrk(pattern, "*?");
-    if (!wild)
-    {
-        if (file_exists(pattern))
-            g_ptr_array_add(results, g_strdup(pattern));
+    if (!wild) {
+        if (file_exists(pattern)) g_ptr_array_add(results, g_strdup(pattern));
         return;
     }
 
     /* Find the directory prefix before the first wildcard */
     const char *sep_before = wild;
-    while (sep_before > pattern && *sep_before != '/' && *sep_before != '\\')
-        sep_before--;
+    while (sep_before > pattern && *sep_before != '/' && *sep_before != '\\') sep_before--;
 
     /* Find the separator after the first wildcard segment */
     const char *sep_after = strpbrk(wild, "/\\");
 
     char *dir = NULL;
     char *seg_pattern = NULL;
-    if (*sep_before == '/' || *sep_before == '\\')
-    {
+    if (*sep_before == '/' || *sep_before == '\\') {
         dir = g_strndup(pattern, sep_before - pattern);
         if (sep_after)
             seg_pattern = g_strndup(sep_before + 1, sep_after - (sep_before + 1));
         else
             seg_pattern = g_strdup(sep_before + 1);
     }
-    else
-    {
+    else {
         dir = g_strdup(".");
         if (sep_after)
             seg_pattern = g_strndup(pattern, sep_after - pattern);
@@ -993,26 +817,21 @@ static void file_glob_win32(const char *pattern, GPtrArray *results)
     g_free(search);
     g_free(seg_pattern);
 
-    if (h != INVALID_HANDLE_VALUE)
-    {
-        do
-        {
-            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
-                continue;
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
             char *next = NULL;
             if (!strcmp(dir, "."))
                 next = sep_after ? g_strdup_printf("%s%s", fd.cFileName, sep_after) : g_strdup(fd.cFileName);
             else
-                next = sep_after ? g_strdup_printf("%s/%s%s", dir, fd.cFileName, sep_after) : g_strdup_printf("%s/%s", dir, fd.cFileName);
+                next = sep_after ? g_strdup_printf("%s/%s%s", dir, fd.cFileName, sep_after)
+                                 : g_strdup_printf("%s/%s", dir, fd.cFileName);
 
-            if (sep_after)
-            {
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                    file_glob_win32(next, results);
+            if (sep_after) {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) file_glob_win32(next, results);
                 g_free(next);
             }
-            else
-            {
+            else {
                 g_ptr_array_add(results, next);
             }
         } while (FindNextFileA(h, &fd));
@@ -1022,20 +841,16 @@ static void file_glob_win32(const char *pattern, GPtrArray *results)
 }
 #endif
 
-struct file_wordexp *
-file_wordexp_new(const char *pattern)
-{
+struct file_wordexp *file_wordexp_new(const char *pattern) {
     struct file_wordexp *ret = g_new0(struct file_wordexp, 1);
     char *expanded = file_expand_env_vars(pattern ? pattern : "");
     ret->pattern = expanded;
 
 #ifdef _WIN32
-    if (strpbrk(expanded, "*?"))
-    {
+    if (strpbrk(expanded, "*?")) {
         GPtrArray *results = g_ptr_array_new();
         file_glob_win32(expanded, results);
-        if (results->len > 0)
-        {
+        if (results->len > 0) {
             ret->count = (int)results->len;
             g_ptr_array_add(results, NULL);
             ret->matches = (char **)g_ptr_array_free(results, FALSE);
@@ -1047,32 +862,22 @@ file_wordexp_new(const char *pattern)
     return ret;
 }
 
-int file_wordexp_get_count(struct file_wordexp *wexp)
-{
-    if (!wexp)
-        return 0;
-    if (wexp->matches && wexp->count > 0)
-        return wexp->count;
+int file_wordexp_get_count(struct file_wordexp *wexp) {
+    if (!wexp) return 0;
+    if (wexp->matches && wexp->count > 0) return wexp->count;
     return 1;
 }
 
-char **file_wordexp_get_array(struct file_wordexp *wexp)
-{
-    if (!wexp)
-        return NULL;
-    if (wexp->matches && wexp->count > 0)
-        return wexp->matches;
+char **file_wordexp_get_array(struct file_wordexp *wexp) {
+    if (!wexp) return NULL;
+    if (wexp->matches && wexp->count > 0) return wexp->matches;
     return &wexp->pattern;
 }
 
-void file_wordexp_destroy(struct file_wordexp *wexp)
-{
-    if (!wexp)
-        return;
-    if (wexp->matches)
-    {
-        for (int i = 0; i < wexp->count; i++)
-            g_free(wexp->matches[i]);
+void file_wordexp_destroy(struct file_wordexp *wexp) {
+    if (!wexp) return;
+    if (wexp->matches) {
+        for (int i = 0; i < wexp->count; i++) g_free(wexp->matches[i]);
         g_free(wexp->matches);
     }
     g_free(wexp->pattern);
@@ -1080,33 +885,26 @@ void file_wordexp_destroy(struct file_wordexp *wexp)
 }
 #endif
 
-int file_version(struct file *file, int mode)
-{
+int file_version(struct file *file, int mode) {
 #ifndef HAVE_API_WIN32_BASE
     struct stat st;
     int error;
-    if (mode == 3)
-    {
+    if (mode == 3) {
         long long size = lseek(file->fd, 0, SEEK_END);
-        if (file->begin && file->begin + size > file->mmap_end)
-        {
+        if (file->begin && file->begin + size > file->mmap_end) {
             file->version++;
         }
-        else
-        {
+        else {
             file->size = size;
-            if (file->begin)
-                file->end = file->begin + file->size;
+            if (file->begin) file->end = file->begin + file->size;
         }
     }
-    else
-    {
+    else {
         if (mode == 2)
             error = stat(file->name, &st);
         else
             error = fstat(file->fd, &st);
-        if (error || !file->version || file->mtime != st.st_mtime || file->ctime != st.st_ctime)
-        {
+        if (error || !file->version || file->mtime != st.st_mtime || file->ctime != st.st_ctime) {
             file->mtime = st.st_mtime;
             file->ctime = st.st_ctime;
             file->version++;
@@ -1119,13 +917,9 @@ int file_version(struct file *file, int mode)
 #endif
 }
 
-void *file_get_os_handle(struct file *file)
-{
-    return GINT_TO_POINTER(file->fd);
-}
+void *file_get_os_handle(struct file *file) { return GINT_TO_POINTER(file->fd); }
 
-int file_set_cache_size(int cache_size)
-{
+int file_set_cache_size(int cache_size) {
 #ifdef CACHE_SIZE
     cache_resize(file_cache, cache_size);
     return 1;
@@ -1134,8 +928,7 @@ int file_set_cache_size(int cache_size)
 #endif
 }
 
-void file_init(void)
-{
+void file_init(void) {
 #ifdef CACHE_SIZE
     file_name_hash = g_hash_table_new(g_str_hash, g_str_equal);
     file_cache = cache_new(sizeof(struct file_cache_id), CACHE_SIZE);
@@ -1144,16 +937,13 @@ void file_init(void)
         dbg(lvl_error, "Maps larger than 2GB are not supported by this binary, sizeof(off_t)=%zu", sizeof(off_t));
 }
 
-void file_deinit(void)
-{
+void file_deinit(void) {
 #ifdef CACHE_SIZE
-    if (file_name_hash)
-    {
+    if (file_name_hash) {
         g_hash_table_destroy(file_name_hash);
         file_name_hash = NULL;
     }
-    if (file_cache)
-    {
+    if (file_cache) {
         cache_destroy(file_cache);
         file_cache = NULL;
     }

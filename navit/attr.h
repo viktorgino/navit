@@ -21,8 +21,7 @@
 #define NAVIT_ATTR_H
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
 #include "projection.h"
@@ -31,23 +30,19 @@ extern "C"
 #include "item_type_def.h"
 #include "coord.h"
 
-    struct NavitColor
-    {
+    struct NavitColor {
         int r, g, b, a;
     };
 
-    enum attr_format
-    {
+    enum attr_format {
         attr_format_default = 0,
         attr_format_with_units = 1,
     };
-    struct poly_hole
-    {
+    struct poly_hole {
         int coord_count;
         struct coord coord[1];
     };
-    struct displayitem_poly_holes
-    {
+    struct displayitem_poly_holes {
         int count;
         int *ccount;
         struct coord **coords;
@@ -85,7 +80,9 @@ extern "C"
 #define AF_PEDESTRIAN (1 << 31)
 
 #define AF_PBH (AF_PEDESTRIAN | AF_BIKE | AF_HORSE)
-#define AF_MOTORIZED_FAST (AF_MOTORCYCLE | AF_CAR | AF_HIGH_OCCUPANCY_CAR | AF_TAXI | AF_PUBLIC_BUS | AF_DELIVERY_TRUCK | AF_TRANSPORT_TRUCK | AF_EMERGENCY_VEHICLES)
+#define AF_MOTORIZED_FAST                                                                           \
+    (AF_MOTORCYCLE | AF_CAR | AF_HIGH_OCCUPANCY_CAR | AF_TAXI | AF_PUBLIC_BUS | AF_DELIVERY_TRUCK | \
+     AF_TRANSPORT_TRUCK | AF_EMERGENCY_VEHICLES)
 #define AF_ALL (AF_PBH | AF_MOPED | AF_MOTORIZED_FAST)
 #define AF_DISTORTIONMASK (AF_ALL | AF_ONEWAYMASK)
 
@@ -114,19 +111,20 @@ extern "C"
 #define ATTR_REL_RELSHIFT 0x60000000
 
     /** Indicates whether a position is valid **/
-    enum attr_position_valid
-    {
-        attr_position_valid_invalid,              /**< The position is invalid and should be discarded. **/
-        attr_position_valid_static,               /**< The position is valid but the vehicle is not moving, or moving very slowly.
-                                                       Calculations that involve the difference between two consecutive positions,
-                                                       such as bearing, may therefore be inaccurate. **/
-        attr_position_valid_extrapolated_time,    /**< FIXME: this description is just my (mvglasow) guess; this value is not used anywhere as of r5957.
-                                                       The position is the vehicle's last known position, and the consumer of the
-                                                       information should be aware that the vehicle may have moved since. **/
-        attr_position_valid_extrapolated_spatial, /**< FIXME: this description is just my (mvglasow) guess; this value is not used anywhere as of r5957.
-                                                       The position is a prediction of the vehicle's current position, based on
-                                                       its last known position, the time elapsed since it was obtained and possibly
-                                                       other factors. This would be used for positions obtained through inertial
+    enum attr_position_valid {
+        attr_position_valid_invalid, /**< The position is invalid and should be discarded. **/
+        attr_position_valid_static,  /**< The position is valid but the vehicle is not moving, or moving very slowly.
+                                          Calculations that involve the difference between two consecutive positions,
+                                          such as bearing, may therefore be inaccurate. **/
+        attr_position_valid_extrapolated_time, /**< FIXME: this description is just my (mvglasow) guess; this value is
+                                                  not used anywhere as of r5957. The position is the vehicle's last
+                                                  known position, and the consumer of the information should be aware
+                                                  that the vehicle may have moved since. **/
+        attr_position_valid_extrapolated_spatial, /**< FIXME: this description is just my (mvglasow) guess; this value
+                                                     is not used anywhere as of r5957. The position is a prediction of
+                                                     the vehicle's current position, based on its last known position,
+                                                     the time elapsed since it was obtained and possibly other factors.
+                                                     This would be used for positions obtained through inertial
                                                        navigation. **/
         attr_position_valid_valid,                /**< The position is valid and can be used for all purposes. **/
     };
@@ -146,18 +144,15 @@ extern "C"
 #define ATTR_INT(x, y) ((struct attr){attr_##x, {.num = y}})
 #define ATTR_OBJECT(x, y) ((struct attr){attr_##x, {.navit = y}})
 
-    struct range
-    {
+    struct range {
         short min, max;
     };
 
     typedef void *VehicleHandle;
 
-    struct attr
-    {
+    struct attr {
         enum attr_type type;
-        union
-        {
+        union {
             char *str;
             void *data;
             long num;
@@ -223,11 +218,12 @@ extern "C"
     enum attr_type attr_from_name(const char *name);
     char *attr_to_name(enum attr_type attr);
     struct attr *attr_new_from_text(const char *name, const char *value);
-    char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum attr_format def_fmt, struct map *map);
+    char *attr_to_text_ext(
+        struct attr *attr, char *sep, enum attr_format fmt, enum attr_format def_fmt, struct map *map);
     char *attr_to_text(struct attr *attr, struct map *map, int pretty);
     struct attr *attr_search(struct attr **attrs, enum attr_type attr);
-    int attr_generic_get_attr(struct attr **attrs, struct attr **def_attrs, enum attr_type type, struct attr *attr,
-                              struct attr_iter *iter);
+    int attr_generic_get_attr(
+        struct attr **attrs, struct attr **def_attrs, enum attr_type type, struct attr *attr, struct attr_iter *iter);
     struct attr **attr_generic_set_attr(struct attr **attrs, struct attr *attr);
     struct attr **attr_generic_add_attr(struct attr **attrs, struct attr *attr);
     struct attr **attr_generic_add_attr_list(struct attr **attrs, struct attr **add);

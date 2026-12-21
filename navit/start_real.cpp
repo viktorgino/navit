@@ -63,23 +63,20 @@ char *const *main_argv;
 extern void builtin_init(void);
 #endif /* USE_PLUGINS*/
 
-int load_xml_config()
-{
+int load_xml_config() {
     GList *list = NULL, *li;
     xmlerror *error = NULL;
     char *config_file = NULL;
 
 #ifdef HAVE_GETOPT_H
-    opterr = 0; // don't bomb out on errors.
-#endif          /* _WIN32 */
+    opterr = 0;  // don't bomb out on errors.
+#endif           /* _WIN32 */
 
     // if config file is explicitely given only look for it, otherwise try std paths
-    if (config_file)
-    {
+    if (config_file) {
         list = g_list_append(list, g_strdup(config_file));
     }
-    else
-    {
+    else {
         list = g_list_append(list, g_strjoin(NULL, getenv("NAVIT_USER_DATADIR"), "/navit.xml", NULL));
         list = g_list_append(list, g_strdup("navit.xml.local"));
         list = g_list_append(list, g_strdup("navit.xml"));
@@ -90,10 +87,8 @@ int load_xml_config()
 #endif
     }
     li = list;
-    for (;;)
-    {
-        if (li == NULL)
-        {
+    for (;;) {
+        if (li == NULL) {
             // We have not found an existing config file from all possibilities
             dbg(lvl_error, "%s", _("No config file navit.xml, navit.xml.local found"));
             return 4;
@@ -101,8 +96,7 @@ int load_xml_config()
         // Try the next config file possibility from the list
         config_file = static_cast<char *>(li->data);
         dbg(lvl_debug, "trying %s", config_file);
-        if (file_exists(config_file))
-        {
+        if (file_exists(config_file)) {
             break;
         }
         g_free(config_file);
@@ -110,20 +104,16 @@ int load_xml_config()
     }
 
     qDebug() << "Loading config from: " << config_file;
-    if (!config_load(config_file, &error))
-    {
+    if (!config_load(config_file, &error)) {
         dbg(lvl_error, _("Error parsing config file '%s': %s"), config_file, error ? error->message : "");
     }
-    else
-    {
+    else {
         dbg(lvl_info, _("Using config file '%s'"), config_file);
     }
-    if (!config)
-    {
+    if (!config) {
         dbg(lvl_error, _("Error: No configuration found in config file '%s'"), config_file);
     }
-    while (li)
-    {
+    while (li) {
         g_free(li->data);
         li = g_list_next(li);
     }
@@ -131,8 +121,7 @@ int load_xml_config()
     return 0;
 }
 
-int navit_enter(int argc, char *const *argv)
-{
+int navit_enter(int argc, char *const *argv) {
     char *cp;
 
     char program_name[] = "Navit";
@@ -145,8 +134,7 @@ int navit_enter(int argc, char *const *argv)
     //    debug_init(argv[0]);
 
     cp = getenv("NAVIT_LOGFILE");
-    if (cp)
-    {
+    if (cp) {
         debug_set_logfile(cp);
     }
 
@@ -183,8 +171,7 @@ int navit_enter(int argc, char *const *argv)
 
     return 0;
 }
-void test1(Layout &layout)
-{
+void test1(Layout &layout) {
     auto cursor = layout.getCursors()[0];
     auto itemgra = cursor->getItemgra()[0];
     auto item = itemgra->getElements()[1];
@@ -196,38 +183,26 @@ void test1(Layout &layout)
     qDebug() << circle->getWidth();
     qDebug() << circle->getColor();
 
-    if (type == LayoutElementPoint)
-        qDebug() << "Point";
-    if (type == LayoutElementPolyline)
-        qDebug() << "Polyline";
-    if (type == LayoutElementPolygon)
-        qDebug() << "Polygon";
-    if (type == LayoutElementCircle)
-        qDebug() << "Circle";
-    if (type == LayoutElementText)
-        qDebug() << "Text";
-    if (type == LayoutElementIcon)
-        qDebug() << "Icon";
-    if (type == LayoutElementImage)
-        qDebug() << "Image";
-    if (type == LayoutElementArrows)
-        qDebug() << "Arrows";
-    if (type == LayoutElementSpikes)
-        qDebug() << "Spike";
+    if (type == LayoutElementPoint) qDebug() << "Point";
+    if (type == LayoutElementPolyline) qDebug() << "Polyline";
+    if (type == LayoutElementPolygon) qDebug() << "Polygon";
+    if (type == LayoutElementCircle) qDebug() << "Circle";
+    if (type == LayoutElementText) qDebug() << "Text";
+    if (type == LayoutElementIcon) qDebug() << "Icon";
+    if (type == LayoutElementImage) qDebug() << "Image";
+    if (type == LayoutElementArrows) qDebug() << "Arrows";
+    if (type == LayoutElementSpikes) qDebug() << "Spike";
 
     qDebug() << speed_range->getMin();
     qDebug() << speed_range->getMax();
 
     auto itemTypes = layout.getLayers()[0]->getItemgraphs()[3]->getItemTypes();
 
-    for (auto itemType : itemTypes)
-    {
+    for (auto itemType : itemTypes) {
         qDebug() << "itemType: " << item_to_name(itemType);
     }
 }
-int main(int argc, char **argv)
-{
-
+int main(int argc, char **argv) {
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 #endif
@@ -242,8 +217,7 @@ int main(int argc, char **argv)
     NavitConfig navitConfig;
 
     QString configError;
-    if (!ConfigLoader::loadNavit("navit.json", navitConfig, &configError))
-    {
+    if (!ConfigLoader::loadNavit("navit.json", navitConfig, &configError)) {
         qCritical() << "Failed to load navit.json:" << configError;
         navit_exit();
         return -1;
@@ -255,8 +229,7 @@ int main(int argc, char **argv)
     engine.addImportPath("navit/graphics");
 
     engine.load(QUrl(QStringLiteral("qrc:/mainWindow.qml")));
-    if (engine.rootObjects().isEmpty())
-        return -1;
+    if (engine.rootObjects().isEmpty()) return -1;
 
     qDebug() << "Loading QML";
     int ret = app.exec();
@@ -265,10 +238,10 @@ int main(int argc, char **argv)
     return ret;
 }
 
-void navit_exit()
-{
-    /* TODO: Android actually has no event loop, so we can't free all allocated resources here. Have to find better place to
-     *  free all allocations on program exit. And don't forget to free all the stuff allocated in the code above.
+void navit_exit() {
+    /* TODO: Android actually has no event loop, so we can't free all allocated resources here. Have to find better
+     * place to free all allocations on program exit. And don't forget to free all the stuff allocated in the code
+     * above.
      */
     file_deinit();
     linguistics_free();

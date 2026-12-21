@@ -23,8 +23,8 @@
 extern "C" {
 #endif
 
-int navit_enter(int argc, char * const* argv);
-void navit_exit();
+    int navit_enter(int argc, char* const* argv);
+    void navit_exit();
 
 #ifdef __cplusplus
 }

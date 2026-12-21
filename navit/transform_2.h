@@ -4,12 +4,13 @@
 #include <QVariant>
 #include "config_loader_layout.h"
 
-extern "C"
-{
+extern "C" {
 #include "coord.h"
 #include "point.h"
 #include "debug.h"
 #include "transform.h"
 }
 
-void transform_point_buf(transformation *t, projection required_projection, QVector<LayoutCoord *> &coords, QVector<LayoutCoord *> &result, int mindist, int width, QVector<int> *width_result = nullptr);
+void transform_point_buf(
+    transformation *t, projection required_projection, QVector<LayoutCoord *> &coords, QVector<LayoutCoord *> &result,
+    int mindist, int width, QVector<int> *width_result = nullptr);

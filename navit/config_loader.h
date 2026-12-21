@@ -16,13 +16,12 @@
 #include "transform.h"
 #include "projection.h"
 
-class ConfigLoader
-{
-public:
+class ConfigLoader {
+   public:
     static bool loadNavit(const QString &fileName, NavitConfig &navitConfig, QString *error = nullptr);
     static bool loadLayout(const QString &fileName, Layout &layout, QString *error = nullptr);
 
-private:
+   private:
     template <typename T>
     static bool loadFromFile(const QString &fileName, QObject &configObject, QString *error = nullptr);
     template <typename T>

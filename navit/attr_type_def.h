@@ -5,11 +5,11 @@
 extern "C" {
 #endif
 
-/**
- * Attribute type values, created using macro magic.
- */
-enum attr_type {
-#define ATTR2(x,y) attr_##y=x,
+    /**
+     * Attribute type values, created using macro magic.
+     */
+    enum attr_type {
+#define ATTR2(x, y) attr_##y = x,
 #define ATTR(x) attr_##x,
 
     /* Special macro for unused attribute types. Creates a placeholder entry
@@ -26,7 +26,7 @@ enum attr_type {
 
 #undef ATTR2
 #undef ATTR
-};
+    };
 
 #ifdef __cplusplus
 }

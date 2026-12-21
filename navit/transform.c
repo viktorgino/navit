@@ -64,16 +64,14 @@
 #define HOG(t) 0
 #endif
 
-static void transform_set_screen_dist(struct transformation *t, int dist)
-{
+static void transform_set_screen_dist(struct transformation *t, int dist) {
     t->screen_dist = dist;
     t->xscale3d = dist;
     t->yscale3d = dist;
     t->wscale3d = dist << POST_SHIFT;
 }
 
-static void transform_setup_matrix(struct transformation *t)
-{
+static void transform_setup_matrix(struct transformation *t) {
     navit_float det;
     navit_float fac;
     navit_float yawc = navit_cos(-M_PI * t->yaw / 180);
@@ -96,19 +94,15 @@ static void transform_setup_matrix(struct transformation *t)
     t->zfar = 300 * t->znear;
     t->scale_shift = 0;
     t->order = t->order_base;
-    if (t->scale >= 1)
-    {
+    if (t->scale >= 1) {
         scale = t->scale;
     }
-    else
-    {
+    else {
         scale = 1.0 / t->scale;
         order_dir = 1;
     }
-    while (scale > 1)
-    {
-        if (order_dir < 0)
-            t->scale_shift++;
+    while (scale > 1) {
+        if (order_dir < 0) t->scale_shift++;
         t->order += order_dir;
         scale >>= 1;
     }
@@ -127,8 +121,7 @@ static void transform_setup_matrix(struct transformation *t)
 
     t->offx = t->screen_center.x;
     t->offy = t->screen_center.y;
-    if (t->pitch)
-    {
+    if (t->pitch) {
         t->ddd = 1;
         t->offz = t->screen_dist;
         dbg(lvl_debug, "near %d far %d", t->znear, t->zfar);
@@ -136,8 +129,7 @@ static void transform_setup_matrix(struct transformation *t)
         t->yscale = t->yscale3d;
         t->wscale = t->wscale3d;
     }
-    else
-    {
+    else {
         t->ddd = 0;
         t->offz = 0;
         t->xscale = 1;
@@ -162,9 +154,7 @@ static void transform_setup_matrix(struct transformation *t)
     t->im22 = (t->m00 * t->m11 - t->m01 * t->m10) / det;
 }
 
-struct transformation *
-transform_new(struct pcoord *center, int scale, int yaw)
-{
+struct transformation *transform_new(struct pcoord *center, int scale, int yaw) {
     struct transformation *this_;
 
     this_ = g_new0(struct transformation, 1);
@@ -178,13 +168,9 @@ transform_new(struct pcoord *center, int scale, int yaw)
     return this_;
 }
 
-int transform_get_hog(struct transformation *this_)
-{
-    return HOG(*this_);
-}
+int transform_get_hog(struct transformation *this_) { return HOG(*this_); }
 
-void transform_set_hog(struct transformation *this_, int hog)
-{
+void transform_set_hog(struct transformation *this_, int hog) {
 #ifdef ENABLE_ROLL
     this_->hog = hog;
 #else
@@ -192,49 +178,37 @@ void transform_set_hog(struct transformation *this_, int hog)
 #endif
 }
 
-int transform_get_attr(struct transformation *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter)
-{
-    switch (type)
-    {
+int transform_get_attr(struct transformation *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter) {
+    switch (type) {
 #ifdef ENABLE_ROLL
-    case attr_hog:
-        attr->u.num = this_->hog;
-        break;
+        case attr_hog:
+            attr->u.num = this_->hog;
+            break;
 #endif
-    default:
-        return 0;
+        default:
+            return 0;
     }
     attr->type = type;
     return 1;
 }
 
-int transform_set_attr(struct transformation *this_, struct attr *attr)
-{
-    switch (attr->type)
-    {
+int transform_set_attr(struct transformation *this_, struct attr *attr) {
+    switch (attr->type) {
 #ifdef ENABLE_ROLL
-    case attr_hog:
-        this_->hog = attr->u.num;
-        return 1;
+        case attr_hog:
+            this_->hog = attr->u.num;
+            return 1;
 #endif
-    default:
-        return 0;
+        default:
+            return 0;
     }
 }
 
-int transformation_get_order_base(struct transformation *this_)
-{
-    return this_->order_base;
-}
+int transformation_get_order_base(struct transformation *this_) { return this_->order_base; }
 
-void transform_set_order_base(struct transformation *this_, int order_base)
-{
-    this_->order_base = order_base;
-}
+void transform_set_order_base(struct transformation *this_, int order_base) { this_->order_base = order_base; }
 
-struct transformation *
-transform_dup(struct transformation *t)
-{
+struct transformation *transform_dup(struct transformation *t) {
     struct transformation *ret = g_new0(struct transformation, 1);
     *ret = *t;
     ret->map_sel = map_selection_dup(t->map_sel);
@@ -246,7 +220,8 @@ static const navit_float gar2geo_units = 360.0 / (1 << 24);
 static const navit_float geo2gar_units = 1 / (360.0 / (1 << 24));
 
 /**
- * @brief Transform the coordinates of a geographical point from a coord representation to a geographical (lat, long) representation
+ * @brief Transform the coordinates of a geographical point from a coord representation to a geographical (lat, long)
+ * representation
  *
  * @note This is the reverse of transform_from_geo()
  *
@@ -254,38 +229,36 @@ static const navit_float geo2gar_units = 1 / (360.0 / (1 << 24));
  * @param[in] c The coordinates as a struct coord format
  * @param[out] g The coordinates converted to coord_geo (latitude, longitude)
  */
-void transform_to_geo(enum projection pro, const struct coord *c, struct coord_geo *g)
-{
+void transform_to_geo(enum projection pro, const struct coord *c, struct coord_geo *g) {
     int x, y, northern, zone;
-    switch (pro)
-    {
-    case projection_mg:
-        g->lng = c->x / 6371000.0 / M_PI * 180;
-        g->lat = navit_atan(exp(c->y / 6371000.0)) / M_PI * 360 - 90;
-        break;
-    case projection_garmin:
-        g->lng = c->x * gar2geo_units;
-        g->lat = c->y * gar2geo_units;
-        break;
-    case projection_utm:
-        x = c->x;
-        y = c->y;
-        northern = y >= 0;
-        if (!northern)
-        {
-            y += 10000000;
-        }
-        zone = (x / 1000000);
-        x = x % 1000000;
-        transform_utm_to_geo(x, y, zone, northern, g);
-        break;
-    default:
-        break;
+    switch (pro) {
+        case projection_mg:
+            g->lng = c->x / 6371000.0 / M_PI * 180;
+            g->lat = navit_atan(exp(c->y / 6371000.0)) / M_PI * 360 - 90;
+            break;
+        case projection_garmin:
+            g->lng = c->x * gar2geo_units;
+            g->lat = c->y * gar2geo_units;
+            break;
+        case projection_utm:
+            x = c->x;
+            y = c->y;
+            northern = y >= 0;
+            if (!northern) {
+                y += 10000000;
+            }
+            zone = (x / 1000000);
+            x = x % 1000000;
+            transform_utm_to_geo(x, y, zone, northern, g);
+            break;
+        default:
+            break;
     }
 }
 
 /**
- * @brief Transform the coordinates of a geographical point from a geographical (lat, long) representation to a coord representation
+ * @brief Transform the coordinates of a geographical point from a geographical (lat, long) representation to a coord
+ * representation
  *
  * @note This is the reverse of transform_to_geo()
  *
@@ -293,49 +266,43 @@ void transform_to_geo(enum projection pro, const struct coord *c, struct coord_g
  * @param[in] g The coordinates as coord_geo (latitude, longitude)
  * @param[out] c The coordinates converted to a struct coord format
  */
-void transform_from_geo(enum projection pro, const struct coord_geo *g, struct coord *c)
-{
-    switch (pro)
-    {
-    case projection_mg:
-        c->x = g->lng * 6371000.0 * M_PI / 180;
-        c->y = log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0;
-        break;
-    case projection_garmin:
-        c->x = g->lng * geo2gar_units;
-        c->y = g->lat * geo2gar_units;
-        break;
-    default:
-        break;
+void transform_from_geo(enum projection pro, const struct coord_geo *g, struct coord *c) {
+    switch (pro) {
+        case projection_mg:
+            c->x = g->lng * 6371000.0 * M_PI / 180;
+            c->y = log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0;
+            break;
+        case projection_garmin:
+            c->x = g->lng * geo2gar_units;
+            c->y = g->lat * geo2gar_units;
+            break;
+        default:
+            break;
     }
 }
 
-void transform_from_geo_pcoord(enum projection pro, const struct coord_geo *g, struct pcoord *c)
-{
+void transform_from_geo_pcoord(enum projection pro, const struct coord_geo *g, struct pcoord *c) {
     c->pro = pro;
-    switch (pro)
-    {
-    case projection_mg:
-        c->x = g->lng * 6371000.0 * M_PI / 180;
-        c->y = log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0;
-        break;
-    case projection_garmin:
-        c->x = g->lng * geo2gar_units;
-        c->y = g->lat * geo2gar_units;
-        break;
-    default:
-        break;
+    switch (pro) {
+        case projection_mg:
+            c->x = g->lng * 6371000.0 * M_PI / 180;
+            c->y = log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0;
+            break;
+        case projection_garmin:
+            c->x = g->lng * geo2gar_units;
+            c->y = g->lat * geo2gar_units;
+            break;
+        default:
+            break;
     }
 }
 
-void transform_from_to_count(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to,
-                             int count)
-{
+void transform_from_to_count(
+    struct coord *cfrom, enum projection from, struct coord *cto, enum projection to, int count) {
     struct coord_geo g;
     int i;
 
-    for (i = 0; i < count; i++)
-    {
+    for (i = 0; i < count; i++) {
         transform_to_geo(from, cfrom, &g);
         transform_from_geo(to, &g, cto);
         cfrom++;
@@ -343,8 +310,7 @@ void transform_from_to_count(struct coord *cfrom, enum projection from, struct c
     }
 }
 
-void transform_from_to(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to)
-{
+void transform_from_to(struct coord *cfrom, enum projection from, struct coord *cto, enum projection to) {
     struct coord_geo g;
     transform_to_geo(from, cfrom, &g);
     transform_from_geo(to, &g, cto);
@@ -361,8 +327,7 @@ void transform_from_to(struct coord *cfrom, enum projection from, struct coord *
  * @param b Semi-minor axis of the ellipsoid
  * @param cart Points to a structure that will receive the Cartesian coordinates
  */
-void transform_geo_to_cart(struct coord_geo *geo, navit_float a, navit_float b, struct coord_geo_cart *cart)
-{
+void transform_geo_to_cart(struct coord_geo *geo, navit_float a, navit_float b, struct coord_geo_cart *cart) {
     navit_float n, ee = 1 - b * b / (a * a);
     n = a / sqrtf(1 - ee * navit_sin(geo->lat) * navit_sin(geo->lat));
     cart->x = n * navit_cos(geo->lat) * navit_cos(geo->lng);
@@ -381,13 +346,11 @@ void transform_geo_to_cart(struct coord_geo *geo, navit_float a, navit_float b, 
  * @param b Semi-minor axis of the ellipsoid
  * @param geo Points to a structure that will receive the geodetic coordinates
  */
-void transform_cart_to_geo(struct coord_geo_cart *cart, navit_float a, navit_float b, struct coord_geo *geo)
-{
+void transform_cart_to_geo(struct coord_geo_cart *cart, navit_float a, navit_float b, struct coord_geo *geo) {
     navit_float lat, lati, n, ee = 1 - b * b / (a * a), lng = navit_tan(cart->y / cart->x);
 
     lat = navit_tan(cart->z / navit_sqrt((cart->x * cart->x) + (cart->y * cart->y)));
-    do
-    {
+    do {
         lati = lat;
 
         n = a / navit_sqrt(1 - ee * navit_sin(lat) * navit_sin(lat));
@@ -405,9 +368,8 @@ void transform_cart_to_geo(struct coord_geo_cart *cart, navit_float a, navit_flo
  *
  * @author Chuck Gantz- chuck.gantz@globalstar.com
  */
-void transform_utm_to_geo(const double UTMEasting, const double UTMNorthing, int ZoneNumber, int NorthernHemisphere,
-                          struct coord_geo *geo)
-{
+void transform_utm_to_geo(
+    const double UTMEasting, const double UTMNorthing, int ZoneNumber, int NorthernHemisphere, struct coord_geo *geo) {
     // East Longitudes are positive, West longitudes are negative.
     // North latitudes are positive, South latitudes are negative
     // Lat and Long are in decimal degrees.
@@ -424,21 +386,22 @@ void transform_utm_to_geo(const double UTMEasting, const double UTMNorthing, int
     double x, y;
     double rad2deg = 180 / M_PI;
 
-    x = UTMEasting - 500000.0; // remove 500,000 meter offset for longitude
+    x = UTMEasting - 500000.0;  // remove 500,000 meter offset for longitude
     y = UTMNorthing;
 
-    if (!NorthernHemisphere)
-    {
-        y -= 10000000.0; // remove 10,000,000 meter offset used for southern hemisphere
+    if (!NorthernHemisphere) {
+        y -= 10000000.0;  // remove 10,000,000 meter offset used for southern hemisphere
     }
 
-    LongOrigin = (ZoneNumber - 1) * 6 - 180 + 3; //+3 puts origin in middle of zone
+    LongOrigin = (ZoneNumber - 1) * 6 - 180 + 3;  //+3 puts origin in middle of zone
 
     eccPrimeSquared = (eccSquared) / (1 - eccSquared);
 
     M = y / k0;
-    mu = M / (a * (1 - eccSquared / 4 - 3 * eccSquared * eccSquared / 64 - 5 * eccSquared * eccSquared * eccSquared / 256));
-    phi1Rad = mu + (3 * e1 / 2 - 27 * e1 * e1 * e1 / 32) * sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 * e1 * e1 * e1 / 32) * sin(4 * mu) + (151 * e1 * e1 * e1 / 96) * sin(6 * mu);
+    mu = M /
+         (a * (1 - eccSquared / 4 - 3 * eccSquared * eccSquared / 64 - 5 * eccSquared * eccSquared * eccSquared / 256));
+    phi1Rad = mu + (3 * e1 / 2 - 27 * e1 * e1 * e1 / 32) * sin(2 * mu) +
+              (21 * e1 * e1 / 16 - 55 * e1 * e1 * e1 * e1 / 32) * sin(4 * mu) + (151 * e1 * e1 * e1 / 96) * sin(6 * mu);
 
     N1 = a / sqrt(1 - eccSquared * sin(phi1Rad) * sin(phi1Rad));
     T1 = tan(phi1Rad) * tan(phi1Rad);
@@ -446,32 +409,34 @@ void transform_utm_to_geo(const double UTMEasting, const double UTMNorthing, int
     R1 = a * (1 - eccSquared) / pow(1 - eccSquared * sin(phi1Rad) * sin(phi1Rad), 1.5);
     D = x / (N1 * k0);
 
-    Lat = phi1Rad - (N1 * tan(phi1Rad) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * eccPrimeSquared) * D * D * D * D / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * eccPrimeSquared - 3 * C1 * C1) * D * D * D * D * D * D / 720);
+    Lat = phi1Rad - (N1 * tan(phi1Rad) / R1) *
+                        (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * eccPrimeSquared) * D * D * D * D / 24 +
+                         (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * eccPrimeSquared - 3 * C1 * C1) * D * D * D *
+                             D * D * D / 720);
     Lat = Lat * rad2deg;
 
-    Long = (D - (1 + 2 * T1 + C1) * D * D * D / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * eccPrimeSquared + 24 * T1 * T1) * D * D * D * D * D / 120) / cos(phi1Rad);
+    Long = (D - (1 + 2 * T1 + C1) * D * D * D / 6 +
+            (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * eccPrimeSquared + 24 * T1 * T1) * D * D * D * D * D / 120) /
+           cos(phi1Rad);
     Long = LongOrigin + Long * rad2deg;
 
     geo->lat = Lat;
     geo->lng = Long;
 }
 
-static void transform_apply_inverse_matrix(struct transformation *t, struct coord_geo_cart *in,
-                                           struct coord_geo_cart *out)
-{
+static void transform_apply_inverse_matrix(
+    struct transformation *t, struct coord_geo_cart *in, struct coord_geo_cart *out) {
     out->x = in->x * t->im00 + in->y * t->im01 + in->z * t->im02;
     out->y = in->x * t->im10 + in->y * t->im11 + in->z * t->im12;
     out->z = in->x * t->im20 + in->y * t->im21 + in->z * t->im22;
 }
 
-static int transform_zplane_intersection(struct coord_geo_cart *p1, struct coord_geo_cart *p2, navit_float z,
-                                         struct coord_geo_cart *result)
-{
+static int transform_zplane_intersection(
+    struct coord_geo_cart *p1, struct coord_geo_cart *p2, navit_float z, struct coord_geo_cart *result) {
     navit_float dividend = z - p1->z;
     navit_float divisor = p2->z - p1->z;
     navit_float q;
-    if (!divisor)
-    {
+    if (!divisor) {
         if (dividend)
             return 0; /* no intersection */
         else
@@ -481,14 +446,12 @@ static int transform_zplane_intersection(struct coord_geo_cart *p1, struct coord
     result->x = p1->x + q * (p2->x - p1->x);
     result->y = p1->y + q * (p2->y - p1->y);
     result->z = z;
-    if (q >= 0 && q <= 1)
-        return 1; /* intersection within [p1,p2] */
-    return 2;     /* intersection without [p1,p2] */
+    if (q >= 0 && q <= 1) return 1; /* intersection within [p1,p2] */
+    return 2;                       /* intersection without [p1,p2] */
 }
 
-static void transform_screen_to_3d(struct transformation *t, struct point *p, navit_float z,
-                                   struct coord_geo_cart *cg)
-{
+static void transform_screen_to_3d(
+    struct transformation *t, struct point *p, navit_float z, struct coord_geo_cart *cg) {
     double xc, yc;
     double offz = t->offz << POST_SHIFT;
     xc = p->x - t->offx;
@@ -498,24 +461,20 @@ static void transform_screen_to_3d(struct transformation *t, struct point *p, na
     cg->z = z - offz;
 }
 
-static int transform_reverse_near_far(struct transformation *t, struct point *p, struct coord *c, int near, int far)
-{
+static int transform_reverse_near_far(struct transformation *t, struct point *p, struct coord *c, int near, int far) {
     double xc, yc;
     dbg(lvl_debug, "%d,%d", p->x, p->y);
-    if (t->ddd)
-    {
+    if (t->ddd) {
         struct coord_geo_cart nearc, farc, nears, fars, intersection;
         transform_screen_to_3d(t, p, near, &nearc);
         transform_screen_to_3d(t, p, far, &farc);
         transform_apply_inverse_matrix(t, &nearc, &nears);
         transform_apply_inverse_matrix(t, &farc, &fars);
-        if (transform_zplane_intersection(&nears, &fars, HOG(*t), &intersection) != 1)
-            return 0;
+        if (transform_zplane_intersection(&nears, &fars, HOG(*t), &intersection) != 1) return 0;
         xc = intersection.x;
         yc = intersection.y;
     }
-    else
-    {
+    else {
         double xcn, ycn;
         xcn = p->x - t->offx;
         ycn = p->y - t->offy;
@@ -527,13 +486,11 @@ static int transform_reverse_near_far(struct transformation *t, struct point *p,
     return 1;
 }
 
-int transform_reverse(struct transformation *t, struct point *p, struct coord *c)
-{
+int transform_reverse(struct transformation *t, struct point *p, struct coord *c) {
     return transform_reverse_near_far(t, p, c, t->znear, t->zfar);
 }
 
-double transform_pixels_to_map_distance(struct transformation *transformation, int pixels)
-{
+double transform_pixels_to_map_distance(struct transformation *transformation, int pixels) {
     struct point line_in_map_center[2];
     struct coord c[2];
     struct point screen_center = transformation->screen_center;
@@ -549,54 +506,35 @@ double transform_pixels_to_map_distance(struct transformation *transformation, i
     return transform_distance(transform_get_projection(transformation), &c[0], &c[1]);
 }
 
-enum projection transform_get_projection(struct transformation *this_)
-{
-    return this_->pro;
-}
+enum projection transform_get_projection(struct transformation *this_) { return this_->pro; }
 
-void transform_set_projection(struct transformation *this_, enum projection pro)
-{
-    this_->pro = pro;
-}
+void transform_set_projection(struct transformation *this_, enum projection pro) { this_->pro = pro; }
 
-static int min4(int v1, int v2, int v3, int v4)
-{
+static int min4(int v1, int v2, int v3, int v4) {
     int res = v1;
-    if (v2 < res)
-        res = v2;
-    if (v3 < res)
-        res = v3;
-    if (v4 < res)
-        res = v4;
+    if (v2 < res) res = v2;
+    if (v3 < res) res = v3;
+    if (v4 < res) res = v4;
     return res;
 }
 
-static int max4(int v1, int v2, int v3, int v4)
-{
+static int max4(int v1, int v2, int v3, int v4) {
     int res = v1;
-    if (v2 > res)
-        res = v2;
-    if (v3 > res)
-        res = v3;
-    if (v4 > res)
-        res = v4;
+    if (v2 > res) res = v2;
+    if (v3 > res) res = v3;
+    if (v4 > res) res = v4;
     return res;
 }
 
-struct map_selection *
-transform_get_selection(struct transformation *this_, enum projection pro, int order)
-{
-
+struct map_selection *transform_get_selection(struct transformation *this_, enum projection pro, int order) {
     struct map_selection *ret, *curri, *curro;
     struct coord_geo g;
 
     ret = map_selection_dup(this_->map_sel);
     curri = this_->map_sel;
     curro = ret;
-    while (curri)
-    {
-        if (this_->pro != pro)
-        {
+    while (curri) {
+        if (this_->pro != pro) {
             transform_to_geo(this_->pro, &curri->u.c_rect.lu, &g);
             transform_from_geo(pro, &g, &curro->u.c_rect.lu);
             dbg(lvl_debug, "%f,%f", g.lat, g.lng);
@@ -620,46 +558,26 @@ transform_get_selection(struct transformation *this_, enum projection pro, int o
     return ret;
 }
 
-struct coord *
-transform_center(struct transformation *this_)
-{
-    return &this_->map_center;
-}
+struct coord *transform_center(struct transformation *this_) { return &this_->map_center; }
 
-struct coord *
-transform_get_center(struct transformation *this_)
-{
-    return &this_->map_center;
-}
+struct coord *transform_get_center(struct transformation *this_) { return &this_->map_center; }
 
-void transform_set_center(struct transformation *this_, struct coord *c)
-{
-    this_->map_center = *c;
-}
+void transform_set_center(struct transformation *this_, struct coord *c) { this_->map_center = *c; }
 
-void transform_set_yaw(struct transformation *t, int yaw)
-{
+void transform_set_yaw(struct transformation *t, int yaw) {
     t->yaw = yaw;
     transform_setup_matrix(t);
 }
 
-int transform_get_yaw(struct transformation *this_)
-{
-    return this_->yaw;
-}
+int transform_get_yaw(struct transformation *this_) { return this_->yaw; }
 
-void transform_set_pitch(struct transformation *this_, int pitch)
-{
+void transform_set_pitch(struct transformation *this_, int pitch) {
     this_->pitch = pitch;
     transform_setup_matrix(this_);
 }
-int transform_get_pitch(struct transformation *this_)
-{
-    return this_->pitch;
-}
+int transform_get_pitch(struct transformation *this_) { return this_->pitch; }
 
-void transform_set_roll(struct transformation *this_, int roll)
-{
+void transform_set_roll(struct transformation *this_, int roll) {
 #ifdef ENABLE_ROLL
     this_->roll = roll;
     transform_setup_matrix(this_);
@@ -668,8 +586,7 @@ void transform_set_roll(struct transformation *this_, int roll)
 #endif
 }
 
-int transform_get_roll(struct transformation *this_)
-{
+int transform_get_roll(struct transformation *this_) {
 #ifdef ENABLE_ROLL
     return this_->roll;
 #else
@@ -677,62 +594,48 @@ int transform_get_roll(struct transformation *this_)
 #endif
 }
 
-void transform_set_distance(struct transformation *this_, int distance)
-{
+void transform_set_distance(struct transformation *this_, int distance) {
     transform_set_screen_dist(this_, distance);
     transform_setup_matrix(this_);
 }
 
-int transform_get_distance(struct transformation *this_)
-{
-    return this_->screen_dist;
-}
+int transform_get_distance(struct transformation *this_) { return this_->screen_dist; }
 
-void transform_set_scales(struct transformation *this_, int xscale, int yscale, int wscale)
-{
+void transform_set_scales(struct transformation *this_, int xscale, int yscale, int wscale) {
     this_->xscale3d = xscale;
     this_->yscale3d = yscale;
     this_->wscale3d = wscale;
 }
 
-void transform_set_screen_selection(struct transformation *t, struct map_selection *sel)
-{
+void transform_set_screen_selection(struct transformation *t, struct map_selection *sel) {
     map_selection_destroy(t->screen_sel);
     t->screen_sel = map_selection_dup(sel);
-    if (sel)
-    {
+    if (sel) {
         t->screen_center.x = (sel->u.p_rect.rl.x - sel->u.p_rect.lu.x) / 2;
         t->screen_center.y = (sel->u.p_rect.rl.y - sel->u.p_rect.lu.y) / 2;
         transform_setup_matrix(t);
     }
 }
 
-void transform_set_screen_center(struct transformation *t, struct point *p)
-{
-    t->screen_center = *p;
-}
+void transform_set_screen_center(struct transformation *t, struct point *p) { t->screen_center = *p; }
 
-void transform_get_size(struct transformation *t, int *width, int *height)
-{
+void transform_get_size(struct transformation *t, int *width, int *height) {
     struct point_rect *r;
-    if (t->screen_sel)
-    {
+    if (t->screen_sel) {
         r = &t->screen_sel->u.p_rect;
         *width = r->rl.x - r->lu.x;
         *height = r->rl.y - r->lu.y;
     }
 }
 
-void transform_setup_source_rect(struct transformation *t)
-{
+void transform_setup_source_rect(struct transformation *t) {
     int i;
     struct coord screen[4];
     struct point screen_pnt[4];
     struct point_rect *pr;
     struct map_selection *ms, *msm, *next, **msm_last;
     ms = t->map_sel;
-    while (ms)
-    {
+    while (ms) {
         next = ms->next;
         g_free(ms);
         ms = next;
@@ -740,8 +643,7 @@ void transform_setup_source_rect(struct transformation *t)
     t->map_sel = NULL;
     msm_last = &t->map_sel;
     ms = t->screen_sel;
-    while (ms)
-    {
+    while (ms) {
         msm = g_new0(struct map_selection, 1);
         *msm = *ms;
         pr = &ms->u.p_rect;
@@ -753,26 +655,12 @@ void transform_setup_source_rect(struct transformation *t)
         screen_pnt[2].y = pr->rl.y;
         screen_pnt[3].x = pr->lu.x; /* left lower */
         screen_pnt[3].y = pr->rl.y;
-        if (t->ddd)
-        {
+        if (t->ddd) {
             struct coord_geo_cart tmp, cg[8];
             struct coord c;
             int valid = 0;
-            unsigned char edgenodes[] = {
-                0, 1,
-                1, 2,
-                2, 3,
-                3, 0,
-                4, 5,
-                5, 6,
-                6, 7,
-                7, 4,
-                0, 4,
-                1, 5,
-                2, 6,
-                3, 7};
-            for (i = 0; i < 8; i++)
-            {
+            unsigned char edgenodes[] = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
+            for (i = 0; i < 8; i++) {
                 transform_screen_to_3d(t, &screen_pnt[i % 4], (i >= 4 ? t->zfar : t->znear), &tmp);
                 transform_apply_inverse_matrix(t, &tmp, &cg[i]);
             }
@@ -780,58 +668,50 @@ void transform_setup_source_rect(struct transformation *t)
             msm->u.c_rect.lu.y = 0;
             msm->u.c_rect.rl.x = 0;
             msm->u.c_rect.rl.y = 0;
-            for (i = 0; i < 12; i++)
-            {
-                if (transform_zplane_intersection(&cg[edgenodes[i * 2]], &cg[edgenodes[i * 2 + 1]], HOG(*t), &tmp) == 1)
-                {
+            for (i = 0; i < 12; i++) {
+                if (transform_zplane_intersection(&cg[edgenodes[i * 2]], &cg[edgenodes[i * 2 + 1]], HOG(*t), &tmp) ==
+                    1) {
                     c.x = tmp.x * (1 << t->scale_shift) + t->map_center.x;
                     c.y = tmp.y * (1 << t->scale_shift) + t->map_center.y;
                     dbg(lvl_debug, "intersection with edge %d at 0x%x,0x%x", i, c.x, c.y);
                     if (valid)
                         coord_rect_extend(&msm->u.c_rect, &c);
-                    else
-                    {
+                    else {
                         msm->u.c_rect.lu = c;
                         msm->u.c_rect.rl = c;
                         valid = 1;
                     }
-                    dbg(lvl_debug, "rect 0x%x,0x%x - 0x%x,0x%x", msm->u.c_rect.lu.x, msm->u.c_rect.lu.y, msm->u.c_rect.rl.x, msm->u.c_rect.rl.y);
+                    dbg(lvl_debug, "rect 0x%x,0x%x - 0x%x,0x%x", msm->u.c_rect.lu.x, msm->u.c_rect.lu.y,
+                        msm->u.c_rect.rl.x, msm->u.c_rect.rl.y);
                 }
             }
         }
-        else
-        {
-            for (i = 0; i < 4; i++)
-            {
+        else {
+            for (i = 0; i < 4; i++) {
                 transform_reverse(t, &screen_pnt[i], &screen[i]);
-                dbg(lvl_debug, "map(%d) %d,%d=0x%x,0x%x", i, screen_pnt[i].x, screen_pnt[i].y, screen[i].x, screen[i].y);
+                dbg(lvl_debug, "map(%d) %d,%d=0x%x,0x%x", i, screen_pnt[i].x, screen_pnt[i].y, screen[i].x,
+                    screen[i].y);
             }
             msm->u.c_rect.lu.x = min4(screen[0].x, screen[1].x, screen[2].x, screen[3].x);
             msm->u.c_rect.rl.x = max4(screen[0].x, screen[1].x, screen[2].x, screen[3].x);
             msm->u.c_rect.rl.y = min4(screen[0].y, screen[1].y, screen[2].y, screen[3].y);
             msm->u.c_rect.lu.y = max4(screen[0].y, screen[1].y, screen[2].y, screen[3].y);
         }
-        dbg(lvl_debug, "%dx%d", msm->u.c_rect.rl.x - msm->u.c_rect.lu.x,
-            msm->u.c_rect.lu.y - msm->u.c_rect.rl.y);
+        dbg(lvl_debug, "%dx%d", msm->u.c_rect.rl.x - msm->u.c_rect.lu.x, msm->u.c_rect.lu.y - msm->u.c_rect.rl.y);
         *msm_last = msm;
         msm_last = &msm->next;
         ms = ms->next;
     }
 }
 
-long transform_get_scale(struct transformation *t)
-{
-    return (int)(t->scale * 16);
-}
+long transform_get_scale(struct transformation *t) { return (int)(t->scale * 16); }
 
-void transform_set_scale(struct transformation *t, long scale)
-{
+void transform_set_scale(struct transformation *t, long scale) {
     t->scale = scale / 16.0;
     transform_setup_matrix(t);
 }
 
-int transform_get_order(struct transformation *t)
-{
+int transform_get_order(struct transformation *t) {
     dbg(lvl_debug, "order %d", t->order);
     return t->order;
 }
@@ -840,10 +720,9 @@ int transform_get_order(struct transformation *t)
 #define GC2RAD(c) ((c) * TWOPI / (1 << 24))
 #define minf(a, b) ((a) < (b) ? (a) : (b))
 
-static double transform_distance_garmin(struct coord *c1, struct coord *c2)
-{
+static double transform_distance_garmin(struct coord *c1, struct coord *c2) {
 #ifdef USE_HALVESINE
-    static const int earth_radius = 6371 * 1000; // m change accordingly
+    static const int earth_radius = 6371 * 1000;  // m change accordingly
     // static const int earth_radius  = 3960; //miles
 
     // Point 1 cords
@@ -878,8 +757,7 @@ static double transform_distance_garmin(struct coord *c1, struct coord *c2)
 #endif
 }
 
-double transform_scale(int y)
-{
+double transform_scale(int y) {
     struct coord c;
     struct coord_geo g;
     c.x = 0;
@@ -889,17 +767,22 @@ double transform_scale(int y)
 }
 
 #ifdef AVOID_FLOAT
-static int
-    tab_sqrt[] = {14142, 13379, 12806, 12364, 12018, 11741, 11517, 11333, 11180, 11051, 10943, 10850, 10770, 10701, 10640, 10587, 10540, 10499, 10462, 10429, 10400, 10373, 10349, 10327, 10307, 10289, 10273, 10257, 10243, 10231, 10219, 10208};
+static int tab_sqrt[] = {14142, 13379, 12806, 12364, 12018, 11741, 11517, 11333, 11180, 11051, 10943,
+                         10850, 10770, 10701, 10640, 10587, 10540, 10499, 10462, 10429, 10400, 10373,
+                         10349, 10327, 10307, 10289, 10273, 10257, 10243, 10231, 10219, 10208};
 
 static int tab_int_step = 0x20000;
-static int tab_int_scale[] = {10000, 10002, 10008, 10019, 10033, 10052, 10076, 10103, 10135, 10171, 10212, 10257, 10306, 10359, 10417, 10479, 10546, 10617, 10693, 10773, 10858, 10947, 11041, 11140, 11243, 11352, 11465, 11582, 11705, 11833, 11965, 12103, 12246, 12394, 12547, 12706, 12870, 13039, 13214, 13395, 13581, 13773, 13971, 14174, 14384, 14600, 14822, 15050, 15285, 15526, 15774, 16028, 16289, 16557, 16832, 17114, 17404, 17700, 18005, 18316, 18636, 18964, 19299, 19643, 19995, 20355, 20724, 21102, 21489, 21885, 22290, 22705, 23129, 23563, 24007, 24461, 24926, 25401, 25886, 26383, 26891};
+static int tab_int_scale[] = {10000, 10002, 10008, 10019, 10033, 10052, 10076, 10103, 10135, 10171, 10212, 10257,
+                              10306, 10359, 10417, 10479, 10546, 10617, 10693, 10773, 10858, 10947, 11041, 11140,
+                              11243, 11352, 11465, 11582, 11705, 11833, 11965, 12103, 12246, 12394, 12547, 12706,
+                              12870, 13039, 13214, 13395, 13581, 13773, 13971, 14174, 14384, 14600, 14822, 15050,
+                              15285, 15526, 15774, 16028, 16289, 16557, 16832, 17114, 17404, 17700, 18005, 18316,
+                              18636, 18964, 19299, 19643, 19995, 20355, 20724, 21102, 21489, 21885, 22290, 22705,
+                              23129, 23563, 24007, 24461, 24926, 25401, 25886, 26383, 26891};
 
-int transform_int_scale(int y)
-{
+int transform_int_scale(int y) {
     int i, size = sizeof(tab_int_scale) / sizeof(int);
-    if (y < 0)
-        y = -y;
+    if (y < 0) y = -y;
     i = y / tab_int_step;
     if (i < size - 1)
         return tab_int_scale[i] + ((tab_int_scale[i + 1] - tab_int_scale[i]) * (y - i * tab_int_step)) / tab_int_step;
@@ -916,10 +799,8 @@ int transform_int_scale(int y)
  *
  * @return The distance in meters.
  */
-double transform_distance(enum projection pro, struct coord *c1, struct coord *c2)
-{
-    if (pro == projection_mg)
-    {
+double transform_distance(enum projection pro, struct coord *c1, struct coord *c2) {
+    if (pro == projection_mg) {
 #ifndef AVOID_FLOAT
         double dx, dy, scale = transform_scale((c1->y + c2->y) / 2);
         dx = c1->x - c2->x;
@@ -929,84 +810,66 @@ double transform_distance(enum projection pro, struct coord *c1, struct coord *c
         int dx, dy, f, scale = transform_int_scale((c1->y + c2->y) / 2);
         dx = c1->x - c2->x;
         dy = c1->y - c2->y;
-        if (dx < 0)
-            dx = -dx;
-        if (dy < 0)
-            dy = -dy;
-        while (dx > 20000 || dy > 20000)
-        {
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+        while (dx > 20000 || dy > 20000) {
             dx /= 10;
             dy /= 10;
             scale /= 10;
         }
-        if (!dy)
-            return dx * 10000 / scale;
-        if (!dx)
-            return dy * 10000 / scale;
-        if (dx > dy)
-        {
+        if (!dy) return dx * 10000 / scale;
+        if (!dx) return dy * 10000 / scale;
+        if (dx > dy) {
             f = dx * 8 / dy - 8;
-            if (f >= 32)
-                return dx * 10000 / scale;
+            if (f >= 32) return dx * 10000 / scale;
             return dx * tab_sqrt[f] / scale;
         }
-        else
-        {
+        else {
             f = dy * 8 / dx - 8;
-            if (f >= 32)
-                return dy * 10000 / scale;
+            if (f >= 32) return dy * 10000 / scale;
             return dy * tab_sqrt[f] / scale;
         }
 #endif
     }
-    else if (pro == projection_garmin)
-    {
+    else if (pro == projection_garmin) {
         return transform_distance_garmin(c1, c2);
     }
-    else
-    {
+    else {
         dbg(lvl_error, "Unknown projection: %d", pro);
         return 0;
     }
 }
 
-void transform_project(enum projection pro, struct coord *c, int distance, int angle, struct coord *res)
-{
+void transform_project(enum projection pro, struct coord *c, int distance, int angle, struct coord *res) {
     double scale;
-    switch (pro)
-    {
-    case projection_mg:
-        scale = transform_scale(c->y);
-        res->x = c->x + distance * sin(angle * M_PI / 180) * scale;
-        res->y = c->y + distance * cos(angle * M_PI / 180) * scale;
-        break;
-    default:
-        dbg(lvl_error, "Unsupported projection: %d", pro);
-        return;
+    switch (pro) {
+        case projection_mg:
+            scale = transform_scale(c->y);
+            res->x = c->x + distance * sin(angle * M_PI / 180) * scale;
+            res->y = c->y + distance * cos(angle * M_PI / 180) * scale;
+            break;
+        default:
+            dbg(lvl_error, "Unsupported projection: %d", pro);
+            return;
     }
 }
 
-double transform_polyline_length(enum projection pro, struct coord *c, int count)
-{
+double transform_polyline_length(enum projection pro, struct coord *c, int count) {
     double ret = 0;
     int i;
 
-    for (i = 0; i < count - 1; i++)
-        ret += transform_distance(pro, &c[i], &c[i + 1]);
+    for (i = 0; i < count - 1; i++) ret += transform_distance(pro, &c[i], &c[i + 1]);
     return ret;
 }
 
-static int transform_overflow_possible_if_squared(int count, ...)
-{
+static int transform_overflow_possible_if_squared(int count, ...) {
     va_list ap;
     int i, value, result = 0;
 
     va_start(ap, count);
-    for (i = 0; i < count; i++)
-    {
+    for (i = 0; i < count; i++) {
         value = va_arg(ap, int);
-        if (abs(value) > 32767)
-        {
+        if (abs(value) > 32767) {
             result = 1;
         }
     }
@@ -1022,8 +885,7 @@ static int transform_overflow_possible_if_squared(int count, ...)
  *
  * @return The squared distance between `c1` and `c2`, or `INT_MAX` if an overflow occurs.
  */
-int transform_distance_sq(struct coord *c1, struct coord *c2)
-{
+int transform_distance_sq(struct coord *c1, struct coord *c2) {
     int dx = c1->x - c2->x;
     int dy = c1->y - c2->y;
 
@@ -1033,15 +895,13 @@ int transform_distance_sq(struct coord *c1, struct coord *c2)
         return dx * dx + dy * dy;
 }
 
-navit_float transform_distance_sq_float(struct coord *c1, struct coord *c2)
-{
+navit_float transform_distance_sq_float(struct coord *c1, struct coord *c2) {
     int dx = c1->x - c2->x;
     int dy = c1->y - c2->y;
     return (navit_float)dx * dx + dy * dy;
 }
 
-int transform_distance_sq_pc(struct pcoord *c1, struct pcoord *c2)
-{
+int transform_distance_sq_pc(struct pcoord *c1, struct pcoord *c2) {
     struct coord p1, p2;
     p1.x = c1->x;
     p1.y = c1->y;
@@ -1061,8 +921,7 @@ int transform_distance_sq_pc(struct pcoord *c1, struct pcoord *c2)
  *
  * @return The square of the Mercator distance between `ref` and `lpnt`, or `INT_MAX` if an overflow occurred
  */
-int transform_distance_line_sq(struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt)
-{
+int transform_distance_line_sq(struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt) {
     int vx, vy, wx, wy;
     int c1, c2;
     int climit = 1000000;
@@ -1073,40 +932,32 @@ int transform_distance_line_sq(struct coord *l0, struct coord *l1, struct coord 
     wx = ref->x - l0->x;
     wy = ref->y - l0->y;
 
-    if (transform_overflow_possible_if_squared(4, vx, vy, wx, wy))
-    {
+    if (transform_overflow_possible_if_squared(4, vx, vy, wx, wy)) {
         return INT_MAX;
     }
 
     c1 = vx * wx + vy * wy;
-    if (c1 <= 0)
-    {
-        if (lpnt)
-            *lpnt = *l0;
+    if (c1 <= 0) {
+        if (lpnt) *lpnt = *l0;
         return transform_distance_sq(l0, ref);
     }
     c2 = vx * vx + vy * vy;
-    if (c2 <= c1)
-    {
-        if (lpnt)
-            *lpnt = *l1;
+    if (c2 <= c1) {
+        if (lpnt) *lpnt = *l1;
         return transform_distance_sq(l1, ref);
     }
-    while (c1 > climit || c2 > climit)
-    {
+    while (c1 > climit || c2 > climit) {
         c1 /= 256;
         c2 /= 256;
     }
     l.x = l0->x + vx * c1 / c2;
     l.y = l0->y + vy * c1 / c2;
-    if (lpnt)
-        *lpnt = l;
+    if (lpnt) *lpnt = l;
     return transform_distance_sq(&l, ref);
 }
 
-navit_float transform_distance_line_sq_float(struct coord *l0, struct coord *l1, struct coord *ref,
-                                             struct coord *lpnt)
-{
+navit_float transform_distance_line_sq_float(
+    struct coord *l0, struct coord *l1, struct coord *ref, struct coord *lpnt) {
     navit_float vx, vy, wx, wy;
     navit_float c1, c2;
     struct coord l;
@@ -1117,23 +968,18 @@ navit_float transform_distance_line_sq_float(struct coord *l0, struct coord *l1,
     wy = ref->y - l0->y;
 
     c1 = vx * wx + vy * wy;
-    if (c1 <= 0)
-    {
-        if (lpnt)
-            *lpnt = *l0;
+    if (c1 <= 0) {
+        if (lpnt) *lpnt = *l0;
         return transform_distance_sq_float(l0, ref);
     }
     c2 = vx * vx + vy * vy;
-    if (c2 <= c1)
-    {
-        if (lpnt)
-            *lpnt = *l1;
+    if (c2 <= c1) {
+        if (lpnt) *lpnt = *l1;
         return transform_distance_sq_float(l1, ref);
     }
     l.x = l0->x + vx * c1 / c2;
     l.y = l0->y + vy * c1 / c2;
-    if (lpnt)
-        *lpnt = l;
+    if (lpnt) *lpnt = l;
     return transform_distance_sq_float(&l, ref);
 }
 
@@ -1149,102 +995,80 @@ navit_float transform_distance_line_sq_float(struct coord *l0, struct coord *l1,
  *
  * @return The square of the Mercator distance between `ref` and `lpnt`, or `INT_MAX` if an overflow occurred
  */
-int transform_distance_polyline_sq(struct coord *c, int count, struct coord *ref, struct coord *lpnt, int *pos)
-{
+int transform_distance_polyline_sq(struct coord *c, int count, struct coord *ref, struct coord *lpnt, int *pos) {
     int i, dist, distn;
     struct coord lp;
-    if (count < 2)
-        return INT_MAX;
-    if (pos)
-        *pos = 0;
+    if (count < 2) return INT_MAX;
+    if (pos) *pos = 0;
     dist = transform_distance_line_sq(&c[0], &c[1], ref, lpnt);
-    for (i = 2; i < count; i++)
-    {
+    for (i = 2; i < count; i++) {
         distn = transform_distance_line_sq(&c[i - 1], &c[i], ref, &lp);
-        if (distn < dist)
-        {
+        if (distn < dist) {
             dist = distn;
-            if (lpnt)
-                *lpnt = lp;
-            if (pos)
-                *pos = i - 1;
+            if (lpnt) *lpnt = lp;
+            if (pos) *pos = i - 1;
         }
     }
     return dist;
 }
 
-int transform_douglas_peucker(struct coord *in, int count, int dist_sq, struct coord *out)
-{
+int transform_douglas_peucker(struct coord *in, int count, int dist_sq, struct coord *out) {
     int ret = 0;
     int i, d, dmax = 0, idx = 0;
-    for (i = 1; i < count - 2; i++)
-    {
+    for (i = 1; i < count - 2; i++) {
         d = transform_distance_line_sq(&in[0], &in[count - 1], &in[i], NULL);
-        if (d > dmax)
-        {
+        if (d > dmax) {
             idx = i;
             dmax = d;
         }
     }
-    if (dmax > dist_sq)
-    {
+    if (dmax > dist_sq) {
         ret = transform_douglas_peucker(in, idx, dist_sq, out) - 1;
         ret += transform_douglas_peucker(in + idx, count - idx, dist_sq, out + ret);
     }
-    else
-    {
-        if (count > 0)
-            out[ret++] = in[0];
-        if (count > 1)
-            out[ret++] = in[count - 1];
+    else {
+        if (count > 0) out[ret++] = in[0];
+        if (count > 1) out[ret++] = in[count - 1];
     }
     return ret;
 }
 
-int transform_douglas_peucker_float(struct coord *in, int count, navit_float dist_sq, struct coord *out)
-{
+int transform_douglas_peucker_float(struct coord *in, int count, navit_float dist_sq, struct coord *out) {
     int ret = 0;
     int i, idx = 0;
     navit_float d, dmax = 0;
-    for (i = 1; i < count - 2; i++)
-    {
+    for (i = 1; i < count - 2; i++) {
         d = transform_distance_line_sq_float(&in[0], &in[count - 1], &in[i], NULL);
-        if (d > dmax)
-        {
+        if (d > dmax) {
             idx = i;
             dmax = d;
         }
     }
-    if (dmax > dist_sq)
-    {
+    if (dmax > dist_sq) {
         ret = transform_douglas_peucker_float(in, idx, dist_sq, out) - 1;
         ret += transform_douglas_peucker_float(in + idx, count - idx, dist_sq, out + ret);
     }
-    else
-    {
-        if (count > 0)
-            out[ret++] = in[0];
-        if (count > 1)
-            out[ret++] = in[count - 1];
+    else {
+        if (count > 0) out[ret++] = in[0];
+        if (count > 1) out[ret++] = in[count - 1];
     }
     return ret;
 }
 
-void transform_print_deg(double deg)
-{
+void transform_print_deg(double deg) {
     printf("%2.0f:%2.0f:%2.4f", floor(deg), fmod(deg * 60, 60), fmod(deg * 3600, 60));
 }
 
 #ifdef AVOID_FLOAT
-static int tab_atan[] = {0, 262, 524, 787, 1051, 1317, 1584, 1853, 2126, 2401, 2679, 2962, 3249, 3541, 3839, 4142, 4452, 4770, 5095, 5430, 5774, 6128, 6494, 6873, 7265, 7673, 8098, 8541, 9004, 9490, 10000, 10538};
+static int tab_atan[] = {0,    262,  524,  787,  1051, 1317, 1584, 1853, 2126,  2401, 2679,
+                         2962, 3249, 3541, 3839, 4142, 4452, 4770, 5095, 5430,  5774, 6128,
+                         6494, 6873, 7265, 7673, 8098, 8541, 9004, 9490, 10000, 10538};
 
-static int atan2_int_lookup(int val)
-{
+static int atan2_int_lookup(int val) {
     int len = sizeof(tab_atan) / sizeof(int);
     int i = len / 2;
     int p = i - 1;
-    for (;;)
-    {
+    for (;;) {
         i >>= 1;
         if (val < tab_atan[p])
             p -= i;
@@ -1255,39 +1079,31 @@ static int atan2_int_lookup(int val)
     }
 }
 
-static int atan2_int(int dx, int dy)
-{
+static int atan2_int(int dx, int dy) {
     int mul = 1, add = 0, ret;
-    if (!dx)
-    {
+    if (!dx) {
         return dy < 0 ? 180 : 0;
     }
-    if (!dy)
-    {
+    if (!dy) {
         return dx < 0 ? -90 : 90;
     }
-    if (dx < 0)
-    {
+    if (dx < 0) {
         dx = -dx;
         mul = -1;
     }
-    if (dy < 0)
-    {
+    if (dy < 0) {
         dy = -dy;
         add = 180 * mul;
         mul *= -1;
     }
-    while (dx > 20000 || dy > 20000)
-    {
+    while (dx > 20000 || dy > 20000) {
         dx /= 10;
         dy /= 10;
     }
-    if (dx > dy)
-    {
+    if (dx > dy) {
         ret = 90 - atan2_int_lookup(dy * 10000 / dx);
     }
-    else
-    {
+    else {
         ret = atan2_int_lookup(dx * 10000 / dy);
     }
     return ret * mul + add;
@@ -1303,8 +1119,7 @@ static int atan2_int(int dx, int dy)
  *
  * @return The bearing in degrees, {@code 0 <= result < 360}.
  */
-int transform_get_angle_delta(struct coord *c1, struct coord *c2, int dir)
-{
+int transform_get_angle_delta(struct coord *c1, struct coord *c2, int dir) {
     int dx = c2->x - c1->x;
     int dy = c2->y - c1->y;
 #ifndef AVOID_FLOAT
@@ -1315,75 +1130,52 @@ int transform_get_angle_delta(struct coord *c1, struct coord *c2, int dir)
     int angle;
     angle = atan2_int(dx, dy);
 #endif
-    if (dir == -1)
-        angle = angle - 180;
-    if (angle < 0)
-        angle += 360;
+    if (dir == -1) angle = angle - 180;
+    if (angle < 0) angle += 360;
     return angle;
 }
 
-int transform_within_border(struct transformation *this_, struct point *p, int border)
-{
+int transform_within_border(struct transformation *this_, struct point *p, int border) {
     struct map_selection *ms = this_->screen_sel;
-    while (ms)
-    {
+    while (ms) {
         struct point_rect *r = &ms->u.p_rect;
-        if (p->x >= r->lu.x + border && p->x <= r->rl.x - border &&
-            p->y >= r->lu.y + border && p->y <= r->rl.y - border)
+        if (p->x >= r->lu.x + border && p->x <= r->rl.x - border && p->y >= r->lu.y + border &&
+            p->y <= r->rl.y - border)
             return 1;
         ms = ms->next;
     }
     return 0;
 }
 
-int transform_within_dist_point(struct coord *ref, struct coord *c, int dist)
-{
-    if (c->x - dist > ref->x)
-        return 0;
-    if (c->x + dist < ref->x)
-        return 0;
-    if (c->y - dist > ref->y)
-        return 0;
-    if (c->y + dist < ref->y)
-        return 0;
-    if ((c->x - ref->x) * (c->x - ref->x) + (c->y - ref->y) * (c->y - ref->y) <= dist * dist)
-        return 1;
+int transform_within_dist_point(struct coord *ref, struct coord *c, int dist) {
+    if (c->x - dist > ref->x) return 0;
+    if (c->x + dist < ref->x) return 0;
+    if (c->y - dist > ref->y) return 0;
+    if (c->y + dist < ref->y) return 0;
+    if ((c->x - ref->x) * (c->x - ref->x) + (c->y - ref->y) * (c->y - ref->y) <= dist * dist) return 1;
     return 0;
 }
 
-int transform_within_dist_line(struct coord *ref, struct coord *c0, struct coord *c1, int dist)
-{
+int transform_within_dist_line(struct coord *ref, struct coord *c0, struct coord *c1, int dist) {
     int vx, vy, wx, wy;
     int n1, n2;
     struct coord lc;
 
-    if (c0->x < c1->x)
-    {
-        if (c0->x - dist > ref->x)
-            return 0;
-        if (c1->x + dist < ref->x)
-            return 0;
+    if (c0->x < c1->x) {
+        if (c0->x - dist > ref->x) return 0;
+        if (c1->x + dist < ref->x) return 0;
     }
-    else
-    {
-        if (c1->x - dist > ref->x)
-            return 0;
-        if (c0->x + dist < ref->x)
-            return 0;
+    else {
+        if (c1->x - dist > ref->x) return 0;
+        if (c0->x + dist < ref->x) return 0;
     }
-    if (c0->y < c1->y)
-    {
-        if (c0->y - dist > ref->y)
-            return 0;
-        if (c1->y + dist < ref->y)
-            return 0;
+    if (c0->y < c1->y) {
+        if (c0->y - dist > ref->y) return 0;
+        if (c1->y + dist < ref->y) return 0;
     }
-    else
-    {
-        if (c1->y - dist > ref->y)
-            return 0;
-        if (c0->y + dist < ref->y)
-            return 0;
+    else {
+        if (c1->y - dist > ref->y) return 0;
+        if (c0->y + dist < ref->y) return 0;
     }
     vx = c1->x - c0->x;
     vy = c1->y - c0->y;
@@ -1391,44 +1183,34 @@ int transform_within_dist_line(struct coord *ref, struct coord *c0, struct coord
     wy = ref->y - c0->y;
 
     n1 = vx * wx + vy * wy;
-    if (n1 <= 0)
-        return transform_within_dist_point(ref, c0, dist);
+    if (n1 <= 0) return transform_within_dist_point(ref, c0, dist);
     n2 = vx * vx + vy * vy;
-    if (n2 <= n1)
-        return transform_within_dist_point(ref, c1, dist);
+    if (n2 <= n1) return transform_within_dist_point(ref, c1, dist);
 
     lc.x = c0->x + vx * n1 / n2;
     lc.y = c0->y + vy * n1 / n2;
     return transform_within_dist_point(ref, &lc, dist);
 }
 
-int transform_within_dist_polyline(struct coord *ref, struct coord *c, int count, int close, int dist)
-{
+int transform_within_dist_polyline(struct coord *ref, struct coord *c, int count, int close, int dist) {
     int i;
-    for (i = 0; i < count - 1; i++)
-    {
-        if (transform_within_dist_line(ref, c + i, c + i + 1, dist))
-        {
+    for (i = 0; i < count - 1; i++) {
+        if (transform_within_dist_line(ref, c + i, c + i + 1, dist)) {
             return 1;
         }
     }
-    if (close)
-        return (transform_within_dist_line(ref, c, c + count - 1, dist));
+    if (close) return (transform_within_dist_line(ref, c, c + count - 1, dist));
     return 0;
 }
 
-int transform_within_dist_polygon(struct coord *ref, struct coord *c, int count, int dist)
-{
+int transform_within_dist_polygon(struct coord *ref, struct coord *c, int count, int dist) {
     int i, j, ci = 0;
-    for (i = 0, j = count - 1; i < count; j = i++)
-    {
-        if ((((c[i].y <= ref->y) && (ref->y < c[j].y)) ||
-             ((c[j].y <= ref->y) && (ref->y < c[i].y))) &&
+    for (i = 0, j = count - 1; i < count; j = i++) {
+        if ((((c[i].y <= ref->y) && (ref->y < c[j].y)) || ((c[j].y <= ref->y) && (ref->y < c[i].y))) &&
             (ref->x < (c[j].x - c[i].x) * (ref->y - c[i].y) / (c[j].y - c[i].y) + c[i].x))
             ci = !ci;
     }
-    if (!ci)
-    {
+    if (!ci) {
         if (dist)
             return transform_within_dist_polyline(ref, c, count, dist, 1);
         else
@@ -1437,31 +1219,27 @@ int transform_within_dist_polygon(struct coord *ref, struct coord *c, int count,
     return 1;
 }
 
-int transform_within_dist_item(struct coord *ref, enum item_type type, struct coord *c, int count, int dist)
-{
-    if (type < type_line)
-        return transform_within_dist_point(ref, c, dist);
-    if (type < type_area)
-        return transform_within_dist_polyline(ref, c, count, 0, dist);
+int transform_within_dist_item(struct coord *ref, enum item_type type, struct coord *c, int count, int dist) {
+    if (type < type_line) return transform_within_dist_point(ref, c, dist);
+    if (type < type_area) return transform_within_dist_polyline(ref, c, count, 0, dist);
     return transform_within_dist_polygon(ref, c, count, dist);
 }
 
-void transform_copy(struct transformation *src, struct transformation *dst)
-{
+void transform_copy(struct transformation *src, struct transformation *dst) {
     memcpy(dst, src, sizeof(*src));
     dst->map_sel = NULL;
     dst->screen_sel = NULL;
 }
 
-void transform_destroy(struct transformation *t)
-{
+void transform_destroy(struct transformation *t) {
     map_selection_destroy(t->map_sel);
     map_selection_destroy(t->screen_sel);
     g_free(t);
 }
 
 /*
-Note: there are many mathematically equivalent ways to express these formulas. As usual, not all of them are computationally equivalent.
+Note: there are many mathematically equivalent ways to express these formulas. As usual, not all of them are
+computationally equivalent.
 
 L = latitude in radians (positive north)
 Lo = longitude in radians (positive east)

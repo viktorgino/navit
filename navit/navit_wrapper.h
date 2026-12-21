@@ -32,8 +32,7 @@ typedef struct _GList GList;
 #include "includes/common.h"
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
     typedef void *NavitHandle;

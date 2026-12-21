@@ -1,11 +1,8 @@
 #include "navithelper.h"
 
-NavitHelper::NavitHelper()
-{
-}
+NavitHelper::NavitHelper() {}
 
-QString NavitHelper::formatDist(int dist)
-{
+QString NavitHelper::formatDist(int dist) {
     double distance = dist / 1000;
     if (dist > 10000)
         return QString::number(distance, 'f', 0);
@@ -14,28 +11,23 @@ QString NavitHelper::formatDist(int dist)
     return QString();
 }
 
-QString NavitHelper::getClosest(QList<QVariantMap> items, int maxDistance)
-{
+QString NavitHelper::getClosest(QList<QVariantMap> items, int maxDistance) {
     QString ret;
     int retDistance = 1000000;
-    for (QVariantMap item : items)
-    {
-        if (item.value("distance").toInt() < retDistance)
-        {
+    for (QVariantMap item : items) {
+        if (item.value("distance").toInt() < retDistance) {
             ret = item.value("label").toString();
             retDistance = item.value("distance").toInt();
         }
     }
-    if (maxDistance > 0 && retDistance > maxDistance)
-    {
+    if (maxDistance > 0 && retDistance > maxDistance) {
         return QString();
     }
 
     return ret;
 }
 
-QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int distance)
-{
+QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int distance) {
     struct transformation *trans;
 
     struct map_selection *sel, *selm;
@@ -63,26 +55,20 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
 
     h = mapset_open(navit.get_mapset());
     QList<QVariantMap> pois;
-    while ((m = mapset_next(h, 1)))
-    {
+    while ((m = mapset_next(h, 1))) {
         selm = map_selection_dup_pro(sel, pro, map_projection(m));
         mr = map_rect_new(m, selm);
         dbg(lvl_debug, "mr=%p", mr);
-        if (mr)
-        {
-            while ((item = map_rect_get_item(mr)))
-            {
-                if (item_is_poi(*item) &&
-                    item_coord_get_pro(item, &c, 1, pro) &&
+        if (mr) {
+            while ((item = map_rect_get_item(mr))) {
+                if (item_is_poi(*item) && item_coord_get_pro(item, &c, 1, pro) &&
                     coord_rect_contains(&sel->u.c_rect, &c) &&
-                    (idist = transform_distance(pro, &center, &c)) < distance)
-                {
+                    (idist = transform_distance(pro, &center, &c)) < distance) {
                     item_attr_rewind(item);
                     struct attr attr;
                     char *label;
 
-                    if (item_attr_get(item, attr_label, &attr))
-                    {
+                    if (item_attr_get(item, attr_label, &attr)) {
                         label = map_convert_string(item->map, attr.u.str);
 
                         QVariantMap poi;
@@ -101,10 +87,8 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
 
     QVariantMap ret;
     int retDistance = 1000000;
-    for (QVariantMap poi : pois)
-    {
-        if (poi.value("distance").toInt() < retDistance)
-        {
+    for (QVariantMap poi : pois) {
+        if (poi.value("distance").toInt() < retDistance) {
             ret = poi;
             retDistance = poi.value("distance").toInt();
         }
@@ -115,8 +99,7 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
     return QVariantMap();
 }
 
-QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QString filter)
-{
+QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QString filter) {
     struct transformation *trans;
 
     struct map_selection *sel, *selm;
@@ -148,56 +131,46 @@ QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QStr
     QList<QVariantMap> streets;
     QList<QVariantMap> districts;
     QList<QVariantMap> towns;
-    while ((m = mapset_next(h, 1)))
-    {
+    while ((m = mapset_next(h, 1))) {
         selm = map_selection_dup_pro(sel, pro, map_projection(m));
         mr = map_rect_new(m, selm);
         dbg(lvl_debug, "mr=%p", mr);
-        if (mr)
-        {
-            while ((item = map_rect_get_item(mr)))
-            {
-                if (!filter.isEmpty() && filter != item_to_name(item->type))
-                {
+        if (mr) {
+            while ((item = map_rect_get_item(mr))) {
+                if (!filter.isEmpty() && filter != item_to_name(item->type)) {
                     continue;
                 }
 
-                if ((item_is_house_number(*item) || item_is_street(*item) || item_is_district(*item) || item_is_town(*item)) &&
-                    item_coord_get_pro(item, &c, 1, pro) &&
-                    coord_rect_contains(&sel->u.c_rect, &c) &&
-                    (idist = transform_distance(pro, &center, &c)) < distance)
-                {
+                if ((item_is_house_number(*item) || item_is_street(*item) || item_is_district(*item) ||
+                     item_is_town(*item)) &&
+                    item_coord_get_pro(item, &c, 1, pro) && coord_rect_contains(&sel->u.c_rect, &c) &&
+                    (idist = transform_distance(pro, &center, &c)) < distance) {
                     item_attr_rewind(item);
                     struct attr attr;
                     char *label;
 
-                    if (item_attr_get(item, attr_label, &attr))
-                    {
+                    if (item_attr_get(item, attr_label, &attr)) {
                         label = map_convert_string(item->map, attr.u.str);
                         // TODO: District city and country search doesn't always work
-                        if (item_is_house_number(*item))
-                        {
+                        if (item_is_house_number(*item)) {
                             QVariantMap street;
                             street.insert("label", label);
                             street.insert("distance", idist);
                             streets << street;
                         }
-                        else if (item_is_street(*item))
-                        {
+                        else if (item_is_street(*item)) {
                             QVariantMap street;
                             street.insert("label", QVariant(label));
                             street.insert("distance", idist);
                             streets << street;
                         }
-                        else if (item_is_town(*item))
-                        {
+                        else if (item_is_town(*item)) {
                             QVariantMap town;
                             town.insert("label", label);
                             town.insert("distance", idist);
                             towns << town;
                         }
-                        else if (item_is_district(*item))
-                        {
+                        else if (item_is_district(*item)) {
                             QVariantMap district;
                             district.insert("label", label);
                             district.insert("distance", idist);
@@ -219,34 +192,28 @@ QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QStr
     QString district = getClosest(districts);
     QString town = getClosest(towns);
 
-    if (!housenumber.isEmpty())
-    {
+    if (!housenumber.isEmpty()) {
         address.append(housenumber);
     }
-    else if (!street.isEmpty())
-    {
+    else if (!street.isEmpty()) {
         address.append(street);
     }
 
-    if (street.isEmpty())
-    {
+    if (street.isEmpty()) {
         QString streetFar = getClosest(streets, 500);
         address.append(QString("%1 %2").arg("Near").arg(streetFar));
     }
 
-    if (!district.isEmpty())
-        address.append(district);
+    if (!district.isEmpty()) address.append(district);
 
-    if (!town.isEmpty())
-        address.append(town);
+    if (!town.isEmpty()) address.append(town);
 
     return address.join(", ");
 
     return QString();
 }
 
-coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y)
-{
+coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
     struct coord co;
 
     struct point p;
@@ -258,8 +225,7 @@ coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y)
 
     return co;
 }
-pcoord NavitHelper::positionToPcoord(NavitInterface &navit, int x, int y)
-{
+pcoord NavitHelper::positionToPcoord(NavitInterface &navit, int x, int y) {
     struct pcoord c;
 
     struct coord co = positionToCoord(navit, x, y);
@@ -271,8 +237,7 @@ pcoord NavitHelper::positionToPcoord(NavitInterface &navit, int x, int y)
 
     return c;
 }
-pcoord NavitHelper::coordToPcoord(NavitInterface &navit, int x, int y)
-{
+pcoord NavitHelper::coordToPcoord(NavitInterface &navit, int x, int y) {
     struct pcoord c;
 
     struct transformation *trans = navit.get_trans();
@@ -284,44 +249,38 @@ pcoord NavitHelper::coordToPcoord(NavitInterface &navit, int x, int y)
     return c;
 }
 
-static void setDestinationStatic(NavitInterface *navit, char *label, int x, int y)
-{
+static void setDestinationStatic(NavitInterface *navit, char *label, int x, int y) {
     assert(navit);
     navit->set_destination(nullptr, nullptr, 0);
     struct pcoord c = NavitHelper::coordToPcoord(*navit, x, y);
     navit->set_destination(&c, label, 1);
 }
 
-void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y)
-{
-    event_add_timeout(0, 0, callback_new_4(callback_cast(setDestinationStatic), (void *)&navit, label.toUtf8().data(), x, y));
+void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {
+    event_add_timeout(
+        0, 0, callback_new_4(callback_cast(setDestinationStatic), (void *)&navit, label.toUtf8().data(), x, y));
 }
 
-static void setPositionStatic(NavitInterface *navit, int x, int y)
-{
+static void setPositionStatic(NavitInterface *navit, int x, int y) {
     assert(navit);
     struct pcoord c = NavitHelper::coordToPcoord(*navit, x, y);
     navit->set_position(&c);
 }
 
-void NavitHelper::setPosition(NavitInterface &navit, int x, int y)
-{
+void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {
     event_add_timeout(0, 0, callback_new_3(callback_cast(setPositionStatic), &navit, x, y));
 }
 
-static void addStopStatic(NavitInterface &navit, int position, char *label, pcoord *c)
-{
+static void addStopStatic(NavitInterface &navit, int position, char *label, pcoord *c) {
     int dstcount = navit.get_destination_count() + 1;
     int pos, i;
     struct pcoord *dst = (pcoord *)g_alloca(dstcount * sizeof(struct pcoord));
     dstcount = navit.get_destinations(dst, dstcount);
 
     pos = position;
-    if (pos < 0)
-        pos = 0;
+    if (pos < 0) pos = 0;
 
-    for (i = dstcount; i > pos; i--)
-        dst[i] = dst[i - 1];
+    for (i = dstcount; i > pos; i--) dst[i] = dst[i - 1];
 
     dst[pos] = *c;
 
@@ -329,70 +288,53 @@ static void addStopStatic(NavitInterface &navit, int position, char *label, pcoo
     navit.set_destinations(dst, dstcount + 1, label, 1);
 }
 
-void NavitHelper::addStop(NavitInterface &navit, int position, QString label, int x, int y)
-{
+void NavitHelper::addStop(NavitInterface &navit, int position, QString label, int x, int y) {
     struct pcoord c = NavitHelper::coordToPcoord(navit, x, y);
     event_add_timeout(0, 0, callback_new_4(callback_cast(addStopStatic), &navit, position, label.toUtf8().data(), &c));
 }
-void addBookmarkStatic(NavitInterface &navit, QString label, int x, int y)
-{
+void addBookmarkStatic(NavitInterface &navit, QString label, int x, int y) {
     struct attr attr;
     struct pcoord c = NavitHelper::positionToPcoord(navit, x, y);
     navit.get_attr(attr_bookmarks, &attr, nullptr);
 
     bookmarks_add_bookmark(attr.u.bookmarks, &c, label.toUtf8().data());
 }
-void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y)
-{
+void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {
     event_add_timeout(0, 0, callback_new_4(callback_cast(addBookmarkStatic), &navit, label.toUtf8().data(), x, y));
 }
 
-QString NavitHelper::get_icon(NavitInterface &navit, struct item *item)
-{
-
+QString NavitHelper::get_icon(NavitInterface &navit, struct item *item) {
     Layout *layout = navit.getCurrentLayout();
-    if (!layout)
-    {
+    if (!layout) {
         qWarning() << "Invalid layout!";
         return "";
     }
 
-    for (LayoutLayer *layer : layout->getLayers())
-    {
-        for (LayoutItemGraph *itemgra : layer->getItemgraphs())
-        {
-            for (item_type type : itemgra->getItemTypes())
-            {
-                if ((long)type == item->type)
-                {
-                    for (LayoutItemGraphElement *el : itemgra->getElements())
-                    {
-                        if (el->getType() == LayoutElementType::LayoutElementIcon)
-                        {
+    for (LayoutLayer *layer : layout->getLayers()) {
+        for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
+            for (item_type type : itemgra->getItemTypes()) {
+                if ((long)type == item->type) {
+                    for (LayoutItemGraphElement *el : itemgra->getElements()) {
+                        if (el->getType() == LayoutElementType::LayoutElementIcon) {
                             LayoutIcon *layoutIcon = qobject_cast<LayoutIcon *>(el);
                             QString src;
                             QString iconStr;
 
-                            if (item_is_custom_poi(*item))
-                            {
+                            if (item_is_custom_poi(*item)) {
                                 struct map_rect *mr = map_rect_new(item->map, NULL);
                                 attr icon_src;
                                 item = map_rect_get_item_byid(mr, item->id_hi, item->id_lo);
-                                if (item_attr_get(item, attr_icon_src, &icon_src))
-                                {
+                                if (item_attr_get(item, attr_icon_src, &icon_src)) {
                                     src = layoutIcon->getSrc();
-                                    if (src.isEmpty())
-                                        src = "%s";
+                                    if (src.isEmpty()) src = "%s";
 
                                     iconStr = QString(src).arg(map_convert_string_tmp(item->map, icon_src.u.str));
                                 }
-                                else
-                                {
+                                else {
                                     iconStr = layoutIcon->getSrc();
                                 }
                             }
-                            else
-                            {
+                            else {
                                 iconStr = layoutIcon->getSrc();
                             }
                             // TODO: fix me

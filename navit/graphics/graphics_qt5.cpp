@@ -21,8 +21,7 @@
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
@@ -71,24 +70,19 @@ extern "C"
 
 static NavitInstance *navitInst;
 
-struct graphics_font_priv
-{
+struct graphics_font_priv {
     QFont *font;
 };
 
-static void image_destroy(struct graphics_image_priv *img)
-{
+static void image_destroy(struct graphics_image_priv *img) {
     //    dbg(lvl_debug, "enter");
-    if (img->pixmap != nullptr)
-        delete (img->pixmap);
+    if (img->pixmap != nullptr) delete (img->pixmap);
     g_free(img);
 }
 
-struct graphics_image_methods image_methods = {
-    image_destroy};
+struct graphics_image_methods image_methods = {image_destroy};
 
-static QObject *navit_singletontype_provider(QQmlEngine *engine, QJSEngine *scriptEngine)
-{
+static QObject *navit_singletontype_provider(QQmlEngine *engine, QJSEngine *scriptEngine) {
     // TODO: remove singleton provider
     Q_UNUSED(engine)
     Q_UNUSED(scriptEngine)
@@ -96,50 +90,45 @@ static QObject *navit_singletontype_provider(QQmlEngine *engine, QJSEngine *scri
 }
 
 #if HAVE_FREETYPE
-static bool setup_freetype(bool is_root)
-{
-    if (is_root)
-    {
+static bool setup_freetype(bool is_root) {
+    if (is_root) {
         struct font_priv *(*font_freetype_new)(void *meth);
         /* get font plugin if present */
         font_freetype_new = (struct font_priv * (*)(void *)) plugin_get_category(plugin_category_font, "freetype");
-        if (!font_freetype_new)
-        {
+        if (!font_freetype_new) {
             dbg(lvl_error, "no freetype");
             return NULL;
         }
         m_font_freetype_new = font_freetype_new;
         font_freetype_new(&m_freetype_methods);
-        meth->font_new = (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *, char *, int,
-                                                          int)) m_freetype_methods.font_new;
-        meth->get_text_bbox = (void (*)(struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
-                                        int))m_freetype_methods.get_text_bbox;
+        meth->font_new =
+            (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *, char *, int, int))
+                m_freetype_methods.font_new;
+        meth->get_text_bbox = (void (*)(
+            struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
+            int))m_freetype_methods.get_text_bbox;
     }
-    else
-    {
-        if (m_font_freetype_new)
-        {
+    else {
+        if (m_font_freetype_new) {
             m_font_freetype_new = m_font_freetype_new;
             m_font_freetype_new(&m_freetype_methods);
-            meth->font_new = (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *, char *, int,
-                                                              int)) m_freetype_methods.font_new;
-            meth->get_text_bbox = (void (*)(struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
-                                            int))m_freetype_methods.get_text_bbox;
+            meth->font_new = (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *,
+                                                              char *, int, int)) m_freetype_methods.font_new;
+            meth->get_text_bbox = (void (*)(
+                struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
+                int))m_freetype_methods.get_text_bbox;
         }
     }
 }
 #endif
 
-GraphicsQt5::GraphicsQt5(NavitInterface &navit, callback_list *cbl, QObject *parent) : QObject(parent), m_callbacks(cbl),
-                                                                                       m_navitInstance(navit, *this),
-                                                                                       m_pixmap(200, 200)
-{
+GraphicsQt5::GraphicsQt5(NavitInterface &navit, callback_list *cbl, QObject *parent)
+    : QObject(parent), m_callbacks(cbl), m_navitInstance(navit, *this), m_pixmap(200, 200) {
     qDebug() << "graphics_qt5_new";
     navitInst = &m_navitInstance;
 
     /* no event system requested by config. Default to our own */
-    if (!event_request_system("qt5", "graphics_qt5"))
-    {
+    if (!event_request_system("qt5", "graphics_qt5")) {
         qFatal("Unable to request default event system for graphics_qt5");
         return;
     }
@@ -154,10 +143,11 @@ GraphicsQt5::GraphicsQt5(NavitInterface &navit, callback_list *cbl, QObject *par
 
     navit.draw();
 }
-GraphicsQt5::GraphicsQt5(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent) : QObject(&dynamic_cast<GraphicsQt5 &>(parent)),
-                                                                                                  m_parent(&dynamic_cast<GraphicsQt5 &>(parent)),
-                                                                                                  m_navitInstance(m_parent->get_navit_instance()),
-                                                                                                  m_pixmap(w, h)
+GraphicsQt5::GraphicsQt5(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent)
+    : QObject(&dynamic_cast<GraphicsQt5 &>(parent)),
+      m_parent(&dynamic_cast<GraphicsQt5 &>(parent)),
+      m_navitInstance(m_parent->get_navit_instance()),
+      m_pixmap(w, h)
 
 {
     qDebug() << "graphics_qt5_new::overlay";
@@ -175,78 +165,43 @@ GraphicsQt5::GraphicsQt5(point p, int w, int h, int wraparound, NavitGraphicsInt
 #endif
 }
 
-GraphicsQt5::~GraphicsQt5()
-{
+GraphicsQt5::~GraphicsQt5() {
 //        dbg(lvl_debug,"enter");
 #if HAVE_FREETYPE
     m_freetype_methods.destroy();
 #endif
     /* destroy painter */
-    if (m_painter != nullptr)
-        delete (m_painter);
-    if (m_parent)
-    {
+    if (m_painter != nullptr) delete (m_painter);
+    if (m_parent) {
         m_parent->overlay_remove(*this);
     }
 }
 
-void GraphicsQt5::overlay_add(GraphicsQt5 &overlay)
-{
-    m_overlays.insert(&overlay);
-}
+void GraphicsQt5::overlay_add(GraphicsQt5 &overlay) { m_overlays.insert(&overlay); }
 
-void GraphicsQt5::overlay_remove(GraphicsQt5 &overlay)
-{
-    m_overlays.remove(&overlay);
-}
+void GraphicsQt5::overlay_remove(GraphicsQt5 &overlay) { m_overlays.remove(&overlay); }
 
-QSet<GraphicsQt5 *> &GraphicsQt5::overlay_get_all()
-{
-    return m_overlays;
-}
+QSet<GraphicsQt5 *> &GraphicsQt5::overlay_get_all() { return m_overlays; }
 
-NavitInstance &GraphicsQt5::get_navit_instance()
-{
-    return m_navitInstance;
-}
+NavitInstance &GraphicsQt5::get_navit_instance() { return m_navitInstance; }
 
-void GraphicsQt5::emit_update()
-{
-    emit update();
-}
+void GraphicsQt5::emit_update() { emit update(); }
 
-callback_list *GraphicsQt5::get_callbacks()
-{
-    return m_callbacks;
-}
+callback_list *GraphicsQt5::get_callbacks() { return m_callbacks; }
 
-bool GraphicsQt5::is_root()
-{
-    return m_root;
-}
+bool GraphicsQt5::is_root() { return m_root; }
 
-bool GraphicsQt5::disabled()
-{
-    return m_disable;
-}
+bool GraphicsQt5::disabled() { return m_disable; }
 
-QRect GraphicsQt5::rect()
-{
-    return QRect(m_x, m_y, m_pixmap.width(), m_pixmap.height());
-}
+QRect GraphicsQt5::rect() { return QRect(m_x, m_y, m_pixmap.width(), m_pixmap.height()); }
 
-QPixmap &GraphicsQt5::pixmap()
-{
-    return m_pixmap;
-}
+QPixmap &GraphicsQt5::pixmap() { return m_pixmap; }
 
-struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods *meth, QString &path,
-                                                   int *w, int *h, struct point *hot, int rotation)
-{
+struct graphics_image_priv *GraphicsQt5::image_new(
+    struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) {
     struct graphics_image_priv *image_priv;
     //        dbg(lvl_debug,"enter %s, %d %d", path, *w, *h);
-    if (path[0] == 0)
-    {
+    if (path[0] == 0) {
         dbg(lvl_debug, "Refuse to load image without path");
         return NULL;
     }
@@ -254,24 +209,20 @@ struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods
     QString renderer_key(key);
     int index = key.lastIndexOf(".");
     QString extension;
-    if (index > 0)
-    {
+    if (index > 0) {
         extension = key.right(index);
     }
     QFile imagefile(key);
-    if (!imagefile.exists())
-    {
+    if (!imagefile.exists()) {
         /* file doesn't exit. Either navit wants us to guess file name by
          * ommitting exstension, or the file does really not exist.
          */
-        if (extension != "")
-        {
+        if (extension != "") {
             /*file doesn't exist. give up */
             qWarning() << "File does not exist: " << path;
             return NULL;
         }
-        else
-        {
+        else {
             /* add ".svg" for renderer to try .svg file first in renderer */
             dbg(lvl_debug, "Guess extension on %s", path.toLocal8Bit().data());
             renderer_key += ".svg";
@@ -281,18 +232,14 @@ struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods
     *meth = image_methods;
 
     /* check if this can be rendered */
-    if (renderer_key.endsWith("svg"))
-    {
+    if (renderer_key.endsWith("svg")) {
         QSvgRenderer renderer(renderer_key);
-        if (renderer.isValid())
-        {
+        if (renderer.isValid()) {
             dbg(lvl_debug, "render %s", path.toLocal8Bit().data());
             /* try to render this */
             /* assume "standard" size if size is not given */
-            if (*w <= 0)
-                *w = renderer.defaultSize().width();
-            if (*h <= 0)
-                *h = renderer.defaultSize().height();
+            if (*w <= 0) *w = renderer.defaultSize().width();
+            if (*h <= 0) *h = renderer.defaultSize().height();
             image_priv->pixmap = new QPixmap(*w, *h);
             image_priv->pixmap->fill(Qt::transparent);
             QPainter painter(image_priv->pixmap);
@@ -300,29 +247,25 @@ struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods
         }
     }
 
-    if (image_priv->pixmap == nullptr)
-    {
+    if (image_priv->pixmap == nullptr) {
         /*cannot be rendered. try to load it */
         dbg(lvl_debug, "cannot render %s", path.toLocal8Bit().data());
         image_priv->pixmap = new QPixmap(key);
     }
 
     /* check if we got image */
-    if ((image_priv->pixmap == nullptr) || (image_priv->pixmap->isNull()))
-    {
+    if ((image_priv->pixmap == nullptr) || (image_priv->pixmap->isNull())) {
         g_free(image_priv);
         return NULL;
     }
-    else
-    {
+    else {
         /* check if we need to scale this */
-        if ((*w > 0) && (*h > 0))
-        {
-            if ((image_priv->pixmap->width() != *w) || (image_priv->pixmap->height() != *h))
-            {
-                dbg(lvl_debug, "scale pixmap %s, %d->%d,%d->%d", path.toLocal8Bit().data(), image_priv->pixmap->width(), *w, image_priv->pixmap->height(),
-                    *h);
-                QPixmap *scaled = new QPixmap(image_priv->pixmap->scaled(*w, *h, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+        if ((*w > 0) && (*h > 0)) {
+            if ((image_priv->pixmap->width() != *w) || (image_priv->pixmap->height() != *h)) {
+                dbg(lvl_debug, "scale pixmap %s, %d->%d,%d->%d", path.toLocal8Bit().data(), image_priv->pixmap->width(),
+                    *w, image_priv->pixmap->height(), *h);
+                QPixmap *scaled =
+                    new QPixmap(image_priv->pixmap->scaled(*w, *h, Qt::IgnoreAspectRatio, Qt::FastTransformation));
                 delete (image_priv->pixmap);
                 image_priv->pixmap = scaled;
             }
@@ -332,8 +275,7 @@ struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods
     *w = image_priv->pixmap->width();
     *h = image_priv->pixmap->height();
     //        dbg(lvl_debug, "Got (%d,%d)", *w,*h);
-    if (hot)
-    {
+    if (hot) {
         hot->x = *w / 2;
         hot->y = *h / 2;
     }
@@ -341,41 +283,34 @@ struct graphics_image_priv *GraphicsQt5::image_new(struct graphics_image_methods
     return image_priv;
 }
 
-void GraphicsQt5::draw_lines(NavitGraphicsContextInterface *gc, struct point *p, int count)
-{
+void GraphicsQt5::draw_lines(NavitGraphicsContextInterface *gc, struct point *p, int count) {
     int i;
     QPolygon polygon;
     GraphicsContextQt5 *context = dynamic_cast<GraphicsContextQt5 *>(gc);
     //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d, %d)", gr, gc, p->x, p->y);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
 
-    for (i = 0; i < count; i++)
-        polygon.putPoints(i, 1, p[i].x, p[i].y);
+    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
     m_painter->setPen(context->pen());
     m_painter->drawPolyline(polygon);
 }
 
-void GraphicsQt5::draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count)
-{
+void GraphicsQt5::draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count) {
     int i;
     QPolygon polygon;
     GraphicsContextQt5 *context = dynamic_cast<GraphicsContextQt5 *>(gc);
     //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d, %d)", gr, gc, p->x, p->y);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
 
-    for (i = 0; i < count; i++)
-        polygon.putPoints(i, 1, p[i].x, p[i].y);
+    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
 
     m_painter->drawPolygon(polygon);
 }
 
-void GraphicsQt5::draw_polygon_with_holes(NavitGraphicsContextInterface *gc, struct point *p, int count,
-                                          int hole_count, int *ccount, struct point **holes)
-{
+void GraphicsQt5::draw_polygon_with_holes(
+    NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount, struct point **holes) {
     int i;
     int j;
     QPainterPath path;
@@ -383,45 +318,36 @@ void GraphicsQt5::draw_polygon_with_holes(NavitGraphicsContextInterface *gc, str
     QPolygon polygon;
     GraphicsContextQt5 *context = dynamic_cast<GraphicsContextQt5 *>(gc);
     // dbg(lvl_error,"enter gr=%p, gc=%p, (%d, %d) holes %d", gr, gc, p->x, p->y, hole_count);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
     /* construct outer polygon */
-    for (i = 0; i < count; i++)
-        polygon.putPoints(i, 1, p[i].x, p[i].y);
+    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
     /* add it to outer path */
     path.addPolygon(polygon);
     /* construct the polygons for the holes and add them to inner */
-    for (j = 0; j < hole_count; j++)
-    {
+    for (j = 0; j < hole_count; j++) {
         QPolygon hole;
-        for (i = 0; i < ccount[j]; i++)
-            hole.putPoints(i, 1, holes[j][i].x, holes[j][i].y);
+        for (i = 0; i < ccount[j]; i++) hole.putPoints(i, 1, holes[j][i].x, holes[j][i].y);
         inner.addPolygon(hole);
     }
     /* intersect */
-    if (hole_count > 0)
-        path = path.subtracted(inner);
+    if (hole_count > 0) path = path.subtracted(inner);
 
     m_painter->drawPath(path);
 }
 
-void GraphicsQt5::draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h)
-{
+void GraphicsQt5::draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) {
     //	dbg(lvl_debug,"gr=%p gc=%p %d,%d,%d,%d", gr, gc, p->x, p->y, w, h);
     GraphicsContextQt5 *context = dynamic_cast<GraphicsContextQt5 *>(gc);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
     m_painter->fillRect(p->x, p->y, w, h, context->brush());
 }
 
-void GraphicsQt5::draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r)
-{
+void GraphicsQt5::draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) {
     //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d,%d) r=%d", gr, gc, p->x, p->y, r);
     GraphicsContextQt5 *context = dynamic_cast<GraphicsContextQt5 *>(gc);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
     m_painter->setPen(context->pen());
     m_painter->drawArc(p->x - r / 2, p->y - r / 2, r, r, 0, 360 * 16);
 }
@@ -439,14 +365,15 @@ void GraphicsQt5::draw_circle(NavitGraphicsContextInterface *gc, struct point *p
  *
  * Renders given text on gr surface. Draws nice contrast outline around text.
  */
-void GraphicsQt5::draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font, QString &text, struct point *p, int dx, int dy)
-{
-    dbg(lvl_debug, "enter gr=%p, fg=%p, bg=%p pos(%d,%d) d(%d, %d) %s", this, fg, bg, p->x, p->y, dx, dy, text.toLocal8Bit().data());
+void GraphicsQt5::draw_text(
+    NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font,
+    QString &text, struct point *p, int dx, int dy) {
+    dbg(lvl_debug, "enter gr=%p, fg=%p, bg=%p pos(%d,%d) d(%d, %d) %s", this, fg, bg, p->x, p->y, dx, dy,
+        text.toLocal8Bit().data());
 
     GraphicsContextQt5 *fgContext = dynamic_cast<GraphicsContextQt5 *>(fg);
     // GraphicsContextQt5 *bgContext = dynamic_cast<GraphicsContextQt5 *>(bg);
-    if (m_painter == nullptr)
-        return;
+    if (m_painter == nullptr) return;
 #if HAVE_FREETYPE
     struct font_freetype_text *t;
     struct font_freetype_glyph *g, **gp;
@@ -457,22 +384,19 @@ void GraphicsQt5::draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsCont
 
     int i, x, y;
 
-    if (!font)
-        return;
+    if (!font) return;
     /* extract colors */
     fgc.r = fg->pen->color().red() << 8;
     fgc.g = fg->pen->color().green() << 8;
     fgc.b = fg->pen->color().blue() << 8;
     fgc.a = fg->pen->color().alpha() << 8;
-    if (bg != nullptr)
-    {
+    if (bg != nullptr) {
         bgc.r = bg->pen->color().red() << 8;
         bgc.g = bg->pen->color().green() << 8;
         bgc.b = bg->pen->color().blue() << 8;
         bgc.a = bg->pen->color().alpha() << 8;
     }
-    else
-    {
+    else {
         bgc = transparent;
     }
 
@@ -481,13 +405,10 @@ void GraphicsQt5::draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsCont
     y = p->y << 6;
     gp = t->glyph;
     i = t->glyph_count;
-    if (bg)
-    {
-        while (i-- > 0)
-        {
+    if (bg) {
+        while (i-- > 0) {
             g = *gp++;
-            if (g->w && g->h)
-            {
+            if (g->w && g->h) {
                 unsigned char *data;
                 QImage img(g->w + 2, g->h + 2, QImage::Format_ARGB32_Premultiplied);
                 data = img.bits();
@@ -503,11 +424,9 @@ void GraphicsQt5::draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsCont
     y = p->y << 6;
     gp = t->glyph;
     i = t->glyph_count;
-    while (i-- > 0)
-    {
+    while (i-- > 0) {
         g = *gp++;
-        if (g->w && g->h)
-        {
+        if (g->w && g->h) {
             unsigned char *data;
             QImage img(g->w, g->h, QImage::Format_ARGB32_Premultiplied);
             data = img.bits();
@@ -544,8 +463,7 @@ void GraphicsQt5::draw_text(NavitGraphicsContextInterface *fg, NavitGraphicsCont
 #endif
 }
 
-void GraphicsQt5::draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img)
-{
+void GraphicsQt5::draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img) {
     //        dbg(lvl_debug,"enter");
     if (m_painter != nullptr)
         m_painter->drawPixmap(p->x, p->y, *img->pixmap);
@@ -562,102 +480,82 @@ void GraphicsQt5::draw_image(NavitGraphicsContextInterface *fg, struct point *p,
  * called for root layer. There the content of the root layer is to be moved
  * by given vector. On root layer, NULL indicates the end of a drag.
  */
-void GraphicsQt5::draw_drag(struct point *p)
-{
+void GraphicsQt5::draw_drag(struct point *p) {
     struct point vector;
 
-    if (p != nullptr)
-    {
+    if (p != nullptr) {
         dbg(lvl_debug, "enter %p (%d,%d)", this, p->x, p->y);
         vector = *p;
     }
-    else
-    {
+    else {
         dbg(lvl_debug, "enter %p (NULL)", this);
         vector.x = 0;
         vector.y = 0;
     }
-    if (m_root)
-    {
+    if (m_root) {
         m_scroll_x = vector.x;
         m_scroll_y = vector.y;
     }
-    else
-    {
+    else {
         m_x = vector.x;
         m_y = vector.y;
     }
 }
 
-void GraphicsQt5::background_gc(NavitGraphicsContextInterface *gc)
-{
+void GraphicsQt5::background_gc(NavitGraphicsContextInterface *gc) {
     //        dbg(lvl_debug,"register context %p on %p", gc, gr);
     m_background_gc = static_cast<GraphicsContextQt5 *>(gc);
     assert(m_background_gc);
 }
 
-GraphicsContextQt5 *GraphicsQt5::get_background_gc()
-{
-    return m_background_gc;
-}
+GraphicsContextQt5 *GraphicsQt5::get_background_gc() { return m_background_gc; }
 
-void GraphicsQt5::draw_mode(enum draw_mode_num mode)
-{
-    switch (mode)
-    {
-    case draw_mode_begin:
-        m_elapsedTimer.restart();
-        dbg(lvl_debug, "Begin drawing on context %p (use == %d)", this, m_use_count);
-        m_use_count++;
-        if (!m_painter)
-        {
-            if (m_parent)
-                m_pixmap.fill(QColor(0, 0, 0, 0));
-            m_painter = new QPainter(&m_pixmap);
-        }
-        else
-            dbg(lvl_debug, "drawing on %p already active", this);
-        break;
-    case draw_mode_end:
-        dbg(lvl_debug, "End drawing on context %p (use == %d)", this, m_use_count);
-        m_use_count--;
-        if (m_use_count < 0)
-            m_use_count = 0;
-        if (m_use_count > 0)
-        {
-            dbg(lvl_debug, "drawing on %p still in use", this);
-        }
-        else if (m_painter)
-        {
-            m_painter->end();
-            delete (m_painter);
-            m_painter = nullptr;
-        }
-        else
-        {
-            dbg(lvl_debug, "Context %p not active!", this)
-        }
-        m_navitInstance.emit_update();
+void GraphicsQt5::draw_mode(enum draw_mode_num mode) {
+    switch (mode) {
+        case draw_mode_begin:
+            m_elapsedTimer.restart();
+            dbg(lvl_debug, "Begin drawing on context %p (use == %d)", this, m_use_count);
+            m_use_count++;
+            if (!m_painter) {
+                if (m_parent) m_pixmap.fill(QColor(0, 0, 0, 0));
+                m_painter = new QPainter(&m_pixmap);
+            }
+            else
+                dbg(lvl_debug, "drawing on %p already active", this);
+            break;
+        case draw_mode_end:
+            dbg(lvl_debug, "End drawing on context %p (use == %d)", this, m_use_count);
+            m_use_count--;
+            if (m_use_count < 0) m_use_count = 0;
+            if (m_use_count > 0) {
+                dbg(lvl_debug, "drawing on %p still in use", this);
+            }
+            else if (m_painter) {
+                m_painter->end();
+                delete (m_painter);
+                m_painter = nullptr;
+            }
+            else {
+                dbg(lvl_debug, "Context %p not active!", this)
+            }
+            m_navitInstance.emit_update();
 
-        dbg(lvl_debug, "qt5 draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
-        break;
-    default:
-        dbg(lvl_debug, "Unknown drawing %d on context %p", mode, this);
-        break;
+            dbg(lvl_debug, "qt5 draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
+            break;
+        default:
+            dbg(lvl_debug, "Unknown drawing %d on context %p", mode, this);
+            break;
     }
 }
 
-void GraphicsQt5::resize_callback(int w, int h)
-{
+void GraphicsQt5::resize_callback(int w, int h) {
     //        dbg(lvl_debug,"enter (%d, %d)", w, h);
     callback_list_call_attr_2(m_callbacks, attr_resize, GINT_TO_POINTER(w), GINT_TO_POINTER(h));
 }
 
-void *GraphicsQt5::get_data(char const *type)
-{
+void *GraphicsQt5::get_data(char const *type) {
     //        dbg(lvl_debug,"enter: %s", type);
-    if (strcmp(type, "window") == 0)
-    {
+    if (strcmp(type, "window") == 0) {
         struct window *win;
         //                dbg(lvl_debug,"window detected");
         win = g_new0(struct window, 1);
@@ -666,8 +564,7 @@ void *GraphicsQt5::get_data(char const *type)
         resize_callback(m_pixmap.width(), m_pixmap.height());
         return win;
     }
-    if (strcmp(type, "engine") == 0)
-    {
+    if (strcmp(type, "engine") == 0) {
         // dbg(lvl_debug, "Hand over QQmlApplicationEngine");
         // return (m_engine);
         qWarning("Getting QQmlApplicationEngine is not implemented");
@@ -675,8 +572,7 @@ void *GraphicsQt5::get_data(char const *type)
     return NULL;
 }
 
-void GraphicsQt5::image_free(struct graphics_image_priv *priv)
-{
+void GraphicsQt5::image_free(struct graphics_image_priv *priv) {
     //        dbg(lvl_debug,"enter");
     delete (priv->pixmap);
     g_free(priv);
@@ -694,9 +590,8 @@ void GraphicsQt5::image_free(struct graphics_image_priv *priv)
  *
  * Calculates the bounding box around the given text.
  */
-void GraphicsQt5::get_text_bbox(struct graphics_font_priv *font, QString &text, int dx, int dy,
-                                struct point *ret, int estimate)
-{
+void GraphicsQt5::get_text_bbox(
+    struct graphics_font_priv *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
     int i;
     struct point pt;
     QRect r;
@@ -719,10 +614,8 @@ void GraphicsQt5::get_text_bbox(struct graphics_font_priv *font, QString &text, 
     ret[3].x = r.right();
     ret[3].y = r.bottom();
     /* transform bbox if rotated */
-    if (dy != 0 || dx != 0x10000)
-    {
-        for (i = 0; i < 4; i++)
-        {
+    if (dy != 0 || dx != 0x10000) {
+        for (i = 0; i < 4; i++) {
             pt = ret[i];
             ret[i].x = (pt.x * dx - pt.y * dy) / 0x10000;
             ret[i].y = (pt.y * dx + pt.x * dy) / 0x10000;
@@ -730,14 +623,12 @@ void GraphicsQt5::get_text_bbox(struct graphics_font_priv *font, QString &text, 
     }
 }
 
-void GraphicsQt5::overlay_disable(int disable)
-{
+void GraphicsQt5::overlay_disable(int disable) {
     // dbg(lvl_error,"enter gr=%p, %d", gr, disable);
     m_disable = disable;
 }
 
-void GraphicsQt5::overlay_resize(struct point *p, int w, int h, int wraparound)
-{
+void GraphicsQt5::overlay_resize(struct point *p, int w, int h, int wraparound) {
     //        dbg(lvl_debug,"enter %d %d %d %d %d", p->x, p->y, w, h, wraparound);
     m_x = p->x;
     m_y = p->y;
@@ -745,26 +636,21 @@ void GraphicsQt5::overlay_resize(struct point *p, int w, int h, int wraparound)
     m_navitInstance.emit_update();
 }
 
-void GraphicsQt5::resize(int w, int h)
-{
-    if (m_painter != nullptr)
-    {
+void GraphicsQt5::resize(int w, int h) {
+    if (m_painter != nullptr) {
         delete (m_painter);
     }
     /* replacing the pixmap clears the content. Only neccesary if size actually changes */
-    if ((m_pixmap.height() != h) || (m_pixmap.width() != w))
-    {
+    if ((m_pixmap.height() != h) || (m_pixmap.width() != w)) {
         m_pixmap = QPixmap(w, h);
         m_pixmap.fill(Qt::transparent);
     }
-    if (m_painter != nullptr)
-        m_painter = new QPainter(&m_pixmap);
+    if (m_painter != nullptr) m_painter = new QPainter(&m_pixmap);
 }
 
 #pragma region Unimplemented
 
-int GraphicsQt5::fullscreen(int on)
-{
+int GraphicsQt5::fullscreen(int on) {
     qWarning("Full screen setting is currently not implemented");
     // if (on)
     // {
@@ -777,10 +663,8 @@ int GraphicsQt5::fullscreen(int on)
     return 1;
 }
 
-int GraphicsQt5::static_fullscreen(struct window *w, int on)
-{
-    if (w && w->priv)
-    {
+int GraphicsQt5::static_fullscreen(struct window *w, int on) {
+    if (w && w->priv) {
         auto this_ = static_cast<GraphicsQt5 *>(w->priv);
         return this_->fullscreen(on);
     }
@@ -792,8 +676,7 @@ int GraphicsQt5::static_fullscreen(struct window *w, int on)
  * @param gr self handle
  * @return dpi value
  */
-navit_float GraphicsQt5::get_dpi()
-{
+navit_float GraphicsQt5::get_dpi() {
     qreal dpi = 96;
     //    QScreen* primary = navit_app->primaryScreen();
     //    if (primary != nullptr) {
@@ -802,32 +685,21 @@ navit_float GraphicsQt5::get_dpi()
     return (navit_float)dpi;
 }
 
-void GraphicsQt5::draw_image_warp(NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img)
-{
-}
+void GraphicsQt5::draw_image_warp(
+    NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) {}
 
-int GraphicsQt5::set_attr(struct attr *attr)
-{
-    return 1;
-}
+int GraphicsQt5::set_attr(struct attr *attr) { return 1; }
 
-int GraphicsQt5::show_native_keyboard(struct graphics_keyboard *kbd)
-{
-    return 1;
-}
+int GraphicsQt5::show_native_keyboard(struct graphics_keyboard *kbd) { return 1; }
 
 void GraphicsQt5::hide_native_keyboard(struct graphics_keyboard *kbd) {}
 
 #pragma region end
 #pragma region GraphicsContext
 
-GraphicsContextQt5::GraphicsContextQt5() : m_brush(Qt::SolidPattern)
-{
-}
+GraphicsContextQt5::GraphicsContextQt5() : m_brush(Qt::SolidPattern) {}
 
-GraphicsContextQt5::~GraphicsContextQt5()
-{
-}
+GraphicsContextQt5::~GraphicsContextQt5() {}
 
 QPen &GraphicsContextQt5::pen() { return m_pen; }
 
@@ -837,57 +709,47 @@ QPen &GraphicsContextQt5::bg_pen() { return m_bg_pen; }
 
 QBrush &GraphicsContextQt5::bg_brush() { return m_bg_brush; }
 
-void GraphicsContextQt5::set_linewidth(int w)
-{
+void GraphicsContextQt5::set_linewidth(int w) {
     //        dbg(lvl_debug,"enter gc=%p, %d", gc, w);
     m_pen.setWidth(w);
 }
 
-void GraphicsContextQt5::set_dashes(int w, int offset, unsigned char *dash_list, int n)
-{
-    if (n <= 0)
-    {
+void GraphicsContextQt5::set_dashes(int w, int offset, unsigned char *dash_list, int n) {
+    if (n <= 0) {
         dbg(lvl_error, "Refuse to set dashes without dash pattern");
     }
     /* use Qt dash feature */
     QVector<qreal> dashes;
     m_pen.setWidth(w);
     m_pen.setDashOffset(offset);
-    for (int a = 0; a < n; a++)
-    {
+    for (int a = 0; a < n; a++) {
         dashes << dash_list[a];
     }
     /* Qt requires the pattern to have even element count. Add the last
      * element twice if n doesn't divide by two
      */
-    if ((n % 2) != 0)
-    {
+    if ((n % 2) != 0) {
         dashes << dash_list[n - 1];
     }
     m_pen.setDashPattern(dashes);
 }
 
-void GraphicsContextQt5::set_foreground(const QColor &c)
-{
+void GraphicsContextQt5::set_foreground(const QColor &c) {
     m_pen.setColor(c);
     m_brush.setColor(c);
 }
 
-void GraphicsContextQt5::set_background(const QColor &c)
-{
+void GraphicsContextQt5::set_background(const QColor &c) {
     m_bg_pen.setColor(c);
     m_bg_brush.setColor(c);
 }
 
-void GraphicsContextQt5::set_texture(struct graphics_image *img)
-{
-    if (!img)
-    {
+void GraphicsContextQt5::set_texture(struct graphics_image *img) {
+    if (!img) {
         // disable texture mode
         m_brush.setStyle(Qt::SolidPattern);
     }
-    else
-    {
+    else {
         // set and enable texture
         // Use a new pixmap
         QPixmap background(img->priv->pixmap->size());
@@ -905,11 +767,9 @@ void GraphicsContextQt5::set_texture(struct graphics_image *img)
 #pragma endregion
 #pragma region Fonts
 
-void GraphicsQt5::font_destroy(struct graphics_font_priv *font)
-{
+void GraphicsQt5::font_destroy(struct graphics_font_priv *font) {
     //        dbg(lvl_debug,"enter");
-    if (font->font != nullptr)
-        delete (font->font);
+    if (font->font != nullptr) delete (font->font);
     g_free(font);
 }
 
@@ -917,13 +777,7 @@ void GraphicsQt5::font_destroy(struct graphics_font_priv *font)
  * List of font families to use, in order of preference
  */
 static const char *fontfamilies[] = {
-    "Liberation Sans",
-    "Arial",
-    "NcrBI4nh",
-    "luximbi",
-    "FreeSans",
-    "DejaVu Sans",
-    NULL,
+    "Liberation Sans", "Arial", "NcrBI4nh", "luximbi", "FreeSans", "DejaVu Sans", NULL,
 };
 
 /**
@@ -942,34 +796,27 @@ static const char *fontfamilies[] = {
  * Allocates a font handle and returnes filled interface stucture
  */
 
-graphics_font_priv *GraphicsQt5::font_new(char *font, int size, int flags)
-{
+graphics_font_priv *GraphicsQt5::font_new(char *font, int size, int flags) {
     int a = 0;
     struct graphics_font_priv *font_priv;
     dbg(lvl_debug, "enter (font %s, %d, 0x%x)", font, size, flags);
     font_priv = g_new0(struct graphics_font_priv, 1);
     font_priv->font = new QFont(fontfamilies[0]);
-    if (font != nullptr)
-        font_priv->font->setFamily(font);
+    if (font != nullptr) font_priv->font->setFamily(font);
     /* search for exact font match */
-    while ((!font_priv->font->exactMatch()) && (fontfamilies[a] != nullptr))
-    {
+    while ((!font_priv->font->exactMatch()) && (fontfamilies[a] != nullptr)) {
         font_priv->font->setFamily(fontfamilies[a]);
         a++;
     }
-    if (font_priv->font->exactMatch())
-    {
+    if (font_priv->font->exactMatch()) {
         dbg(lvl_debug, "Exactly matching font: %s", font_priv->font->family().toUtf8().data());
     }
-    else
-    {
+    else {
         /* set any font*/
-        if (font != nullptr)
-        {
+        if (font != nullptr) {
             font_priv->font->setFamily(font);
         }
-        else
-        {
+        else {
             font_priv->font->setFamily(fontfamilies[0]);
         }
         dbg(lvl_debug, "No matching font. Resort to: %s", font_priv->font->family().toUtf8().data());
@@ -981,8 +828,7 @@ graphics_font_priv *GraphicsQt5::font_new(char *font, int size, int flags)
     // font_priv->font->setStyleStrategy(QFont::PreferAntialias);
     // font_priv->font->setStyleStrategy(QFont::NoSubpixelAntialias);
     /* Check for bold font */
-    if (flags)
-    {
+    if (flags) {
         font_priv->font->setBold(true);
     }
 
@@ -991,23 +837,18 @@ graphics_font_priv *GraphicsQt5::font_new(char *font, int size, int flags)
 #pragma endregion
 #pragma region "Register plugin"
 
-NavitGraphicsInterface *new_qt5_graphics(NavitInterface &navit, callback_list *cbl)
-{
+NavitGraphicsInterface *new_qt5_graphics(NavitInterface &navit, callback_list *cbl) {
     return new GraphicsQt5(navit, cbl);
 }
 
-NavitGraphicsInterface *new_qt5_graphics_overlay(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent)
-{
+NavitGraphicsInterface *new_qt5_graphics_overlay(
+    point p, int w, int h, int wraparound, NavitGraphicsInterface &parent) {
     return new GraphicsQt5(p, w, h, wraparound, parent);
 }
 
-NavitGraphicsContextInterface *new_qt5_graphics_context()
-{
-    return new GraphicsContextQt5();
-}
+NavitGraphicsContextInterface *new_qt5_graphics_context() { return new GraphicsContextQt5(); }
 
-GraphicsFunctions *get_graphics_functions()
-{
+GraphicsFunctions *get_graphics_functions() {
     return new GraphicsFunctions{
         new_qt5_graphics,
         new_qt5_graphics_overlay,
@@ -1015,13 +856,9 @@ GraphicsFunctions *get_graphics_functions()
     };
 }
 
-static void init_graphics_qt5_resources()
-{
-    Q_INIT_RESOURCE(graphics_qt5);
-}
+static void init_graphics_qt5_resources() { Q_INIT_RESOURCE(graphics_qt5); }
 
-extern "C" G_MODULE_EXPORT void plugin_init()
-{
+extern "C" G_MODULE_EXPORT void plugin_init() {
     qDebug() << "Graphics plugin init";
     init_graphics_qt5_resources();
     dbg(lvl_debug, "Graphics plugin init");

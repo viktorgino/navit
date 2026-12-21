@@ -1,19 +1,11 @@
 #include "qml_bookmark.h"
 
-BookmarkObject::BookmarkObject(QObject *parent)
-    : QObject(parent) {
-}
+BookmarkObject::BookmarkObject(QObject *parent) : QObject(parent) {}
 
-BookmarkObject::BookmarkObject(
-    const QString &name,
-    struct pcoord &coords,
-    QObject *parent)
-    : QObject(parent), m_coords(coords), m_name(name) {
-}
+BookmarkObject::BookmarkObject(const QString &name, struct pcoord &coords, QObject *parent)
+    : QObject(parent), m_coords(coords), m_name(name) {}
 
-QString BookmarkObject::name() const {
-    return m_name;
-}
+QString BookmarkObject::name() const { return m_name; }
 
 void BookmarkObject::setName(const QString &name) {
     if (name != m_name) {
@@ -22,6 +14,4 @@ void BookmarkObject::setName(const QString &name) {
     }
 }
 
-struct pcoord BookmarkObject::coords() const {
-    return m_coords;
-}
+struct pcoord BookmarkObject::coords() const { return m_coords; }

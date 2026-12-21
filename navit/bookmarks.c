@@ -52,8 +52,7 @@
 // }
 // #endif /* _WIN32 */
 
-struct bookmarks
-{
+struct bookmarks {
     // data storage
     struct map *bookmark;
     struct map_rect *mr;
@@ -72,8 +71,7 @@ struct bookmarks
     struct attr *parent;
 };
 
-struct bookmark_item_priv
-{
+struct bookmark_item_priv {
     char *label;
     enum item_type type;
     struct pcoord c;
@@ -83,34 +81,27 @@ struct bookmark_item_priv
     struct item item;
 };
 
-void bookmarks_move_root(struct bookmarks *this_)
-{
+void bookmarks_move_root(struct bookmarks *this_) {
     this_->current = this_->root;
     this_->current->iter = g_list_first(this_->current->children);
     dbg(lvl_info, "Root list have %u entries", g_list_length(this_->current->children));
     return;
 }
-void bookmarks_move_up(struct bookmarks *this_)
-{
-    if (this_->current->parent)
-    {
+void bookmarks_move_up(struct bookmarks *this_) {
+    if (this_->current->parent) {
         this_->current = this_->current->parent;
         this_->current->iter = this_->current->children;
     }
     return;
 }
-int bookmarks_move_down(struct bookmarks *this_, const char *name)
-{
+int bookmarks_move_down(struct bookmarks *this_, const char *name) {
     bookmarks_item_rewind(this_);
-    if (this_->current->children == NULL)
-    {
+    if (this_->current->children == NULL) {
         return 0;
     }
-    while (this_->current->iter != NULL)
-    {
+    while (this_->current->iter != NULL) {
         struct bookmark_item_priv *data = (struct bookmark_item_priv *)this_->current->iter->data;
-        if (!strcmp(data->label, name))
-        {
+        if (!strcmp(data->label, name)) {
             this_->current = (struct bookmark_item_priv *)this_->current->iter->data;
             this_->current->iter = g_list_first(this_->current->children);
             dbg(lvl_info, "%s list have %u entries", this_->current->label, g_list_length(this_->current->children));
@@ -121,17 +112,14 @@ int bookmarks_move_down(struct bookmarks *this_, const char *name)
     return 0;
 }
 
-void bookmarks_item_rewind(struct bookmarks *this_)
-{
+void bookmarks_item_rewind(struct bookmarks *this_) {
     this_->current->children = g_list_first(this_->current->children);
     this_->current->iter = this_->current->children;
     this_->current->iter = this_->current->children;
 }
-struct item *bookmarks_get_item(struct bookmarks *this_)
-{
+struct item *bookmarks_get_item(struct bookmarks *this_) {
     struct item item, *ret;
-    if (this_->current->iter == NULL)
-    {
+    if (this_->current->iter == NULL) {
         return NULL;
     }
 
@@ -143,15 +131,12 @@ struct item *bookmarks_get_item(struct bookmarks *this_)
     return ret;
 }
 
-int bookmarks_get_bookmark_count(struct bookmarks *this_)
-{
+int bookmarks_get_bookmark_count(struct bookmarks *this_) {
     int ret = 0;
     bookmarks_item_rewind(this_);
-    while (this_->current->iter != NULL)
-    {
+    while (this_->current->iter != NULL) {
         struct bookmark_item_priv *data = (struct bookmark_item_priv *)this_->current->iter->data;
-        if (data->type == type_bookmark)
-        {
+        if (data->type == type_bookmark) {
             ret++;
         }
         this_->current->iter = g_list_next(this_->current->iter);
@@ -159,17 +144,12 @@ int bookmarks_get_bookmark_count(struct bookmarks *this_)
     return ret;
 }
 
-const char *bookmarks_item_cwd(struct bookmarks *this_)
-{
-    return this_->current->label;
-}
+const char *bookmarks_item_cwd(struct bookmarks *this_) { return this_->current->label; }
 
-static void bookmarks_clear_item(struct bookmark_item_priv *b_item)
-{
+static void bookmarks_clear_item(struct bookmark_item_priv *b_item) {
     GList *child = g_list_first(b_item->children);
 
-    while (child)
-    {
+    while (child) {
         GList *next = g_list_next(child);
         bookmarks_clear_item((struct bookmark_item_priv *)child->data);
         g_list_free_1(child);
@@ -180,10 +160,8 @@ static void bookmarks_clear_item(struct bookmark_item_priv *b_item)
     g_free(b_item);
 }
 
-static void bookmarks_clear_hash(struct bookmarks *this_)
-{
-    if (this_->mr)
-    {
+static void bookmarks_clear_hash(struct bookmarks *this_) {
+    if (this_->mr) {
         map_rect_destroy(this_->mr);
     }
     bookmarks_clear_item(this_->root);
@@ -191,8 +169,7 @@ static void bookmarks_clear_hash(struct bookmarks *this_)
     g_list_free(this_->bookmarks_list);
 }
 
-static void bookmarks_load_hash(struct bookmarks *this_)
-{
+static void bookmarks_load_hash(struct bookmarks *this_) {
     struct bookmark_item_priv *b_item;
     struct item *item;
     struct attr attr;
@@ -200,8 +177,7 @@ static void bookmarks_load_hash(struct bookmarks *this_)
     char *pos, *finder;
     char *copy_helper;
 
-    if (this_->mr)
-    {
+    if (this_->mr) {
         map_rect_destroy(this_->mr);
     }
     this_->mr = map_rect_new(this_->bookmark, NULL);
@@ -213,12 +189,9 @@ static void bookmarks_load_hash(struct bookmarks *this_)
     this_->root->children = NULL;
     bookmarks_move_root(this_);
 
-    while ((item = map_rect_get_item(this_->mr)))
-    {
-        if (item->type != type_bookmark && item->type != type_bookmark_folder)
-            continue;
-        if (!item_attr_get(item, attr_path, &attr))
-        {
+    while ((item = map_rect_get_item(this_->mr))) {
+        if (item->type != type_bookmark && item->type != type_bookmark_folder) continue;
+        if (!item_attr_get(item, attr_path, &attr)) {
             item_attr_get(item, attr_label, &attr);
         }
         item_coord_get(item, &c, 1);
@@ -233,12 +206,10 @@ static void bookmarks_load_hash(struct bookmarks *this_)
         // Prepare position
         bookmarks_move_root(this_);
         finder = b_item->label;
-        while ((pos = strchr(finder, '/')))
-        {
+        while ((pos = strchr(finder, '/'))) {
             *pos = 0x00;
             dbg(lvl_debug, "Found path entry: %s", finder);
-            if (!bookmarks_move_down(this_, finder))
-            {
+            if (!bookmarks_move_down(this_, finder)) {
                 struct bookmark_item_priv *path_item = g_new0(struct bookmark_item_priv, 1);
                 path_item->type = type_bookmark_folder;
                 path_item->parent = this_->current;
@@ -267,13 +238,10 @@ static void bookmarks_load_hash(struct bookmarks *this_)
     bookmarks_move_root(this_);
 }
 
-struct bookmarks *
-bookmarks_new(struct attr *parent, struct attr **attrs, struct transformation *trans)
-{
+struct bookmarks *bookmarks_new(struct attr *parent, struct attr **attrs, struct transformation *trans) {
     struct bookmarks *this_;
 
-    if (parent->type != attr_navit)
-    {
+    if (parent->type != attr_navit) {
         return NULL;
     }
 
@@ -290,22 +258,18 @@ bookmarks_new(struct attr *parent, struct attr **attrs, struct transformation *t
 
     {
         // Load map now
-        struct attr type = {attr_type, {"textfile"}},
-                    data = {attr_data, {this_->bookmark_file}},
+        struct attr type = {attr_type, {"textfile"}}, data = {attr_data, {this_->bookmark_file}},
                     no_warn = {attr_no_warning_if_map_file_missing, {(void *)1}};
         struct attr *attrs[] = {&type, &data, &no_warn, NULL};
         this_->bookmark = map_new(this_->parent, attrs);
-        if (!this_->bookmark)
-            return NULL;
+        if (!this_->bookmark) return NULL;
         bookmarks_load_hash(this_);
     }
 
     return this_;
 }
 
-void bookmarks_destroy(struct bookmarks *this_)
-{
-
+void bookmarks_destroy(struct bookmarks *this_) {
     bookmarks_clear_hash(this_);
 
     map_destroy(this_->bookmark);
@@ -318,23 +282,12 @@ void bookmarks_destroy(struct bookmarks *this_)
     g_free(this_);
 }
 
-struct map *
-bookmarks_get_map(struct bookmarks *this_)
-{
-    return this_->bookmark;
-}
+struct map *bookmarks_get_map(struct bookmarks *this_) { return this_->bookmark; }
 
-enum projection bookmarks_get_projection(struct bookmarks *this_)
-{
-    return map_projection(this_->bookmark);
-}
-void bookmarks_add_callback(struct bookmarks *this_, struct callback *cb)
-{
-    callback_list_add(this_->attr_cbl, cb);
-}
+enum projection bookmarks_get_projection(struct bookmarks *this_) { return map_projection(this_->bookmark); }
+void bookmarks_add_callback(struct bookmarks *this_, struct callback *cb) { callback_list_add(this_->attr_cbl, cb); }
 
-static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit, int replace)
-{
+static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit, int replace) {
     FILE *f;
     struct bookmark_item_priv *item, *parent_item;
     char *fullname;
@@ -343,24 +296,20 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
     GHashTable *dedup = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
     f = fopen(this_->working_file, replace ? "w+" : "a+");
-    if (f == NULL)
-    {
+    if (f == NULL) {
         navit_add_message(this_->parent->u.navit, _("Failed to write bookmarks file"));
         return FALSE;
     }
 
     this_->bookmarks_list = g_list_first(this_->bookmarks_list);
-    while (this_->bookmarks_list)
-    {
+    while (this_->bookmarks_list) {
         item = (struct bookmark_item_priv *)this_->bookmarks_list->data;
 
         parent_item = item;
         fullname = g_strdup(item->label);
-        while ((parent_item = parent_item->parent))
-        {
+        while ((parent_item = parent_item->parent)) {
             char *pathHelper;
-            if (parent_item->label)
-            {
+            if (parent_item->label) {
                 pathHelper = g_strconcat(parent_item->label, "/", fullname, NULL);
                 g_free(fullname);
                 fullname = g_strdup(pathHelper);
@@ -369,31 +318,23 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
             }
         }
 
-        if (!g_hash_table_lookup(dedup, fullname))
-        {
+        if (!g_hash_table_lookup(dedup, fullname)) {
             g_hash_table_insert(dedup, fullname, fullname);
-            if (item->type == type_bookmark)
-            {
+            if (item->type == type_bookmark) {
                 prostr = projection_to_name(projection_mg);
-                if (fprintf(f, "%s%s%s0x%x %s0x%x type=%s label=\"%s\" path=\"%s\"\n",
-                            prostr, *prostr ? ":" : "",
-                            item->c.x >= 0 ? "" : "-", item->c.x >= 0 ? item->c.x : -item->c.x,
-                            item->c.y >= 0 ? "" : "-", item->c.y >= 0 ? item->c.y : -item->c.y,
-                            "bookmark", item->label, fullname) < 1)
-                {
+                if (fprintf(
+                        f, "%s%s%s0x%x %s0x%x type=%s label=\"%s\" path=\"%s\"\n", prostr, *prostr ? ":" : "",
+                        item->c.x >= 0 ? "" : "-", item->c.x >= 0 ? item->c.x : -item->c.x, item->c.y >= 0 ? "" : "-",
+                        item->c.y >= 0 ? item->c.y : -item->c.y, "bookmark", item->label, fullname) < 1) {
                     g_free(fullname);
                     break;
                 }
             }
-            if (item->type == type_bookmark_folder)
-            {
+            if (item->type == type_bookmark_folder) {
                 prostr = projection_to_name(projection_mg);
-                if (fprintf(f, "%s%s%s0x%x %s0x%x type=%s label=\"%s\" path=\"%s\"\n",
-                            prostr, *prostr ? ":" : "",
-                            "", 0,
-                            "", 0,
-                            "bookmark_folder", item->label, fullname) < 1)
-                {
+                if (fprintf(
+                        f, "%s%s%s0x%x %s0x%x type=%s label=\"%s\" path=\"%s\"\n", prostr, *prostr ? ":" : "", "", 0,
+                        "", 0, "bookmark_folder", item->label, fullname) < 1) {
                     g_free(fullname);
                     break;
                 }
@@ -403,8 +344,7 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
         /* Limit could be zero, so we start decrementing it from zero and never reach 1
          or it was bigger and we decreased it earlier. So when this counter becomes 1, we know
          that we have enough entries in bookmarks file */
-        if (limit == 1)
-        {
+        if (limit == 1) {
             break;
         }
         limit--;
@@ -420,8 +360,7 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
 
     g_hash_table_destroy(dedup);
 
-    if (this_->mr)
-    {
+    if (this_->mr) {
         map_rect_destroy(this_->mr);
         this_->mr = 0;
     }
@@ -431,8 +370,7 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
     sync();
 #endif
     result = (rename(this_->working_file, this_->bookmark_file) == 0);
-    if (!result)
-    {
+    if (!result) {
         navit_add_message(this_->parent->u.navit, _("Failed to write bookmarks file"));
     }
     return result;
@@ -445,8 +383,7 @@ static int bookmarks_store_bookmarks_to_file(struct bookmarks *this_, int limit,
  * full path. Should be freed using g_free.
  *
  */
-char *bookmarks_get_destination_file(gboolean create)
-{
+char *bookmarks_get_destination_file(gboolean create) {
     return g_strjoin(NULL, navit_get_user_data_directory(create), "/destination.txt", NULL);
 }
 
@@ -459,13 +396,11 @@ char *bookmarks_get_destination_file(gboolean create)
  * arg: gboolean create: create the directory where the file is stored
  * if it does not exist
  */
-char *bookmarks_get_center_file(gboolean create)
-{
+char *bookmarks_get_center_file(gboolean create) {
     return g_strjoin(NULL, navit_get_user_data_directory(create), "/center.txt", NULL);
 }
 
-void bookmarks_set_center_from_file(struct bookmarks *this_, char *file)
-{
+void bookmarks_set_center_from_file(struct bookmarks *this_, char *file) {
     FILE *f;
     char line[256];
     char *ret;
@@ -474,47 +409,40 @@ void bookmarks_set_center_from_file(struct bookmarks *this_, char *file)
     struct coord *center;
 
     f = fopen(file, "r");
-    if (!f)
-        return;
+    if (!f) return;
     ret = fgets(line, 256, f);
     fclose(f);
 
-    if (ret)
-    {
+    if (ret) {
         center = transform_center(this_->trans);
         pro = transform_get_projection(this_->trans);
         coord_parse(g_strchomp(line), pro, center);
     }
-    else
-    {
+    else {
         dbg(lvl_error, "Error on getline (%s)", strerror(errno));
     }
     return;
 }
 
-void bookmarks_write_center_to_file(struct bookmarks *this_, char *file)
-{
+void bookmarks_write_center_to_file(struct bookmarks *this_, char *file) {
     FILE *f;
     enum projection pro;
     struct coord *center;
 
     f = fopen(file, "w+");
-    if (f)
-    {
+    if (f) {
         center = transform_center(this_->trans);
         pro = transform_get_projection(this_->trans);
         coord_print(pro, center, f);
         fclose(f);
     }
-    else
-    {
+    else {
         perror(file);
     }
     return;
 }
 
-static void bookmarks_emit_dbus_signal(struct bookmarks *this_, struct pcoord *c, const char *description, int create)
-{
+static void bookmarks_emit_dbus_signal(struct bookmarks *this_, struct pcoord *c, const char *description, int create) {
     struct attr attr1, attr2, attr3, attr4, cb, *attr_list[5];
     int valid = 0;
     attr1.type = attr_type;
@@ -542,19 +470,16 @@ static void bookmarks_emit_dbus_signal(struct bookmarks *this_, struct pcoord *c
  * @param description A label which allows the user to later identify this bookmark
  * @returns nothing
  */
-int bookmarks_add_bookmark(struct bookmarks *this_, struct pcoord *pc, const char *description)
-{
+int bookmarks_add_bookmark(struct bookmarks *this_, struct pcoord *pc, const char *description) {
     struct bookmark_item_priv *b_item = g_new0(struct bookmark_item_priv, 1);
     int result;
 
-    if (pc)
-    {
+    if (pc) {
         b_item->c.x = pc->x;
         b_item->c.y = pc->y;
         b_item->type = type_bookmark;
     }
-    else
-    {
+    else {
         b_item->type = type_bookmark_folder;
     }
     b_item->label = g_strdup(description);
@@ -577,32 +502,25 @@ int bookmarks_add_bookmark(struct bookmarks *this_, struct pcoord *pc, const cha
     return result;
 }
 
-int bookmarks_cut_bookmark(struct bookmarks *this_, const char *label)
-{
-    if (bookmarks_copy_bookmark(this_, label))
-    {
+int bookmarks_cut_bookmark(struct bookmarks *this_, const char *label) {
+    if (bookmarks_copy_bookmark(this_, label)) {
         return bookmarks_delete_bookmark(this_, label);
     }
 
     return FALSE;
 }
-int bookmarks_copy_bookmark(struct bookmarks *this_, const char *label)
-{
+int bookmarks_copy_bookmark(struct bookmarks *this_, const char *label) {
     bookmarks_item_rewind(this_);
-    if (this_->current->children == NULL)
-    {
+    if (this_->current->children == NULL) {
         return 0;
     }
-    while (this_->current->iter != NULL)
-    {
+    while (this_->current->iter != NULL) {
         struct bookmark_item_priv *data = (struct bookmark_item_priv *)this_->current->iter->data;
-        if (!strcmp(data->label, label))
-        {
+        if (!strcmp(data->label, label)) {
             this_->clipboard->c = data->c;
             this_->clipboard->type = data->type;
             this_->clipboard->item = data->item;
-            if (!this_->clipboard->label)
-            {
+            if (!this_->clipboard->label) {
                 g_free(this_->clipboard->label);
             }
             this_->clipboard->label = g_strdup(data->label);
@@ -612,13 +530,11 @@ int bookmarks_copy_bookmark(struct bookmarks *this_, const char *label)
     }
     return FALSE;
 }
-int bookmarks_paste_bookmark(struct bookmarks *this_)
-{
+int bookmarks_paste_bookmark(struct bookmarks *this_) {
     int result;
     struct bookmark_item_priv *b_item;
 
-    if (!this_->clipboard->label)
-    {
+    if (!this_->clipboard->label) {
         return FALSE;
     }
 
@@ -644,20 +560,16 @@ int bookmarks_paste_bookmark(struct bookmarks *this_)
     return result;
 }
 
-int bookmarks_delete_bookmark(struct bookmarks *this_, const char *label)
-{
+int bookmarks_delete_bookmark(struct bookmarks *this_, const char *label) {
     int result;
 
     bookmarks_item_rewind(this_);
-    if (this_->current->children == NULL)
-    {
+    if (this_->current->children == NULL) {
         return 0;
     }
-    while (this_->current->iter != NULL)
-    {
+    while (this_->current->iter != NULL) {
         struct bookmark_item_priv *data = (struct bookmark_item_priv *)this_->current->iter->data;
-        if (!strcmp(data->label, label))
-        {
+        if (!strcmp(data->label, label)) {
             this_->bookmarks_list = g_list_first(this_->bookmarks_list);
             this_->bookmarks_list = g_list_remove(this_->bookmarks_list, data);
 
@@ -677,20 +589,16 @@ int bookmarks_delete_bookmark(struct bookmarks *this_, const char *label)
     return FALSE;
 }
 
-int bookmarks_rename_bookmark(struct bookmarks *this_, const char *oldName, const char *newName)
-{
+int bookmarks_rename_bookmark(struct bookmarks *this_, const char *oldName, const char *newName) {
     int result;
 
     bookmarks_item_rewind(this_);
-    if (this_->current->children == NULL)
-    {
+    if (this_->current->children == NULL) {
         return 0;
     }
-    while (this_->current->iter != NULL)
-    {
+    while (this_->current->iter != NULL) {
         struct bookmark_item_priv *data = (struct bookmark_item_priv *)this_->current->iter->data;
-        if (!strcmp(data->label, oldName))
-        {
+        if (!strcmp(data->label, oldName)) {
             g_free(data->label);
             data->label = g_strdup(newName);
 
@@ -708,22 +616,17 @@ int bookmarks_rename_bookmark(struct bookmarks *this_, const char *oldName, cons
     return FALSE;
 }
 
-struct former_destination
-{
+struct former_destination {
     enum item_type type;
     char *description;
     GList *c;
 };
 
 /* to adapt g_free to GFunc */
-static void g_free_helper(void *data, void *user_data)
-{
-    g_free(data);
-}
+static void g_free_helper(void *data, void *user_data) { g_free(data); }
 
 /* unused parameter is for GFunc compatibility */
-static void free_former_destination(struct former_destination *former_destination, void *unused)
-{
+static void free_former_destination(struct former_destination *former_destination, void *unused) {
     g_free(former_destination->description);
     g_list_foreach(former_destination->c, (GFunc)g_free_helper, NULL);
     g_list_free(former_destination->c);
@@ -731,10 +634,10 @@ static void free_former_destination(struct former_destination *former_destinatio
 }
 
 /*
- * Doesn't read any items besides former_destination. So active waypoints items of type former_itinerary and former_itinerary_part are skipped.
+ * Doesn't read any items besides former_destination. So active waypoints items of type former_itinerary and
+ * former_itinerary_part are skipped.
  */
-static GList *read_former_destination_map_as_list(struct map *map)
-{
+static GList *read_former_destination_map_as_list(struct map *map) {
     struct map_rect *mr;
     struct item *item;
     struct attr attr;
@@ -742,19 +645,15 @@ static GList *read_former_destination_map_as_list(struct map *map)
     struct coord c;
     int more;
     GList *list = NULL;
-    if (map && (mr = map_rect_new(map, NULL)))
-    {
-        while ((item = map_rect_get_item(mr)))
-        {
-            if (item->type != type_former_destination)
-                continue;
+    if (map && (mr = map_rect_new(map, NULL))) {
+        while ((item = map_rect_get_item(mr))) {
+            if (item->type != type_former_destination) continue;
             dest = g_new0(struct former_destination, 1);
             dest->type = item->type;
             item_attr_get(item, attr_label, &attr);
             dest->description = g_strdup(attr.u.str);
             more = item_coord_get(item, &c, 1);
-            while (more)
-            {
+            while (more) {
                 dest->c = g_list_append(dest->c, g_new(struct coord, 1));
                 *(struct coord *)g_list_last(dest->c)->data = c;
                 more = item_coord_get(item, &c, 1);
@@ -766,52 +665,43 @@ static GList *read_former_destination_map_as_list(struct map *map)
     return g_list_reverse(list);
 }
 
-static int destination_equal(struct former_destination *dest1, struct former_destination *dest2,
-                             int ignore_descriptions)
-{
+static int destination_equal(
+    struct former_destination *dest1, struct former_destination *dest2, int ignore_descriptions) {
     GList *list1 = dest1->c;
     GList *list2 = dest2->c;
-    if (list1 == NULL || list2 == NULL)
-    {
+    if (list1 == NULL || list2 == NULL) {
         return FALSE;
     }
-    if ((dest1->type == dest2->type) &&
-        (ignore_descriptions || !strcmp(dest1->description, dest2->description)) &&
-        (coord_equal((struct coord *)g_list_last(list1)->data, (struct coord *)g_list_last(list2)->data)))
-    {
+    if ((dest1->type == dest2->type) && (ignore_descriptions || !strcmp(dest1->description, dest2->description)) &&
+        (coord_equal((struct coord *)g_list_last(list1)->data, (struct coord *)g_list_last(list2)->data))) {
         return TRUE;
     }
     return FALSE;
 }
 
 /*
- * Find destination in given GList. If remove_found is non-zero, any matching items are removed and new beginning of the list is returned.
- * If remove_found is zero, last matching item is returned. In the latter case, description is ignored and can be NULL.
+ * Find destination in given GList. If remove_found is non-zero, any matching items are removed and new beginning of the
+ * list is returned. If remove_found is zero, last matching item is returned. In the latter case, description is ignored
+ * and can be NULL.
  */
-static GList *find_destination_in_list(struct former_destination *dest_to_remove, GList *former_destinations,
-                                       int remove_found)
-{
+static GList *find_destination_in_list(
+    struct former_destination *dest_to_remove, GList *former_destinations, int remove_found) {
     GList *curr_el = former_destinations;
     GList *prev_el = NULL;
     GList *found_el = NULL;
     struct former_destination *curr_dest;
-    while (curr_el)
-    {
+    while (curr_el) {
         curr_dest = curr_el->data;
-        if (!curr_dest)
-        {
+        if (!curr_dest) {
             continue;
         }
-        if (destination_equal(dest_to_remove, curr_dest, remove_found ? 0 : 1))
-        {
-            if (remove_found)
-            {
+        if (destination_equal(dest_to_remove, curr_dest, remove_found ? 0 : 1)) {
+            if (remove_found) {
                 free_former_destination(curr_dest, NULL);
                 curr_el = g_list_remove(curr_el, curr_dest);
                 continue;
             }
-            else
-            {
+            else {
                 found_el = curr_el;
             }
         }
@@ -831,47 +721,38 @@ static GList *find_destination_in_list(struct former_destination *dest_to_remove
  * @param[in] former_destination_file The name of the output text file
  * @param proj The projection used to represent coordinates in former_destinations' list elements
  */
-static void write_former_destinations(const GList *former_destinations, const char *former_destination_file,
-                                      enum projection proj)
-{
+static void write_former_destinations(
+    const GList *former_destinations, const char *former_destination_file, enum projection proj) {
     FILE *f;
     const GList *currdest = NULL;
     GList *c_list = NULL;
     struct coord *c;
     struct former_destination *dest;
     const char *prostr = projection_to_name(proj);
-    if (prostr == NULL)
-        prostr = ""; /* Protect from NULL pointer dereference below */
+    if (prostr == NULL) prostr = ""; /* Protect from NULL pointer dereference below */
 
     f = fopen(former_destination_file, "w");
-    if (f)
-    {
-        for (currdest = former_destinations; currdest; currdest = g_list_next(currdest))
-        {
+    if (f) {
+        for (currdest = former_destinations; currdest; currdest = g_list_next(currdest)) {
             dest = currdest->data;
             fprintf(f, "type=%s", item_to_name(dest->type));
-            if (dest->description)
-                fprintf(f, " label=\"%s\"", str_escape(escape_mode_quote, dest->description));
+            if (dest->description) fprintf(f, " label=\"%s\"", str_escape(escape_mode_quote, dest->description));
             fputc('\n', f);
             c_list = dest->c;
-            do
-            {
-                if (!c_list)
-                {
+            do {
+                if (!c_list) {
                     continue;
                 }
                 c = (struct coord *)c_list->data;
-                fprintf(f, "%s%s%s0x%x %s0x%x\n",
-                        prostr, *prostr ? ":" : "",
-                        c->x >= 0 ? "" : "-", c->x >= 0 ? c->x : -c->x,
-                        c->y >= 0 ? "" : "-", c->y >= 0 ? c->y : -c->y);
+                fprintf(
+                    f, "%s%s%s0x%x %s0x%x\n", prostr, *prostr ? ":" : "", c->x >= 0 ? "" : "-",
+                    c->x >= 0 ? c->x : -c->x, c->y >= 0 ? "" : "-", c->y >= 0 ? c->y : -c->y);
                 c_list = g_list_next(c_list);
             } while (c_list);
         }
         fclose(f);
     }
-    else
-    {
+    else {
         dbg(lvl_error, "Error updating destinations file %s: %s", former_destination_file, strerror(errno));
     }
 }
@@ -880,17 +761,17 @@ static void write_former_destinations(const GList *former_destinations, const ch
  * @brief Append recent destination(s) item to the former destionations map.
  * @param former_destination_map
  * @param former_destination_file
- * @param c coordinates of item point(s). Can be set to NULL when navigation is stopped to remove type_former_itinerary and
- *    type_former_itinerary_part items from the file.
+ * @param c coordinates of item point(s). Can be set to NULL when navigation is stopped to remove type_former_itinerary
+ * and type_former_itinerary_part items from the file.
  * @param count number of points in this item. Set to 0 when navigation is stopped.
  * @param type type_former_destination, type_former_itinerary and type_former_itinerary_part are meaningful here
- * @param description character string used to identify this destination. If NULL, most recent waypoint at these coordinates will be used
- *   to get description.
+ * @param description character string used to identify this destination. If NULL, most recent waypoint at these
+ * coordinates will be used to get description.
  * @param limit Limits the number of entries in the "backlog". Set to 0 for "infinite"
  */
-void bookmarks_append_destinations(struct map *former_destination_map, char *former_destination_file, struct pcoord *c,
-                                   int count, enum item_type type, const char *description, int limit)
-{
+void bookmarks_append_destinations(
+    struct map *former_destination_map, char *former_destination_file, struct pcoord *c, int count, enum item_type type,
+    const char *description, int limit) {
     struct former_destination *new_dest = NULL;
     GList *former_destinations = NULL;
     GList *former_destinations_shortened = NULL;
@@ -900,14 +781,12 @@ void bookmarks_append_destinations(struct map *former_destination_map, char *for
 
     former_destinations = read_former_destination_map_as_list(former_destination_map);
 
-    if (c && count > 0)
-    {
+    if (c && count > 0) {
         GList *older;
         struct coord ctmp;
         new_dest = g_new0(struct former_destination, 1);
         new_dest->type = type;
-        for (i = 0; i < count; i++)
-        {
+        for (i = 0; i < count; i++) {
             ctmp.x = c[i].x;
             ctmp.y = c[i].y;
             c_dup = g_new(struct coord, 1);
@@ -915,8 +794,7 @@ void bookmarks_append_destinations(struct map *former_destination_map, char *for
             new_dest->c = g_list_append(new_dest->c, c_dup);
         }
         older = find_destination_in_list(new_dest, former_destinations, 0);
-        if (!description && older)
-            description = ((struct former_destination *)older->data)->description;
+        if (!description && older) description = ((struct former_destination *)older->data)->description;
         new_dest->description = g_strdup(description ? description : _("Map Point"));
 
         former_destinations = find_destination_in_list(new_dest, former_destinations, 1);
@@ -928,8 +806,8 @@ void bookmarks_append_destinations(struct map *former_destination_map, char *for
     else
         former_destinations_shortened = former_destinations;
 
-    write_former_destinations(former_destinations_shortened, former_destination_file,
-                              map_projection(former_destination_map));
+    write_former_destinations(
+        former_destinations_shortened, former_destination_file, map_projection(former_destination_map));
     g_list_foreach(former_destinations, (GFunc)free_former_destination, NULL);
     g_list_free(former_destinations);
 }

@@ -61,14 +61,14 @@ struct vehicle_priv {
 
 class QNavitGeoReceiver : public QObject {
     Q_OBJECT
-public:
+   public:
     QNavitGeoReceiver(QObject* parent, struct vehicle_priv* c);
-public slots:
+   public slots:
     void positionUpdated(const QGeoPositionInfo& info);
     void satellitesInUseUpdated(const QList<QGeoSatelliteInfo>& satellites);
     void satellitesInViewUpdated(const QList<QGeoSatelliteInfo>& satellites);
 
-private:
+   private:
     struct vehicle_priv* priv;
 };
 #endif

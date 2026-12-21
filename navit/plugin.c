@@ -28,8 +28,7 @@
 
 static GList *plugin_categories[plugin_category_last];
 
-struct plugin
-{
+struct plugin {
     int active;
     int lazy;
     int ondemand;
@@ -38,18 +37,15 @@ struct plugin
     void (*init)(void);
 };
 
-struct plugins
-{
+struct plugins {
     GHashTable *hash;
     GList *list;
 } *pls;
 
-static struct plugin *plugin_new_from_path(char *plugin)
-{
+static struct plugin *plugin_new_from_path(char *plugin) {
 #ifdef USE_PLUGINS
     struct plugin *ret;
-    if (!g_module_supported())
-    {
+    if (!g_module_supported()) {
         return NULL;
     }
     ret = g_new0(struct plugin, 1);
@@ -60,32 +56,27 @@ static struct plugin *plugin_new_from_path(char *plugin)
 #endif
 }
 
-int plugin_load(struct plugin *pl)
-{
+int plugin_load(struct plugin *pl) {
 #ifdef USE_PLUGINS
     gpointer init;
 
     GModule *mod;
 
-    if (pl->mod)
-    {
+    if (pl->mod) {
         dbg(lvl_debug, "'%s' already loaded, returning", pl->name);
         return 1;
     }
     mod = g_module_open(pl->name, G_MODULE_BIND_LOCAL | (pl->lazy ? G_MODULE_BIND_LAZY : 0));
-    if (!mod)
-    {
+    if (!mod) {
         dbg(lvl_error, "can't load '%s', Error '%s'", pl->name, g_module_error());
         return 0;
     }
-    if (!g_module_symbol(mod, "plugin_init", &init))
-    {
+    if (!g_module_symbol(mod, "plugin_init", &init)) {
         dbg(lvl_error, "can't load '%s', plugin_init not found", pl->name);
         g_module_close(mod);
         return 0;
     }
-    else
-    {
+    else {
         printf("loaded module %s\n", pl->name);
         pl->mod = mod;
         pl->init = init;
@@ -96,73 +87,41 @@ int plugin_load(struct plugin *pl)
 #endif
 }
 
-char *plugin_get_name(struct plugin *pl)
-{
-    return pl->name;
-}
+char *plugin_get_name(struct plugin *pl) { return pl->name; }
 
-int plugin_get_active(struct plugin *pl)
-{
-    return pl->active;
-}
+int plugin_get_active(struct plugin *pl) { return pl->active; }
 
-void plugin_set_active(struct plugin *pl, int active)
-{
-    pl->active = active;
-}
+void plugin_set_active(struct plugin *pl, int active) { pl->active = active; }
 
-void plugin_set_lazy(struct plugin *pl, int lazy)
-{
-    pl->lazy = lazy;
-}
+void plugin_set_lazy(struct plugin *pl, int lazy) { pl->lazy = lazy; }
 
 #ifdef USE_PLUGINS
-static int plugin_get_ondemand(struct plugin *pl)
-{
-    return pl->ondemand;
-}
+static int plugin_get_ondemand(struct plugin *pl) { return pl->ondemand; }
 #endif
 
-static void plugin_set_ondemand(struct plugin *pl, int ondemand)
-{
-    pl->ondemand = ondemand;
-}
+static void plugin_set_ondemand(struct plugin *pl, int ondemand) { pl->ondemand = ondemand; }
 
-void plugin_call_init(struct plugin *pl)
-{
-    pl->init();
-}
+void plugin_call_init(struct plugin *pl) { pl->init(); }
 
-int plugin_has_init(struct plugin *pl)
-{
-    return pl != NULL && pl->init != NULL;
-}
+int plugin_has_init(struct plugin *pl) { return pl != NULL && pl->init != NULL; }
 
-void plugin_unload(struct plugin *pl)
-{
+void plugin_unload(struct plugin *pl) {
 #ifdef USE_PLUGINS
     g_module_close(pl->mod);
     pl->mod = NULL;
 #endif
 }
 
-void plugin_destroy(struct plugin *pl)
-{
-    g_free(pl);
-}
+void plugin_destroy(struct plugin *pl) { g_free(pl); }
 
-struct plugins *
-plugins_new(struct attr *in, struct attr **out)
-{
+struct plugins *plugins_new(struct attr *in, struct attr **out) {
     struct plugins *ret = g_new0(struct plugins, 1);
     ret->hash = g_hash_table_new(g_str_hash, g_str_equal);
     pls = ret;
     return ret;
 }
 
-struct plugin *
-plugin_new(char *path_pattern, int active, int lazy, int ondemand)
-{
+struct plugin *plugin_new(char *path_pattern, int active, int lazy, int ondemand) {
     struct file_wordexp *we;
     int i, count;
     char **array;
@@ -172,8 +131,7 @@ plugin_new(char *path_pattern, int active, int lazy, int ondemand)
 
     // if (parent)
     // pls = parent->u.plugins;
-    if (!path_pattern)
-    {
+    if (!path_pattern) {
         dbg(lvl_error, "Invalid path_pattern");
         return NULL;
     }
@@ -184,30 +142,23 @@ plugin_new(char *path_pattern, int active, int lazy, int ondemand)
     count = file_wordexp_get_count(we);
     array = file_wordexp_get_array(we);
     dbg(lvl_info, "expanded to %d words", count);
-    if (count != 1 || file_exists(array[0]))
-    {
-        for (i = 0; i < count; i++)
-        {
+    if (count != 1 || file_exists(array[0])) {
+        for (i = 0; i < count; i++) {
             name = array[i];
             dbg(lvl_info, "found plugin module file [%d]: '%s'", i, name);
-            if (!(pls && (pl = g_hash_table_lookup(pls->hash, name))))
-            {
+            if (!(pls && (pl = g_hash_table_lookup(pls->hash, name)))) {
                 pl = plugin_new_from_path(name);
-                if (!pl)
-                {
+                if (!pl) {
                     dbg(lvl_error, "failed to create plugin from file '%s'", name);
                     continue;
                 }
-                if (pls)
-                {
+                if (pls) {
                     g_hash_table_insert(pls->hash, plugin_get_name(pl), pl);
                     pls->list = g_list_append(pls->list, pl);
                 }
             }
-            else
-            {
-                if (pls)
-                {
+            else {
+                if (pls) {
                     pls->list = g_list_remove(pls->list, pl);
                     pls->list = g_list_append(pls->list, pl);
                 }
@@ -215,8 +166,7 @@ plugin_new(char *path_pattern, int active, int lazy, int ondemand)
             plugin_set_active(pl, active);
             plugin_set_lazy(pl, lazy);
             plugin_set_ondemand(pl, ondemand);
-            if (!pls && active)
-            {
+            if (!pls && active) {
                 if (!plugin_load(pl))
                     plugin_set_active(pl, 0);
                 else
@@ -228,43 +178,34 @@ plugin_new(char *path_pattern, int active, int lazy, int ondemand)
     return pl;
 }
 
-int plugins_init(struct plugins *pls)
-{
+int plugins_init(struct plugins *pls) {
     struct plugin *pl;
     GList *l;
 
     l = pls->list;
-    if (l)
-    {
-        while (l)
-        {
+    if (l) {
+        while (l) {
             pl = l->data;
-            if (!plugin_get_ondemand(pl))
-            {
+            if (!plugin_get_ondemand(pl)) {
                 if (plugin_get_active(pl))
-                    if (!plugin_load(pl))
-                        plugin_set_active(pl, 0);
-                if (plugin_get_active(pl))
-                    plugin_call_init(pl);
+                    if (!plugin_load(pl)) plugin_set_active(pl, 0);
+                if (plugin_get_active(pl)) plugin_call_init(pl);
             }
             l = g_list_next(l);
         }
     }
-    else
-    {
+    else {
         dbg(lvl_error, "Warning: No plugins found. Is Navit installed correctly?");
     }
     return 0;
 }
 
-void plugins_destroy(struct plugins *pls)
-{
+void plugins_destroy(struct plugins *pls) {
     GList *l;
     struct plugin *pl;
 
     l = pls->list;
-    while (l)
-    {
+    while (l) {
         pl = l->data;
         plugin_unload(pl);
         plugin_destroy(pl);
@@ -274,48 +215,42 @@ void plugins_destroy(struct plugins *pls)
     g_free(pls);
 }
 
-static void *find_by_name(enum plugin_category category, const char *name)
-{
+static void *find_by_name(enum plugin_category category, const char *name) {
     GList *name_list = plugin_categories[category];
-    while (name_list)
-    {
+    while (name_list) {
         struct name_val *nv = name_list->data;
-        if (!g_ascii_strcasecmp(nv->name, name))
-            return nv->val;
+        if (!g_ascii_strcasecmp(nv->name, name)) return nv->val;
         name_list = g_list_next(name_list);
     }
     return NULL;
 }
 
-const char *plugin_category_to_category_name(enum plugin_category category)
-{
-    switch (category)
-    {
-    case plugin_category_graphics:
-        return "graphics";
-    case plugin_category_gui:
-        return "gui";
-    case plugin_category_map:
-        return "map";
-    case plugin_category_osd:
-        return "osd";
-    case plugin_category_speech:
-        return "speech";
-    case plugin_category_vehicle:
-        return "vehicle";
-    case plugin_category_event:
-        return "event";
-    case plugin_category_font:
-        return "font";
-    case plugin_category_traffic:
-        return "traffic";
-    default:
-        return "";
+const char *plugin_category_to_category_name(enum plugin_category category) {
+    switch (category) {
+        case plugin_category_graphics:
+            return "graphics";
+        case plugin_category_gui:
+            return "gui";
+        case plugin_category_map:
+            return "map";
+        case plugin_category_osd:
+            return "osd";
+        case plugin_category_speech:
+            return "speech";
+        case plugin_category_vehicle:
+            return "vehicle";
+        case plugin_category_event:
+            return "event";
+        case plugin_category_font:
+            return "font";
+        case plugin_category_traffic:
+            return "traffic";
+        default:
+            return "";
     }
 }
 
-void *plugin_get_category(enum plugin_category category, const char *name)
-{
+void *plugin_get_category(enum plugin_category category, const char *name) {
     GList *plugin_list;
     struct plugin *pl;
     char *mod_name, *filename = NULL, *corename = NULL;
@@ -323,32 +258,26 @@ void *plugin_get_category(enum plugin_category category, const char *name)
     const char *category_name = plugin_category_to_category_name(category);
     dbg(lvl_debug, "category=\"%s\", name=\"%s\"", category_name, name);
 
-    if ((result = find_by_name(category, name)))
-    {
+    if ((result = find_by_name(category, name))) {
         return result;
     }
-    if (!pls)
-        return NULL;
+    if (!pls) return NULL;
     plugin_list = pls->list;
     filename = g_strjoin("", "lib", category_name, "_", name, NULL);
     corename = g_strjoin("", "lib", category_name, "_", "core", NULL);
-    while (plugin_list)
-    {
+    while (plugin_list) {
         pl = plugin_list->data;
         if ((mod_name = g_strrstr(pl->name, "/")))
             mod_name++;
         else
             mod_name = pl->name;
-        if (!g_ascii_strncasecmp(mod_name, filename, strlen(filename)) || !g_ascii_strncasecmp(mod_name, corename, strlen(corename)))
-        {
+        if (!g_ascii_strncasecmp(mod_name, filename, strlen(filename)) ||
+            !g_ascii_strncasecmp(mod_name, corename, strlen(corename))) {
             dbg(lvl_debug, "Loading module \"%s\"", pl->name);
             if (plugin_get_active(pl))
-                if (!plugin_load(pl))
-                    plugin_set_active(pl, 0);
-            if (plugin_get_active(pl))
-                plugin_call_init(pl);
-            if ((result = find_by_name(category, name)))
-            {
+                if (!plugin_load(pl)) plugin_set_active(pl, 0);
+            if (plugin_get_active(pl)) plugin_call_init(pl);
+            if ((result = find_by_name(category, name))) {
                 g_free(filename);
                 g_free(corename);
                 return result;
@@ -361,8 +290,7 @@ void *plugin_get_category(enum plugin_category category, const char *name)
     return NULL;
 }
 
-void plugin_register_category(enum plugin_category category, const char *name, void *plugin_new)
-{
+void plugin_register_category(enum plugin_category category, const char *name, void *plugin_new) {
     struct name_val *nv;
     nv = g_new(struct name_val, 1);
     nv->name = g_strdup(name);

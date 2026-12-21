@@ -9,15 +9,14 @@
 #include "navitinstance.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -29,9 +28,8 @@ extern "C"
 #include "callback.h"
 }
 
-class NavitHelper
-{
-public:
+class NavitHelper {
+   public:
     NavitHelper();
 
     static QString getAddress(NavitInterface &navit, struct coord center, QString filter = "");
@@ -48,4 +46,4 @@ public:
     static QString get_icon(NavitInterface &navit, struct item *item);
 };
 
-#endif // NAVITHELPER_H
+#endif  // NAVITHELPER_H

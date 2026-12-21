@@ -39,15 +39,13 @@
  * @returns the coordinate
  */
 
-struct coord *coord_get(unsigned char **p)
-{
+struct coord *coord_get(unsigned char **p) {
     struct coord *ret = (struct coord *)(*p);
     *p += sizeof(*ret);
     return ret;
 }
 
-struct coord *coord_new(int x, int y)
-{
+struct coord *coord_new(int x, int y) {
     struct coord *c = g_new(struct coord, 1);
 
     c->x = x;
@@ -56,23 +54,17 @@ struct coord *coord_new(int x, int y)
     return c;
 }
 
-struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs)
-{
+struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs) {
     struct attr *x, *y;
     x = attr_search(attrs, attr_x);
     y = attr_search(attrs, attr_y);
-    if (!x || !y)
-        return NULL;
+    if (!x || !y) return NULL;
     return coord_new(x->u.num, y->u.num);
 }
 
-void coord_destroy(struct coord *c)
-{
-    g_free(c);
-}
+void coord_destroy(struct coord *c) { g_free(c); }
 
-struct coord_rect *coord_rect_new(struct coord *lu, struct coord *rl)
-{
+struct coord_rect *coord_rect_new(struct coord *lu, struct coord *rl) {
     struct coord_rect *r = g_new(struct coord_rect, 1);
 
     dbg_assert(lu->x <= rl->x);
@@ -84,73 +76,57 @@ struct coord_rect *coord_rect_new(struct coord *lu, struct coord *rl)
     return r;
 }
 
-void coord_rect_destroy(struct coord_rect *r)
-{
-    g_free(r);
-}
+void coord_rect_destroy(struct coord_rect *r) { g_free(r); }
 
-int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2)
-{
-    if (r1->lu.x > r1->rl.x || r1->lu.y < r1->rl.y)
-    {
+int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2) {
+    if (r1->lu.x > r1->rl.x || r1->lu.y < r1->rl.y) {
         dbg(lvl_error, "r1 degenerate: lu=(0x%x,0x%x) rl=(0x%x,0x%x)", r1->lu.x, r1->lu.y, r1->rl.x, r1->rl.y);
         return 0;
     }
-    if (r2->lu.x > r2->rl.x || r2->lu.y < r2->rl.y)
-    {
+    if (r2->lu.x > r2->rl.x || r2->lu.y < r2->rl.y) {
         dbg(lvl_error, "r2 degenerate: lu=(0x%x,0x%x) rl=(0x%x,0x%x)", r2->lu.x, r2->lu.y, r2->rl.x, r2->rl.y);
         return 0;
     }
     dbg(lvl_debug, "0x%x,0x%x - 0x%x,0x%x vs 0x%x,0x%x - 0x%x,0x%x", r1->lu.x, r1->lu.y, r1->rl.x, r1->rl.y, r2->lu.x,
         r2->lu.y, r2->rl.x, r2->rl.y);
-    if (r1->lu.x > r2->rl.x)
-        return 0;
-    if (r1->rl.x < r2->lu.x)
-        return 0;
-    if (r1->lu.y < r2->rl.y)
-        return 0;
-    if (r1->rl.y > r2->lu.y)
-        return 0;
+    if (r1->lu.x > r2->rl.x) return 0;
+    if (r1->rl.x < r2->lu.x) return 0;
+    if (r1->lu.y < r2->rl.y) return 0;
+    if (r1->rl.y > r2->lu.y) return 0;
     return 1;
 }
 
-int coord_rect_contains(struct coord_rect *r, struct coord *c)
-{
-    if (r->lu.x > r->rl.x || r->lu.y < r->rl.y)
-        return 0;
-    if (c->x < r->lu.x)
-        return 0;
-    if (c->x > r->rl.x)
-        return 0;
-    if (c->y < r->rl.y)
-        return 0;
-    if (c->y > r->lu.y)
-        return 0;
+int coord_rect_contains(struct coord_rect *r, struct coord *c) {
+    if (r->lu.x > r->rl.x || r->lu.y < r->rl.y) return 0;
+    if (c->x < r->lu.x) return 0;
+    if (c->x > r->rl.x) return 0;
+    if (c->y < r->rl.y) return 0;
+    if (c->y > r->lu.y) return 0;
     return 1;
 }
 
-void coord_rect_extend(struct coord_rect *r, struct coord *c)
-{
-    if (c->x < r->lu.x)
-        r->lu.x = c->x;
-    if (c->x > r->rl.x)
-        r->rl.x = c->x;
-    if (c->y < r->rl.y)
-        r->rl.y = c->y;
-    if (c->y > r->lu.y)
-        r->lu.y = c->y;
+void coord_rect_extend(struct coord_rect *r, struct coord *c) {
+    if (c->x < r->lu.x) r->lu.x = c->x;
+    if (c->x > r->rl.x) r->rl.x = c->x;
+    if (c->y < r->rl.y) r->rl.y = c->y;
+    if (c->y > r->lu.y) r->lu.y = c->y;
 }
 
 /**
- * Parses \c char \a *coord_input and writes back the coordinates to \c coord \a *result, using \c projection \a output_projection.
+ * Parses \c char \a *coord_input and writes back the coordinates to \c coord \a *result, using \c projection \a
+ * output_projection.
  * \a *coord_input may specify its projection at the beginning.
  * The format for \a *coord_input can be:
- * 	\li [Proj:][-]0xXX.... [-]0xXX... - Mercator coordinates, hex integers (XX), Proj can be "mg" or "garmin", defaults to mg
- * 	\li [Proj:][D][D]Dmm.mm.. N/S [D][D]DMM.mm... E/W - lat/long (WGS 84), integer degrees (DD) and minutes as decimal fraction (MM), Proj must be "geo" or absent
- * 	\li [Proj:][-][D]D.d[d]... [-][D][D]D.d[d]... - long/lat (WGS 84, note order!), degrees as decimal fraction, Proj does not matter
- * 	\li utm[zoneinfo]:[-][D]D.d[d]... [-][D][D]D.d[d] - UTM coordinates, as decimal fraction, with optional zone information (?)
- *     \li [-][D]D.d[d]...,[-][D][D]D.d[d]... - comma-separated (but without space inside the string) lat/long degrees as decimal fraction, Proj does not matter
- * Note that the spaces are relevant for parsing.
+ * 	\li [Proj:][-]0xXX.... [-]0xXX... - Mercator coordinates, hex integers (XX), Proj can be "mg" or "garmin",
+ * defaults to mg
+ * 	\li [Proj:][D][D]Dmm.mm.. N/S [D][D]DMM.mm... E/W - lat/long (WGS 84), integer degrees (DD) and minutes as
+ * decimal fraction (MM), Proj must be "geo" or absent
+ * 	\li [Proj:][-][D]D.d[d]... [-][D][D]D.d[d]... - long/lat (WGS 84, note order!), degrees as decimal fraction,
+ * Proj does not matter
+ * 	\li utm[zoneinfo]:[-][D]D.d[d]... [-][D][D]D.d[d] - UTM coordinates, as decimal fraction, with optional zone
+ * information (?)
+ *     \li [-][D]D.d[d]...,[-][D][D]D.d[d]... - comma-separated (but without space inside the string) lat/long degrees
+ * as decimal fraction, Proj does not matter Note that the spaces are relevant for parsing.
  *
  * @param *coord_input String to be parsed
  * @param output_projection Desired projection of the result
@@ -158,8 +134,7 @@ void coord_rect_extend(struct coord_rect *r, struct coord *c)
  * @returns The lenght of the parsed string
  */
 
-int coord_parse(const char *coord_input, enum projection output_projection, struct coord *result)
-{
+int coord_parse(const char *coord_input, enum projection output_projection, struct coord *result) {
     char *proj = NULL, *s, *co;
     const char *str = coord_input;
     int args, ret = 0;
@@ -170,14 +145,12 @@ int coord_parse(const char *coord_input, enum projection output_projection, stru
 
     dbg(lvl_debug, "enter('%s',%d,%p)", coord_input, output_projection, result);
     s = strchr(str, ' ');
-    if (!s)
-    {
+    if (!s) {
         space_as_sep = 1;
         s = strchr(str, ',');
     }
     co = strchr(str, ':');
-    if (co && co < s)
-    {
+    if (co && co < s) {
         proj = g_malloc(co - str + 1);
         g_strlcpy(proj, str, 1 + co - str);
         dbg(lvl_debug, "projection=%s", proj);
@@ -185,65 +158,52 @@ int coord_parse(const char *coord_input, enum projection output_projection, stru
         s = strchr(str, space_as_sep ? ',' : ' ');
         if (!strcmp(proj, "geo"))
             str_pro = projection_none;
-        else
-        {
+        else {
             str_pro = projection_from_name(proj, &offset);
-            if (str_pro == projection_none)
-            {
+            if (str_pro == projection_none) {
                 dbg(lvl_error, "Unknown projection: %s", proj);
                 goto out;
             }
         }
     }
-    if (!s)
-    {
+    if (!s) {
         ret = 0;
         goto out;
     }
-    while (*s == ' ')
-    {
+    while (*s == ' ') {
         s++;
     }
-    if (!space_as_sep && (!strncmp(s, "0x", 2) || !strncmp(s, "-0x", 3)))
-    {
+    if (!space_as_sep && (!strncmp(s, "0x", 2) || !strncmp(s, "-0x", 3))) {
         args = sscanf(str, "%i %i%n", &c.x, &c.y, &ret);
-        if (args < 2)
-            goto out;
+        if (args < 2) goto out;
         dbg(lvl_debug, "str='%s' x=0x%x y=0x%x c=%d", str, c.x, c.y, ret);
         dbg(lvl_debug, "rest='%s'", str + ret);
 
-        if (str_pro == projection_none)
-            str_pro = projection_mg;
-        if (str_pro != output_projection)
-        {
+        if (str_pro == projection_none) str_pro = projection_mg;
+        if (str_pro != output_projection) {
             transform_to_geo(str_pro, &c, &g);
             transform_from_geo(output_projection, &g, &c);
         }
         *result = c;
     }
-    else if (!space_as_sep && (*s == 'N' || *s == 'n' || *s == 'S' || *s == 's'))
-    {
+    else if (!space_as_sep && (*s == 'N' || *s == 'n' || *s == 'S' || *s == 's')) {
         double lng, lat;
         char ns, ew;
         dbg(lvl_debug, "str='%s'", str);
         args = sscanf(str, "%lf %c %lf %c%n", &lat, &ns, &lng, &ew, &ret);
         dbg(lvl_debug, "args=%d", args);
         dbg(lvl_debug, "lat=%f %c lon=%f %c", lat, ns, lng, ew);
-        if (args < 4)
-            goto out;
+        if (args < 4) goto out;
         dbg(lvl_debug, "projection=%d str_pro=%d projection_none=%d", output_projection, str_pro, projection_none);
-        if (str_pro == projection_none)
-        {
+        if (str_pro == projection_none) {
             g.lat = floor(lat / 100);
             lat -= g.lat * 100;
             g.lat += lat / 60;
             g.lng = floor(lng / 100);
             lng -= g.lng * 100;
             g.lng += lng / 60;
-            if (ns == 's' || ns == 'S')
-                g.lat = -g.lat;
-            if (ew == 'w' || ew == 'W')
-                g.lng = -g.lng;
+            if (ns == 's' || ns == 'S') g.lat = -g.lat;
+            if (ew == 'w' || ew == 'W') g.lng = -g.lng;
             dbg(lvl_debug, "transform_from_geo(%f,%f)", g.lat, g.lng);
             transform_from_geo(output_projection, &g, result);
             dbg(lvl_debug, "result 0x%x,0x%x", result->x, result->y);
@@ -251,40 +211,33 @@ int coord_parse(const char *coord_input, enum projection output_projection, stru
         dbg(lvl_debug, "str='%s' x=%f ns=%c y=%f ew=%c c=%d", str, lng, ns, lat, ew, ret);
         dbg(lvl_debug, "rest='%s'", str + ret);
     }
-    else if (!space_as_sep && (str_pro == projection_utm))
-    {
+    else if (!space_as_sep && (str_pro == projection_utm)) {
         double x, y;
         args = sscanf(str, "%lf %lf%n", &x, &y, &ret);
-        if (args < 2)
-            goto out;
+        if (args < 2) goto out;
         c.x = x + offset.x;
         c.y = y + offset.y;
-        if (str_pro != output_projection)
-        {
+        if (str_pro != output_projection) {
             transform_to_geo(str_pro, &c, &g);
             transform_from_geo(output_projection, &g, &c);
         }
         *result = c;
     }
-    else if (space_as_sep)
-    {
+    else if (space_as_sep) {
         // When entering coords like google's format, we actually get strings like "52.5219,19.4127"
         double lng, lat;
         args = sscanf(str, "%lf,%lf%n", &lat, &lng, &ret);
-        if (args < 2)
-            goto out;
+        if (args < 2) goto out;
         dbg(lvl_debug, "str='%s' x=%f y=%f  c=%d", str, lng, lat, ret);
         dbg(lvl_debug, "rest='%s'", str + ret);
         g.lng = lng;
         g.lat = lat;
         transform_from_geo(output_projection, &g, result);
     }
-    else
-    {
+    else {
         double lng, lat;
         args = sscanf(str, "%lf %lf%n", &lng, &lat, &ret);
-        if (args < 2)
-            goto out;
+        if (args < 2) goto out;
         dbg(lvl_debug, "str='%s' x=%f y=%f  c=%d", str, lng, lat, ret);
         dbg(lvl_debug, "rest='%s'", str + ret);
         g.lng = lng;
@@ -303,8 +256,7 @@ out:
  * For parameters see coord_parse.
  */
 
-int pcoord_parse(const char *c_str, enum projection pro, struct pcoord *pc_ret)
-{
+int pcoord_parse(const char *c_str, enum projection pro, struct pcoord *pc_ret) {
     struct coord c;
     int ret;
     ret = coord_parse(c_str, pro, &c);
@@ -314,35 +266,27 @@ int pcoord_parse(const char *c_str, enum projection pro, struct pcoord *pc_ret)
     return ret;
 }
 
-void coord_print(enum projection pro, struct coord *c, FILE *out)
-{
+void coord_print(enum projection pro, struct coord *c, FILE *out) {
     unsigned int x;
     unsigned int y;
     char *sign_x = "";
     char *sign_y = "";
 
-    if (c->x < 0)
-    {
+    if (c->x < 0) {
         x = -c->x;
         sign_x = "-";
     }
-    else
-    {
+    else {
         x = c->x;
     }
-    if (c->y < 0)
-    {
+    if (c->y < 0) {
         y = -c->y;
         sign_y = "-";
     }
-    else
-    {
+    else {
         y = c->y;
     }
-    fprintf(out, "%s: %s0x%x %s0x%x\n",
-            projection_to_name(pro),
-            sign_x, x,
-            sign_y, y);
+    fprintf(out, "%s: %s0x%x %s0x%x\n", projection_to_name(pro), sign_x, x, sign_y, y);
     return;
 }
 
@@ -355,54 +299,43 @@ void coord_print(enum projection pro, struct coord *c, FILE *out)
  *    @li DEGREES_DECIMAL=>Degrees with decimal places, i.e. 20.500000°N 110.500000°E (max: 26 bytes)
  *    @li DEGREES_MINUTES=>Degrees and minutes, i.e. 20°30.0000' N 110°30.0000' E (max: 30 bytes)
  *    @li DEGREES_MINUTES_SECONDS=>Degrees, minutes and seconds, i.e. 20°30'30.00" N 110°30'30.00" E (max: 32 bytes)
- *    @li DEGREES_MINUTES_SECONDS_BRIEF=>Degrees, minutes and seconds but with the shortest possible string, i.e. 20°30'30"N 110°30'30"E (max 24 bytes)
+ *    @li DEGREES_MINUTES_SECONDS_BRIEF=>Degrees, minutes and seconds but with the shortest possible string, i.e.
+ * 20°30'30"N 110°30'30"E (max 24 bytes)
  * @param[out] buffer A buffer large enough to hold the output (bearing in mind '°' uses 2 bytes in UTF-8).
- *                    Maximum size depends on the format, see values above, and add an extra character for the terminating NUL character
+ *                    Maximum size depends on the format, see values above, and add an extra character for the
+ * terminating NUL character
  * @param size The size of the buffer
  * @param[in] sep The separator to use (if needed) between latitude and longitude (if NULL we will use a space)
  *
  */
-void coord_format_with_sep(float lat, float lng, enum coord_format fmt, char *buffer, int size, const char *sep)
-{
-
+void coord_format_with_sep(float lat, float lng, enum coord_format fmt, char *buffer, int size, const char *sep) {
     char lat_c = 'N';
     char lng_c = 'E';
     float lat_deg, lat_min, lat_sec;
     float lng_deg, lng_min, lng_sec;
     int size_used = 0;
-    if (sep == NULL)
-        sep = " ";
+    if (sep == NULL) sep = " ";
 
-    if (fmt == DEGREES_DECIMAL_ABSOLUTE)
-    {
-        if (lat < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%02.6f", lat);
-        if ((lat < 360) && (lng < 360))
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
-        if (lng < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%03.7f", lng);
+    if (fmt == DEGREES_DECIMAL_ABSOLUTE) {
+        if (lat < 360) size_used += g_snprintf(buffer + size_used, size - size_used, "%02.6f", lat);
+        if ((lat < 360) && (lng < 360)) size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
+        if (lng < 360) size_used += g_snprintf(buffer + size_used, size - size_used, "%03.7f", lng);
         return;
     }
 
-    if (lng < 0)
-    {
+    if (lng < 0) {
         lng = -lng;
         lng_c = 'W';
     }
-    if (lat < 0)
-    {
+    if (lat < 0) {
         lat = -lat;
         lat_c = 'S';
     }
 
-    if (fmt == DEGREES_DECIMAL)
-    {
-        if (lat < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%02.6f°%c", lat, lat_c);
-        if ((lat < 360) && (lng < 360))
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
-        if (lng < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%03.7f°%c", lng, lng_c);
+    if (fmt == DEGREES_DECIMAL) {
+        if (lat < 360) size_used += g_snprintf(buffer + size_used, size - size_used, "%02.6f°%c", lat, lat_c);
+        if ((lat < 360) && (lng < 360)) size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
+        if (lng < 360) size_used += g_snprintf(buffer + size_used, size - size_used, "%03.7f°%c", lng, lng_c);
         return;
     }
     lat_deg = lat;
@@ -411,40 +344,42 @@ void coord_format_with_sep(float lat, float lng, enum coord_format fmt, char *bu
     lng_deg = lng;
     lng_min = (lng - floor(lng_deg)) * 60;
     lng_sec = fmod(lng * 3600, 60);
-    switch (fmt)
-    {
-    case DEGREES_MINUTES:
-        if (lat < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%02.0f°%07.4f' %c", floor(lat_deg), lat_min, lat_c);
-        if ((lat < 360) && (lng < 360))
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
-        if (lng < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%03.0f°%07.4f' %c", floor(lng_deg), lng_min, lng_c);
-        break;
-    case DEGREES_MINUTES_SECONDS:
-        if (lat < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%02.0f°%02.0f'%05.2f\" %c", floor(lat_deg), floor(lat_min),
-                                    lat_sec, lat_c);
-        if ((lat < 360) && (lng < 360))
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
-        if (lng < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%03.0f°%02.0f'%05.2f\" %c", floor(lng_deg), floor(lng_min),
-                                    lng_sec, lng_c);
-        break;
-    case DEGREES_MINUTES_SECONDS_BRIEF:
-        if (lat < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%.0f°%.0f'%.0f\"%c", floor(lat_deg), floor(lat_min),
-                                    round(lat_sec), lat_c);
-        if ((lat < 360) && (lng < 360))
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
-        if (lng < 360)
-            size_used += g_snprintf(buffer + size_used, size - size_used, "%.0f°%.0f'%.0f\"%c", floor(lng_deg), floor(lng_min),
-                                    round(lng_sec), lng_c);
-        break;
-    /* compiler warned about those not being handled. What to do with them?*/
-    case DEGREES_DECIMAL_ABSOLUTE:
-    case DEGREES_DECIMAL:
-        break;
+    switch (fmt) {
+        case DEGREES_MINUTES:
+            if (lat < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%02.0f°%07.4f' %c", floor(lat_deg), lat_min, lat_c);
+            if ((lat < 360) && (lng < 360)) size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
+            if (lng < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%03.0f°%07.4f' %c", floor(lng_deg), lng_min, lng_c);
+            break;
+        case DEGREES_MINUTES_SECONDS:
+            if (lat < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%02.0f°%02.0f'%05.2f\" %c", floor(lat_deg), floor(lat_min),
+                    lat_sec, lat_c);
+            if ((lat < 360) && (lng < 360)) size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
+            if (lng < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%03.0f°%02.0f'%05.2f\" %c", floor(lng_deg), floor(lng_min),
+                    lng_sec, lng_c);
+            break;
+        case DEGREES_MINUTES_SECONDS_BRIEF:
+            if (lat < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%.0f°%.0f'%.0f\"%c", floor(lat_deg), floor(lat_min),
+                    round(lat_sec), lat_c);
+            if ((lat < 360) && (lng < 360)) size_used += g_snprintf(buffer + size_used, size - size_used, "%s", sep);
+            if (lng < 360)
+                size_used += g_snprintf(
+                    buffer + size_used, size - size_used, "%.0f°%.0f'%.0f\"%c", floor(lng_deg), floor(lng_min),
+                    round(lng_sec), lng_c);
+            break;
+        /* compiler warned about those not being handled. What to do with them?*/
+        case DEGREES_DECIMAL_ABSOLUTE:
+        case DEGREES_DECIMAL:
+            break;
     }
 }
 
@@ -456,13 +391,13 @@ void coord_format_with_sep(float lat, float lng, enum coord_format fmt, char *bu
  *    @li DEGREES_DECIMAL=>Degrees with decimal places, i.e. 20.500000°N 110.500000°E
  *    @li DEGREES_MINUTES=>Degrees and minutes, i.e. 20°30.0000' N 110°30.0000' E
  *    @li DEGREES_MINUTES_SECONDS=>Degrees, minutes and seconds, i.e. 20°30'30.00" N 110°30'30.00" E
- *    @li DEGREES_MINUTES_SECONDS_BRIEF=>Degrees, minutes and seconds but with the shortest possible string, i.e. 20°30'30"N 110°30'30"E
+ *    @li DEGREES_MINUTES_SECONDS_BRIEF=>Degrees, minutes and seconds but with the shortest possible string, i.e.
+ * 20°30'30"N 110°30'30"E
  * @param[out] buffer A buffer large enough to hold the output + a terminating NUL character (up to 31 bytes)
  * @param size The size of the buffer
  *
  */
-inline void coord_format(float lat, float lng, enum coord_format fmt, char *buffer, int size)
-{
+inline void coord_format(float lat, float lng, enum coord_format fmt, char *buffer, int size) {
     coord_format_with_sep(lat, lng, fmt, buffer, size, NULL);
 }
 
@@ -477,8 +412,7 @@ inline void coord_format(float lat, float lng, enum coord_format fmt, char *buff
  * @param size The size of the buffer
  * @param[in] sep The separator to use (if needed) between latitude and longitude (if NULL we will use a space)
  */
-inline void coord_geo_format_short(const struct coord_geo *gc, char *buffer, int size, char *sep)
-{
+inline void coord_geo_format_short(const struct coord_geo *gc, char *buffer, int size, char *sep) {
     dbg_assert(gc != NULL);
     coord_format_with_sep(gc->lat, gc->lng, DEGREES_MINUTES_SECONDS_BRIEF, buffer, size, sep);
 }
@@ -494,8 +428,7 @@ inline void coord_geo_format_short(const struct coord_geo *gc, char *buffer, int
  * @param size The size of the buffer
  * @param[in] sep The separator to use (if needed) between latitude and longitude (if NULL we will use a space)
  */
-inline void pcoord_format_degree_short(const struct pcoord *pc, char *buffer, int size, char *sep)
-{
+inline void pcoord_format_degree_short(const struct pcoord *pc, char *buffer, int size, char *sep) {
     dbg_assert(pc != NULL);
     struct coord_geo g;
     struct coord c;
@@ -516,8 +449,7 @@ inline void pcoord_format_degree_short(const struct pcoord *pc, char *buffer, in
  * @param size The size of the buffer
  * @param[in] sep The separator to use (if needed) between latitude and longitude (if NULL we will use a space)
  */
-inline void pcoord_format_absolute(const struct pcoord *pc, char *buffer, int size, char *sep)
-{
+inline void pcoord_format_absolute(const struct pcoord *pc, char *buffer, int size, char *sep) {
     dbg_assert(pc != NULL);
     struct coord_geo g;
     struct coord c;
@@ -533,8 +465,7 @@ inline void pcoord_format_absolute(const struct pcoord *pc, char *buffer, int si
  * @param[in] key A pointer to the struct coord to hash
  * @return The resulting hash
  */
-unsigned int coord_hash(const void *key)
-{
+unsigned int coord_hash(const void *key) {
     const struct coord *c = key;
     return c->x ^ c->y;
 }
@@ -547,12 +478,10 @@ unsigned int coord_hash(const void *key)
  *
  * @return TRUE if a and b are equal, FALSE otherwise
  */
-int coord_equal(const void *a, const void *b)
-{
+int coord_equal(const void *a, const void *b) {
     const struct coord *c_a = a;
     const struct coord *c_b = b;
-    if (c_a->x == c_b->x && c_a->y == c_b->y)
-        return TRUE;
+    if (c_a->x == c_b->x && c_a->y == c_b->y) return TRUE;
     return FALSE;
 }
 

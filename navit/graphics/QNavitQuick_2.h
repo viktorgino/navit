@@ -30,8 +30,7 @@
 #include <QThread>
 
 #include "navit_wrapper.h"
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 }
@@ -41,8 +40,7 @@ extern "C"
 #include "gui/navithelper.h"
 #include "qt5graphicsworker.h"
 
-class QNavitQuick_2 : public QQuickPaintedItem
-{
+class QNavitQuick_2 : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(int pitch MEMBER m_pitch WRITE setPitch NOTIFY propertiesChanged)
     Q_PROPERTY(bool autoZoom MEMBER m_autoZoom WRITE setAutozoom NOTIFY propertiesChanged)
@@ -52,7 +50,7 @@ class QNavitQuick_2 : public QQuickPaintedItem
     Q_PROPERTY(long zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
     Q_PROPERTY(NavitInstance *navit READ navitInstance WRITE setNavitInstance)
 
-public:
+   public:
     void paint(QPainter *painter);
     QNavitQuick_2(QQuickItem *parent = 0);
 
@@ -73,22 +71,19 @@ public:
     void setOrientation(int orientation);
     NavitInstance *navitInstance();
     void setNavitInstance(NavitInstance *navit);
-    int getZoomLevel()
-    {
-        return m_zoomLevel;
-    }
+    int getZoomLevel() { return m_zoomLevel; }
 
     static void attributeCallbackHandler(QNavitQuick_2 *navitGraph, NavitHandle *this_, attr *attr);
     void attributeCallback(attr *attr);
 
-protected:
+   protected:
     virtual void geometryChanged(const QRectF &newGeometry, const QRectF &oldGeometry);
     virtual void mousePressEvent(QMouseEvent *event);
     virtual void mouseReleaseEvent(QMouseEvent *event);
     virtual void mouseMoveEvent(QMouseEvent *event);
     virtual void wheelEvent(QWheelEvent *event);
 
-private:
+   private:
     GraphicsQt5 *graphics_priv;
     int m_pitch;
     bool m_autoZoom;
@@ -106,9 +101,9 @@ private:
     int m_originY;
 
     void updateZoomLevel();
-private slots:
+   private slots:
     void draw();
-signals:
+   signals:
     void leftButtonClicked(QPoint position);
     void rightButtonClicked(QPoint position);
     void positionChanged(QMouseEvent *mouse);

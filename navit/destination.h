@@ -26,4 +26,3 @@ int destination_address(NavitHandle nav);
 /* end of prototypes */
 
 #endif
-

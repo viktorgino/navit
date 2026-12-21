@@ -7,15 +7,14 @@
 #include "navithelper.h"
 
 #include <glib.h>
-extern "C"
-{
+extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
-#include "xmlconfig.h" // for NAVIT_OBJECT
+#include "xmlconfig.h"  // for NAVIT_OBJECT
 #include "map.h"
 #include "transform.h"
 
@@ -23,16 +22,12 @@ extern "C"
 #include "search.h"
 }
 
-class NavitRecentsModel : public QAbstractItemModel
-{
+class NavitRecentsModel : public QAbstractItemModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
 
-public:
-    enum RecentsModelRoles
-    {
-        LabelRole = Qt::UserRole + 1
-    };
+   public:
+    enum RecentsModelRoles { LabelRole = Qt::UserRole + 1 };
 
     explicit NavitRecentsModel(QObject *parent = 0);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -53,10 +48,10 @@ public:
     Q_INVOKABLE void addStop(int index, int position);
     Q_INVOKABLE void remove(int index);
 
-private:
+   private:
     QList<QVariantMap> m_recents;
     NavitInstance *m_navitInstance = nullptr;
     void update();
 };
 
-#endif // NAVITRECENTSMODEL_H
+#endif  // NAVITRECENTSMODEL_H

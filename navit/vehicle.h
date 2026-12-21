@@ -30,8 +30,7 @@
 
 #include <glib.h>
 
-extern "C"
-{
+extern "C" {
 #include "attr.h"
 #include "point.h"
 }
@@ -39,10 +38,9 @@ extern "C"
 typedef void *GraphicsHandle;
 typedef void *GraphicsGCHandle;
 
-class Vehicle : public QObject, public NavitVehicleInterface
-{
+class Vehicle : public QObject, public NavitVehicleInterface {
     Q_OBJECT
-public:
+   public:
     Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory, QObject *parent = nullptr);
     ~Vehicle();
 
@@ -82,14 +80,14 @@ public:
     // Setters
     void setFollowCursor(const int &followCursor);
 
-signals:
+   signals:
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
     void fixTypeChanged(double &hdop);
     void hdopChanged(double &hdop);
     void satellitesChanged(int satellites);
 
-private:
+   private:
     NavitVehicleConfig *m_config = nullptr;
     NavitVehiclePlugin *m_plugin = nullptr;
 

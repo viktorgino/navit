@@ -10,8 +10,7 @@
 
 #include <glib.h>
 
-extern "C"
-{
+extern "C" {
 #include "coord.h"
 #include "item.h"
 #include "point.h"
@@ -24,19 +23,16 @@ extern "C"
 }
 
 #define HASH_SIZE 1024
-struct hash_entry
-{
+struct hash_entry {
     enum item_type type;
     struct displayitem *di;
 };
-struct displaylist_icon_cache
-{
+struct displaylist_icon_cache {
     unsigned int seq;
 };
 
-class GraphicsDisplayList
-{
-public:
+class GraphicsDisplayList {
+   public:
     GraphicsDisplayList(Graphics &graphics);
     ~GraphicsDisplayList();
 
@@ -47,7 +43,8 @@ public:
     struct hash_entry *set_hash_entry(enum item_type type);
     /**
      * @brief Returns selection structure based on displaylist transform, projection and order.
-     * Use this function to get map selection if you are going to fetch complete item data from the map based on displayitem reference.
+     * Use this function to get map selection if you are going to fetch complete item data from the map based on
+     * displayitem reference.
      * @param displaylist
      * @returns Pointer to selection structure
      */
@@ -59,7 +56,8 @@ public:
     static int cmp_zorder(const struct displayitem *a, const struct displayitem *b);
 
     /**
-     * @brief Returns list of displayitems clicked at given coordinates. The deeper item is in current layout, the deeper it will be in the list.
+     * @brief Returns list of displayitems clicked at given coordinates. The deeper item is in current layout, the
+     * deeper it will be in the list.
      * @param displaylist
      * @param p clicked point
      * @param radius radius of clicked area
@@ -71,17 +69,19 @@ public:
     void close(struct displaylist_handle *dlh);
     void draw(struct transformation *trans, Layout *layout, int flags);
     void do_draw(int cancel, int flags);
-    void load_mapset(struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
+    void load_mapset(
+        struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
 
     static void static_do_draw(int cancel, int flags, void *context);
-    void draw_graphics(struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
+    void draw_graphics(
+        struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
     void xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout);
     void xdisplay_free();
 
-private:
+   private:
     Graphics &m_graphics;
     int busy = 0;
     int m_workload = 0;
@@ -117,6 +117,7 @@ private:
     void add_selection(struct item *item, enum item_type type);
 
     void display_add_holes(struct displayitem *di, struct item *item, char **p);
-    void display_add(struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
+    void display_add(
+        struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
 };
 #endif

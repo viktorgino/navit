@@ -30,7 +30,7 @@
 #include "geodesic.h"
 #include "emess.h"
 void geod_set(int argc, char **argv) {
-    paralist *start = 0, *curr = NULL;	/* added NULL */
+    paralist *start = 0, *curr = NULL; /* added NULL */
     double es;
     char *name;
     int i;
@@ -38,8 +38,7 @@ void geod_set(int argc, char **argv) {
     /*
      * put arguments into internal linked list
      */
-    if (argc <= 0)
-        emess(1, "no arguments in initialization list");
+    if (argc <= 0) emess(1, "no arguments in initialization list");
     for (i = 0; i < argc; ++i)
         if (i)
             curr = curr->next = pj_mkparam(argv[i]);
@@ -48,27 +47,27 @@ void geod_set(int argc, char **argv) {
     /*
      * set elliptical parameters
      */
-    if (pj_ell_set(start, &geod_a, &es))
-        emess(1, "ellipse setup failure");
+    if (pj_ell_set(start, &geod_a, &es)) emess(1, "ellipse setup failure");
     /*
      * set units
      */
-    if ((name = pj_param(start, "sunits").s)) {	/* added parentheses */
+    if ((name = pj_param(start, "sunits").s)) { /* added parentheses */
         char *s;
 
         for (i = 0; (s = pj_units[i].id) && strcmp(name, s); ++i);
-        if (!s)
-            emess(1, "%s unknown unit conversion id", name);
+        if (!s) emess(1, "%s unknown unit conversion id", name);
         fr_meter = 1. / (to_meter = atof(pj_units[i].to_meter));
-    } else
+    }
+    else
         to_meter = fr_meter = 1.;
-    if ((ellipse = es != 0.)) {	/* added parentheses */
+    if ((ellipse = es != 0.)) { /* added parentheses */
         onef = sqrt(1. - es);
         geod_f = 1 - onef;
         f2 = geod_f / 2;
         f4 = geod_f / 4;
         f64 = geod_f * geod_f / 64;
-    } else {
+    }
+    else {
         onef = 1.;
         geod_f = f2 = f4 = f64 = 0.;
     }
@@ -85,24 +84,27 @@ void geod_set(int argc, char **argv) {
             lam2 = pj_param(start, "rlon_2").f;
             geod_inv();
             geod_pre();
-        } else if ((geod_S = pj_param(start, "dS").f)) {
+        }
+        else if ((geod_S = pj_param(start, "dS").f)) {
             /* added
-            							 * parentheses
-            							 */
+             * parentheses
+             */
             al12 = pj_param(start, "rA").f;
             geod_pre();
             geod_for();
-        } else
+        }
+        else
             emess(1, "incomplete geodesic/arc info");
         if ((n_alpha = pj_param(start, "in_A").i) > 0) {
-            if (!(del_alpha = pj_param(start, "rdel_A").f))
-                emess(1, "del azimuth == 0");
-        } else if ((del_S = fabs(pj_param(start, "ddel_S").f))) {
+            if (!(del_alpha = pj_param(start, "rdel_A").f)) emess(1, "del azimuth == 0");
+        }
+        else if ((del_S = fabs(pj_param(start, "ddel_S").f))) {
             /* added
-            								 * parentheses
-            								 */
+             * parentheses
+             */
             n_S = geod_S / del_S + .5;
-        } else if ((n_S = pj_param(start, "in_S").i) <= 0)
+        }
+        else if ((n_S = pj_param(start, "in_S").i) <= 0)
             emess(1, "no interval divisor selected");
     }
     /*

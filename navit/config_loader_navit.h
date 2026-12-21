@@ -6,8 +6,7 @@
 
 #include "config_loader_layout.h"
 
-class NavitLogConfig : public QObject
-{
+class NavitLogConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool enabled MEMBER enabled)
     Q_PROPERTY(QString type MEMBER type REQUIRED)
@@ -16,7 +15,7 @@ class NavitLogConfig : public QObject
     Q_PROPERTY(int flush_time MEMBER flush_time)
     Q_PROPERTY(QString attr_types MEMBER attr_types)
 
-public:
+   public:
     bool enabled = false;
     QString type;
     QString data;
@@ -25,34 +24,31 @@ public:
     QString attr_types;
 };
 
-class NavitPluginConfig : public QObject
-{
+class NavitPluginConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString path MEMBER path REQUIRED)
     Q_PROPERTY(bool active MEMBER active)
     Q_PROPERTY(bool ondemand MEMBER ondemand)
     Q_PROPERTY(bool lazy MEMBER lazy)
-public:
+   public:
     QString path;
     bool active = true;
     bool lazy = false;
     bool ondemand = false;
 };
 
-class NavitDebugConfig : public QObject
-{
+class NavitDebugConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString name MEMBER name REQUIRED)
     Q_PROPERTY(int level MEMBER level)
     Q_PROPERTY(QString dbg_level MEMBER dbg_level)
-public:
+   public:
     QString name = "error";
     int level = 0;
     QString dbg_level;
 };
 
-class NavitVehicleConfig : public QObject
-{
+class NavitVehicleConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString name MEMBER name REQUIRED)
     Q_PROPERTY(QString source MEMBER source REQUIRED)
@@ -64,7 +60,7 @@ class NavitVehicleConfig : public QObject
     Q_PROPERTY(QString profilename MEMBER profilename)
     Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
 
-public:
+   public:
     QString name;
     QString source;
     bool enabled = false;
@@ -75,38 +71,32 @@ public:
     QString profilename;
     NavitLogConfig log;
 
-private:
-    NavitLogConfig *getLog()
-    {
-        return &log;
-    }
+   private:
+    NavitLogConfig *getLog() { return &log; }
 };
 
-class NavitTrackingConfig : public QObject
-{
+class NavitTrackingConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(int cdf_histsize MEMBER cdf_histsize)
-public:
+   public:
     int cdf_histsize = 0;
 };
 
-class NavitRouteConfig : public QObject
-{
+class NavitRouteConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(int destination_distance MEMBER destination_distance)
-public:
+   public:
     int destination_distance = 0;
 };
 
-class NavitAnnounceConfig : public QObject
-{
+class NavitAnnounceConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString type MEMBER type REQUIRED)
     Q_PROPERTY(int level0 MEMBER level0)
     Q_PROPERTY(int level1 MEMBER level1)
     Q_PROPERTY(int level2 MEMBER level2)
     Q_PROPERTY(QString unit MEMBER unit REQUIRED)
-public:
+   public:
     QString type;
     int level0 = 0;
     int level1 = 0;
@@ -114,46 +104,36 @@ public:
     QString unit;
 };
 
-class NavitNavigationConfig : public QObject
-{
+class NavitNavigationConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVector<NavitAnnounceConfig *> announce MEMBER announce CONSTANT)
-public:
+   public:
     QVector<NavitAnnounceConfig *> announce;
 
-private:
-    QVector<NavitAnnounceConfig *> getAnnounce()
-    {
-        return announce;
-    }
+   private:
+    QVector<NavitAnnounceConfig *> getAnnounce() { return announce; }
 };
 
-class NavitMap : public QObject
-{
+class NavitMap : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString type MEMBER type REQUIRED)
     Q_PROPERTY(QString data MEMBER data REQUIRED)
     Q_PROPERTY(bool enabled MEMBER enabled)
-public:
+   public:
     QString type;
     QString data;
     bool enabled = true;
 };
 
-class NavitMapset : public QObject
-{
+class NavitMapset : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVector<NavitMap *> maps MEMBER maps)
-public:
+   public:
     QVector<NavitMap *> maps;
-    QVector<NavitMap *> getMaps()
-    {
-        return maps;
-    }
+    QVector<NavitMap *> getMaps() { return maps; }
 };
 
-class NavitConfig : public QObject
-{
+class NavitConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(coord_geo *center READ getCenter CONSTANT)
     Q_PROPERTY(int zoom MEMBER zoom REQUIRED)
@@ -173,7 +153,7 @@ class NavitConfig : public QObject
     Q_PROPERTY(NavitNavigationConfig *navigation READ getNavigation CONSTANT)
     Q_PROPERTY(QVector<NavitMapset *> mapsets MEMBER mapsets)
 
-public:
+   public:
     coord_geo center = {0.0, 0.0};
     int zoom = 256;
     bool vehicle_tracking = false;
@@ -212,43 +192,16 @@ public:
     int waypoints_flag = 0;
     bool auto_switch = true; /*auto switching between day/night layout enabled ?*/
 
-private:
-    NavitLogConfig *getLog()
-    {
-        return &log;
-    }
-    QVector<NavitPluginConfig *> getPlugins()
-    {
-        return plugins;
-    }
-    QVector<NavitDebugConfig *> getDebug()
-    {
-        return debug;
-    }
-    QVector<NavitVehicleConfig *> getVehicle()
-    {
-        return vehicle;
-    }
-    NavitTrackingConfig *getTracking()
-    {
-        return &tracking;
-    }
-    NavitRouteConfig *getRoute()
-    {
-        return &route;
-    }
-    NavitNavigationConfig *getNavigation()
-    {
-        return &navigation;
-    }
-    QVector<NavitMapset *> getMapsets()
-    {
-        return mapsets;
-    }
-    coord_geo *getCenter()
-    {
-        return &center;
-    }
+   private:
+    NavitLogConfig *getLog() { return &log; }
+    QVector<NavitPluginConfig *> getPlugins() { return plugins; }
+    QVector<NavitDebugConfig *> getDebug() { return debug; }
+    QVector<NavitVehicleConfig *> getVehicle() { return vehicle; }
+    NavitTrackingConfig *getTracking() { return &tracking; }
+    NavitRouteConfig *getRoute() { return &route; }
+    NavitNavigationConfig *getNavigation() { return &navigation; }
+    QVector<NavitMapset *> getMapsets() { return mapsets; }
+    coord_geo *getCenter() { return &center; }
 };
 
 Q_DECLARE_METATYPE(NavitLogConfig *)

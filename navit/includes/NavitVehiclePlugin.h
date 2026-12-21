@@ -7,9 +7,8 @@
 #include "coord.h"
 #include "attr.h"
 
-class NavitVehiclePlugin
-{
-public:
+class NavitVehiclePlugin {
+   public:
     virtual int position_attr_get(enum attr_type type, struct attr *attr) = 0;
     virtual int set_attr(struct attr *attr) = 0;
 
@@ -26,9 +25,8 @@ public:
     virtual void positionChanged(const coord_geo &position) = 0;
 };
 
-class NavitVehicleFactory
-{
-public:
+class NavitVehicleFactory {
+   public:
     virtual NavitVehiclePlugin *instantiate(NavitInterface *navit) = 0;
 };
 #define NavitVehicleFactory_iid "navit.NavitVehicleFactory"

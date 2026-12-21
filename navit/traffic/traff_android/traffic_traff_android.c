@@ -65,8 +65,7 @@
 /**
  * @brief Stores information about the plugin instance.
  */
-struct traffic_priv
-{
+struct traffic_priv {
     NavitHandle nav;                     /**< The navit instance */
     struct callback *cbid;               /**< The callback function for TraFF feeds **/
     int position_valid;                  /**< Whether Navit currently has a valid position */
@@ -82,23 +81,19 @@ struct traffic_message **traffic_traff_android_get_messages(struct traffic_priv 
 /**
  * @brief Destructor.
  */
-void traffic_traff_android_destroy(struct traffic_priv *this_)
-{
+void traffic_traff_android_destroy(struct traffic_priv *this_) {
     jmethodID cid;
 
     cid = (*jnienv)->GetMethodID(jnienv, this_->NavitTraffClass, "close", "()V");
-    if (cid == NULL)
-    {
+    if (cid == NULL) {
         dbg(lvl_error, "no method found");
         return; /* exception thrown */
     }
     (*jnienv)->CallVoidMethod(jnienv, this_->NavitTraff, cid);
 
-    if (this_->position_rect)
-        g_free(this_->position_rect);
+    if (this_->position_rect) g_free(this_->position_rect);
     this_->position_rect = NULL;
-    if (this_->route_map_sel)
-        route_free_selection(this_->route_map_sel);
+    if (this_->route_map_sel) route_free_selection(this_->route_map_sel);
     this_->route_map_sel = NULL;
 }
 
@@ -107,10 +102,7 @@ void traffic_traff_android_destroy(struct traffic_priv *this_)
  *
  * @return Always `NULL`
  */
-struct traffic_message **traffic_traff_android_get_messages(struct traffic_priv *this_)
-{
-    return NULL;
-}
+struct traffic_message **traffic_traff_android_get_messages(struct traffic_priv *this_) { return NULL; }
 
 /**
  * @brief The methods implemented by this plugin
@@ -126,8 +118,7 @@ static struct traffic_methods traffic_traff_android_meth = {
  * @param this_ Private data for the module instance
  * @param feed Feed data in string form
  */
-static void traffic_traff_android_on_feed_received(struct traffic_priv *this_, char *feed)
-{
+static void traffic_traff_android_on_feed_received(struct traffic_priv *this_, char *feed) {
     struct attr *attr;
     struct attr_iter *a_iter;
     struct traffic *traffic = NULL;
@@ -136,21 +127,18 @@ static void traffic_traff_android_on_feed_received(struct traffic_priv *this_, c
     dbg(lvl_debug, "enter");
     attr = g_new0(struct attr, 1);
     a_iter = navit_attr_iter_new();
-    if (navit_get_attr(this_->nav, attr_traffic, attr, a_iter))
-        traffic = (struct traffic *)attr->u.navit_object;
+    if (navit_get_attr(this_->nav, attr_traffic, attr, a_iter)) traffic = (struct traffic *)attr->u.navit_object;
     navit_attr_iter_destroy(a_iter);
     g_free(attr);
 
-    if (!traffic)
-    {
+    if (!traffic) {
         dbg(lvl_error, "failed to obtain traffic instance");
         return;
     }
 
     dbg(lvl_debug, "processing traffic feed:\n%s", feed);
     messages = traffic_get_messages_from_xml_string(traffic, feed);
-    if (messages)
-    {
+    if (messages) {
         dbg(lvl_debug, "got messages from feed, processing");
         traffic_process_messages(traffic, messages);
         g_free(messages);
@@ -162,8 +150,7 @@ static void traffic_traff_android_on_feed_received(struct traffic_priv *this_, c
  *
  * @param this_ The instance which will handle the selection update
  */
-static void traffic_traff_android_set_selection(struct traffic_priv *this_)
-{
+static void traffic_traff_android_set_selection(struct traffic_priv *this_) {
     struct route *route;
     struct coord_geo lu, rl;
     gchar *filter_list;
@@ -171,39 +158,36 @@ static void traffic_traff_android_set_selection(struct traffic_priv *this_)
     gchar *min_road_class;
     jmethodID cid;
 
-    if (this_->route_map_sel)
-        route_free_selection(this_->route_map_sel);
+    if (this_->route_map_sel) route_free_selection(this_->route_map_sel);
     this_->route_map_sel = NULL;
     if (navit_get_destination_count(this_->nav) && (route = (navit_get_route(this_->nav))))
         this_->route_map_sel = route_get_selection(route);
 
     /* start building the filter list */
     filter_list = g_strconcat_printf(NULL, "<filter_list>\n");
-    if (this_->position_rect)
-    {
+    if (this_->position_rect) {
         transform_to_geo(projection_mg, &this_->position_rect->lu, &lu);
         transform_to_geo(projection_mg, &this_->position_rect->rl, &rl);
-        filter_list = g_strconcat_printf(filter_list, "    <filter bbox=\"%.5f %.5f %.5f %.5f\"/>\n",
-                                         rl.lat, lu.lng, lu.lat, rl.lng);
+        filter_list = g_strconcat_printf(
+            filter_list, "    <filter bbox=\"%.5f %.5f %.5f %.5f\"/>\n", rl.lat, lu.lng, lu.lat, rl.lng);
     }
-    for (struct map_selection *sel = this_->route_map_sel; sel; sel = sel->next)
-    {
+    for (struct map_selection *sel = this_->route_map_sel; sel; sel = sel->next) {
         transform_to_geo(projection_mg, &sel->u.c_rect.lu, &lu);
         transform_to_geo(projection_mg, &sel->u.c_rect.rl, &rl);
         min_road_class = order_to_min_road_class(sel->order);
         if (!min_road_class)
-            filter_list = g_strconcat_printf(filter_list, "    <filter bbox=\"%.5f %.5f %.5f %.5f\"/>\n",
-                                             rl.lat, lu.lng, lu.lat, rl.lng);
+            filter_list = g_strconcat_printf(
+                filter_list, "    <filter bbox=\"%.5f %.5f %.5f %.5f\"/>\n", rl.lat, lu.lng, lu.lat, rl.lng);
         else
-            filter_list = g_strconcat_printf(filter_list, "    <filter min_road_class=\"%s\" bbox=\"%.5f %.5f %.5f %.5f\"/>\n",
-                                             min_road_class, rl.lat, lu.lng, lu.lat, rl.lng);
+            filter_list = g_strconcat_printf(
+                filter_list, "    <filter min_road_class=\"%s\" bbox=\"%.5f %.5f %.5f %.5f\"/>\n", min_road_class,
+                rl.lat, lu.lng, lu.lat, rl.lng);
     }
     /* the trailing \0 is required for NewStringUTF */
     filter_list = g_strconcat_printf(filter_list, "</filter_list>\0");
     j_filter_list = (*jnienv)->NewStringUTF(jnienv, filter_list);
     cid = (*jnienv)->GetMethodID(jnienv, this_->NavitTraffClass, "onFilterUpdate", "(Ljava/lang/String;)V");
-    if (cid)
-        (*jnienv)->CallVoidMethod(jnienv, this_->NavitTraff, cid, j_filter_list);
+    if (cid) (*jnienv)->CallVoidMethod(jnienv, this_->NavitTraff, cid, j_filter_list);
     g_free(filter_list);
 }
 
@@ -212,8 +196,7 @@ static void traffic_traff_android_set_selection(struct traffic_priv *this_)
  *
  * @param this_ The instance which will handle the destination update
  */
-static void traffic_traff_android_destination_callback(struct traffic_priv *this_)
-{
+static void traffic_traff_android_destination_callback(struct traffic_priv *this_) {
     traffic_traff_android_set_selection(this_);
 }
 
@@ -227,11 +210,9 @@ static void traffic_traff_android_destination_callback(struct traffic_priv *this
  * @param this_ The instance which will handle the navigation status update
  * @param status The status of the navigation engine (the value of the {@code nav_status} attribute)
  */
-static void traffic_traff_android_status_callback(struct traffic_priv *this_, int status)
-{
+static void traffic_traff_android_status_callback(struct traffic_priv *this_, int status) {
     int new_position_valid = (status != 1);
-    if (new_position_valid && !this_->position_valid)
-    {
+    if (new_position_valid && !this_->position_valid) {
         this_->position_valid = new_position_valid;
         traffic_traff_android_set_selection(this_);
     }
@@ -251,15 +232,13 @@ static void traffic_traff_android_status_callback(struct traffic_priv *this_, in
  * @param navit The Navit instance
  * @param vehicle The vehicle which delivered the position update and from which the position can be queried
  */
-static void traffic_traff_android_position_callback(struct traffic_priv *this_, NavitHandle navit,
-                                                    struct vehicle *vehicle)
-{
+static void traffic_traff_android_position_callback(
+    struct traffic_priv *this_, NavitHandle navit, struct vehicle *vehicle) {
     struct attr attr;
     struct coord c;
     struct coord_rect cr;
     jmethodID cid;
-    if (!vehicle_get_attr(vehicle, attr_position_coord_geo, &attr, NULL))
-        return;
+    if (!vehicle_get_attr(vehicle, attr_position_coord_geo, &attr, NULL)) return;
     transform_from_geo(projection_mg, attr.u.coord_geo, &c);
     cr.lu = c;
     cr.rl = c;
@@ -267,10 +246,8 @@ static void traffic_traff_android_position_callback(struct traffic_priv *this_, 
     cr.rl.x += POSITION_RECT_SIZE;
     cr.lu.y += POSITION_RECT_SIZE;
     cr.rl.y -= POSITION_RECT_SIZE;
-    if (!this_->position_rect)
-        this_->position_rect = g_new0(struct coord_rect, 1);
-    if (!coord_rect_contains(this_->position_rect, &cr.lu) || !coord_rect_contains(this_->position_rect, &cr.rl))
-    {
+    if (!this_->position_rect) this_->position_rect = g_new0(struct coord_rect, 1);
+    if (!coord_rect_contains(this_->position_rect, &cr.lu) || !coord_rect_contains(this_->position_rect, &cr.rl)) {
         cr.lu.x -= POSITION_RECT_SIZE;
         cr.rl.x += POSITION_RECT_SIZE;
         cr.lu.y += POSITION_RECT_SIZE;
@@ -285,37 +262,34 @@ static void traffic_traff_android_position_callback(struct traffic_priv *this_, 
  *
  * @return True on success, false on failure
  */
-static int traffic_traff_android_init(struct traffic_priv *this_)
-{
+static int traffic_traff_android_init(struct traffic_priv *this_) {
     jmethodID cid;
     struct route *route;
     struct attr attr;
     struct navigation *navigation;
 
-    if (!android_find_class_global("org/navitproject/navit/NavitTraff", &this_->NavitTraffClass))
-        return 0;
+    if (!android_find_class_global("org/navitproject/navit/NavitTraff", &this_->NavitTraffClass)) return 0;
     cid = (*jnienv)->GetMethodID(jnienv, this_->NavitTraffClass, "<init>", "(Landroid/content/Context;J)V");
-    if (cid == NULL)
-    {
+    if (cid == NULL) {
         dbg(lvl_error, "no method found");
         return 0; /* exception thrown */
     }
-    this_->NavitTraff = (*jnienv)->NewObject(jnienv, this_->NavitTraffClass, cid, android_activity,
-                                             (jlong)this_->cbid);
+    this_->NavitTraff = (*jnienv)->NewObject(jnienv, this_->NavitTraffClass, cid, android_activity, (jlong)this_->cbid);
     dbg(lvl_debug, "result=%p", this_->NavitTraff);
-    if (!this_->NavitTraff)
-        return 0;
-    if (this_->NavitTraff)
-        this_->NavitTraff = (*jnienv)->NewGlobalRef(jnienv, this_->NavitTraff);
+    if (!this_->NavitTraff) return 0;
+    if (this_->NavitTraff) this_->NavitTraff = (*jnienv)->NewGlobalRef(jnienv, this_->NavitTraff);
 
     /* register callbacks for position and destination changes */
-    navit_add_callback(this_->nav, callback_new_attr_1(callback_cast(traffic_traff_android_position_callback),
-                                                       attr_position_coord_geo, this_));
-    navit_add_callback(this_->nav, callback_new_attr_1(callback_cast(traffic_traff_android_destination_callback),
-                                                       attr_destination, this_));
+    navit_add_callback(
+        this_->nav,
+        callback_new_attr_1(callback_cast(traffic_traff_android_position_callback), attr_position_coord_geo, this_));
+    navit_add_callback(
+        this_->nav,
+        callback_new_attr_1(callback_cast(traffic_traff_android_destination_callback), attr_destination, this_));
     if ((navigation = navit_get_navigation(this_->nav)))
-        navigation_register_callback(navigation, attr_nav_status,
-                                     callback_new_attr_1(callback_cast(traffic_traff_android_status_callback), attr_nav_status, this_));
+        navigation_register_callback(
+            navigation, attr_nav_status,
+            callback_new_attr_1(callback_cast(traffic_traff_android_status_callback), attr_nav_status, this_));
 
     return 1;
 }
@@ -330,9 +304,8 @@ static int traffic_traff_android_init(struct traffic_priv *this_)
  *
  * @return A pointer to a `traffic_priv` structure for the plugin instance
  */
-static struct traffic_priv *traffic_traff_android_new(NavitHandle nav, struct traffic_methods *meth,
-                                                      struct attr **attrs, struct callback_list *cbl)
-{
+static struct traffic_priv *traffic_traff_android_new(
+    NavitHandle nav, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     struct traffic_priv *ret;
 
     dbg(lvl_debug, "enter");
@@ -356,8 +329,7 @@ static struct traffic_priv *traffic_traff_android_new(NavitHandle nav, struct tr
  *
  * This function is called once on startup.
  */
-void plugin_init(void)
-{
+void plugin_init(void) {
     dbg(lvl_debug, "enter");
 
     plugin_register_category_traffic("traff_android", traffic_traff_android_new);

@@ -22,31 +22,33 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-struct attr;
-struct callback_list;
-struct gui;
-// PLUGIN_FUNC1(draw, struct container *, co)
-// PLUGIN_FUNC3(popup, struct container *, map, struct popup *, p, struct popup_item **, list)
-// PLUGIN_CATEGORY(graphics, (NavitHandle nav, struct graphics_methods *meth, struct attr **attrs, struct callback_list *cbl))
+    struct attr;
+    struct callback_list;
+    struct gui;
+    // PLUGIN_FUNC1(draw, struct container *, co)
+    // PLUGIN_FUNC3(popup, struct container *, map, struct popup *, p, struct popup_item **, list)
+    // PLUGIN_CATEGORY(graphics, (NavitHandle nav, struct graphics_methods *meth, struct attr **attrs, struct
+    // callback_list *cbl))
 
-// PLUGIN_CATEGORY(map, (struct map_methods *meth, struct attr **attrs, struct callback_list *cbl))
-// PLUGIN_CATEGORY(speech, (struct speech_methods *meth, struct attr **attrs, struct attr *parent))
-// PLUGIN_CATEGORY(vehicle, (struct vehicle_methods *meth, struct callback_list *cbl, struct attr **attrs))
-// PLUGIN_CATEGORY(event, (struct event_methods *meth))
-// PLUGIN_CATEGORY(font, (void *meth))
-// PLUGIN_CATEGORY(traffic, (NavitHandle nav, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl))
+    // PLUGIN_CATEGORY(map, (struct map_methods *meth, struct attr **attrs, struct callback_list *cbl))
+    // PLUGIN_CATEGORY(speech, (struct speech_methods *meth, struct attr **attrs, struct attr *parent))
+    // PLUGIN_CATEGORY(vehicle, (struct vehicle_methods *meth, struct callback_list *cbl, struct attr **attrs))
+    // PLUGIN_CATEGORY(event, (struct event_methods *meth))
+    // PLUGIN_CATEGORY(font, (void *meth))
+    // PLUGIN_CATEGORY(traffic, (NavitHandle nav, struct traffic_methods *meth, struct attr **attrs, struct
+    // callback_list *cbl))
 
-struct graphics_priv;
-struct graphics_methods;
+    struct graphics_priv;
+    struct graphics_methods;
 
-struct map_priv;
-struct map_methods;
+    struct map_priv;
+    struct map_methods;
 
-struct event_priv;
-struct event_methods;
+    struct event_priv;
+    struct event_methods;
 
-struct vehicle_priv;
-struct vehicle_methods;
+    struct vehicle_priv;
+    struct vehicle_methods;
 
 #ifdef __cplusplus
 }

@@ -1,11 +1,8 @@
 #include "navitlayoutsmodel.h"
 
-NavitLayoutsModel::NavitLayoutsModel(QObject *parent)
-{
-}
+NavitLayoutsModel::NavitLayoutsModel(QObject *parent) {}
 
-QHash<int, QByteArray> NavitLayoutsModel::roleNames() const
-{
+QHash<int, QByteArray> NavitLayoutsModel::roleNames() const {
     QHash<int, QByteArray> roles;
     roles[NameRole] = "name";
     roles[ActionRole] = "action";
@@ -13,10 +10,8 @@ QHash<int, QByteArray> NavitLayoutsModel::roleNames() const
     return roles;
 }
 
-QVariant NavitLayoutsModel::data(const QModelIndex &index, int role) const
-{
-    if (index.row() < 0 || index.row() >= m_layouts.count())
-        return QVariant();
+QVariant NavitLayoutsModel::data(const QModelIndex &index, int role) const {
+    if (index.row() < 0 || index.row() >= m_layouts.count()) return QVariant();
 
     const QVariantMap *poi = &m_layouts.at(index.row());
 
@@ -29,45 +24,28 @@ QVariant NavitLayoutsModel::data(const QModelIndex &index, int role) const
     return QVariant();
 }
 
-int NavitLayoutsModel::rowCount(const QModelIndex &parent) const
-{
-    return m_layouts.count();
-}
+int NavitLayoutsModel::rowCount(const QModelIndex &parent) const { return m_layouts.count(); }
 
-Qt::ItemFlags NavitLayoutsModel::flags(const QModelIndex &index) const
-{
+Qt::ItemFlags NavitLayoutsModel::flags(const QModelIndex &index) const {
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
 }
 
-bool NavitLayoutsModel::setData(const QModelIndex &index, const QVariant &value, int role)
-{
-    return false;
-}
+bool NavitLayoutsModel::setData(const QModelIndex &index, const QVariant &value, int role) { return false; }
 
-QModelIndex NavitLayoutsModel::index(int row, int column, const QModelIndex &parent) const
-{
+QModelIndex NavitLayoutsModel::index(int row, int column, const QModelIndex &parent) const {
     return createIndex(row, column);
 }
 
-QModelIndex NavitLayoutsModel::parent(const QModelIndex &child) const
-{
-    return QModelIndex();
-}
+QModelIndex NavitLayoutsModel::parent(const QModelIndex &child) const { return QModelIndex(); }
 
-int NavitLayoutsModel::columnCount(const QModelIndex &parent) const
-{
-    return 0;
-}
+int NavitLayoutsModel::columnCount(const QModelIndex &parent) const { return 0; }
 
-void NavitLayoutsModel::setNavit(NavitInstance *navit)
-{
+void NavitLayoutsModel::setNavit(NavitInstance *navit) {
     m_navitInstance = navit;
     update();
 }
-void NavitLayoutsModel::update()
-{
-    if (m_navitInstance)
-    {
+void NavitLayoutsModel::update() {
+    if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
 
         beginResetModel();
@@ -76,23 +54,19 @@ void NavitLayoutsModel::update()
 
         Layout *activeLayout = navit.getCurrentLayout();
 
-        for (Layout *layout : navit.getLayouts())
-        {
+        for (Layout *layout : navit.getLayouts()) {
             QVariantMap layouts;
-            if (!layout)
-            {
+            if (!layout) {
                 qWarning() << "Got an invalid layout";
                 continue;
             }
 
             layouts.insert("name", layout->getName());
             layouts.insert("action", "setLayout");
-            if (activeLayout && activeLayout->getName() == layout->getName())
-            {
+            if (activeLayout && activeLayout->getName() == layout->getName()) {
                 layouts.insert("imageUrl", "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg");
             }
-            else
-            {
+            else {
                 layouts.insert("imageUrl", "");
             }
 
@@ -104,10 +78,8 @@ void NavitLayoutsModel::update()
     }
 }
 
-void NavitLayoutsModel::setLayout(QString name)
-{
-    if (m_navitInstance)
-    {
+void NavitLayoutsModel::setLayout(QString name) {
+    if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
         navit.set_layout_by_name(name.toUtf8().data());
         update();

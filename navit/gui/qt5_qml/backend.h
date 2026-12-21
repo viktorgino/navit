@@ -14,8 +14,7 @@
 #include "item.h"
 #include "attr.h"
 
-class Backend : public QObject
-{
+class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QQmlListProperty<QObject> pois READ getPois NOTIFY poisChanged)
     Q_PROPERTY(QQmlListProperty<QObject> bookmarks READ getBookmarks NOTIFY bookmarksChanged)
@@ -31,7 +30,7 @@ class Backend : public QObject
     Q_PROPERTY(QString currentTown READ currentTown NOTIFY currentTownChanged)
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
 
-public:
+   public:
     explicit Backend(QObject *parent = 0);
 
     void showMenu(struct point *p);
@@ -55,7 +54,7 @@ public:
     QString currentTown();
     QString currentStreet();
 
-signals:
+   signals:
     void displayMenu(QString source);
     void hideMenu();
     void poisChanged();
@@ -71,7 +70,7 @@ signals:
     void currentTownChanged();
     void currentStreetChanged();
 
-public slots:
+   public slots:
     void get_maps();
     void get_pois();
     void get_bookmarks();
@@ -88,7 +87,7 @@ public slots:
     void setSearchContext(QString text);
     void block_draw();
 
-private:
+   private:
     NavitHandle nav;
     struct point *p;
     struct coord_geo g;
@@ -112,4 +111,4 @@ private:
     enum attr_type _search_context;
 };
 
-#endif // BACKEND_H
+#endif  // BACKEND_H

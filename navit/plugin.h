@@ -21,8 +21,7 @@
 #define PLUGIN_H
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
 #include <string.h>
@@ -46,8 +45,7 @@ extern "C"
      * functionality (GUI, graphics, map etc.). Consequently the category determines the API
      * offered by a plugin.
      */
-    enum plugin_category
-    {
+    enum plugin_category {
         /** Category for plugins which implement a graphics backend. */
         plugin_category_graphics,
         /** Category for plugins which implement a GUI frontend. */
@@ -72,8 +70,7 @@ extern "C"
 
     struct container;
 
-    struct name_val
-    {
+    struct name_val {
         char *name;
         void *val;
     };

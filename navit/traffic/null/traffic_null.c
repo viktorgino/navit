@@ -46,19 +46,17 @@
  * @brief Stores information about the plugin instance.
  */
 struct traffic_priv {
-    NavitHandle nav;         /*!< The navit instance */
+    NavitHandle nav; /*!< The navit instance */
 };
 
-struct traffic_message ** traffic_null_get_messages(struct traffic_priv * this_);
+struct traffic_message **traffic_null_get_messages(struct traffic_priv *this_);
 
 /**
  * @brief Returns an empty traffic report.
  *
  * @return Always `NULL`
  */
-struct traffic_message ** traffic_null_get_messages(struct traffic_priv * this_) {
-    return NULL;
-}
+struct traffic_message **traffic_null_get_messages(struct traffic_priv *this_) { return NULL; }
 
 /**
  * @brief The methods implemented by this plugin
@@ -78,8 +76,8 @@ static struct traffic_methods traffic_null_meth = {
  *
  * @return A pointer to a `traffic_priv` structure for the plugin instance
  */
-static struct traffic_priv * traffic_null_new(NavitHandle nav, struct traffic_methods *meth,
-        struct attr **attrs, struct callback_list *cbl) {
+static struct traffic_priv *traffic_null_new(
+    NavitHandle nav, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     struct traffic_priv *ret;
 
     dbg(lvl_debug, "enter");

@@ -25,12 +25,12 @@
 #include "attr.h"
 
 struct messagelist {
-    struct message *messages;	/**< All the messages that can currently be shown */
-    int last_mid;							/**< Last Message ID */
-    int maxage;								/**< Maximum age of messages */
-    int maxnum;								/**< Maximum number of messages */
-    struct callback *msg_cleanup_cb;			/**< Callback to clean up the messages */
-    struct event_timeout *msg_cleanup_to;		/**< Idle event to clean up the messages */
+    struct message *messages;             /**< All the messages that can currently be shown */
+    int last_mid;                         /**< Last Message ID */
+    int maxage;                           /**< Maximum age of messages */
+    int maxnum;                           /**< Maximum number of messages */
+    struct callback *msg_cleanup_cb;      /**< Callback to clean up the messages */
+    struct event_timeout *msg_cleanup_to; /**< Idle event to clean up the messages */
 };
 
 int message_new(struct messagelist *this_, const char *message) {
@@ -48,7 +48,8 @@ int message_new(struct messagelist *this_, const char *message) {
 }
 
 int message_delete(struct messagelist *this_, int mid) {
-    struct message *msg,*last;;
+    struct message *msg, *last;
+    ;
 
     msg = this_->messages;
     last = NULL;
@@ -65,7 +66,8 @@ int message_delete(struct messagelist *this_, int mid) {
     if (msg) {
         if (last) {
             last->next = msg->next;
-        } else {
+        }
+        else {
             this_->messages = msg->next;
         }
 
@@ -73,13 +75,14 @@ int message_delete(struct messagelist *this_, int mid) {
         g_free(msg);
 
         return 1;
-    } else {
+    }
+    else {
         return 0;
     }
 }
 
 static void message_cleanup(struct messagelist *this_) {
-    struct message *msg,*next,*prev=NULL;
+    struct message *msg, *next, *prev = NULL;
     int i;
     time_t now;
 
@@ -100,7 +103,8 @@ static void message_cleanup(struct messagelist *this_) {
 
     if (prev) {
         prev->next = NULL;
-    } else {
+    }
+    else {
         this_->messages = NULL;
     }
 
@@ -114,20 +118,21 @@ static void message_cleanup(struct messagelist *this_) {
     }
 }
 
-struct messagelist
-*messagelist_new(struct attr **attrs) {
+struct messagelist *messagelist_new(struct attr **attrs) {
     struct messagelist *this = g_new0(struct messagelist, 1);
-    struct attr num_attr,age_attr;
+    struct attr num_attr, age_attr;
 
     if (attr_generic_get_attr(attrs, NULL, attr_message_maxage, &age_attr, NULL)) {
         this->maxage = age_attr.u.num;
-    } else {
+    }
+    else {
         this->maxage = 10;
     }
 
     if (attr_generic_get_attr(attrs, NULL, attr_message_maxnum, &num_attr, NULL)) {
         this->maxnum = num_attr.u.num;
-    } else {
+    }
+    else {
         this->maxnum = 3;
     }
 
@@ -135,13 +140,9 @@ struct messagelist
 }
 
 void messagelist_init(struct messagelist *this_) {
-    if (!event_system())
-        return;
+    if (!event_system()) return;
     this_->msg_cleanup_cb = callback_new_1(callback_cast(message_cleanup), this_);
     this_->msg_cleanup_to = event_add_timeout(1000, 1, this_->msg_cleanup_cb);
 }
 
-struct message
-*message_get(struct messagelist *this_) {
-    return this_->messages;
-}
+struct message *message_get(struct messagelist *this_) { return this_->messages; }
