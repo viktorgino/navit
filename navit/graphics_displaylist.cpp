@@ -69,7 +69,7 @@ void GraphicsDisplayList::load_mapset(struct mapset *mapset, struct transformati
     if (m_display_context.trans != trans)
         m_display_context.trans = transform_dup(trans);
     m_workload = async ? 100 : 0;
-    cb = cb;
+    this->cb = cb;
     seq++;
     m_order = order > 0 ? order : 0;
     busy = 1;
@@ -184,6 +184,7 @@ void GraphicsDisplayList::close(struct displaylist_handle *dlh)
 
 GraphicsDisplayList::~GraphicsDisplayList()
 {
+    xdisplay_free();
     if (m_display_context.trans)
         transform_destroy(m_display_context.trans);
 }
@@ -205,7 +206,7 @@ void GraphicsDisplayList::xdisplay_free()
         while (di)
         {
             struct displayitem *next = di->next;
-            g_free(di);
+            delete di;
             di = next;
         }
         hash_entry.di = NULL;
@@ -532,12 +533,12 @@ void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item 
     while (item_attr_get(item, attr_poly_hole, &attr))
     {
         QVector<LayoutCoord *> hole;
-        di->holes.append(hole);
         for (int i = 0; i < attr.u.poly_hole->coord_count; i++)
         {
             coord &c = attr.u.poly_hole->coord[i];
             hole.append(new LayoutCoord(c.x, c.y));
         }
+        di->holes.append(std::move(hole));
     }
 }
 
@@ -764,6 +765,8 @@ int GraphicsDisplayList::within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, 
 
 int GraphicsDisplayList::within_dist_polyline(LayoutCoord *p, QVector<LayoutCoord *> &line_pnt, int dist, int close)
 {
+    if (line_pnt.size() < 2)
+        return 0;
     int i;
     for (i = 0; i < line_pnt.size() - 1; i++)
     {
@@ -779,6 +782,8 @@ int GraphicsDisplayList::within_dist_polyline(LayoutCoord *p, QVector<LayoutCoor
 
 int GraphicsDisplayList::within_dist_polygon(LayoutCoord *p, QVector<LayoutCoord *> &poly_pnt, int dist)
 {
+    if (poly_pnt.size() < 3)
+        return 0;
     int i, j, c = 0;
     for (i = 0, j = poly_pnt.size() - 1; i < poly_pnt.size(); j = i++)
     {
@@ -798,6 +803,8 @@ int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, LayoutC
     QVector<LayoutCoord *> pa;
 
     transform_point_buf(m_display_context.trans, m_display_context.pro, di->coords, pa, 0, 0, NULL);
+    if (pa.isEmpty())
+        return 0;
 
     if (di->item.type < type_line)
     {

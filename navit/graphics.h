@@ -42,12 +42,13 @@
 
 // #include <geos.h>
 
+#include <glib.h>
+
 extern "C"
 {
 #include "coord.h"
 #include "item.h"
 #include "point.h"
-#include <glib.h>
 }
 
 typedef QVector<QVector<LayoutCoord *>> DisplayitemPolyHoles;
@@ -158,13 +159,24 @@ struct graphics_data_image
  */
 struct displayitem
 {
-    struct displayitem *next;
-    struct item item;
+    struct displayitem *next = nullptr;
+    struct item item{};
     QString label;
     DisplayitemPolyHoles holes;
-    int z_order;
-    int flags;
+    int z_order = 0;
+    int flags = 0;
     QVector<LayoutCoord *> coords;
+
+    ~displayitem()
+    {
+        qDeleteAll(coords);
+        coords.clear();
+        for (auto &hole : holes)
+        {
+            qDeleteAll(hole);
+        }
+        holes.clear();
+    }
 };
 
 /* prototypes */

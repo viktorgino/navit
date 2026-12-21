@@ -8,6 +8,8 @@
 #include "config_loader_layout.h"
 #include "transform_2.h"
 
+#include <glib.h>
+
 extern "C"
 {
 #include "coord.h"
@@ -19,7 +21,6 @@ extern "C"
 #include "debug.h"
 #include "map.h"
 #include "mapset.h"
-#include <glib.h>
 }
 
 #define HASH_SIZE 1024
@@ -82,23 +83,26 @@ public:
 
 private:
     Graphics &m_graphics;
-    int busy;
-    int m_workload;
-    struct callback *cb;
-    Layout *m_layout, *m_layout_hashed;
-    struct display_context m_display_context;
-    int m_order, m_order_hashed, m_max_offset;
-    struct mapset *m_mapset;
-    struct mapset_handle *m_mapset_handle;
-    struct map *m;
-    int conv;
-    struct map_selection *m_map_selection;
-    struct map_rect *m_map_rect;
-    struct callback *idle_cb;
-    struct event_idle *idle_ev;
-    unsigned int seq;
-    std::array<hash_entry, HASH_SIZE> m_hash_entries;
-    GList *m_selection;
+    int busy = 0;
+    int m_workload = 0;
+    struct callback *cb = nullptr;
+    Layout *m_layout = nullptr;
+    Layout *m_layout_hashed = nullptr;
+    struct display_context m_display_context{};
+    int m_order = 0;
+    int m_order_hashed = 0;
+    int m_max_offset = 0;
+    struct mapset *m_mapset = nullptr;
+    struct mapset_handle *m_mapset_handle = nullptr;
+    struct map *m = nullptr;
+    int conv = 0;
+    struct map_selection *m_map_selection = nullptr;
+    struct map_rect *m_map_rect = nullptr;
+    struct callback *idle_cb = nullptr;
+    struct event_idle *idle_ev = nullptr;
+    unsigned int seq = 0;
+    std::array<hash_entry, HASH_SIZE> m_hash_entries{};
+    GList *m_selection = nullptr;
 
     int displayitem_within_dist(struct displayitem *di, LayoutCoord *p, int dist);
     int within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, LayoutCoord *line_p1, int dist);
