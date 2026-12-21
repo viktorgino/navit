@@ -117,6 +117,23 @@ class NavitNavigationConfig : public QObject {
     QVector<NavitAnnounceConfig *> getAnnounce() { return announce; }
 };
 
+class NavitSpeechConfig : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool enabled MEMBER enabled)
+    Q_PROPERTY(QString type MEMBER type)
+    Q_PROPERTY(QString cmdline MEMBER cmdline)
+    Q_PROPERTY(QString voice MEMBER voice)
+    Q_PROPERTY(double rate MEMBER rate)
+    Q_PROPERTY(double volume MEMBER volume)
+   public:
+    bool enabled = true;
+    QString type = "qt"; /**< "qt", "cmdline", or "null" */
+    QString cmdline;     /**< Command template for cmdline backend (e.g. "espeak-ng %s") */
+    QString voice;
+    double rate = 0.0;
+    double volume = 1.0;
+};
+
 class NavitMap : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString type MEMBER type REQUIRED)
@@ -155,6 +172,7 @@ class NavitConfig : public QObject {
     Q_PROPERTY(NavitTrackingConfig *tracking READ getTracking CONSTANT)
     Q_PROPERTY(NavitRouteConfig *route READ getRoute CONSTANT)
     Q_PROPERTY(NavitNavigationConfig *navigation READ getNavigation CONSTANT)
+    Q_PROPERTY(NavitSpeechConfig *speech READ getSpeech CONSTANT)
     Q_PROPERTY(QVector<NavitMapset *> mapsets MEMBER mapsets)
 
    public:
@@ -175,6 +193,7 @@ class NavitConfig : public QObject {
     NavitTrackingConfig tracking;
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
+    NavitSpeechConfig speech;
     QVector<NavitMapset *> mapsets;
 
     int tracking_flag = 1;
@@ -216,6 +235,7 @@ class NavitConfig : public QObject {
     NavitTrackingConfig *getTracking() { return &tracking; }
     NavitRouteConfig *getRoute() { return &route; }
     NavitNavigationConfig *getNavigation() { return &navigation; }
+    NavitSpeechConfig *getSpeech() { return &speech; }
     QVector<NavitMapset *> getMapsets() { return mapsets; }
     coord_geo *getCenter() { return &center; }
 };
@@ -228,6 +248,7 @@ Q_DECLARE_METATYPE(NavitTrackingConfig *)
 Q_DECLARE_METATYPE(NavitRouteConfig *)
 Q_DECLARE_METATYPE(QVector<NavitAnnounceConfig *>)
 Q_DECLARE_METATYPE(NavitNavigationConfig *)
+Q_DECLARE_METATYPE(NavitSpeechConfig *)
 Q_DECLARE_METATYPE(QVector<NavitMap *>)
 Q_DECLARE_METATYPE(QVector<NavitMapset *>)
 Q_DECLARE_METATYPE(coord_geo *)

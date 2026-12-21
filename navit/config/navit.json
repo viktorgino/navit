@@ -106,8 +106,54 @@
                 "level1": 1000,
                 "level2": 2000,
                 "unit": "m"
+            },
+            {
+                "type": "cycleway,track_paved,track_gravelled,street_pedestrian,footway",
+                "level0": 30,
+                "level1": 100,
+                "level2": 200,
+                "unit": "m"
+            },
+            {
+                "type": "path,track_ground",
+                "level0": 20,
+                "level1": 75,
+                "level2": 150,
+                "unit": "m"
+            },
+            {
+                "type": "steps",
+                "level0": 10,
+                "level1": 30,
+                "level2": 50,
+                "unit": "m"
+            },
+            {
+                "type": "bridleway,hiking,hiking_mountain,track_unpaved,track_grass",
+                "level0": 20,
+                "level1": 75,
+                "level2": 150,
+                "unit": "m"
+            },
+            {
+                "type": "roundabout",
+                "level0": 25,
+                "level1": 100,
+                "level2": 200,
+                "unit": "m"
+            },
+            {
+                "type": "ferry",
+                "level0": 50,
+                "level1": 200,
+                "level2": 500,
+                "unit": "m"
             }
         ]
+    },
+    "speech": {
+        "enabled": true,
+        "type": "qt"
     },
     "mapsets": [
         {
