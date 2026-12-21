@@ -20,11 +20,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "config.h"
-#ifdef HAVE_GETOPT_H
-#include <getopt.h>
-#else
-#include <XGetopt.h>
-#endif
 #include "item.h"
 #include "coord.h"
 #include "main.h"

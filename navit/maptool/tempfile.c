@@ -52,5 +52,6 @@ void tempfile_rename(char *suffix, char *from, char *to) {
     char buffer_from[4096], buffer_to[4096];
     sprintf(buffer_from, "%s_%s.tmp", from, suffix);
     sprintf(buffer_to, "%s_%s.tmp", to, suffix);
+    unlink(buffer_to); /* Windows doesn't replace existing files */
     dbg_assert(rename(buffer_from, buffer_to) == 0);
 }

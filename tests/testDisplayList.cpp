@@ -1,6 +1,5 @@
 #include <QTest>
 
-#include <glib.h>
 #include "graphics_displaylist.h"
 
 extern "C" {

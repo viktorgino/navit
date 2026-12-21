@@ -27,14 +27,9 @@
 #include <stdio.h>
 #include <math.h>
 #include <errno.h>
-#ifdef _WIN32
-#include "getopt_long.h"
-#define atoll _atoi64
-#else
 #include <getopt.h>
 #include <unistd.h>
 #include <sys/time.h>
-#endif
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <zlib.h>

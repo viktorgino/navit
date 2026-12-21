@@ -80,30 +80,29 @@ To record your trip add a ``log`` to the vehicle:
 * **flush_size**, **flush_time**: the track is kept in memory until it has this many bytes, or for this many seconds. This is useful if it is stored on an SD card, which is worn out by writing. What isn't written yet is lost if the power fails. If ``flush_size`` is 0 each position is written immediately.
 * **attr_types**: what a GPX file should have, separated by commas: ``position_time_iso8601``, ``position_height``, ``position_fix_type``, ``position_sats_used``, ``position_hdop``, ``position_direction``, ``position_speed``, ``profilename``, ``position_radius``. The default is everything.
 
-Vehicleprofile
---------------
-[[Vehicleprofile | Profiles to add in the navit.xml]]
-<br/>
-<!-- this is tricky, here we need a step by step introduction-->
-Defines the behaviour of the routing and are usually linked to a vehicle section, so switching the "vehicle" (type of mobility) from within Navit, routing also will change its behaviour. This way, it is possible to include steps for pedestrian routing, but to exclude it for bike, horse or car routing. Within the vehicleprofile section, roadprofile sections are used to describe the routing behaviour of different roads. Here's a very basic example:
+Vehicle profiles
+----------------
+A profile defines the streets that can be used and how fast they are, for example for cars, bikes or pedestrians. If a vehicle has a ``profilename``, the profile changes with the vehicle. It can also be selected in the menu.
 
+The profiles are in the file ``navit_vehicleprofiles.json``:
 
-.. code-block:: xml
+.. code-block:: json
 
-  <vehicleprofile name="bike" flags="0x40000000" flags_forward_mask="0x40000000" flags_reverse_mask="0x40000000" maxspeed_handling="1" route_mode="0">
-    <roadprofile item_types="path,track_ground" speed="12" route_weight="5">
-    </roadprofile>
-    <roadprofile item_types="track_gravelled,track_paved,cycleway,street_service,street_parking_lane,street_0,street_1_city,living_street,street_2_city,street_1_land,street_2_land,street_3_city" speed="25" route_weight="15">
-    </roadprofile>
-    <roadprofile item_types="roundabout" speed="20" route_weight="10"/>
-    <roadprofile item_types="ferry" speed="40" route_weight="40"/>
-  </vehicleprofile>
+  {
+      "profiles": [
+          {
+              "name": "bike",
+              "access": "bike",
+              "roads": [
+                  {"item_types": "path,track_ground", "speed": 12, "route_weight": 5},
+                  {"item_types": "cycleway,track_paved,street_0,street_1_city", "speed": 25, "route_weight": 15},
+                  {"item_types": "ferry", "speed": 40}
+              ]
+          }
+      ]
+  }
 
-For details on the flags, see [[Vehicle profile flags]].
-The speeds are in km/h.
+* **speed**: in km/h, for the arrival time.
+* **route_weight**: streets with a higher value are preferred. The default is the speed.
 
-Only the vehicle profile names "car", "bike" and "pedestrian" are translated in the GUI.
-
-
-[[Category:Customizing]]
-[[Category:Configuration]]
+Streets that aren't in the list aren't used. Only the names "car", "bike" and "pedestrian" are translated in the user interface.

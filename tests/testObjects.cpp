@@ -42,7 +42,7 @@ static void destroy_object(struct navit_object *object) { delete object; }
 
 static struct object_func object_func = [] {
     struct object_func ret{};
-    ret.type = attr_log;
+    ret.type = attr_map;
     ret.destroy = reinterpret_cast<object_func_destroy>(destroy_object);
     ret.ref = reinterpret_cast<object_func_ref>(navit_object_ref);
     ret.unref = reinterpret_cast<object_func_unref>(navit_object_unref);
@@ -150,7 +150,7 @@ class TestObjects : public QObject {
     void setsTheSameObjectAgain() {
         auto *object = new navit_object{&object_func, 0, nullptr};
         navit_object_ref(object);
-        struct attr attr = object_attr(attr_log, object);
+        struct attr attr = object_attr(attr_map, object);
         struct attr **attrs = attr_generic_set_attr(nullptr, &attr);
         QCOMPARE(object->refcount, 2);
         /* only the list keeps it from now on */

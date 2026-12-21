@@ -19,7 +19,9 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <glib.h>
+#include <stdint.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 #include "coord.h"
 #include "debug.h"
 #include "item.h"
@@ -87,36 +89,36 @@ struct item_name item_names[] = {
 #undef ITEM
 };
 
-static GHashTable *default_flags_hash;
+static struct c_hash *default_flags_hash;
 
-static GHashTable *item_hash;
+static struct c_hash *item_hash;
 
 void item_create_hash(void) {
     int i;
-    item_hash = g_hash_table_new(g_str_hash, g_str_equal);
+    item_hash = c_hash_new(c_hash_string, c_hash_string_equal, NULL);
     for (i = 0; i < sizeof(item_names) / sizeof(struct item_name); i++) {
-        g_hash_table_insert(item_hash, item_names[i].name, GINT_TO_POINTER(item_names[i].item));
+        c_hash_insert(item_hash, item_names[i].name, (void *)(intptr_t)(item_names[i].item));
     }
 }
 
 void item_destroy_hash(void) {
-    g_hash_table_destroy(item_hash);
+    c_hash_destroy(item_hash);
     item_hash = NULL;
 }
 
 int *item_get_default_flags(enum item_type type) {
     if (!default_flags_hash) {
         int i;
-        default_flags_hash = g_hash_table_new(NULL, NULL);
+        default_flags_hash = c_hash_new(c_hash_pointer, c_hash_pointer_equal, NULL);
         for (i = 0; i < sizeof(default_flags2) / sizeof(struct default_flags); i++) {
-            g_hash_table_insert(default_flags_hash, (void *)default_flags2[i].type, &default_flags2[i].flags);
+            c_hash_insert(default_flags_hash, (void *)default_flags2[i].type, &default_flags2[i].flags);
         }
     }
-    return g_hash_table_lookup(default_flags_hash, (void *)type);
+    return c_hash_lookup(default_flags_hash, (void *)type);
 }
 
 void item_cleanup(void) {
-    if (default_flags_hash) g_hash_table_destroy(default_flags_hash);
+    if (default_flags_hash) c_hash_destroy(default_flags_hash);
 }
 
 /**
@@ -444,7 +446,7 @@ int item_type_set(struct item *it, enum item_type type) {
 struct item *item_new(char *type, int zoom) {
     struct item *it;
 
-    it = g_new0(struct item, 1);
+    it = c_new0(struct item, 1);
 
     /* FIXME evaluate arguments */
 
@@ -454,7 +456,7 @@ struct item *item_new(char *type, int zoom) {
 enum item_type item_from_name(const char *name) {
     int i;
 
-    if (item_hash) return GPOINTER_TO_INT(g_hash_table_lookup(item_hash, name));
+    if (item_hash) return (int)(intptr_t)(c_hash_lookup(item_hash, name));
 
     for (i = 0; i < sizeof(item_names) / sizeof(struct item_name); i++) {
         if (!strcmp(item_names[i].name, name)) return item_names[i].item;
@@ -472,20 +474,19 @@ char *item_to_name(enum item_type item) {
 }
 
 struct item_hash {
-    GHashTable *h;
+    struct c_hash *h;
 };
 
-static guint item_hash_hash(gconstpointer key) {
+static unsigned int item_hash_hash(const void *key) {
     const struct item *itm = key;
-    gconstpointer hashkey = (gconstpointer)GINT_TO_POINTER(itm->id_hi ^ itm->id_lo ^ (GPOINTER_TO_INT(itm->map)));
-    return g_direct_hash(hashkey);
+    return itm->id_hi ^ itm->id_lo ^ c_hash_pointer(itm->map);
 }
 
-static gboolean item_hash_equal(gconstpointer a, gconstpointer b) {
+static int item_hash_equal(const void *a, const void *b) {
     const struct item *itm_a = a;
     const struct item *itm_b = b;
-    if (item_is_equal(*itm_a, *itm_b)) return TRUE;
-    return FALSE;
+    if (item_is_equal(*itm_a, *itm_b)) return 1;
+    return 0;
 }
 
 unsigned int item_id_hash(const void *key) {
@@ -522,34 +523,34 @@ void item_id_from_ptr(struct item *item, void *id) {
 }
 
 struct item_hash *item_hash_new(void) {
-    struct item_hash *ret = g_new(struct item_hash, 1);
+    struct item_hash *ret = c_new(struct item_hash, 1);
 
-    ret->h = g_hash_table_new_full(item_hash_hash, item_hash_equal, g_free, NULL);
+    ret->h = c_hash_new(item_hash_hash, item_hash_equal, c_free);
     return ret;
 }
 
 void item_hash_insert(struct item_hash *h, struct item *item, void *val) {
-    struct item *hitem = g_new(struct item, 1);
+    struct item *hitem = c_new(struct item, 1);
     *hitem = *item;
     dbg(lvl_info, "inserting (0x%x,0x%x) into %p", item->id_hi, item->id_lo, h->h);
-    g_hash_table_insert(h->h, hitem, val);
+    c_hash_insert(h->h, hitem, val);
 }
 
 int item_hash_remove(struct item_hash *h, struct item *item) {
     int ret;
 
     dbg(lvl_info, "removing (0x%x,0x%x) from %p", item->id_hi, item->id_lo, h->h);
-    ret = g_hash_table_remove(h->h, item);
+    ret = c_hash_remove(h->h, item);
     dbg(lvl_info, "ret=%d", ret);
 
     return ret;
 }
 
-void *item_hash_lookup(struct item_hash *h, struct item *item) { return g_hash_table_lookup(h->h, item); }
+void *item_hash_lookup(struct item_hash *h, struct item *item) { return c_hash_lookup(h->h, item); }
 
 void item_hash_destroy(struct item_hash *h) {
-    g_hash_table_destroy(h->h);
-    g_free(h);
+    c_hash_destroy(h->h);
+    c_free(h);
 }
 
 int item_range_intersects_range(struct item_range *range1, struct item_range *range2) {
@@ -571,7 +572,7 @@ void item_dump_attr(struct item *item, struct map *map, FILE *out) {
 
 void item_dump_filedesc(struct item *item, struct map *map, FILE *out) {
     int i, count, max = 16384;
-    struct coord *ca = g_alloca(sizeof(struct coord) * max);
+    struct coord *ca = c_alloca(sizeof(struct coord) * max);
 
     count = item_coord_get(item, ca, item->type < type_line ? 1 : max);
     if (item->type < type_line) fprintf(out, "mg:0x%x 0x%x ", ca[0].x, ca[0].y);

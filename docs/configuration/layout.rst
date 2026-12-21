@@ -1,73 +1,52 @@
 Layout Options
 ==============
-Layouts
--------
-A layout defines how to **render a map**.  Layouts are fully customisable, from the road colours and widths to size and type of icons to display for specific POIs. The layout is also where the **cursor** (i.e. the shape which shows where you are) is defined.<br>
-A number of user-generated layouts and cursor definitions are available at [[Layout]].
+A layout defines how to **draw a map**: from the colours and widths of roads to the icons of POIs. It also has the **cursors**, which show where you are. Each layout is in a file called ``navit_layout_<name>.json``. To change one, copy it to your own folder (see `Configuration`_). A layout replaces the one of Navit that has the same name.
 
-Defining layers
----------------
-A layout consist of one cursor and one or more **layers** which are each a set of rules on how and when to draw certain items. Those rules are called **itemgra**. The layers are rendered one by one in the order they appear in the XML config file, as are the items in each layer. If you can't see an item make sure there is not another one hiding it. If your item is hidden, you can move your item further down in the layout section of the file.
+.. code-block:: json
 
+  {
+      "name": "Demo layout",
+      "color": "#ffefb7",
+      "font": "Liberation Sans",
+      "nightlayout": "Demo layout at night",
+      "cursors": [
+          {"w": 26, "h": 26, "itemgra": [{"elements": [{"type": "circle", "color": "#0000ff", "radius": 24, "width": 2}]}]}
+      ],
+      "layers": [
+          {
+              "name": "Water",
+              "itemgraphs": [
+                  {
+                      "item_types": "poly_water",
+                      "order": "0-",
+                      "elements": [
+                          {"type": "polygon", "color": "#82c8ea"},
+                          {"type": "polyline", "color": "#5096b8", "width": 2}
+                      ]
+                  }
+              ]
+          }
+      ]
+  }
 
-.. code-block:: xml
+* **name**: is shown in the menu, and used by ``default_layout`` in ``navit.json``.
+* **color**: of the background. Colours are ``#rrggbb``, or ``#rrggbbaa`` if they are transparent.
+* **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them when the sun rises and sets.
+* **icon_w**, **icon_h**: the size of icons that don't have their own.
 
- <layout name="Demo layout" color="#ffefb7" font="Liberation Sans" active="1">
-	<cursor w="26" h="26">
-	<layer name="layer_1">
-		<itemgra item_types="water_poly" order="0-">
-			<polygon color="#82c8ea" />
-		 	<polyline color="#5096b8" />
-		 </itemgra>
-	</layer>
- <layout>
+Layers
+------
+The layers are drawn in the order of the file, so that the last ones are on top. Each one has a list ``itemgraphs`` with the rules for its items:
 
-Here the available options:
-* item_types: Comma separated list of items (see navit/item.h for definitions)
-* order: Range for zoom levels.
-* speed_range: Range for vehicle speed, useful for cursors.
-* angle_range: Range for pitch angle.
-* sequence_range: Useful for animated cursors.
+* **item_types**: comma separated list of items, see ``navit/item_def.h``.
+* **order**: range of the zoom levels, for example ``"10-"``, ``"-5"`` or ``"3-8"``. Higher levels are closer.
+* **speed_range**, **angle_range**, **sequence_range**: only for cursors. The speed in km/h, the direction and the step of an animation.
+* **elements**: what is drawn. The types are ``polygon``, ``polyline``, ``circle``, ``text``, ``icon``, ``image``, ``arrows`` and ``spikes``.
 
-For infos about map icons, see [[Icons]]
+A layer with ``"enabled": "no"`` isn't drawn, but can be switched on in the menu.
 
-Overriding default (shipped) layouts
-------------------------------------
-When the XML config file is parsed, layouts are taken in the order they come, and a layout with an already existing name overrides a previous definition.
-The default (shipped) navit.xml includes first system-wide navit_layout_*.xml files then the user-specific navit_layout_*.xml files, so the system-wide navit_layout_*.xml files can be overiden by adding a user-specific navit-layout_*.xml containing the same **name** attribute.
+Layouts of older versions
+-------------------------
+The XML layouts of older versions of Navit can be converted::
 
-Copying the default **navit.xml** file to the user-specific location will still use the default shipped layout files, but copying one or several layout files as well to the user-specific location (and modifying them) allow to override these specific layouts.
-
-Note on the default layout used by navit
-----------------------------------------
-When no layout has been specifically selected by the user (for example at first startup), navit will use the default layout specified (see [[Configuration/General_Options#Default_layout|the related section to know how to configure this]]).
-
-Using a layer in multiple layouts
----------------------------------
-Sometimes, multiple layouts can use the same layer. For example, a reduced layout for a cleaner map may use the same layers as the regular layout, just not all of them.
-
-To use a layer in multiple layouts, it can be referenced using the **ref** attribute. In place of the regular layer definition, use an empty tag with only the attributes ''name'' and ''ref'':
-
-.. code-block:: xml
-
-  <layer name="Found items" order="0-">
-    <itemgra item_types="found_item">
-        <circle color="#008080" radius="24" width="2" text_size="12"/>
-    </itemgra>
-  </layer>
-  [...]
-  <layout name="Demo layout">
-    [...]
-    <layer name="Found items for demo layout" ref="Found items" />
-    [...]
-  </layout>
-  <layout name="Demo layout reduced">
-    [...]
-    <layer name="Found items" ref="Found items" />
-    [...]
-  </layout>
-
-Note that the layer you want to reuse must be placed ''outside'' the layout. Layers defined inside a layout cannot be reused in this way.
-
-[[Category:Customizing]]
-[[Category:Configuration]]
+  python3 scripts/convert_layout.py navit_layout_mine.xml

@@ -4,7 +4,7 @@ endif()
 
 function(navit_add_test TEST_NAME)
     add_executable(${TEST_NAME} ${ARGN})
-    target_link_libraries(${TEST_NAME} PRIVATE navit_plugins navit_core Qt6::Test Qt6::Core Qt6::Gui PkgConfig::GLIB2)
+    target_link_libraries(${TEST_NAME} PRIVATE navit_plugins navit_core Qt6::Test Qt6::Core Qt6::Gui)
     if(LIBLZMA_FOUND)
         target_link_libraries(${TEST_NAME} PRIVATE ${LIBLZMA_LIBRARIES})
         target_include_directories(${TEST_NAME} PRIVATE ${LIBLZMA_INCLUDE_DIRS})
@@ -17,6 +17,8 @@ function(navit_add_test TEST_NAME)
                 NAVIT_TEST_ICONS_DIR="${CMAKE_SOURCE_DIR}/navit/icons"
                 NAVIT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:${TEST_NAME}>)
+    # Otherwise the results are only shown to debuggers on Windows
+    set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
     if(WIN32)
         set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT_MODIFICATION
                                                      "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
@@ -53,7 +55,7 @@ if(NAVIT_ENABLE_TRAFFIC)
 endif()
 
 navit_add_test(test_file testFile.cpp)
-target_link_libraries(test_file PRIVATE PkgConfig::ZLIB)
+target_link_libraries(test_file PRIVATE ZLIB::ZLIB)
 
 if(TARGET translations)
     navit_add_test(test_translations testTranslations.cpp)

@@ -189,7 +189,6 @@ class NavitConfig : public QObject {
     Q_PROPERTY(QVector<int> screen_insets MEMBER screen_insets)
     Q_PROPERTY(bool tunnel_nightlayout MEMBER tunnel_nightlayout)
     Q_PROPERTY(int sunrise_degrees MEMBER sunrise_degrees)
-    Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
     Q_PROPERTY(QVector<NavitPluginConfig *> plugins MEMBER plugins)
     Q_PROPERTY(QVector<NavitDebugConfig *> debug MEMBER debug)
     Q_PROPERTY(QVector<NavitVehicleConfig *> vehicle MEMBER vehicle)
@@ -212,7 +211,6 @@ class NavitConfig : public QObject {
     QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
-    NavitLogConfig log;
     QVector<NavitPluginConfig *> plugins;
     QVector<NavitDebugConfig *> debug;
     QVector<NavitVehicleConfig *> vehicle;
@@ -265,7 +263,6 @@ class NavitConfig : public QObject {
     }
 
    private:
-    NavitLogConfig *getLog() { return &log; }
     QVector<NavitPluginConfig *> getPlugins() { return plugins; }
     QVector<NavitDebugConfig *> getDebug() { return debug; }
     QVector<NavitVehicleConfig *> getVehicle() { return vehicle; }

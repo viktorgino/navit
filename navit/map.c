@@ -38,7 +38,7 @@
  * will be used as "handle" for this map rect.
  */
 
-#include <glib.h>
+#include "core/c_memory.h"
 #include <string.h>
 #include "debug.h"
 #include "coord.h"
@@ -84,7 +84,7 @@ struct map *map_new(struct attr *parent, struct attr **attrs) {
         dbg(lvl_error, "missing type");
         return NULL;
     }
-    m = g_new0(struct map, 1);
+    m = c_new0(struct map, 1);
     m->attrs = attr_list_dup(attrs);
     m->func = &map_func;
     navit_object_ref((struct navit_object *)m);
@@ -180,10 +180,10 @@ static _Thread_local char *map_converted_string_tmp = NULL;
  * @return The converted string. Don't care about it after use.
  */
 char *map_convert_string_tmp(struct map *this_, char *str) {
-    if (map_converted_string_tmp != NULL) g_free(map_converted_string_tmp);
+    if (map_converted_string_tmp != NULL) c_free(map_converted_string_tmp);
     map_converted_string_tmp = NULL;
     if (!this_ || !this_->meth.charset || !strcmp(this_->meth.charset, "utf-8")) return str;
-    map_converted_string_tmp = g_convert(str, -1, "utf-8", this_->meth.charset, NULL, NULL, NULL);
+    map_converted_string_tmp = c_convert(str, "utf-8", this_->meth.charset);
     if (!map_converted_string_tmp) {
         dbg(lvl_error, "Error converting '%s' from %s to utf-8", str, this_->meth.charset);
         return str;
@@ -205,7 +205,7 @@ char *map_convert_dup(char *str) {
         map_converted_string_tmp = NULL;
         return str;
     }
-    return g_strdup(str);
+    return c_strdup(str);
 }
 
 /**
@@ -213,7 +213,7 @@ char *map_convert_dup(char *str) {
  *
  * @param str The string to be freed
  */
-void map_convert_free(char *str) { g_free(str); }
+void map_convert_free(char *str) { c_free(str); }
 
 /**
  * @brief Returns the projection of a map
@@ -242,7 +242,7 @@ void map_destroy(struct map *m) {
     if (m->priv) m->meth.map_destroy(m->priv);
     attr_list_free(m->attrs);
     callback_list_destroy(m->attr_cbl);
-    g_free(m);
+    c_free(m);
 }
 
 /**
@@ -262,11 +262,11 @@ struct map_rect *map_rect_new(struct map *m, struct map_selection *sel) {
 #if 0
     printf("map_rect_new 0x%x,0x%x-0x%x,0x%x\n", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
 #endif
-    mr = g_new0(struct map_rect, 1);
+    mr = c_new0(struct map_rect, 1);
     mr->m = m;
     mr->priv = m->meth.map_rect_new(m->priv, sel);
     if (!mr->priv) {
-        g_free(mr);
+        c_free(mr);
         mr = NULL;
     }
 
@@ -325,7 +325,7 @@ struct item *map_rect_get_item_byid(struct map_rect *mr, int id_hi, int id_lo) {
 void map_rect_destroy(struct map_rect *mr) {
     if (mr) {
         mr->m->meth.map_rect_destroy(mr->priv);
-        g_free(mr);
+        c_free(mr);
     }
 }
 
@@ -364,15 +364,14 @@ struct map_search *map_search_new(struct map *m, struct item *item, struct attr 
     struct map_search *this_;
     dbg(lvl_debug, "enter(%p,%p,%p,%d)", m, item, search_attr, partial);
     if (!m->meth.map_search_new) return NULL;
-    this_ = g_new0(struct map_search, 1);
+    this_ = c_new0(struct map_search, 1);
     this_->m = m;
     this_->search_attr = *search_attr;
-    if (m->meth.charset)
-        this_->search_attr.u.str = g_convert(this_->search_attr.u.str, -1, m->meth.charset, "utf-8", NULL, NULL, NULL);
+    if (m->meth.charset) this_->search_attr.u.str = c_convert(this_->search_attr.u.str, m->meth.charset, "utf-8");
     this_->priv = m->meth.map_search_new(m->priv, item, &this_->search_attr, partial);
     if (!this_->priv) {
-        if (m->meth.charset) g_free(this_->search_attr.u.str);
-        g_free(this_);
+        if (m->meth.charset) c_free(this_->search_attr.u.str);
+        c_free(this_);
         return NULL;
     }
     return this_;
@@ -404,9 +403,9 @@ struct item *map_search_get_item(struct map_search *this_) {
  */
 void map_search_destroy(struct map_search *this_) {
     if (!this_) return;
-    if (this_->m->meth.charset) g_free(this_->search_attr.u.str);
+    if (this_->m->meth.charset) c_free(this_->search_attr.u.str);
     this_->m->meth.map_search_destroy(this_->priv);
-    g_free(this_);
+    c_free(this_);
 }
 
 /**
@@ -418,7 +417,7 @@ void map_search_destroy(struct map_search *this_) {
  * @return The new map selection
  */
 struct map_selection *map_selection_rect_new(struct pcoord *center, int distance, int order) {
-    struct map_selection *ret = g_new0(struct map_selection, 1);
+    struct map_selection *ret = c_new0(struct map_selection, 1);
     ret->order = order;
     ret->range = item_range_all;
     ret->u.c_rect.lu.x = center->x - distance;
@@ -444,7 +443,7 @@ struct map_selection *map_selection_dup_pro(struct map_selection *sel, enum proj
     struct map_selection *ret = NULL;
     last = &ret;
     while (sel) {
-        next = g_new(struct map_selection, 1);
+        next = c_new(struct map_selection, 1);
         *next = *sel;
         if (from != projection_none || to != projection_none) {
             transform_from_to(&sel->u.c_rect.lu, from, &next->u.c_rect.lu, to);
@@ -476,7 +475,7 @@ void map_selection_destroy(struct map_selection *sel) {
     struct map_selection *next;
     while (sel) {
         next = sel->next;
-        g_free(sel);
+        c_free(sel);
         sel = next;
     }
 }

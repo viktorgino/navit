@@ -16,8 +16,6 @@ Those enforce the coding style for our C and Java files. During this phase we ha
    (to the exception of the following folders: `navit/support/`, `navit/fib-1.1/`, `navit/traffic/permanentrestrictions/`).
    You can use the following command on the files you are modifying (replacing `$f` by your file name):
    `astyle --indent=spaces=4 --style=attach -n --max-code-length=120 -xf -xh "${f}"`
- * check for compliance with the DTD using xmllint on the modified files. You can check this locally by using:
-   `xmllint --noout --dtdvalid navit/navit.dtd "$f"`
  * verification that the style of our Java code follows our standards using `./gradlew checkstyleMain`
 
 .. note::

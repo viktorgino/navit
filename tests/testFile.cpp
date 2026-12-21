@@ -16,7 +16,7 @@
 #include "file.h"
 #include "zipfile.h"
 
-#include <glib.h>
+#include "core/c_memory.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -180,7 +180,7 @@ class TestFile : public QObject {
         int size;
         QVERIFY(file_get_contents(path("written"), &content, &size));
         QCOMPARE(QByteArray(reinterpret_cast<char *>(content), size), "HELLO world");
-        g_free(content);
+        c_free(content);
         QVERIFY(!file_get_contents(path("missing"), &content, &size));
     }
 

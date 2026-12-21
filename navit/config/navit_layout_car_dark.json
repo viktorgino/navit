@@ -1,0 +1,3962 @@
+{
+    "name": "Car-dark",
+    "daylayout": "Car",
+    "icon_w": 22,
+    "icon_h": 22,
+    "color": "#1f2522",
+    "cursors": [
+        {
+            "w": 57,
+            "h": 57,
+            "itemgra": [
+                {
+                    "speed_range": "-2",
+                    "elements": [
+                        {
+                            "type": "polyline",
+                            "color": "#0000BC",
+                            "radius": 0,
+                            "width": 4,
+                            "coords": [{"x": 0, "y": 0}]
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#000085",
+                            "radius": 9,
+                            "width": 3,
+                            "coords": [{"x": 0, "y": 0}]
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#0000BC",
+                            "radius": 13,
+                            "width": 3,
+                            "coords": [{"x": 0, "y": 0}]
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#000085",
+                            "radius": 18,
+                            "width": 3,
+                            "coords": [{"x": 0, "y": 0}]
+                        }
+                    ]
+                },
+                {
+                    "speed_range": "3-",
+                    "elements": [
+                        {
+                            "type": "polygon",
+                            "color": "#000085",
+                            "coords": [{"x": -21, "y": -18}, {"x": 0, "y": 21}, {"x": 0, "y": -3}, {"x": -21, "y": -18}]
+                        },
+                        {
+                            "type": "polygon",
+                            "color": "#0000BC",
+                            "coords": [{"x": 21, "y": -18}, {"x": 0, "y": 21}, {"x": 0, "y": -3}, {"x": 21, "y": -18}]
+                        },
+                        {
+                            "type": "polygon",
+                            "color": "#00009C",
+                            "coords": [{"x": -21, "y": -18}, {"x": 0, "y": -3}, {"x": 0, "y": -9}, {"x": -21, "y": -18}]
+                        },
+                        {
+                            "type": "polygon",
+                            "color": "#000065",
+                            "coords": [{"x": 21, "y": -18}, {"x": 0, "y": -3}, {"x": 0, "y": -9}, {"x": 21, "y": -18}]
+                        },
+                        {
+                            "type": "polyline",
+                            "color": "#000085",
+                            "width": 1,
+                            "coords": [{"x": -21, "y": -18}, {"x": 0, "y": 21}, {"x": 0, "y": -3}, {"x": -21, "y": -18}]
+                        },
+                        {
+                            "type": "polyline",
+                            "color": "#000085",
+                            "width": 1,
+                            "coords": [{"x": 21, "y": -18}, {"x": 0, "y": 21}, {"x": 0, "y": -3}, {"x": 21, "y": -18}]
+                        },
+                        {
+                            "type": "polyline",
+                            "color": "#000085",
+                            "width": 1,
+                            "coords": [{"x": -21, "y": -18}, {"x": 0, "y": -3}, {"x": 0, "y": -9}, {"x": -21, "y": -18}]
+                        },
+                        {
+                            "type": "polyline",
+                            "color": "#000085",
+                            "width": 1,
+                            "coords": [{"x": 21, "y": -18}, {"x": 0, "y": -3}, {"x": 0, "y": -9}, {"x": 21, "y": -18}]
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "layers": [
+        {
+            "name": "polygons",
+            "itemgraphs": [
+                {"item_types": "image", "order": "0-", "elements": [{"type": "image"}]},
+                {
+                    "item_types": "poly_glacier",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2b3140"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_town",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#2a2e38"}, {"type": "polyline", "color": "#272931"}]
+                },
+                {
+                    "item_types": "poly_industry,poly_place",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#29303d"}, {"type": "polyline", "color": "#252935"}]
+                },
+                {
+                    "item_types": "poly_naval_base",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#1e2229"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_college",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3444"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_attraction",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#242934"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_depot",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#252832"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_railway",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#262a36"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_port",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#21222c"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_marina",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b38"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_commercial",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2b303e"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_retail",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#262932"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_plaza",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272b37"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_battlefield",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#141411"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_archaeological_site",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#282d37"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_ruins",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#282d37"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_camp_site",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#20262a"},
+                        {"type": "polyline", "color": "#1c2122"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_caravan_site",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#212729"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_golf_course",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#20272c"},
+                        {"type": "polyline", "color": "#1c2123"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_marsh",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#171514", "src": "wetland.png", "w": 50, "h": 50},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_fell",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#23262b"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_greenfield",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3242"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_brownfield",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272b32"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_park",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#22282c"},
+                        {"type": "polyline", "color": "#1e2224"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_heath",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272c35"},
+                        {"type": "polyline", "color": "#23262c"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_scree",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2b313f"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_quarry",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#282c38", "src": "quarry.png", "w": 50, "h": 50},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_landfill",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#21242c"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_construction",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#22212799"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_range",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#202127"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_common",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#1d211f"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_recreation_ground",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#1e2221"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_sport",
+                    "order": "10-",
+                    "elements": [{"type": "polygon", "color": "#23282d"}, {"type": "polyline", "color": "#1f2325"}]
+                },
+                {
+                    "item_types": "poly_fishing",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#181412"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_allotments",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#292d38"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_garden",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#282e37"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_village_green",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#202223"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_picnic_site",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272d35"},
+                        {"type": "polyline", "color": "#23262c"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_greenhouse",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2c313e"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_orchard",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#232a30"},
+                        {"type": "polyline", "color": "#1f2328"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_plantnursery",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#252b33"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_farm",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2a303c"},
+                        {"type": "polyline", "color": "#262b34"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_cemetery",
+                    "order": "1-",
+                    "elements": [{"type": "polygon", "color": "#282e3a", "src": "cemetery.png", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "poly_car_parking",
+                    "order": "1-",
+                    "elements": [{"type": "polygon", "color": "#272b31"}, {"type": "polyline", "color": "#232629"}]
+                },
+                {
+                    "item_types": "poly_meadow",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#262c34"}, {"type": "polyline", "color": "#21272d"}]
+                },
+                {
+                    "item_types": "poly_playground",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272d35"},
+                        {"type": "polyline", "color": "#23282c"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_water_tiled",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#252a39"}]
+                },
+                {
+                    "item_types": "poly_land",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2b303b"},
+                        {"type": "polyline", "color": "#2b303b"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_flats,poly_scrub,poly_marine,plantation,tundra",
+                    "order": "9-",
+                    "elements": [
+                        {"type": "polygon", "color": "#272c36", "src": "scrub.png", "w": 50, "h": 50},
+                        {"type": "polyline", "color": "#23272e"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_wood",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#21252c", "src": "wood.png", "w": 100, "h": 100},
+                        {"type": "polyline", "color": "#1d2023"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_beach",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#282c32"},
+                        {"type": "polyline", "color": "#24282a"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_mud",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#262d39", "src": "wetland.png", "w": 50, "h": 50},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 3},
+                        {"type": "polyline", "color": "#29303d", "width": 1},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 5},
+                        {"type": "polyline", "color": "#29303d", "width": 3},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 8},
+                        {"type": "polyline", "color": "#29303d", "width": 6},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 9},
+                        {"type": "polyline", "color": "#29303d", "width": 7},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 13},
+                        {"type": "polyline", "color": "#29303d", "width": 9},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 18},
+                        {"type": "polyline", "color": "#29303d", "width": 14},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 21},
+                        {"type": "polyline", "color": "#29303d", "width": 17},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 25},
+                        {"type": "polyline", "color": "#29303d", "width": 21},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_pedestrian",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 40},
+                        {"type": "polyline", "color": "#29303d", "width": 34},
+                        {"type": "polygon", "color": "#29303d"}
+                    ]
+                },
+                {
+                    "item_types": "poly_sports_pitch",
+                    "order": "10-",
+                    "elements": [{"type": "polygon", "color": "#23292f"}, {"type": "polyline", "color": "#1c2122"}]
+                },
+                {
+                    "item_types": "poly_service",
+                    "order": "8-18",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3545"},
+                        {"type": "polyline", "color": "#292d3c", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_1",
+                    "order": "8-13",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3545"},
+                        {"type": "polyline", "color": "#292d3c", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_1",
+                    "order": "14-16",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3545"},
+                        {"type": "polyline", "color": "#292d3c", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_1",
+                    "order": "17-18",
+                    "elements": [
+                        {"type": "polygon", "color": "#2d3545"},
+                        {"type": "polyline", "color": "#292d3c", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_2",
+                    "order": "7-12",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#282c38", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_2",
+                    "order": "13-16",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#282c38", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_2",
+                    "order": "17-18",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#282c38", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_3",
+                    "order": "7-11",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#242530", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_3",
+                    "order": "12-15",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#242530", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "poly_street_3",
+                    "order": "16-18",
+                    "elements": [
+                        {"type": "polygon", "color": "#262b26"},
+                        {"type": "polyline", "color": "#242530", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "poly_saltpond",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#232126"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_dam",
+                    "order": "12-",
+                    "elements": [
+                        {"type": "polygon", "color": "#242831"},
+                        {"type": "polyline", "color": "#181518"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_water,poly_basin,poly_reservoir",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polygon", "color": "#252a39"},
+                        {"type": "polyline", "color": "#1e222d"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_swimming_pool",
+                    "order": "10-",
+                    "elements": [{"type": "polygon", "color": "#252a39"}, {"type": "polyline", "color": "#1e222d"}]
+                },
+                {
+                    "item_types": "water_line",
+                    "order": "0-",
+                    "elements": [
+                        {"type": "polyline", "color": "#1e222d", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "water_river",
+                    "order": "4-5",
+                    "elements": [{"type": "polyline", "color": "#252a39", "width": 1}]
+                },
+                {
+                    "item_types": "water_river",
+                    "order": "6",
+                    "elements": [{"type": "polyline", "color": "#252a39", "width": 2}]
+                },
+                {
+                    "item_types": "water_river",
+                    "order": "7",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 3},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "water_river",
+                    "order": "8-9",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 4},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 7}
+                    ]
+                },
+                {
+                    "item_types": "water_river",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 4},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 10}
+                    ]
+                },
+                {
+                    "item_types": "water_canal",
+                    "order": "6",
+                    "elements": [{"type": "polyline", "color": "#252a39", "width": 1}]
+                },
+                {
+                    "item_types": "water_canal",
+                    "order": "7",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 2},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "water_canal",
+                    "order": "8-9",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 3},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 7}
+                    ]
+                },
+                {
+                    "item_types": "water_canal",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 3},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 10}
+                    ]
+                },
+                {
+                    "item_types": "water_stream",
+                    "order": "8-9",
+                    "elements": [{"type": "polyline", "color": "#252a39", "width": 1}]
+                },
+                {
+                    "item_types": "water_stream",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 2},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 7}
+                    ]
+                },
+                {
+                    "item_types": "water_drain",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#252a39", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_apron",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#292d3c"}]
+                },
+                {
+                    "item_types": "poly_terminal",
+                    "order": "7-",
+                    "elements": [{"type": "polygon", "color": "#292b36"}]
+                },
+                {
+                    "item_types": "poly_artwork",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#2c323e"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_sports_stadium",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#1d2224"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_sports_track",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#1f1d21"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "sports_track",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1d21", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_garages",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#292f3b"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "archaeological_site",
+                    "order": "8-",
+                    "elements": [
+                        {"type": "polyline", "color": "#282d37", "width": 3},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 8}
+                    ]
+                },
+                {
+                    "item_types": "poly_building",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#242831"}, {"type": "polyline", "color": "#1d1d24"}]
+                },
+                {
+                    "item_types": "rail",
+                    "order": "6-",
+                    "elements": [
+                        {"type": "polyline", "color": "#1c1c21", "width": 3},
+                        {"type": "polyline", "color": "#2d3545", "width": 1, "dash": "5,5"}
+                    ]
+                },
+                {
+                    "item_types": "rail_narrow_gauge",
+                    "order": "6-",
+                    "elements": [
+                        {"type": "polyline", "color": "#1c1c21", "width": 3},
+                        {"type": "polyline", "color": "#2d3545", "width": 1, "dash": "4,4"}
+                    ]
+                },
+                {
+                    "item_types": "ferry",
+                    "order": "5-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1, "dash": "10"}]
+                },
+                {
+                    "item_types": "border_country",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#1f1b20", "width": 1, "dash": "10,5,2,5"}]
+                },
+                {
+                    "item_types": "border_state",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#202028", "width": 1}]
+                },
+                {
+                    "item_types": "poly_university",
+                    "order": "8-",
+                    "elements": [{"type": "polygon", "color": "#26263488"}, {"type": "polyline", "color": "#1a151b88"}]
+                },
+                {
+                    "item_types": "poly_barracks",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polygon", "color": "#252631aa"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_zoo",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#26293399", "width": 10},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_nature_reserve",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#282e3966", "width": 10},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_theme_park",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#181d1f99", "width": 10},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_water_park",
+                    "order": "10-",
+                    "elements": [
+                        {"type": "polyline", "color": "#24293599", "width": 10},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_military_zone,poly_military",
+                    "order": "9-",
+                    "elements": [
+                        {
+                            "type": "polygon",
+                            "color": "#24253044",
+                            "src": "diagonal-stripes-gray.png",
+                            "w": 16,
+                            "h": 16
+                        },
+                        {"type": "polyline", "color": "#21242cb5", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_airport",
+                    "order": "0-",
+                    "elements": [{"type": "polygon", "color": "#24253066"}]
+                },
+                {
+                    "item_types": "poly_airfield",
+                    "order": "10-",
+                    "elements": [
+                        {
+                            "type": "polygon",
+                            "color": "#2a2e3c66",
+                            "src": "diagonal-stripes-gray.png",
+                            "w": 16,
+                            "h": 16
+                        },
+                        {"type": "polyline", "color": "#21242cb5", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                },
+                {
+                    "item_types": "poly_danger_area",
+                    "order": "8-",
+                    "elements": [
+                        {
+                            "type": "polygon",
+                            "color": "#24262533",
+                            "src": "diagonal-stripes.png",
+                            "w": 16,
+                            "h": 16
+                        },
+                        {"type": "polyline", "color": "#1f1617b5"},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 5}
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "heightlines",
+            "itemgraphs": [
+                {
+                    "item_types": "height_line_1",
+                    "order": "7",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "height_line_1",
+                    "order": "8-",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 3},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 8}
+                    ]
+                },
+                {
+                    "item_types": "height_line_2",
+                    "order": "8",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "height_line_2",
+                    "order": "9-",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 2},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 8}
+                    ]
+                },
+                {
+                    "item_types": "height_line_3",
+                    "order": "9-11",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "height_line_3",
+                    "order": "12-",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 8}
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "streets",
+            "itemgraphs": [
+                {
+                    "item_types": "street_route",
+                    "order": "2",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 4}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "3-5",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 8}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "6",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 10}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "7-8",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 16}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "9-10",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 20}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "11",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 28}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "12",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 32}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "13",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 52}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "14",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 64}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "15",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 68}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "16",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 132}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "17",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 268}]
+                },
+                {
+                    "item_types": "street_route",
+                    "order": "18",
+                    "elements": [{"type": "polyline", "color": "#15121c", "width": 530}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "2",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 4}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "3-5",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 8}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "6",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 10}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "7-8",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 16}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "9-10",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 20}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "11",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 28}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "12",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 32}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "13",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 52}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "14",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 64}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "15",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 68}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "16",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 132}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "17",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 268}]
+                },
+                {
+                    "item_types": "selected_line",
+                    "order": "18",
+                    "elements": [{"type": "polyline", "color": "#201a2a", "width": 530}]
+                },
+                {
+                    "item_types": "forest_way_1",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#191d27", "width": 6}]
+                },
+                {
+                    "item_types": "forest_way_2",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 3}]
+                },
+                {
+                    "item_types": "forest_way_3",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 1, "dash": "2,4"}]
+                },
+                {
+                    "item_types": "forest_way_4",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#161917", "width": 1, "dash": "4,10"}]
+                },
+                {
+                    "item_types": "street_nopass",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "track_paved",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "track_gravelled,track_grass",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#181110", "width": 1, "dash": "3,6"}]
+                },
+                {
+                    "item_types": "track_gravelled,track_grass",
+                    "order": "13-14",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 4},
+                        {"type": "polyline", "color": "#181110", "width": 1, "dash": "4,8"}
+                    ]
+                },
+                {
+                    "item_types": "track_gravelled,track_grass",
+                    "order": "15-16",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 5},
+                        {"type": "polyline", "color": "#181110", "width": 1, "dash": "5,10"}
+                    ]
+                },
+                {
+                    "item_types": "track_gravelled,track_grass",
+                    "order": "17-",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 7},
+                        {"type": "polyline", "color": "#181110", "width": 1, "dash": "7,15"}
+                    ]
+                },
+                {
+                    "item_types": "track_unpaved,track_ground,path,hiking,hiking_mountain,hiking_mountain_demanding,hiking_alpine,hiking_alpine_demanding,hiking_alpine_difficult",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#19191c", "width": 1}]
+                },
+                {
+                    "item_types": "bridleway",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#1b1a1c", "width": 1}]
+                },
+                {
+                    "item_types": "cycleway",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#1b191e", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_novice",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#151912", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_novice",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#151912", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_novice",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#151912", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_novice",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#151912", "width": 5}]
+                },
+                {
+                    "item_types": "piste_downhill_easy",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#171627", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_easy",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#171627", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_easy",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#171627", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_easy",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#171627", "width": 5}]
+                },
+                {
+                    "item_types": "piste_downhill_intermediate",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_intermediate",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_intermediate",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_intermediate",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 5}]
+                },
+                {
+                    "item_types": "piste_downhill_advanced",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_advanced",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_advanced",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_advanced",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 5}]
+                },
+                {
+                    "item_types": "piste_downhill_expert",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#242421", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_expert",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#242421", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_expert",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#242421", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_expert",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#242421", "width": 5}]
+                },
+                {
+                    "item_types": "piste_downhill_freeride",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#262b26", "width": 1}]
+                },
+                {
+                    "item_types": "piste_downhill_freeride",
+                    "order": "13-14",
+                    "elements": [{"type": "polyline", "color": "#262b26", "width": 2}]
+                },
+                {
+                    "item_types": "piste_downhill_freeride",
+                    "order": "15-16",
+                    "elements": [{"type": "polyline", "color": "#262b26", "width": 3}]
+                },
+                {
+                    "item_types": "piste_downhill_freeride",
+                    "order": "17-",
+                    "elements": [{"type": "polyline", "color": "#262b26", "width": 5}]
+                },
+                {
+                    "item_types": "lift_cable_car",
+                    "order": "6-",
+                    "elements": [{"type": "polyline", "color": "#1c1c21", "width": 1, "dash": "5"}]
+                },
+                {
+                    "item_types": "lift_chair",
+                    "order": "6-",
+                    "elements": [{"type": "polyline", "color": "#1c1c21", "width": 1, "dash": "5"}]
+                },
+                {
+                    "item_types": "lift_drag",
+                    "order": "6-",
+                    "elements": [{"type": "polyline", "color": "#1c1c21", "width": 1, "dash": "5"}]
+                },
+                {
+                    "item_types": "piste_nordic",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#171627", "width": 1, "dash": "3,6", "offset": 4}]
+                },
+                {
+                    "item_types": "piste_nordic",
+                    "order": "13-14",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 4, "offset": 6},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "4,8", "offset": 6}
+                    ]
+                },
+                {
+                    "item_types": "piste_nordic",
+                    "order": "15-16",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 5, "offset": 7},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "5,10", "offset": 7}
+                    ]
+                },
+                {
+                    "item_types": "piste_nordic",
+                    "order": "17-",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 7, "offset": 10},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "7,15", "offset": 10}
+                    ]
+                },
+                {
+                    "item_types": "footway_and_piste_nordic",
+                    "order": "10-12",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 1, "dash": "3,15"},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "3,15", "offset": 9}
+                    ]
+                },
+                {
+                    "item_types": "footway_and_piste_nordic",
+                    "order": "13-14",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 4},
+                        {"type": "polyline", "color": "#1f1617", "width": 2},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "4,20", "offset": 12}
+                    ]
+                },
+                {
+                    "item_types": "footway_and_piste_nordic",
+                    "order": "15-16",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 5},
+                        {"type": "polyline", "color": "#1f1617", "width": 3},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "5,25", "offset": 15}
+                    ]
+                },
+                {
+                    "item_types": "footway_and_piste_nordic",
+                    "order": "17-",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 7},
+                        {"type": "polyline", "color": "#1f1617", "width": 5},
+                        {"type": "polyline", "color": "#171627", "width": 1, "dash": "7,37", "offset": 22}
+                    ]
+                },
+                {
+                    "item_types": "footway",
+                    "order": "10-12",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 1, "dash": "3,6"}]
+                },
+                {
+                    "item_types": "footway",
+                    "order": "13-14",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 4},
+                        {"type": "polyline", "color": "#1f1617", "width": 1, "dash": "4,8"}
+                    ]
+                },
+                {
+                    "item_types": "footway",
+                    "order": "15-16",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 5},
+                        {"type": "polyline", "color": "#1f1617", "width": 1, "dash": "5,10"}
+                    ]
+                },
+                {
+                    "item_types": "footway",
+                    "order": "17-",
+                    "elements": [
+                        {"type": "polyline", "color": "#2d3545", "width": 7},
+                        {"type": "polyline", "color": "#1f1617", "width": 1, "dash": "7,15"}
+                    ]
+                },
+                {
+                    "item_types": "steps",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 1}]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 3},
+                        {"type": "polyline", "color": "#29303d", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 5},
+                        {"type": "polyline", "color": "#29303d", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 8},
+                        {"type": "polyline", "color": "#29303d", "width": 6}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 9},
+                        {"type": "polyline", "color": "#29303d", "width": 7}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 13},
+                        {"type": "polyline", "color": "#29303d", "width": 9},
+                        {"type": "arrows", "color": "#171627", "width": 7, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 18},
+                        {"type": "polyline", "color": "#29303d", "width": 14},
+                        {"type": "arrows", "color": "#171627", "width": 12, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 21},
+                        {"type": "polyline", "color": "#29303d", "width": 17},
+                        {"type": "arrows", "color": "#171627", "width": 15, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 25},
+                        {"type": "polyline", "color": "#29303d", "width": 21},
+                        {"type": "arrows", "color": "#171627", "width": 19, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_pedestrian,living_street",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 40},
+                        {"type": "polyline", "color": "#29303d", "width": 34},
+                        {"type": "arrows", "color": "#171627", "width": 32, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 4},
+                        {"type": "polyline", "color": "#2d3545", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 4},
+                        {"type": "polyline", "color": "#2d3545", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 5},
+                        {"type": "polyline", "color": "#2d3545", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 6},
+                        {"type": "polyline", "color": "#2d3545", "width": 4}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 7},
+                        {"type": "polyline", "color": "#2d3545", "width": 5},
+                        {"type": "arrows", "color": "#171627", "width": 4, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 8},
+                        {"type": "polyline", "color": "#2d3545", "width": 6},
+                        {"type": "arrows", "color": "#171627", "width": 5, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 9},
+                        {"type": "polyline", "color": "#2d3545", "width": 7},
+                        {"type": "arrows", "color": "#171627", "width": 7, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 10},
+                        {"type": "polyline", "color": "#2d3545", "width": 8},
+                        {"type": "arrows", "color": "#171627", "width": 7, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_service",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 11},
+                        {"type": "polyline", "color": "#2d3545", "width": 9},
+                        {"type": "arrows", "color": "#171627", "width": 7, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 4},
+                        {"type": "polyline", "color": "#2d3545", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 4},
+                        {"type": "polyline", "color": "#2d3545", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 5},
+                        {"type": "polyline", "color": "#2d3545", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 6},
+                        {"type": "polyline", "color": "#2d3545", "width": 4},
+                        {"type": "arrows", "color": "#171627", "width": 4, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 7},
+                        {"type": "polyline", "color": "#2d3545", "width": 5},
+                        {"type": "arrows", "color": "#171627", "width": 4, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 8},
+                        {"type": "polyline", "color": "#2d3545", "width": 6},
+                        {"type": "arrows", "color": "#171627", "width": 4, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_parking_lane",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 9},
+                        {"type": "polyline", "color": "#2d3545", "width": 7},
+                        {"type": "arrows", "color": "#171627", "width": 5, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 4},
+                        {"type": "polyline", "color": "#2d3545", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 6},
+                        {"type": "polyline", "color": "#2d3545", "width": 4}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 10},
+                        {"type": "polyline", "color": "#2d3545", "width": 8}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 11},
+                        {"type": "polyline", "color": "#2d3545", "width": 9}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 17},
+                        {"type": "polyline", "color": "#2d3545", "width": 13},
+                        {"type": "arrows", "color": "#171627", "width": 12, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 18},
+                        {"type": "polyline", "color": "#2d3545", "width": 14},
+                        {"type": "arrows", "color": "#171627", "width": 12, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 30},
+                        {"type": "polyline", "color": "#2d3545", "width": 26},
+                        {"type": "arrows", "color": "#171627", "width": 24, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 67},
+                        {"type": "polyline", "color": "#2d3545", "width": 61},
+                        {"type": "arrows", "color": "#171627", "width": 59, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_0,street_1_city,street_1_land",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#292d3c", "width": 132},
+                        {"type": "polyline", "color": "#2d3545", "width": 126},
+                        {"type": "arrows", "color": "#171627", "width": 124, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "7-8",
+                    "elements": [{"type": "polyline", "color": "#282c38", "width": 2}]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "9",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 3},
+                        {"type": "polyline", "color": "#262b26", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 4},
+                        {"type": "polyline", "color": "#262b26", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 5},
+                        {"type": "polyline", "color": "#262b26", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 7},
+                        {"type": "polyline", "color": "#262b26", "width": 5}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 11},
+                        {"type": "polyline", "color": "#262b26", "width": 8}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 14},
+                        {"type": "polyline", "color": "#262b26", "width": 11},
+                        {"type": "arrows", "color": "#171627", "width": 9, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 19},
+                        {"type": "polyline", "color": "#262b26", "width": 15},
+                        {"type": "arrows", "color": "#171627", "width": 13, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 30},
+                        {"type": "polyline", "color": "#262b26", "width": 26},
+                        {"type": "arrows", "color": "#171627", "width": 24, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 63},
+                        {"type": "polyline", "color": "#262b26", "width": 57},
+                        {"type": "arrows", "color": "#171627", "width": 55, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,ramp",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#282c38", "width": 100},
+                        {"type": "polyline", "color": "#262b26", "width": 90},
+                        {"type": "arrows", "color": "#171627", "width": 88, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "7-8",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 3},
+                        {"type": "polyline", "color": "#262b26", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "9",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 5},
+                        {"type": "polyline", "color": "#262b26", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 8},
+                        {"type": "polyline", "color": "#262b26", "width": 6}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 9},
+                        {"type": "polyline", "color": "#262b26", "width": 7}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 13},
+                        {"type": "polyline", "color": "#262b26", "width": 9}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 18},
+                        {"type": "polyline", "color": "#262b26", "width": 14}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 21},
+                        {"type": "polyline", "color": "#262b26", "width": 17},
+                        {"type": "arrows", "color": "#171627", "width": 15, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 25},
+                        {"type": "polyline", "color": "#262b26", "width": 21},
+                        {"type": "arrows", "color": "#171627", "width": 19, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 40},
+                        {"type": "polyline", "color": "#262b26", "width": 34},
+                        {"type": "arrows", "color": "#171627", "width": 32, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 79},
+                        {"type": "polyline", "color": "#262b26", "width": 73},
+                        {"type": "arrows", "color": "#171627", "width": 70, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_3_city,street_3_land,roundabout",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#242530", "width": 156},
+                        {"type": "polyline", "color": "#262b26", "width": 150},
+                        {"type": "arrows", "color": "#171627", "width": 148, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "2-6",
+                    "elements": [{"type": "polyline", "color": "#181518", "width": 1}]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "7-8",
+                    "elements": [
+                        {"type": "polyline", "color": "#181518", "width": 3},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "9",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 5},
+                        {"type": "polyline", "color": "#1f1617", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 6},
+                        {"type": "polyline", "color": "#1f1617", "width": 4}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 9},
+                        {"type": "polyline", "color": "#1f1617", "width": 7}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 13},
+                        {"type": "polyline", "color": "#1f1617", "width": 9}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 18},
+                        {"type": "polyline", "color": "#1f1617", "width": 14}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 21},
+                        {"type": "polyline", "color": "#1f1617", "width": 17},
+                        {"type": "arrows", "color": "#171627", "width": 15, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 24},
+                        {"type": "polyline", "color": "#1f1617", "width": 20},
+                        {"type": "arrows", "color": "#171627", "width": 18, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 39},
+                        {"type": "polyline", "color": "#1f1617", "width": 33},
+                        {"type": "arrows", "color": "#171627", "width": 30, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 78},
+                        {"type": "polyline", "color": "#1f1617", "width": 72},
+                        {"type": "arrows", "color": "#171627", "width": 70, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "street_4_city,street_4_land,street_n_lanes",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#100c08", "width": 156},
+                        {"type": "polyline", "color": "#1f1617", "width": 150},
+                        {"type": "arrows", "color": "#171627", "width": 148, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "2",
+                    "elements": [{"type": "polyline", "color": "#1f1617", "width": 1}]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "3-5",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 3},
+                        {"type": "polyline", "color": "#262b26", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "6",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 4},
+                        {"type": "polyline", "color": "#262b26", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "7-8",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 7},
+                        {"type": "polyline", "color": "#262b26", "width": 5},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "9-10",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 9},
+                        {"type": "polyline", "color": "#262b26", "width": 5},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 13},
+                        {"type": "polyline", "color": "#262b26", "width": 9},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 15},
+                        {"type": "polyline", "color": "#262b26", "width": 10},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 25},
+                        {"type": "polyline", "color": "#262b26", "width": 17},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 31},
+                        {"type": "polyline", "color": "#262b26", "width": 24},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 33},
+                        {"type": "polyline", "color": "#262b26", "width": 27},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 65},
+                        {"type": "polyline", "color": "#262b26", "width": 59},
+                        {"type": "polyline", "color": "#1f1617", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 133},
+                        {"type": "polyline", "color": "#262b26", "width": 127},
+                        {"type": "polyline", "color": "#1f1617", "width": 1},
+                        {"type": "arrows", "color": "#171627", "width": 125, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#1f1617", "width": 264},
+                        {"type": "polyline", "color": "#262b26", "width": 258},
+                        {"type": "polyline", "color": "#1f1617", "width": 1},
+                        {"type": "arrows", "color": "#171627", "width": 256, "oneway": 1}
+                    ]
+                },
+                {
+                    "item_types": "tracking_0",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#100c08", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_10",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#11100d", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_20",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#151414", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_30",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#181819", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_40",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#1c1c20", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_50",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#1d2025", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_60",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#21242d", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_70",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#252834", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_80",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#282d39", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_90",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#2c3140", "width": 3}]
+                },
+                {
+                    "item_types": "tracking_100",
+                    "order": "0-",
+                    "elements": [{"type": "polyline", "color": "#2d3545", "width": 3}]
+                },
+                {
+                    "item_types": "highway_exit_label",
+                    "order": "10-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "highway_city,highway_land,street_4_city,street_4_land,street_n_lanes,living_street",
+                    "order": "10-18",
+                    "elements": [{"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 8}]
+                },
+                {
+                    "item_types": "street_2_city,street_2_land,street_3_city,street_3_land,ramp",
+                    "order": "11-18",
+                    "elements": [{"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 9}]
+                },
+                {
+                    "item_types": "street_nopass,street_0,street_1_city,street_1_land,footway",
+                    "order": "12-18",
+                    "elements": [{"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 9}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "2",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 2}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "3-5",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 4}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "6",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 5}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "7-8",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 8}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "9-10",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 10}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "11",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 14}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "12",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 16}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "13",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 26}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "14",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 32}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "15",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 34}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "16",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 66}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "17",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 134}]
+                },
+                {
+                    "item_types": "traffic_distortion",
+                    "order": "18",
+                    "elements": [{"type": "polyline", "color": "#232220", "width": 265}]
+                }
+            ]
+        },
+        {
+            "name": "polylines",
+            "itemgraphs": [
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 4},
+                        {"type": "polyline", "color": "#282d39", "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 6},
+                        {"type": "polyline", "color": "#282d39", "width": 4}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 10},
+                        {"type": "polyline", "color": "#282d39", "width": 8}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 12},
+                        {"type": "polyline", "color": "#282d39", "width": 9}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 15},
+                        {"type": "polyline", "color": "#282d39", "width": 13}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 17},
+                        {"type": "polyline", "color": "#282d39", "width": 14}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 33},
+                        {"type": "polyline", "color": "#282d39", "width": 26}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 69},
+                        {"type": "polyline", "color": "#282d39", "width": 61}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_taxiway",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#21242c", "width": 132},
+                        {"type": "polyline", "color": "#282d39", "width": 126}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "2-6",
+                    "elements": [{"type": "polyline", "color": "#181518", "width": 1}]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "7-8",
+                    "elements": [
+                        {"type": "polyline", "color": "#181518", "width": 3},
+                        {"type": "polyline", "color": "#282d39", "width": 1}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "9",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 5},
+                        {"type": "polyline", "color": "#282d39", "width": 3}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "10",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 6},
+                        {"type": "polyline", "color": "#282d39", "width": 4}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "11",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 9},
+                        {"type": "polyline", "color": "#282d39", "width": 7}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "12",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 13},
+                        {"type": "polyline", "color": "#282d39", "width": 9}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "13",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 18},
+                        {"type": "polyline", "color": "#282d39", "width": 14}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "14",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 21},
+                        {"type": "polyline", "color": "#282d39", "width": 17}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "15",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 24},
+                        {"type": "polyline", "color": "#282d39", "width": 20}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "16",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 39},
+                        {"type": "polyline", "color": "#282d39", "width": 33}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "17",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 78},
+                        {"type": "polyline", "color": "#282d39", "width": 72}
+                    ]
+                },
+                {
+                    "item_types": "aeroway_runway",
+                    "order": "18",
+                    "elements": [
+                        {"type": "polyline", "color": "#1b1c1f", "width": 156},
+                        {"type": "polyline", "color": "#282d39", "width": 150}
+                    ]
+                },
+                {
+                    "item_types": "rail_tram",
+                    "order": "10-",
+                    "elements": [{"type": "polyline", "color": "#1c1c20", "width": 2}]
+                },
+                {
+                    "item_types": "cliff",
+                    "order": "12-",
+                    "elements": [{"type": "polyline", "color": "#1c1c20", "width": 1}]
+                }
+            ]
+        },
+        {
+            "name": "labels",
+            "itemgraphs": [
+                {
+                    "item_types": "house_number",
+                    "order": "15-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label,district_label,town_label_0e0,town_label_1e0,town_label_2e0,town_label_5e0,town_label_1e1,town_label_2e1,town_label_5e1,town_label_1e2,town_label_2e2,town_label_5e2,district_label_0e0,district_label_1e0,district_label_2e0,district_label_5e0,district_label_1e1,district_label_2e1,district_label_5e1,district_label_1e2,district_label_2e2,district_label_5e2",
+                    "order": "11-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "district_label_1e3,district_label_2e3,district_label_5e3",
+                    "order": "10-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e3,place_label",
+                    "order": "10-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "district_label_1e4,district_label_2e4,district_label_5e4",
+                    "order": "9-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_2e3",
+                    "order": "9-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_5e3,town_label_1e4,town_label_2e4,town_label_5e4",
+                    "order": "9-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 15
+                        }
+                    ]
+                },
+                {
+                    "item_types": "district_label_1e5,district_label_2e5,district_label_5e5",
+                    "order": "8-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_2e3",
+                    "order": "8",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "district_label_1e6,district_label_2e6,district_label_5e6,district_label_1e7",
+                    "order": "7-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_5e3",
+                    "order": "7-8",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e4",
+                    "order": "6-8",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_2e4,town_label_5e4",
+                    "order": "7-8",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e5,town_label_2e5,town_label_5e5",
+                    "order": "5-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 15
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e6,town_label_2e6,town_label_5e6,town_label_1e7",
+                    "order": "5-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 20
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e5,town_label_2e5,town_label_5e5",
+                    "order": "3-4",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e6,town_label_2e6,town_label_5e6,town_label_1e7",
+                    "order": "3-4",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 15
+                        }
+                    ]
+                },
+                {
+                    "item_types": "town_label_1e6,town_label_2e6,town_label_5e6,town_label_1e7",
+                    "order": "0-2",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "text_size": 10
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Internal",
+            "itemgraphs": [
+                {
+                    "item_types": "track",
+                    "order": "7-",
+                    "elements": [{"type": "polyline", "color": "#151515", "width": 1}]
+                },
+                {
+                    "item_types": "track_tracked",
+                    "order": "7-",
+                    "elements": [{"type": "polyline", "color": "#1b1d2d", "width": 3}]
+                },
+                {
+                    "item_types": "rg_segment",
+                    "order": "12-",
+                    "elements": [
+                        {"type": "polyline", "color": "#231c2a", "width": 1},
+                        {"type": "arrows", "color": "#231c2a", "width": 1},
+                        {"type": "text", "color": "#55c4bd", "background_color": "#000000", "text_size": 15}
+                    ]
+                },
+                {
+                    "item_types": "rg_point",
+                    "order": "12-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#231c2a",
+                            "background_color": "#55c4bd",
+                            "radius": 10,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "nav_left_1",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_left_1_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_left_2",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_left_2_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_left_3",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_left_3_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_right_1",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_right_1_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_right_2",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_right_2_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_right_3",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_right_3_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_straight",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_straight_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_turnaround_left",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_turnaround_left_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_turnaround_right",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_turnaround_right_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l1",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l1_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r1",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r1_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l2",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l2_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r2",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r2_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l3",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l3_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r3",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r3_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l4",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l4_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r4",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r4_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l5",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l5_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r5",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r5_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l6",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l6_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r6",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r6_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l7",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l7_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r7",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r7_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_l8",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_l8_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_roundabout_r8",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_roundabout_r8_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_keep_left",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_keep_left_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_merge_left",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_merge_left_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_keep_right",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_keep_right_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_merge_right",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_merge_right_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_exit_left",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_exit_left_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "nav_exit_right",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_exit_right_wh.svg", "w": 32, "h": 32}]
+                },
+                {
+                    "item_types": "route_end",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "nav_destination_wh.svg", "w": 32, "h": 32, "x": 4, "y": 30}]
+                },
+                {
+                    "item_types": "nav_none",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "unknown.svg"}]
+                },
+                {
+                    "item_types": "announcement",
+                    "order": "7-",
+                    "elements": [
+                        {"type": "icon", "src": "gui_sound_32_32.png"},
+                        {
+                            "type": "circle",
+                            "color": "#231c2a",
+                            "background_color": "#55c4bd",
+                            "radius": 10,
+                            "text_size": 7
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "2",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 4,
+                            "width": 2,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "3-5",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 8,
+                            "width": 2,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "6",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 10,
+                            "width": 2,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "7-8",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 16,
+                            "width": 2,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "9-10",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 20,
+                            "width": 4,
+                            "text_size": 32
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "11",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 28,
+                            "width": 4,
+                            "text_size": 32
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "12",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 32,
+                            "width": 4,
+                            "text_size": 32
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "13",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 52,
+                            "width": 4,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "14",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 64,
+                            "width": 4,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "15",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 68,
+                            "width": 6,
+                            "text_size": 24
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "16",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 132,
+                            "width": 8,
+                            "text_size": 32
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "17",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 268,
+                            "width": 8,
+                            "text_size": 48
+                        }
+                    ]
+                },
+                {
+                    "item_types": "waypoint,route_end",
+                    "order": "18",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#181b20",
+                            "background_color": "#55c4bd",
+                            "radius": 530,
+                            "width": 8,
+                            "text_size": 48
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "POI Symbols",
+            "itemgraphs": [
+                {
+                    "item_types": "mini_roundabout",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "mini_roundabout.png"}]
+                },
+                {
+                    "item_types": "turning_circle",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "mini_roundabout.png"}]
+                },
+                {
+                    "item_types": "poi_airport",
+                    "order": "5-",
+                    "elements": [{"type": "icon", "src": "airport.png"}]
+                },
+                {
+                    "item_types": "town_ghost",
+                    "order": "10-",
+                    "elements": [{"type": "icon", "src": "ghost_town.xpm"}]
+                },
+                {
+                    "item_types": "poi_hotel",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "hotel.png"}]
+                },
+                {
+                    "item_types": "poi_car_parking",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "parking.png"}]
+                },
+                {
+                    "item_types": "poi_car_dealer_parts",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "car_dealer.png"}]
+                },
+                {
+                    "item_types": "poi_car_sharing",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "car_sharing.png"}]
+                },
+                {"item_types": "poi_fuel", "order": "12-", "elements": [{"type": "icon", "src": "fuel.png"}]},
+                {
+                    "item_types": "poi_shopping",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shopping.png"}]
+                },
+                {
+                    "item_types": "poi_attraction",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "attraction.png"}]
+                },
+                {"item_types": "poi_cave", "order": "11-", "elements": [{"type": "icon", "src": "cave.png"}]},
+                {"item_types": "poi_cafe", "order": "12-", "elements": [{"type": "icon", "src": "cafe.png"}]},
+                {"item_types": "poi_bar", "order": "12-", "elements": [{"type": "icon", "src": "bar.png"}]},
+                {"item_types": "poi_pub", "order": "12-", "elements": [{"type": "icon", "src": "beer.png"}]},
+                {
+                    "item_types": "poi_bridge",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "bridge.xpm"}]
+                },
+                {
+                    "item_types": "highway_exit",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "exit.png"}]
+                },
+                {
+                    "item_types": "poi_camp_rv",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "camping.png"}]
+                },
+                {
+                    "item_types": "poi_museum_history",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "museum.png"}]
+                },
+                {
+                    "item_types": "poi_hospital",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "hospital.png"}]
+                },
+                {
+                    "item_types": "poi_dining",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "restaurant.png"}]
+                },
+                {
+                    "item_types": "poi_fastfood",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "fastfood.png"}]
+                },
+                {
+                    "item_types": "poi_police",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "police.png"}]
+                },
+                {
+                    "item_types": "poi_auto_club",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "auto_club.xpm"}]
+                },
+                {
+                    "item_types": "poi_autoservice",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "car_dealer.png"}]
+                },
+                {"item_types": "poi_bank", "order": "12-", "elements": [{"type": "icon", "src": "bank.png"}]},
+                {"item_types": "poi_atm", "order": "12-", "elements": [{"type": "icon", "src": "atm.png"}]},
+                {"item_types": "poi_bay", "order": "12-", "elements": [{"type": "icon", "src": "bay.xpm"}]},
+                {"item_types": "poi_bend", "order": "12-", "elements": [{"type": "icon", "src": "bend.xpm"}]},
+                {
+                    "item_types": "poi_boat_ramp",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "boat_ramp.png"}]
+                },
+                {
+                    "item_types": "poi_border_station",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "border_station.xpm"}]
+                },
+                {
+                    "item_types": "poi_bowling",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "bowling.xpm"}]
+                },
+                {
+                    "item_types": "poi_bus_station",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "bus.png"}]
+                },
+                {
+                    "item_types": "poi_bus_stop",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "bus_stop.png"}]
+                },
+                {
+                    "item_types": "poi_business_service",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "bussines_service.xpm"}]
+                },
+                {
+                    "item_types": "poi_car_rent",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "car_rent.png"}]
+                },
+                {
+                    "item_types": "poi_car_wash",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "car_wash.xpm"}]
+                },
+                {
+                    "item_types": "poi_casino",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "casino.png"}]
+                },
+                {
+                    "item_types": "poi_cemetery",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "cemetery.xpm"}]
+                },
+                {
+                    "item_types": "poi_church",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "church.png"}]
+                },
+                {
+                    "item_types": "poi_bahai",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "bahai.png"}]
+                },
+                {
+                    "item_types": "poi_buddhist",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "buddhist.png"}]
+                },
+                {
+                    "item_types": "poi_hindu",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "hindu.png"}]
+                },
+                {
+                    "item_types": "poi_islamic",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "islamic.png"}]
+                },
+                {"item_types": "poi_jain", "order": "11-", "elements": [{"type": "icon", "src": "jain.png"}]},
+                {
+                    "item_types": "poi_jewish",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "jewish.png"}]
+                },
+                {
+                    "item_types": "poi_pagan",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "pagan.png"}]
+                },
+                {
+                    "item_types": "poi_pastafarian",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "pastafarian.png"}]
+                },
+                {
+                    "item_types": "poi_shinto",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "shinto.png"}]
+                },
+                {"item_types": "poi_sikh", "order": "11-", "elements": [{"type": "icon", "src": "sikh.png"}]},
+                {
+                    "item_types": "poi_taoist",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "taoist.png"}]
+                },
+                {
+                    "item_types": "poi_cinema",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "cinema.png"}]
+                },
+                {
+                    "item_types": "poi_communication",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "communication.xpm"}]
+                },
+                {
+                    "item_types": "poi_concert",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "concert.xpm"}]
+                },
+                {"item_types": "poi_cove", "order": "12-", "elements": [{"type": "icon", "src": "cove.xpm"}]},
+                {
+                    "item_types": "poi_crossing",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "crossing.xpm"}]
+                },
+                {"item_types": "poi_dam", "order": "12-", "elements": [{"type": "icon", "src": "dam.png"}]},
+                {
+                    "item_types": "poi_danger_area",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "danger_16_16.png"}]
+                },
+                {
+                    "item_types": "poi_danger_sea_wreck",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "dangerous.xpm"}]
+                },
+                {
+                    "item_types": "poi_daymark",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "daymark.png"}]
+                },
+                {
+                    "item_types": "poi_diving",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "diving.xpm"}]
+                },
+                {
+                    "item_types": "poi_drinking_water",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "drinking_water.png"}]
+                },
+                {
+                    "item_types": "poi_emergency",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "emergency.png"}]
+                },
+                {"item_types": "poi_fair", "order": "12-", "elements": [{"type": "icon", "src": "fair.xpm"}]},
+                {
+                    "item_types": "poi_firebrigade",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "firebrigade.png"}]
+                },
+                {"item_types": "poi_fish", "order": "12-", "elements": [{"type": "icon", "src": "fish.xpm"}]},
+                {
+                    "item_types": "poi_forbidden_area",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "forbidden_area.xpm"}]
+                },
+                {
+                    "item_types": "poi_shop_bicycle",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "bicycle_shop.png"}]
+                },
+                {
+                    "item_types": "poi_shop_gps",
+                    "order": "15-",
+                    "elements": [{"type": "icon", "src": "garmin.xpm"}]
+                },
+                {"item_types": "poi_golf", "order": "12-", "elements": [{"type": "icon", "src": "golf.png"}]},
+                {
+                    "item_types": "poi_government_building",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "government_building.xpm"}]
+                },
+                {
+                    "item_types": "poi_height",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "height.xpm"}]
+                },
+                {
+                    "item_types": "poi_heliport",
+                    "order": "8-",
+                    "elements": [{"type": "icon", "src": "heliport.png"}]
+                },
+                {
+                    "item_types": "poi_hotspring",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "hotspring.xpm"}]
+                },
+                {
+                    "item_types": "poi_icesport",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "icesport.xpm"}]
+                },
+                {
+                    "item_types": "poi_information",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "information.png"}]
+                },
+                {
+                    "item_types": "poi_justice",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "justice.png"}]
+                },
+                {
+                    "item_types": "poi_landmark",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "landmark.xpm"}]
+                },
+                {
+                    "item_types": "poi_levee",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "levee.xpm"}]
+                },
+                {
+                    "item_types": "poi_level_crossing",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "level_crossing.xpm"}]
+                },
+                {
+                    "item_types": "poi_library",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "library.png"}]
+                },
+                {
+                    "item_types": "poi_locale",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "locale.xpm"}]
+                },
+                {
+                    "item_types": "poi_loudspeaker",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "loudspeaker.xpm"}]
+                },
+                {"item_types": "poi_mall", "order": "12-", "elements": [{"type": "icon", "src": "mall.xpm"}]},
+                {
+                    "item_types": "poi_manmade_feature",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "manmade_feature.xpm"}]
+                },
+                {
+                    "item_types": "poi_marine",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "marine.png"}]
+                },
+                {
+                    "item_types": "poi_marine_type",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "marine_type.png"}]
+                },
+                {"item_types": "poi_mark", "order": "12-", "elements": [{"type": "icon", "src": "mark.png"}]},
+                {
+                    "item_types": "poi_military",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "military.png"}]
+                },
+                {"item_types": "poi_mine", "order": "12-", "elements": [{"type": "icon", "src": "mine.xpm"}]},
+                {
+                    "item_types": "poi_nondangerous",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "nondangerous.xpm"}]
+                },
+                {
+                    "item_types": "poi_oil_field",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "oil_field.xpm"}]
+                },
+                {"item_types": "poi_peak", "order": "7-", "elements": [{"type": "icon", "src": "peak.png"}]},
+                {
+                    "item_types": "poi_personal_service",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "personal_service.xpm"}]
+                },
+                {
+                    "item_types": "poi_pharmacy",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "pharmacy.png"}]
+                },
+                {
+                    "item_types": "poi_post_office,poi_post_box",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "post.png"}]
+                },
+                {
+                    "item_types": "poi_public_office",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "public_office.xpm"}]
+                },
+                {
+                    "item_types": "poi_rail_halt",
+                    "order": "11-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1f1617",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "width": 3
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 5,
+                            "width": 2,
+                            "text_size": 8
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_station",
+                    "order": "9-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1f1617",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "width": 3
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#100c08",
+                            "background_color": "#55c4bd",
+                            "radius": 6,
+                            "width": 2,
+                            "text_size": 8
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_tram_stop",
+                    "order": "10-11",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1f1617",
+                            "background_color": "#55c4bd",
+                            "radius": 2,
+                            "width": 2
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_tram_stop",
+                    "order": "12-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1f1617",
+                            "background_color": "#55c4bd",
+                            "radius": 3,
+                            "width": 3
+                        },
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 5,
+                            "width": 2,
+                            "text_size": 8
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_repair_service",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "repair_service.png"}]
+                },
+                {
+                    "item_types": "poi_resort",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "resort.png"}]
+                },
+                {
+                    "item_types": "poi_restaurant",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "restaurant.png"}]
+                },
+                {
+                    "item_types": "poi_restricted_area",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "restricted_area.xpm"}]
+                },
+                {
+                    "item_types": "poi_restroom",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "toilets.png"}]
+                },
+                {
+                    "item_types": "poi_sailing",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "sailing.xpm"}]
+                },
+                {
+                    "item_types": "poi_scenic_area",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "scenic_area.xpm"}]
+                },
+                {
+                    "item_types": "poi_school",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "school.png"}]
+                },
+                {
+                    "item_types": "poi_service",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "service.xpm"}]
+                },
+                {
+                    "item_types": "poi_shop_apparel",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_apparel.png"}]
+                },
+                {
+                    "item_types": "poi_shop_computer",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_computer.png"}]
+                },
+                {
+                    "item_types": "poi_shop_department",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_department.png"}]
+                },
+                {
+                    "item_types": "poi_shop_furniture",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_furnish.xpm"}]
+                },
+                {
+                    "item_types": "poi_shop_grocery",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_grocery.png"}]
+                },
+                {
+                    "item_types": "poi_shop_handg",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_handg.xpm"}]
+                },
+                {
+                    "item_types": "poi_shop_merchandise",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_merchandise.xpm"}]
+                },
+                {
+                    "item_types": "poi_shop_retail",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "shop_retail.xpm"}]
+                },
+                {
+                    "item_types": "poi_shower",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "shower.xpm"}]
+                },
+                {
+                    "item_types": "poi_skiing",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "skiing.png"}]
+                },
+                {
+                    "item_types": "poi_social_service",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "social_service.xpm"}]
+                },
+                {
+                    "item_types": "poi_sounding",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "sounding.xpm"}]
+                },
+                {
+                    "item_types": "poi_sport",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "sport.xpm"}]
+                },
+                {
+                    "item_types": "poi_stadium",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "stadium.png"}]
+                },
+                {
+                    "item_types": "poi_swimming",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "swimming.png"}]
+                },
+                {
+                    "item_types": "poi_telephone",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "telephone.png"}]
+                },
+                {
+                    "item_types": "poi_theater",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "theater.png"}]
+                },
+                {"item_types": "poi_tide", "order": "12-", "elements": [{"type": "icon", "src": "tide.xpm"}]},
+                {
+                    "item_types": "poi_tower",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "tower.xpm"}]
+                },
+                {
+                    "item_types": "poi_townhall",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "townhall.png"}]
+                },
+                {
+                    "item_types": "poi_trail",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "trail.xpm"}]
+                },
+                {
+                    "item_types": "poi_truck_stop",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "truck_stop.xpm"}]
+                },
+                {
+                    "item_types": "poi_tunnel",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "tunnel.xpm"}]
+                },
+                {"item_types": "poi_wine", "order": "12-", "elements": [{"type": "icon", "src": "wine.xpm"}]},
+                {
+                    "item_types": "poi_worship",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "worship.png"}]
+                },
+                {
+                    "item_types": "poi_wrecker",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "wrecker.xpm"}]
+                },
+                {"item_types": "poi_zoo", "order": "12-", "elements": [{"type": "icon", "src": "zoo.png"}]},
+                {
+                    "item_types": "poi_picnic",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "picnic.png"}]
+                },
+                {
+                    "item_types": "poi_playground",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "playground.png"}]
+                },
+                {
+                    "item_types": "poi_gc_multi",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_multi.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_tradi",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_tradi.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_event",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_event.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_mystery",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_mystery.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_question",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_question.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_stages",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_stages.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_reference",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_reference.xpm"}]
+                },
+                {
+                    "item_types": "poi_gc_webcam",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "gc_webcam.xpm"}]
+                },
+                {
+                    "item_types": "traffic_signals",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "traffic_signals.png"}]
+                },
+                {"item_types": "poi_wifi", "order": "13-", "elements": [{"type": "icon", "src": "wifi.png"}]},
+                {"item_types": "poi_taxi", "order": "13-", "elements": [{"type": "icon", "src": "taxi.png"}]},
+                {"item_types": "poi_image", "order": "12-", "elements": [{"type": "image"}]},
+                {
+                    "item_types": "poi_bench",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "bench.png"}]
+                },
+                {
+                    "item_types": "poi_biergarten",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "beer.png"}]
+                },
+                {
+                    "item_types": "poi_boundary_stone",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "boundary_stone.png"}]
+                },
+                {
+                    "item_types": "poi_castle",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "castle.png"}]
+                },
+                {
+                    "item_types": "poi_ruins",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "ruins.png"}]
+                },
+                {
+                    "item_types": "poi_hunting_stand",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "hunting_stand.png"}]
+                },
+                {
+                    "item_types": "poi_memorial",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "memorial.png"}]
+                },
+                {
+                    "item_types": "poi_monument",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "memorial.png"}]
+                },
+                {
+                    "item_types": "poi_archaeological_site",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "archaeological_site.png"}]
+                },
+                {
+                    "item_types": "poi_shelter",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "shelter.png"}]
+                },
+                {
+                    "item_types": "poi_fountain",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "fountain.png"}]
+                },
+                {
+                    "item_types": "poi_potable_water",
+                    "order": "13-",
+                    "elements": [{"type": "icon", "src": "drinking_water.png"}]
+                },
+                {
+                    "item_types": "poi_toilets",
+                    "order": "12-",
+                    "elements": [{"type": "icon", "src": "toilets.png"}]
+                },
+                {
+                    "item_types": "poi_viewpoint",
+                    "order": "10-",
+                    "elements": [{"type": "icon", "src": "viewpoint.png"}]
+                },
+                {
+                    "item_types": "tec_common",
+                    "order": "11-",
+                    "elements": [{"type": "icon", "src": "tec_common.png"}]
+                },
+                {
+                    "item_types": "vehicle",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "gui_vehicle_16_16.png"}]
+                },
+                {
+                    "item_types": "vehicle_pedestrian",
+                    "order": "0-",
+                    "elements": [{"type": "icon", "src": "gui_vehicle_pedestrian_16_16.png"}]
+                },
+                {
+                    "item_types": "poi_custom0,poi_custom1,poi_custom2,poi_custom3,poi_custom4,poi_custom5,poi_custom6,poi_custom7,poi_custom8,poi_custom9,poi_customa,poi_customb,poi_customc,poi_customd,poi_custome,poi_customf",
+                    "order": "10-",
+                    "elements": [{"type": "icon", "src": "%s"}]
+                }
+            ]
+        },
+        {
+            "name": "POI Labels",
+            "itemgraphs": [
+                {
+                    "item_types": "poi_airport,town_ghost,poi_hotel,poi_car_parking,poi_car_dealer_parts,poi_car_sharing,poi_fuel,poi_shopping,poi_cave,poi_attraction,poi_cafe,poi_bar,poi_pub,highway_exit,poi_camp_rv,poi_museum_history,poi_hospital,poi_dining,poi_fastfood,poi_police,poi_autoservice,poi_bank,poi_atm,poi_bus_station,poi_bus_stop,poi_business_service,poi_car_rent,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_cinema,poi_concert,poi_drinking_water,poi_emergency,poi_fair,poi_fish,poi_government_building,poi_hotspring,poi_information,poi_justice,poi_landmark,poi_library,poi_mall,poi_manmade_feature,poi_marine,poi_marine_type,poi_mark,poi_oil_field,poi_peak,poi_personal_service,poi_pharmacy,poi_post_office,poi_public_office,poi_rail_halt,poi_rail_station,poi_rail_tram_stop,poi_repair_service,poi_resort,poi_restaurant,poi_restricted_area,poi_sailing,poi_scenic_area,poi_school,poi_service,poi_shop_bicycle,poi_shop_retail,poi_skiing,poi_social_service,poi_sport,poi_stadium,poi_swimming,poi_theater,poi_townhall,poi_trail,poi_truck_stop,poi_tunnel,poi_worship,poi_wrecker,poi_zoo,poi_biergarten,poi_castle,poi_ruins,poi_archaeological_site,poi_memorial,poi_monument,poi_shelter,poi_fountain,poi_viewpoint,vehicle",
+                    "order": "14-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_custom0,poi_custom1,poi_custom2,poi_custom3,poi_custom4,poi_custom5,poi_custom6,poi_custom7,poi_custom8,poi_custom9,poi_customa,poi_customb,poi_customc,poi_customd,poi_custome,poi_customf",
+                    "order": "14-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                }
+            ]
+        },
+        {"name": "Found items", "ref": "Found items"}
+    ]
+}

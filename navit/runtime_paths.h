@@ -13,6 +13,13 @@ namespace NavitPaths {
 QString resolveConfigFile(const QString &fileName);
 
 /**
+ * Find all configuration files like "navit_layout_*.json" in the folders of resolveConfigFile().
+ *
+ * @return Absolute paths. The files with the settings of the user are before the ones that are part of Navit.
+ */
+QStringList findConfigFiles(const QString &pattern);
+
+/**
  * Return deduplicated existing directories to search for relative plugin patterns.
  */
 QStringList pluginSearchRoots();

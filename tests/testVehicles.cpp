@@ -12,6 +12,7 @@ Q_IMPORT_PLUGIN(TestPositionSourceFactory)
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
+#include <atomic>
 #include <memory>
 
 #include "config_loader_navit.h"
@@ -507,10 +508,17 @@ class TestVehicles : public QObject {
     void receivesFromQt() {
         if (!PluginRegistry::instance().types<NavitVehicleFactory>().contains("qt")) QSKIP("Built without Positioning");
         {
+            static std::atomic<bool> warned;
+            warned = false;
+            const QtMessageHandler handler =
+                qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &message) {
+                    if (message.contains("there is no source")) warned = true;
+                });
+            const auto cleanup = qScopeGuard([&] { qInstallMessageHandler(handler); });
             Vehicle unknown("qt:unknown");
             unknown.start();
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("there is no source"));
-            QTest::qWait(50);
+            QTRY_VERIFY(warned);
+            QCOMPARE(unknown.positions->size(), 0);
         }
 #ifdef HAVE_POSITIONING
         Vehicle vehicle("qt:navit-test?latitude=40");
@@ -526,9 +534,12 @@ class TestVehicles : public QObject {
         QCOMPARE(vehicle.plugin->getDetails().altitude, 520);
         QCOMPARE(vehicle.plugin->getDetails().radius, 3);
 
-        /* the source has an error, and is opened again */
-        QTRY_VERIFY(!vehicle.plugin->isPositionValid());
-        QTRY_VERIFY(vehicle.plugin->isPositionValid());
+        /* the source has an error, and is opened again: the position gets invalid, and three new ones follow */
+        TestPositionSource::closes = true;
+        QTRY_COMPARE(vehicle.positions->size(), 7);
+        QVERIFY(!TestPositionSource::closes);
+        QCOMPARE(latitude(4), 42);
+        QVERIFY(vehicle.plugin->isPositionValid());
         /* closing it while it is used */
         vehicle.plugin.reset();
         QTest::qWait(20);

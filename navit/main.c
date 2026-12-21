@@ -22,12 +22,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <signal.h>
-#include <glib.h>
+#include "core/c_memory.h"
 #include <sys/types.h>
 
 #include "config.h"
 
-#ifdef HAVE_UNISTD_H
+#ifdef _WIN32
+#include <direct.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -93,21 +95,21 @@ static void main_setup_environment(int mode) {
             switch (val[0]) {
                 case ':':
                     if (val[1] == ':')
-                        val = g_strdup_printf("%s/%s%s", getenv("NAVIT_PREFIX"), LIBDIR + sizeof(PREFIX), val + 2);
+                        val = c_strdup_printf("%s/%s%s", getenv("NAVIT_PREFIX"), LIBDIR + sizeof(PREFIX), val + 2);
                     else
-                        val = g_strdup_printf("%s%s", getenv("NAVIT_PREFIX"), val + 1);
+                        val = c_strdup_printf("%s%s", getenv("NAVIT_PREFIX"), val + 1);
                     break;
                 case '~':
                     homedir = getenv("HOME");
                     if (!homedir) homedir = "./";
-                    val = g_strdup_printf("%s%s", homedir, val + 1);
+                    val = c_strdup_printf("%s%s", homedir, val + 1);
                     break;
                 default:
-                    val = g_strdup(val);
+                    val = c_strdup(val);
                     break;
             }
-            g_setenv(var, val, 0);
-            g_free(val);
+            c_setenv(var, val, 0);
+            c_free(val);
         }
         i++;
     }
@@ -117,20 +119,20 @@ void main_init(const char *program) {
     char *s;
 
     cbl = callback_list_new();
-    g_setenv("LC_NUMERIC", "C", 1);
+    c_setenv("LC_NUMERIC", "C", 1);
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
     if (file_exists("navit.c") || file_exists("navit.o") || file_exists("navit.lo") ||
         file_exists("THIS_IS_THE_NAVIT_WORKING_DIR") || file_exists("Makefile")) {
-        char buffer[PATH_MAX];
+        char buffer[4096];
         dbg(lvl_info, "Running from source directory");
-        if (getcwd(buffer, PATH_MAX) == NULL) { /*libc of navit returns "dummy" */
+        if (getcwd(buffer, sizeof(buffer)) == NULL) { /*libc of navit returns "dummy" */
             dbg(lvl_error, "Error getting current path. use ./");
             buffer[0] = '.';
             buffer[1] = '/';
             buffer[2] = 0;
         }
-        g_setenv("NAVIT_PREFIX", buffer, 0);
+        c_setenv("NAVIT_PREFIX", buffer, 0);
         main_setup_environment(0);
     }
     else {
@@ -141,26 +143,26 @@ void main_init(const char *program) {
             l = strlen(program);
             progpath_len = strlen(progpath);
             if (l > progpath_len && !strcmp(program + l - progpath_len, progpath)) {
-                s = g_strdup(program);
+                s = c_strdup(program);
                 s[l - progpath_len] = '\0';
                 if (strcmp(s, PREFIX)) dbg(lvl_info, "setting NAVIT_PREFIX to '%s'", s);
-                g_setenv("NAVIT_PREFIX", s, 0);
-                g_free(s);
+                c_setenv("NAVIT_PREFIX", s, 0);
+                c_free(s);
             }
             else
-                g_setenv("NAVIT_PREFIX", PREFIX, 0);
+                c_setenv("NAVIT_PREFIX", PREFIX, 0);
         }
         main_setup_environment(1);
     }
 
     static const char *const names[] = {"NAVIT_LIBDIR",  "NAVIT_SHAREDIR",  "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR",
                                         "NAVIT_LOGFILE", "NAVIT_LIBPREFIX", "NAVIT_MAPS_DIR"};
-    for (int i = 0; i < G_N_ELEMENTS(names); i++) {
+    for (int i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         const char *value = getenv(names[i]);
         dbg(lvl_info, "%s: %s", names[i], value ? value : "");
     }
     s = getenv("NAVIT_WID");
     if (s) {
-        g_setenv("SDL_WINDOWID", s, 0);
+        c_setenv("SDL_WINDOWID", s, 0);
     }
 }

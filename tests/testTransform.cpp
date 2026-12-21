@@ -5,7 +5,6 @@
 #include <QTemporaryFile>
 #include <QTest>
 
-#include <glib.h>
 #include <graphics_polygons.h>
 #include <graphics.h>
 #include "core/plugin_registry.h"

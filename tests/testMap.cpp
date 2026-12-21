@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "core/address.h"
+#include "core/c_memory.h"
 #include "core/map_set.h"
 #include "map_fixture.h"
 
@@ -30,7 +31,7 @@ static QByteArray describe(struct item *item) {
         }
         char *text = attr_to_text(&attr, item->map, 1);
         ret += text ? text : "?";
-        g_free(text);
+        c_free(text);
     }
     return ret;
 }

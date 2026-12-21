@@ -62,7 +62,7 @@ int navit_utf8_strcasecmp(const char *s1, const char *s2) {
  *
  * @note In html escape mode (escape_mode_html), we will only process HTML escape sequence, and string quoting, but we
  * won't escape backslashes or double quotes
- * @warning The returned string has been allocated and g_free() must thus be called on this string
+ * @warning The returned string has been allocated and c_free() must thus be called on this string
  */
 char *str_escape(int mode, const char *in) {
     std::string out;
@@ -347,7 +347,7 @@ time_t iso8601_to_time(const char *iso8601) {
     return time.isValid() ? time.toSecsSinceEpoch() : 0;
 }
 
-/** @return The time in UTC, like "2024-06-20T03:43:10Z". It has to be freed with g_free() */
+/** @return The time in UTC, like "2024-06-20T03:43:10Z". It has to be freed with c_free() */
 char *time_to_iso8601(time_t time) {
     const QDateTime date_time = QDateTime::fromSecsSinceEpoch(time, QTimeZone::UTC);
     return date_time.isValid() ? c_string(date_time.toString(Qt::ISODate).toStdString()) : nullptr;

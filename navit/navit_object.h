@@ -92,12 +92,11 @@ extern "C" {
                                                         *  default behavior, can be NULL for some object types */
     };
 
-    extern struct object_func map_func, mapset_func, layout_func, layer_func, log_func;
+    extern struct object_func map_func, mapset_func, layout_func, layer_func;
 
-#define HAS_OBJECT_FUNC(x)                                                                                      \
-    ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_vehicle ||    \
-     (x) == attr_maps || (x) == attr_layout || (x) == attr_layer || (x) == attr_config || (x) == attr_script || \
-     (x) == attr_log)
+#define HAS_OBJECT_FUNC(x)                                                                                   \
+    ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_vehicle || \
+     (x) == attr_maps || (x) == attr_layout || (x) == attr_layer || (x) == attr_config || (x) == attr_script)
 
 #define NAVIT_OBJECT          \
     struct object_func *func; \

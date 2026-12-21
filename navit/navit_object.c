@@ -17,7 +17,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <glib.h>
+#include "core/c_memory.h"
 
 #include "navit_object.h"
 
@@ -25,7 +25,7 @@
 #include "debug.h"
 
 struct navit_object *navit_object_new(struct attr **attrs, struct object_func *func, int size) {
-    struct navit_object *ret = g_malloc0(size);
+    struct navit_object *ret = c_alloc0(size);
     ret->func = func;
     ret->attrs = attr_list_dup(attrs);
     navit_object_ref(ret);
@@ -51,9 +51,9 @@ struct attr_iter {
     void *last;
 };
 
-struct attr_iter *navit_object_attr_iter_new(void *unused) { return g_new0(struct attr_iter, 1); }
+struct attr_iter *navit_object_attr_iter_new(void *unused) { return c_new0(struct attr_iter, 1); }
 
-void navit_object_attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
+void navit_object_attr_iter_destroy(struct attr_iter *iter) { c_free(iter); }
 
 /**
  * @brief Generic get function
@@ -135,5 +135,5 @@ int navit_object_remove_attr(struct navit_object *obj, struct attr *attr) {
 
 void navit_object_destroy(struct navit_object *obj) {
     attr_list_free(obj->attrs);
-    g_free(obj);
+    c_free(obj);
 }

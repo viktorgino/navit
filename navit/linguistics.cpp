@@ -418,7 +418,7 @@ bool same_name(std::string_view text1, std::string_view text2) {
 /**
  * @brief Prepare an utf-8 string for case insensitive comparison.
  * @param in String to prepeare.
- * @return String prepared for case insensitive search. Result shoud be g_free()d after use.
+ * @return String prepared for case insensitive search. Result shoud be c_free()d after use.
  */
 char *linguistics_casefold(const char *in) { return c_string(casefold(in)); }
 

@@ -229,6 +229,24 @@ class TestGui : public QObject {
         }
     }
 
+    void switchesTheLayout() {
+        QCOMPARE(m_navit->getLayouts().size(), QDir(NAVIT_TEST_CONFIG_DIR).entryList({"navit_layout_*.json"}).size());
+        QCOMPARE(m_navit->getCurrentLayout()->getName(), "Car-Modern");
+        QVERIFY(m_navit->set_layout_by_name("Unknown") != 0);
+        for (Layout *layout : m_navit->getLayouts()) {
+            QCOMPARE(m_navit->set_layout_by_name(layout->getName()), 0);
+            QCOMPARE(m_navit->getCurrentLayout(), layout);
+            QVERIFY(!m_window->grabWindow().isNull());
+        }
+
+        /* the track is recorded at night */
+        QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
+        QVERIFY(m_navit->setVehicle("Track"));
+        QTRY_COMPARE(m_navit->getCurrentLayout()->getName(), "Car-dark");
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QCOMPARE(m_navit->set_layout_by_name("Car-Modern"), 0);
+    }
+
     void adaptsToTheSizeOfTheWindow() {
         for (const QSize &size : {QSize(480, 800), QSize(800, 480), QSize(320, 240)}) {
             m_window->resize(size);

@@ -44,7 +44,6 @@ extern "C" {
 #include "debug.h"
 #include "coord.h"
 #include "item.h"
-#include "log.h"
 #include "plugin.h"
 #include "transform.h"
 #include "util.h"

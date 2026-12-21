@@ -17,7 +17,8 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <glib.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 #include <string.h>
 #include "item.h"
 #include "debug.h"
@@ -34,14 +35,14 @@ struct callback {
 
 /** Callbacks may change or destroy the list that calls them */
 struct callback_list {
-    GList *list;
+    struct c_list *list;
     int calling;   /**< Number of running callback_list_call_attr() */
     int removed;   /**< There are elements without data, they are freed after the calls */
     int destroyed; /**< The list is freed after the calls */
 };
 
 struct callback_list *callback_list_new(void) {
-    struct callback_list *ret = g_new0(struct callback_list, 1);
+    struct callback_list *ret = c_new0(struct callback_list, 1);
 
     return ret;
 }
@@ -50,7 +51,7 @@ struct callback *callback_new_attr(void (*func)(void), enum attr_type type, int 
     struct callback *ret;
     int i;
 
-    ret = g_malloc0(sizeof(struct callback) + pcount * sizeof(void *));
+    ret = c_alloc0(sizeof(struct callback) + pcount * sizeof(void *));
     ret->func = func;
     ret->pcount = pcount;
     ret->type = type;
@@ -62,7 +63,7 @@ struct callback *callback_new_attr(void (*func)(void), enum attr_type type, int 
 
 struct callback *callback_new_attr_args(void (*func)(void), enum attr_type type, int count, ...) {
     int i;
-    void **p = g_alloca(sizeof(void *) * count);
+    void **p = c_alloca(sizeof(void *) * count);
     va_list ap;
     va_start(ap, count);
     for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
@@ -76,7 +77,7 @@ struct callback *callback_new(void (*func)(void), int pcount, void **p) {
 
 struct callback *callback_new_args(void (*func)(void), int count, ...) {
     int i;
-    void **p = g_alloca(sizeof(void *) * count);
+    void **p = c_alloca(sizeof(void *) * count);
     va_list ap;
     va_start(ap, count);
     for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
@@ -84,14 +85,14 @@ struct callback *callback_new_args(void (*func)(void), int count, ...) {
     return callback_new(func, count, p);
 }
 
-void callback_destroy(struct callback *cb) { g_free(cb); }
+void callback_destroy(struct callback *cb) { c_free(cb); }
 
 void callback_set_arg(struct callback *cb, int arg, void *p) {
     if (arg < 0 || arg > cb->pcount) return;
     cb->p[arg] = p;
 }
 
-void callback_list_add(struct callback_list *l, struct callback *cb) { l->list = g_list_prepend(l->list, cb); }
+void callback_list_add(struct callback_list *l, struct callback *cb) { l->list = c_list_prepend(l->list, cb); }
 
 struct callback *callback_list_add_new(struct callback_list *l, void (*func)(void), int pcount, void **p) {
     struct callback *ret;
@@ -102,12 +103,12 @@ struct callback *callback_list_add_new(struct callback_list *l, void (*func)(voi
 }
 
 void callback_list_remove(struct callback_list *l, struct callback *cb) {
-    GList *element;
+    struct c_list *element;
     if (!l->calling) {
-        l->list = g_list_remove(l->list, cb);
+        l->list = c_list_remove(l->list, cb);
         return;
     }
-    element = g_list_find(l->list, cb);
+    element = c_list_find(l->list, cb);
     if (element) {
         element->data = NULL;
         l->removed = 1;
@@ -116,7 +117,7 @@ void callback_list_remove(struct callback_list *l, struct callback *cb) {
 
 void callback_list_remove_destroy(struct callback_list *l, struct callback *cb) {
     callback_list_remove(l, cb);
-    g_free(cb);
+    c_free(cb);
 }
 
 void callback_call(struct callback *cb, int pcount, void **p) {
@@ -173,7 +174,7 @@ void callback_call(struct callback *cb, int pcount, void **p) {
 
 void callback_call_args(struct callback *cb, int count, ...) {
     int i;
-    void **p = g_alloca(sizeof(void *) * count);
+    void **p = c_alloca(sizeof(void *) * count);
     va_list ap;
     va_start(ap, count);
     for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
@@ -182,7 +183,7 @@ void callback_call_args(struct callback *cb, int count, ...) {
 }
 
 void callback_list_call_attr(struct callback_list *l, enum attr_type type, int pcount, void **p) {
-    GList *cbi;
+    struct c_list *cbi;
     struct callback *cb;
 
     if (!l) {
@@ -195,21 +196,21 @@ void callback_list_call_attr(struct callback_list *l, enum attr_type type, int p
         cb = cbi->data;
         if (cb && (type == attr_any || cb->type == attr_any || cb->type == type)) callback_call(cb, pcount, p);
         if (l->destroyed) break;
-        cbi = g_list_next(cbi);
+        cbi = cbi->next;
     }
     l->calling--;
     if (l->calling) return;
     if (l->destroyed)
-        g_free(l);
+        c_free(l);
     else if (l->removed) {
-        l->list = g_list_remove_all(l->list, NULL);
+        l->list = c_list_remove_all(l->list, NULL);
         l->removed = 0;
     }
 }
 
 void callback_list_call_attr_args(struct callback_list *cbl, enum attr_type type, int count, ...) {
     int i;
-    void **p = g_alloca(sizeof(void *) * count);
+    void **p = c_alloca(sizeof(void *) * count);
     va_list ap;
     va_start(ap, count);
     for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
@@ -223,7 +224,7 @@ void callback_list_call(struct callback_list *l, int pcount, void **p) {
 
 void callback_list_call_args(struct callback_list *cbl, int count, ...) {
     int i;
-    void **p = g_alloca(sizeof(void *) * count);
+    void **p = c_alloca(sizeof(void *) * count);
     va_list ap;
     va_start(ap, count);
     for (i = 0; i < count; i++) p[i] = va_arg(ap, void *);
@@ -233,8 +234,8 @@ void callback_list_call_args(struct callback_list *cbl, int count, ...) {
 
 void callback_list_destroy(struct callback_list *l) {
     if (!l || l->destroyed) return;
-    g_list_free_full(l->list, g_free);
+    c_list_free(l->list, c_free);
     l->list = NULL;
     l->destroyed = 1;
-    if (!l->calling) g_free(l);
+    if (!l->calling) c_free(l);
 }

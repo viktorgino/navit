@@ -27,7 +27,7 @@ static const char *const golden_file = NAVIT_TEST_DATA_DIR "/coord_golden.txt";
 class Recorder {
    public:
     QList<QByteArray> lines;
-    void add(const char *format, ...) __attribute__((format(printf, 2, 3))) {
+    void add(const char *format, ...) Q_ATTRIBUTE_FORMAT_PRINTF(2, 3) {
         va_list args;
         va_start(args, format);
         lines.append(QString::vasprintf(format, args).toUtf8());

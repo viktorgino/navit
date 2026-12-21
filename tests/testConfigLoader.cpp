@@ -1,4 +1,7 @@
+#include <QDir>
+#include <QColor>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryFile>
 #include <QRegularExpression>
 #include <QTest>
@@ -134,6 +137,84 @@ class TestConfigLoader : public QObject {
                 QVERIFY(!err.isEmpty());
             }
         }
+    }
+
+    void loadsAllLayouts() {
+        QStringList names, other_layouts;
+        for (const QFileInfo &file : QDir(NAVIT_TEST_CONFIG_DIR).entryInfoList({"navit_layout_*.json"})) {
+            Layout layout;
+            QString error;
+            QVERIFY2(ConfigLoader::loadLayout(file.filePath(), layout, &error), qPrintable(error));
+            QVERIFY2(!names.contains(layout.getName()), qPrintable(layout.getName()));
+            names << layout.getName();
+            other_layouts << layout.getDaylayout() << layout.getNightlayout();
+            QVERIFY2(!layout.getLayers().isEmpty(), qPrintable(file.fileName()));
+            for (LayoutLayer *layer : layout.getLayers()) {
+                for (LayoutItemGraph *itemgraph : layer->getItemgraphs()) {
+                    QVERIFY2(!itemgraph->getElements().isEmpty(), qPrintable(layout.getName() + layer->getName()));
+                    QVERIFY2(
+                        !itemgraph->getItemTypes().contains(type_none),
+                        qPrintable(layout.getName() + " has an unknown item in " + layer->getName()));
+                }
+            }
+        }
+        QCOMPARE(names, QStringList({"Bike", "Car", "Car-Android", "Car-dark", "Car-Modern", "Car-simple", "T@H"}));
+        other_layouts.removeAll("");
+        QCOMPARE(other_layouts, QStringList({"Car-dark", "Car"}));
+    }
+
+    void parsesColors_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QColor>("expected");
+        QTest::newRow("opaque") << "#cc7766" << QColor(0xcc, 0x77, 0x66);
+        QTest::newRow("alpha is the last part") << "#cc776699" << QColor(0xcc, 0x77, 0x66, 0x99);
+        QTest::newRow("invisible") << "#00000000" << QColor(0, 0, 0, 0);
+        QTest::newRow("name") << "red" << QColor(0xff, 0, 0);
+        QTest::newRow("invalid") << "#xyzxyz" << QColor();
+        QTest::newRow("empty") << "" << QColor();
+    }
+
+    void parsesColors() {
+        QFETCH(QString, text);
+        QFETCH(QColor, expected);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(QJsonDocument(QJsonObject{{"name", "Test"}, {"color", text}}).toJson());
+        file.flush();
+        Layout layout;
+        QString error;
+        QCOMPARE(ConfigLoader::loadLayout(file.fileName(), layout, &error), expected.isValid());
+        QCOMPARE(error.isEmpty(), expected.isValid());
+        if (expected.isValid()) QCOMPARE(layout.getColor(), expected);
+    }
+
+    void requiredProperties_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("name of the layout") << QByteArray(R"({"layers": []})") << "'name' is missing on Layout";
+        QTest::newRow("size of the cursor")
+            << QByteArray(R"({"name": "a", "cursors": [{"w": 5}]})") << "'h' is missing on LayoutCursor";
+        QTest::newRow("icon") << QByteArray(
+                                     R"({"name": "a", "layers": [{"itemgraphs": [{"elements": [{"type": "icon"}]}]}]})")
+                              << "'src' is missing on LayoutIcon";
+        QTest::newRow("type of an element")
+            << QByteArray(R"({"name": "a", "layers": [{"itemgraphs": [{"elements": [{"type": "x"}]}]}]})")
+            << "Unsupported item graph element type: 'x'";
+        QTest::newRow("no list") << QByteArray(R"({"name": "a", "layers": {}})") << "Expected JSON array";
+        QTest::newRow("no object") << QByteArray(R"([])") << "Expected root JSON object";
+    }
+
+    void requiredProperties() {
+        QFETCH(QByteArray, json);
+        QFETCH(QString, error);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(json);
+        file.flush();
+        Layout layout;
+        QString message;
+        QVERIFY(!ConfigLoader::loadLayout(file.fileName(), layout, &message));
+        QVERIFY2(message.contains(error), qPrintable(message));
     }
 
     void parsesElementCoords_data() {

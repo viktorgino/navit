@@ -7,13 +7,6 @@
     "drag_bitmap": 0,
     "default_layout": "Car-Modern",
     "renderer": "cpu",
-    "log": {
-        "enabled": false,
-        "type": "textfile_debug",
-        "data": "debug_%Y%m%d-%i.txt",
-        "flush_size": 1000,
-        "flush_time": 30
-    },
     "debug": [
         {
             "name": "navit",
@@ -175,19 +168,5 @@
         {
             "maps": []
         }
-    ],
-    "layout": {
-        "layer": {
-            "itemgra": {
-                "polyline": {
-                    "color": "#0000a0",
-                    "width": 20
-                },
-                "item_types": "street_route_occluded",
-                "order": "0-"
-            },
-            "name": "streets"
-        },
-        "name": "Route"
-    }
+    ]
 }

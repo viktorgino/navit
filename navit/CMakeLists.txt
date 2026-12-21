@@ -13,14 +13,7 @@ if(NAVIT_ENABLE_TRAFFIC)
     add_subdirectory(traffic/mock)
 endif()
 
-set(NAVIT_LIBS
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Quick
-    Qt6::Svg
-    PkgConfig::GLIB2
-    PkgConfig::FONTCONFIG
-    PkgConfig::ZLIB)
+set(NAVIT_LIBS Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg ZLIB::ZLIB)
 if(TARGET Qt6::Quick3D)
     list(APPEND NAVIT_LIBS Qt6::Quick3D)
 endif()
@@ -38,6 +31,7 @@ add_library(
     ${NAVIT_LIBRARY_TYPE}
     attr.c
     callback.c
+    core/c_collections.cpp
     core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp
@@ -75,25 +69,21 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
-    data_window.c
     file.cpp
     geom.cpp
     graphics.cpp
     graphics_displaylist.cpp
     item.c
-    log.c
     main.c
     map.c
     linguistics.cpp
     mapset.c
-    messages.c
     navit.cpp
     navit_object.c
     param.c
     core/geo_coord.h
     util.cpp
     vehicle.cpp
-    includes/NavitConfig.h
     includes/NavitSignals.h
     config_loader.cpp
     plugin_loader.cpp
@@ -142,24 +132,9 @@ if(NAVIT_STATIC_PLUGINS)
     target_compile_definitions(navit_core PUBLIC NAVIT_CORE_STATIC_DEFINE)
 endif()
 
-# Install/copy all XML files
-set(XMLCFG_ALL_FILE_PREFIXES
-    "navit;navit_layout_car;navit_layout_car_dark;navit_layout_car_android;navit_layout_car_simple;navit_layout_bike;navit_layout_th;navit_layout_car_modern"
-)
-set(XML_FILES "")
-foreach(XMLFILE_PREFIX ${XMLCFG_ALL_FILE_PREFIXES})
-    list(APPEND XML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml)
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml DESTINATION ${SHARE_DIR})
-endforeach()
-add_custom_target(navit_config_xml ALL COMMAND ${CMAKE_COMMAND} -E copy ${XML_FILES} ${CMAKE_BINARY_DIR})
-
 # Install/copy all JSON files
-set(JSONCFG_ALL_FILE_PREFIXES "navit;navit_layout_car_modern;navit_vehicleprofiles")
-set(JSON_FILES "")
-foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
-    list(APPEND JSON_FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json)
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json DESTINATION ${SHARE_DIR})
-endforeach()
+file(GLOB JSON_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/config/*.json)
+install(FILES ${JSON_FILES} DESTINATION ${SHARE_DIR})
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
 target_link_libraries(graphics_qt PRIVATE navit_core)

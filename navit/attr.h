@@ -170,7 +170,6 @@ extern "C" {
             struct layer *layer;
             struct map *map;
             struct mapset *mapset;
-            struct log *log;
             struct route *route;
             struct navigation *navigation;
             struct coord *coord;

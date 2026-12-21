@@ -27,8 +27,8 @@
  */
 
 #include <string.h>
-#include <glib.h>
-#include <glib/gprintf.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 #include "debug.h"
 #include "item.h"
 #include "mapset.h"
@@ -38,11 +38,11 @@
 
 struct mapset {
     NAVIT_OBJECT
-    GList *maps; /**< Linked list of all the maps in the mapset */
+    struct c_list *maps; /**< Linked list of all the maps in the mapset */
 };
 
 struct attr_iter {
-    GList *last;
+    struct c_list *last;
 };
 
 /**
@@ -53,7 +53,7 @@ struct attr_iter {
 struct mapset *mapset_new(struct attr *parent, struct attr **attrs) {
     struct mapset *ms;
 
-    ms = g_new0(struct mapset, 1);
+    ms = c_new0(struct mapset, 1);
     ms->func = &mapset_func;
     navit_object_ref((struct navit_object *)ms);
     ms->attrs = attr_list_dup(attrs);
@@ -63,13 +63,13 @@ struct mapset *mapset_new(struct attr *parent, struct attr **attrs) {
 
 struct mapset *mapset_dup(struct mapset *ms) {
     struct mapset *ret = mapset_new(NULL, ms->attrs);
-    ret->maps = g_list_copy(ms->maps);
+    ret->maps = c_list_copy(ms->maps);
     return ret;
 }
 
-struct attr_iter *mapset_attr_iter_new(void *unused) { return g_new0(struct attr_iter, 1); }
+struct attr_iter *mapset_attr_iter_new(void *unused) { return c_new0(struct attr_iter, 1); }
 
-void mapset_attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
+void mapset_attr_iter_destroy(struct attr_iter *iter) { c_free(iter); }
 
 /**
  * @brief Adds a map to a mapset
@@ -81,7 +81,7 @@ int mapset_add_attr(struct mapset *ms, struct attr *attr) {
     switch (attr->type) {
         case attr_map:
             ms->attrs = attr_generic_add_attr(ms->attrs, attr);
-            ms->maps = g_list_append(ms->maps, attr->u.map);
+            ms->maps = c_list_append(ms->maps, attr->u.map);
             return 1;
         default:
             return 0;
@@ -92,7 +92,7 @@ int mapset_remove_attr(struct mapset *ms, struct attr *attr) {
     switch (attr->type) {
         case attr_map:
             ms->attrs = attr_generic_remove_attr(ms->attrs, attr);
-            ms->maps = g_list_remove(ms->maps, attr->u.map);
+            ms->maps = c_list_remove(ms->maps, attr->u.map);
             return 1;
         default:
             return 0;
@@ -100,18 +100,18 @@ int mapset_remove_attr(struct mapset *ms, struct attr *attr) {
 }
 
 int mapset_get_attr(struct mapset *ms, enum attr_type type, struct attr *attr, struct attr_iter *iter) {
-    GList *map;
+    struct c_list *map;
     map = ms->maps;
     attr->type = type;
     switch (type) {
         case attr_map:
             while (map) {
-                if (!iter || iter->last == g_list_previous(map)) {
+                if (!iter || iter->last == map->prev) {
                     attr->u.map = map->data;
                     if (iter) iter->last = map;
                     return 1;
                 }
-                map = g_list_next(map);
+                map = map->next;
             }
             break;
         default:
@@ -129,9 +129,9 @@ int mapset_get_attr(struct mapset *ms, enum attr_type type, struct attr *attr, s
  * @param ms The mapset to be destroyed
  */
 void mapset_destroy(struct mapset *ms) {
-    g_list_free(ms->maps);
+    c_list_free(ms->maps, NULL);
     attr_list_free(ms->attrs);
-    g_free(ms);
+    c_free(ms);
 }
 
 /**
@@ -141,7 +141,7 @@ void mapset_destroy(struct mapset *ms) {
  * all maps in a mapset.
  */
 struct mapset_handle {
-    GList *l; /**< Pointer to the current (next) map */
+    struct c_list *l; /**< Pointer to the current (next) map */
 };
 
 /**
@@ -156,7 +156,7 @@ struct mapset_handle {
 struct mapset_handle *mapset_open(struct mapset *ms) {
     struct mapset_handle *ret = NULL;
     if (ms) {
-        ret = g_new(struct mapset_handle, 1);
+        ret = c_new(struct mapset_handle, 1);
         ret->l = ms->maps;
     }
 
@@ -188,7 +188,7 @@ struct map *mapset_next(struct mapset_handle *msh, int active) {
     for (;;) {
         if (!msh || !msh->l) return NULL;
         ret = msh->l->data;
-        msh->l = g_list_next(msh->l);
+        msh->l = msh->l->next;
         if (!active) return ret;
         if (active == 2 && map_get_attr(ret, attr_route_active, &active_attr, NULL)) {
             if (active_attr.u.num)
@@ -239,7 +239,7 @@ struct map *mapset_get_map_by_name(struct mapset *ms, const char *map_name) {
  *
  * @param msh Mapset handle to be closed
  */
-void mapset_close(struct mapset_handle *msh) { g_free(msh); }
+void mapset_close(struct mapset_handle *msh) { c_free(msh); }
 
 struct object_func mapset_func = {
     attr_mapset,

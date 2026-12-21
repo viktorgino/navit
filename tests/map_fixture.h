@@ -1,6 +1,5 @@
 #pragma once
 
-#include <glib.h>
 #include <QFile>
 #include <QFileInfo>
 #include <QList>

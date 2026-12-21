@@ -29,7 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#include <glib.h>
+#include <stdint.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 #include "debug.h"
 #include "item.h"
 #include "coord.h"
@@ -62,18 +64,18 @@ static struct attr_name attr_names[] = {
 #undef ATTR
 };
 
-static GHashTable *attr_hash;
+static struct c_hash *attr_hash;
 
 void attr_create_hash(void) {
     int i;
-    attr_hash = g_hash_table_new(g_str_hash, g_str_equal);
+    attr_hash = c_hash_new(c_hash_string, c_hash_string_equal, NULL);
     for (i = 0; i < sizeof(attr_names) / sizeof(struct attr_name); i++) {
-        g_hash_table_insert(attr_hash, attr_names[i].name, GINT_TO_POINTER(attr_names[i].attr));
+        c_hash_insert(attr_hash, attr_names[i].name, (void *)(intptr_t)(attr_names[i].attr));
     }
 }
 
 void attr_destroy_hash(void) {
-    g_hash_table_destroy(attr_hash);
+    c_hash_destroy(attr_hash);
     attr_hash = NULL;
 }
 
@@ -89,7 +91,7 @@ void attr_destroy_hash(void) {
 enum attr_type attr_from_name(const char *name) {
     int i;
 
-    if (attr_hash) return GPOINTER_TO_INT(g_hash_table_lookup(attr_hash, name));
+    if (attr_hash) return (int)(intptr_t)(c_hash_lookup(attr_hash, name));
     for (i = 0; i < sizeof(attr_names) / sizeof(struct attr_name); i++) {
         if (!strcmp(attr_names[i].name, name)) return attr_names[i].attr;
     }
@@ -134,7 +136,7 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
     char *pos, *type_str, *str, *tok;
     int min, max, count;
 
-    ret = g_new0(struct attr, 1);
+    ret = c_new0(struct attr, 1);
     dbg(lvl_debug, "enter name='%s' value='%s'", name, value);
     attr = attr_from_name(name);
     ret->type = attr;
@@ -144,12 +146,12 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
             break;
         case attr_item_types:
             count = 0;
-            ret->u.item_types = g_new(enum item_type, 1);
+            ret->u.item_types = c_new(enum item_type, 1);
             ret->u.item_types[0] = type_none;
-            type_str = g_strdup(value);
+            type_str = c_strdup(value);
             str = type_str;
             while ((tok = strtok(str, ","))) {
-                ret->u.item_types = g_realloc(ret->u.item_types, (count + 2) * sizeof(enum item_type));
+                ret->u.item_types = c_realloc(ret->u.item_types, (count + 2) * sizeof(enum item_type));
                 item_type = item_from_name(tok);
                 if (item_type != type_none) {
                     ret->u.item_types[count++] = item_type;
@@ -160,31 +162,31 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
                 }
                 str = NULL;
             }
-            g_free(type_str);
+            c_free(type_str);
             break;
         case attr_attr_types:
             count = 0;
-            type_str = g_strdup(value);
+            type_str = c_strdup(value);
             str = type_str;
             while ((tok = strtok(str, ","))) {
-                ret->u.attr_types = g_realloc(ret->u.attr_types, (count + 2) * sizeof(enum attr_type));
+                ret->u.attr_types = c_realloc(ret->u.attr_types, (count + 2) * sizeof(enum attr_type));
                 ret->u.attr_types[count++] = attr_from_name(tok);
                 ret->u.attr_types[count] = attr_none;
                 str = NULL;
             }
-            g_free(type_str);
+            c_free(type_str);
             break;
         case attr_dash:
             count = 0;
-            type_str = g_strdup(value);
+            type_str = c_strdup(value);
             str = type_str;
             while ((tok = strtok(str, ","))) {
-                ret->u.dash = g_realloc(ret->u.dash, (count + 2) * sizeof(int));
-                ret->u.dash[count++] = g_ascii_strtoull(tok, NULL, 0);
+                ret->u.dash = c_realloc(ret->u.dash, (count + 2) * sizeof(int));
+                ret->u.dash[count++] = strtoull(tok, NULL, 0);
                 ret->u.dash[count] = 0;
                 str = NULL;
             }
-            g_free(type_str);
+            c_free(type_str);
             break;
         case attr_order:
         case attr_sequence_range:
@@ -206,7 +208,7 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
             break;
         default:
             if (attr >= attr_type_string_begin && attr <= attr_type_string_end) {
-                ret->u.str = g_strdup(value);
+                ret->u.str = c_strdup(value);
                 break;
             }
             if (attr >= attr_type_int_begin && attr < attr_type_rel_abs_begin) {
@@ -257,11 +259,9 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
                 break;
             }
             if (attr >= attr_type_boolean_begin && attr <= attr_type_int_end) {
-                if (!(g_ascii_strcasecmp(value, "no") && g_ascii_strcasecmp(value, "0") &&
-                      g_ascii_strcasecmp(value, "false")))
+                if (!(c_strcasecmp(value, "no") && c_strcasecmp(value, "0") && c_strcasecmp(value, "false")))
                     ret->u.num = 0;
-                else if (!(g_ascii_strcasecmp(value, "yes") && g_ascii_strcasecmp(value, "1") &&
-                           g_ascii_strcasecmp(value, "true")))
+                else if (!(c_strcasecmp(value, "yes") && c_strcasecmp(value, "1") && c_strcasecmp(value, "true")))
                     ret->u.num = 1;
                 else {
                     dbg(lvl_error,
@@ -273,7 +273,7 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
                 break;
             }
             if (attr >= attr_type_color_begin && attr <= attr_type_color_end) {
-                struct NavitColor *color = g_new0(struct NavitColor, 1);
+                struct NavitColor *color = c_new0(struct NavitColor, 1);
                 int r, g, b, a;
                 ret->u.color = color;
                 if (strlen(value) == 7) {
@@ -298,17 +298,17 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
             if (attr >= attr_type_coord_geo_begin && attr <= attr_type_coord_geo_end) {
                 if (!coord_parse(value, projection_mg, &c)) {
                     dbg(lvl_error, "'%s' is not a coordinate", value);
-                    g_free(ret);
+                    c_free(ret);
                     ret = NULL;
                     break;
                 }
-                g = g_new(struct coord_geo, 1);
+                g = c_new(struct coord_geo, 1);
                 ret->u.coord_geo = g;
                 transform_to_geo(projection_mg, &c, g);
                 break;
             }
             dbg(lvl_debug, "unknown attribute");
-            g_free(ret);
+            c_free(ret);
             ret = NULL;
     }
     return ret;
@@ -321,7 +321,7 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
  * @return The flags in human-readable form
  */
 static char *flags_to_text(int flags) {
-    char *ret = g_strdup_printf("0x%x:", flags);
+    char *ret = c_strdup_printf("0x%x:", flags);
     if (flags & AF_ONEWAY) ret = g_strconcat_printf(ret, "%sAF_ONEWAY", ret ? "|" : "");
     if (flags & AF_ONEWAYREV) ret = g_strconcat_printf(ret, "%sAF_ONEWAYREV", ret ? "|" : "");
     if (flags & AF_SEGMENTED) ret = g_strconcat_printf(ret, "%sAF_SEGMENTED", ret ? "|" : "");
@@ -368,7 +368,7 @@ static char *flags_to_text(int flags) {
  * attributes which might contain strings. It can be NULL for other attribute types. If a string
  * type attribute is encountered and {@code map} is NULL, the string will be returned unchanged.
  *
- * @return The attribute data in human-readable form. The caller is responsible for calling {@code g_free()} on
+ * @return The attribute data in human-readable form. The caller is responsible for calling {@code c_free()} on
  * the result when it is no longer needed.
  */
 char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum attr_format def_fmt, struct map *map) {
@@ -380,10 +380,10 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
     if (type >= attr_type_item_begin && type <= attr_type_item_end) {
         struct item *item = attr->u.item;
         struct attr type, data;
-        if (!item) return g_strdup("(nil)");
+        if (!item) return c_strdup("(nil)");
         if (!item->map || !map_get_attr(item->map, attr_type, &type, NULL)) type.u.str = "";
         if (!item->map || !map_get_attr(item->map, attr_data, &data, NULL)) data.u.str = "";
-        return g_strdup_printf(
+        return c_strdup_printf(
             "type=0x%x id=0x%x,0x%x map=%p (%s:%s)", item->type, item->id_hi, item->id_lo, item->map, type.u.str,
             data.u.str);
     }
@@ -392,22 +392,22 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
             char *mstr;
             if (attr->u.str) {
                 mstr = map_convert_string(map, attr->u.str);
-                ret = g_strdup(mstr);
+                ret = c_strdup(mstr);
                 map_convert_free(mstr);
             }
             else
-                ret = g_strdup("(null)");
+                ret = c_strdup("(null)");
         }
         else
-            ret = g_strdup(attr->u.str);
+            ret = c_strdup(attr->u.str);
         return ret;
     }
     if (type == attr_flags || type == attr_through_traffic_flags) return flags_to_text(attr->u.num);
     if (type == attr_destination_length) {
         if (fmt == attr_format_with_units) {
             double distance = attr->u.num;
-            if (distance > 10000) return g_strdup_printf("%.0f%skm", distance / 1000, sep);
-            return g_strdup_printf("%.1f%skm", distance / 1000, sep);
+            if (distance > 10000) return c_strdup_printf("%.0f%skm", distance / 1000, sep);
+            return c_strdup_printf("%.1f%skm", distance / 1000, sep);
         }
     }
     if (type == attr_destination_time) {
@@ -419,35 +419,35 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
             hours %= 24;
             minutes %= 60;
             seconds %= 60;
-            if (days) return g_strdup_printf("%d:%02d:%02d:%02d", days, hours, minutes, seconds);
-            if (hours) return g_strdup_printf("%02d:%02d:%02d", hours, minutes, seconds);
-            return g_strdup_printf("%02d:%02d", minutes, seconds);
+            if (days) return c_strdup_printf("%d:%02d:%02d:%02d", days, hours, minutes, seconds);
+            if (hours) return c_strdup_printf("%02d:%02d:%02d", hours, minutes, seconds);
+            return c_strdup_printf("%02d:%02d", minutes, seconds);
         }
     }
-    if (type >= attr_type_int_begin && type <= attr_type_int_end) return g_strdup_printf("%ld", attr->u.num);
+    if (type >= attr_type_int_begin && type <= attr_type_int_end) return c_strdup_printf("%ld", attr->u.num);
     if (type >= attr_type_int64_begin && type <= attr_type_int64_end)
-        return g_strdup_printf(LONGLONG_FMT, *attr->u.num64);
-    if (type >= attr_type_double_begin && type <= attr_type_double_end) return g_strdup_printf("%f", *attr->u.numd);
+        return c_strdup_printf(LONGLONG_FMT, *attr->u.num64);
+    if (type >= attr_type_double_begin && type <= attr_type_double_end) return c_strdup_printf("%f", *attr->u.numd);
     if (type >= attr_type_object_begin && type <= attr_type_object_end)
-        return g_strdup_printf("(object[%s])", attr_to_name(type));
+        return c_strdup_printf("(object[%s])", attr_to_name(type));
     if (type >= attr_type_color_begin && type <= attr_type_color_end) {
         if (attr->u.color->a != 65535)
-            return g_strdup_printf(
+            return c_strdup_printf(
                 "#%02x%02x%02x%02x", attr->u.color->r >> 8, attr->u.color->g >> 8, attr->u.color->b >> 8,
                 attr->u.color->a >> 8);
         else
-            return g_strdup_printf(
+            return c_strdup_printf(
                 "#%02x%02x%02x", attr->u.color->r >> 8, attr->u.color->g >> 8, attr->u.color->b >> 8);
     }
     if (type >= attr_type_coord_geo_begin && type <= attr_type_coord_geo_end)
-        return g_strdup_printf("%f %f", attr->u.coord_geo->lng, attr->u.coord_geo->lat);
+        return c_strdup_printf("%f %f", attr->u.coord_geo->lng, attr->u.coord_geo->lat);
     if (type == attr_zipfile_ref_block) {
         int *data = attr->u.data;
-        return g_strdup_printf("0x%x,0x%x,0x%x", data[0], data[1], data[2]);
+        return c_strdup_printf("0x%x,0x%x,0x%x", data[0], data[1], data[2]);
     }
     if (type == attr_item_id) {
         int *data = attr->u.data;
-        return g_strdup_printf("0x%x,0x%x", data[0], data[1]);
+        return c_strdup_printf("0x%x,0x%x", data[0], data[1]);
     }
     if (type == attr_item_types) {
         enum item_type *item_types = attr->u.item_types;
@@ -460,44 +460,44 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
     }
     if (type >= attr_type_group_begin && type <= attr_type_group_end) {
         int i = 0;
-        char *ret = g_strdup("");
+        char *ret = c_strdup("");
         char *sep = "";
         while (attr->u.attrs[i].type) {
             char *val = attr_to_text_ext(&attr->u.attrs[i], sep, fmt, def_fmt, map);
             ret = g_strconcat_printf(ret, "%s%s=%s", sep, attr_to_name(attr->u.attrs[i].type), val);
-            g_free(val);
+            c_free(val);
             sep = " ";
             i++;
         }
         return ret;
     }
     if (type >= attr_type_item_type_begin && type <= attr_type_item_type_end) {
-        return g_strdup_printf("0x%ld[%s]", attr->u.num, item_to_name(attr->u.num));
+        return c_strdup_printf("0x%ld[%s]", attr->u.num, item_to_name(attr->u.num));
     }
     if (type == attr_nav_status) {
         switch (attr->u.num) {
             case -2:
-                return g_strdup("Invalid");
+                return c_strdup("Invalid");
             case -1:
-                return g_strdup("No Route");
+                return c_strdup("No Route");
             case 0:
-                return g_strdup("No Destination");
+                return c_strdup("No Destination");
             case 1:
-                return g_strdup("Position Wait");
+                return c_strdup("Position Wait");
             case 2:
-                return g_strdup("Calculating");
+                return c_strdup("Calculating");
             case 3:
-                return g_strdup("Recalculating");
+                return c_strdup("Recalculating");
             case 4:
-                return g_strdup("Routing");
+                return c_strdup("Routing");
             default:
-                return g_strdup("Unknown");
+                return c_strdup("Unknown");
         }
     }
     if (type == attr_poly_hole) {
-        return g_strdup_printf("count=%d", attr->u.poly_hole->coord_count);
+        return c_strdup_printf("count=%d", attr->u.poly_hole->coord_count);
     }
-    return g_strdup_printf("(no text[%s])", attr_to_name(type));
+    return c_strdup_printf("(no text[%s])", attr_to_name(type));
 }
 
 /**
@@ -630,11 +630,11 @@ struct attr **attr_generic_set_attr(struct attr **attrs, struct attr *attr) {
         curr++;
         count++;
     }
-    curr = g_new0(struct attr *, count + 2);
+    curr = c_new0(struct attr *, count + 2);
     for (i = 0; i < count; i++) curr[i] = attrs[i];
     curr[count] = attr_dup(attr);
     curr[count + 1] = NULL;
-    g_free(attrs);
+    c_free(attrs);
     return curr;
 }
 
@@ -655,11 +655,11 @@ struct attr **attr_generic_add_attr(struct attr **attrs, struct attr *attr) {
         curr++;
         count++;
     }
-    curr = g_new0(struct attr *, count + 2);
+    curr = c_new0(struct attr *, count + 2);
     for (i = 0; i < count; i++) curr[i] = attrs[i];
     curr[count] = attr_dup(attr);
     curr[count + 1] = NULL;
-    g_free(attrs);
+    c_free(attrs);
     return curr;
 }
 
@@ -678,11 +678,11 @@ struct attr **attr_generic_prepend_attr(struct attr **attrs, struct attr *attr) 
         curr++;
         count++;
     }
-    curr = g_new0(struct attr *, count + 2);
+    curr = c_new0(struct attr *, count + 2);
     for (i = 0; i < count; i++) curr[i + 1] = attrs[i];
     curr[0] = attr_dup(attr);
     curr[count + 1] = NULL;
-    g_free(attrs);
+    c_free(attrs);
     return curr;
 }
 
@@ -712,7 +712,7 @@ struct attr **attr_generic_remove_attr(struct attr **attrs, struct attr *attr) {
         count++;
     }
     if (!found) return attrs;
-    curr = g_new0(struct attr *, count);
+    curr = c_new0(struct attr *, count);
     j = 0;
     for (i = 0; i < count; i++) {
         if (attrs[i]->type != attr->type || attrs[i]->u.data != attr->u.data)
@@ -721,7 +721,7 @@ struct attr **attr_generic_remove_attr(struct attr **attrs, struct attr *attr) {
             attr_free(attrs[i]);
     }
     curr[j] = NULL;
-    g_free(attrs);
+    c_free(attrs);
     return curr;
 }
 
@@ -821,7 +821,7 @@ static void attr_free_content_do(struct attr *attr) {
     if (!(attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) &&
         !(attr->type >= attr_type_object_begin && attr->type <= attr_type_object_end) && attr->type != attr_item_type &&
         !attr_type_is_range(attr->type))
-        g_free(attr->u.data);
+        c_free(attr->u.data);
 }
 
 void attr_free_content(struct attr *attr) {
@@ -831,7 +831,7 @@ void attr_free_content(struct attr *attr) {
 
 void attr_free(struct attr *attr) {
     attr_free_content_do(attr);
-    g_free(attr);
+    c_free(attr);
 }
 
 void attr_free_g(struct attr *attr, void *unused) { attr_free(attr); }
@@ -860,14 +860,14 @@ void attr_dup_content(struct attr *src, struct attr *dst) {
     else {
         size = attr_data_size(src);
         if (size) {
-            dst->u.data = g_malloc(size);
+            dst->u.data = c_alloc(size);
             memcpy(dst->u.data, src->u.data, size);
         }
     }
 }
 
 struct attr *attr_dup(struct attr *attr) {
-    struct attr *ret = g_new0(struct attr, 1);
+    struct attr *ret = c_new0(struct attr, 1);
     attr_dup_content(attr, ret);
     return ret;
 }
@@ -886,7 +886,7 @@ void attr_list_free(struct attr **attrs) {
     while (attrs && attrs[count]) {
         attr_free(attrs[count++]);
     }
-    g_free(attrs);
+    c_free(attrs);
 }
 
 /**
@@ -907,7 +907,7 @@ struct attr **attr_list_dup(struct attr **attrs) {
     if (!attrs) return NULL;
 
     while (attrs[count]) count++;
-    ret = g_new0(struct attr *, count + 1);
+    ret = c_new0(struct attr *, count + 1);
     for (i = 0; i < count; i++) ret[i] = attr_dup(attrs[i]);
     return ret;
 }

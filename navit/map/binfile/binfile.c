@@ -18,7 +18,9 @@
  */
 
 #include <stdlib.h>
-#include <glib.h>
+#include <stdint.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -99,7 +101,7 @@ struct map_priv {
     int flags;
     int last_searched_town_id_hi;
     int last_searched_town_id_lo;
-    GRecMutex lock; /**< Protects the headers in the file cache, their byte order is converted there */
+    struct c_mutex *lock; /**< Protects the headers in the file cache, their byte order is converted there */
 };
 
 struct map_rect_priv {
@@ -135,12 +137,12 @@ struct map_search_priv {
     struct item *item;
     struct attr search; /**< Attribute specifying what to search for. */
     struct map_selection ms;
-    GList *boundaries;
+    struct c_list *boundaries;
     int partial; /**< Find partial matches? */
     int mode;
     struct coord_rect rect_new;
     char *parent_name;
-    GHashTable *search_results;
+    struct c_hash *search_results;
     int scanned; /**< Number of items since the last busy_item */
 };
 
@@ -513,9 +515,9 @@ static int zipfile_to_tile(struct map_priv *m, struct zip_cd *cd, struct tile *t
     else
         fi = m->fi;
     /* converts the byte order of the header in the cache */
-    g_rec_mutex_lock(&m->lock);
+    c_mutex_lock(m->lock);
     lfh = binfile_read_lfh(fi, binfile_cd_offset(cd));
-    g_rec_mutex_unlock(&m->lock);
+    c_mutex_unlock(m->lock);
     zipfn = (char *)(file_data_read(fi, binfile_cd_offset(cd) + sizeof(struct zip_lfh), lfh->zipfnln));
     strncpy(buffer, zipfn, lfh->zipfnln);
     buffer[lfh->zipfnln] = '\0';
@@ -557,11 +559,11 @@ static int push_zipfile_tile(struct map_rect_priv *mr, int zipfile, int offset, 
     long long cdoffset = m->eoc64 ? m->eoc64->zip64eofst : m->eoc->zipeofst;
     struct zip_cd *cd;
 
-    g_rec_mutex_lock(&m->lock);
+    c_mutex_lock(m->lock);
     cd = (struct zip_cd *)(file_data_read(f, cdoffset + zipfile * m->cde_size, m->cde_size));
     dbg(lvl_debug, "read from " LONGLONG_FMT " %d bytes", cdoffset + zipfile * m->cde_size, m->cde_size);
     if (cd) cd_to_cpu(cd);
-    g_rec_mutex_unlock(&m->lock);
+    c_mutex_unlock(m->lock);
     if (!cd) return 1;
     push_zipfile_tile_do(mr, cd, zipfile, offset, length);
     return 0;
@@ -571,7 +573,7 @@ static struct map_rect_priv *map_rect_new_binfile_int(struct map_priv *map, stru
     struct map_rect_priv *mr;
 
     dbg(lvl_debug, "map_rect_new_binfile");
-    mr = g_new0(struct map_rect_priv, 1);
+    mr = c_new0(struct map_rect_priv, 1);
     mr->m = map;
     mr->sel = sel;
     mr->item.id_hi = 0;
@@ -604,7 +606,7 @@ static void map_rect_destroy_binfile(struct map_rect_priv *mr) {
     dbg(lvl_debug, "size=%d kb", mr->size / 1024);
 #endif
     if (mr->tiles[0].fi && mr->tiles[0].start) file_data_free(mr->tiles[0].fi, (unsigned char *)(mr->tiles[0].start));
-    g_free(mr);
+    c_free(mr);
 }
 
 static void setup_pos(struct map_rect_priv *mr) {
@@ -778,7 +780,7 @@ static int binmap_search_by_index(struct map_priv *map, struct item *item, struc
 }
 
 static struct map_rect_priv *binmap_search_street_by_place(
-    struct map_priv *map, struct item *town, struct coord *c, struct map_selection *sel, GList **boundaries) {
+    struct map_priv *map, struct item *town, struct coord *c, struct map_selection *sel, struct c_list **boundaries) {
     struct attr town_name, poly_town_name;
     struct map_rect_priv *map_rec2;
     struct item *place;
@@ -798,15 +800,15 @@ static struct map_rect_priv *binmap_search_street_by_place(
             int i, count;
             struct geom_poly_segment *bnd;
             count = binfile_coord_left(map_rec2);
-            c = g_new(struct coord, count);
+            c = c_new(struct coord, count);
             found = 1;
             item_coord_get(place, c, count);
             for (i = 0; i < count; i++) coord_rect_extend(&sel->u.c_rect, &c[i]);
-            bnd = g_new(struct geom_poly_segment, 1);
+            bnd = c_new(struct geom_poly_segment, 1);
             bnd->first = c;
             bnd->last = c + count - 1;
             bnd->type = geom_poly_segment_type_way_outer;
-            *boundaries = g_list_prepend(*boundaries, bnd);
+            *boundaries = c_list_prepend(*boundaries, bnd);
         }
     }
     map_rect_destroy_binfile(map_rec2);
@@ -888,15 +890,15 @@ static struct map_rect_priv *binmap_search_housenumber_by_estimate(
     return map_rect_new_binfile(map, sel);
 }
 
-static int binmap_get_estimated_boundaries(struct item *town, GList **boundaries) {
+static int binmap_get_estimated_boundaries(struct item *town, struct c_list **boundaries) {
     int size = binmap_get_estimated_town_size(town);
     struct coord tc;
 
     if (item_coord_get(town, &tc, 1)) {
         struct geom_poly_segment *bnd;
         struct coord *c;
-        c = g_new(struct coord, 5);
-        bnd = g_new(struct geom_poly_segment, 1);
+        c = c_new(struct coord, 5);
+        bnd = c_new(struct geom_poly_segment, 1);
         c[0].x = tc.x + size;
         c[0].y = tc.y - size;
         c[1].x = tc.x - size;
@@ -910,7 +912,7 @@ static int binmap_get_estimated_boundaries(struct item *town, GList **boundaries
         bnd->first = &c[0];
         bnd->last = &c[4];
         bnd->type = geom_poly_segment_type_way_outer;
-        *boundaries = g_list_prepend(*boundaries, bnd);
+        *boundaries = c_list_prepend(*boundaries, bnd);
         return 1;
     }
     return 0;
@@ -919,7 +921,7 @@ static int binmap_get_estimated_boundaries(struct item *town, GList **boundaries
 static struct map_search_priv *binmap_search_new(
     struct map_priv *map, struct item *item, struct attr *search, int partial) {
     struct map_rect_priv *map_rec;
-    struct map_search_priv *msp = g_new0(struct map_search_priv, 1);
+    struct map_search_priv *msp = c_new0(struct map_search_priv, 1);
     struct item *town;
     int idx;
 
@@ -1000,7 +1002,7 @@ static struct map_search_priv *binmap_search_new(
                     msp->mr = binmap_search_housenumber_by_estimate(map, &c, &msp->ms);
                     msp->mode = 2;
                     msp->rect_new = msp->ms.u.c_rect;
-                    if (item_attr_get(msp->item, attr_street_name, &attr)) msp->parent_name = g_strdup(attr.u.str);
+                    if (item_attr_get(msp->item, attr_street_name, &attr)) msp->parent_name = c_strdup(attr.u.str);
                     dbg(lvl_debug, "pn=%s", msp->parent_name);
                 }
             }
@@ -1015,8 +1017,8 @@ static struct map_search_priv *binmap_search_new(
         default:
             break;
     }
-    if (ATTR_IS_STRING(msp->search.type)) g_free(msp->search.u.str);
-    g_free(msp);
+    if (ATTR_IS_STRING(msp->search.type)) c_free(msp->search.u.str);
+    c_free(msp);
     return NULL;
 }
 
@@ -1025,15 +1027,15 @@ struct duplicate {
     char str[0];
 };
 
-static guint duplicate_hash(gconstpointer key) {
+static unsigned int duplicate_hash(const void *key) {
     const struct duplicate *d = key;
-    return d->c.x ^ d->c.y ^ g_str_hash(d->str);
+    return d->c.x ^ d->c.y ^ c_hash_string(d->str);
 }
 
-static gboolean duplicate_equal(gconstpointer a, gconstpointer b) {
+static int duplicate_equal(const void *a, const void *b) {
     const struct duplicate *da = a;
     const struct duplicate *db = b;
-    return (da->c.x == db->c.x && da->c.y == db->c.y && g_str_equal(da->str, db->str));
+    return (da->c.x == db->c.x && da->c.y == db->c.y && c_hash_string_equal(da->str, db->str));
 }
 
 /**
@@ -1054,8 +1056,7 @@ static struct duplicate *duplicate_test(
     char *buffer;
     struct duplicate *d;
 
-    if (!msp->search_results)
-        msp->search_results = g_hash_table_new_full(duplicate_hash, duplicate_equal, g_free, NULL);
+    if (!msp->search_results) msp->search_results = c_hash_new(duplicate_hash, duplicate_equal, c_free);
     binfile_attr_rewind(item->priv_data);
     if (!item_attr_get(item, attr_type, &attr)) return NULL;
     len = sizeof(struct coord) + strlen(attr.u.str) + 1;
@@ -1063,7 +1064,7 @@ static struct duplicate *duplicate_test(
     if (attr_type2 && item_attr_get(item, attr_type2, &attr2) && attr2.u.str) {
         len = len + strlen(attr2.u.str);
     }
-    buffer = g_alloca(sizeof(char) * len);
+    buffer = c_alloca(sizeof(char) * len);
     d = (struct duplicate *)buffer;
     if (!item_coord_get(item, &d->c, 1)) {
         d->c.x = 0;
@@ -1075,8 +1076,8 @@ static struct duplicate *duplicate_test(
     }
     binfile_coord_rewind(item->priv_data);
     binfile_attr_rewind(item->priv_data);
-    if (!g_hash_table_lookup(msp->search_results, d)) {
-        struct duplicate *dr = g_malloc(len);
+    if (!c_hash_lookup(msp->search_results, d)) {
+        struct duplicate *dr = c_alloc(len);
         memcpy(dr, d, len);
         return dr;
     }
@@ -1089,7 +1090,7 @@ static struct duplicate *duplicate_test(
  * @param duplicate Duplicate info to insert
  */
 static void duplicate_insert(struct map_search_priv *msp, struct duplicate *d) {
-    g_hash_table_insert(msp->search_results, d, GINT_TO_POINTER(1));
+    c_hash_insert(msp->search_results, d, (void *)(intptr_t)(1));
 }
 
 /**
@@ -1109,7 +1110,7 @@ static int duplicate(
     return 0;
 }
 
-static int item_inside_poly_list(struct item *it, GList *l) {
+static int item_inside_poly_list(struct item *it, struct c_list *l) {
     while (l) {
         struct geom_poly_segment *p = l->data;
         int count = p->last - p->first + 1;
@@ -1134,7 +1135,7 @@ static int item_inside_poly_list(struct item *it, GList *l) {
             while (--ccount > 0) item_coord_get(it, &c, 1);
         }
         if (geom_poly_point_inside(p->first, count, &c)) return 1;
-        l = g_list_next(l);
+        l = l->next;
     }
     return 0;
 }
@@ -1240,7 +1241,7 @@ static struct item *binmap_search_get_item(struct map_search_priv *map_search) {
 
                             if (map_search->boundaries && !item_inside_poly_list(it, map_search->boundaries)) {
                                 /* Other segments may fit the town poly. Do not update hash for now. */
-                                g_free(d);
+                                c_free(d);
                                 break;
                             }
 
@@ -1332,16 +1333,16 @@ static struct item *binmap_search_get_item(struct map_search_priv *map_search) {
 }
 
 static void binmap_search_destroy(struct map_search_priv *ms) {
-    if (ms->search_results) g_hash_table_destroy(ms->search_results);
-    if (ATTR_IS_STRING(ms->search.type)) g_free(ms->search.u.str);
-    if (ms->parent_name) g_free(ms->parent_name);
+    if (ms->search_results) c_hash_destroy(ms->search_results);
+    if (ATTR_IS_STRING(ms->search.type)) c_free(ms->search.u.str);
+    if (ms->parent_name) c_free(ms->parent_name);
     if (ms->mr_item) map_rect_destroy_binfile(ms->mr_item);
     if (ms->mr) map_rect_destroy_binfile(ms->mr);
     while (ms->boundaries) {
         geom_poly_segment_destroy(ms->boundaries->data, NULL);
-        ms->boundaries = g_list_delete_link(ms->boundaries, ms->boundaries);
+        ms->boundaries = c_list_delete_link(ms->boundaries, ms->boundaries);
     }
-    g_free(ms);
+    c_free(ms);
 }
 
 static struct map_methods map_methods_binfile = {
@@ -1407,15 +1408,15 @@ static int map_binfile_zip_setup(struct map_priv *m, char *filename, int mmap) {
     }
     dbg_assert(m->eoc->zipedsk == m->eoc->zipecen);
     if (m->eoc->zipedsk && strlen(filename) > 3) {
-        char *tmpfilename = g_strdup(filename), *ext = tmpfilename + strlen(tmpfilename) - 3;
-        m->fis = g_new(struct file *, m->eoc->zipedsk);
+        char *tmpfilename = c_strdup(filename), *ext = tmpfilename + strlen(tmpfilename) - 3;
+        m->fis = c_new(struct file *, m->eoc->zipedsk);
         for (i = 0; i < m->eoc->zipedsk - 1; i++) {
             sprintf(ext, "b%02d", i + 1);
             m->fis[i] = file_create(tmpfilename, 0);
             if (mmap) file_mmap(m->fis[i]);
         }
         m->fis[m->eoc->zipedsk - 1] = m->fi;
-        g_free(tmpfilename);
+        c_free(tmpfilename);
     }
     dbg(lvl_debug, "num_disk %d", m->eoc->zipedsk);
     m->eoc64 = binfile_read_eoc64(m->fi);
@@ -1506,9 +1507,9 @@ static void map_binfile_close(struct map_priv *m) {
 }
 
 static void map_binfile_destroy(struct map_priv *m) {
-    g_free(m->filename);
-    g_rec_mutex_clear(&m->lock);
-    g_free(m);
+    c_free(m->filename);
+    c_mutex_destroy(m->lock);
+    c_free(m);
 }
 
 _Static_assert(sizeof(struct zip_cd) == 46, "the structures have to be packed, they are read from the file");
@@ -1527,13 +1528,13 @@ struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **attrs, 
     dbg(lvl_debug, "map_new_binfile %s", data->u.str);
     *meth = map_methods_binfile;
 
-    m = g_new0(struct map_priv, 1);
-    m->filename = g_strdup(wexp_data[0]);
+    m = c_new0(struct map_priv, 1);
+    m->filename = c_strdup(wexp_data[0]);
     file_wordexp_destroy(wexp);
     flags = attr_search(attrs, attr_flags);
     if (flags) m->flags = flags->u.num;
 
-    g_rec_mutex_init(&m->lock);
+    m->lock = c_mutex_new();
 
     if (!map_binfile_open(m)) {
         map_binfile_destroy(m);

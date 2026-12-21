@@ -7,13 +7,18 @@
 #include <QGeoPositionInfoSourceFactory>
 #include <QTimer>
 #include <QtPlugin>
+#include <utility>
 
-/** Drives to the north. Qt has only the sources that are "Testable" while a test is running. The first position is an
- * old one, as from sources that remember where they were. */
+/** Drives to the north and stops after three positions, until the test closes the connection. Qt has only the sources
+ * that are "Testable" while a test is running. The first position is an old one, as from sources that remember where
+ * they were. */
 class TestPositionSource : public QGeoPositionInfoSource {
     Q_OBJECT
 
    public:
+    /** Set by the test: the next source that has stopped reports an error, once */
+    static inline bool closes = false;
+
     TestPositionSource(const QVariantMap &parameters, QObject *parent)
         : QGeoPositionInfoSource(parent), m_latitude(parameters.value("latitude", 1).toDouble()) {
         connect(&m_timer, &QTimer::timeout, this, &TestPositionSource::next);
@@ -34,12 +39,14 @@ class TestPositionSource : public QGeoPositionInfoSource {
     QTimer m_timer{this};
 
     void next() {
-        const bool old = m_count++ == 0;
-        if (m_count == 5) {
+        if (m_count == 4) {
+            if (!std::exchange(closes, false)) return;
+            m_timer.stop();
             m_error = ClosedError;
             emit errorOccurred(m_error);
             return;
         }
+        const bool old = m_count++ == 0;
         QGeoPositionInfo info(
             QGeoCoordinate(old ? 80 : m_latitude + m_count, 11, 520),
             QDateTime::currentDateTimeUtc().addSecs(old ? -3600 : 0));

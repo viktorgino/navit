@@ -135,7 +135,7 @@ if(EXTRA_DEFINES)
 endif()
 
 # Core feature flags
-option(BUILD_MAPTOOL "Build maptool utility (kept decoupled from core app)" OFF)
+option(BUILD_MAPTOOL "Build maptool, which makes maps from OpenStreetMap data. Needs GLib and protobuf-c" OFF)
 option(USE_ROUTING "Enable routing support" ON)
 option(NAVIT_STATIC_PLUGINS "Link the core library and all plugins into the programs" OFF)
 option(USE_SVG "Enable SVG icons" ON)
@@ -155,18 +155,7 @@ if(ANDROID)
     set(ENV{PKG_CONFIG_SYSROOT_DIR} ${CMAKE_SYSROOT})
 endif()
 
-# ######################################################################################################################
-# pkg-config based detection (GLOBAL imported targets visible to sibling subdirectories like tests/)
-# ######################################################################################################################
-find_package(PkgConfig REQUIRED)
-
-pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET GLOBAL glib-2.0>=2.10)
-set(HAVE_GLIB 1)
-
-pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET GLOBAL "fontconfig >= 2.2.0")
-set(HAVE_FONTCONFIG 1)
-
-pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET GLOBAL zlib)
+find_package(ZLIB REQUIRED)
 set(HAVE_ZLIB 1)
 
 find_package(LibLZMA)
@@ -175,7 +164,6 @@ if(LIBLZMA_FOUND)
     include_directories(${LIBLZMA_INCLUDE_DIRS})
 endif()
 
-find_package(Freetype)
 find_package(Threads)
 
 # Qt 6 detection
@@ -223,6 +211,8 @@ endif()
 
 # Platform specific settings
 if(WIN32)
+    # windows.h would define macros that break std::min and std::max
+    add_compile_definitions(NOMINMAX)
     set(HAVE_API_WIN32_BASE 1)
     set(HAVE_API_WIN32 1)
     set(HAVE_STDINT_H 1)
@@ -239,18 +229,6 @@ if(WIN32)
     endif()
 endif()
 
-if(CMAKE_SIZEOF_VOID_P LESS 8)
-    set(BUILD_MAPTOOL OFF)
-endif()
-
-if(BUILD_MAPTOOL)
-    find_package(Protobuf-c)
-    if(NOT PROTOBUF_C_FOUND)
-        message(WARNING "BUILD_MAPTOOL=ON but protobuf-c not found; disabling maptool.")
-        set(BUILD_MAPTOOL OFF)
-    endif()
-endif()
-
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
 
 message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
@@ -262,5 +240,8 @@ include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
 
 enable_testing()
 add_subdirectory(navit)
+if(BUILD_MAPTOOL)
+    add_subdirectory(navit/maptool)
+endif()
 add_subdirectory(po)
 add_subdirectory(tests)

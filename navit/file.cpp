@@ -338,7 +338,7 @@ void file_data_remove(struct file *file, unsigned char *data) {
     if (file_cache) file_cache->remove(data);
 }
 
-/** Read a whole file. @param[out] buffer Has to be freed with g_free() */
+/** Read a whole file. @param[out] buffer Has to be freed with c_free() */
 int file_get_contents(const char *name, unsigned char **buffer, int *size) {
     QFile device(NavitPaths::decode(name));
     if (!device.open(QIODevice::ReadOnly) || device.size() > INT_MAX) return 0;

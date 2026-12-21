@@ -53,7 +53,6 @@ extern "C" {
     struct gui;
     struct layout;
     struct mapset;
-    struct message;
     struct transformation;
     struct item;
 
@@ -134,25 +133,18 @@ class Navit : public QObject, public NavitInterface {
     void set_timeout();
     void zoom_in_cursor(int factor);
     void zoom_out_cursor(int factor);
-    void add_message(const char *message);
-    struct message *get_messages();
     char *get_destination_description(int n);
     void remove_nth_waypoint(int n);
     void remove_waypoint();
     int check_route();
-    void textfile_debug_log(const char *fmt, ...);
-    void textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...);
     void say(const char *text);
     void speak();
-    void window_roadbook_destroy();
-    void window_roadbook_new();
     int init();
     void zoom_to_rect(struct coord_rect *r);
     void set_center_cursor(int autozoom_, int keep_orientation);
     void set_center_screen(struct point *p, int set_timeout_);
     Layout *get_layout_by_name(const QString &name);
     LayoutCursor *get_layout_cursor(const QString &name);
-    void update_current_layout(Layout *layout);
     int add_attr(struct attr *attr);
     int remove_attr(struct attr *attr);
     struct gui *get_gui();
@@ -160,7 +152,6 @@ class Navit : public QObject, public NavitInterface {
     int block(int block);
     int get_blocked();
     void predraw();
-    void window_roadbook_update();
     void onRouteStatusChanged(RouteStatus status);
     void onRouteUpdated(const RouteResult &result);
 
@@ -184,15 +175,12 @@ class Navit : public QObject, public NavitInterface {
     struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
     struct compass *m_compass = nullptr;
     struct window *m_win = nullptr;
-    struct datawindow *m_roadbook_window = nullptr;
-    struct messagelist *m_messages = nullptr;
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
-    struct log *m_textfile_debug_log = nullptr;
     struct pcoord m_destination{};
     int m_destination_valid = 0;
     int m_blocked = 0; /**< Whether draw operations are currently blocked. This can be a combination of the
@@ -215,8 +203,7 @@ class Navit : public QObject, public NavitInterface {
 
     void requestDraw();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
-    int add_layout(Layout *layout);
-    int add_log(struct log *log);
+    void load_layouts();
 
     int set_attr_do(struct attr *attr, int init);
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);

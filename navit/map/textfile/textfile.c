@@ -17,7 +17,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <glib.h>
+#include "core/c_memory.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <errno.h>
@@ -62,11 +62,11 @@ static void get_line(struct map_rect_priv *mr) {
 }
 
 static void map_destroy_textfile(struct map_priv *m) {
-    g_free(m->filename);
+    c_free(m->filename);
     if (m->charset) {
-        g_free(m->charset);
+        c_free(m->charset);
     }
-    g_free(m);
+    c_free(m);
 }
 
 static void textfile_coord_rewind(void *priv_data) {}
@@ -160,7 +160,7 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
     struct map_rect_priv *mr;
 
     dbg(lvl_debug, "enter");
-    mr = g_new0(struct map_rect_priv, 1);
+    mr = c_new0(struct map_rect_priv, 1);
     mr->m = map;
     mr->sel = sel;
     if (map->flags & 1)
@@ -172,19 +172,19 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
     mr->item.priv_data = mr;
     if (map->is_pipe) {
 #ifdef HAVE_POPEN
-        char *oargs, *args = g_strdup(map->filename), *sep = " ";
+        char *oargs, *args = c_strdup(map->filename), *sep = " ";
         enum layer_type lay;
-        g_free(mr->args);
+        c_free(mr->args);
         while (sel) {
             oargs = args;
-            args = g_strdup_printf(
+            args = c_strdup_printf(
                 "%s 0x%x 0x%x 0x%x 0x%x", oargs, sel->u.c_rect.lu.x, sel->u.c_rect.lu.y, sel->u.c_rect.rl.x,
                 sel->u.c_rect.rl.y);
-            g_free(oargs);
+            c_free(oargs);
             for (lay = layer_town; lay < layer_end; lay++) {
                 oargs = args;
-                args = g_strdup_printf("%s%s%d", oargs, sep, sel->order);
-                g_free(oargs);
+                args = c_strdup_printf("%s%s%d", oargs, sep, sel->order);
+                c_free(oargs);
                 sep = ",";
             }
             sel = sel->next;
@@ -222,7 +222,7 @@ static void map_rect_destroy_textfile(struct map_rect_priv *mr) {
             fclose(mr->f);
         }
     }
-    g_free(mr);
+    c_free(mr);
 }
 
 static struct item *map_rect_get_item_textfile(struct map_rect_priv *mr) {
@@ -342,7 +342,7 @@ struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs,
     char **wexp_data;
     if (!data) return NULL;
     dbg(lvl_debug, "map_new_textfile %s", data->u.str);
-    wdata = g_strdup(data->u.str);
+    wdata = c_strdup(data->u.str);
     len = strlen(wdata);
     if (len && wdata[len - 1] == '|') {
         wdata[len - 1] = '\0';
@@ -352,18 +352,18 @@ struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs,
     wexp_data = file_wordexp_get_array(wexp);
     *meth = map_methods_textfile;
 
-    m = g_new0(struct map_priv, 1);
+    m = c_new0(struct map_priv, 1);
     m->id = ++map_id;
-    m->filename = g_strdup(wexp_data[0]);
+    m->filename = c_strdup(wexp_data[0]);
     m->is_pipe = is_pipe;
     m->no_warning_if_map_file_missing = (no_warn != NULL) && (no_warn->u.num);
     if (flags) m->flags = flags->u.num;
     dbg(lvl_debug, "map_new_textfile %s %s", m->filename, wdata);
     if (charset) {
-        m->charset = g_strdup(charset->u.str);
+        m->charset = c_strdup(charset->u.str);
         meth->charset = m->charset;
     }
     file_wordexp_destroy(wexp);
-    g_free(wdata);
+    c_free(wdata);
     return m;
 }

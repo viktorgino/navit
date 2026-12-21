@@ -323,7 +323,7 @@ class Layout : public QObject {
 
    private:
     QString m_name;
-    int m_active = 1;
+    int m_active = 0; /**< Is used if there is no "default_layout" */
     QColor m_color;
     QString m_font;
     QString m_daylayout;

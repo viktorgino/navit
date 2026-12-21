@@ -16,12 +16,13 @@ extern "C" {
 #include "util.h"
 }
 
-#include <glib.h>
+#include "core/c_collections.h"
+#include "core/c_memory.h"
 
-using String = std::unique_ptr<char, decltype(&g_free)>;
+using String = std::unique_ptr<char, decltype(&c_free)>;
 
 static QString text(char *string) {
-    const String owned(string, g_free);
+    const String owned(string, c_free);
     return QString::fromUtf8(string);
 }
 
@@ -312,7 +313,7 @@ class TestUtilities : public QObject {
 
     void formats() {
         QCOMPARE(text(g_strconcat_printf(nullptr, "%d %s", 5, "km")), "5 km");
-        QCOMPARE(text(g_strconcat_printf(g_strdup("in "), "%d %s", 5, "km")), "in 5 km");
+        QCOMPARE(text(g_strconcat_printf(c_strdup("in "), "%d %s", 5, "km")), "in 5 km");
         char label[] = "The quick brown fox jumps over the lazy dog and runs away from everything";
         square_shape_str(label);
         QCOMPARE(QString(label), "The quick brown\nfox jumps over\nthe lazy dog\nand runs away\nfrom everything");
@@ -333,7 +334,7 @@ class TestUtilities : public QObject {
         QCOMPARE(iso8601_to_time(""), 0);
         QCOMPARE(iso8601_to_time("2024-06-20T03:43:10.500+02:00"), 1718847790);
         QCOMPARE(text(time_to_iso8601(1718867590)), "2024-06-20T07:13:10Z");
-        QVERIFY(qAbs(iso8601_to_time(String(current_to_iso8601(), g_free).get()) - time(nullptr)) <= 1);
+        QVERIFY(qAbs(iso8601_to_time(String(current_to_iso8601(), c_free).get()) - time(nullptr)) <= 1);
     }
 
     // ---- paths
@@ -366,6 +367,102 @@ class TestUtilities : public QObject {
         qputenv("NAVIT_TEST_DIR", "$NAVIT_TEST_DIR");
         QCOMPARE(expand("$NAVIT_TEST_DIR"), QStringList{"$NAVIT_TEST_DIR"});
         qunsetenv("NAVIT_TEST_DIR");
+    }
+
+    void findsConfigFiles() {
+        QTemporaryDir user, share;
+        const auto write = [](const QString &path) { return QFile(path).open(QIODevice::WriteOnly); };
+        QVERIFY(write(user.filePath("test_b.json")));
+        QVERIFY(write(share.filePath("test_a.json")));
+        QVERIFY(write(share.filePath("test_b.json")));
+        QVERIFY(write(share.filePath("test_c.xml")));
+        qputenv("NAVIT_USER_DATADIR", user.path().toLocal8Bit());
+        qputenv("NAVIT_SHAREDIR", share.path().toLocal8Bit());
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("NAVIT_USER_DATADIR");
+            qunsetenv("NAVIT_SHAREDIR");
+        });
+        const QStringList files{
+            user.filePath("test_b.json"), share.filePath("test_a.json"), share.filePath("test_b.json")};
+        QCOMPARE(NavitPaths::findConfigFiles("test_*.json"), files);
+        QCOMPARE(NavitPaths::resolveConfigFile("test_b.json"), files[0]);
+        QCOMPARE(NavitPaths::resolveConfigFile("test_a.json"), files[1]);
+        QCOMPARE(NavitPaths::resolveConfigFile("test_d.json"), "test_d.json");
+    }
+
+    // ---- what the C code uses
+
+    void lists() {
+        int values[4] = {};
+        const auto content = [&](c_list *list) {
+            QString ret;
+            for (c_list *link = list, *previous = nullptr; link; previous = link, link = link->next) {
+                if (link->prev != previous) return QString("wrong link");
+                ret += QChar('0' + int(static_cast<int *>(link->data) - values));
+            }
+            return ret;
+        };
+        c_list *list = nullptr;
+        for (int i : {1, 2, 1, 3}) list = c_list_append(list, &values[i]);
+        list = c_list_prepend(list, &values[0]);
+        QCOMPARE(content(list), "01213");
+        c_list *copy = c_list_copy(list);
+        list = c_list_remove(list, &values[1]);
+        QCOMPARE(content(list), "0213");
+        list = c_list_remove(list, &values[0]);
+        QCOMPARE(content(list), "213");
+        list = c_list_delete_link(list, c_list_find(list, &values[3]));
+        QCOMPARE(content(list), "21");
+        QVERIFY(!c_list_find(list, &values[3]));
+        QCOMPARE(content(copy), "01213");
+        copy = c_list_remove_all(copy, &values[1]);
+        QCOMPARE(content(copy), "023");
+        c_list_free(copy, nullptr);
+        c_list_free(list, [](void *value) { ++*static_cast<int *>(value); });
+        QCOMPARE(values[1], 1);
+        QCOMPARE(values[0], 0);
+    }
+
+    void hashTables() {
+        static int freed;
+        freed = 0;
+        c_hash *hash = c_hash_new(c_hash_string, c_hash_string_equal, [](void *key) {
+            freed++;
+            c_free(key);
+        });
+        int a = 0, b = 0;
+        c_hash_insert(hash, c_strdup("a"), &a);
+        c_hash_insert(hash, c_strdup("b"), &a);
+        c_hash_insert(hash, c_strdup("b"), &b);
+        QCOMPARE(freed, 1);
+        QCOMPARE(c_hash_lookup(hash, "a"), &a);
+        QCOMPARE(c_hash_lookup(hash, "b"), &b);
+        QCOMPARE(c_hash_lookup(hash, "c"), nullptr);
+        QVERIFY(c_hash_remove(hash, "a"));
+        QVERIFY(!c_hash_remove(hash, "a"));
+        QCOMPARE(freed, 2);
+        c_hash_destroy(hash);
+        QCOMPARE(freed, 3);
+    }
+
+    void convertsText() {
+        QCOMPARE(
+            text(c_convert(
+                "Stra\xdf"
+                "e",
+                "utf-8", "iso8859-1")),
+            "Straße");
+        QCOMPARE(
+            QByteArray(String(c_convert("Straße", "iso8859-1", "utf-8"), c_free).get()),
+            "Stra\xdf"
+            "e");
+        QCOMPARE(c_convert("a", "utf-8", "unknown"), nullptr);
+        QCOMPARE(c_convert("\xff", "utf-8", "utf-8"), nullptr);
+        QVERIFY(c_strcasecmp("Yes", "yES") == 0);
+        QVERIFY(c_strcasecmp("a", "b") < 0);
+        QVERIFY(c_strcasecmp("ab", "a") > 0);
+        QCOMPARE(text(c_strdup_printf("%s %d%%", "a", 5)), "a 5%");
+        QCOMPARE(c_strdup(nullptr), nullptr);
     }
 
     void encodesPaths() {

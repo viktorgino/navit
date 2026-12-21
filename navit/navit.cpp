@@ -60,13 +60,10 @@ extern "C" {
 #include "point.h"
 #include "transform.h"
 #include "param.h"
-#include "data_window.h"
-#include "log.h"
 #include "file.h"
 #include "navit_nls.h"
 #include "map.h"
 #include "util.h"
-#include "messages.h"
 #include "attr.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
@@ -137,22 +134,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     m_layout_switch_time = 0;
 
-    Layout *modern_layout = new Layout();
-    QString layoutError;
-    const QString layoutPath = NavitPaths::resolveConfigFile(QStringLiteral("navit_layout_car_modern.json"));
-    if (!ConfigLoader::loadLayout(layoutPath, *modern_layout, &layoutError)) {
-        qCWarning(lcCore) << "Failed to load layout" << layoutPath << ":" << layoutError;
-    }
-    add_layout(modern_layout);
-    update_current_layout(modern_layout);
-
-    // for (; *attrs; attrs++)
-    // {
-    //     set_attr_do(*attrs, 1);
-    // }
-
-    // TODO: Only used by traffic
-    // m_messages = messagelist_new(attrs);
+    load_layouts();
 
     /* both are emitted from the core thread */
     connect(&m_graphics, &Graphics::resized, this, &Navit::handle_resize, Qt::DirectConnection);
@@ -500,15 +482,6 @@ void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
 int Navit::getPitch() {
     return round(m_trans.pitch() * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
 }
-void Navit::add_message(const char *message) {
-    if (m_messages)
-        message_new(m_messages, message);
-    else
-        qCWarning(lcCore) << message;
-}
-
-struct message *Navit::get_messages() { return m_messages ? message_get(m_messages) : nullptr; }
-
 void Navit::predraw() {
     m_trans_cursor = m_trans;
     if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, NULL);
@@ -726,30 +699,6 @@ void Navit::resume_navigation() {
     m_destination_valid = 1;
 }
 
-/** Write a line that starts with a coordinate */
-static void write_debug_log(struct log *log, int x, int y, const char *fmt, va_list ap) {
-    const QString text = QString::vasprintf(fmt, ap);
-    QByteArray line = QString::asprintf("0x%x 0x%x%s", x, y, text.isEmpty() ? "" : " ").toUtf8() + text.toUtf8() + '\n';
-    log_write(log, line.data(), line.size(), (log_flags)0);
-}
-
-void Navit::textfile_debug_log(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    if (m_textfile_debug_log && m_plugins.getVehicle()) {
-        const coord position = get_vehicle_cursor_coords(m_plugins.getVehicle());
-        write_debug_log(m_textfile_debug_log, position.x, position.y, fmt, ap);
-    }
-    va_end(ap);
-}
-
-void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    if (m_textfile_debug_log && m_plugins.getVehicle()) write_debug_log(m_textfile_debug_log, pc->x, pc->y, fmt, ap);
-    va_end(ap);
-}
-
 void Navit::say(const char *text) {
     if (!text) return;
     if (SpeechService *speech = m_plugins.getSpeech()) {
@@ -761,53 +710,9 @@ void Navit::say(const char *text) {
 void Navit::speak() {
     if (Navigation *nav = m_plugins.getNavigation()) {
         if (const std::optional<Maneuver> next = nav->nextManeuver(); next && !next->spokenText.isEmpty()) {
-            const QByteArray utf8 = next->spokenText.toUtf8();
-            say(utf8.constData());
-            add_message(utf8.constData());
-            textfile_debug_log("type=announcement label=\"%s\"", utf8.constData());
+            say(next->spokenText.toUtf8().constData());
         }
     }
-}
-
-static QString roadbook_time(int seconds) {
-    if (seconds >= 3600) return QString::asprintf("%d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
-    return QString::asprintf("%d:%02d", seconds / 60, seconds % 60);
-}
-
-void Navit::window_roadbook_update() {
-    Navigation *nav = m_plugins.getNavigation();
-    if (!m_roadbook_window || !nav) return;
-
-    const bool imperial = m_config.imperial != 0;
-    dbg(lvl_debug, "enter");
-    datawindow_mode(m_roadbook_window, 1);
-    for (const Maneuver &m : nav->maneuvers()) {
-        QByteArray values[] = {
-            m.longText.toUtf8(),
-            Navigation::formatDistance(m.distance, imperial).toUtf8(),
-            roadbook_time(m.duration / 10).toUtf8(),
-            Navigation::formatDistance(m.segmentLength, imperial).toUtf8(),
-            roadbook_time(m.duration / 10).toUtf8(),
-        };
-        const char *names[] = {_("Command"), _("Length"), _("Time"), _("Destination Length"), _("Destination Time")};
-        struct param_list param[std::size(values)];
-        for (size_t i = 0; i < std::size(values); i++) {
-            param[i].name = const_cast<char *>(names[i]);
-            param[i].value = values[i].data();
-        }
-        datawindow_add(m_roadbook_window, param, std::size(param));
-    }
-    datawindow_mode(m_roadbook_window, 0);
-}
-
-void Navit::window_roadbook_destroy() {
-    dbg(lvl_debug, "enter");
-    m_roadbook_window = NULL;
-}
-
-void Navit::window_roadbook_new() {
-    if (m_roadbook_window) return;
-    window_roadbook_update();
 }
 
 int Navit::init() {
@@ -823,24 +728,11 @@ int Navit::init() {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
         connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
     }
-    if (Navigation *nav = m_plugins.getNavigation()) {
-        nav->setImperial(m_config.imperial != 0);
-        connect(
-            nav, &Navigation::announceRequested, this,
-            [this](const QString &text) {
-                const QByteArray utf8 = text.toUtf8();
-                add_message(utf8.constData());
-                textfile_debug_log("type=announcement label=\"%s\"", utf8.constData());
-            },
-            Qt::DirectConnection);
-    }
+    if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
     dbg(lvl_info, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
         if (const std::optional<Point2i> position = from_geo(m_trans.pro(), *center)) m_trans.setCenter(*position);
     }
-
-    // TODO: maybe fix
-    // messagelist_init(m_messages);
 
     set_cursor();
 
@@ -1258,9 +1150,6 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_trans.setScale(attr->u.num);
             if (attr_updated && !init) requestDraw();
             break;
-        case attr_message:
-            add_message(attr->u.str);
-            break;
         case attr_follow_cursor:
             attr_updated = (m_config.follow_cursor != !!attr->u.num);
             m_config.follow_cursor = !!attr->u.num;
@@ -1314,24 +1203,10 @@ int Navit::set_attr_do(struct attr *attr, int init) {
 int Navit::set_attr(struct attr *attr) { return set_attr_do(attr, 0); }
 
 int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
-    struct message *msg;
     struct coord c;
     int ret = 1;
 
     switch (type) {
-        case attr_message:
-            msg = get_messages();
-
-            if (!msg) {
-                return 0;
-            }
-
-            {
-                std::string text;
-                for (; msg; msg = msg->next) text += std::string(msg->text) + '\n';
-                attr->u.str = c_string(text);
-            }
-            break;
         case attr_imperial:
             attr->u.num = m_config.imperial;
             break;
@@ -1408,25 +1283,10 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
     return ret;
 }
 
-/**
- * @brief Select the default layout by name
- *
- * @param this_ The navit instance
- * @param name The new default layout's name
- *
- * @return The first layout match (if any), or NULL if there was no match
- */
+/** @return The layout, or `nullptr` if there is none with this name */
 Layout *Navit::get_layout_by_name(const QString &name) {
-    Layout *result = nullptr;
-
-    if (name.isEmpty()) return nullptr;
-
-    for (Layout *layout : m_layouts) {
-        if (layout->getName() == name) {
-            result = layout;
-        }
-    }
-    return result;
+    const auto it = std::ranges::find_if(m_layouts, [&](Layout *layout) { return layout->getName() == name; });
+    return it == m_layouts.end() || name.isEmpty() ? nullptr : *it;
 }
 
 Layout *Navit::getCurrentLayout() { return m_layout_current; }
@@ -1445,87 +1305,40 @@ void Navit::setLayerActive(const QString &name, bool active) {
 }
 
 /**
- * @brief Set the current layout
- *
- * @param this_ The navit instance
- * @param layout The layout to set as default (if NULL, we will set the current layout according to the default name
- * stored in m_default_layout_name
- *
- * @note If argument @p layout is NULL and the default layout name in the config file does not exist or has not been
- * provided in the config file, the default layout is unchanged
+ * Load all layouts. If there are several with the same name the one from the folder of the user is used.
  */
-void Navit::update_current_layout(Layout *layout) {
-    Layout *default_layout = NULL;
-
-    if (layout) {
-        m_layout_current = layout;
-    }
-    else {
-        if (!m_config.default_layout.isEmpty()) { /* If a default layout name was provided */
-            default_layout = get_layout_by_name(m_config.default_layout);
-            if (default_layout) {
-                dbg(lvl_debug, "Found the config-specified default layout '%s'",
-                    m_config.default_layout.toLocal8Bit().data());
-                m_layout_current = default_layout;
-                return;
-            }
-            else {
-                dbg(lvl_warning, "No definition exists in config for specified default layout '%s'",
-                    m_config.default_layout.toLocal8Bit().data());
-            }
+void Navit::load_layouts() {
+    for (const QString &file : NavitPaths::findConfigFiles(QStringLiteral("navit_layout_*.json"))) {
+        auto layout = std::make_unique<Layout>();
+        QString error;
+        if (!ConfigLoader::loadLayout(file, *layout, &error)) {
+            qCWarning(lcCore) << "Failed to load layout" << file << ":" << error;
+            continue;
         }
+        if (get_layout_by_name(layout->getName())) {
+            qCDebug(lcCore) << "Already have the layout" << layout->getName() << ", ignoring" << file;
+            continue;
+        }
+        layout->setParent(this);
+        m_layouts.append(layout.release());
     }
-}
-
-int Navit::add_log(struct log *log) {
-    struct attr type_attr;
-    if (!log_get_attr(log, attr_type, &type_attr, NULL)) return 0;
-    if (!strcmp(type_attr.u.str, "textfile_debug")) {
-        char header[] = "type=track_tracked\n";
-        if (m_textfile_debug_log) return 0;
-        log_set_header(log, header, strlen(header));
-        m_textfile_debug_log = log;
-        return 1;
-    }
-    return 0;
-}
-
-int Navit::add_layout(Layout *layout) {
-    int is_default = 0;
-    int is_active = 0;
-    layout->setParent(this);
-
-    m_layouts.append(layout);
-    /** check if we want to immediately activate this layout.
-     * Unfortunately we have concurring conditions about when to activate
-     * a layout:
-     * - A layout could bear the "active" property
-     * - A layout's name could match m_default_layout_name
-     * This cannot be fully resolved, as we cannot predict the future, so
-     * lets set the last parsed layout active, which either matches default_layout_name or
-     * bears the "active" tag, or is the first layout ever parsed.
-     */
-    if ((!layout->getName().isEmpty()) && (!m_config.default_layout.isEmpty())) {
-        if (layout->getName() == m_config.default_layout) is_default = 1;
+    if (m_layouts.isEmpty()) {
+        qCWarning(lcCore) << "There is no layout (navit_layout_*.json), the map will be empty";
+        m_layouts.append(new Layout);
+        m_layouts.first()->setParent(this);
     }
 
-    is_active = layout->getActive();
-    qCDebug(
-        lcCore, "add layout '%s' is_default %d, is_active %d", layout->getName().toLocal8Bit().data(), is_default,
-        is_active);
-    if (is_default || is_active || !m_layout_current) {
-        m_layout_current = layout;
-        return 1;
-    }
-    return 0;
+    m_layout_current = get_layout_by_name(m_config.default_layout);
+    if (m_layout_current) return;
+    if (!m_config.default_layout.isEmpty())
+        qCWarning(lcCore) << "The default layout" << m_config.default_layout << "doesn't exist";
+    const auto active = std::ranges::find_if(m_layouts, [](Layout *layout) { return layout->getActive() != 0; });
+    m_layout_current = active == m_layouts.end() ? m_layouts.first() : *active;
 }
 
 int Navit::add_attr(struct attr *attr) {
     int ret = 1;
     switch (attr->type) {
-        case attr_log:
-            ret = add_log(attr->u.log);
-            break;
         case attr_recent_dest:
             m_config.recentdest_count = attr->u.num;
             break;
@@ -1642,7 +1455,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         else
             router->setPosition({cursor_pc.x, cursor_pc.y}, cursor_pc.pro, true);
     }
-    textfile_debug_log("type=trackpoint_tracked");
     if (m_ready == 3) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
@@ -1828,28 +1640,26 @@ void Navit::layout_switch() {
     if (const QString &layout = is_day ? day_layout : night_layout; !layout.isEmpty()) set_layout_by_name(layout);
 }
 
+/** @return 0, or -1 if there is no layout with this name */
 int Navit::set_layout_by_name(const QString &name) {
-    if (name.isEmpty()) {
-        qCWarning(lcCore) << "Empty layout name!";
+    Layout *layout = get_layout_by_name(name);
+    if (!layout) {
+        qCWarning(lcCore) << "There is no layout" << name;
         return -1;
     }
-    for (Layout *layout : m_layouts) {
-        if (layout->getName() == name) {
-            if (m_layout_current != layout) {
-                CoreThread::run(
-                    [&] {
-                        update_current_layout(layout);
-                        m_graphics.font_destroy_all();
-                        set_cursor();
-                        emit m_signals.layoutChanged();
-                    },
-                    true);
-                requestDraw();
-            }
-        }
-    }
+    if (m_layout_current == layout) return 0;
+    CoreThread::run(
+        [&] {
+            m_layout_current = layout;
+            m_graphics.font_destroy_all();
+            set_cursor();
+            emit m_signals.layoutChanged();
+        },
+        true);
+    requestDraw();
     return 0;
 }
+
 /**
  * @brief Get the tracking that provides the position of a vehicle
  *

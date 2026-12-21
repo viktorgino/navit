@@ -17,6 +17,23 @@ void appendUniqueExistingDir(QStringList &out, const QString &path) {
     if (!out.contains(canonical)) out.append(canonical);
 }
 
+/** Existing folders with configuration files. What is in the first ones is preferred. */
+QStringList configDirs() {
+    QStringList dirs;
+    appendUniqueExistingDir(dirs, QDir::currentPath());
+    appendUniqueExistingDir(dirs, qEnvironmentVariable("NAVIT_USER_DATADIR"));
+    appendUniqueExistingDir(dirs, qEnvironmentVariable("NAVIT_SHAREDIR"));
+    if (QCoreApplication::instance()) {
+        const QString appDir = QCoreApplication::applicationDirPath();
+        for (const char *dir : {"", "/..", "/../share/navit", "/share/navit"})
+            appendUniqueExistingDir(dirs, appDir + QLatin1String(dir));
+    }
+    for (const auto location : {QStandardPaths::AppConfigLocation, QStandardPaths::AppDataLocation}) {
+        for (const QString &dir : QStandardPaths::standardLocations(location)) appendUniqueExistingDir(dirs, dir);
+    }
+    return dirs;
+}
+
 const QStringList &libraryPrefixes() {
     static const QStringList prefixes = {QString(), QStringLiteral("lib")};
     return prefixes;
@@ -111,45 +128,21 @@ namespace NavitPaths {
 QString resolveConfigFile(const QString &fileName) {
     if (fileName.isEmpty()) return fileName;
 
-    // 1. Direct path / CWD
-    if (QFileInfo::exists(fileName)) {
-        return QFileInfo(fileName).absoluteFilePath();
+    if (QFileInfo::exists(fileName)) return QFileInfo(fileName).absoluteFilePath();
+    for (const QString &dir : configDirs()) {
+        const QFileInfo candidate(QDir(dir), fileName);
+        if (candidate.exists()) return candidate.absoluteFilePath();
     }
-
-    // 2. Environment variables
-    const QString userDataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
-    if (!userDataDir.isEmpty()) {
-        const QString candidate = QDir(userDataDir).filePath(fileName);
-        if (QFileInfo::exists(candidate)) return QFileInfo(candidate).absoluteFilePath();
-    }
-    const QString shareDir = qEnvironmentVariable("NAVIT_SHAREDIR");
-    if (!shareDir.isEmpty()) {
-        const QString candidate = QDir(shareDir).filePath(fileName);
-        if (QFileInfo::exists(candidate)) return QFileInfo(candidate).absoluteFilePath();
-    }
-
-    // 3. Relative to executable directory
-    if (QCoreApplication::instance()) {
-        const QString appDir = QCoreApplication::applicationDirPath();
-        const QStringList candidates = {
-            appDir + QStringLiteral("/") + fileName,
-            appDir + QStringLiteral("/../") + fileName,
-            appDir + QStringLiteral("/../share/navit/") + fileName,
-            appDir + QStringLiteral("/share/navit/") + fileName,
-        };
-        for (const QString &candidate : candidates) {
-            if (QFileInfo::exists(candidate)) return QFileInfo(candidate).absoluteFilePath();
-        }
-    }
-
-    // 4. Platform standard config/data locations
-    const QString stdConfig = QStandardPaths::locate(QStandardPaths::AppConfigLocation, fileName);
-    if (!stdConfig.isEmpty()) return stdConfig;
-    const QString stdData = QStandardPaths::locate(QStandardPaths::AppDataLocation, fileName);
-    if (!stdData.isEmpty()) return stdData;
-
-    // 5. Fallback to original name
     return fileName;
+}
+
+QStringList findConfigFiles(const QString &pattern) {
+    QStringList ret;
+    for (const QString &dir : configDirs()) {
+        for (const QFileInfo &file : QDir(dir).entryInfoList({pattern}, QDir::Files, QDir::Name))
+            ret.append(file.absoluteFilePath());
+    }
+    return ret;
 }
 
 QStringList pluginSearchRoots() {

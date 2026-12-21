@@ -126,6 +126,14 @@ bool build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObjec
     return true;
 }
 
+/** "#rrggbb", "#rrggbbaa" or a name like "transparent". Qt has the transparency at the front instead ("#aarrggbb"). */
+static bool parse_color(const QVariant &json, QColor &color, QString *error) {
+    QString text = json.toString().trimmed();
+    if (text.startsWith('#') && text.size() == 9) text = QChar('#') + text.last(2) + text.sliced(1, 6);
+    color = QColor::fromString(text);
+    return color.isValid() || setError(error, QStringLiteral("Invalid color: '%1'").arg(json.toString()));
+}
+
 const static QMap<QString, NewTypeBuilder> typeBuilders{
     {"NavitLogConfig*", build_struct<NavitLogConfig>},
     {"NavitTrackingConfig*", build_struct<NavitTrackingConfig>},
@@ -194,6 +202,11 @@ bool populateProperties(
                 }
                 if (!typeBuilders.value(normalizedTypeName)(configValue, propertyValue, parent, error)) return false;
                 configObject->setProperty(name, propertyValue);
+            }
+            else if (property.metaType().id() == QMetaType::QColor) {
+                QColor color;
+                if (!parse_color(configValue, color, error)) return false;
+                property.write(configObject, color);
             }
             else {
                 property.write(configObject, configValue);
