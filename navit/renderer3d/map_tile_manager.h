@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QThreadPool>
 #include <QTimer>
@@ -44,7 +45,7 @@ class MapTileManager : public QAbstractListModel {
     Q_PROPERTY(bool dark READ isDark NOTIFY styleChanged)
 
    public:
-    enum Role { GroundRole = Qt::UserRole, BuildingsRole, PositionRole, VisibleRole };
+    enum Role { GroundRole = Qt::UserRole, BuildingsRole, PositionRole, VisibleRole, LodRole };
 
     explicit MapTileManager(QObject *parent = nullptr);
     ~MapTileManager() override;
@@ -63,6 +64,20 @@ class MapTileManager : public QAbstractListModel {
 
     /** The labels of all visible tiles */
     std::vector<const TileLabel *> visibleLabels() const;
+    /** The tiles that are shown, they can overlap while some are loaded, see replace_missing_tiles() */
+    std::vector<TileKey> visibleKeys() const;
+    /** The order of the layout that a tile was built for, -1 if it isn't in memory */
+    int tileDetail(const TileKey &key) const;
+    /** The order of the layout that the map is drawn with */
+    int currentDetail() const { return m_detail; }
+
+    /**
+     * @brief Get the order of the layout to draw the map with
+     *
+     * It is the zoom rounded to a whole number. All tiles are built again when it changes, so it stays at the
+     * current one if the zoom is only a bit closer to another one.
+     */
+    static int detailForZoom(double zoom, int current);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -93,7 +108,7 @@ class MapTileManager : public QAbstractListModel {
     struct Job {
         std::shared_ptr<std::atomic<bool>> canceled = std::make_shared<std::atomic<bool>>(false);
         std::shared_ptr<const MapStyle> style;
-        int detail = 0;
+        int detail = 0;                       /**< The order of the layout it is built for */
         std::unique_ptr<TileMeshData> result; /**< Waits for the upload once it is set */
     };
 
@@ -109,14 +124,15 @@ class MapTileManager : public QAbstractListModel {
     std::unordered_map<TileKey, int> m_rows;
     std::unordered_map<TileKey, Job> m_jobs;
     std::vector<TileKey> m_wanted;
-    int m_detail = 0; /**< Level of detail of the camera, what is shown in all tiles */
+    std::vector<TileKey> m_ahead; /**< Not in view yet, but they will be soon if the camera keeps moving */
+    QPointF m_velocity;           /**< Of the center of the camera, in units per second */
+    QPointF m_last_center;
+    QElapsedTimer m_move_timer;
+    int m_detail = -1; /**< Order of the layout for the zoom of the camera, all tiles are drawn with it */
     int m_visible_count = 0;
     qsizetype m_bytes = 0;
     quint64 m_update_count = 0;
 
-    /** How many levels a tile may show more than it is made for. Further away the detail can't be seen anyway. */
-    static constexpr int max_extra_detail = 2;
-    int detailFor(const TileKey &key) const;
     QTimer m_upload_timer;
     bool m_update_queued = false;
 
@@ -124,6 +140,7 @@ class MapTileManager : public QAbstractListModel {
 
     void scheduleUpdate();
     void updateTiles();
+    std::vector<TileKey> tilesAhead(const MapCamera &camera, const std::vector<TileKey> &wanted);
     void startJob(const TileKey &key, int priority);
     void finishJob(const TileKey &key, const std::atomic<bool> *job, std::unique_ptr<TileMeshData> data);
     void cancelJobs();

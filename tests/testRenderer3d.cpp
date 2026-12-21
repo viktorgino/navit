@@ -12,6 +12,7 @@
 #include <QTest>
 #include <cmath>
 #include <memory>
+#include <span>
 #include <thread>
 
 #include "config_loader.h"
@@ -62,16 +63,24 @@ static bool is_near(QPointF a, QPointF b, double tolerance) {
     return std::hypot(a.x() - b.x(), a.y() - b.y()) <= tolerance;
 }
 
-/** The area covered by the triangles of a mesh, areas that are covered twice count twice */
-static double mesh_area(const MeshBuffer &mesh) {
+/** The area covered by triangles on the ground, areas that are covered twice count twice */
+static double mesh_area(std::span<const MeshBuffer::Vertex> v, std::span<const uint32_t> idx) {
     double ret = 0;
-    const auto v = mesh.vertices();
-    const auto idx = mesh.indices();
     for (size_t i = 0; i + 2 < idx.size(); i += 3) {
         const auto &a = v[idx[i]], &b = v[idx[i + 1]], &c = v[idx[i + 2]];
         ret += std::abs((double(b.x) - a.x) * (double(c.z) - a.z) - (double(c.x) - a.x) * (double(b.z) - a.z)) / 2;
     }
     return ret;
+}
+
+static double mesh_area(const MeshBuffer &mesh) { return mesh_area(mesh.vertices(), mesh.indices()); }
+
+static double mesh_area(const MeshData &mesh) {
+    const auto *vertices = reinterpret_cast<const MeshBuffer::Vertex *>(mesh.vertices.constData());
+    const auto *indices = reinterpret_cast<const uint32_t *>(mesh.indices.constData());
+    const size_t vertex_count = mesh.vertices.size() / sizeof(MeshBuffer::Vertex);
+    const size_t index_count = mesh.indices.size() / sizeof(uint32_t);
+    return mesh_area({vertices, vertex_count}, {indices, index_count});
 }
 
 static MapCamera make_camera(double zoom, double yaw, double pitch) {
@@ -252,6 +261,30 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    void tilesAheadAreSelected() {
+        for (double pitch : {0., 50.}) {
+            const MapCamera camera = make_camera(16.3, 0, pitch);
+            const std::vector<TileKey> wanted = select_tiles(camera);
+            QVERIFY(select_tiles_ahead(camera, {0, 0}, wanted).empty());
+            /* to the east, a view per second */
+            const QPointF velocity(camera.resolution() * 800, 0);
+            const std::vector<TileKey> ahead = select_tiles_ahead(camera, velocity, wanted);
+            QVERIFY(!ahead.empty());
+            QVERIFY2(ahead.size() <= wanted.size(), qPrintable(QString::number(ahead.size())));
+            for (const TileKey &key : ahead) {
+                QVERIFY(std::ranges::find(wanted, key) == wanted.end());
+                QVERIFY(key.center().x() > camera.center.x());
+            }
+            /* what is in view half a second later is known by then */
+            MapCamera next = camera;
+            next.center += velocity * 0.5;
+            for (const TileKey &key : select_tiles(next))
+                QVERIFY(std::ranges::find(wanted, key) != wanted.end() || std::ranges::find(ahead, key) != ahead.end());
+            /* a jump isn't a movement that goes on */
+            QVERIFY(select_tiles_ahead(camera, velocity * 100, wanted).size() <= wanted.size());
+        }
+    }
+
     void missingTilesAreReplaced() {
         const TileKey key{12, 5, 7};
         const auto replace = [&](const std::vector<TileKey> &available) {
@@ -260,17 +293,28 @@ class TestRenderer3d : public QObject {
             });
         };
         const TileKey other{12, 6, 7};
+        const TileKey far_parent = key.parent().parent();
+        QVERIFY(far_parent.contains(other));
         QVERIFY(replace({}).empty());
         const std::vector<TileKey> both = replace({key, other});
         QCOMPARE(both.size(), size_t(2));
         QVERIFY(std::ranges::count(both, key) == 1 && std::ranges::count(both, other) == 1);
-        /* the one with less details covers all of it, so that there is no place for the others */
-        const std::vector<TileKey> with_parent = replace({key.parent().parent()});
-        QVERIFY(with_parent == std::vector{key.parent().parent()});
+        /* a tile with less details is used for both */
+        QVERIFY(replace({far_parent}) == std::vector{far_parent});
+        /* but it must not hide a wanted tile that is there, it is drawn below it */
+        QVERIFY(replace({far_parent, other}) == (std::vector{far_parent, other}));
+        /* the closest one */
+        QVERIFY(replace({far_parent, key.parent()}) == (std::vector{far_parent, key.parent()}));
+        QVERIFY(replace({far_parent, key.parent(), other.parent()}) == (std::vector{key.parent(), other.parent()}));
+        /* tiles with more details are preferred, they were made for a view that is more like the current one */
         const std::vector<TileKey> with_children =
-            replace({key.child(0), key.child(1), key.child(2), key.child(3), other});
+            replace({far_parent, key.child(0), key.child(1), key.child(2), key.child(3), other});
         QCOMPARE(with_children.size(), size_t(5));
         QVERIFY(!overlap(with_children));
+        /* what they don't cover is filled by the one with less details */
+        const std::vector<TileKey> with_some_children = replace({far_parent, key.child(0), key.child(3).child(1)});
+        QVERIFY(with_some_children == (std::vector{far_parent, key.child(0), key.child(3).child(1)}));
+        QCOMPARE(replace({key.child(0)}).size(), size_t(1));
     }
 
     void meshIsCutAtTheBorder() {
@@ -330,6 +374,53 @@ class TestRenderer3d : public QObject {
         };
         QVERIFY(has_label("First Street"));
         QVERIFY(has_label("Second Street"));
+    }
+
+    void linesAreAsWideInAllTiles() {
+        const std::atomic<bool> canceled = false;
+        const QPointF place = mercator_from_geo({51.4997, -0.0003});
+        /* the area of everything on the ground of a part of the map, without the background */
+        const auto drawn_area = [&](int lod, int detail) {
+            const TileKey first = TileKey::at(place, 13);
+            double ret = 0;
+            const int count = 1 << (lod - first.lod);
+            for (int x = 0; x < count; x++) {
+                for (int y = 0; y < count; y++) {
+                    const TileKey key{lod, first.x * count + x, first.y * count + y};
+                    const std::unique_ptr<TileMeshData> tile = m_builder->build(key, m_style, canceled, detail);
+                    if (!tile) return -1.0;
+                    if (tile->detail != detail) return -2.0;
+                    ret += mesh_area(tile->ground) - key.size() * key.size();
+                }
+            }
+            return ret;
+        };
+        /* the same streets, however the map is cut in tiles: tiles far away have a lower level than the camera */
+        for (int detail : {15, 17}) {
+            const double expected = drawn_area(detail, detail);
+            QVERIFY(expected > 0);
+            for (int lod = detail - TileBuilder::max_extra_detail; lod <= std::min(detail + 1, 18); lod++) {
+                const double area = drawn_area(lod, detail);
+                const QString message = QString("order %1 level %2: %3, not %4").arg(detail).arg(lod).arg(area);
+                QVERIFY2(fuzzy(area, expected, expected * 0.02), qPrintable(message.arg(expected)));
+            }
+        }
+        /* a layout has other widths for every order: wider in the map if less of it is shown */
+        QVERIFY(drawn_area(15, 15) > drawn_area(15, 17) * 1.1);
+        /* there is nothing above the highest order of the layouts */
+        QCOMPARE(m_builder->build(TileKey::at(place, 18), m_style, canceled, 19)->detail, 18);
+    }
+
+    void detailFollowsTheZoom() {
+        QCOMPARE(MapTileManager::detailForZoom(16.2, -1), 16);
+        QCOMPARE(MapTileManager::detailForZoom(16.7, -1), 17);
+        QCOMPARE(MapTileManager::detailForZoom(19, -1), 18);
+        /* a zoom between two orders doesn't change it back and forth */
+        QCOMPARE(MapTileManager::detailForZoom(16.55, 16), 16);
+        QCOMPARE(MapTileManager::detailForZoom(16.45, 17), 17);
+        QCOMPARE(MapTileManager::detailForZoom(16.7, 16), 17);
+        QCOMPARE(MapTileManager::detailForZoom(16.3, 17), 16);
+        QCOMPARE(MapTileManager::detailForZoom(12, 17), 12);
     }
 
     void buildingsAreFlatFromFarAway() {
@@ -497,6 +588,40 @@ class TestRenderer3d : public QObject {
         QTRY_VERIFY(loaded());
         QCOMPARE(size_t(manager.visibleTiles()), select_tiles(controller.camera()).size());
         QVERIFY(!manager.visibleLabels().empty());
+        /* all tiles are drawn with the order of the layout for the zoom, whatever their level is */
+        const auto has_one_order = [&] {
+            const std::vector<TileKey> keys = manager.visibleKeys();
+            return !keys.empty() && std::ranges::all_of(keys, [&](const TileKey &key) {
+                return manager.tileDetail(key) == manager.currentDetail();
+            });
+        };
+        QCOMPARE(manager.currentDetail(), 16);
+        QVERIFY(has_one_order());
+        /* what is further away than the center gets tiles of a lower level */
+        controller.setZoomLevel(15.6);
+        controller.setPitch(60);
+        for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+        QCoreApplication::processEvents(); /* the manager follows the camera with the next event */
+        QTRY_VERIFY(loaded());
+        QCOMPARE(manager.currentDetail(), 16);
+        const std::vector<TileKey> tilted = manager.visibleKeys();
+        const auto [lowest, highest] = std::ranges::minmax(tilted, {}, &TileKey::lod);
+        QVERIFY2(lowest.lod < highest.lod, qPrintable(QString("%1 %2").arg(lowest.lod).arg(highest.lod)));
+        QVERIFY(has_one_order());
+        /* also the ones that were built for another zoom, they are built again */
+        controller.setZoomLevel(15.2);
+        QCoreApplication::processEvents();
+        QVERIFY(manager.pendingTiles() > 0);
+        QVERIFY(manager.visibleTiles() > 0);
+        QTRY_VERIFY(loaded());
+        QCOMPARE(manager.currentDetail(), 15);
+        QVERIFY(has_one_order());
+        controller.setZoomLevel(16);
+        controller.setPitch(0);
+        for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(loaded());
+        QVERIFY(has_one_order());
 
         /* there is always something to see while other tiles are loaded */
         for (int i = 0; i < 40; i++) {
@@ -509,6 +634,7 @@ class TestRenderer3d : public QObject {
             QTest::qWait(i % 10);
         }
         QTRY_VERIFY(loaded());
+        QVERIFY(has_one_order());
         QVERIFY2(manager.rowCount() <= 20, qPrintable(QString::number(manager.rowCount())));
 
         /* a new style replaces all tiles, the old ones are shown until then */

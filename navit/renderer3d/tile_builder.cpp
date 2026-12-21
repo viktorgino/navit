@@ -114,12 +114,18 @@ class TileMesher {
           m_ground(m_size) {}
 
     void run(const ItemMap &items) {
-        const int lod = m_tile.detail;
+        const int item_detail = TileBuilder::itemDetail(m_tile.key, m_tile.detail);
+        const auto in_group = [](const MapStyle::Group &group, int order) {
+            return order >= group.orderMin && order <= group.orderMax;
+        };
         m_ground.setPaint(m_style.background);
         m_ground.addRectangle(0, 0, m_size, m_size);
         for (const MapStyle::Group &group : m_style.groups) {
-            if (lod < group.orderMin || lod > group.orderMax) continue;
+            const bool draw = in_group(group, m_tile.detail), label = in_group(group, item_detail);
+            if (!draw && !label) continue;
             for (const MapStyle::Element &element : group.elements) {
+                /* what is on the ground has to be the same in all tiles, there are less labels far away */
+                if (!(is_label(element) ? label : draw)) continue;
                 for (item_type type : group.types) {
                     const auto it = items.find(type);
                     if (it == items.end()) continue;
@@ -143,8 +149,8 @@ class TileMesher {
     const std::atomic<bool> &m_canceled;
     const double m_size;
     const double m_pixel; /**< Size of a pixel at the scale the tile is made for */
-    /** Size of a pixel at the level of detail, lines are as wide in all tiles so that they don't change at the border
-     */
+    /** Size of a pixel at the order of the layout, which the widths of the layout are for. Lines are as wide in all
+     * tiles, so that they don't change at the border. */
     const double m_line_pixel;
     MeshBuffer m_ground;
     MeshBuffer m_buildings;
@@ -162,6 +168,11 @@ class TileMesher {
     };
     /** Polygons may be drawn more than once, by different elements */
     std::unordered_map<const BuildItem *, Triangles> m_triangles;
+
+    static bool is_label(const MapStyle::Element &element) {
+        return element.type == LayoutElementText || element.type == LayoutElementCircle ||
+               element.type == LayoutElementIcon;
+    }
 
     void addElement(item_type type, const BuildItem &item, const MapStyle::Element &element) {
         if (element.oneway && (!(item.flags & AF_ONEWAY) || (item.flags & AF_ROUNDABOUT))) return;
@@ -222,22 +233,27 @@ class TileMesher {
     void addLine(item_type type, const Ring &points, const MapStyle::Element &element, const QColor &color) {
         /* the outline of an area that is only a few pixels big would hide it */
         if (type >= type_area && ring_extent(points) < 4 * m_pixel) return;
-        if (ring_extent(points) < std::max(1.0f, element.width / 2) * m_pixel) return;
         RibbonBuilder::Pen pen;
-        pen.width = std::max(element.width, 1.0f) * m_line_pixel;
+        /* thin lines would flicker if they were thinner than a pixel far away */
+        pen.width = std::max(element.width * m_line_pixel, m_pixel);
+        /* too short to be seen, or hidden by the round ends of the lines that it connects */
+        if (ring_extent(points) < std::max(m_pixel, pen.width / 2)) return;
         const bool dashed = element.dash > 0;
         if (dashed) {
-            pen.patternLength = (element.dash + element.gap) * m_line_pixel;
-            pen.patternOffset = element.dashOffset * m_line_pixel;
+            /* dashes that are smaller than a pixel would flicker, too */
+            const double pattern_pixel = std::max(m_line_pixel, m_pixel);
+            pen.patternLength = (element.dash + element.gap) * pattern_pixel;
+            pen.patternOffset = element.dashOffset * pattern_pixel;
         }
-        else if (element.width >= 3)
-            pen.roundSegments = std::clamp(static_cast<int>(element.width / 4) + 2, 3, 12);
+        else if (const double pixels = pen.width / m_pixel; pixels >= 3)
+            pen.roundSegments = std::clamp(static_cast<int>(pixels / 4) + 2, 3, 12);
         m_ground.setPaint(color, dashed ? element.dash / (element.dash + element.gap) : MeshBuffer::solid);
         RibbonBuilder(m_ground, pen).addLine(points, m_pixel);
     }
 
     void addArrows(const Ring &points, const MapStyle::Element &element, const QColor &color) {
         const double size = std::clamp(element.width * 0.3, 2.5, 8.0) * m_line_pixel;
+        if (size < m_pixel) return; /* can't be seen */
         m_ground.setPaint(blend(color, Qt::white, 160));
         for (size_t i = 0; i + 1 < points.size(); i++) {
             const auto &[x, y] = points[i];
@@ -404,12 +420,15 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
     auto tile = std::make_unique<TileMeshData>();
     tile->key = key;
     tile->style = style;
-    tile->detail = detail < 0 ? key.lod : detail;
+    tile->detail = std::min(detail < 0 ? key.lod : detail, TileKey::max_lod);
+    const int item_detail = itemDetail(key, tile->detail);
 
-    const std::unordered_set<int> types = style->visibleTypes(tile->detail);
+    const std::unordered_set<int> types = style->visibleTypes(item_detail);
     const QPointF origin = key.origin();
     /* lines can reach into the tile although they are outside */
-    const int margin = std::ceil((style->maxWidth(tile->detail) / 2 + 1) * TileKey::resolution(tile->detail));
+    const double max_width =
+        std::max(style->maxWidth(tile->detail) * TileKey::resolution(tile->detail), key.resolution());
+    const int margin = std::ceil(max_width / 2 + key.resolution());
 
     const CoordRect area{
         .left = static_cast<int>(origin.x()) - margin,
@@ -425,7 +444,7 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
     };
 
     ItemMap items;
-    MapCursor cursor(m_maps, {.area = area, .order = tile->detail}, &canceled);
+    MapCursor cursor(m_maps, {.area = area, .order = item_detail}, &canceled);
     while (MapItem *item = cursor.next()) {
         const ItemType type = item->type();
         if (!types.contains(type)) continue;
