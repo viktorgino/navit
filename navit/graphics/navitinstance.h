@@ -21,20 +21,27 @@ extern "C" {
 #include "window.h"
 }
 
+/**
+ * @brief The Navit object that is available in QML
+ */
 class NavitInstance : public QObject {
     Q_OBJECT
    public:
-    explicit NavitInstance(NavitInterface &nav, NavitGraphicsInterface &graphics)
-        : QObject(&dynamic_cast<QObject &>(graphics)), m_graphics(graphics), m_navit(nav) {}
-    explicit NavitInstance(NavitInstance const &n)
-        : QObject(&dynamic_cast<QObject &>(n.m_graphics)), m_graphics(n.m_graphics), m_navit(n.m_navit) {}
+    NavitInstance(NavitInterface &nav, NavitGraphicsInterface &graphics) : m_graphics(graphics), m_navit(nav) {}
     NavitInterface &getNavit() { return m_navit; }
     NavitGraphicsInterface &getGraphics() { return m_graphics; }
-    void emit_update() { emit update(); }
-    struct graphics_priv *m_graphics_priv = nullptr;
-    QPixmap getPixmap();
+
    signals:
-    void update();
+    /**
+     * @brief A new picture of the map is ready. Emitted from the render thread.
+     *
+     * @param scale The scale the map was drawn with
+     */
+    void mapUpdated(qlonglong scale);
+    /**
+     * @brief The content or position of an overlay has changed. Emitted from the render thread.
+     */
+    void overlayUpdated();
 
    private:
     NavitGraphicsInterface &m_graphics;

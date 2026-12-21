@@ -332,6 +332,16 @@ Graphics::~Graphics() {
     // m_graphicsInterface.destroy();
 }
 
+void Graphics::run_on_render_thread(std::function<void()> task, bool wait) {
+    m_graphicsInterface.run_on_render_thread(std::move(task), wait);
+}
+
+void Graphics::post_to_render_thread(std::function<void()> task) {
+    m_graphicsInterface.post_to_render_thread(std::move(task));
+}
+
+void Graphics::stop_render_thread() { m_graphicsInterface.stop_render_thread(); }
+
 GraphicsFunctions &Graphics::get_graphics_functions() { return m_graphics_functions; }
 
 NavitGraphicsInterface &Graphics::get_graphics_interface() { return m_graphicsInterface; }

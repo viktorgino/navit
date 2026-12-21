@@ -29,3 +29,11 @@ navit_add_test(test_graphics_polygons testGraphicsPolygons.cpp)
 navit_add_test(test_config_loader testConfigLoader.cpp)
 navit_add_test(test_displaylist testDisplayList.cpp)
 navit_add_test(test_transform testTransform.cpp)
+
+if(TARGET graphics_qt AND TARGET map_textfile)
+    navit_add_test(test_graphics_qt testGraphicsQt.cpp)
+    target_link_libraries(test_graphics_qt PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
+    add_dependencies(test_graphics_qt map_textfile)
+    target_compile_definitions(test_graphics_qt PRIVATE NAVIT_TEST_GRAPHICS_PLUGIN="$<TARGET_FILE:graphics_qt>"
+                                                        NAVIT_TEST_TEXTFILE_PLUGIN="$<TARGET_FILE:map_textfile>")
+endif()

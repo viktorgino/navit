@@ -1,0 +1,236 @@
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPainter>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+#include <memory>
+
+#include "config_loader.h"
+#include "graphics/graphics_qt.h"
+#include "navit.h"
+
+extern "C" {
+#include "atom.h"
+#include "file.h"
+#include "geom.h"
+#include "linguistics.h"
+#include "main.h"
+#include "navigation.h"
+#include "route.h"
+#include "search.h"
+#include "track.h"
+}
+
+/** Two streets and a wood around 51.5 N 0 E */
+static const char *const map_data =
+    "type=street_3_city label=\"First Street\"\n0.0000 51.4950\n0.0000 51.5050\n"
+    "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
+    "type=poly_wood\n0.0010 51.5010\n0.0060 51.5010\n0.0060 51.5040\n0.0010 51.5040\n0.0010 51.5010\n";
+
+static const char *const window_qml = R"(
+import QtQuick
+import QtQuick.Window
+import Navit 1.0
+import Navit.Graphics 2.0
+Window {
+    width: 400; height: 300; visible: true
+    NavitMap { objectName: "map"; anchors.fill: parent; navit: Navit }
+}
+)";
+
+/**
+ * Runs Navit with the graphics plugin and a map in a window. There can only be one event thread per process, so that
+ * all tests share the same instance.
+ */
+class TestGraphicsQt : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    NavitConfig m_config;
+    std::unique_ptr<Navit> m_navit;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    QQuickWindow *m_window = nullptr;
+    QQuickItem *m_map = nullptr;
+    GraphicsQt *m_graphics = nullptr;
+
+    void writeFile(const QString &name, const QByteArray &content) {
+        QFile file(m_dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+    }
+
+    /** The default configuration with the plugins and the map of this test */
+    void writeConfig() {
+        QFile file(NAVIT_TEST_CONFIG_DIR "/navit.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
+        QVERIFY(!config.isEmpty());
+        config["center"] = "5130 N 0000 E";
+        config["plugins"] = QJsonArray{
+            QJsonObject{{"path", NAVIT_TEST_GRAPHICS_PLUGIN}, {"active", true}},
+            QJsonObject{{"path", NAVIT_TEST_TEXTFILE_PLUGIN}, {"active", true}},
+        };
+        config["mapsets"] = QJsonArray{
+            QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},
+        };
+        writeFile("navit.json", QJsonDocument(config).toJson());
+    }
+
+    static bool hasContent(const QImage &image) {
+        for (int y = 0; y < image.height(); y++) {
+            for (int x = 0; x < image.width(); x++) {
+                if (image.pixel(x, y) != image.pixel(0, 0)) return true;
+            }
+        }
+        return false;
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(m_dir.isValid());
+        qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
+        writeFile("map.txt", map_data);
+        QVERIFY(QFile::copy(
+            NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json", m_dir.filePath("navit_layout_car_modern.json")));
+        writeConfig();
+        QVERIFY(QDir::setCurrent(m_dir.path()));
+
+        QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
+        atom_init();
+        main_init(program.data());
+        file_init();
+        route_init();
+        navigation_init();
+        tracking_init();
+        search_init();
+        linguistics_init();
+        geom_init();
+
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
+        m_navit = std::make_unique<Navit>(m_config);
+
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_engine->loadData(window_qml);
+        m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(m_window);
+        m_map = m_window->findChild<QQuickItem *>("map");
+        QVERIFY(m_map);
+        auto *instance = m_map->property("navit").value<NavitInstance *>();
+        QVERIFY(instance);
+        m_graphics = static_cast<GraphicsQt *>(&instance->getGraphics());
+    }
+
+    void drawsMapInSizeOfItem() {
+        QTRY_VERIFY(hasContent(m_graphics->frame().map));
+        const GraphicsFrame frame = m_graphics->frame();
+        QCOMPARE(frame.map.size(), QSize(400, 300));
+        QCOMPARE(frame.map.format(), QImage::Format_ARGB32_Premultiplied);
+        QVERIFY(frame.background.isValid());
+        QTRY_VERIFY(hasContent(m_window->grabWindow()));
+    }
+
+    void framesDontChangeOnceTaken() {
+        const GraphicsFrame frame = m_graphics->frame();
+        const QImage before = frame.map.copy();
+
+        QVERIFY(QMetaObject::invokeMethod(m_map, "mapMove", 0, 0, 40, 30));
+        QTRY_VERIFY(m_graphics->frame().map != before);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "mapMove", 40, 30, 0, 0));
+        QTRY_VERIFY(m_graphics->frame().map == before);
+
+        QVERIFY(frame.map == before);
+    }
+
+    void zoomLevelFollowsMap() {
+        const int zoomLevel = m_map->property("zoomLevel").toInt();
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomIn", 2));
+        QTRY_COMPARE(m_map->property("zoomLevel").toInt(), zoomLevel + 1);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomOut", 2));
+        QTRY_COMPARE(m_map->property("zoomLevel").toInt(), zoomLevel);
+    }
+
+    void overlayIsShownWhenFinished() {
+        const auto on_render_thread = [this](std::function<void()> task) {
+            m_graphics->run_on_render_thread(std::move(task), true);
+        };
+        std::unique_ptr<GraphicsQt> overlay;
+        GraphicsContextQt gc;
+        gc.set_foreground(Qt::red);
+
+        on_render_thread([&] {
+            overlay = std::make_unique<GraphicsQt>(point{10, 20}, 8, 4, 0, *m_graphics);
+            overlay->draw_mode(draw_mode_begin);
+            point origin{0, 0};
+            overlay->draw_rectangle(&gc, &origin, 8, 4);
+        });
+        QCOMPARE(m_graphics->frame().overlays.size(), 1);
+        QVERIFY(m_graphics->frame().overlays[0].image.isNull());
+
+        on_render_thread([&] {
+            point position{30, 40};
+            overlay->draw_drag(&position);
+            overlay->draw_mode(draw_mode_end);
+        });
+        const GraphicsFrame frame = m_graphics->frame();
+        QCOMPARE(frame.overlays[0].image.size(), QSize(8, 4));
+        QCOMPARE(frame.overlays[0].image.pixelColor(3, 3), QColor(Qt::red));
+        QCOMPARE(frame.overlays[0].position, QPoint(30, 40));
+
+        on_render_thread([&] { overlay->overlay_disable(1); });
+        QCOMPARE(m_graphics->frame().overlays.size(), 0);
+        on_render_thread([&] { overlay.reset(); });
+        QCOMPARE(m_graphics->frame().overlays.size(), 0);
+    }
+
+    void itemWithoutNavitDrawsNothing() {
+        QQmlComponent component(m_engine.get());
+        component.setData("import Navit.Graphics 2.0\nNavitMap { width: 50; height: 50 }", QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(object.get());
+        item->setParentItem(m_window->contentItem());
+        item->setSize({60, 60});
+        QVERIFY(QMetaObject::invokeMethod(item, "zoomIn", 2));
+        QVERIFY(QMetaObject::invokeMethod(item, "mapMove", 0, 0, 1, 1));
+        m_window->grabWindow();
+    }
+
+    void survivesConcurrentPanZoomAndResize() {
+        for (int i = 0; i < 300; i++) {
+            const int x = 150 + (i * 37) % 60;
+            QMetaObject::invokeMethod(m_map, "mapMove", 150, 150, x, 170);
+            QMetaObject::invokeMethod(m_map, i % 2 ? "zoomInToPoint" : "zoomOutFromPoint", 2, x, 100);
+            if (i % 5 == 0) m_window->resize(200 + (i * 31) % 400, 150 + (i * 17) % 300);
+            if (i % 7 == 0) m_map->setProperty("pitch", (i % 3) * 20);
+            QCoreApplication::processEvents();
+            const GraphicsFrame frame = m_graphics->frame();
+            if (!frame.map.isNull()) QVERIFY(frame.map.sizeInBytes() > 0);
+        }
+        m_window->resize(320, 240);
+        QTRY_COMPARE(m_graphics->frame().map.size(), QSize(320, 240));
+    }
+
+    void cleanupTestCase() {
+        /* the same order as in start_real.cpp */
+        if (m_navit) m_navit->shutdown();
+        m_engine.reset();
+        m_navit.reset();
+        QDir::setCurrent(QDir::tempPath());
+    }
+};
+
+int main(int argc, char **argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("QT_QUICK_BACKEND", "software");
+    QGuiApplication app(argc, argv);
+    TestGraphicsQt test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "testGraphicsQt.moc"

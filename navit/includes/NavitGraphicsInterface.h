@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -58,6 +59,29 @@ class NavitGraphicsInterface {
     virtual void hide_native_keyboard(struct graphics_keyboard *kbd) = 0;
     virtual navit_float get_dpi() = 0;
     virtual void resize_callback(int w, int h) = 0;
+
+    /* All drawing, and everything that changes what is drawn, has to happen on the render thread of the graphics. */
+
+    /**
+     * @brief Run a task on the render thread
+     *
+     * The task is run right away if this is called from the render thread, or if the render thread was stopped.
+     *
+     * @param task The task to run
+     * @param wait Return only after the task has finished. Must not be used while holding a lock the render thread
+     * needs.
+     */
+    virtual void run_on_render_thread(std::function<void()> task, bool wait) = 0;
+    /**
+     * @brief Run a task on the render thread, after everything that is already queued there
+     *
+     * Never runs the task from within the call. The task is dropped if the render thread was stopped.
+     */
+    virtual void post_to_render_thread(std::function<void()> task) = 0;
+    /**
+     * @brief Finish what the render thread is doing and stop it. Can be called more than once.
+     */
+    virtual void stop_render_thread() = 0;
 };
 
 struct GraphicsFunctions {

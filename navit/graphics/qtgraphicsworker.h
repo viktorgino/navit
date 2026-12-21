@@ -6,6 +6,8 @@
 #include <glib.h>
 #include <QMutex>
 #include <QHash>
+#include <QPoint>
+#include <optional>
 
 #include "navit.h"
 extern "C" {
@@ -42,48 +44,50 @@ class QtGraphicsWorker : public QObject {
     };
 
     struct eventTimeout {
-        int id;
-        struct callback *cb;
-        int type;
+        int id = 0; /**< Timer id, 0 as long as the timer isn't started */
+        struct callback *cb = nullptr;
+        bool multi = false;
+        bool removed = false; /**< Removed before the timer was started */
     };
 
     struct eventIdle {
-        int id;
-        struct callback *cb;
+        int id = 0; /**< Timer id, 0 as long as the timer isn't started */
+        struct callback *cb = nullptr;
+        bool removed = false; /**< Removed before the timer was started */
     };
 
-    QHash<int, int> m_timer_type;
-    QHash<int, struct callback *> m_timer_callback;
     QHash<int, struct eventWatch *> m_watches;
     QHash<int, struct eventTimeout *> m_timeouts;
     QHash<int, struct eventIdle *> m_idles;
 
     void resizeEvent(NavitInstance *navitInstance, int width, int height);
-    void mapMove(NavitInstance *navitInstance, struct point *origin, struct point *destination);
-    void zoomIn(NavitInstance *navitInstance, int zoomLevel, struct point *p);
-    void zoomOut(NavitInstance *navitInstance, int zoomLevel, struct point *p);
+    void mapMove(NavitInstance *navitInstance, QPoint origin, QPoint destination);
+    void zoomIn(NavitInstance *navitInstance, int factor, std::optional<QPoint> p);
+    void zoomOut(NavitInstance *navitInstance, int factor, std::optional<QPoint> p);
     void zoomToRoute(NavitInstance *navitInstance);
     void setNumAttr(NavitInstance *navitInstance, int type, int value);
+    void setPitch(NavitInstance *navitInstance, int pitch);
     void centerOnPosition(NavitInstance *navitInstance);
 
-   signals:
+    void watchEvent(int id);
+
     void addIdle(struct eventIdle *ei);
     void addTimeout(struct eventTimeout *et, int timeout);
     void removeIdle(struct eventIdle *ei);
     void removeTimeout(struct eventTimeout *et);
 
-   public slots:
-    void watchEvent(int id);
-
-    void addIdleHandler(struct eventIdle *ei);
-    void addTimeoutHandler(struct eventTimeout *et, int timeout);
-    void removeIdleHandler(struct eventIdle *ei);
-    void removeTimeoutHandler(struct eventTimeout *et);
+    /**
+     * @brief Stop handling events
+     *
+     * Idles and timeouts can still be added and removed afterwards, but won't be called.
+     */
+    void stop();
 
    protected:
-    void timerEvent(QTimerEvent *event);
+    void timerEvent(QTimerEvent *event) override;
 
    private:
+    bool m_stopped = false;
 };
 
 extern QtGraphicsWorker *qt_timer;

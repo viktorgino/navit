@@ -20,6 +20,7 @@
 #ifndef NAVIT_NAVIT_H
 #define NAVIT_NAVIT_H
 
+#include <atomic>
 #include <string>
 
 #include <QObject>
@@ -77,6 +78,13 @@ class Navit : public QObject, public NavitInterface {
 
     void load_dynamic_mapsets();
 
+    /**
+     * @brief Stop drawing and handling events. The objects used by the render thread can be destroyed afterwards.
+     *
+     * This is done by the destructor, but has to be done earlier if something else that uses Navit is destroyed first.
+     */
+    void shutdown();
+
     // Interfaces
     void draw() override;
     int set_vehicleprofile_name(const QString &name) override;
@@ -88,6 +96,7 @@ class Navit : public QObject, public NavitInterface {
     int populate_search_results_map(GList *search_results, struct coord_rect *r) override;
     int set_attr(struct attr *attr) override;
     void add_callback(struct callback *cb) override;
+    void remove_callback(struct callback *cb) override;
     struct navigation *get_navigation() override;
     struct route *get_route() override;
     void zoom_level(int level, struct point *p) override;
@@ -150,7 +159,6 @@ class Navit : public QObject, public NavitInterface {
     void update_current_layout(Layout *layout);
     int add_attr(struct attr *attr);
     int remove_attr(struct attr *attr);
-    void remove_callback(struct callback *cb);
     struct gui *get_gui();
     void layout_switch();
     int set_vehicle_by_name(const QString &name);
@@ -165,17 +173,16 @@ class Navit : public QObject, public NavitInterface {
     static char *get_user_data_directory(int create);
 
    signals:
+    /* These may be emitted from the render thread */
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
     void fixTypeChanged(double &hdop);
     void hdopChanged(double &hdop);
     void satellitesChanged(int satellites);
-    void requestDraw();
 
    private slots:
-    void onVehiclePositionUpdated(const coord_geo &position);
+    void onVehiclePositionUpdated();
     void onPositionChanged(const coord_geo &position);
-    void onDraw();
 
    private:
     NavitConfig &m_config;
@@ -205,6 +212,7 @@ class Navit : public QObject, public NavitInterface {
     GList *m_windows_items = nullptr;
 
     int m_ready = 0;
+    std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
     struct map *m_former_destination = nullptr;
     struct point m_pressed{}, m_last{}, m_current{};
 
@@ -227,6 +235,8 @@ class Navit : public QObject, public NavitInterface {
     struct coord_geo m_center{};
     QString m_layout_before_tunnel;
 
+    void requestDraw();
+    void updateVehiclePosition(Vehicle *vehicle);
     int add_layout(Layout *layout);
     int add_log(struct log *log);
 
@@ -254,6 +264,7 @@ class Navit : public QObject, public NavitInterface {
 
     coord get_vehicle_cursor_coords(Vehicle *vehicle);
     void get_tracking_attr(attr *_attr, const enum attr_type &type);
+    struct tracking *getActiveTracking(Vehicle *vehicle);
     bool isPositionValid(Vehicle *vehicle);
     coord_geo getPosition(Vehicle *vehicle);
     double getSpeed(Vehicle *vehicle);

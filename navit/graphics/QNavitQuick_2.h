@@ -25,7 +25,9 @@
 #include <QtQuick/QQuickPaintedItem>
 #include <QVariant>
 #include <QVariantMap>
+#include <QPointer>
 #include <QtMath>
+#include <optional>
 
 #include <QThread>
 
@@ -47,15 +49,16 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_PROPERTY(bool followVehicle MEMBER m_followVehicle WRITE setFollowVehicle NOTIFY propertiesChanged)
     Q_PROPERTY(bool tracking MEMBER m_tracking WRITE setTracking NOTIFY propertiesChanged)
     Q_PROPERTY(int orientation MEMBER m_orientation WRITE setOrientation NOTIFY propertiesChanged)
-    Q_PROPERTY(long zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
+    Q_PROPERTY(int zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
     Q_PROPERTY(NavitInstance *navit READ navitInstance WRITE setNavitInstance)
 
    public:
     void paint(QPainter *painter);
-    QNavitQuick_2(QQuickItem *parent = 0);
+    QNavitQuick_2(QQuickItem *parent = nullptr);
+    ~QNavitQuick_2() override;
 
-    Q_INVOKABLE void zoomIn(int zoomLevel, point *p = nullptr);
-    Q_INVOKABLE void zoomOut(int zoomLevel, point *p = nullptr);
+    Q_INVOKABLE void zoomIn(int zoomLevel);
+    Q_INVOKABLE void zoomOut(int zoomLevel);
     Q_INVOKABLE void zoomInToPoint(int zoomLevel, int x, int y);
     Q_INVOKABLE void zoomOutFromPoint(int zoomLevel, int x, int y);
     Q_INVOKABLE void zoomToRoute();
@@ -71,7 +74,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void setOrientation(int orientation);
     NavitInstance *navitInstance();
     void setNavitInstance(NavitInstance *navit);
-    int getZoomLevel() { return m_zoomLevel; }
+    int getZoomLevel() const { return m_zoomLevel; }
 
     static void attributeCallbackHandler(QNavitQuick_2 *navitGraph, NavitHandle *this_, attr *attr);
     void attributeCallback(attr *attr);
@@ -84,25 +87,27 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void wheelEvent(QWheelEvent *event) override;
 
    private:
-    GraphicsQt *graphics_priv;
-    int m_pitch;
-    bool m_autoZoom;
-    bool m_followVehicle;
-    bool m_tracking;
-    int m_orientation;
+    QPointer<GraphicsQt> m_graphics;
+    QPointer<NavitInstance> m_navitInstance;
+    QList<struct callback *> m_callbacks;
+    int m_pitch = 0;
+    bool m_autoZoom = false;
+    bool m_followVehicle = false;
+    bool m_tracking = false;
+    int m_orientation = 0;
+    int m_zoomLevel = 0;
+    int m_moveX = 0;
+    int m_moveY = 0;
+    int m_originX = 0;
+    int m_originY = 0;
+
     void setNavitNumProperty(enum attr_type type, int value);
     int getNavitNumProperty(enum attr_type type);
-    void paintOverlays(QPainter *painter, GraphicsQt *gp, QPaintEvent *event);
-    NavitInstance *m_navitInstance;
-    long m_zoomLevel = 0;
-    int m_moveX;
-    int m_moveY;
-    int m_originX;
-    int m_originY;
-
-    void updateZoomLevel();
+    void setNavitProperty(enum attr_type type, int value);
+    void requestResize();
+    void unregisterCallbacks();
    private slots:
-    void draw();
+    void onMapUpdated(qlonglong scale);
    signals:
     void leftButtonClicked(QPoint position);
     void rightButtonClicked(QPoint position);
@@ -112,12 +117,13 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void zoomLevelChanged();
 
     void onResizeEvent(NavitInstance *navitInstance, int width, int height);
-    void onMapMove(struct NavitInstance *navitInstance, struct point *origin, struct point *destination);
-    void onZoomIn(struct NavitInstance *navitInstance, int zoomLevel, struct point *p);
-    void onZoomOut(struct NavitInstance *navitInstance, int zoomLevel, struct point *p);
-    void onZoomToRoute(struct NavitInstance *navitInstance);
-    void onSetNumAttr(struct NavitInstance *navitInstance, int type, int value);
-    void onCenterOnPosition(struct NavitInstance *navitInstance);
+    void onMapMove(NavitInstance *navitInstance, QPoint origin, QPoint destination);
+    void onZoomIn(NavitInstance *navitInstance, int zoomLevel, std::optional<QPoint> p);
+    void onZoomOut(NavitInstance *navitInstance, int zoomLevel, std::optional<QPoint> p);
+    void onZoomToRoute(NavitInstance *navitInstance);
+    void onSetNumAttr(NavitInstance *navitInstance, int type, int value);
+    void onSetPitch(NavitInstance *navitInstance, int pitch);
+    void onCenterOnPosition(NavitInstance *navitInstance);
 };
 
 #endif

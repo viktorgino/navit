@@ -112,7 +112,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     int zoom = 256;
 
     connect(this, &Navit::positionChanged, this, &Navit::onPositionChanged);
-    connect(this, &Navit::requestDraw, this, &Navit::onDraw);
 
     m_self.type = attr_navit;
     m_self.u.navit = this;
@@ -331,47 +330,63 @@ char *Navit::get_user_data_directory(int create) {
 }
 
 void Navit::draw_async(int async) {
-    if (m_blocked) {
-        m_blocked |= 2;
-        return;
-    }
-    transform_setup_source_rect(m_trans);
-    m_displaylist.draw_graphics(m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
+    m_graphics.run_on_render_thread([this, async] {
+        if (m_blocked) {
+            m_blocked |= 2;
+            return;
+        }
+        transform_setup_source_rect(m_trans);
+        m_displaylist.draw_graphics(
+            m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
+    });
 }
 
-void Navit::onDraw() {
-    if (m_ready == 3) draw_async(0);
+/**
+ * @brief Draw the map as soon as the render thread has handled everything that is already queued
+ *
+ * Requests that are made before that happens are combined.
+ */
+void Navit::requestDraw() {
+    if (m_draw_requested.exchange(true)) return;
+    m_graphics.post_to_render_thread([this] {
+        m_draw_requested = false;
+        if (m_ready == 3) draw_async(0);
+    });
 }
 
-void Navit::draw() { emit requestDraw(); }
+void Navit::draw() { requestDraw(); }
 
 int Navit::get_ready() { return m_ready; }
 
 void Navit::draw_displaylist() {
-    if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
+    m_graphics.run_on_render_thread([this] {
+        if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
+    });
 }
 
 void Navit::map_progress() {
-    struct map *map;
-    struct mapset *ms;
-    struct mapset_handle *msh;
-    struct attr attr;
-    Point2i p{10, 32};
+    m_graphics.run_on_render_thread([=, this] {
+        struct map *map;
+        struct mapset *ms;
+        struct mapset_handle *msh;
+        struct attr attr;
+        Point2i p{10, 32};
 
-    if (m_ready != 3) return;
+        if (m_ready != 3) return;
 
-    ms = m_plugins.getMapset();
-    msh = mapset_open(ms);
-    while (msh && (map = mapset_next(msh, 0))) {
-        if (map_get_attr(map, attr_progress, &attr, NULL)) {
-            QString str = QString("%1           ").arg(attr.u.str);
-            m_graphics.draw_mode(draw_mode_begin);
-            m_graphics.draw_text_std(16, str, p);
-            p.y += 32;
-            m_graphics.draw_mode(draw_mode_end);
+        ms = m_plugins.getMapset();
+        msh = mapset_open(ms);
+        while (msh && (map = mapset_next(msh, 0))) {
+            if (map_get_attr(map, attr_progress, &attr, NULL)) {
+                QString str = QString("%1           ").arg(attr.u.str);
+                m_graphics.draw_mode(draw_mode_begin);
+                m_graphics.draw_text_std(16, str, p);
+                p.y += 32;
+                m_graphics.draw_mode(draw_mode_end);
+            }
         }
-    }
-    mapset_close(msh);
+        mapset_close(msh);
+    });
 }
 
 void Navit::redraw_route(struct route *route, struct attr *attr) {
@@ -385,7 +400,7 @@ void Navit::redraw_route(struct route *route, struct attr *attr) {
         if (m_plugins.getVehicle()->getFollowCursor() <= m_plugins.getVehicle()->getFollow())
             m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
-    emit requestDraw();
+    requestDraw();
 }
 
 void Navit::handle_resize(int w, int h) {
@@ -536,7 +551,7 @@ void Navit::scale(long scale, struct point *p, int draw_) {
         center->x += c1.x - c2.x;
         center->y += c1.y - c2.y;
     }
-    if (draw_) emit requestDraw();
+    if (draw_) requestDraw();
 }
 
 /**
@@ -604,19 +619,21 @@ void Navit::autozoom(struct coord *c, int speed) {
  */
 
 void Navit::zoom_level(int level, struct point *p) {
-    if (level > 18) {
-        level = 18;
-    }
-    if (level < 0) {
-        level = 0;
-    }
+    m_graphics.run_on_render_thread([this, level, fixed = p ? std::make_optional(*p) : std::nullopt]() mutable {
+        if (level > 18) {
+            level = 18;
+        }
+        if (level < 0) {
+            level = 0;
+        }
 
-    long scale_ = 2 << level;
+        long scale_ = 2 << level;
 
-    if (m_autozoom_active) {
-        m_autozoom_paused = 10;
-    }
-    scale(scale_, p, 1);
+        if (m_autozoom_active) {
+            m_autozoom_paused = 10;
+        }
+        scale(scale_, fixed ? &*fixed : nullptr, 1);
+    });
 }
 
 /**
@@ -678,7 +695,7 @@ void Navit::setPitch(const int &pitch) {
         transform_set_pitch(
             m_trans,
             round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h)));  // Pitch corrected for window resolution
-        emit requestDraw();
+        requestDraw();
     }
 }
 void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
@@ -748,7 +765,7 @@ void Navit::projection_set(enum projection pro, int draw_) {
     transform_to_geo(transform_get_projection(m_trans), c, &g);
     transform_set_projection(m_trans, pro);
     transform_from_geo(pro, &g, c);
-    if (draw_) emit requestDraw();
+    if (draw_) requestDraw();
 }
 
 void Navit::mark_navigation_stopped(char *former_destination_file) {
@@ -774,54 +791,60 @@ void Navit::mark_navigation_stopped(char *former_destination_file) {
  * @return nothing
  */
 void Navit::set_destination(struct pcoord *c, const char *description, int async) {
-    char *destination_file;
-    destination_file = bookmarks_get_destination_file(TRUE);
-    if (c) {
-        m_destination = *c;
-        m_destination_valid = 1;
+    m_graphics.run_on_render_thread([this, destination = c ? std::make_optional(*c) : std::nullopt,
+                                     label = QByteArray(description), async]() mutable {
+        struct pcoord *c = destination ? &*destination : nullptr;
+        const char *description = label.isNull() ? nullptr : label.constData();
+        char *destination_file;
+        destination_file = bookmarks_get_destination_file(TRUE);
+        if (c) {
+            m_destination = *c;
+            m_destination_valid = 1;
 
-        dbg(lvl_debug, "c=(%i,%i)", c->x, c->y);
-        bookmarks_append_destinations(
-            m_former_destination, destination_file, c, 1, type_former_destination, description,
-            m_config.recentdest_count);
-    }
-    else {
-        m_destination_valid = 0;
-        bookmarks_append_destinations(
-            m_former_destination, destination_file, NULL, 0, type_former_destination, NULL, m_config.recentdest_count);
-        mark_navigation_stopped(destination_file);
-    }
-    g_free(destination_file);
-
-    if (m_plugins.getRoute()) {
-        struct attr attr;
-        int dstcount;
-        struct pcoord *pc;
-
-        get_attr(attr_waypoints_flag, &attr, NULL);
-        if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
-            route_set_destination(m_plugins.getRoute(), c, async);
+            dbg(lvl_debug, "c=(%i,%i)", c->x, c->y);
+            bookmarks_append_destinations(
+                m_former_destination, destination_file, c, 1, type_former_destination, description,
+                m_config.recentdest_count);
         }
         else {
-            route_append_destination(m_plugins.getRoute(), c, async);
-        }
-
-        dstcount = route_get_destination_count(m_plugins.getRoute());
-        if (dstcount > 0) {
-            destination_file = bookmarks_get_destination_file(TRUE);
-            pc = g_new(struct pcoord, dstcount);
-            route_get_destinations(m_plugins.getRoute(), pc, dstcount);
+            m_destination_valid = 0;
             bookmarks_append_destinations(
-                m_former_destination, destination_file, pc, dstcount, type_former_itinerary, description,
+                m_former_destination, destination_file, NULL, 0, type_former_destination, NULL,
                 m_config.recentdest_count);
-            g_free(pc);
-            g_free(destination_file);
+            mark_navigation_stopped(destination_file);
         }
-    }
+        g_free(destination_file);
 
-    callback_list_call_attr_0(m_attr_cbl, attr_destination);
+        if (m_plugins.getRoute()) {
+            struct attr attr;
+            int dstcount;
+            struct pcoord *pc;
 
-    if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) emit requestDraw();
+            get_attr(attr_waypoints_flag, &attr, NULL);
+            if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
+                route_set_destination(m_plugins.getRoute(), c, async);
+            }
+            else {
+                route_append_destination(m_plugins.getRoute(), c, async);
+            }
+
+            dstcount = route_get_destination_count(m_plugins.getRoute());
+            if (dstcount > 0) {
+                destination_file = bookmarks_get_destination_file(TRUE);
+                pc = g_new(struct pcoord, dstcount);
+                route_get_destinations(m_plugins.getRoute(), pc, dstcount);
+                bookmarks_append_destinations(
+                    m_former_destination, destination_file, pc, dstcount, type_former_itinerary, description,
+                    m_config.recentdest_count);
+                g_free(pc);
+                g_free(destination_file);
+            }
+        }
+
+        callback_list_call_attr_0(m_attr_cbl, attr_destination);
+
+        if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) requestDraw();
+    });
 }
 
 /**
@@ -834,14 +857,19 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
  * @returns nothing
  */
 void Navit::add_destination_description(struct pcoord *c, const char *description) {
-    char *destination_file;
-    if (c) {
-        destination_file = bookmarks_get_destination_file(TRUE);
-        bookmarks_append_destinations(
-            m_former_destination, destination_file, c, 1, type_former_destination, description,
-            m_config.recentdest_count);
-        g_free(destination_file);
-    }
+    m_graphics.run_on_render_thread(
+        [this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description)]() mutable {
+            struct pcoord *c = destination ? &*destination : nullptr;
+            const char *description = label.isNull() ? nullptr : label.constData();
+            char *destination_file;
+            if (c) {
+                destination_file = bookmarks_get_destination_file(TRUE);
+                bookmarks_append_destinations(
+                    m_former_destination, destination_file, c, 1, type_former_destination, description,
+                    m_config.recentdest_count);
+                g_free(destination_file);
+            }
+        });
 }
 
 /**
@@ -856,23 +884,29 @@ void Navit::add_destination_description(struct pcoord *c, const char *descriptio
  * @returns nothing
  */
 void Navit::set_destinations(struct pcoord *c, int count, const char *description, int async) {
-    char *destination_file;
-    if (c && count) {
-        m_destination = c[count - 1];
-        m_destination_valid = 1;
+    m_graphics.run_on_render_thread([this, destinations = std::vector<struct pcoord>(c, c ? c + count : c),
+                                     label = QByteArray(description), async]() mutable {
+        struct pcoord *c = destinations.data();
+        const int count = destinations.size();
+        const char *description = label.isNull() ? nullptr : label.constData();
+        char *destination_file;
+        if (c && count) {
+            m_destination = c[count - 1];
+            m_destination_valid = 1;
 
-        destination_file = bookmarks_get_destination_file(TRUE);
-        bookmarks_append_destinations(
-            m_former_destination, destination_file, c, count, type_former_itinerary, description,
-            m_config.recentdest_count);
-        g_free(destination_file);
-    }
-    else
-        m_destination_valid = 0;
-    if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
+            destination_file = bookmarks_get_destination_file(TRUE);
+            bookmarks_append_destinations(
+                m_former_destination, destination_file, c, count, type_former_itinerary, description,
+                m_config.recentdest_count);
+            g_free(destination_file);
+        }
+        else
+            m_destination_valid = 0;
+        if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
 
-    callback_list_call_attr_0(m_attr_cbl, attr_destination);
-    if (m_plugins.getRoute() && m_ready == 3) emit requestDraw();
+        callback_list_call_attr_0(m_attr_cbl, attr_destination);
+        if (m_plugins.getRoute() && m_ready == 3) requestDraw();
+    });
 }
 
 /**
@@ -913,23 +947,27 @@ char *Navit::get_destination_description(int n) {
 }
 
 void Navit::remove_nth_waypoint(int n) {
-    if (!m_plugins.getRoute()) return;
-    if (route_get_destination_count(m_plugins.getRoute()) > 1) {
-        route_remove_nth_waypoint(m_plugins.getRoute(), n);
-    }
-    else {
-        set_destination(NULL, NULL, 0);
-    }
+    m_graphics.run_on_render_thread([this, n]() mutable {
+        if (!m_plugins.getRoute()) return;
+        if (route_get_destination_count(m_plugins.getRoute()) > 1) {
+            route_remove_nth_waypoint(m_plugins.getRoute(), n);
+        }
+        else {
+            set_destination(NULL, NULL, 0);
+        }
+    });
 }
 
 void Navit::remove_waypoint() {
-    if (!m_plugins.getRoute()) return;
-    if (route_get_destination_count(m_plugins.getRoute()) > 1) {
-        route_remove_waypoint(m_plugins.getRoute());
-    }
-    else {
-        set_destination(NULL, NULL, 0);
-    }
+    m_graphics.run_on_render_thread([this]() mutable {
+        if (!m_plugins.getRoute()) return;
+        if (route_get_destination_count(m_plugins.getRoute()) > 1) {
+            route_remove_waypoint(m_plugins.getRoute());
+        }
+        else {
+            set_destination(NULL, NULL, 0);
+        }
+    });
 }
 
 /**
@@ -1431,35 +1469,37 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
 }
 
 void Navit::zoom_to_route(int orientation) {
-    struct map *map;
-    struct map_rect *mr = NULL;
-    struct item *item;
-    struct coord c;
-    struct coord_rect r;
-    int count = 0;
-    if (!m_plugins.getRoute()) return;
-    dbg(lvl_debug, "enter");
-    map = route_get_map(m_plugins.getRoute());
-    dbg(lvl_debug, "map=%p", map);
-    if (map) mr = map_rect_new(map, NULL);
-    dbg(lvl_debug, "mr=%p", mr);
-    if (mr) {
-        while ((item = map_rect_get_item(mr))) {
-            dbg(lvl_debug, "item=%s", item_to_name(item->type));
-            while (item_coord_get(item, &c, 1)) {
-                dbg(lvl_debug, "coord");
-                if (!count)
-                    r.lu = r.rl = c;
-                else
-                    coord_rect_extend(&r, &c);
-                count++;
+    m_graphics.run_on_render_thread([this, orientation]() mutable {
+        struct map *map;
+        struct map_rect *mr = NULL;
+        struct item *item;
+        struct coord c;
+        struct coord_rect r;
+        int count = 0;
+        if (!m_plugins.getRoute()) return;
+        dbg(lvl_debug, "enter");
+        map = route_get_map(m_plugins.getRoute());
+        dbg(lvl_debug, "map=%p", map);
+        if (map) mr = map_rect_new(map, NULL);
+        dbg(lvl_debug, "mr=%p", mr);
+        if (mr) {
+            while ((item = map_rect_get_item(mr))) {
+                dbg(lvl_debug, "item=%s", item_to_name(item->type));
+                while (item_coord_get(item, &c, 1)) {
+                    dbg(lvl_debug, "coord");
+                    if (!count)
+                        r.lu = r.rl = c;
+                    else
+                        coord_rect_extend(&r, &c);
+                    count++;
+                }
             }
+            map_rect_destroy(mr);
         }
-        map_rect_destroy(mr);
-    }
-    if (!count) return;
-    if (orientation != -1) transform_set_yaw(m_trans, orientation);
-    zoom_to_rect(&r);
+        if (!count) return;
+        if (orientation != -1) transform_set_yaw(m_trans, orientation);
+        zoom_to_rect(&r);
+    });
 }
 
 /**
@@ -1470,21 +1510,17 @@ void Navit::zoom_to_route(int orientation) {
  * @returns nothing
  */
 void Navit::set_center(struct pcoord *center, int set_timeout_) {
-    struct coord *c = transform_center(m_trans);
-    struct coord c1, c2;
-    enum projection pro = transform_get_projection(m_trans);
-    if (pro != center->pro) {
-        c1.x = center->x;
-        c1.y = center->y;
-        transform_from_to(&c1, center->pro, &c2, pro);
-    }
-    else {
-        c2.x = center->x;
-        c2.y = center->y;
-    }
-    *c = c2;
-    if (set_timeout_) set_timeout();
-    emit requestDraw();
+    m_graphics.run_on_render_thread([this, center = *center, set_timeout_] {
+        const enum projection pro = transform_get_projection(m_trans);
+        struct coord c = {center.x, center.y};
+        if (pro != center.pro) {
+            struct coord from = c;
+            transform_from_to(&from, center.pro, &c, pro);
+        }
+        transform_set_center(m_trans, &c);
+        if (set_timeout_) set_timeout();
+        requestDraw();
+    });
 }
 
 void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_) {
@@ -1643,7 +1679,7 @@ void Navit::drag_map(struct point *origin, struct point *destination) {
     transform_copy(m_trans, m_trans_cursor);
     m_graphics.overlay_disable(0);
     set_timeout();
-    emit requestDraw();
+    requestDraw();
 }
 
 /**
@@ -1655,8 +1691,10 @@ void Navit::drag_map(struct point *origin, struct point *destination) {
  *@param this_ The navit object
  */
 void Navit::set_center_cursor_draw() {
-    set_center_cursor(1, 0);
-    if (m_ready == 3) draw_async(1);
+    m_graphics.run_on_render_thread([=, this] {
+        set_center_cursor(1, 0);
+        if (m_ready == 3) draw_async(1);
+    });
 }
 
 void Navit::set_center_screen(struct point *p, int set_timeout) {
@@ -1702,7 +1740,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_graphics_flags = attr->u.num;
             break;
         case attr_follow:
-            m_plugins.getVehicle()->setFollowCursor(attr->u.num);
+            if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(attr->u.num);
             return 0;
         case attr_default_layout:
             if (!attr->u.str) return 0;
@@ -1735,7 +1773,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
                 }
                 transform_set_yaw(m_trans, dir);
                 attr_updated = (orient_old != m_config.orientation);
-                if (attr_updated) emit requestDraw();
+                if (attr_updated) requestDraw();
             }
             break;
         case attr_pitch:
@@ -1786,7 +1824,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             zoom = transform_get_scale(m_trans);
             attr_updated = (zoom != attr->u.num);
             transform_set_scale(m_trans, attr->u.num);
-            if (attr_updated && !init) emit requestDraw();
+            if (attr_updated && !init) requestDraw();
             break;
         case attr_message:
             add_message(attr->u.str);
@@ -1888,6 +1926,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.displaylist = &m_displaylist;
             return (attr->u.displaylist != NULL);
         case attr_follow:
+            if (!m_plugins.getVehicle()) return 0;
             if (!m_plugins.getVehicle()) return 0;
             attr->u.num = m_plugins.getVehicle()->getFollowCursor();
             break;
@@ -2192,11 +2231,17 @@ void Navit::onPositionChanged(const coord_geo &position) {
  * <li>Stopping navigation if the destination has been reached</li>
  * </ul>
  *
- * @param this_ The navit object
+ * This is done on the render thread, which draws the vehicle and calculates the route.
  */
-void Navit::onVehiclePositionUpdated(const coord_geo &position) {
+void Navit::onVehiclePositionUpdated() {
+    Vehicle *vehicle = qobject_cast<Vehicle *>(sender());
+    assert(vehicle);
+    m_graphics.post_to_render_thread([this, vehicle] { updateVehiclePosition(vehicle); });
+}
+
+void Navit::updateVehiclePosition(Vehicle *vehicle) {
     struct pcoord cursor_pc;
-    struct tracking *tracking = NULL;
+    struct tracking *tracking = getActiveTracking(vehicle);
     struct pcoord *pc;
 
     enum projection pro = transform_get_projection(m_trans_cursor);
@@ -2205,12 +2250,8 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position) {
     char *destination_file;
     char *description;
 
-    Vehicle *vehicle = qobject_cast<Vehicle *>(sender());
-    assert(vehicle);
-
     // profile(0, NULL);
     if (m_ready == 3) layout_switch();
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
     if (tracking) {
         tracking_update(tracking, vehicle, m_vehicleprofile, pro);
     }
@@ -2290,10 +2331,12 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position) {
  */
 
 void Navit::set_position(struct pcoord *c) {
-    if (m_plugins.getRoute()) {
-        route_set_position(m_plugins.getRoute(), c);
-    }
-    emit requestDraw();
+    m_graphics.run_on_render_thread([this, position = *c]() mutable {
+        if (m_plugins.getRoute()) {
+            route_set_position(m_plugins.getRoute(), &position);
+        }
+        requestDraw();
+    });
 }
 
 int Navit::set_vehicleprofile(struct vehicleprofile *vp) {
@@ -2490,7 +2533,7 @@ void Navit::layout_switch() {
 int Navit::set_vehicle_by_name(const QString &name) {
     for (Vehicle *vehicle : m_plugins.getVehicles()) {
         if (vehicle->getName() == name) {
-            set_vehicle(vehicle);
+            m_graphics.run_on_render_thread([&] { set_vehicle(vehicle); }, true);
         }
     }
     return 0;
@@ -2504,18 +2547,31 @@ int Navit::set_layout_by_name(const QString &name) {
     for (Layout *layout : m_layouts) {
         if (layout->getName() == name) {
             if (m_layout_current != layout) {
-                update_current_layout(layout);
-                m_graphics.font_destroy_all();
-                set_cursors();
-                emit requestDraw();
+                m_graphics.run_on_render_thread(
+                    [&] {
+                        update_current_layout(layout);
+                        m_graphics.font_destroy_all();
+                        set_cursors();
+                    },
+                    true);
+                requestDraw();
             }
         }
     }
     return 0;
 }
+/**
+ * @brief Get the tracking that provides the position of a vehicle
+ *
+ * @return The tracking, or `nullptr` if the position reported by the vehicle has to be used
+ */
+struct tracking *Navit::getActiveTracking(Vehicle *vehicle) {
+    /* tracking can't match the position to a street without a vehicle profile */
+    if (m_plugins.getVehicle() != vehicle || !m_config.tracking_flag || !m_vehicleprofile) return nullptr;
+    return m_plugins.getTracking();
+}
 bool Navit::isPositionValid(Vehicle *vehicle) {
-    struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    struct tracking *tracking = getActiveTracking(vehicle);
     if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_valid, &attr, nullptr);
@@ -2526,8 +2582,7 @@ bool Navit::isPositionValid(Vehicle *vehicle) {
     }
 }
 coord_geo Navit::getPosition(Vehicle *vehicle) {
-    struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    struct tracking *tracking = getActiveTracking(vehicle);
     if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_coord_geo, &attr, nullptr);
@@ -2539,8 +2594,7 @@ coord_geo Navit::getPosition(Vehicle *vehicle) {
     }
 }
 double Navit::getSpeed(Vehicle *vehicle) {
-    struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    struct tracking *tracking = getActiveTracking(vehicle);
     if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_speed, &attr, nullptr);
@@ -2552,8 +2606,7 @@ double Navit::getSpeed(Vehicle *vehicle) {
     }
 }
 double Navit::getDirection(Vehicle *vehicle) {
-    struct tracking *tracking = nullptr;
-    if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag) tracking = m_plugins.getTracking();
+    struct tracking *tracking = getActiveTracking(vehicle);
     if (tracking) {
         struct attr attr;
         tracking_get_attr(tracking, attr_position_direction, &attr, nullptr);
@@ -2585,18 +2638,20 @@ NavitVehicleInterface *Navit::getVehicle() { return m_plugins.getVehicle(); }
  * @return {@code true} if a redraw operation was triggered, {@code false} if not
  */
 int Navit::block(int block) {
-    if (block > 0) {
-        m_blocked |= 1;
-        if (m_displaylist.draw_cancel()) m_blocked |= 2;
-        return 0;
-    }
-    if ((m_blocked & 2) || block < 0) {
-        m_blocked = 0;
-        emit requestDraw();
-        return 1;
-    }
-    m_blocked = 0;
-    return 0;
+    int ret = 0;
+    m_graphics.run_on_render_thread(
+        [&] {
+            if (block > 0) {
+                m_blocked |= 1;
+                if (m_displaylist.draw_cancel()) m_blocked |= 2;
+                return;
+            }
+            ret = (m_blocked & 2) || block < 0;
+            m_blocked = 0;
+            if (ret) requestDraw();
+        },
+        true);
+    return ret;
 }
 
 /**
@@ -2604,11 +2659,13 @@ int Navit::block(int block) {
  */
 int Navit::get_blocked() { return m_blocked; }
 
+void Navit::shutdown() { m_graphics.stop_render_thread(); }
+
 Navit::~Navit() {
     dbg(lvl_debug, "enter %p", this);
-    GList *mapsets;
     struct map *map;
     struct attr attr;
+    shutdown();
     m_displaylist.draw_cancel();
 
     for (mapset *mapset : m_plugins.getMapsets()) {
@@ -2630,7 +2687,6 @@ Navit::~Navit() {
             maps = g_list_next(maps);
         }
         if (maps) g_list_free(maps);
-        mapsets = g_list_next(mapsets);
     }
 
     callback_list_call_attr_1(m_attr_cbl, attr_destroy, this);
@@ -2655,12 +2711,13 @@ Navit::~Navit() {
     callback_destroy(m_motion_callback);
     callback_destroy(m_predraw_callback);
 
-    callback_destroy(m_route_cb);
+    /* this also destroys m_route_cb */
     if (m_plugins.getRoute()) route_destroy(m_plugins.getRoute());
 
     map_destroy(m_former_destination);
 
-    // delete m_displaylist;
+    /* the vehicles use an overlay of m_graphics, which is destroyed before m_plugins */
+    m_plugins.destroyVehicles();
 }
 
 /** @} */

@@ -27,70 +27,96 @@
 
 #include "event_qt.h"
 #include "graphics_qt.h"
+#include <QCoreApplication>
 #include <QSocketNotifier>
 #include "qtgraphicsworker.h"
 
-static void event_qt_remove_timeout(struct event_timeout *to);
-
 QtGraphicsWorker *qt_timer = nullptr;
-QThread *qt_event_thread = nullptr;
+static QThread *qt_event_thread = nullptr;
+
+void qt_event_run(std::function<void()> task, bool wait) {
+    if (!qt_event_thread || QThread::currentThread() == qt_event_thread)
+        task();
+    else
+        QMetaObject::invokeMethod(
+            qt_timer, std::move(task), wait ? Qt::BlockingQueuedConnection : Qt::QueuedConnection);
+}
+
+void qt_event_post(std::function<void()> task) {
+    if (qt_event_thread) QMetaObject::invokeMethod(qt_timer, std::move(task), Qt::QueuedConnection);
+}
+
+void qt_event_stop() {
+    if (!qt_event_thread) return;
+    Q_ASSERT(QThread::currentThread() != qt_event_thread);
+
+    QThread *main_thread = QThread::currentThread();
+    qt_event_run(
+        [main_thread] {
+            /* drop everything that isn't started yet, the objects it is for are about to be destroyed */
+            QCoreApplication::removePostedEvents(qt_timer);
+            qt_timer->stop();
+            qt_timer->moveToThread(main_thread);
+        },
+        true);
+    qt_event_thread->quit();
+    qt_event_thread->wait();
+    delete qt_event_thread;
+    qt_event_thread = nullptr;
+}
 
 static void event_qt_main_loop_run(void) { qDebug() << "Starting mainloop"; }
 
 static void event_qt_main_loop_quit(void) {
     qDebug() << "Quitting mainloop";
-
-    exit(0);
+    QMetaObject::invokeMethod(QCoreApplication::instance(), &QCoreApplication::quit, Qt::QueuedConnection);
 }
 
 static struct event_watch *event_qt_add_watch(int fd, enum event_watch_cond cond, struct callback *cb) {
     Q_UNUSED(cond);
-    qDebug() << "Adding watch : " << fd;
-    struct QtGraphicsWorker::eventWatch *ew =
-        (QtGraphicsWorker::eventWatch *)malloc(sizeof(struct QtGraphicsWorker::eventWatch));
-    ew->fd = fd;
-    ew->cb = cb;
-
-    qt_timer->m_watches.insert(fd, ew);
-    ew->sn = new QSocketNotifier(fd, QSocketNotifier::Read, qt_timer);
-    QObject::connect(ew->sn, &QSocketNotifier::activated, qt_timer, [fd](QSocketDescriptor, QSocketNotifier::Type) {
-        if (qt_timer) qt_timer->watchEvent(fd);
-    });
-    return (event_watch *)ew;
+    auto *watch = new QtGraphicsWorker::eventWatch{nullptr, cb, fd};
+    qt_event_run(
+        [watch] {
+            const int fd = watch->fd;
+            qt_timer->m_watches.insert(fd, watch);
+            watch->sn = new QSocketNotifier(fd, QSocketNotifier::Read, qt_timer);
+            QObject::connect(watch->sn, &QSocketNotifier::activated, qt_timer, [fd] { qt_timer->watchEvent(fd); });
+        },
+        true);
+    return (event_watch *)watch;
 }
 
+/* The remove functions wait for the event thread, so that the caller can free the callback afterwards. */
+
 static void event_qt_remove_watch(struct event_watch *ew) {
-    QtGraphicsWorker::eventWatch *watch = (QtGraphicsWorker::eventWatch *)ew;
-    qDebug() << "Removing watch : " << watch->fd;
-    qt_timer->m_watches.remove(watch->fd);
-    delete (watch->sn);
-    g_free(watch);
+    auto *watch = (QtGraphicsWorker::eventWatch *)ew;
+    qt_event_run(
+        [watch] {
+            qt_timer->m_watches.remove(watch->fd);
+            delete watch->sn;
+            delete watch;
+        },
+        true);
 }
 
 static struct event_timeout *event_qt_add_timeout(int timeout, int multi, struct callback *cb) {
-    struct QtGraphicsWorker::eventTimeout *et =
-        (QtGraphicsWorker::eventTimeout *)malloc(sizeof(struct QtGraphicsWorker::eventTimeout));
-    et->type = !!multi;
+    auto *et = new QtGraphicsWorker::eventTimeout;
+    et->multi = multi;
     et->cb = cb;
-
-    emit qt_timer->addTimeout(et, timeout);
+    qt_event_run([et, timeout] { qt_timer->addTimeout(et, timeout); }, false);
     return (event_timeout *)et;
 }
 
 static void event_qt_remove_timeout(struct event_timeout *et) {
-    QtGraphicsWorker::eventTimeout *timeout = (QtGraphicsWorker::eventTimeout *)et;
-    qDebug() << "Removing timeout : " << timeout->id;
-    emit qt_timer->removeTimeout(timeout);
+    qt_event_run([et] { qt_timer->removeTimeout((QtGraphicsWorker::eventTimeout *)et); }, true);
 }
 
 static struct event_idle *event_qt_add_idle(int priority, struct callback *cb) {
     Q_UNUSED(priority);
-    struct QtGraphicsWorker::eventIdle *et =
-        (QtGraphicsWorker::eventIdle *)malloc(sizeof(struct QtGraphicsWorker::eventIdle));
-    et->cb = cb;
-
-    emit qt_timer->addIdle(et);
-    return (struct event_idle *)et;
+    auto *ei = new QtGraphicsWorker::eventIdle;
+    ei->cb = cb;
+    qt_event_run([ei] { qt_timer->addIdle(ei); }, false);
+    return (struct event_idle *)ei;
 }
 
 static struct event_thread *event_qt_add_thread(struct callback *cb) {
@@ -98,10 +124,8 @@ static struct event_thread *event_qt_add_thread(struct callback *cb) {
     return nullptr;
 }
 
-static void event_qt_remove_idle(struct event_idle *ev) {
-    QtGraphicsWorker::eventIdle *idle = (QtGraphicsWorker::eventIdle *)ev;
-    qDebug() << "Removing idle : " << idle->id;
-    emit qt_timer->removeIdle(idle);
+static void event_qt_remove_idle(struct event_idle *ei) {
+    qt_event_run([ei] { qt_timer->removeIdle((QtGraphicsWorker::eventIdle *)ei); }, true);
 }
 
 static void event_qt_call_callback(struct callback_list *cb) {

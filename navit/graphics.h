@@ -232,6 +232,13 @@ class Graphics : public QObject {
     void overlay_resize(struct point *p, int w, int h, int wraparound);
     void gc_init();
     void init();
+
+    /**
+     * @brief Run a task on the thread that has to be used for drawing, see NavitGraphicsInterface::run_on_render_thread
+     */
+    void run_on_render_thread(std::function<void()> task, bool wait = false);
+    void post_to_render_thread(std::function<void()> task);
+    void stop_render_thread();
     void *get_data(const char *type);
     void add_callback(struct callback *cb);
     void remove_callback(struct callback *cb);
@@ -311,16 +318,16 @@ class Graphics : public QObject {
     GraphicsContext m_gcForeground;
 
     QString m_default_font;
-    int m_font_len;
-    graphics_font **m_font;
+    int m_font_len = 0;
+    graphics_font **m_font = nullptr;
 
-    point_rect m_r;
+    point_rect m_r{};
     int m_font_size;
-    int m_disabled;
+    int m_disabled = 0;
     /*
      * Counter for z_order of displayitems;
      */
-    int m_current_z_order;
+    int m_current_z_order = 0;
     GHashTable *m_image_cache_hash;
     /* for dpi compensation */
     int m_dpi_factor;

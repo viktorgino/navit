@@ -256,4 +256,9 @@ mapset *PluginLoader::getMapset() { return m_current_mapset; }
 
 QVector<Vehicle *> &PluginLoader::getVehicles() { return m_vehicles; }
 
+void PluginLoader::destroyVehicles() {
+    m_current_vehicle = nullptr;
+    qDeleteAll(m_vehicles);
+    m_vehicles.clear();
+}
 void PluginLoader::setVehicle(Vehicle *vehicle) { m_current_vehicle = vehicle; }

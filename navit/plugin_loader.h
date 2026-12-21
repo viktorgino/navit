@@ -35,6 +35,7 @@ class PluginLoader : public QObject {
     QVector<Vehicle *> &getVehicles();
 
     void setVehicle(Vehicle *vehicle);
+    void destroyVehicles();
 
    private:
     NavitConfig &m_navitConfig;

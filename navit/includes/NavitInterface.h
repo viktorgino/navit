@@ -43,6 +43,7 @@ class NavitInterface {
     virtual int populate_search_results_map(GList *search_results, struct coord_rect *r) = 0;
     virtual int set_attr(struct attr *attr) = 0;
     virtual void add_callback(struct callback *cb) = 0;
+    virtual void remove_callback(struct callback *cb) = 0;
     virtual struct navigation *get_navigation() = 0;
     virtual struct route *get_route() = 0;
     virtual void zoom_level(int level, struct point *p) = 0;

@@ -30,6 +30,7 @@ extern "C" {
 #include "event.h"
 
 #include "point.h" /* needs to be before graphics.h */
+#include "transform.h"
 
 #include "plugin.h"
 #include "window.h"
@@ -44,7 +45,7 @@ extern "C" {
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPixmap>
+#include <QImage>
 #include <QScreen>
 #include <QSvgRenderer>
 
@@ -68,26 +69,16 @@ extern "C" {
 #include "gui/navitvehiclesmodel.h"
 #include "gui/navitmapsmodel.h"
 
-static NavitInstance *navitInst;
-
 struct graphics_font_priv {
     QFont *font;
 };
 
 static void image_destroy(struct graphics_image_priv *img) {
     //    dbg(lvl_debug, "enter");
-    if (img->pixmap != nullptr) delete (img->pixmap);
-    g_free(img);
+    delete img;
 }
 
 struct graphics_image_methods image_methods = {image_destroy};
-
-static QObject *navit_singletontype_provider(QQmlEngine *engine, QJSEngine *scriptEngine) {
-    // TODO: remove singleton provider
-    Q_UNUSED(engine)
-    Q_UNUSED(scriptEngine)
-    return navitInst;
-}
 
 #if HAVE_FREETYPE
 static bool setup_freetype(bool is_root) {
@@ -123,9 +114,8 @@ static bool setup_freetype(bool is_root) {
 #endif
 
 GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent)
-    : QObject(parent), m_callbacks(cbl), m_navitInstance(navit, *this), m_pixmap(200, 200) {
+    : QObject(parent), m_parent(nullptr), m_root(*this), m_callbacks(cbl), m_size(200, 200) {
     qDebug() << "graphics_qt_new";
-    navitInst = &m_navitInstance;
 
     /* no event system requested by config. Default to our own */
     if (!event_request_system("qt", "graphics_qt")) {
@@ -133,69 +123,66 @@ GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *paren
         return;
     }
 
-    /* generate initial pixmap same size as window */
-    // TODO: get window size
-    m_root = true;
-    m_pixmap.fill(Qt::black);
-
-    // tell Navit our geometry
-    resize_callback(m_pixmap.width(), m_pixmap.height());
-
-    navit.draw();
+    m_navitInstance = std::make_unique<NavitInstance>(navit, *this);
+    qmlRegisterSingletonInstance("Navit", 1, 0, "Navit", m_navitInstance.get());
+    // Navit is told about the size as soon as the map is added to a window, see QNavitQuick_2::requestResize
 }
+
 GraphicsQt::GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent)
-    : QObject(&dynamic_cast<GraphicsQt &>(parent)),
-      m_parent(&dynamic_cast<GraphicsQt &>(parent)),
-      m_navitInstance(m_parent->get_navit_instance()),
-      m_pixmap(w, h)
-
-{
+    : m_parent(&dynamic_cast<GraphicsQt &>(parent)),
+      m_root(m_parent->m_root),
+      m_callbacks(m_parent->m_callbacks),
+      m_size(w, h),
+      m_position(p.x, p.y) {
     qDebug() << "graphics_qt_new::overlay";
-    assert(m_parent);
-
-    m_root = false;
-    m_x = p.x;
-    m_y = p.y;
-    m_callbacks = m_parent->get_callbacks();
-    m_pixmap.fill(Qt::transparent);
     m_parent->overlay_add(*this);
 
 #if HAVE_FREETYPE
-    setup_freetype(m_root);
+    setup_freetype(false);
 #endif
 }
 
 GraphicsQt::~GraphicsQt() {
-//        dbg(lvl_debug,"enter");
 #if HAVE_FREETYPE
     m_freetype_methods.destroy();
 #endif
-    /* destroy painter */
-    if (m_painter != nullptr) delete (m_painter);
-    if (m_parent) {
+    if (m_parent)
         m_parent->overlay_remove(*this);
+    else
+        stop_render_thread();
+}
+
+void GraphicsQt::overlay_add(GraphicsQt &overlay) {
+    QMutexLocker locker(&m_root.m_frame_mutex);
+    m_overlays.append(&overlay);
+}
+
+void GraphicsQt::overlay_remove(GraphicsQt &overlay) {
+    QMutexLocker locker(&m_root.m_frame_mutex);
+    m_overlays.removeOne(&overlay);
+}
+
+void GraphicsQt::collect_overlays(QList<GraphicsFrame::Overlay> &overlays) const {
+    for (const GraphicsQt *overlay : m_overlays) {
+        if (overlay->m_disable) continue;
+        overlays.append({overlay->m_front, overlay->m_front_position});
+        overlay->collect_overlays(overlays);
     }
 }
 
-void GraphicsQt::overlay_add(GraphicsQt &overlay) { m_overlays.insert(&overlay); }
+GraphicsFrame GraphicsQt::frame() const {
+    QMutexLocker locker(&m_root.m_frame_mutex);
+    GraphicsFrame frame{m_front, m_front_background, {}};
+    /* disable on root pane disables ALL overlays (for drag of background) */
+    if (!m_disable) collect_overlays(frame.overlays);
+    return frame;
+}
 
-void GraphicsQt::overlay_remove(GraphicsQt &overlay) { m_overlays.remove(&overlay); }
+void GraphicsQt::run_on_render_thread(std::function<void()> task, bool wait) { qt_event_run(std::move(task), wait); }
 
-QSet<GraphicsQt *> &GraphicsQt::overlay_get_all() { return m_overlays; }
+void GraphicsQt::post_to_render_thread(std::function<void()> task) { qt_event_post(std::move(task)); }
 
-NavitInstance &GraphicsQt::get_navit_instance() { return m_navitInstance; }
-
-void GraphicsQt::emit_update() { emit update(); }
-
-callback_list *GraphicsQt::get_callbacks() { return m_callbacks; }
-
-bool GraphicsQt::is_root() { return m_root; }
-
-bool GraphicsQt::disabled() { return m_disable; }
-
-QRect GraphicsQt::rect() { return QRect(m_x, m_y, m_pixmap.width(), m_pixmap.height()); }
-
-QPixmap &GraphicsQt::pixmap() { return m_pixmap; }
+void GraphicsQt::stop_render_thread() { qt_event_stop(); }
 
 struct graphics_image_priv *GraphicsQt::image_new(
     struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) {
@@ -228,7 +215,7 @@ struct graphics_image_priv *GraphicsQt::image_new(
             renderer_key += ".svg";
         }
     }
-    image_priv = g_new0(struct graphics_image_priv, 1);
+    image_priv = new graphics_image_priv;
     *meth = image_methods;
 
     /* check if this can be rendered */
@@ -240,40 +227,34 @@ struct graphics_image_priv *GraphicsQt::image_new(
             /* assume "standard" size if size is not given */
             if (*w <= 0) *w = renderer.defaultSize().width();
             if (*h <= 0) *h = renderer.defaultSize().height();
-            image_priv->pixmap = new QPixmap(*w, *h);
-            image_priv->pixmap->fill(Qt::transparent);
-            QPainter painter(image_priv->pixmap);
+            image_priv->image = QImage(*w, *h, QImage::Format_ARGB32_Premultiplied);
+            image_priv->image.fill(Qt::transparent);
+            QPainter painter(&image_priv->image);
             renderer.render(&painter);
         }
     }
 
-    if (image_priv->pixmap == nullptr) {
+    if (image_priv->image.isNull()) {
         /*cannot be rendered. try to load it */
         dbg(lvl_debug, "cannot render %s", path.toLocal8Bit().data());
-        image_priv->pixmap = new QPixmap(key);
+        image_priv->image = QImage(key).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     }
 
     /* check if we got image */
-    if ((image_priv->pixmap == nullptr) || (image_priv->pixmap->isNull())) {
-        g_free(image_priv);
+    if (image_priv->image.isNull()) {
+        delete image_priv;
         return NULL;
     }
-    else {
-        /* check if we need to scale this */
-        if ((*w > 0) && (*h > 0)) {
-            if ((image_priv->pixmap->width() != *w) || (image_priv->pixmap->height() != *h)) {
-                dbg(lvl_debug, "scale pixmap %s, %d->%d,%d->%d", path.toLocal8Bit().data(), image_priv->pixmap->width(),
-                    *w, image_priv->pixmap->height(), *h);
-                QPixmap *scaled =
-                    new QPixmap(image_priv->pixmap->scaled(*w, *h, Qt::IgnoreAspectRatio, Qt::FastTransformation));
-                delete (image_priv->pixmap);
-                image_priv->pixmap = scaled;
-            }
-        }
+
+    /* check if we need to scale this */
+    if (*w > 0 && *h > 0 && image_priv->image.size() != QSize(*w, *h)) {
+        dbg(lvl_debug, "scale image %s, %d->%d,%d->%d", path.toLocal8Bit().data(), image_priv->image.width(), *w,
+            image_priv->image.height(), *h);
+        image_priv->image = image_priv->image.scaled(*w, *h, Qt::IgnoreAspectRatio, Qt::FastTransformation);
     }
 
-    *w = image_priv->pixmap->width();
-    *h = image_priv->pixmap->height();
+    *w = image_priv->image.width();
+    *h = image_priv->image.height();
     //        dbg(lvl_debug, "Got (%d,%d)", *w,*h);
     if (hot) {
         hot->x = *w / 2;
@@ -292,7 +273,7 @@ static QPolygon to_polygon(std::span<const Point2i> points) {
 
 void GraphicsQt::draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
 
     m_painter->setPen(context->pen());
     m_painter->drawPolyline(to_polygon(points));
@@ -300,7 +281,7 @@ void GraphicsQt::draw_lines(NavitGraphicsContextInterface *gc, std::span<const P
 
 void GraphicsQt::draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
 
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
@@ -310,7 +291,7 @@ void GraphicsQt::draw_polygon(NavitGraphicsContextInterface *gc, std::span<const
 void GraphicsQt::draw_polygon_with_holes(
     NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
 
@@ -331,14 +312,14 @@ void GraphicsQt::draw_polygon_with_holes(
 void GraphicsQt::draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) {
     //	dbg(lvl_debug,"gr=%p gc=%p %d,%d,%d,%d", gr, gc, p->x, p->y, w, h);
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
     m_painter->fillRect(p->x, p->y, w, h, context->brush());
 }
 
 void GraphicsQt::draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) {
     //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d,%d) r=%d", gr, gc, p->x, p->y, r);
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
     m_painter->setPen(context->pen());
     m_painter->drawArc(p->x - r / 2, p->y - r / 2, r, r, 0, 360 * 16);
 }
@@ -364,7 +345,7 @@ void GraphicsQt::draw_text(
 
     GraphicsContextQt *fgContext = dynamic_cast<GraphicsContextQt *>(fg);
     // GraphicsContextQt *bgContext = dynamic_cast<GraphicsContextQt *>(bg);
-    if (m_painter == nullptr) return;
+    if (!m_painter) return;
 #if HAVE_FREETYPE
     struct font_freetype_text *t;
     struct font_freetype_glyph *g, **gp;
@@ -457,40 +438,20 @@ void GraphicsQt::draw_text(
 void GraphicsQt::draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img) {
     //        dbg(lvl_debug,"enter");
     if (m_painter != nullptr)
-        m_painter->drawPixmap(p->x, p->y, *img->pixmap);
+        m_painter->drawImage(p->x, p->y, img->image);
     else
         dbg(lvl_debug, "Try to draw image, but no painter");
 }
 
 /**
  * @brief	Drag layer.
- * @param   gr private handle
  * @param	p	vector the bitmap is moved from base, or NULL to indicate 0:0 vector
  *
- * Move layer to new position. If drag_bitmap is enabled this may also be
- * called for root layer. There the content of the root layer is to be moved
- * by given vector. On root layer, NULL indicates the end of a drag.
+ * Move an overlay to a new position. The new position is used from the next time the overlay is drawn. This does
+ * nothing for the root layer, which is dragged by QNavitQuick_2.
  */
 void GraphicsQt::draw_drag(struct point *p) {
-    struct point vector;
-
-    if (p != nullptr) {
-        dbg(lvl_debug, "enter %p (%d,%d)", this, p->x, p->y);
-        vector = *p;
-    }
-    else {
-        dbg(lvl_debug, "enter %p (NULL)", this);
-        vector.x = 0;
-        vector.y = 0;
-    }
-    if (m_root) {
-        m_scroll_x = vector.x;
-        m_scroll_y = vector.y;
-    }
-    else {
-        m_x = vector.x;
-        m_y = vector.y;
-    }
+    if (m_parent) m_position = p ? QPoint(p->x, p->y) : QPoint();
 }
 
 void GraphicsQt::background_gc(NavitGraphicsContextInterface *gc) {
@@ -499,18 +460,63 @@ void GraphicsQt::background_gc(NavitGraphicsContextInterface *gc) {
     assert(m_background_gc);
 }
 
-GraphicsContextQt *GraphicsQt::get_background_gc() { return m_background_gc; }
+/**
+ * @brief Prepare the back buffer and start painting on it
+ *
+ * @param keep_content Start with the content that is currently on the screen instead of an empty image
+ */
+void GraphicsQt::begin_draw(bool keep_content) {
+    if (m_size.isEmpty()) return;
+    if (m_back.size() != m_size) m_back = QImage(m_size, QImage::Format_ARGB32_Premultiplied);
+
+    /* m_front is only written by this thread, so it can be read without locking */
+    if (keep_content && !m_front.isNull()) {
+        if (m_front.size() == m_size) {
+            /* reuses the memory of the back buffer, unlike an assignment */
+            memcpy(m_back.bits(), m_front.constBits(), m_back.sizeInBytes());
+        }
+        else {
+            m_back.fill(Qt::transparent);
+            QPainter(&m_back).drawImage(0, 0, m_front);
+        }
+    }
+    else {
+        m_back.fill(Qt::transparent);
+    }
+    m_painter = std::make_unique<QPainter>(&m_back);
+}
+
+/**
+ * @brief Finish painting and put the back buffer on the screen
+ */
+void GraphicsQt::end_draw() {
+    m_painter.reset();
+    {
+        QMutexLocker locker(&m_root.m_frame_mutex);
+        std::swap(m_front, m_back);
+        m_front_position = m_position;
+        if (m_background_gc) m_front_background = m_background_gc->brush().color();
+    }
+
+    NavitInstance &navitInstance = *m_root.m_navitInstance;
+    if (m_parent) {
+        emit navitInstance.overlayUpdated();
+    }
+    else {
+        struct transformation *trans = navitInstance.getNavit().get_trans();
+        emit navitInstance.mapUpdated(trans ? transform_get_scale(trans) : 0);
+    }
+}
 
 void GraphicsQt::draw_mode(enum draw_mode_num mode) {
     switch (mode) {
         case draw_mode_begin:
+        case draw_mode_begin_clear:
             m_elapsedTimer.restart();
             dbg(lvl_debug, "Begin drawing on context %p (use == %d)", this, m_use_count);
             m_use_count++;
-            if (!m_painter) {
-                if (m_parent) m_pixmap.fill(QColor(0, 0, 0, 0));
-                m_painter = new QPainter(&m_pixmap);
-            }
+            if (!m_painter)
+                begin_draw(!m_parent && mode == draw_mode_begin);
             else
                 dbg(lvl_debug, "drawing on %p already active", this);
             break;
@@ -522,14 +528,11 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
                 dbg(lvl_debug, "drawing on %p still in use", this);
             }
             else if (m_painter) {
-                m_painter->end();
-                delete (m_painter);
-                m_painter = nullptr;
+                end_draw();
             }
             else {
                 dbg(lvl_debug, "Context %p not active!", this)
             }
-            m_navitInstance.emit_update();
 
             dbg(lvl_debug, "qt draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
             break;
@@ -552,7 +555,7 @@ void *GraphicsQt::get_data(char const *type) {
         win = g_new0(struct window, 1);
         win->priv = this;
         win->fullscreen = static_fullscreen;
-        resize_callback(m_pixmap.width(), m_pixmap.height());
+        resize_callback(m_size.width(), m_size.height());
         return win;
     }
     if (strcmp(type, "engine") == 0) {
@@ -565,8 +568,7 @@ void *GraphicsQt::get_data(char const *type) {
 
 void GraphicsQt::image_free(struct graphics_image_priv *priv) {
     //        dbg(lvl_debug,"enter");
-    delete (priv->pixmap);
-    g_free(priv);
+    delete priv;
 }
 
 /**
@@ -615,29 +617,26 @@ void GraphicsQt::get_text_bbox(
 }
 
 void GraphicsQt::overlay_disable(int disable) {
-    // dbg(lvl_error,"enter gr=%p, %d", gr, disable);
-    m_disable = disable;
+    {
+        QMutexLocker locker(&m_root.m_frame_mutex);
+        if (m_disable == !!disable) return;
+        m_disable = disable;
+    }
+    emit m_root.m_navitInstance->overlayUpdated();
 }
 
+/**
+ * @brief Change the size and position of an overlay. Takes effect the next time the overlay is drawn.
+ */
 void GraphicsQt::overlay_resize(struct point *p, int w, int h, int wraparound) {
-    //        dbg(lvl_debug,"enter %d %d %d %d %d", p->x, p->y, w, h, wraparound);
-    m_x = p->x;
-    m_y = p->y;
+    m_position = QPoint(p->x, p->y);
     resize(w, h);
-    m_navitInstance.emit_update();
 }
 
-void GraphicsQt::resize(int w, int h) {
-    if (m_painter != nullptr) {
-        delete (m_painter);
-    }
-    /* replacing the pixmap clears the content. Only neccesary if size actually changes */
-    if ((m_pixmap.height() != h) || (m_pixmap.width() != w)) {
-        m_pixmap = QPixmap(w, h);
-        m_pixmap.fill(Qt::transparent);
-    }
-    if (m_painter != nullptr) m_painter = new QPainter(&m_pixmap);
-}
+/**
+ * @brief Change the size of the picture. Takes effect the next time it is drawn.
+ */
+void GraphicsQt::resize(int w, int h) { m_size = QSize(w, h); }
 
 #pragma region Unimplemented
 
@@ -742,16 +741,14 @@ void GraphicsContextQt::set_texture(struct graphics_image *img) {
     }
     else {
         // set and enable texture
-        // Use a new pixmap
-        QPixmap background(img->priv->pixmap->size());
+        const QImage &image = img->priv->image;
+        QImage background(image.size(), QImage::Format_ARGB32_Premultiplied);
         // Use fill color
         background.fill(m_brush.color());
-        // Get a painter
-        QPainter painter(&background);
-        // Blit the (transparent) image on pixmap.
-        painter.drawPixmap(0, 0, *(img->priv->pixmap));
+        // Blit the (transparent) image on it.
+        QPainter(&background).drawImage(0, 0, image);
         // Set the texture to the brush.
-        m_brush.setTexture(background);
+        m_brush.setTextureImage(background);
     }
 }
 
@@ -864,7 +861,6 @@ extern "C" G_MODULE_EXPORT void plugin_init() {
     qmlRegisterType<NavitLayersModel>("Navit.Layers", 1, 0, "NavitLayers");
     qmlRegisterType<NavitVehiclesModel>("Navit.Vehicles", 1, 0, "NavitVehicles");
     qmlRegisterType<NavitMapsModel>("Navit.Maps", 1, 0, "NavitMaps");
-    qmlRegisterSingletonType<NavitInstance>("Navit", 1, 0, "Navit", navit_singletontype_provider);
 
     plugin_register_category(plugin_category_graphics, "qt", (void *)get_graphics_functions);
     qt_event_init();

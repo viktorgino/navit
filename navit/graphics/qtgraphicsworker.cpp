@@ -1,87 +1,101 @@
 #include "qtgraphicsworker.h"
 
-QtGraphicsWorker::QtGraphicsWorker(QObject *parent) : QObject(parent) {
-    dbg(lvl_debug, "qt_navit_timer object created")
-
-        connect(this, &QtGraphicsWorker::addIdle, this, &QtGraphicsWorker::addIdleHandler);
-    connect(this, &QtGraphicsWorker::addTimeout, this, &QtGraphicsWorker::addTimeoutHandler);
-    connect(this, &QtGraphicsWorker::removeIdle, this, &QtGraphicsWorker::removeIdleHandler);
-    connect(this, &QtGraphicsWorker::removeTimeout, this, &QtGraphicsWorker::removeTimeoutHandler);
-}
+QtGraphicsWorker::QtGraphicsWorker(QObject *parent) : QObject(parent) {}
 
 void QtGraphicsWorker::watchEvent(int id) {
-    struct eventWatch *ret = m_watches[id];
-    if (ret) {
-        qDebug() << "Watch event : " << id;
-        callback_call_0(ret->cb);
-    }
+    if (struct eventWatch *watch = m_watches.value(id)) callback_call_0(watch->cb);
 }
 
-void QtGraphicsWorker::addIdleHandler(struct eventIdle *ei) {
+void QtGraphicsWorker::addIdle(struct eventIdle *ei) {
+    if (ei->removed) {
+        delete ei;
+        return;
+    }
+    if (m_stopped) return;
     ei->id = startTimer(0);
     m_idles.insert(ei->id, ei);
-    qDebug() << "Added idle : " << ei->id << " thread : " << QThread::currentThread();
 }
-void QtGraphicsWorker::addTimeoutHandler(struct eventTimeout *et, int timeout) {
+
+void QtGraphicsWorker::addTimeout(struct eventTimeout *et, int timeout) {
+    if (et->removed) {
+        delete et;
+        return;
+    }
+    if (m_stopped) return;
     et->id = startTimer(timeout);
     m_timeouts.insert(et->id, et);
-    qDebug() << "Added timeout : " << et->id << " thread : " << QThread::currentThread();
 }
-void QtGraphicsWorker::removeIdleHandler(struct eventIdle *ei) {
-    killTimer(ei->id);
+
+void QtGraphicsWorker::removeIdle(struct eventIdle *ei) {
+    if (!ei->id && !m_stopped) {
+        /* addIdle is still queued and takes care of it */
+        ei->removed = true;
+        return;
+    }
+    if (!m_stopped) killTimer(ei->id);
     m_idles.remove(ei->id);
-    free(ei);
+    delete ei;
 }
-void QtGraphicsWorker::removeTimeoutHandler(struct eventTimeout *et) {
-    killTimer(et->id);
+
+void QtGraphicsWorker::removeTimeout(struct eventTimeout *et) {
+    if (!et->id && !m_stopped) {
+        /* addTimeout is still queued and takes care of it */
+        et->removed = true;
+        return;
+    }
+    if (!m_stopped) killTimer(et->id);
     m_timeouts.remove(et->id);
-    free(et);
+    delete et;
+}
+
+void QtGraphicsWorker::stop() {
+    for (const struct eventIdle *idle : std::as_const(m_idles)) killTimer(idle->id);
+    for (const struct eventTimeout *timeout : std::as_const(m_timeouts)) killTimer(timeout->id);
+    for (const struct eventWatch *watch : std::as_const(m_watches)) watch->sn->setEnabled(false);
+    m_stopped = true;
 }
 
 void QtGraphicsWorker::timerEvent(QTimerEvent *event) {
-    int id = event->timerId();
+    const int id = event->timerId();
 
-    struct callback *cb = nullptr;
-    struct eventTimeout *et = nullptr;
-
-    if (m_idles.contains(id)) {
-        cb = m_idles[id]->cb;
-        //        qDebug() << "Idle event : " << id << " thread : " << QThread::currentThread();
+    if (struct eventIdle *idle = m_idles.value(id)) {
+        callback_call_0(idle->cb);
     }
-    else if (m_timeouts.contains(id)) {
-        et = m_timeouts[id];
-        //        qDebug() << "Timeout event : " << id << " thread : " << QThread::currentThread();
-        cb = et->cb;
-    }
-
-    if (cb) callback_call_0(cb);
-
-    if (et && et->type == 0) {
-        removeTimeoutHandler(et);
-        //        qDebug() << "Oneshot timeout removed : " << id;
+    else if (struct eventTimeout *timeout = m_timeouts.value(id)) {
+        callback_call_0(timeout->cb);
+        /* the callback may have removed the timeout */
+        if (m_timeouts.value(id) == timeout && !timeout->multi) removeTimeout(timeout);
     }
 }
 
 void QtGraphicsWorker::resizeEvent(NavitInstance *navitInstance, int width, int height) {
     if (navitInstance) {
-        navitInstance->getGraphics().resize_callback(width, height);
+        auto &graphics = static_cast<GraphicsQt &>(navitInstance->getGraphics());
+        graphics.resize(width, height);
+        graphics.resize_callback(width, height);
     }
 }
-void QtGraphicsWorker::mapMove(NavitInstance *navitInstance, struct point *origin, struct point *destination) {
+void QtGraphicsWorker::mapMove(NavitInstance *navitInstance, QPoint origin, QPoint destination) {
     if (navitInstance) {
-        // qDebug() << "Map move thread : " << QThread::currentThread();
-        navitInstance->getNavit().drag_map(origin, destination);
+        struct point from = {origin.x(), origin.y()};
+        struct point to = {destination.x(), destination.y()};
+        navitInstance->getNavit().drag_map(&from, &to);
     }
 }
-void QtGraphicsWorker::zoomIn(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
+void QtGraphicsWorker::zoomIn(NavitInstance *navitInstance, int factor, std::optional<QPoint> p) {
     if (navitInstance) {
-        navitInstance->getNavit().zoom_in(zoomLevel, p);
+        struct point center = p ? point{p->x(), p->y()} : point{};
+        navitInstance->getNavit().zoom_in(factor, p ? &center : nullptr);
     }
 }
-void QtGraphicsWorker::zoomOut(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
+void QtGraphicsWorker::zoomOut(NavitInstance *navitInstance, int factor, std::optional<QPoint> p) {
     if (navitInstance) {
-        navitInstance->getNavit().zoom_out(zoomLevel, p);
+        struct point center = p ? point{p->x(), p->y()} : point{};
+        navitInstance->getNavit().zoom_out(factor, p ? &center : nullptr);
     }
+}
+void QtGraphicsWorker::setPitch(NavitInstance *navitInstance, int pitch) {
+    if (navitInstance) navitInstance->getNavit().setPitch(pitch);
 }
 void QtGraphicsWorker::zoomToRoute(NavitInstance *navitInstance) {
     if (navitInstance) {

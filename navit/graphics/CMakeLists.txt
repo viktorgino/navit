@@ -42,6 +42,10 @@ endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
 set_target_properties(graphics_qt PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt")
+if(MINGW)
+    # plugin_init is marked for export, which would hide everything else from the tests
+    target_link_options(graphics_qt PRIVATE -Wl,--export-all-symbols)
+endif()
 
 set(NAVIT_GUI_QML_FILES
     DestinationBar.qml

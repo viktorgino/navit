@@ -203,6 +203,32 @@ void test1(Layout &layout) {
         qDebug() << "itemType: " << item_to_name(itemType);
     }
 }
+static int run_navit(QGuiApplication &app) {
+    NavitConfig navitConfig;
+    QString configError;
+    const QString configPath = NavitPaths::resolveConfigFile(QStringLiteral("navit.json"));
+    if (!ConfigLoader::loadNavit(configPath, navitConfig, &configError)) {
+        qCritical() << "Failed to load" << configPath << ":" << configError;
+        return -1;
+    }
+
+    // The engine has to be destroyed first, the QML objects use Navit
+    Navit navit(navitConfig);
+    QQmlApplicationEngine engine;
+
+    for (const QString &importPath : NavitPaths::qmlImportPaths()) {
+        engine.addImportPath(importPath);
+    }
+
+    qDebug() << "Loading QML";
+    engine.load(QUrl(QStringLiteral("qrc:/mainWindow.qml")));
+    if (engine.rootObjects().isEmpty()) return -1;
+
+    const int ret = app.exec();
+    navit.shutdown();
+    return ret;
+}
+
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QString("Navit"));
@@ -210,29 +236,7 @@ int main(int argc, char **argv) {
     app.setOrganizationDomain(QString("navit-project.org"));
 
     navit_enter(argc, argv);
-
-    QQmlApplicationEngine engine;
-    NavitConfig navitConfig;
-
-    QString configError;
-    const QString configPath = NavitPaths::resolveConfigFile(QStringLiteral("navit.json"));
-    if (!ConfigLoader::loadNavit(configPath, navitConfig, &configError)) {
-        qCritical() << "Failed to load" << configPath << ":" << configError;
-        navit_exit();
-        return -1;
-    }
-
-    Navit navit(navitConfig, &engine);
-
-    for (const QString &importPath : NavitPaths::qmlImportPaths()) {
-        engine.addImportPath(importPath);
-    }
-
-    engine.load(QUrl(QStringLiteral("qrc:/mainWindow.qml")));
-    if (engine.rootObjects().isEmpty()) return -1;
-
-    qDebug() << "Loading QML";
-    int ret = app.exec();
+    const int ret = run_navit(app);
     navit_exit();
     qDebug() << "Finished with : " << ret;
     return ret;

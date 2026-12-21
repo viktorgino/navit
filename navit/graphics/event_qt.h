@@ -17,10 +17,28 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <QObject>
-#include <QThread>
-#include <glib.h>
-#include <QMutex>
-#include <QHash>
+#pragma once
+
+#include <functional>
 
 void qt_event_init(void);
+
+/**
+ * @brief Run a task on the event thread. All events and drawing are handled on this thread.
+ *
+ * The task is run right away if this is called from the event thread or if the thread isn't running.
+ *
+ * @param task The task to run
+ * @param wait Return only after the task has finished
+ */
+void qt_event_run(std::function<void()> task, bool wait);
+
+/**
+ * @brief Queue a task on the event thread. It is dropped if the thread isn't running.
+ */
+void qt_event_post(std::function<void()> task);
+
+/**
+ * @brief Finish the current event and stop the event thread. No further events are handled afterwards.
+ */
+void qt_event_stop();

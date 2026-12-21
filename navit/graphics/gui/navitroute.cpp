@@ -288,10 +288,16 @@ void NavitRoute::statusUpdate() {
         }
     }
 }
-void NavitRoute::routeCallbackHandler(NavitRoute *navitRoute) { navitRoute->routeUpdate(); }
-void NavitRoute::destinationCallbackHandler(NavitRoute *navitRoute) { navitRoute->destinationUpdate(); }
-
-void NavitRoute::statusCallbackHandler(NavitRoute *navitRoute, int status) { navitRoute->statusUpdate(); }
+/* The callbacks may be called from the render thread */
+void NavitRoute::routeCallbackHandler(NavitRoute *navitRoute) {
+    QMetaObject::invokeMethod(navitRoute, &NavitRoute::routeUpdate);
+}
+void NavitRoute::destinationCallbackHandler(NavitRoute *navitRoute) {
+    QMetaObject::invokeMethod(navitRoute, &NavitRoute::destinationUpdate);
+}
+void NavitRoute::statusCallbackHandler(NavitRoute *navitRoute, int status) {
+    QMetaObject::invokeMethod(navitRoute, &NavitRoute::statusUpdate);
+}
 void NavitRoute::cancelNavigation() {
     if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();

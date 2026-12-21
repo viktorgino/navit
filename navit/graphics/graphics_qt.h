@@ -23,10 +23,14 @@
 #include <QBrush>
 #include <QGuiApplication>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QList>
+#include <QMutex>
 #include <QPen>
-#include <QPixmap>
 #include <glib.h>
 #include <QObject>
+#include <memory>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QDebug>
@@ -45,7 +49,23 @@ struct graphics_gc_priv;
 struct graphics_priv;
 
 struct graphics_image_priv {
-    QPixmap *pixmap;
+    QImage image;
+};
+
+/**
+ * @brief A finished picture of the map and its overlays
+ *
+ * The images are shallow copies of the front buffers. They are never drawn to again, so a frame can be used from any
+ * thread for as long as it is needed.
+ */
+struct GraphicsFrame {
+    struct Overlay {
+        QImage image;
+        QPoint position;
+    };
+    QImage map;
+    QColor background;       /**< Colour of the area which isn't covered by the map, invalid if there is none */
+    QList<Overlay> overlays; /**< Enabled overlays, bottom most first */
 };
 
 class GraphicsQt;
@@ -82,11 +102,10 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     GraphicsQt(Navit &nav, graphics_methods *meth, callback_list *cbl);
 #error "GraphicsQt doesn't implement freetype"
 #else
-    GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent = 0);
+    GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent = nullptr);
     GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
 #endif
     ~GraphicsQt();
-    void emit_update();
 
     void draw_mode(enum draw_mode_num mode) override;
     void draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) override;
@@ -118,50 +137,54 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void font_destroy(struct graphics_font_priv *font) override;
 
     void resize_callback(int w, int h) override;
+    void run_on_render_thread(std::function<void()> task, bool wait) override;
+    void post_to_render_thread(std::function<void()> task) override;
+    void stop_render_thread() override;
     int fullscreen(int on);
     static int static_fullscreen(struct window *w, int on);
     callback_list *get_callbacks();
 
     void overlay_disable(int disable) override;
     void overlay_resize(struct point *p, int w, int h, int wraparound) override;
-    void overlay_add(GraphicsQt &overlay);
-    void overlay_remove(GraphicsQt &overlay);
-    QSet<GraphicsQt *> &overlay_get_all();
-
-    bool is_root();
-    bool disabled();
     void resize(int w, int h);
-    QRect rect();
-    QPixmap &pixmap();
-    GraphicsContextQt *get_background_gc();
 
-    NavitInstance &get_navit_instance();
-   signals:
-    void update();
+    /**
+     * @brief Get the most recently finished picture. Can be called from any thread.
+     */
+    GraphicsFrame frame() const;
 
    private:
-    GraphicsQt *m_parent;
-    callback_list *m_callbacks;
-    NavitInstance m_navitInstance;
+    GraphicsQt *const m_parent; /**< The graphics this is an overlay of, `nullptr` for the root graphics */
+    GraphicsQt &m_root;
+    callback_list *m_callbacks = nullptr;
+    std::unique_ptr<NavitInstance> m_navitInstance; /**< Only set for the root graphics */
 
-    QSet<GraphicsQt *> m_overlays;
+    /* Drawing state, only to be used by the thread that draws (see run_on_render_thread) */
     QElapsedTimer m_elapsedTimer;
-    QPixmap m_pixmap;
-    QPainter *m_painter = nullptr;
+    QSize m_size;
+    QPoint m_position;
+    QImage m_back;
+    std::unique_ptr<QPainter> m_painter;
     int m_use_count = 0;
+    GraphicsContextQt *m_background_gc = nullptr;
+
+    /* What is on the screen, protected by m_frame_mutex of the root graphics */
+    mutable QMutex m_frame_mutex;
+    QImage m_front;
+    QPoint m_front_position;
+    QColor m_front_background;
     bool m_disable = false;
-    int m_x = 0;
-    int m_y = 0;
-    int m_scroll_x = 0;
-    int m_scroll_y = 0;
-    GraphicsContextQt *m_background_gc;
+    QList<GraphicsQt *> m_overlays;
 #if HAVE_FREETYPE
     struct font_priv *(*font_freetype_new)(void *meth);
     struct font_freetype_methods freetype_methods;
 #endif
-    bool m_root;
 
-    void *get_data(struct graphics_priv *this_priv, char const *type);
+    void overlay_add(GraphicsQt &overlay);
+    void overlay_remove(GraphicsQt &overlay);
+    void begin_draw(bool keep_content);
+    void end_draw();
+    void collect_overlays(QList<GraphicsFrame::Overlay> &overlays) const;
 };
 
 #endif
