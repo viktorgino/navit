@@ -17,36 +17,28 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include "config.h"
-#include "item.h"
-#include "coord.h"
-#include "debug.h"
-#include "file.h"
-#include "start_real.h"
-#include "navit_nls.h"
-
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 
 #include "config_loader.h"
 #include "core/logging.h"
-#include "plugin_loader.h"
-#include "runtime_paths.h"
+#include "file.h"
 #include "navit.h"
+#include "navit_nls.h"
+#include "runtime_paths.h"
 
-int navit_enter(int argc, char *const *argv) {
-    NavitLogging::init();
-    NavitPaths::initEnvironment(QString::fromLocal8Bit(argv[0]));
-    navit_nls_main_init();
+namespace {
 
-    file_init();
+/** The cache of the files of the maps exists as long as this does */
+class FileCache {
+   public:
+    FileCache() { file_init(); }
+    ~FileCache() { file_deinit(); }
+    FileCache(const FileCache &) = delete;
+    FileCache &operator=(const FileCache &) = delete;
+};
 
-    return 0;
-}
-
-static int run_navit(QGuiApplication &app) {
+int run(QGuiApplication &app) {
     NavitConfig navitConfig;
     QString configError;
     const QString configPath = NavitPaths::resolveConfigFile(QStringLiteral("navit.json"));
@@ -72,23 +64,20 @@ static int run_navit(QGuiApplication &app) {
     return ret;
 }
 
+}  // namespace
+
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QString("Navit"));
-    app.setOrganizationName(QString("navit"));
-    app.setOrganizationDomain(QString("navit-project.org"));
+    app.setApplicationName(QStringLiteral("Navit"));
+    app.setOrganizationName(QStringLiteral("navit"));
+    app.setOrganizationDomain(QStringLiteral("navit-project.org"));
 
-    navit_enter(argc, argv);
-    const int ret = run_navit(app);
-    navit_exit();
+    NavitLogging::init();
+    NavitPaths::initEnvironment(QString::fromLocal8Bit(argv[0]));
+    navit_nls_main_init();
+
+    const FileCache files;
+    const int ret = run(app);
     qCDebug(lcCore) << "Finished with : " << ret;
     return ret;
-}
-
-void navit_exit() {
-    /* TODO: Android actually has no event loop, so we can't free all allocated resources here. Have to find better
-     * place to free all allocations on program exit. And don't forget to free all the stuff allocated in the code
-     * above.
-     */
-    file_deinit();
 }

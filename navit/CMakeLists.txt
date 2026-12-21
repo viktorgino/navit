@@ -146,7 +146,7 @@ navit_create_plugins_target()
 
 qt_add_resources(NAVIT_QRC "navit.qrc")
 
-add_executable(navit_app start_real.cpp ${NAVIT_QRC})
+add_executable(navit_app main.cpp ${NAVIT_QRC})
 target_link_libraries(navit_app PRIVATE navit_plugins navit_core ${NAVIT_LIBS})
 if(MSVC)
     target_compile_options(navit_app PRIVATE /W4)

@@ -684,7 +684,7 @@ class TestGraphicsQt : public QObject {
     }
 
     void cleanupTestCase() {
-        /* the same order as in start_real.cpp */
+        /* the same order as in main.cpp */
         if (m_navit) m_navit->shutdown();
         m_engine.reset();
         m_navit.reset();
