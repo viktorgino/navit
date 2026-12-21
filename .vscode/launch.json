@@ -2,6 +2,30 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Navit (UCRT64 lldb)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/build-ucrt64/navit_app.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}/build-ucrt64",
+            "env": {
+                "PATH": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
+            },
+            "preLaunchTask": "UCRT64: build"
+        },
+        {
+            "name": "Tests (UCRT64 lldb)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/build-ucrt64/tests/test_graphics_polygons.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}/build-ucrt64/tests",
+            "env": {
+                "PATH": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
+            },
+            "preLaunchTask": "UCRT64: build tests"
+        },
+        {
             "name": "Navit (UCRT64 gdb)",
             "type": "cppdbg",
             "request": "launch",
