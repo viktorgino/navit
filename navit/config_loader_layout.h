@@ -23,17 +23,7 @@
  * it, see ConfigLoader.
  */
 
-enum LayoutElementType {
-    LayoutElementPoint,
-    LayoutElementPolyline,
-    LayoutElementPolygon,
-    LayoutElementCircle,
-    LayoutElementText,
-    LayoutElementIcon,
-    LayoutElementImage,
-    LayoutElementArrows,
-    LayoutElementSpikes
-};
+enum class LayoutElementType { Point, Polyline, Polygon, Circle, Text, Icon, Image, Arrows, Spikes };
 
 /** In JSON this is a text like "3", "-10", "3-" or "0-18" */
 class LayoutRange {
@@ -70,7 +60,7 @@ class LayoutItemGraphElement {
     }
 
    private:
-    LayoutElementType m_type = LayoutElementPoint;
+    LayoutElementType m_type = LayoutElementType::Point;
     QColor m_color;
     int m_oneway = 0;
     int m_text_size = 0;

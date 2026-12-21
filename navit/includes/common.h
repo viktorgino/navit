@@ -1,3 +1,8 @@
 #pragma once
 
-enum draw_mode_num { draw_mode_begin, draw_mode_end, draw_mode_begin_clear };
+/**
+ * @brief The steps of Graphics::draw_mode()
+ *
+ * Drawing has to begin before anything is drawn and to end afterwards. BeginClear also removes what was drawn before.
+ */
+enum class DrawMode { Begin, End, BeginClear };

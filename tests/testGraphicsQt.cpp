@@ -525,7 +525,7 @@ class TestGraphicsQt : public QObject {
 
         on_core_thread([&] {
             overlay = std::make_unique<GraphicsQt>(point{10, 20}, 8, 4, 0, *m_graphics);
-            overlay->draw_mode(draw_mode_begin);
+            overlay->draw_mode(DrawMode::Begin);
             point origin{0, 0};
             overlay->draw_rectangle(&gc, &origin, 8, 4);
         });
@@ -535,7 +535,7 @@ class TestGraphicsQt : public QObject {
         on_core_thread([&] {
             point position{30, 40};
             overlay->draw_drag(&position);
-            overlay->draw_mode(draw_mode_end);
+            overlay->draw_mode(DrawMode::End);
         });
         const GraphicsFrame frame = m_graphics->frame();
         QCOMPARE(frame.overlays[0].image.size(), QSize(8, 4));

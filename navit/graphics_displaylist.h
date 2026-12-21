@@ -45,7 +45,7 @@ class GraphicsDisplayList {
      * @brief Compare displayitems based on their zorder values.
      * Use to sort less shaded items to be before more shaded ones.
      */
-    static bool cmp_zorder(const struct displayitem *a, const struct displayitem *b);
+    static bool cmp_zorder(const displayitem *a, const displayitem *b);
 
     /**
      * @brief Returns list of displayitems clicked at given coordinates. The deeper item is in current layout, the
@@ -82,7 +82,7 @@ class GraphicsDisplayList {
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;
     std::optional<Transform> m_trans; /**< The view that the map was loaded or drawn for */
-    struct display_context m_display_context{};
+    display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
     struct mapset *m_mapset = nullptr;

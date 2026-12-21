@@ -171,24 +171,24 @@ class TileMesher {
     void addElement(item_type type, const BuildItem &item, const MapStyle::Element &element) {
         if (element.oneway && (!(item.flags & AF_ONEWAY) || (item.flags & AF_ROUNDABOUT))) return;
 
-        const bool is_text = element.type == LayoutElementText;
+        const bool is_text = element.type == LayoutElementType::Text;
         const int alpha = (item.flags & AF_UNDERGROUND) && !is_text ? m_style.undergroundAlpha : element.color.alpha();
         const QColor color = blend(element.color, m_style.background, alpha);
         switch (element.type) {
-            case LayoutElementPolygon:
+            case LayoutElementType::Polygon:
                 if (type >= type_area) addPolygon(item, color);
                 break;
-            case LayoutElementPolyline:
+            case LayoutElementType::Polyline:
                 if (type >= type_line) addLine(type, item.points, element, color);
                 break;
-            case LayoutElementArrows:
+            case LayoutElementType::Arrows:
                 if (type >= type_line) addArrows(item.points, element, color);
                 break;
-            case LayoutElementText:
+            case LayoutElementType::Text:
                 if (type >= type_line && !item.label.isEmpty()) addLineLabel(type, item, element);
                 [[fallthrough]];
-            case LayoutElementCircle:
-            case LayoutElementIcon:
+            case LayoutElementType::Circle:
+            case LayoutElementType::Icon:
                 if (type < type_line) addPointLabel(type, item, element);
                 break;
             default:
@@ -279,7 +279,7 @@ class TileMesher {
         label.coordinate = toMercator(item.points.front());
         label.poi = type < type_line && !(type >= type_town_label && type <= type_district_label_1e7) &&
                     type != type_house_number;
-        if (element.type == LayoutElementIcon) {
+        if (element.type == LayoutElementType::Icon) {
             QString icon = element.icon.isEmpty() ? QString("%s") : element.icon;
             label.icon = MapStyle::iconFile(icon.replace("%s", item.icon));
             label.iconSize = element.iconSize;

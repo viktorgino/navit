@@ -65,17 +65,17 @@ static int fowler(int dy, int dx) {
     return 0;
 }
 
-static void draw_shape_update(struct draw_polyline_shape *shape) {
+static void draw_shape_update(draw_polyline_shape *shape) {
     shape->dxw = -(shape->dx * shape->wi * shape->lscale) / shape->l;
     shape->dyw = (shape->dy * shape->wi * shape->lscale) / shape->l;
 }
 
-static void draw_shape(struct draw_polyline_context *ctx, Point2i pnt, Point2i next_pnt, int wi) {
+static void draw_shape(draw_polyline_context *ctx, Point2i pnt, Point2i next_pnt, int wi) {
     int dxs, dys, lscales;
     int lscale = 16;
     int l;
-    struct draw_polyline_shape *shape = &ctx->shape;
-    struct draw_polyline_shape *prev = &ctx->prev_shape;
+    draw_polyline_shape *shape = &ctx->shape;
+    draw_polyline_shape *prev = &ctx->prev_shape;
 
     *prev = *shape;
     if (prev->wi != wi && prev->l) {
@@ -108,13 +108,13 @@ static void draw_shape(struct draw_polyline_context *ctx, Point2i pnt, Point2i n
     draw_shape_update(shape);
 }
 
-static Point2i draw_point(const struct draw_polyline_shape &shape, Point2i src, int pos) {
+static Point2i draw_point(const draw_polyline_shape &shape, Point2i src, int pos) {
     if (pos) return {(src.x * 2 - shape.dyw) / 2, (src.y * 2 - shape.dxw) / 2};
     return {(src.x * 2 + shape.dyw) / 2, (src.y * 2 + shape.dxw) / 2};
 }
 
-static void draw_begin(struct draw_polyline_context *ctx, Point2i p) {
-    const struct draw_polyline_shape *shape = &ctx->shape;
+static void draw_begin(draw_polyline_context *ctx, Point2i p) {
+    const draw_polyline_shape *shape = &ctx->shape;
     for (int i = 0; i <= 32; i += shape->step) {
         ctx->right.push_back(
             {(p.x * 256 + (shape->dyw * circle64[i].y) + (shape->dxw * circle64[i].x)) / 256,
@@ -122,7 +122,7 @@ static void draw_begin(struct draw_polyline_context *ctx, Point2i p) {
     }
 }
 
-static int draw_middle(struct draw_polyline_context *ctx, Point2i p) {
+static int draw_middle(draw_polyline_context *ctx, Point2i p) {
     int delta = ctx->prev_shape.fow - ctx->shape.fow;
     if (delta > 512) delta -= 1024;
     if (delta < -512) delta += 1024;
@@ -158,8 +158,8 @@ static int draw_middle(struct draw_polyline_context *ctx, Point2i p) {
     return 0;
 }
 
-static void draw_end(struct draw_polyline_context *ctx, Point2i p) {
-    const struct draw_polyline_shape *shape = &ctx->prev_shape;
+static void draw_end(draw_polyline_context *ctx, Point2i p) {
+    const draw_polyline_shape *shape = &ctx->prev_shape;
     for (int i = 0; i <= 32; i += shape->step) {
         ctx->left.push_back(
             {(p.x * 256 + (shape->dyw * circle64[i].y) - (shape->dxw * circle64[i].x)) / 256,

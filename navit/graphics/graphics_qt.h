@@ -97,7 +97,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
     ~GraphicsQt();
 
-    void draw_mode(enum draw_mode_num mode) override;
+    void draw_mode(DrawMode mode) override;
     void draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) override;
     void draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) override;
     void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) override;

@@ -29,7 +29,7 @@ static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &
     MapStyle::Element ret{.type = element.getType(), .color = element.getColor(), .oneway = element.getOneway() != 0};
     ret.textSize = text_pixels(element.getTextSize());
     switch (element.getType()) {
-        case LayoutElementPolyline: {
+        case LayoutElementType::Polyline: {
             auto &line = static_cast<LayoutPolyline &>(element);
             ret.width = std::max(line.getWidth(), 1);
             const QVector<int> &dash = line.getDash();
@@ -40,19 +40,19 @@ static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &
             }
             break;
         }
-        case LayoutElementArrows:
+        case LayoutElementType::Arrows:
             ret.width = static_cast<LayoutArrows &>(element).getWidth();
             break;
-        case LayoutElementCircle: {
+        case LayoutElementType::Circle: {
             auto &circle = static_cast<LayoutCircle &>(element);
             ret.radius = circle.getRadius();
             ret.halo = circle.getBackgroundColor();
             break;
         }
-        case LayoutElementText:
+        case LayoutElementType::Text:
             ret.halo = static_cast<LayoutText &>(element).getBackgroundColor();
             break;
-        case LayoutElementIcon: {
+        case LayoutElementType::Icon: {
             auto &icon = static_cast<LayoutIcon &>(element);
             ret.icon = icon.getSrc();
             ret.iconSize = icon.getW() > 0 ? icon.getW() : std::max(layout.getIconW(), 16);

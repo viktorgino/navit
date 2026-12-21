@@ -248,14 +248,14 @@ const struct {
     LayoutElementType type;
     ElementPtr (*load)(const QVariant &json, LayoutElementType type, QString *error);
 } element_types[] = {
-    {QLatin1StringView("spikes"), LayoutElementSpikes, load_element<LayoutSpikes>},
-    {QLatin1StringView("arrows"), LayoutElementArrows, load_element<LayoutArrows>},
-    {QLatin1StringView("icon"), LayoutElementIcon, load_element<LayoutIcon>},
-    {QLatin1StringView("circle"), LayoutElementCircle, load_element<LayoutCircle>},
-    {QLatin1StringView("text"), LayoutElementText, load_element<LayoutText>},
-    {QLatin1StringView("polyline"), LayoutElementPolyline, load_element<LayoutPolyline>},
-    {QLatin1StringView("polygon"), LayoutElementPolygon, load_element<LayoutPolygon>},
-    {QLatin1StringView("image"), LayoutElementImage, load_element<LayoutImage>},
+    {QLatin1StringView("spikes"), LayoutElementType::Spikes, load_element<LayoutSpikes>},
+    {QLatin1StringView("arrows"), LayoutElementType::Arrows, load_element<LayoutArrows>},
+    {QLatin1StringView("icon"), LayoutElementType::Icon, load_element<LayoutIcon>},
+    {QLatin1StringView("circle"), LayoutElementType::Circle, load_element<LayoutCircle>},
+    {QLatin1StringView("text"), LayoutElementType::Text, load_element<LayoutText>},
+    {QLatin1StringView("polyline"), LayoutElementType::Polyline, load_element<LayoutPolyline>},
+    {QLatin1StringView("polygon"), LayoutElementType::Polygon, load_element<LayoutPolygon>},
+    {QLatin1StringView("image"), LayoutElementType::Image, load_element<LayoutImage>},
 };
 
 bool Json::load(const QVariant &json, std::vector<ElementPtr> &out, QString *error) {

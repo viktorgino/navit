@@ -166,7 +166,7 @@ void Vehicle::draw_do() {
     if (!m_cursor || !m_gra) return;
 
     m_trans.setYaw(-m_angle);
-    m_gra->draw_mode(draw_mode_begin);
+    m_gra->draw_mode(DrawMode::Begin);
 
     /* clear old content by overwriting with an rectangle */
     m_gra->draw_rectangle(m_bg.get(), {0, 0}, m_real_w, m_real_h);
@@ -183,7 +183,7 @@ void Vehicle::draw_do() {
     }
 
     m_gra->draw_drag(&m_cursor_pnt);
-    m_gra->draw_mode(draw_mode_end);
+    m_gra->draw_mode(DrawMode::End);
     if (m_cursor->getInterval() > 0) {
         ++m_sequence;
         LayoutRange *range = m_cursor->getSequenceRange();

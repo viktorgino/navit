@@ -48,7 +48,7 @@ class NavitGraphicsInterface {
    public:
     NavitGraphicsInterface() = default;
     virtual ~NavitGraphicsInterface() = default;
-    virtual void draw_mode(enum draw_mode_num mode) = 0;
+    virtual void draw_mode(DrawMode mode) = 0;
     virtual void draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) = 0;
     virtual void draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) = 0;
     virtual void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) = 0;

@@ -34,6 +34,7 @@
 
 #include <algorithm>
 
+#include <QFlags>
 #include <QRegularExpression>
 
 #include "graphics.h"
@@ -368,7 +369,7 @@ void Graphics::font_destroy_all() { m_fonts = {}; }
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-const struct graphics_image *Graphics::image_new_scaled(QString &path, int w, int h) {
+const graphics_image *Graphics::image_new_scaled(QString &path, int w, int h) {
     return image_new_scaled_rotated(path, w, h, 0);
 }
 
@@ -500,7 +501,7 @@ ImagePath ImagePath::parse(const QString &path) {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
+const graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
     const QString key = QString("%1*%2*%3*%4").arg(path).arg(w).arg(h).arg(rotate);
     if (const auto cached = m_image_cache->find(key); cached != m_image_cache->end()) return cached->second.get();
 
@@ -536,23 +537,23 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-const struct graphics_image *Graphics::image_new(QString &path) {
+const graphics_image *Graphics::image_new(QString &path) {
     return image_new_scaled_rotated(path, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
 }
 
 /**
  * @brief Start or finish a set of drawing operations.
  *
- * draw_mode(draw_mode_begin) must be invoked before performing any drawing
+ * draw_mode(DrawMode::Begin) must be invoked before performing any drawing
  * operations; this allows the graphics driver to perform any necessary setup.
- * draw_mode(draw_mode_end) must be invoked to finish a set of drawing operations;
+ * draw_mode(DrawMode::End) must be invoked to finish a set of drawing operations;
  * this will typically clean up drawing resources and display the drawing result.
  * @param this_ graphics object that is being drawn to
  * @param mode specify beginning or end of drawing
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_mode(enum draw_mode_num mode, bool is_map) {
-    if (is_map && mode != draw_mode_end) emit predraw();
+void Graphics::draw_mode(DrawMode mode, bool is_map) {
+    if (is_map && mode != DrawMode::End) emit predraw();
     m_graphicsInterface->draw_mode(mode);
 }
 
@@ -634,7 +635,7 @@ void Graphics::draw_rectangle_rounded(GraphicsContext *gc, struct point *plu, in
  * @author Martin Schaller (04/2008)
  */
 void Graphics::draw_text(
-    GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, Point2i p, int dx, int dy) {
+    GraphicsContext *gc1, GraphicsContext *gc2, graphics_font *font, QString &text, Point2i p, int dx, int dy) {
     struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface->draw_text(
         &gc1->get_context_interface(), gc2 ? &gc2->get_context_interface() : nullptr, font->priv.get(), text, &p_scaled,
@@ -647,8 +648,7 @@ void Graphics::draw_text(
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::get_text_bbox(
-    struct graphics_font *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
+void Graphics::get_text_bbox(graphics_font *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
     m_graphicsInterface->get_text_bbox(font->priv.get(), text, dx, dy, ret, estimate);
     ret[0] = dpi_unscale_point(&(ret[0]));
     ret[1] = dpi_unscale_point(&(ret[1]));
@@ -675,7 +675,7 @@ int Graphics::is_disabled() { return m_disabled || (m_parent.has_value() && m_pa
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_image(GraphicsContext *gc, struct point *p, const struct graphics_image *img) {
+void Graphics::draw_image(GraphicsContext *gc, struct point *p, const graphics_image *img) {
     struct point p_scaled;
     p_scaled = dpi_scale_point(p);
     m_graphicsInterface->draw_image(&gc->get_context_interface(), &p_scaled, img->priv.get());
@@ -687,7 +687,7 @@ void Graphics::draw_image(GraphicsContext *gc, struct point *p, const struct gra
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, const struct graphics_image *img) {
+void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, const graphics_image *img) {
     struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface->draw_image_warp(&gc->get_context_interface(), &p_scaled, 1, img->priv.get());
 }
@@ -808,8 +808,7 @@ int Graphics::hide_native_keyboard(struct graphics_keyboard *kbd) {
  * @author Martin Schaller (04/2008)
  */
 void Graphics::label_line(
-    GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, std::span<const Point2i> points,
-    QString &label) {
+    GraphicsContext *fg, GraphicsContext *bg, graphics_font *font, std::span<const Point2i> points, QString &label) {
     int x, y, tl, tlm, th, thm, tlsq, l;
     float lsq;
     double dx, dy;
@@ -854,7 +853,7 @@ static Point2i offset_point(Point2i origin, navit_float dx, navit_float dy, navi
 }
 
 void Graphics::display_draw_arrow(
-    Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled) {
+    Point2i p, navit_float dx, navit_float dy, navit_float width, display_context *dc, int filled) {
     /* half the width in every direction */
     width /= 2;
     const Point2i start{
@@ -882,7 +881,7 @@ void Graphics::display_draw_arrow(
  * @param filled. True to draw filled arrows, false to draw only line arrows.
  */
 void Graphics::display_draw_arrows(
-    struct display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int filled) {
+    display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int filled) {
     for (size_t i = 0; i + 1 < pnt.size(); i++) {
         /* get the X and Y size */
         navit_float dx = pnt[i + 1].x - pnt[i].x;
@@ -919,8 +918,7 @@ void Graphics::display_draw_arrows(
     }
 }
 
-void Graphics::display_draw_spike(
-    Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc) {
+void Graphics::display_draw_spike(Point2i p, navit_float dx, navit_float dy, navit_float width, display_context *dc) {
     const navit_float l = std::sqrt(dx * dx + dy * dy);
     const std::array<Point2i, 2> pnt = {p, offset_point(p, -dy / l, dx / l, width)};
     draw_lines(dc->gc.get(), pnt);
@@ -939,7 +937,7 @@ void Graphics::display_draw_spike(
  * @param distance giving the distance between spikes
  */
 void Graphics::display_draw_spikes(
-    struct display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int distance) {
+    display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int distance) {
     if (distance <= 0) return;
     for (size_t i = 0; i + 1 < pnt.size(); i++) {
         /* get the X and Y size */
@@ -967,71 +965,76 @@ struct wpoint {
 };
 
 /** Where a point is relative to a rectangle, the flags can be combined (a corner is e.g. LEFT_OF | ABOVE) */
-enum relative_pos { INSIDE = 0, LEFT_OF = 1, RIGHT_OF = 2, ABOVE = 4, BELOW = 8 };
+namespace {
+/** On which side of a rectangle a point is. It is inside if there is none, and can be on two at a corner. */
+enum class Side { Left = 1, Right = 2, Above = 4, Below = 8 };
+Q_DECLARE_FLAGS(Sides, Side)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Sides)
+}  // namespace
 
-static int relative_pos(struct wpoint *p, struct point_rect *r) {
-    int pos = INSIDE;
+static Sides relative_pos(wpoint *p, struct point_rect *r) {
+    Sides pos;
     if (p->x < r->lu.x)
-        pos = LEFT_OF;
+        pos = Side::Left;
     else if (p->x > r->rl.x)
-        pos = RIGHT_OF;
+        pos = Side::Right;
     if (p->y < r->lu.y)
-        pos |= ABOVE;
+        pos |= Side::Above;
     else if (p->y > r->rl.y)
-        pos |= BELOW;
+        pos |= Side::Below;
     return pos;
 }
 
 static void clip_line_endoint_to_rect_edge(
-    struct wpoint *p, int rel_pos, int dx, int dy, int dw, struct point_rect *clip_rect) {
+    wpoint *p, Sides rel_pos, int dx, int dy, int dw, struct point_rect *clip_rect) {
     // We must cast to float to avoid integer
     // overflow (i.e. undefined behaviour) at high
     // zoom levels.
-    if (rel_pos & LEFT_OF) {
+    if (rel_pos.testFlag(Side::Left)) {
         p->y += (static_cast<float>(clip_rect->lu.x) - p->x) * dy / dx;
         p->w += (static_cast<float>(clip_rect->lu.x) - p->x) * dw / dx;
         p->x = clip_rect->lu.x;
     }
-    else if (rel_pos & RIGHT_OF) {
+    else if (rel_pos.testFlag(Side::Right)) {
         p->y += (static_cast<float>(clip_rect->rl.x) - p->x) * dy / dx;
         p->w += (static_cast<float>(clip_rect->rl.x) - p->x) * dw / dx;
         p->x = clip_rect->rl.x;
     }
-    else if (rel_pos & ABOVE) {
+    else if (rel_pos.testFlag(Side::Above)) {
         p->x += (static_cast<float>(clip_rect->lu.y) - p->y) * dx / dy;
         p->w += (static_cast<float>(clip_rect->lu.y) - p->y) * dw / dy;
         p->y = clip_rect->lu.y;
     }
-    else if (rel_pos & BELOW) {
+    else if (rel_pos.testFlag(Side::Below)) {
         p->x += (static_cast<float>(clip_rect->rl.y) - p->y) * dx / dy;
         p->w += (static_cast<float>(clip_rect->rl.y) - p->y) * dw / dy;
         p->y = clip_rect->rl.y;
     }
 }
 
-enum clip_result {
-    CLIPRES_INVISIBLE = 0,
-    CLIPRES_VISIBLE = 1,
-    CLIPRES_START_CLIPPED = 2,
-    CLIPRES_END_CLIPPED = 4,
-};
+namespace {
+/** What clip_line() has done with a line */
+enum class Clip { Visible = 1, Start = 2, End = 4 };
+Q_DECLARE_FLAGS(Clipped, Clip)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Clipped)
+}  // namespace
 
-static int clip_line(struct wpoint *p1, struct wpoint *p2, struct point_rect *clip_rect) {
-    int rel_pos1, rel_pos2;
-    int ret = CLIPRES_VISIBLE;
+/** @return Nothing if no part of the line is inside. Otherwise that it is visible, and which of its ends were moved. */
+static Clipped clip_line(wpoint *p1, wpoint *p2, struct point_rect *clip_rect) {
+    Clipped ret = Clip::Visible;
     int dx, dy, dw;
-    rel_pos1 = relative_pos(p1, clip_rect);
-    if (rel_pos1 != INSIDE) ret |= CLIPRES_START_CLIPPED;
-    rel_pos2 = relative_pos(p2, clip_rect);
-    if (rel_pos2 != INSIDE) ret |= CLIPRES_END_CLIPPED;
+    Sides rel_pos1 = relative_pos(p1, clip_rect);
+    if (rel_pos1) ret |= Clip::Start;
+    Sides rel_pos2 = relative_pos(p2, clip_rect);
+    if (rel_pos2) ret |= Clip::End;
     dx = p2->x - p1->x;
     dy = p2->y - p1->y;
     dw = p2->w - p1->w;
-    while ((rel_pos1 != INSIDE) || (rel_pos2 != INSIDE)) {
-        if (rel_pos1 & rel_pos2) return CLIPRES_INVISIBLE;
+    while (rel_pos1 || rel_pos2) {
+        if (rel_pos1 & rel_pos2) return {};
         clip_line_endoint_to_rect_edge(p1, rel_pos1, dx, dy, dw, clip_rect);
         rel_pos1 = relative_pos(p1, clip_rect);
-        if (rel_pos1 & rel_pos2) return CLIPRES_INVISIBLE;
+        if (rel_pos1 & rel_pos2) return {};
         clip_line_endoint_to_rect_edge(p2, rel_pos2, dx, dy, dw, clip_rect);
         rel_pos2 = relative_pos(p2, clip_rect);
     }
@@ -1055,9 +1058,8 @@ void Graphics::draw_polyline_clipped(
     PointList points_to_draw;
     std::vector<int> widths_to_draw;
     draw_polyline_context ctx{};
-    struct wpoint segment_start, segment_end;
+    wpoint segment_start, segment_end;
 
-    int clip_result;
     int r_width, r_height;
     struct point_rect r = m_r;
 
@@ -1079,16 +1081,16 @@ void Graphics::draw_polyline_clipped(
     for (size_t i = 1; i < pa.size(); i++) {
         segment_start = {pa[i - 1].x, pa[i - 1].y, widths[i - 1]};
         segment_end = {pa[i].x, pa[i].y, widths[i]};
-        clip_result = clip_line(&segment_start, &segment_end, &r);
-        if (clip_result != CLIPRES_INVISIBLE) {
-            if ((i == 1) || (clip_result & CLIPRES_START_CLIPPED)) {
+        const Clipped clipped = clip_line(&segment_start, &segment_end, &r);
+        if (clipped) {
+            if ((i == 1) || clipped.testFlag(Clip::Start)) {
                 points_to_draw.push_back({segment_start.x, segment_start.y});
                 widths_to_draw.push_back(segment_start.w);
             }
             points_to_draw.push_back({segment_end.x, segment_end.y});
             widths_to_draw.push_back(segment_end.w);
         }
-        if ((i == pa.size() - 1) || (clip_result & CLIPRES_END_CLIPPED)) {
+        if ((i == pa.size() - 1) || clipped.testFlag(Clip::End)) {
             // ... then draw the resulting polyline
             if (points_to_draw.size() > 1) {
                 if (poly) {
@@ -1198,7 +1200,7 @@ void Graphics::draw_polygon_with_holes_clipped(
     draw_polygon_with_holes(gc, clipped, clipped_holes);
 }
 
-struct graphics_font *Graphics::get_font(int size) {
+graphics_font *Graphics::get_font(int size) {
     size = std::clamp<int>(size, 0, m_fonts.size() - 1);
     if (!m_fonts[size]) m_fonts[size] = font_new(size * m_font_size, 0);
     return m_fonts[size].get();
@@ -1239,7 +1241,7 @@ QString Graphics::texture_path(QString &texture) { return resource_path(texture,
  * @param line_spacing The delta between each line (set its value at to least the font text size, to be readable)
  */
 void Graphics::multiline_label_draw(
-    GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label,
+    GraphicsContext *fg, GraphicsContext *bg, graphics_font *font, struct point pref, QString &label,
     int line_spacing) {
     const int max_lines = 10;
     QStringList label_lines = label.split("\n");
@@ -1277,12 +1279,12 @@ void Graphics::displayitem_transform_holes(
 }
 
 void Graphics::displayitem_draw_polygon(
-    struct display_context *dc, std::span<const Point2i> pa, const DisplayitemPolyHoles &holes) {
+    display_context *dc, std::span<const Point2i> pa, const DisplayitemPolyHoles &holes) {
     LayoutPolygon *contextPolygon = static_cast<LayoutPolygon *>(dc->element);
     /* Set texture if any, and supported by graphics */
     if (!contextPolygon->getSrc().isEmpty()) {
         QString path = texture_path(contextPolygon->getSrc());
-        const struct graphics_image *texture = image_new_scaled_rotated(
+        const graphics_image *texture = image_new_scaled_rotated(
             path, contextPolygon->getW(), contextPolygon->getH(), contextPolygon->getRotation());
         if (texture) dc->gc->set_texture(texture);
     }
@@ -1293,7 +1295,7 @@ void Graphics::displayitem_draw_polygon(
 }
 
 void Graphics::displayitem_draw_polyline(
-    struct display_context *dc, LayoutPolyline *element, std::span<const Point2i> pa, std::span<int> widths) {
+    display_context *dc, LayoutPolyline *element, std::span<const Point2i> pa, std::span<int> widths) {
     dc->gc->set_linewidth(1);
     if (element->getWidth() > 0 && element->getDash().size() > 0)
         dc->gc->set_dashes(element->getWidth(), element->getOffset(), element->getDash());
@@ -1306,7 +1308,7 @@ void Graphics::displayitem_draw_polyline(
  *
  * @return The context, `nullptr` for a text without outline
  */
-static GraphicsContext *text_background(struct display_context *dc, const QColor &color) {
+static GraphicsContext *text_background(display_context *dc, const QColor &color) {
     if (!dc->gc_background && color.isValid()) {
         dc->gc_background = std::make_unique<GraphicsContext>(*dc->gra);
         dc->gc_background->set_foreground(color);
@@ -1314,12 +1316,11 @@ static GraphicsContext *text_background(struct display_context *dc, const QColor
     return dc->gc_background.get();
 }
 
-void Graphics::displayitem_draw_circle(
-    struct displayitem *di, struct display_context *dc, LayoutCircle *element, Point2i center) {
+void Graphics::displayitem_draw_circle(displayitem *di, display_context *dc, LayoutCircle *element, Point2i center) {
     if (element->getWidth() > 1) dc->gc->set_linewidth(element->getWidth());
     draw_circle(dc->gc.get(), center, element->getRadius());
     if (element->getTextSize()) {
-        struct graphics_font *font = get_font(element->getTextSize());
+        graphics_font *font = get_font(element->getTextSize());
         GraphicsContext *gc_background = text_background(dc, element->getBackgroundColor());
         if (font) {
             struct point p;
@@ -1334,9 +1335,9 @@ void Graphics::displayitem_draw_circle(
 }
 
 void Graphics::displayitem_draw_text(
-    struct displayitem *di, struct display_context *dc, LayoutText *element, std::span<const Point2i> coords,
+    displayitem *di, display_context *dc, LayoutText *element, std::span<const Point2i> coords,
     const DisplayitemPolyHoles &holes) {
-    struct graphics_font *font = get_font(element->getTextSize());
+    graphics_font *font = get_font(element->getTextSize());
     GraphicsContext *gc_background = text_background(dc, element->getBackgroundColor());
     if (font) {
         label_line(dc->gc.get(), gc_background, font, coords, di->label);
@@ -1350,8 +1351,8 @@ void Graphics::displayitem_draw_text(
 }
 
 void Graphics::displayitem_draw_icon(
-    struct displayitem *di, struct display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
-    const struct graphics_image *img = dc->img;
+    displayitem *di, display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
+    const graphics_image *img = dc->img;
     if (!img || item_is_custom_poi(di->item)) {
         int icon_width = element->getW();
         int icon_height = element->getH();
@@ -1389,9 +1390,9 @@ void Graphics::displayitem_draw_icon(
     }
 }
 
-void Graphics::displayitem_draw_image(struct displayitem *di, struct display_context *dc, Point2i pos) {
+void Graphics::displayitem_draw_image(displayitem *di, display_context *dc, Point2i pos) {
     // The first one should be the image path???
-    const struct graphics_image *img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
+    const graphics_image *img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
     if (img) draw_image_warp(&m_gcBackground, pos, img);
 }
 
@@ -1404,7 +1405,7 @@ void Graphics::displayitem_draw_image(struct displayitem *di, struct display_con
  * @param layout current layout for getting defaults and underground alpha
  * @param dc The display_context to use to draw items. Its element has to be set.
  */
-void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *layout, struct display_context *dc) {
+void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, display_context *dc) {
     LayoutItemGraphElement *element = dc->element;
     int draw_underground = 0;
 
@@ -1418,8 +1419,8 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
     dc->gc_background.reset();
     dc->img = nullptr;
 
-    for (struct displayitem &item : std::views::reverse(items)) {
-        struct displayitem *di = &item;
+    for (displayitem &item : std::views::reverse(items)) {
+        displayitem *di = &item;
         int mindist = dc->mindist;
 
         di->z_order = ++(m_current_z_order);
@@ -1432,7 +1433,7 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
 
         /* If the element id flagged AF_UNDERGROUND, we apply predefined transparenc to it if
          * it's not the text. */
-        if ((di->flags & AF_UNDERGROUND) && (dc->element->getType() != LayoutElementType::LayoutElementText)) {
+        if ((di->flags & AF_UNDERGROUND) && (dc->element->getType() != LayoutElementType::Text)) {
             if (!draw_underground) {
                 QColor fg_color = element->getColor();
                 fg_color.setAlpha(layout ? layout->getUndergroundAlpha() : UNDERGROUND_ALPHA_);
@@ -1453,13 +1454,13 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
 
         int element_width = 0;
         switch (element->getType()) {
-            case LayoutElementType::LayoutElementPolyline:
+            case LayoutElementType::Polyline:
                 element_width = static_cast<LayoutPolyline *>(element)->getWidth();
                 break;
-            case LayoutElementType::LayoutElementArrows:
+            case LayoutElementType::Arrows:
                 element_width = static_cast<LayoutArrows *>(element)->getWidth();
                 break;
-            case LayoutElementType::LayoutElementSpikes:
+            case LayoutElementType::Spikes:
                 element_width = static_cast<LayoutSpikes *>(element)->getWidth();
                 break;
             default:
@@ -1470,31 +1471,31 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
         if (t_coords.empty()) continue;
 
         switch (element->getType()) {
-            case LayoutElementType::LayoutElementPolygon:
+            case LayoutElementType::Polygon:
                 displayitem_draw_polygon(dc, t_coords, t_holes);
                 break;
-            case LayoutElementType::LayoutElementPolyline:
+            case LayoutElementType::Polyline:
                 displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
                 break;
-            case LayoutElementType::LayoutElementCircle:
+            case LayoutElementType::Circle:
                 displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.front());
                 break;
-            case LayoutElementType::LayoutElementText:
+            case LayoutElementType::Text:
                 displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, t_holes);
                 break;
-            case LayoutElementType::LayoutElementIcon:
+            case LayoutElementType::Icon:
                 displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.front(), layout);
                 break;
-            case LayoutElementType::LayoutElementImage:
+            case LayoutElementType::Image:
                 displayitem_draw_image(di, dc, t_coords.front());
                 break;
-            case LayoutElementType::LayoutElementArrows:
+            case LayoutElementType::Arrows:
                 display_draw_arrows(dc, t_coords, width, element->getOneway());
                 break;
-            case LayoutElementType::LayoutElementSpikes:
+            case LayoutElementType::Spikes:
                 display_draw_spikes(dc, t_coords, width, static_cast<LayoutSpikes *>(element)->getDistance());
                 break;
-            case LayoutElementType::LayoutElementPoint:
+            case LayoutElementType::Point:
                 qCWarning(lcGraphics) << "Can't draw point";
                 break;
         }
@@ -1502,8 +1503,8 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
 }
 
 void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char *label) {
-    struct display_context dc{};
-    struct displayitem di;
+    display_context dc{};
+    displayitem di;
 
     di.item.type = type_none;
     di.label = QString(label);
@@ -1566,7 +1567,7 @@ void GraphicsContext::set_background(const QColor &c) { m_contextInterface->set_
  * @returns void
  * @author metalstrolch (04/2020)
  */
-void GraphicsContext::set_texture(const struct graphics_image *img) {
+void GraphicsContext::set_texture(const graphics_image *img) {
     m_contextInterface->set_texture(img ? img->priv.get() : nullptr);
 }
 

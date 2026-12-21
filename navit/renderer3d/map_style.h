@@ -16,7 +16,7 @@
  */
 struct MapStyle {
     struct Element {
-        LayoutElementType type = LayoutElementPoint;
+        LayoutElementType type = LayoutElementType::Point;
         QColor color;
         QColor halo;          /**< Outline of texts */
         float width = 0;      /**< In pixels */

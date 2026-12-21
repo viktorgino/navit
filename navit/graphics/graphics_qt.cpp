@@ -314,19 +314,19 @@ void GraphicsQt::end_draw() {
     }
 }
 
-void GraphicsQt::draw_mode(enum draw_mode_num mode) {
+void GraphicsQt::draw_mode(DrawMode mode) {
     switch (mode) {
-        case draw_mode_begin:
-        case draw_mode_begin_clear:
+        case DrawMode::Begin:
+        case DrawMode::BeginClear:
             m_elapsedTimer.restart();
             qCDebug(lcGraphics, "Begin drawing on context %p (use == %d)", this, m_use_count);
             m_use_count++;
             if (!m_painter)
-                begin_draw(!m_parent && mode == draw_mode_begin);
+                begin_draw(!m_parent && mode == DrawMode::Begin);
             else
                 qCDebug(lcGraphics, "drawing on %p already active", this);
             break;
-        case draw_mode_end:
+        case DrawMode::End:
             qCDebug(lcGraphics, "End drawing on context %p (use == %d)", this, m_use_count);
             m_use_count--;
             if (m_use_count < 0) m_use_count = 0;
@@ -341,9 +341,6 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
             }
 
             qCDebug(lcGraphics, "qt draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
-            break;
-        default:
-            qCDebug(lcGraphics, "Unknown drawing %d on context %p", mode, this);
             break;
     }
 }

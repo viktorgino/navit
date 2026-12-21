@@ -206,14 +206,14 @@ void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags
     m_display_context.mindist = flags & 512 ? 15 : 2;
     // FIXME find a better place to set the background color
     m_graphics.set_layout(layout);
-    m_graphics.draw_mode((flags & 8) ? draw_mode_begin_clear : draw_mode_begin, flags & 1);
+    m_graphics.draw_mode((flags & 8) ? DrawMode::BeginClear : DrawMode::Begin, flags & 1);
     if (!(flags & 2)) {
         m_graphics.draw_background();
     }
     if (layout) {
         xdisplay_draw(layout, order > 0 ? order : 0);
     }
-    if (!(flags & 4)) m_graphics.draw_mode(draw_mode_end, flags & 1);
+    if (!(flags & 4)) m_graphics.draw_mode(DrawMode::End, flags & 1);
 }
 
 int GraphicsDisplayList::draw_cancel() {
@@ -297,9 +297,7 @@ bool GraphicsDisplayList::displayitem_within_dist(const displayitem &di, Point2i
 #pragma endregion
 #pragma region Misc
 
-bool GraphicsDisplayList::cmp_zorder(const struct displayitem *a, const struct displayitem *b) {
-    return a->z_order > b->z_order;
-}
+bool GraphicsDisplayList::cmp_zorder(const displayitem *a, const displayitem *b) { return a->z_order > b->z_order; }
 
 std::vector<displayitem *> GraphicsDisplayList::get_clicked_list(Point2i p, int radius) {
     std::vector<displayitem *> ret;

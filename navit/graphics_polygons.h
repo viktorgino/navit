@@ -23,8 +23,8 @@ struct draw_polyline_shape {
  */
 struct draw_polyline_context {
     PointList res; /**< Resulting polygon */
-    struct draw_polyline_shape shape;
-    struct draw_polyline_shape prev_shape;
+    draw_polyline_shape shape;
+    draw_polyline_shape prev_shape;
 
     /* The outline grows on both ends while walking along the line, so its two sides are collected separately. */
     PointList left;  /**< Points in front of the outline, in reverse order */

@@ -81,7 +81,7 @@ QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &cust
         for (LayoutItemGraph &itemgra : layer.getItemgraphs()) {
             if (!itemgra.getItemTypes().contains(type)) continue;
             for (const auto &element : itemgra.getElements()) {
-                if (element->getType() != LayoutElementType::LayoutElementIcon) continue;
+                if (element->getType() != LayoutElementType::Icon) continue;
                 QString icon = static_cast<LayoutIcon *>(element.get())->getSrc();
                 if (type.isCustomPoi() && !custom_icon.isEmpty())
                     icon = icon.isEmpty() ? custom_icon : icon.replace("%s", custom_icon);

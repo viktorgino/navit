@@ -514,7 +514,7 @@ class TestRenderer3d : public QObject {
         /* a new style replaces all tiles, the old ones are shown until then */
         auto style = std::make_shared<MapStyle>(*m_style);
         std::erase_if(style->groups, [](const MapStyle::Group &group) {
-            return std::ranges::any_of(group.elements, [](const auto &e) { return e.type == LayoutElementText; });
+            return std::ranges::any_of(group.elements, [](const auto &e) { return e.type == LayoutElementType::Text; });
         });
         manager.setSource(m_builder, style);
         QTRY_VERIFY(loaded());
