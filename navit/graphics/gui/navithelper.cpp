@@ -18,206 +18,14 @@ QString NavitHelper::formatDist(int dist) {
     return QString();
 }
 
-QString NavitHelper::getClosest(QList<QVariantMap> items, int maxDistance) {
-    QString ret;
-    int retDistance = 1000000;
-    for (QVariantMap item : items) {
-        if (item.value("distance").toInt() < retDistance) {
-            ret = item.value("label").toString();
-            retDistance = item.value("distance").toInt();
-        }
-    }
-    if (maxDistance > 0 && retDistance > maxDistance) {
-        return QString();
-    }
-
-    return ret;
+std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit) {
+    std::vector<Map> maps;
+    CoreThread::run([&] { maps = MapSet(navit.get_mapset()).files(); }, true);
+    return maps;
 }
 
-QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int distance) {
-    const Transform *trans;
-
-    struct map_selection *sel, *selm;
-    struct coord c;
-    struct pcoord pcenter;
-    struct mapset_handle *h;
-    struct map *m;
-    struct map_rect *mr;
-    struct item *item;
-
-    enum projection pro;
-    int idist = 0;
-
-    trans = navit.get_trans();
-    pro = trans->pro();
-
-    pcenter.x = center.x;
-    pcenter.y = center.y;
-    pcenter.pro = pro;
-
-    int distanceSel = distance * transform_scale(abs(center.y) + distance * 1.5);
-    sel = map_selection_rect_new(&(pcenter), distanceSel, 18);
-
-    dbg(lvl_debug, "center is at %x, %x", center.x, center.y);
-
-    h = mapset_open(navit.get_mapset());
-    QList<QVariantMap> pois;
-    while ((m = mapset_next(h, 1))) {
-        selm = map_selection_dup_pro(sel, pro, map_projection(m));
-        mr = map_rect_new(m, selm);
-        dbg(lvl_debug, "mr=%p", mr);
-        if (mr) {
-            while ((item = map_rect_get_item(mr))) {
-                if (item_is_poi(*item) && item_coord_get_pro(item, &c, 1, pro) &&
-                    coord_rect_contains(&sel->u.c_rect, &c) &&
-                    (idist = transform_distance(pro, &center, &c)) < distance) {
-                    item_attr_rewind(item);
-                    struct attr attr;
-                    char *label;
-
-                    if (item_attr_get(item, attr_label, &attr)) {
-                        label = map_convert_string(item->map, attr.u.str);
-
-                        QVariantMap poi;
-                        poi.insert("label", QString::fromUtf8(label));
-                        poi.insert("distance", idist);
-                        pois << poi;
-                    }
-                }
-            }
-            map_rect_destroy(mr);
-        }
-        map_selection_destroy(selm);
-    }
-    map_selection_destroy(sel);
-    mapset_close(h);
-
-    QVariantMap ret;
-    int retDistance = 1000000;
-    for (QVariantMap poi : pois) {
-        if (poi.value("distance").toInt() < retDistance) {
-            ret = poi;
-            retDistance = poi.value("distance").toInt();
-        }
-    }
-
-    return ret;
-
-    return QVariantMap();
-}
-
-QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QString filter) {
-    const Transform *trans;
-
-    struct map_selection *sel, *selm;
-    struct coord c;
-    struct pcoord pcenter;
-    struct mapset_handle *h;
-    struct map *m;
-    struct map_rect *mr;
-    struct item *item;
-
-    enum projection pro;
-    int idist = 0;
-    int distance = 1000;
-
-    trans = navit.get_trans();
-    pro = trans->pro();
-
-    pcenter.x = center.x;
-    pcenter.y = center.y;
-    pcenter.pro = pro;
-
-    int distanceSel = distance * transform_scale(abs(center.y) + distance * 1.5);
-    sel = map_selection_rect_new(&(pcenter), distanceSel, 18);
-
-    dbg(lvl_debug, "center is at %x, %x", center.x, center.y);
-
-    h = mapset_open(navit.get_mapset());
-    QList<QVariantMap> housenumbers;
-    QList<QVariantMap> streets;
-    QList<QVariantMap> districts;
-    QList<QVariantMap> towns;
-    while ((m = mapset_next(h, 1))) {
-        selm = map_selection_dup_pro(sel, pro, map_projection(m));
-        mr = map_rect_new(m, selm);
-        dbg(lvl_debug, "mr=%p", mr);
-        if (mr) {
-            while ((item = map_rect_get_item(mr))) {
-                if (!filter.isEmpty() && filter != item_to_name(item->type)) {
-                    continue;
-                }
-
-                if ((item_is_house_number(*item) || item_is_street(*item) || item_is_district(*item) ||
-                     item_is_town(*item)) &&
-                    item_coord_get_pro(item, &c, 1, pro) && coord_rect_contains(&sel->u.c_rect, &c) &&
-                    (idist = transform_distance(pro, &center, &c)) < distance) {
-                    item_attr_rewind(item);
-                    struct attr attr;
-                    char *label;
-
-                    if (item_attr_get(item, attr_label, &attr)) {
-                        label = map_convert_string(item->map, attr.u.str);
-                        // TODO: District city and country search doesn't always work
-                        if (item_is_house_number(*item)) {
-                            QVariantMap street;
-                            street.insert("label", QString::fromUtf8(label));
-                            street.insert("distance", idist);
-                            streets << street;
-                        }
-                        else if (item_is_street(*item)) {
-                            QVariantMap street;
-                            street.insert("label", QString::fromUtf8(label));
-                            street.insert("distance", idist);
-                            streets << street;
-                        }
-                        else if (item_is_town(*item)) {
-                            QVariantMap town;
-                            town.insert("label", QString::fromUtf8(label));
-                            town.insert("distance", idist);
-                            towns << town;
-                        }
-                        else if (item_is_district(*item)) {
-                            QVariantMap district;
-                            district.insert("label", QString::fromUtf8(label));
-                            district.insert("distance", idist);
-                            districts << district;
-                        }
-                    }
-                }
-            }
-            map_rect_destroy(mr);
-        }
-        map_selection_destroy(selm);
-    }
-    map_selection_destroy(sel);
-    mapset_close(h);
-
-    QStringList address;
-    QString housenumber = getClosest(housenumbers, 15);
-    QString street = getClosest(streets, 100);
-    QString district = getClosest(districts);
-    QString town = getClosest(towns);
-
-    if (!housenumber.isEmpty()) {
-        address.append(housenumber);
-    }
-    else if (!street.isEmpty()) {
-        address.append(street);
-    }
-
-    if (street.isEmpty()) {
-        QString streetFar = getClosest(streets, 500);
-        address.append(QString("%1 %2").arg("Near").arg(streetFar));
-    }
-
-    if (!district.isEmpty()) address.append(district);
-
-    if (!town.isEmpty()) address.append(town);
-
-    return address.join(", ");
-
-    return QString();
+QString NavitHelper::getAddress(NavitInterface &navit, struct coord center) {
+    return find_address(mapFiles(navit), to_point2i(center), navit.get_trans()->pro()).toString();
 }
 
 coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
@@ -283,46 +91,18 @@ void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y
         false);
 }
 
-QString NavitHelper::get_icon(NavitInterface &navit, struct item *item) {
-    Layout *layout = navit.getCurrentLayout();
-    if (!layout) {
-        qCWarning(lcGui) << "Invalid layout!";
-        return "";
-    }
-
-    for (LayoutLayer *layer : layout->getLayers()) {
+QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &custom_icon) {
+    for (LayoutLayer *layer : layout.getLayers()) {
         for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
-            for (item_type type : itemgra->getItemTypes()) {
-                if ((long)type == item->type) {
-                    for (LayoutItemGraphElement *el : itemgra->getElements()) {
-                        if (el->getType() == LayoutElementType::LayoutElementIcon) {
-                            LayoutIcon *layoutIcon = qobject_cast<LayoutIcon *>(el);
-                            QString src;
-                            QString iconStr;
-
-                            if (item_is_custom_poi(*item)) {
-                                struct map_rect *mr = map_rect_new(item->map, NULL);
-                                attr icon_src;
-                                item = map_rect_get_item_byid(mr, item->id_hi, item->id_lo);
-                                if (item_attr_get(item, attr_icon_src, &icon_src)) {
-                                    src = layoutIcon->getSrc();
-                                    if (src.isEmpty()) src = "%s";
-
-                                    iconStr = QString(src).arg(map_convert_string_tmp(item->map, icon_src.u.str));
-                                }
-                                else {
-                                    iconStr = layoutIcon->getSrc();
-                                }
-                            }
-                            else {
-                                iconStr = layoutIcon->getSrc();
-                            }
-                            // TODO: fix me
-                            iconStr = iconStr.replace(iconStr.size() - 3, 3, "svg");
-                            return iconStr;
-                        }
-                    }
-                }
+            if (!itemgra->getItemTypes().contains(type)) continue;
+            for (LayoutItemGraphElement *element : itemgra->getElements()) {
+                if (element->getType() != LayoutElementType::LayoutElementIcon) continue;
+                QString icon = static_cast<LayoutIcon *>(element)->getSrc();
+                if (type.isCustomPoi() && !custom_icon.isEmpty())
+                    icon = icon.isEmpty() ? custom_icon : icon.replace("%s", custom_icon);
+                if (icon.isEmpty() || icon.contains("%s")) continue;
+                /* there is one for all of them, the ones with another format have a fixed size */
+                return icon.left(icon.lastIndexOf('.')) + ".svg";
             }
         }
     }

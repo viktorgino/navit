@@ -32,12 +32,12 @@
 #include "config_loader.h"
 #include "plugin_loader.h"
 #include "core/map_transform.h"
+#include "graphics_displaylist.h"
 
 extern "C" {
 #include "coord.h"
 #include "point.h"
 #include "attr.h"
-#include "graphics_displaylist.h"
 }
 
 #ifdef __cplusplus

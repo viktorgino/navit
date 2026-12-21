@@ -43,23 +43,18 @@ void NavitRoute::setNavit(NavitInstance *navitInstance) {
 }
 
 void NavitRoute::updateNextTurn(struct map *map) {
-    struct map_rect *mr = nullptr;
-    struct item *item = nullptr;
-
-    if (map) mr = map_rect_new(map, nullptr);
-    if (mr) {
-        while ((item = map_rect_get_item(mr)) &&
-               (item->type == type_nav_position || item->type == type_nav_none /* || level-- > 0*/));
-        if (item) {
-            QString url = QString("%1_bk.svg").arg(graphics_icon_path(item_to_name(item->type)));
-            QUrl nextTurnIcon = QUrl::fromLocalFile(url);
-            if (nextTurnIcon != m_nextTurnIcon) {
-                m_nextTurnIcon = nextTurnIcon;
-                emit nextTurnChanged();
-            }
+    if (!map) return;
+    MapCursor cursor({Map(map)});
+    while (MapItem *item = cursor.next()) {
+        if (item->type() == type_nav_position || item->type() == type_nav_none) continue;
+        const QString path = QString("%1_bk.svg").arg(graphics_icon_path(item->type().name()));
+        const QUrl nextTurnIcon = QUrl::fromLocalFile(path);
+        if (nextTurnIcon != m_nextTurnIcon) {
+            m_nextTurnIcon = nextTurnIcon;
+            emit nextTurnChanged();
         }
+        return;
     }
-    map_rect_destroy(mr);
 }
 
 void NavitRoute::routeUpdate() {
@@ -69,53 +64,30 @@ void NavitRoute::routeUpdate() {
     struct tracking *tracking;
 
     struct map *map = nullptr;
-    struct map_rect *mr = nullptr;
     struct navigation *nav = nullptr;
     struct attr attr;
-    struct item *item = nullptr;
-    struct item *item2 = nullptr;
 
     nav = navit.get_navigation();
     if (!nav) {
         return;
     }
     map = navigation_get_map(nav);
-    if (map) mr = map_rect_new(map, nullptr);
-    if (mr) {
+    if (map) {
         m_directions.clear();
-        while ((item = map_rect_get_item(mr))) {
-            if (item_attr_get(item, attr_navigation_long, &attr)) {
-                m_directions << map_convert_string_tmp(item->map, attr.u.str);
-            }
-        }
-    }
+        MapCursor cursor({Map(map)});
+        for (int i = 0; MapItem *item = cursor.next(); i++) {
+            const QString direction = item->text(attr_navigation_long);
+            if (!direction.isEmpty()) m_directions << direction;
+            if (i != 1) continue;
 
-    map_rect_destroy(mr);
-    if (map) mr = map_rect_new(map, nullptr);
-    if (mr) {
-        map_rect_get_item(mr);
-        if ((item2 = map_rect_get_item(mr))) {
-            struct attr length_attr, street_attr;
-            if (item_attr_get(item2, attr_length, &length_attr)) {
-                m_nextTurnDistance = QString("%1 meters").arg(length_attr.u.num);
-            }
-
-            QString streetname;
-            if (item_attr_get(item2, attr_street_name, &street_attr)) {
-                streetname = street_attr.u.str;
-            }
-            if (item_attr_get(item2, attr_street_name_systematic, &street_attr)) {
-                if (streetname.isEmpty())
-                    streetname = street_attr.u.str;
-                else
-                    streetname.append(QString(" (%1)").arg(street_attr.u.str));
-            }
-            m_nextTurn = streetname;
-
+            /* the first one is the position */
+            if (const std::optional<int> length = item->number(attr_length))
+                m_nextTurnDistance = QString("%1 meters").arg(*length);
+            const QString name = item->text(attr_street_name), number = item->text(attr_street_name_systematic);
+            m_nextTurn = name.isEmpty() || number.isEmpty() ? name + number : QString("%1 (%2)").arg(name, number);
             emit nextTurnChanged();
         }
     }
-    map_rect_destroy(mr);
 
     route = navit.get_route();
     if (route) {
@@ -177,14 +149,6 @@ void NavitRoute::routeUpdate() {
     if (tracking) {
         if (tracking_get_attr(tracking, attr_maxspeed, &maxspeed_attr, nullptr)) {
             routespeed = maxspeed_attr.u.num;
-        }
-        if (routespeed == -1) {
-            struct vehicleprofile *prof = navit.get_vehicleprofile();
-            struct roadprofile *rprof = nullptr;
-            if (prof && item) rprof = vehicleprofile_get_roadprofile(prof, item->type);
-            if (rprof) {
-                if (rprof->maxspeed != 0) routespeed = rprof->maxspeed;
-            }
         }
         QString streetname;
         if (tracking_get_attr(tracking, attr_street_name, &street_name_attr, nullptr)) {

@@ -1567,37 +1567,6 @@ void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char
 }
 
 /**
- * Get the map item which given displayitem is based on.
- * NOTE: returned structure doesn't contain any attributes or coordinates. type, map, idhi and idlow seem to be the only
- * useable members.
- * @param di pointer to displayitem structure
- * @returns Pointer to struct item
- * @author Martin Schaller (04/2008)
- */
-struct item *Graphics::displayitem_get_item(struct displayitem *di) { return &di->item; }
-
-/**
- * Get the number of this item as it was last displayed on the screen, dependent of current layout. Items with lower
- * numbers are shaded by items with higher ones when they overlap. Zero means item was not displayed at all. If the item
- * is displayed twice, its topmost occurence is used.
- * @param di pointer to displayitem structure
- * @returns z-order of current item.
- */
-int Graphics::displayitem_get_z_order(struct displayitem *di) { return di->z_order; }
-
-int Graphics::displayitem_get_coord_count(struct displayitem *di) { return di->coords.size(); }
-
-/**
- * FIXME
- * @param <>
- * @returns <>
- * @author Martin Schaller (04/2008)
- */
-QString Graphics::displayitem_get_label(struct displayitem *di) { return di->label; }
-
-int Graphics::displayitem_get_displayed(struct displayitem *di) { return 1; }
-
-/**
  * @brief get display resolution in DPI
  * This method returns the native display density in DPI
  * @param gra graphics handle

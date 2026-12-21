@@ -89,7 +89,7 @@ void POISearchWorker::processItem(struct item *item) {
     if (item->type == type_poly_building && item_attr_get(item, attr_house_number, &attr) && name == to_string(attr))
         return;
 
-    const QString address = NavitHelper::getAddress(m_navit, c, "");
+    const QString address = NavitHelper::getAddress(m_navit, c);
     QVariantMap coords;
     coords.insert("x", c.x);
     coords.insert("y", c.y);
@@ -98,7 +98,7 @@ void POISearchWorker::processItem(struct item *item) {
     poi.insert("name", name);
     poi.insert("type", QString::fromUtf8(item_to_name(item->type)));
     poi.insert("distance", distance);
-    poi.insert("icon", NavitHelper::get_icon(m_navit, item));
+    poi.insert("icon", NavitHelper::get_icon(*m_navit.getCurrentLayout(), item->type));
     poi.insert("coords", coords);
     poi.insert("address", address);
     poi.insert("label", QString("%0, %1").arg(name, address));
@@ -152,26 +152,6 @@ QModelIndex NavitPOIModel::index(int row, int column, const QModelIndex &parent)
 QModelIndex NavitPOIModel::parent(const QModelIndex &child) const { return QModelIndex(); }
 
 int NavitPOIModel::columnCount(const QModelIndex &parent) const { return 0; }
-
-QString NavitPOIModel::getAddressString(struct item *item, int prependPostal) {
-    struct attr attr;
-    QStringList address;
-
-    item_attr_rewind(item);
-    if (prependPostal && item_attr_get(item, attr_postal, &attr))
-        address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_house_number, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_street_name, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_street_name_systematic, &attr))
-        address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_district_name, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_town_name, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_county_name, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_country_name, &attr)) address << map_convert_string_tmp(item->map, attr.u.str);
-    if (item_attr_get(item, attr_address, &attr)) address << " | " << map_convert_string_tmp(item->map, attr.u.str);
-
-    return address.join(" ");
-}
 
 void NavitPOIModel::stopWorker(bool clearModel) {
     if (m_poiWorker) {

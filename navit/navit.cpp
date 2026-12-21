@@ -42,6 +42,7 @@
 #include "core/c_memory.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/map_set.h"
 #include "core/plugin_registry.h"
 #include "core/sun.h"
 #include "runtime_paths.h"
@@ -959,8 +960,6 @@ void Navit::say(const char *text) {
 void Navit::speak() {
     struct navigation *nav = m_plugins.getNavigation();
     struct map *map = NULL;
-    struct map_rect *mr = NULL;
-    struct item *item;
     struct attr attr;
 
     if (!speech_get_attr(m_speech, attr_active, &attr, NULL)) attr.u.num = 1;
@@ -968,17 +967,17 @@ void Navit::speak() {
     if (!attr.u.num) return;
 
     if (nav) map = navigation_get_map(nav);
-    if (map) mr = map_rect_new(map, NULL);
-    if (mr) {
-        while ((item = map_rect_get_item(mr)) && (item->type == type_nav_position || item->type == type_nav_none));
-        if (item && item_attr_get(item, attr_navigation_speech, &attr)) {
-            if (*attr.u.str != '\0') {
-                speech_say(m_speech, attr.u.str);
-                add_message(attr.u.str);
-            }
-            textfile_debug_log("type=announcement label=\"%s\"", attr.u.str);
+    if (!map) return;
+    MapCursor cursor({Map(map)});
+    while (MapItem *item = cursor.next()) {
+        if (item->type() == type_nav_position || item->type() == type_nav_none) continue;
+        const QByteArray text = item->text(attr_navigation_speech).toUtf8();
+        if (!text.isEmpty()) {
+            speech_say(m_speech, text.constData());
+            add_message(text.constData());
+            textfile_debug_log("type=announcement label=\"%s\"", text.constData());
         }
-        map_rect_destroy(mr);
+        return;
     }
 }
 
@@ -997,8 +996,6 @@ static QString roadbook_time(int seconds) {
 void Navit::window_roadbook_update() {
     struct navigation *nav = m_plugins.getNavigation();
     struct map *map = NULL;
-    struct map_rect *mr = NULL;
-    struct item *item;
     struct attr attr;
 
     /* Respect the Imperial attribute as we enlighten the user. */
@@ -1008,18 +1005,14 @@ void Navit::window_roadbook_update() {
     dbg(lvl_debug, "enter");
     datawindow_mode(m_roadbook_window, 1);
     if (nav) map = navigation_get_map(nav);
-    if (map) mr = map_rect_new(map, NULL);
-    dbg(lvl_debug, "nav=%p map=%p mr=%p", nav, map, mr);
-    if (mr) {
-        while ((item = map_rect_get_item(mr))) {
-            const auto get_number = [&](enum attr_type type) {
-                struct attr number;
-                return item_attr_get(item, type, &number) ? number.u.num : 0;
-            };
+    if (map) {
+        MapCursor cursor({Map(map)});
+        while (MapItem *item = cursor.next()) {
+            const auto get_number = [&](enum attr_type type) { return item->number(type).value_or(0); };
             QString command = QString::fromUtf8(_("Position"));
-            if (item->type != type_nav_position) {
-                if (!item_attr_get(item, attr_navigation_long, &attr) || !attr.u.str) continue;
-                command = QString::fromUtf8(attr.u.str);
+            if (item->type() != type_nav_position) {
+                if (!item->has(attr_navigation_long)) continue;
+                command = item->text(attr_navigation_long);
             }
             QByteArray values[] = {
                 command.toUtf8(),
@@ -1037,7 +1030,6 @@ void Navit::window_roadbook_update() {
             }
             datawindow_add(m_roadbook_window, param, std::size(param));
         }
-        map_rect_destroy(mr);
     }
     datawindow_mode(m_roadbook_window, 0);
 }
@@ -1273,36 +1265,21 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
 }
 
 void Navit::zoom_to_route(int orientation) {
-    CoreThread::run([this, orientation]() mutable {
-        struct map *map;
-        struct map_rect *mr = NULL;
-        struct item *item;
-        struct coord c;
-        struct coord_rect r;
-        int count = 0;
-        if (!m_plugins.getRoute()) return;
-        dbg(lvl_debug, "enter");
-        map = route_get_map(m_plugins.getRoute());
-        dbg(lvl_debug, "map=%p", map);
-        if (map) mr = map_rect_new(map, NULL);
-        dbg(lvl_debug, "mr=%p", mr);
-        if (mr) {
-            while ((item = map_rect_get_item(mr))) {
-                dbg(lvl_debug, "item=%s", item_to_name(item->type));
-                while (item_coord_get(item, &c, 1)) {
-                    dbg(lvl_debug, "coord");
-                    if (!count)
-                        r.lu = r.rl = c;
-                    else
-                        coord_rect_extend(&r, &c);
-                    count++;
-                }
+    CoreThread::run([this, orientation] {
+        struct map *map = m_plugins.getRoute() ? route_get_map(m_plugins.getRoute()) : nullptr;
+        if (!map) return;
+        std::optional<CoordRect> area;
+        MapCursor cursor({Map(map)}, {.pro = m_trans.pro()});
+        while (MapItem *item = cursor.next()) {
+            for (const Point2i &c : item->coords()) {
+                if (!area) area = CoordRect::at(c);
+                area->extend(c);
             }
-            map_rect_destroy(mr);
         }
-        if (!count) return;
+        if (!area) return;
         if (orientation != -1) m_trans.setYaw(orientation);
-        zoom_to_rect(&r);
+        struct coord_rect rect = area->toMap();
+        zoom_to_rect(&rect);
     });
 }
 

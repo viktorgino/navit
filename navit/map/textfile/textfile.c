@@ -29,7 +29,6 @@
 #include "projection.h"
 #include "item.h"
 #include "map.h"
-#include "maptype.h"
 #include "attr.h"
 #include "transform.h"
 #include "file.h"

@@ -29,7 +29,7 @@ void SearchWorker::run() {
     while ((res = search_list_get_result(m_searchResultList))) {
         SearchResult result;
         QStringList addressString;
-        Address address;
+        SearchAddress address;
 
         if (res->country) {
             label = QString(res->country->name);

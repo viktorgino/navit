@@ -39,6 +39,7 @@
 #include "config_loader_layout.h"
 #include "point2i.h"
 #include "navit_wrapper.h"
+#include "core/item_type.h"
 #include "core/map_transform.h"
 #include "graphics_polygons.h"
 
@@ -129,7 +130,7 @@ struct graphics_data_image {
  * An item of the map together with its (untransformed) coordinates, as it is passed to the drawing routines.
  */
 struct displayitem {
-    struct item item{};
+    ItemRef item;
     QString label;
     QString icon_src;           /**< Icon of a custom POI */
     DisplayitemPolyHoles holes; /**< Polygons to cut out of the area described by `coords` */
@@ -248,12 +249,6 @@ class Graphics : public QObject {
 
     void display_draw_arrow(
         Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled);
-
-    struct item *displayitem_get_item(struct displayitem *di);
-    int displayitem_get_coord_count(struct displayitem *di);
-    QString displayitem_get_label(struct displayitem *di);
-    int displayitem_get_displayed(struct displayitem *di);
-    int displayitem_get_z_order(struct displayitem *di);
 
     int show_native_keyboard(struct graphics_keyboard *kbd);
     int hide_native_keyboard(struct graphics_keyboard *kbd);

@@ -37,7 +37,9 @@ add_library(
     core/crash_handler.cpp
     core/event_c.cpp
     core/geometry.cpp
+    core/address.cpp
     core/logging.cpp
+    core/map_set.cpp
     core/map_transform.cpp
     core/plugin_registry.cpp
     core/sun.cpp
@@ -52,10 +54,8 @@ add_library(
     log.c
     main.c
     map.c
-    maps.c
     linguistics.cpp
     mapset.c
-    maptype.c
     messages.c
     bookmarks.c
     navit.cpp

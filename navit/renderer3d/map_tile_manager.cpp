@@ -35,8 +35,8 @@ void MapTileManager::setNavit(NavitInstance *navit) {
     m_builder.reset();
     m_navit = navit;
     if (navit) {
-        std::vector<struct map *> maps;
-        CoreThread::run([&] { maps = TileBuilder::staticMaps(navit->getNavit().get_mapset()); }, true);
+        std::vector<Map> maps;
+        CoreThread::run([&] { maps = MapSet(navit->getNavit().get_mapset()).files(); }, true);
         m_builder = std::make_shared<TileBuilder>(std::move(maps));
         loadStyle();
         connect(&navit->getNavit().getSignals(), &NavitSignals::layoutChanged, this, &MapTileManager::reloadStyle);

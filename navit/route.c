@@ -907,7 +907,6 @@ void route_set_position_from_tracking(struct route *this, struct tracking *track
 }
 
 /* Used for debuging of route_rect, what routing sees */
-struct map_selection *route_selection;
 
 /**
  * @brief Returns a single map selection

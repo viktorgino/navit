@@ -109,7 +109,6 @@ class NavitPOIModel : public QAbstractItemModel {
     QList<QVariantMap> m_pois;
     NavitInstance *m_navitInstance = nullptr;
     QStringList m_poiTypes;
-    QString getAddressString(struct item *item, int prependPostal);
     void stopWorker(bool clearModel = false);
     POISearchWorker *m_poiWorker = nullptr;
     int m_searchId = 0; /**< To recognize results of an earlier search that are still queued */

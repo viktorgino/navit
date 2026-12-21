@@ -5,6 +5,8 @@
 #include <QDebug>
 #include <QVariant>
 
+#include "core/address.h"
+#include "core/map_set.h"
 #include "navit.h"
 #include "navitinstance.h"
 
@@ -29,9 +31,9 @@ class NavitHelper {
    public:
     NavitHelper();
 
-    static QString getAddress(NavitInterface &navit, struct coord center, QString filter = "");
-    static QVariantMap getPOI(NavitInterface &navit, struct coord center, int distance = 2);
-    static QString getClosest(QList<QVariantMap> items, int maxDistance = -1);
+    /** The maps that can be read by the thread of the user interface, or another one */
+    static std::vector<Map> mapFiles(NavitInterface &navit);
+    static QString getAddress(NavitInterface &navit, struct coord center);
     static QString formatDist(int dist);
     static pcoord positionToPcoord(NavitInterface &navit, int x, int y);
     static coord positionToCoord(NavitInterface &navit, int x, int y);
@@ -40,7 +42,12 @@ class NavitHelper {
     static void setPosition(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
     static void addStop(NavitInterface &navit, int position, QString label, int x, int y);
-    static QString get_icon(NavitInterface &navit, struct item *item);
+    /**
+     * @brief Get the file of the icon that a layout has for an item
+     *
+     * @param custom_icon The one of the item itself, see ItemType::isCustomPoi()
+     */
+    static QString get_icon(Layout &layout, ItemType type, const QString &custom_icon = {});
 };
 
 #endif  // NAVITHELPER_H

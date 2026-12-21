@@ -5,6 +5,7 @@
 #include <cstddef>
 
 #include "core/core_thread.h"
+#include "core/map_set.h"
 
 extern "C" {
 #include "coord.h"
@@ -95,13 +96,12 @@ QRectF RouteGeometry::routeArea() const {
 std::vector<RouteGeometry::Path> RouteGeometry::readRoute(struct route *route) {
     std::vector<Path> ret;
     struct map *map = route_get_map(route);
-    struct map_rect *mr = map ? map_rect_new(map, nullptr) : nullptr;
-    if (!mr) return ret;
-    while (struct item *item = map_rect_get_item(mr)) {
-        if (item->type != type_street_route) continue;
+    if (!map) return ret;
+    MapCursor cursor({Map(map)}, {.pro = map_projection(map)});
+    while (MapItem *item = cursor.next()) {
+        if (item->type() != type_street_route) continue;
         Path path;
-        struct coord c;
-        while (item_coord_get(item, &c, 1) == 1) path.emplace_back(c.x, c.y);
+        for (const Point2i &c : item->coords()) path.emplace_back(c.x, c.y);
         if (path.empty()) continue;
         /* the items are in the order of the route, usually each one starts where the last one ends */
         if (ret.empty() || ret.back().back() != path.front()) ret.push_back({path.front()});
@@ -109,7 +109,6 @@ std::vector<RouteGeometry::Path> RouteGeometry::readRoute(struct route *route) {
             if (ret.back().back() != p) ret.back().push_back(p);
         }
     }
-    map_rect_destroy(mr);
     std::erase_if(ret, [](const Path &path) { return path.size() < 2; });
     return ret;
 }

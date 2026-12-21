@@ -40,54 +40,12 @@ struct BuildItem {
 
 using ItemMap = std::unordered_map<int, std::vector<BuildItem>>;
 
-struct MapRectDeleter {
-    void operator()(struct map_rect *mr) const { map_rect_destroy(mr); }
-};
-
-QString get_text(struct item *item, enum attr_type type) {
-    struct attr attr;
-    item_attr_rewind(item);
-    if (!item_attr_get(item, type, &attr) || !attr.u.str) return {};
-    if (!item->map || !map_requires_conversion(item->map)) return QString::fromUtf8(attr.u.str);
-    char *text = map_convert_string(item->map, attr.u.str);
-    const QString ret = QString::fromUtf8(text);
-    map_convert_free(text);
-    return ret;
-}
-
 /** Descriptions of some objects are whole sentences, there is no space for them on the map */
 QString shorten(const QString &text) {
     constexpr int max_length = 40;
     if (text.size() <= max_length) return text;
     return text.left(max_length - 1).trimmed() + QChar(0x2026);
 }
-
-int get_number(struct item *item, enum attr_type type) {
-    struct attr attr;
-    item_attr_rewind(item);
-    return item_attr_get(item, type, &attr) ? attr.u.num : 0;
-}
-
-/** Reads the coordinates of items into a buffer that grows as needed */
-class CoordReader {
-   public:
-    std::span<struct coord> read(struct item *item, struct map_selection *selection) {
-        const auto get = [&] {
-            return item_coord_get_within_selection(
-                item, m_coords.data(), item_is_point(*item) ? 1 : m_coords.size(), selection);
-        };
-        int count = get();
-        while (count == static_cast<int>(m_coords.size())) {
-            item_coord_rewind(item);
-            m_coords.resize(m_coords.size() * 2);
-            count = get();
-        }
-        return {m_coords.data(), static_cast<size_t>(std::max(count, 0))};
-    }
-
-   private:
-    std::vector<struct coord> m_coords = std::vector<struct coord>(4096);
-};
 
 double ring_extent(const Ring &ring) {
     double x0 = ring[0][0], x1 = x0, y0 = ring[0][1], y1 = y0;
@@ -437,20 +395,6 @@ class TileMesher {
 
 }  // namespace
 
-std::vector<struct map *> TileBuilder::staticMaps(struct mapset *mapset) {
-    std::vector<struct map *> ret;
-    if (!mapset) return ret;
-    struct mapset_handle *handle = mapset_open(mapset);
-    while (struct map *map = mapset_next(handle, 1)) {
-        struct attr type;
-        if (map_get_attr(map, attr_type, &type, nullptr) &&
-            (!strcmp(type.u.str, "binfile") || !strcmp(type.u.str, "textfile")))
-            ret.push_back(map);
-    }
-    mapset_close(handle);
-    return ret;
-}
-
 std::unique_ptr<TileMeshData> TileBuilder::build(
     const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled) const {
     auto tile = std::make_unique<TileMeshData>();
@@ -462,53 +406,37 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
     /* lines can reach into the tile although they are outside */
     const int margin = std::ceil((style->maxWidth(key.lod) / 2 + 1) * key.resolution());
 
-    struct coord_rect bounds;
-    bounds.lu = {static_cast<int>(origin.x()) - margin, static_cast<int>(origin.y() + key.size()) + margin};
-    bounds.rl = {static_cast<int>(origin.x() + key.size()) + margin, static_cast<int>(origin.y()) - margin};
+    const CoordRect area{
+        .left = static_cast<int>(origin.x()) - margin,
+        .bottom = static_cast<int>(origin.y()) - margin,
+        .right = static_cast<int>(origin.x() + key.size()) + margin,
+        .top = static_cast<int>(origin.y() + key.size()) + margin,
+    };
+    const auto to_local = [&](std::span<const Point2i> coords) {
+        Ring ret;
+        ret.reserve(coords.size());
+        for (const Point2i &c : coords) ret.push_back({c.x - origin.x(), c.y - origin.y()});
+        return ret;
+    };
 
     ItemMap items;
-    CoordReader reader;
-    for (struct map *map : m_maps) {
-        const enum projection projection = map_projection(map);
-        struct map_selection selection{};
-        selection.u.c_rect = bounds;
-        selection.order = key.lod;
-        selection.range = item_range_all;
-        if (projection != projection_mg) {
-            transform_from_to(&bounds.lu, projection_mg, &selection.u.c_rect.lu, projection);
-            transform_from_to(&bounds.rl, projection_mg, &selection.u.c_rect.rl, projection);
-        }
-        const auto to_local = [&](struct coord c) {
-            if (projection != projection_mg) transform_from_to(&c, projection, &c, projection_mg);
-            return Position{c.x - origin.x(), c.y - origin.y()};
-        };
+    MapCursor cursor(m_maps, {.area = area, .order = key.lod}, &canceled);
+    while (MapItem *item = cursor.next()) {
+        const ItemType type = item->type();
+        if (!types.contains(type)) continue;
+        const std::span<const Point2i> coords = item->coordsInArea();
+        if (coords.empty()) continue;
 
-        const std::unique_ptr<struct map_rect, MapRectDeleter> mr(map_rect_new(map, &selection));
-        while (struct item *item = mr ? map_rect_get_item(mr.get()) : nullptr) {
-            if (canceled) return nullptr;
-            if (item == &busy_item || !types.contains(item->type)) continue;
-            const std::span<struct coord> coords = reader.read(item, &selection);
-            if (coords.empty()) continue;
-
-            BuildItem &build_item = items[item->type].emplace_back();
-            build_item.points.reserve(coords.size());
-            for (const struct coord &c : coords) build_item.points.push_back(to_local(c));
-            build_item.flags = get_number(item, attr_flags);
-            build_item.label = shorten(get_text(item, attr_label));
-            if (item_is_custom_poi(*item)) build_item.icon = get_text(item, attr_icon_src);
-            if (item->type == type_poly_building) build_item.height = get_number(item, attr_height);
-            if (item->type >= type_area) {
-                struct attr attr;
-                item_attr_rewind(item);
-                while (item_attr_get(item, attr_poly_hole, &attr)) {
-                    Ring &hole = build_item.holes.emplace_back();
-                    for (int i = 0; i < attr.u.poly_hole->coord_count; i++)
-                        hole.push_back(to_local(attr.u.poly_hole->coord[i]));
-                }
-            }
-            tile->items++;
-        }
+        BuildItem &build_item = items[type].emplace_back();
+        build_item.points = to_local(coords);
+        build_item.flags = item->number(attr_flags).value_or(0);
+        build_item.label = shorten(item->text(attr_label));
+        if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
+        if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
+        for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
+        tile->items++;
     }
+    if (canceled) return nullptr;
 
     TileMesher(*tile, canceled).run(items);
     if (canceled) return nullptr;

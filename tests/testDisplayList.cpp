@@ -66,23 +66,25 @@ class TestDisplayList : public QObject {
     void addsItemFromMap() {
         GraphicsDisplayList dl(dummyGraphics());
         std::vector<displayitem> items;
-        const std::vector<coord> coords = {{1, 2}, {3, 4}};
+        const PointList coords = {{1, 2}, {3, 4}};
 
         TestItem source{{{attr_label, "Main Street"}, {attr_flags, nullptr, AF_ONEWAY}}};
         source.item.type = type_street_1_city;
-        dl.display_add(items, &source.item, coords);
+        MapItem street(&source.item);
+        dl.display_add(items, street, coords);
         QCOMPARE(items.size(), size_t(1));
         QCOMPARE(items[0].label, "Main Street");
         QCOMPARE(items[0].icon_src, "");
         QCOMPARE(items[0].flags, AF_ONEWAY);
-        QCOMPARE(items[0].item.type, type_street_1_city);
+        QVERIFY(items[0].item.type == type_street_1_city);
         QCOMPARE(items[0].coords.size(), size_t(2));
         QVERIFY(items[0].coords[1] == (Point2i{3, 4}));
 
         // the icon doesn't end up in the label, regardless of the order of the attributes
         TestItem poi{{{attr_label, "My POI"}, {attr_icon_src, "shop.svg"}}};
         poi.item.type = type_poi_custom0;
-        dl.display_add(items, &poi.item, std::span(coords).first(1));
+        MapItem custom(&poi.item);
+        dl.display_add(items, custom, std::span(coords).first(1));
         QCOMPARE(items[1].label, "My POI");
         QCOMPARE(items[1].icon_src, "shop.svg");
     }

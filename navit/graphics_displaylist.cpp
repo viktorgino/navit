@@ -1,15 +1,7 @@
 #include "graphics_displaylist.h"
-#include "core/c_memory.h"
 #include "core/logging.h"
 
 #include <algorithm>
-
-extern void *route_selection;
-
-/**
- * @brief number of coordinates that is enough for almost every item
- */
-static constexpr size_t DEFAULT_COORD_COUNT = 16384;
 
 #pragma region Init
 
@@ -128,90 +120,38 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
 #pragma region Draw
 
 void GraphicsDisplayList::do_draw(int cancel, int flags) {
-    struct item *item;
     int workload = 0;
-    enum projection pro = projection_none;
-
-    /* grows if an item has more coordinates */
-    if (m_coords.empty()) m_coords.resize(DEFAULT_COORD_COUNT);
 
     if (m_order != m_order_hashed || m_layout != m_layout_hashed) {
         update_types();
         m_order_hashed = m_order;
         m_layout_hashed = m_layout;
     }
-    if (m_trans) pro = m_trans->pro();
-    while (!cancel) {
-        if (!m_mapset_handle) m_mapset_handle = mapset_open(m_mapset);
-        if (!m) {
-            m = mapset_next(m_mapset_handle, 1);
-            if (!m) {
-                mapset_close(m_mapset_handle);
-                m_mapset_handle = NULL;
-                break;
-            }
-            m_map_projection = map_projection(m);
-            if (route_selection)
-                m_map_selection = (map_selection *)route_selection;
-            else
-                m_map_selection = get_selection();
-            m_map_rect = map_rect_new(m, m_map_selection);
+    if (!cancel && !m_cursor && m_trans) {
+        const MapQuery query{.area = m_trans->visibleArea(), .pro = m_trans->pro(), .order = m_order};
+        m_cursor.emplace(MapSet(m_mapset).maps(), query);
+    }
+    while (!cancel && m_cursor) {
+        const MapCursor::Step step = m_cursor->step();
+        if (step == MapCursor::Step::End) break;
+        if (step == MapCursor::Step::Busy) {
+            if (m_workload) return;
+            continue;
         }
-        if (m_map_rect) {
-            while ((item = map_rect_get_item(m_map_rect))) {
-                if (item == &busy_item) {
-                    if (m_workload) return;
-                    continue;
-                }
-                std::vector<displayitem> *items = get_items(item->type);
-                if (!items) continue;
-
-                const auto get_coords = [&] {
-                    return item_coord_get_within_selection(
-                        item, m_coords.data(), item->type < type_line ? 1 : m_coords.size(), m_map_selection);
-                };
-                int count = get_coords();
-                /* abort if no coordinates within selection at all */
-                if (!count) continue;
-                if (count == static_cast<int>(m_coords.size())) {
-                    /* There may be more, increase to required space, or double space if it isn't known */
-                    item_coord_rewind(item);
-                    const int coords_left = item_coords_left(item);
-                    m_coords.resize(coords_left > 0 ? coords_left + 2 : m_coords.size() * 2);
-                    dbg(lvl_debug, "point count overflow %d for %s " ITEM_ID_FMT ". Increase to %d", count,
-                        item_to_name(item->type), ITEM_ID_ARGS(*item), (int)m_coords.size());
-                    item_coord_rewind(item);
-                    count = get_coords();
-                    if (count <= 0) continue;
-                }
-                if (m_map_projection != pro) {
-                    for (struct coord &c : std::span(m_coords).first(count))
-                        c = to_coord(convert_projection(to_point2i(c), m_map_projection, pro));
-                }
-
-                display_add(*items, item, {m_coords.data(), static_cast<size_t>(count)});
-                if (++workload == m_workload) return;
-            }
-            map_rect_destroy(m_map_rect);
-        }
-        if (!route_selection) map_selection_destroy(m_map_selection);
-        m_map_rect = NULL;
-        m_map_selection = NULL;
-        m = NULL;
+        MapItem &item = m_cursor->item();
+        std::vector<displayitem> *items = get_items(item.type());
+        if (!items) continue;
+        const std::span<const Point2i> coords = item.coordsInArea();
+        if (coords.empty()) continue;
+        display_add(*items, item, coords);
+        if (++workload == m_workload) return;
     }
     m_load_step.stop();
+    m_cursor.reset();
     busy = 0;
-    if (!cancel) qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
-    if (!cancel && m_trans) draw(*m_trans, m_layout, flags);
-    map_rect_destroy(m_map_rect);
-    if (!route_selection) map_selection_destroy(m_map_selection);
-    mapset_close(m_mapset_handle);
-    m_map_rect = NULL;
-    m_map_selection = NULL;
-    m = NULL;
-    m_mapset_handle = NULL;
-    /* don't keep a huge buffer because of a single item */
-    if (m_coords.size() > DEFAULT_COORD_COUNT) std::vector<struct coord>().swap(m_coords);
+    if (cancel) return;
+    qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
+    if (m_trans) draw(*m_trans, m_layout, flags);
 }
 
 void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags) {
@@ -241,65 +181,14 @@ int GraphicsDisplayList::draw_cancel() {
 #pragma endregion
 #pragma region Display Add
 
-/**
- * @brief Add the holes of a polygon to a displayitem
- *
- * @param di displayitem to add the holes to
- * @param item to extract holes from
- */
-void GraphicsDisplayList::display_add_holes(displayitem &di, struct item *item) {
-    struct attr attr;
-    item_attr_rewind(item);
-    while (item_attr_get(item, attr_poly_hole, &attr)) {
-        PointList &hole = di.holes.emplace_back();
-        hole.reserve(attr.u.poly_hole->coord_count);
-        for (int i = 0; i < attr.u.poly_hole->coord_count; i++) hole.push_back(to_point2i(attr.u.poly_hole->coord[i]));
-    }
-}
-
-/**
- * @brief Get a text attribute of an item, converted from the character set of its map
- */
-static QString get_item_text(struct item *item, enum attr_type type) {
-    struct attr attr;
-    item_attr_rewind(item);
-    if (!item_attr_get(item, type, &attr) || !attr.u.str) return {};
-    if (!item->map || !map_requires_conversion(item->map)) return QString::fromUtf8(attr.u.str);
-    char *text = map_convert_string(item->map, attr.u.str);
-    const QString ret = QString::fromUtf8(text);
-    map_convert_free(text);
-    return ret;
-}
-
-void GraphicsDisplayList::display_add(
-    std::vector<displayitem> &items, struct item *item, std::span<const struct coord> coords) {
+void GraphicsDisplayList::display_add(std::vector<displayitem> &items, MapItem &item, std::span<const Point2i> coords) {
     displayitem &di = items.emplace_back();
-    struct attr attr;
-
-    if (item_is_custom_poi(*item)) di.icon_src = get_item_text(item, attr_icon_src);
-    di.label = get_item_text(item, attr_label);
-
-    /* check for and remember flags (for underground drawing) */
-    item_attr_rewind(item);
-    if (item_attr_get(item, attr_flags, &attr)) di.flags = attr.u.num;
-    display_add_holes(di, item);
-
-    di.item = *item;
-    di.coords.reserve(coords.size());
-    for (const struct coord &c : coords) di.coords.push_back(to_point2i(c));
-}
-#pragma endregion
-#pragma region Selection
-
-struct map_selection *GraphicsDisplayList::get_selection() {
-    if (!m_trans) return nullptr;
-    const CoordRect area = m_trans->visibleArea();
-    /* map_selection_destroy() frees it */
-    auto *selection = new (c_alloc(sizeof(struct map_selection))) map_selection{};
-    selection->u.c_rect = convert_area(area, m_trans->pro(), m_map_projection).toMap();
-    selection->order = m_order;
-    selection->range = item_range_all;
-    return selection;
+    di.item = item.ref();
+    di.coords.assign(coords.begin(), coords.end());
+    if (item.type().isCustomPoi()) di.icon_src = item.text(attr_icon_src);
+    di.label = item.text(attr_label);
+    di.flags = item.number(attr_flags).value_or(0);
+    di.holes = item.holes();
 }
 
 #pragma endregion

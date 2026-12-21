@@ -92,9 +92,8 @@ extern "C" {
                                                         *  default behavior, can be NULL for some object types */
     };
 
-    extern struct object_func map_func, mapset_func, tracking_func, maps_func, layout_func, roadprofile_func,
-        vehicleprofile_func, layer_func, profile_option_func, log_func, speech_func, navigation_func, route_func,
-        traffic_func;
+    extern struct object_func map_func, mapset_func, tracking_func, layout_func, roadprofile_func, vehicleprofile_func,
+        layer_func, profile_option_func, log_func, speech_func, navigation_func, route_func, traffic_func;
 
 #define HAS_OBJECT_FUNC(x)                                                                                         \
     ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_trackingo ||     \

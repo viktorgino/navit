@@ -32,7 +32,7 @@ extern "C" {
 
 Q_DECLARE_METATYPE(struct item *)
 
-struct Address {
+struct SearchAddress {
     QString country;
     QString town;
     QString street;
@@ -45,7 +45,7 @@ struct SearchResult {
     QString icon;
     QString label;
     struct pcoord coords;
-    struct Address address;
+    struct SearchAddress address;
 };
 
 Q_DECLARE_METATYPE(SearchResult)
