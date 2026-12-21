@@ -31,6 +31,8 @@
 
 #include "vehicle.h"
 
+#include <QDateTime>
+
 #include "core/logging.h"
 
 extern "C" {
@@ -75,7 +77,7 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
     if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin)) {
         pluginObj->setParent(this);
         connect(pluginObj, SIGNAL(positionValidChanged(bool)), this, SIGNAL(positionValidChanged(bool)));
-        connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SIGNAL(positionChanged(coord_geo)));
+        connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SLOT(onPluginPositionChanged(coord_geo)));
     }
 
     dbg(lvl_debug, "leave");
@@ -214,6 +216,25 @@ double Vehicle::getSpeed() { return m_plugin->getSpeed(); }
 double Vehicle::getDirection() { return m_plugin->getDirection(); }
 int Vehicle::getFixType() { return m_plugin->getFixType(); }
 int Vehicle::getLag() { return m_plugin->getLag(); }
+
+VehicleFix Vehicle::getFix() {
+    const coord_geo pos = getPosition();
+    const QDateTime dt = QDateTime::fromString(getIso8601Time(), Qt::ISODate).toUTC();
+    return VehicleFix{
+        .coord = {static_cast<double>(pos.lat), static_cast<double>(pos.lng)},
+        .speed = getSpeed(),
+        .direction = getDirection(),
+        .valid = isPositionValid(),
+        .fixType = getFixType(),
+        .lag = getLag(),
+        .timestampSecs = dt.isValid() ? dt.toSecsSinceEpoch() : 0,
+    };
+}
+
+void Vehicle::onPluginPositionChanged(const coord_geo &position) {
+    emit positionChanged(position);
+    emit positionUpdated(getFix());
+}
 
 double *Vehicle::getSpeedPtr() {
     m_attrSpeed = getSpeed();

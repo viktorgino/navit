@@ -30,7 +30,6 @@
 #include "main.h"
 #include "route.h"
 #include "navigation.h"
-#include "track.h"
 #include "debug.h"
 #include "file.h"
 #include "start_real.h"
@@ -55,7 +54,6 @@ int navit_enter(int argc, char *const *argv) {
 
     route_init();
     navigation_init();
-    tracking_init();
     traffic_init();
 
     return 0;

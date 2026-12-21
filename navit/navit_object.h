@@ -92,14 +92,13 @@ extern "C" {
                                                         *  default behavior, can be NULL for some object types */
     };
 
-    extern struct object_func map_func, mapset_func, tracking_func, layout_func, layer_func, log_func, speech_func,
-        navigation_func, route_func, traffic_func;
+    extern struct object_func map_func, mapset_func, layout_func, layer_func, log_func, speech_func, navigation_func,
+        route_func, traffic_func;
 
-#define HAS_OBJECT_FUNC(x)                                                                                         \
-    ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_trackingo ||     \
-     (x) == attr_vehicle || (x) == attr_maps || (x) == attr_layout || (x) == attr_layer || (x) == attr_config ||   \
-     (x) == attr_script || (x) == attr_log || (x) == attr_speech || (x) == attr_navigation || (x) == attr_route || \
-     (x) == attr_traffic)
+#define HAS_OBJECT_FUNC(x)                                                                                      \
+    ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_vehicle ||    \
+     (x) == attr_maps || (x) == attr_layout || (x) == attr_layer || (x) == attr_config || (x) == attr_script || \
+     (x) == attr_log || (x) == attr_speech || (x) == attr_navigation || (x) == attr_route || (x) == attr_traffic)
 
 #define NAVIT_OBJECT          \
     struct object_func *func; \

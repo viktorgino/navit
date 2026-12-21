@@ -99,7 +99,6 @@
 #include "mapset.h"
 #include "route_protected.h"
 #include "route.h"
-#include "track.h"
 #include "transform.h"
 #include "plugin.h"
 #include "fib-1.1/fib.h"
@@ -874,13 +873,12 @@ void route_set_position(struct route *this, struct pcoord *pos) {
  * @param this The route to set the current position of
  * @param tracking The tracking to get the coordinates from
  */
-void route_set_position_from_tracking(struct route *this, struct tracking *tracking, enum projection pro) {
-    struct coord *c;
+void route_set_position_from_street(
+    struct route *this, struct coord c, int segment_pos, int street_direction, const struct street_data *sd,
+    enum projection pro) {
     struct route_info *ret;
-    struct street_data *sd;
 
     dbg(lvl_info, "enter");
-    c = tracking_get_pos(tracking);
     ret = g_new0(struct route_info, 1);
     if (!ret) {
         printf("%s:Out of memory\n", __FUNCTION__);
@@ -888,18 +886,17 @@ void route_set_position_from_tracking(struct route *this, struct tracking *track
     }
     if (this->pos) route_info_free(this->pos);
     this->pos = NULL;
-    ret->c = *c;
-    ret->lp = *c;
-    ret->pos = tracking_get_segment_pos(tracking);
-    ret->street_direction = tracking_get_street_direction(tracking);
-    sd = tracking_get_street_data(tracking);
+    ret->c = c;
+    ret->lp = c;
+    ret->pos = segment_pos;
+    ret->street_direction = street_direction;
     if (sd) {
         ret->street = street_data_dup(sd);
         route_info_distances(ret, pro);
     }
-    dbg(lvl_debug, "position 0x%x,0x%x item 0x%x,0x%x direction %d pos %d lenpos %d lenneg %d", c->x, c->y,
+    dbg(lvl_debug, "position 0x%x,0x%x item 0x%x,0x%x direction %d pos %d lenpos %d lenneg %d", c.x, c.y,
         sd ? sd->item.id_hi : 0, sd ? sd->item.id_lo : 0, ret->street_direction, ret->pos, ret->lenpos, ret->lenneg);
-    dbg(lvl_debug, "c->x=0x%x, c->y=0x%x pos=%d item=(0x%x,0x%x)", c->x, c->y, ret->pos,
+    dbg(lvl_debug, "c.x=0x%x, c.y=0x%x pos=%d item=(0x%x,0x%x)", c.x, c.y, ret->pos,
         ret->street ? ret->street->item.id_hi : 0, ret->street ? ret->street->item.id_lo : 0);
     dbg(lvl_debug, "street 0=(0x%x,0x%x) %d=(0x%x,0x%x)", ret->street ? ret->street->c[0].x : 0,
         ret->street ? ret->street->c[0].y : 0, ret->street ? ret->street->count - 1 : 0,

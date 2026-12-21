@@ -177,7 +177,6 @@ extern "C" {
             struct pcoord *pcoord;
             struct gui *gui;
             void *graphics;
-            struct tracking *tracking;
             struct itemgra *itemgra;
             struct plugin *plugin;
             struct plugins *plugins;

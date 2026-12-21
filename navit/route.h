@@ -86,7 +86,6 @@ extern "C" {
     struct route;
     struct route_info;
     struct street_data;
-    struct tracking;
     struct vehicleprofile;
     struct route *route_new(struct attr *parent, struct attr **attrs);
     struct route *route_dup(struct route *orig);
@@ -100,7 +99,9 @@ extern "C" {
     int route_contains(struct route *this_, struct item *item);
     int route_destination_reached(struct route *this_);
     void route_set_position(struct route *this_, struct pcoord *pos);
-    void route_set_position_from_tracking(struct route *this_, struct tracking *tracking, enum projection pro);
+    void route_set_position_from_street(
+        struct route *this_, struct coord c, int segment_pos, int street_direction, const struct street_data *sd,
+        enum projection pro);
     struct map_selection *route_rect(int order, struct coord *c1, struct coord *c2, int rel, int abs);
     void route_set_destinations(struct route *this_, struct pcoord *dst, int count, int async);
     int route_get_destinations(struct route *this_, struct pcoord *pc, int count);

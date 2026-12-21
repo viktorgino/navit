@@ -56,7 +56,6 @@ extern "C" {
     struct message;
     struct navigation;
     struct route;
-    struct tracking;
     struct transformation;
     struct item;
 
@@ -86,7 +85,7 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) override;
     struct mapset *get_mapset() override;
-    struct tracking *get_tracking() override;
+    Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
     int set_attr(struct attr *attr) override;
     struct navigation *get_navigation() override;
@@ -171,7 +170,7 @@ class Navit : public QObject, public NavitInterface {
     void satellitesChanged(int satellites);
 
    private slots:
-    void onVehiclePositionUpdated();
+    void onVehiclePositionUpdated(const VehicleFix &fix);
 
    private:
     NavitSignals m_signals;
@@ -222,7 +221,7 @@ class Navit : public QObject, public NavitInterface {
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
-    void updateVehiclePosition(Vehicle *vehicle);
+    void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     int add_layout(Layout *layout);
     int add_log(struct log *log);
 
@@ -247,8 +246,7 @@ class Navit : public QObject, public NavitInterface {
     void set_vehicle(Vehicle *nv);
 
     coord get_vehicle_cursor_coords(Vehicle *vehicle);
-    void get_tracking_attr(attr *_attr, const enum attr_type &type);
-    struct tracking *getActiveTracking(Vehicle *vehicle);
+    Tracking *getActiveTracking(Vehicle *vehicle);
     bool isPositionValid(Vehicle *vehicle);
     coord_geo getPosition(Vehicle *vehicle);
     double getSpeed(Vehicle *vehicle);

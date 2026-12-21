@@ -27,6 +27,7 @@
 #include "config_loader_navit.h"
 
 #include "core/core_thread.h"
+#include "core/tracking.h"
 #include "graphics.h"
 
 #include <memory>
@@ -56,6 +57,7 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     double getDirection() override;
     int getFixType() override;
     int getLag() override;
+    VehicleFix getFix();
 
     // Owned backing-storage getters for legacy C wrapper (vehicle_get_attr)
     double *getSpeedPtr();
@@ -76,9 +78,13 @@ class Vehicle : public QObject, public NavitVehicleInterface {
    signals:
     void positionValidChanged(const bool &isValid);
     void positionChanged(const coord_geo &position);
+    void positionUpdated(const VehicleFix &fix);
     void fixTypeChanged(double &hdop);
     void hdopChanged(double &hdop);
     void satellitesChanged(int satellites);
+
+   private slots:
+    void onPluginPositionChanged(const coord_geo &position);
 
    private:
     NavitVehicleConfig *m_config = nullptr;

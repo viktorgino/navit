@@ -81,11 +81,9 @@ void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
 }
 
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
-    struct attr track_attr{};
-    track_attr.type = attr_cdf_histsize;
-    track_attr.u.num = tracking.cdf_histsize;
-    struct attr *attrs[] = {&track_attr, nullptr};
-    m_current_tracking = tracking_new(NULL, attrs);
+    TrackingConfig cfg;
+    cfg.cdfHistSize = tracking.cdf_histsize;
+    m_current_tracking = new Tracking(cfg, this);
 }
 
 void PluginLoader::loadRoute(NavitRouteConfig &route) {
@@ -171,7 +169,7 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
     }
 }
 
-tracking *PluginLoader::getTracking() { return m_current_tracking; }
+Tracking *PluginLoader::getTracking() { return m_current_tracking; }
 
 route *PluginLoader::getRoute() { return m_current_route; }
 

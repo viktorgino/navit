@@ -173,13 +173,9 @@ QString VehicleDemo::getIso8601Time() { return QDateTime::currentDateTimeUtc().t
 double VehicleDemo::getSpeed() { return m_speed; }
 double VehicleDemo::getDirection() { return m_direction; }
 int VehicleDemo::getFixType() {
-    int *flags = tracking_get_current_flags(m_navit->get_tracking());
-    if (flags) {
-        if (*flags & AF_UNDERGROUND) return 0;
+    if (Tracking *tracking = m_navit->get_tracking()) {
+        if (tracking->current().streetFlags & AF_UNDERGROUND) return 0;
     }
-    else {
-        return 2;
-    }
-    return 0;
+    return 2;
 }
 int VehicleDemo::getLag() { return 0; }

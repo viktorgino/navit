@@ -28,7 +28,6 @@ extern "C" {
 #include "main.h"
 #include "navigation.h"
 #include "route.h"
-#include "track.h"
 }
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E */
@@ -116,7 +115,6 @@ class TestGraphicsQt : public QObject {
         file_init();
         route_init();
         navigation_init();
-        tracking_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

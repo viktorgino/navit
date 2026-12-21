@@ -65,7 +65,6 @@ extern "C" {
 #include "route.h"
 #include "navigation.h"
 #include "speech.h"
-#include "track.h"
 #include "log.h"
 #include "file.h"
 #include "navit_nls.h"
@@ -195,7 +194,7 @@ struct mapset *Navit::get_mapset() {
     return NULL;
 }
 
-struct tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
+Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
 
 /**
  * @brief	Get the user data directory.
@@ -953,9 +952,9 @@ void Navit::load_dynamic_mapsets() {
         route_set_mapset(m_plugins.getRoute(), mapset);
         route_set_projection(m_plugins.getRoute(), m_trans.pro());
     }
-    if (m_plugins.getTracking()) {
-        tracking_set_mapset(m_plugins.getTracking(), mapset);
-        if (m_plugins.getRoute()) tracking_set_route(m_plugins.getTracking(), m_plugins.getRoute());
+    if (Tracking *tracking = m_plugins.getTracking()) {
+        tracking->setMapSet(MapSet(mapset));
+        if (m_plugins.getRoute()) tracking->setRoute(m_plugins.getRoute());
     }
 
     // TODO: fix traffic
@@ -982,17 +981,6 @@ void Navit::load_dynamic_mapsets() {
 
     if (m_plugins.getNavigation()) {
         if ((map = navigation_get_map(m_plugins.getNavigation()))) {
-            struct attr map_a, active;
-            map_a.type = attr_map;
-            map_a.u.map = map;
-            active.type = attr_active;
-            active.u.num = 0;
-            mapset_add_attr(mapset, &map_a);
-            map_set_attr(map, &active);
-        }
-    }
-    if (m_plugins.getTracking()) {
-        if ((map = tracking_get_map(m_plugins.getTracking()))) {
             struct attr map_a, active;
             map_a.type = attr_map;
             map_a.u.map = map;
@@ -1148,8 +1136,8 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
     }
     else {
         int mdir;
-        if (m_plugins.getTracking() && m_config.tracking_flag) {
-            mdir = tracking_get_angle(m_plugins.getTracking()) - m_config.orientation;
+        if (Tracking *tracking = m_plugins.getTracking(); tracking && m_config.tracking_flag) {
+            mdir = static_cast<int>(tracking->current().direction) - m_config.orientation;
         }
         else {
             mdir = getDirection(m_plugins.getVehicle()) - m_config.orientation;
@@ -1495,9 +1483,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
         case attr_tracking:
             attr->u.num = m_config.tracking_flag;
             break;
-        case attr_trackingo:
-            attr->u.tracking = m_plugins.getTracking();
-            break;
         case attr_transformation:
             attr->u.transformation = &m_trans;
             break;
@@ -1721,15 +1706,15 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
  *
  * This is done on the core thread, which draws the vehicle and calculates the route.
  */
-void Navit::onVehiclePositionUpdated() {
+void Navit::onVehiclePositionUpdated(const VehicleFix &fix) {
     Vehicle *vehicle = qobject_cast<Vehicle *>(sender());
     assert(vehicle);
-    CoreThread::post([this, vehicle] { updateVehiclePosition(vehicle); });
+    CoreThread::post([this, vehicle, fix] { updateVehiclePosition(vehicle, fix); });
 }
 
-void Navit::updateVehiclePosition(Vehicle *vehicle) {
+void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     struct pcoord cursor_pc;
-    struct tracking *tracking = getActiveTracking(vehicle);
+    Tracking *tracking = getActiveTracking(vehicle);
     std::vector<struct pcoord> destinations;
 
     enum projection pro = m_trans_cursor.pro();
@@ -1738,11 +1723,13 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     char *destination_file;
     char *description;
 
+    if (tracking) {
+        tracking->setProfile(m_vehicleprofile);
+        tracking->setProjection(pro);
+        tracking->update(fix);
+    }
     /* also needed if the map is drawn by another renderer */
     if (m_ready & 1) layout_switch();
-    if (tracking) {
-        tracking_update(tracking, vehicle, m_vehicleprofile, pro);
-    }
 
     if (!isPositionValid(vehicle)) return;
 
@@ -1756,8 +1743,12 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     cursor_pc.y = cursorCoord.y;
     cursor_pc.pro = pro;
     if (m_plugins.getRoute()) {
-        if (tracking)
-            route_set_position_from_tracking(m_plugins.getRoute(), tracking, pro);
+        if (tracking) {
+            const TrackingUpdate &u = tracking->current();
+            route_set_position_from_street(
+                m_plugins.getRoute(), {u.snappedMapCoord.x, u.snappedMapCoord.y}, u.segmentIndex, u.streetDirection,
+                tracking->currentStreetData(), pro);
+        }
         else
             route_set_position(m_plugins.getRoute(), &cursor_pc);
     }
@@ -1823,7 +1814,7 @@ void Navit::useVehicleProfile(const VehicleProfile &profile) {
     if (m_vehicleprofile == &profile) return;
     qCInfo(lcCore) << "Using the vehicle profile" << profile.name;
     m_vehicleprofile = &profile;
-    /* the tracking gets it with the next position */
+    if (Tracking *tracking = m_plugins.getTracking()) tracking->setProfile(&profile);
     if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), &profile);
     emit m_signals.vehicleProfileChanged();
 }
@@ -1858,7 +1849,7 @@ int Navit::add_vehicle(Vehicle *vehicle) {
     if (!m_plugins.getVehicles().contains(vehicle)) m_plugins.getVehicles().append(vehicle);
 
     vehicle->connect(vehicle, &Vehicle::positionValidChanged, this, &Navit::positionValidChanged);
-    vehicle->connect(vehicle, &Vehicle::positionChanged, this, &Navit::onVehiclePositionUpdated);
+    vehicle->connect(vehicle, &Vehicle::positionUpdated, this, &Navit::onVehiclePositionUpdated);
     vehicle->connect(vehicle, &Vehicle::fixTypeChanged, this, &Navit::fixTypeChanged);
     vehicle->connect(vehicle, &Vehicle::hdopChanged, this, &Navit::hdopChanged);
     vehicle->connect(vehicle, &Vehicle::satellitesChanged, this, &Navit::satellitesChanged);
@@ -1884,7 +1875,7 @@ void Navit::layout_switch() {
     const QString day_layout = m_layout_current->getDaylayout(), night_layout = m_layout_current->getNightlayout();
 
     if (m_config.tunnel_nightlayout) {
-        if (tracking_get_current_tunnel(m_plugins.getTracking())) {
+        if (Tracking *tracking = m_plugins.getTracking(); tracking && tracking->current().inTunnel) {
             if (m_layout_before_tunnel.isEmpty() && !night_layout.isEmpty()) {
                 const QString current = m_layout_current->getName();
                 if (!set_layout_by_name(night_layout)) m_layout_before_tunnel = current;
@@ -1954,57 +1945,35 @@ int Navit::set_layout_by_name(const QString &name) {
  *
  * @return The tracking, or `nullptr` if the position reported by the vehicle has to be used
  */
-struct tracking *Navit::getActiveTracking(Vehicle *vehicle) {
+Tracking *Navit::getActiveTracking(Vehicle *vehicle) {
     /* tracking can't match the position to a street without a vehicle profile */
     if (m_plugins.getVehicle() != vehicle || !m_config.tracking_flag || !m_vehicleprofile) return nullptr;
     return m_plugins.getTracking();
 }
 bool Navit::isPositionValid(Vehicle *vehicle) {
-    struct tracking *tracking = getActiveTracking(vehicle);
-    if (tracking) {
-        struct attr attr;
-        tracking_get_attr(tracking, attr_position_valid, &attr, nullptr);
-        return attr.u.num == attr_position_valid_valid;
+    if (Tracking *tracking = getActiveTracking(vehicle)) {
+        return tracking->current().validity == TrackingValidity::Valid;
     }
-    else {
-        return vehicle->isPositionValid();
-    }
+    return vehicle->isPositionValid();
 }
 coord_geo Navit::getPosition(Vehicle *vehicle) {
-    struct tracking *tracking = getActiveTracking(vehicle);
-    if (tracking) {
-        struct attr attr;
-        tracking_get_attr(tracking, attr_position_coord_geo, &attr, nullptr);
-        coord_geo ret = *attr.u.coord_geo;
-        return ret;
+    if (Tracking *tracking = getActiveTracking(vehicle)) {
+        const GeoCoord &g = tracking->current().snappedCoord;
+        return {static_cast<float>(g.lng), static_cast<float>(g.lat)};
     }
-    else {
-        return vehicle->getPosition();
-    }
+    return vehicle->getPosition();
 }
 double Navit::getSpeed(Vehicle *vehicle) {
-    struct tracking *tracking = getActiveTracking(vehicle);
-    if (tracking) {
-        struct attr attr;
-        tracking_get_attr(tracking, attr_position_speed, &attr, nullptr);
-        double ret = *attr.u.numd;
-        return ret;
+    if (Tracking *tracking = getActiveTracking(vehicle)) {
+        return tracking->current().speed;
     }
-    else {
-        return vehicle->getSpeed();
-    }
+    return vehicle->getSpeed();
 }
 double Navit::getDirection(Vehicle *vehicle) {
-    struct tracking *tracking = getActiveTracking(vehicle);
-    if (tracking) {
-        struct attr attr;
-        tracking_get_attr(tracking, attr_position_direction, &attr, nullptr);
-        double ret = *attr.u.numd;
-        return ret;
+    if (Tracking *tracking = getActiveTracking(vehicle)) {
+        return tracking->current().direction;
     }
-    else {
-        return vehicle->getDirection();
-    }
+    return vehicle->getDirection();
 }
 
 NavitVehicleInterface *Navit::getVehicle() { return m_plugins.getVehicle(); }

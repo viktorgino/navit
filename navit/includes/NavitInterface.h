@@ -23,6 +23,7 @@ struct attr_iter {
 };
 
 class BookmarksStore;
+class Tracking;
 
 class NavitVehicleInterface {
    public:
@@ -61,7 +62,7 @@ class NavitInterface {
     virtual const std::vector<VehicleProfile> &getVehicleProfiles() const = 0;
     virtual int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) = 0;
     virtual struct mapset *get_mapset() = 0;
-    virtual struct tracking *get_tracking() = 0;
+    virtual Tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
     virtual int set_attr(struct attr *attr) = 0;
     virtual struct navigation *get_navigation() = 0;

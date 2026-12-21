@@ -2,11 +2,11 @@
 
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/tracking.h"
 
 extern "C" {
 #include "attr.h"
 #include "navit_nls.h"
-#include "track.h"
 }
 
 /** In ms, there is no search for every letter while the user is typing */
@@ -121,9 +121,7 @@ void NavitSearchModel::selectDefaultCountry() {
     int id = 0;
     CoreThread::run(
         [&] {
-            struct tracking *tracking = m_navitInstance->getNavit().get_tracking();
-            struct attr attr{};
-            if (tracking && tracking_get_attr(tracking, attr_country_id, &attr, nullptr)) id = attr.u.num;
+            if (Tracking *tracking = m_navitInstance->getNavit().get_tracking()) id = tracking->current().countryId;
         },
         true);
     const Country *country = find_country(id);

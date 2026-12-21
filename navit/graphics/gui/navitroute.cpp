@@ -6,6 +6,7 @@
 
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/tracking.h"
 
 NavitRoute::NavitRoute() : m_status(Invalid) {}
 void listIcons(NavitInstance *navitInstance) {
@@ -90,14 +91,12 @@ void read_route(struct route *route, RouteSnapshot &ret) {
     }
 }
 
-void read_tracking(struct tracking *tracking, RouteSnapshot &ret) {
-    struct attr attr;
-    if (tracking_get_attr(tracking, attr_maxspeed, &attr, nullptr)) ret.speedLimit = int(attr.u.num);
-    QString street;
-    if (tracking_get_attr(tracking, attr_street_name, &attr, nullptr)) street = QString::fromUtf8(attr.u.str);
-    if (tracking_get_attr(tracking, attr_street_name_systematic, &attr, nullptr)) {
-        const QString number = QString::fromUtf8(attr.u.str);
-        street = street.isEmpty() ? number : QString("%1 (%2)").arg(street, number);
+void read_tracking(const Tracking *tracking, RouteSnapshot &ret) {
+    const TrackingUpdate &u = tracking->current();
+    ret.speedLimit = u.speedLimit;
+    QString street = u.streetName;
+    if (!u.streetNameSystematic.isEmpty()) {
+        street = street.isEmpty() ? u.streetNameSystematic : QString("%1 (%2)").arg(street, u.streetNameSystematic);
     }
     ret.currentStreet = street;
 }
@@ -109,7 +108,7 @@ RouteSnapshot read_snapshot(NavitInterface &navit) {
             ret.destinationCount = navit.get_destination_count();
             if (struct navigation *nav = navit.get_navigation()) read_navigation(nav, ret);
             if (struct route *route = navit.get_route()) read_route(route, ret);
-            if (struct tracking *tracking = navit.get_tracking()) read_tracking(tracking, ret);
+            if (Tracking *tracking = navit.get_tracking()) read_tracking(tracking, ret);
         },
         true);
     return ret;

@@ -4,11 +4,11 @@
 
 #include "NavitInterfaces.h"
 #include "core/core_thread.h"
+#include "core/tracking.h"
 #include <cmath>
 
 extern "C" {
 #include "debug.h"
-#include "track.h"
 #include "map.h"
 #include "route.h"
 #include "transform.h"

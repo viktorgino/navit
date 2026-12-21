@@ -463,7 +463,6 @@ ATTR(bookmarks)
 ATTR(former_destination_map)
 ATTR(graphics)
 ATTR(gui)
-ATTR(trackingo) /* fixme */
 ATTR(plugins)
 ATTR(layer)
 ATTR(itemgra)

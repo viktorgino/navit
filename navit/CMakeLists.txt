@@ -72,7 +72,6 @@ add_library(
     param.c
     route.c
     speech.c
-    track.c
     core/geo_coord.h
     traffic.c
     util.cpp

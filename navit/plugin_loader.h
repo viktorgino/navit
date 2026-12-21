@@ -5,11 +5,11 @@
 #include "NavitInterfaces.h"
 #include "config_loader.h"
 #include "core/logging.h"
+#include "core/tracking.h"
 #include "vehicle.h"
 
 extern "C" {
 #include "debug.h"
-#include "track.h"
 #include "route.h"
 #include "navigation.h"
 #include "mapset.h"
@@ -26,7 +26,7 @@ class PluginLoader : public QObject {
 
     void loadModules();
 
-    tracking *getTracking();
+    Tracking *getTracking();
     route *getRoute();
     navigation *getNavigation();
     Vehicle *getVehicle();
@@ -47,7 +47,7 @@ class PluginLoader : public QObject {
     QVector<Vehicle *> m_vehicles;
 
     Vehicle *m_current_vehicle = nullptr;
-    tracking *m_current_tracking = nullptr;
+    Tracking *m_current_tracking = nullptr;
     route *m_current_route = nullptr;
     navigation *m_current_navigation = nullptr;
     mapset *m_current_mapset = nullptr;

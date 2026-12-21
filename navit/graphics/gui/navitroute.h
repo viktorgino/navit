@@ -24,7 +24,6 @@ extern "C" {
 #include "route.h"
 #include "navigation.h"
 #include "graphics.h"
-#include "track.h"
 }
 
 #include "navit.h"
