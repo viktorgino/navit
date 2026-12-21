@@ -162,8 +162,8 @@ endif()
 add_custom_target(images ALL DEPENDS ${IMAGE_TARGETS})
 add_custom_target(
     images_resource
-    COMMAND mkdir -p ../resources/share/navit/xpm
-    COMMAND cp ${IMAGE_TARGETS} ../resources/share/navit/xpm)
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/../resources/share/navit/xpm
+    COMMAND ${CMAKE_COMMAND} -E copy ${IMAGE_TARGETS} ${CMAKE_CURRENT_BINARY_DIR}/../resources/share/navit/xpm)
 add_dependencies(images_resource images)
 
 install(

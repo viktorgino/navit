@@ -11,12 +11,6 @@ set(QWIDGET 0)
 
 set(HAVE_FREETYPE 0)
 
-find_package(PkgConfig REQUIRED)
-find_package(Qt5 REQUIRED COMPONENTS Core Quick Quick3D)
-
-pkg_check_modules(GMODULE REQUIRED IMPORTED_TARGET gmodule-2.0)
-pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
-
 qt5_add_resources(QT5_QRC "graphics_qt5.qrc")
 qt5_add_resources(GUI_QT5_QML_QRC "gui/gui_qt5_qml.qrc")
 

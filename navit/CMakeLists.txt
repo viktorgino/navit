@@ -1,33 +1,10 @@
-cmake_minimum_required(VERSION 3.14)
-
-project(
-    navit
-    VERSION 0.1
-    LANGUAGES C CXX)
-
-set(CMAKE_INCLUDE_CURRENT_DIR ON)
-
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include(GenerateExportHeader)
 
 add_subdirectory(fib-1.1)
 add_subdirectory(graphics)
 add_subdirectory(map/binfile)
 add_subdirectory(map/textfile)
 add_subdirectory(vehicle/demo)
-
-find_package(PkgConfig REQUIRED)
-find_package(Qt5 REQUIRED COMPONENTS Core Quick Svg Quick3D)
-# find_package(GEOS 3.10 REQUIRED)
-
-pkg_check_modules(GMODULE REQUIRED IMPORTED_TARGET gmodule-2.0)
-pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
-pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig>=2.2.0)
-pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 set(NAVIT_LIBS
     Qt5::Core
@@ -36,13 +13,12 @@ set(NAVIT_LIBS
     Qt5::Quick3D
     PkgConfig::GMODULE
     PkgConfig::GLIB2
-    ${GLIB_LIBRARIES}
     PkgConfig::FONTCONFIG
     PkgConfig::ZLIB
     fib)
 if(LIBLZMA_FOUND)
     list(APPEND NAVIT_LIBS ${LIBLZMA_LIBRARIES})
-endif(LIBLZMA_FOUND)
+endif()
 
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -106,6 +82,16 @@ add_library(
     config_loader_layout.h
     graphics_polygons.cpp)
 
+generate_export_header(navit_core EXPORT_MACRO_NAME NAVIT_CORE_EXPORT EXPORT_FILE_NAME
+                       "${CMAKE_BINARY_DIR}/navit_core_export.h")
+
+if(MSVC)
+    target_compile_options(navit_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4>)
+else()
+    target_compile_options(navit_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-unused-parameter>
+                                              $<$<COMPILE_LANGUAGE:C>:-Wall>)
+endif()
+
 if(WIN32)
     target_sources(navit_core PRIVATE support/win32/mmap.c)
     target_compile_definitions(navit_core PUBLIC HAVE_API_WIN32_BASE=1 HAVE_API_WIN32=1)
@@ -117,42 +103,33 @@ endif()
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
 target_link_libraries(navit_core ${NAVIT_LIBS})
-link_directories(${GTK2_LIBRARY_DIRS})
-add_definitions(${GTK2_CFLAGS_OTHER})
 
-target_include_directories(navit_core PRIVATE ${GLIB_INCLUDE_DIRS})
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
-                                             ${CMAKE_CURRENT_SOURCE_DIR}/includes/)
-
-# target_link_libraries(navit_core INTERFACE ${GLIB_LDFLAGS})
+                                             ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})
 
 set_target_properties(
     navit_core
     PROPERTIES COMPILE_DEFINITIONS
                "MODULE=navit;LIBDIR=\"${CMAKE_INSTALL_PREFIX}/${LIB_DIR}\";PREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
 
-# Install all XML files
+# Install/copy all XML files
 set(XMLCFG_ALL_FILE_PREFIXES
     "navit;navit_layout_car;navit_layout_car_dark;navit_layout_car_android;navit_layout_car_simple;navit_layout_bike;navit_layout_th;navit_layout_car_modern"
 )
 set(XML_FILES "")
 foreach(XMLFILE_PREFIX ${XMLCFG_ALL_FILE_PREFIXES})
-    set(XML_FILES ${XML_FILES} ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml)
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml
-            DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/${XMLFILE_PREFIX}.xml)
+    list(APPEND XML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml)
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml DESTINATION ${SHARE_DIR})
 endforeach()
-message("Copying files: ${XML_FILES}")
 add_custom_target(navit_config_xml ALL COMMAND ${CMAKE_COMMAND} -E copy ${XML_FILES} ${CMAKE_BINARY_DIR})
 
-# Install all JSON files
+# Install/copy all JSON files
 set(JSONCFG_ALL_FILE_PREFIXES "navit;navit_layout_car_modern")
 set(JSON_FILES "")
 foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
-    set(JSON_FILES ${JSON_FILES} ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json)
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json
-            DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/${JSONFILE_PREFIX}.json)
+    list(APPEND JSON_FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json)
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json DESTINATION ${SHARE_DIR})
 endforeach()
-message("Copying files: ${JSON_FILES}")
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
 target_link_libraries(graphics_qt5 navit_core)
@@ -164,7 +141,11 @@ qt5_add_resources(NAVIT_QRC "navit.qrc")
 
 add_executable(navit_app start_real.cpp ${NAVIT_QRC})
 target_link_libraries(navit_app PRIVATE navit_core ${NAVIT_LIBS})
-# target_link_libraries(navit_app INTERFACE graphics_qt5 vehicle_demo map_binfile)
+if(MSVC)
+    target_compile_options(navit_app PRIVATE /W4)
+else()
+    target_compile_options(navit_app PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
 target_include_directories(navit_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/ ${CMAKE_CURRENT_SOURCE_DIR}/includes/)
 
 add_custom_command(

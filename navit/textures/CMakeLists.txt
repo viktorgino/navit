@@ -128,8 +128,8 @@ endif()
 add_custom_target(textures ALL DEPENDS ${TEXTURE_TARGETS})
 add_custom_target(
     textures_resource
-    COMMAND mkdir -p ../resources/share/navit/textures
-    COMMAND cp ${TEXTURE_TARGETS} ../resources/share/navit/textures)
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/../resources/share/navit/textures
+    COMMAND ${CMAKE_COMMAND} -E copy ${TEXTURE_TARGETS} ${CMAKE_CURRENT_BINARY_DIR}/../resources/share/navit/textures)
 add_dependencies(textures_resource textures)
 
 install(
