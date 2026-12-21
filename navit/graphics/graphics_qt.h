@@ -48,13 +48,13 @@ struct graphics_image_priv {
     QPixmap *pixmap;
 };
 
-class GraphicsQt5;
+class GraphicsQt;
 
-class GraphicsContextQt5 : public QObject, public NavitGraphicsContextInterface {
+class GraphicsContextQt : public QObject, public NavitGraphicsContextInterface {
     Q_OBJECT
    public:
-    GraphicsContextQt5();
-    ~GraphicsContextQt5();
+    GraphicsContextQt();
+    ~GraphicsContextQt();
     void set_linewidth(int width) override;
     void set_dashes(int width, int offset, unsigned char dash_list[], int n) override;
     void set_foreground(const QColor &c) override;
@@ -68,24 +68,24 @@ class GraphicsContextQt5 : public QObject, public NavitGraphicsContextInterface 
     QBrush &bg_brush();
 
    private:
-    GraphicsQt5 *m_graphics;
+    GraphicsQt *m_graphics;
     QPen m_pen;
     QBrush m_brush;
     QPen m_bg_pen;
     QBrush m_bg_brush;
 };
 
-class GraphicsQt5 : public QObject, public NavitGraphicsInterface {
+class GraphicsQt : public QObject, public NavitGraphicsInterface {
     Q_OBJECT
    public:
 #if HAVE_FREETYPE
-    GraphicsQt5(Navit &nav, graphics_methods *meth, callback_list *cbl);
-#error "GraphicsQt5 doesn't implement freetype"
+    GraphicsQt(Navit &nav, graphics_methods *meth, callback_list *cbl);
+#error "GraphicsQt doesn't implement freetype"
 #else
-    GraphicsQt5(NavitInterface &navit, callback_list *cbl, QObject *parent = 0);
-    GraphicsQt5(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
+    GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent = 0);
+    GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
 #endif
-    ~GraphicsQt5();
+    ~GraphicsQt();
     void emit_update();
 
     void draw_mode(enum draw_mode_num mode) override;
@@ -125,27 +125,27 @@ class GraphicsQt5 : public QObject, public NavitGraphicsInterface {
 
     void overlay_disable(int disable) override;
     void overlay_resize(struct point *p, int w, int h, int wraparound) override;
-    void overlay_add(GraphicsQt5 &overlay);
-    void overlay_remove(GraphicsQt5 &overlay);
-    QSet<GraphicsQt5 *> &overlay_get_all();
+    void overlay_add(GraphicsQt &overlay);
+    void overlay_remove(GraphicsQt &overlay);
+    QSet<GraphicsQt *> &overlay_get_all();
 
     bool is_root();
     bool disabled();
     void resize(int w, int h);
     QRect rect();
     QPixmap &pixmap();
-    GraphicsContextQt5 *get_background_gc();
+    GraphicsContextQt *get_background_gc();
 
     NavitInstance &get_navit_instance();
    signals:
     void update();
 
    private:
-    GraphicsQt5 *m_parent;
+    GraphicsQt *m_parent;
     callback_list *m_callbacks;
     NavitInstance m_navitInstance;
 
-    QSet<GraphicsQt5 *> m_overlays;
+    QSet<GraphicsQt *> m_overlays;
     QElapsedTimer m_elapsedTimer;
     QPixmap m_pixmap;
     QPainter *m_painter = nullptr;
@@ -155,7 +155,7 @@ class GraphicsQt5 : public QObject, public NavitGraphicsInterface {
     int m_y = 0;
     int m_scroll_x = 0;
     int m_scroll_y = 0;
-    GraphicsContextQt5 *m_background_gc;
+    GraphicsContextQt *m_background_gc;
 #if HAVE_FREETYPE
     struct font_priv *(*font_freetype_new)(void *meth);
     struct font_freetype_methods freetype_methods;

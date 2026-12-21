@@ -28,7 +28,9 @@ extern "C" {
 #include <string.h>
 
 #ifdef _WIN32
+#if !defined(__GNUC__) && !defined(__clang__)
 #define __PRETTY_FUNCTION__ __FUNCTION__
+#endif
 
 /* Uncomment the following define to enable MSVC's memory debugging support */
 /*#define _CRTDBG_MAP_ALLOC*/

@@ -7,15 +7,18 @@ add_subdirectory(map/textfile)
 add_subdirectory(vehicle/demo)
 
 set(NAVIT_LIBS
-    Qt5::Core
-    Qt5::Quick
-    Qt5::Svg
-    Qt5::Quick3D
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::Svg
     PkgConfig::GMODULE
     PkgConfig::GLIB2
     PkgConfig::FONTCONFIG
     PkgConfig::ZLIB
     fib)
+if(TARGET Qt6::Quick3D)
+    list(APPEND NAVIT_LIBS Qt6::Quick3D)
+endif()
 if(LIBLZMA_FOUND)
     list(APPEND NAVIT_LIBS ${LIBLZMA_LIBRARIES})
 endif()
@@ -132,12 +135,12 @@ foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
 endforeach()
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
-target_link_libraries(graphics_qt5 navit_core)
+target_link_libraries(graphics_qt navit_core)
 target_link_libraries(map_binfile navit_core)
 target_link_libraries(map_textfile navit_core)
 target_link_libraries(vehicle_demo navit_core)
 
-qt5_add_resources(NAVIT_QRC "navit.qrc")
+qt_add_resources(NAVIT_QRC "navit.qrc")
 
 add_executable(navit_app start_real.cpp ${NAVIT_QRC})
 target_link_libraries(navit_app PRIVATE navit_core ${NAVIT_LIBS})

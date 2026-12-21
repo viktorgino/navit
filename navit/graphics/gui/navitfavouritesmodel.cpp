@@ -67,7 +67,7 @@ void NavitFavouritesModel::update() {
 
                     QVariantMap recentItem;
                     recentItem.insert("coords", coords);
-                    recentItem.insert("label", attr.u.str);
+                    recentItem.insert("label", QString::fromUtf8(attr.u.str));
 
                     beginInsertRows(QModelIndex(), rowCount(), rowCount());
                     m_favourites.append(recentItem);

@@ -1,15 +1,15 @@
-#include "qt5graphicsworker.h"
+#include "qtgraphicsworker.h"
 
-Qt5GraphicsWorker::Qt5GraphicsWorker(QObject *parent) : QObject(parent) {
-    dbg(lvl_debug, "qt5_navit_timer object created")
+QtGraphicsWorker::QtGraphicsWorker(QObject *parent) : QObject(parent) {
+    dbg(lvl_debug, "qt_navit_timer object created")
 
-        connect(this, &Qt5GraphicsWorker::addIdle, this, &Qt5GraphicsWorker::addIdleHandler);
-    connect(this, &Qt5GraphicsWorker::addTimeout, this, &Qt5GraphicsWorker::addTimeoutHandler);
-    connect(this, &Qt5GraphicsWorker::removeIdle, this, &Qt5GraphicsWorker::removeIdleHandler);
-    connect(this, &Qt5GraphicsWorker::removeTimeout, this, &Qt5GraphicsWorker::removeTimeoutHandler);
+        connect(this, &QtGraphicsWorker::addIdle, this, &QtGraphicsWorker::addIdleHandler);
+    connect(this, &QtGraphicsWorker::addTimeout, this, &QtGraphicsWorker::addTimeoutHandler);
+    connect(this, &QtGraphicsWorker::removeIdle, this, &QtGraphicsWorker::removeIdleHandler);
+    connect(this, &QtGraphicsWorker::removeTimeout, this, &QtGraphicsWorker::removeTimeoutHandler);
 }
 
-void Qt5GraphicsWorker::watchEvent(int id) {
+void QtGraphicsWorker::watchEvent(int id) {
     struct eventWatch *ret = m_watches[id];
     if (ret) {
         qDebug() << "Watch event : " << id;
@@ -17,28 +17,28 @@ void Qt5GraphicsWorker::watchEvent(int id) {
     }
 }
 
-void Qt5GraphicsWorker::addIdleHandler(struct eventIdle *ei) {
+void QtGraphicsWorker::addIdleHandler(struct eventIdle *ei) {
     ei->id = startTimer(0);
     m_idles.insert(ei->id, ei);
     qDebug() << "Added idle : " << ei->id << " thread : " << QThread::currentThread();
 }
-void Qt5GraphicsWorker::addTimeoutHandler(struct eventTimeout *et, int timeout) {
+void QtGraphicsWorker::addTimeoutHandler(struct eventTimeout *et, int timeout) {
     et->id = startTimer(timeout);
     m_timeouts.insert(et->id, et);
     qDebug() << "Added timeout : " << et->id << " thread : " << QThread::currentThread();
 }
-void Qt5GraphicsWorker::removeIdleHandler(struct eventIdle *ei) {
+void QtGraphicsWorker::removeIdleHandler(struct eventIdle *ei) {
     killTimer(ei->id);
     m_idles.remove(ei->id);
     free(ei);
 }
-void Qt5GraphicsWorker::removeTimeoutHandler(struct eventTimeout *et) {
+void QtGraphicsWorker::removeTimeoutHandler(struct eventTimeout *et) {
     killTimer(et->id);
     m_timeouts.remove(et->id);
     free(et);
 }
 
-void Qt5GraphicsWorker::timerEvent(QTimerEvent *event) {
+void QtGraphicsWorker::timerEvent(QTimerEvent *event) {
     int id = event->timerId();
 
     struct callback *cb = nullptr;
@@ -62,33 +62,33 @@ void Qt5GraphicsWorker::timerEvent(QTimerEvent *event) {
     }
 }
 
-void Qt5GraphicsWorker::resizeEvent(NavitInstance *navitInstance, int width, int height) {
+void QtGraphicsWorker::resizeEvent(NavitInstance *navitInstance, int width, int height) {
     if (navitInstance) {
         navitInstance->getGraphics().resize_callback(width, height);
     }
 }
-void Qt5GraphicsWorker::mapMove(NavitInstance *navitInstance, struct point *origin, struct point *destination) {
+void QtGraphicsWorker::mapMove(NavitInstance *navitInstance, struct point *origin, struct point *destination) {
     if (navitInstance) {
         // qDebug() << "Map move thread : " << QThread::currentThread();
         navitInstance->getNavit().drag_map(origin, destination);
     }
 }
-void Qt5GraphicsWorker::zoomIn(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
+void QtGraphicsWorker::zoomIn(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
     if (navitInstance) {
         navitInstance->getNavit().zoom_in(zoomLevel, p);
     }
 }
-void Qt5GraphicsWorker::zoomOut(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
+void QtGraphicsWorker::zoomOut(NavitInstance *navitInstance, int zoomLevel, struct point *p) {
     if (navitInstance) {
         navitInstance->getNavit().zoom_out(zoomLevel, p);
     }
 }
-void Qt5GraphicsWorker::zoomToRoute(NavitInstance *navitInstance) {
+void QtGraphicsWorker::zoomToRoute(NavitInstance *navitInstance) {
     if (navitInstance) {
         navitInstance->getNavit().zoom_to_route(1);
     }
 }
-void Qt5GraphicsWorker::setNumAttr(NavitInstance *navitInstance, int type, int value) {
+void QtGraphicsWorker::setNumAttr(NavitInstance *navitInstance, int type, int value) {
     if (navitInstance) {
         struct attr attr;
 
@@ -98,7 +98,7 @@ void Qt5GraphicsWorker::setNumAttr(NavitInstance *navitInstance, int type, int v
     }
 }
 
-void Qt5GraphicsWorker::centerOnPosition(NavitInstance *navitInstance) {
+void QtGraphicsWorker::centerOnPosition(NavitInstance *navitInstance) {
     if (navitInstance) {
         navitInstance->getNavit().set_center_cursor_draw();
     }

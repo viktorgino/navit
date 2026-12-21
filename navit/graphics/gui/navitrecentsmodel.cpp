@@ -71,7 +71,7 @@ void NavitRecentsModel::update() {
 
                 QVariantMap recentItem;
                 recentItem.insert("coords", coords);
-                recentItem.insert("label", label_full);
+                recentItem.insert("label", QString::fromUtf8(label_full));
 
                 beginInsertRows(QModelIndex(), 0, 0);
                 m_recents.prepend(recentItem);

@@ -11,16 +11,16 @@ set(QWIDGET 0)
 
 set(HAVE_FREETYPE 0)
 
-qt5_add_resources(QT5_QRC "graphics_qt5.qrc")
-qt5_add_resources(GUI_QT5_QML_QRC "gui/gui_qt5_qml.qrc")
+qt_add_resources(QT_QRC "graphics_qt.qrc")
+qt_add_resources(GUI_QT_QML_QRC "gui/gui_qt_qml.qrc")
 
 add_library(
-    graphics_qt5 SHARED
-    graphics_qt5.cpp
-    event_qt5.cpp
-    qt5graphicsworker.cpp
+    graphics_qt SHARED
+    graphics_qt.cpp
+    event_qt.cpp
+    qtgraphicsworker.cpp
     navitinstance.h
-    gui/gui_qt5_qml.cpp
+    gui/gui_qt_qml.cpp
     gui/navitpoimodel.cpp
     gui/navitrecentsmodel.cpp
     gui/navitfavouritesmodel.cpp
@@ -32,20 +32,23 @@ add_library(
     gui/navitvehiclesmodel.cpp
     gui/navitmapsmodel.cpp
     QNavitQuick_2.cpp
-    ${GUI_QT5_QML_QRC}
-    ${QT5_QRC})
+    ${GUI_QT_QML_QRC}
+    ${QT_QRC})
 
 target_link_libraries(
-    graphics_qt5
+    graphics_qt
     PkgConfig::GMODULE
     PkgConfig::GLIB2
-    Qt5::Core
-    Qt5::Quick
-    Qt5::Svg
-    Qt5::Quick3D)
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::Svg)
+if(TARGET Qt6::Quick3D)
+    target_link_libraries(graphics_qt Qt6::Quick3D)
+endif()
 
-target_include_directories(graphics_qt5 PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
-set_target_properties(graphics_qt5 PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt5")
+target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
+set_target_properties(graphics_qt PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt")
 # pass QML and QWIDGET preference to source
 
 add_custom_target(
@@ -58,4 +61,4 @@ add_custom_target(
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/navit/graphics
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/qmldir ${CMAKE_BINARY_DIR}/navit/graphics/qmldir)
 
-target_compile_definitions(graphics_qt5 PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET} HAVE_FREETYPE=${HAVE_FREETYPE})
+target_compile_definitions(graphics_qt PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET} HAVE_FREETYPE=${HAVE_FREETYPE})

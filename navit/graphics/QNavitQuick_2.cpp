@@ -45,7 +45,7 @@
 #include <windows.h>
 #endif
 #include "QNavitQuick_2.h"
-#include "graphics_qt5.h"
+#include "graphics_qt.h"
 #include <QPainter>
 
 #include <QOpenGLFramebufferObject>
@@ -53,17 +53,18 @@ QNavitQuick_2::QNavitQuick_2(QQuickItem *parent)
     : QQuickPaintedItem(parent), graphics_priv(nullptr), m_moveX(0), m_moveY(0) {
     setAcceptedMouseButtons(Qt::AllButtons);
 
-    connect(this, &QNavitQuick_2::onResizeEvent, qt5_timer, &Qt5GraphicsWorker::resizeEvent);
-    connect(this, &QNavitQuick_2::onMapMove, qt5_timer, &Qt5GraphicsWorker::mapMove);
-    connect(this, &QNavitQuick_2::onZoomIn, qt5_timer, &Qt5GraphicsWorker::zoomIn);
-    connect(this, &QNavitQuick_2::onZoomOut, qt5_timer, &Qt5GraphicsWorker::zoomOut);
-    connect(this, &QNavitQuick_2::onZoomToRoute, qt5_timer, &Qt5GraphicsWorker::zoomToRoute);
-    connect(this, &QNavitQuick_2::onSetNumAttr, qt5_timer, &Qt5GraphicsWorker::setNumAttr);
-    connect(this, &QNavitQuick_2::onCenterOnPosition, qt5_timer, &Qt5GraphicsWorker::centerOnPosition);
+    connect(this, &QNavitQuick_2::onResizeEvent, qt_timer, &QtGraphicsWorker::resizeEvent);
+    connect(this, &QNavitQuick_2::onMapMove, qt_timer, &QtGraphicsWorker::mapMove);
+    connect(this, &QNavitQuick_2::onZoomIn, qt_timer, &QtGraphicsWorker::zoomIn);
+    connect(this, &QNavitQuick_2::onZoomOut, qt_timer, &QtGraphicsWorker::zoomOut);
+    connect(this, &QNavitQuick_2::onZoomToRoute, qt_timer, &QtGraphicsWorker::zoomToRoute);
+    connect(this, &QNavitQuick_2::onSetNumAttr, qt_timer, &QtGraphicsWorker::setNumAttr);
+    connect(this, &QNavitQuick_2::onCenterOnPosition, qt_timer, &QtGraphicsWorker::centerOnPosition);
 }
 
-void QNavitQuick_2::paintOverlays(QPainter *painter, GraphicsQt5 *gp, QPaintEvent *event) {
-    foreach (auto &overlay, gp->overlay_get_all()) {
+void QNavitQuick_2::paintOverlays(QPainter *painter, GraphicsQt *gp, QPaintEvent *event) {
+    const auto &overlays = gp->overlay_get_all();
+    for (auto *overlay : overlays) {
         if (!overlay->disabled()) {
             QRect rr = overlay->rect();
             if (event->rect().intersects(rr)) {
@@ -77,7 +78,7 @@ void QNavitQuick_2::paintOverlays(QPainter *painter, GraphicsQt5 *gp, QPaintEven
 void QNavitQuick_2::paint(QPainter *painter) {
     QPaintEvent event =
         QPaintEvent(QRect(boundingRect().x(), boundingRect().y(), boundingRect().width(), boundingRect().height()));
-    GraphicsContextQt5 *background = graphics_priv->get_background_gc();
+    GraphicsContextQt *background = graphics_priv->get_background_gc();
     /* color background if any */
     if (background != nullptr) {
         painter->setPen(background->pen());
@@ -95,7 +96,8 @@ void QNavitQuick_2::paint(QPainter *painter) {
     updateZoomLevel();
 }
 
-void QNavitQuick_2::geometryChanged(const QRectF &newGeometry, const QRectF &oldGeometry) {
+void QNavitQuick_2::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
+    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
     if (graphics_priv == nullptr) {
         qWarning("Context not set, aborting");
         return;
@@ -108,12 +110,12 @@ void QNavitQuick_2::geometryChanged(const QRectF &newGeometry, const QRectF &old
 }
 
 void QNavitQuick_2::mousePressEvent(QMouseEvent *event) {
-    QPoint loc;
-    loc.setX(event->x());
-    loc.setY(event->y());
+    const int posX = qRound(event->position().x());
+    const int posY = qRound(event->position().y());
+    QPoint loc(posX, posY);
     if (event->button() == Qt::LeftButton) {
-        m_originX = event->x();
-        m_originY = event->y();
+        m_originX = posX;
+        m_originY = posY;
         emit leftButtonClicked(loc);
     }
     else if (event->button() == Qt::RightButton) {
@@ -123,16 +125,18 @@ void QNavitQuick_2::mousePressEvent(QMouseEvent *event) {
 
 void QNavitQuick_2::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton) {
-        mapMove(m_originX, m_originY, event->x(), event->y());
+        mapMove(m_originX, m_originY, qRound(event->position().x()), qRound(event->position().y()));
     }
 }
 
 void QNavitQuick_2::mouseMoveEvent(QMouseEvent *event) {
     if (event->buttons() == Qt::LeftButton) {
+        const int posX = qRound(event->position().x());
+        const int posY = qRound(event->position().y());
         setFollowVehicle(false);
         if (event->modifiers() & Qt::ShiftModifier) {
-            int pitch = qFloor((m_originY - event->y()) / 10);
-            int orientation = m_orientation + (qFloor((event->x() - m_originX)) / 10);
+            int pitch = qFloor((m_originY - posY) / 10);
+            int orientation = m_orientation + (qFloor((posX - m_originX)) / 10);
 
             if (m_pitch + pitch < 0) {
                 setPitch(0);
@@ -147,8 +151,8 @@ void QNavitQuick_2::mouseMoveEvent(QMouseEvent *event) {
             setOrientation(orientation % 360);
         }
         else {
-            m_moveX = event->x() - m_originX;
-            m_moveY = event->y() - m_originY;
+            m_moveX = posX - m_originX;
+            m_moveY = posY - m_originY;
             update();
         }
         emit positionChanged(event);
@@ -244,7 +248,7 @@ void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
     m_navitInstance = navit;
     if (m_navitInstance) {
         NavitInterface &navit_interface = m_navitInstance->getNavit();
-        graphics_priv = static_cast<GraphicsQt5 *>(&m_navitInstance->getGraphics());
+        graphics_priv = static_cast<GraphicsQt *>(&m_navitInstance->getGraphics());
 
         QObject::connect(navit, SIGNAL(update()), this, SLOT(draw()));
 

@@ -94,9 +94,9 @@ extern "C" {
  */
 
 GraphicsFunctions &getGraphicsFunctions() {
-    auto ret = reinterpret_cast<GraphicsFunctions *(*)()>(plugin_get_category(plugin_category_graphics, "qt5"));
+    auto ret = reinterpret_cast<GraphicsFunctions *(*)()>(plugin_get_category(plugin_category_graphics, "qt"));
     if (!ret) {
-        qFatal("Graphics plugin 'qt5' not loaded! Ensure graphics_qt5 plugin is in the configured plugin path.");
+        qFatal("Graphics plugin 'qt' not loaded! Ensure graphics_qt plugin is in the configured plugin path.");
     }
     return *static_cast<GraphicsFunctions *>(ret());
 }

@@ -23,4 +23,4 @@
 #include <QMutex>
 #include <QHash>
 
-void qt5_event_init(void);
+void qt_event_init(void);

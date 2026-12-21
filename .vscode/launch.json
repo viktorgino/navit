@@ -16,7 +16,7 @@
                 }
             ],
             "console": "integratedTerminal",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
+            "visualizerFile": "${workspaceFolder}/.vscode/qt6_2.natvis",
             "preLaunchTask": "UCRT64: build"
         },
         {
@@ -34,7 +34,7 @@
                 }
             ],
             "console": "integratedTerminal",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
+            "visualizerFile": "${workspaceFolder}/.vscode/qt6_2.natvis",
             "preLaunchTask": "UCRT64: build tests"
         }
     ]

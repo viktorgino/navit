@@ -35,10 +35,10 @@ extern "C" {
 #include "item.h" /* needs to be first, as attr.h depends on it */
 }
 
-#include "graphics_qt5.h"
+#include "graphics_qt.h"
 #include "navitinstance.h"
 #include "gui/navithelper.h"
-#include "qt5graphicsworker.h"
+#include "qtgraphicsworker.h"
 
 class QNavitQuick_2 : public QQuickPaintedItem {
     Q_OBJECT
@@ -77,14 +77,14 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void attributeCallback(attr *attr);
 
    protected:
-    virtual void geometryChanged(const QRectF &newGeometry, const QRectF &oldGeometry);
-    virtual void mousePressEvent(QMouseEvent *event);
-    virtual void mouseReleaseEvent(QMouseEvent *event);
-    virtual void mouseMoveEvent(QMouseEvent *event);
-    virtual void wheelEvent(QWheelEvent *event);
+    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
    private:
-    GraphicsQt5 *graphics_priv;
+    GraphicsQt *graphics_priv;
     int m_pitch;
     bool m_autoZoom;
     bool m_followVehicle;
@@ -92,7 +92,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     int m_orientation;
     void setNavitNumProperty(enum attr_type type, int value);
     int getNavitNumProperty(enum attr_type type);
-    void paintOverlays(QPainter *painter, GraphicsQt5 *gp, QPaintEvent *event);
+    void paintOverlays(QPainter *painter, GraphicsQt *gp, QPaintEvent *event);
     NavitInstance *m_navitInstance;
     long m_zoomLevel = 0;
     int m_moveX;

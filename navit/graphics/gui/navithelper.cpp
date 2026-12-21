@@ -72,7 +72,7 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
                         label = map_convert_string(item->map, attr.u.str);
 
                         QVariantMap poi;
-                        poi.insert("label", label);
+                        poi.insert("label", QString::fromUtf8(label));
                         poi.insert("distance", idist);
                         pois << poi;
                     }
@@ -154,25 +154,25 @@ QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QStr
                         // TODO: District city and country search doesn't always work
                         if (item_is_house_number(*item)) {
                             QVariantMap street;
-                            street.insert("label", label);
+                            street.insert("label", QString::fromUtf8(label));
                             street.insert("distance", idist);
                             streets << street;
                         }
                         else if (item_is_street(*item)) {
                             QVariantMap street;
-                            street.insert("label", QVariant(label));
+                            street.insert("label", QString::fromUtf8(label));
                             street.insert("distance", idist);
                             streets << street;
                         }
                         else if (item_is_town(*item)) {
                             QVariantMap town;
-                            town.insert("label", label);
+                            town.insert("label", QString::fromUtf8(label));
                             town.insert("distance", idist);
                             towns << town;
                         }
                         else if (item_is_district(*item)) {
                             QVariantMap district;
-                            district.insert("label", label);
+                            district.insert("label", QString::fromUtf8(label));
                             district.insert("distance", idist);
                             districts << district;
                         }

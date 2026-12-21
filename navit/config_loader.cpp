@@ -151,19 +151,22 @@ bool populateProperties(
                                jsonObjectMap.value("name").toString()));
         }
         if (configValue.isValid()) {
-            if (property.type() == QVariant::Type::UserType) {
+            if (property.metaType().id() >= QMetaType::User) {
                 QVariant propertyValue = configObject->property(name);
-                if (!typeBuilders.contains(typeName)) {
+                QString normalizedTypeName = QString::fromLatin1(typeName);
+                normalizedTypeName.replace(QStringLiteral("QList<"), QStringLiteral("QVector<"));
+                normalizedTypeName.remove(QLatin1Char(' '));
+                if (!typeBuilders.contains(normalizedTypeName)) {
                     return setError(
-                        error, QStringLiteral("No type builder for '%1' on property '%2'")
-                                   .arg(QString::fromLatin1(typeName), QString::fromLatin1(name)));
+                        error, QStringLiteral("No type builder for '%1' (normalized: '%2') on property '%3'")
+                                   .arg(QString::fromLatin1(typeName), normalizedTypeName, QString::fromLatin1(name)));
                 }
                 if (!propertyValue.isValid()) {
                     return setError(
                         error, QStringLiteral("Invalid property value for '%1' on property '%2'")
                                    .arg(QString::fromLatin1(typeName), QString::fromLatin1(name)));
                 }
-                if (!typeBuilders.value(typeName)(configValue, propertyValue, parent, error)) return false;
+                if (!typeBuilders.value(normalizedTypeName)(configValue, propertyValue, parent, error)) return false;
                 configObject->setProperty(name, propertyValue);
             }
             else {
@@ -183,7 +186,7 @@ bool build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *
     Q_UNUSED(parent);
     T *configObject = configVariant.value<T *>();
     if (!configObject) return setError(error, QStringLiteral("Null target config object for struct"));
-    if (jsonObject.type() != QVariant::Type::Map)
+    if (jsonObject.typeId() != QMetaType::QVariantMap)
         return setError(
             error,
             QStringLiteral("Expected JSON object for %1").arg(QString::fromLatin1(T::staticMetaObject.className())));
@@ -195,7 +198,7 @@ bool build_struct(const QVariant &jsonObject, QVariant &configVariant, QObject *
 
 template <typename T>
 bool build_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error) {
-    if (jsonList.type() != QVariant::Type::List)
+    if (jsonList.typeId() != QMetaType::QVariantList)
         return setError(
             error, QStringLiteral("Expected JSON array for list of %1")
                        .arg(QString::fromLatin1(T::staticMetaObject.className())));
@@ -242,7 +245,7 @@ static bool element_type_from_string(const QString &type, LayoutElementType &out
 
 template <typename T>
 LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *parent, QString *error) {
-    if (jsonItem.type() != QVariant::Type::Map) {
+    if (jsonItem.typeId() != QMetaType::QVariantMap) {
         setError(error, QStringLiteral("Expected JSON object for item graph element"));
         return nullptr;
     }
@@ -267,7 +270,7 @@ LayoutItemGraphElement *build_itemgraph_item(const QVariant &jsonItem, QObject *
 }
 
 bool build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error) {
-    if (jsonList.type() != QVariant::Type::List)
+    if (jsonList.typeId() != QMetaType::QVariantList)
         return setError(error, QStringLiteral("Expected JSON array for item graph elements"));
 
     QVector<LayoutItemGraphElement *> *configPtr =
@@ -275,7 +278,7 @@ bool build_itemgraph_list(const QVariant &jsonList, QVariant &propertyValue, QOb
     if (!configPtr) return setError(error, QStringLiteral("Null item graph element list pointer"));
 
     for (const QVariant &jsonItem : jsonList.toList()) {
-        if (jsonItem.type() != QVariant::Type::Map)
+        if (jsonItem.typeId() != QMetaType::QVariantMap)
             return setError(error, QStringLiteral("Expected JSON object inside item graph elements list"));
 
         QVariantMap itemProperties = jsonItem.toMap();

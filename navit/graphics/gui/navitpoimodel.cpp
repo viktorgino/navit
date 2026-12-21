@@ -140,10 +140,10 @@ void POISearchWorker::proccessMapsetItem() {
             coords.insert("y", c.y);
             coords.insert("pro", m_pro);
             QVariantMap poi;
-            poi.insert("name", name);
-            poi.insert("type", item_to_name(m_item->type));
+            poi.insert("name", QString::fromUtf8(name));
+            poi.insert("type", QString::fromUtf8(item_to_name(m_item->type)));
             poi.insert("distance", idist);
-            poi.insert("icon", icon);
+            poi.insert("icon", QString::fromUtf8(icon));
             poi.insert("coords", coords);
             poi.insert("address", address);
             poi.insert("label", label);

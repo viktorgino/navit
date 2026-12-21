@@ -1,5 +1,5 @@
-#ifndef QT5GRAPHICSWORKER_H
-#define QT5GRAPHICSWORKER_H
+#ifndef QTGRAPHICSWORKER_H
+#define QTGRAPHICSWORKER_H
 
 #include <QObject>
 #include <QThread>
@@ -28,13 +28,13 @@ extern "C" {
 #include <windows.h>
 #endif
 
-#include "graphics_qt5.h"
+#include "graphics_qt.h"
 #include <QSocketNotifier>
 
-class Qt5GraphicsWorker : public QObject {
+class QtGraphicsWorker : public QObject {
     Q_OBJECT
    public:
-    Qt5GraphicsWorker(QObject *parent = nullptr);
+    QtGraphicsWorker(QObject *parent = nullptr);
     struct eventWatch {
         QSocketNotifier *sn;
         struct callback *cb;
@@ -86,6 +86,6 @@ class Qt5GraphicsWorker : public QObject {
    private:
 };
 
-extern Qt5GraphicsWorker *qt5_timer;
+extern QtGraphicsWorker *qt_timer;
 
-#endif  // QT5GRAPHICSWORKER_H
+#endif  // QTGRAPHICSWORKER_H

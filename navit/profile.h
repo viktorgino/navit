@@ -23,7 +23,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__GNUC__) && !defined(__clang__)
 #define __PRETTY_FUNCTION__ __FUNCTION__
 #endif
 #define profile_str2(x) #x

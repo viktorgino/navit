@@ -15,7 +15,7 @@
     },
     "debug": [
         {
-            "name": "graphics_qt5",
+            "name": "graphics_qt",
             "dbg_level": "debug"
         },
         {
@@ -39,11 +39,11 @@
             "level": "0"
         },
         {
-            "name": "graphics_qt5",
+            "name": "graphics_qt",
             "dbg_level": "info"
         },
         {
-            "name": "event_qt5",
+            "name": "event_qt",
             "dbg_level": "debug"
         }
     ],

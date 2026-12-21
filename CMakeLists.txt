@@ -190,8 +190,10 @@ if(GETTEXT_FOUND)
     set(USE_NATIVE_LANGUAGE_SUPPORT 1)
 endif()
 
-# Qt detection (switched to Qt 6 in Chunk 2.2)
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Quick Svg Quick3D)
+# Qt 6 detection
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Svg)
+find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning Quick3D TextToSpeech Test)
+qt_standard_project_setup()
 
 # Platform checks required by config.h.in
 check_include_files(wordexp.h HAVE_WORDEXP)
