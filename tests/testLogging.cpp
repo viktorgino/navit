@@ -94,7 +94,7 @@ class TestLogging : public QObject {
         add("/src/navit/vehicle_wrapper.cpp", "navit.vehicle");
         add("/src/navit/search.c", "navit.search");
         add("/src/navit/navigation.c", "navit.navigation");
-        add("/src/navit/traffic/dummy/traffic_dummy.c", "navit.traffic");
+        add("/src/navit/traffic/mock/traffic_mock.cpp", "navit.traffic");
         add("/src/navit/config_loader.cpp", "navit.config");
         add("/src/navit/navit.cpp", "navit.core");
         add("route.c", "navit.route");
