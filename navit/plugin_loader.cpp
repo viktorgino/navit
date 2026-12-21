@@ -1,4 +1,6 @@
 #include "plugin_loader.h"
+#include <QFileInfo>
+#include <QStandardPaths>
 
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent) : QObject(parent),
                                                                                                m_navitConfig(navitConfig),
@@ -19,16 +21,45 @@ void PluginLoader::loadModules()
 
 void PluginLoader::loadDebug(QVector<NavitDebugConfig *> &debugConfigs)
 {
-    // for (const NavitDebugConfig &debug : debugConfigs)
-    // {
-    // }
+    for (const NavitDebugConfig *debug : debugConfigs)
+    {
+        if (!debug || debug->name.isEmpty())
+            continue;
+        QByteArray nameBytes = debug->name.toLocal8Bit();
+        if (!debug->dbg_level.isEmpty())
+        {
+            dbg_level level = lvl_error;
+            const QString lvl = debug->dbg_level.toLower();
+            if (lvl == "error")
+                level = lvl_error;
+            else if (lvl == "warning")
+                level = lvl_warning;
+            else if (lvl == "info")
+                level = lvl_info;
+            else if (lvl == "debug")
+                level = lvl_debug;
+            else
+            {
+                qWarning() << "Unknown debug level:" << debug->dbg_level << "for" << debug->name;
+                continue;
+            }
+            debug_level_set(nameBytes.constData(), level);
+        }
+        else
+        {
+            qDebug() << "Debug level entry deferred for:" << debug->name << "level:" << debug->level;
+        }
+    }
 }
 
 void PluginLoader::loadPlugins(QVector<NavitPluginConfig *> &plugins)
 {
     for (const NavitPluginConfig *plugin : plugins)
     {
-        struct plugin *pl = plugin_new(plugin->path.toLocal8Bit().data(), plugin->active, plugin->lazy, plugin->ondemand);
+        if (!plugin || !plugin->active)
+            continue;
+        QByteArray pathBytes = plugin->path.toLocal8Bit();
+        struct plugin *pl = plugin_new(pathBytes.data(), plugin->active, plugin->lazy, plugin->ondemand);
         if (pl && plugin_has_init(pl))
         {
             m_plugins.append(pl);
@@ -46,36 +77,44 @@ void PluginLoader::loadQtPlugins(const NavitPluginConfig *plugin)
     int i, count;
     char **array;
 
-    if (plugin->path.isEmpty())
+    if (!plugin || plugin->path.isEmpty())
     {
         dbg(lvl_error, "Invalid path_pattern");
         return;
     }
 
-    dbg(lvl_debug, "path=\"%s\", active=%d, lazy=%d, ondemand=%d", plugin->path.toLocal8Bit().data(), plugin->active, plugin->lazy, plugin->ondemand);
+    QByteArray pathBytes = plugin->path.toLocal8Bit();
+    dbg(lvl_debug, "path=\"%s\", active=%d, lazy=%d, ondemand=%d", pathBytes.constData(), plugin->active, plugin->lazy, plugin->ondemand);
 
-    we = file_wordexp_new(plugin->path.toLocal8Bit().data());
+    we = file_wordexp_new(pathBytes.constData());
     count = file_wordexp_get_count(we);
     array = file_wordexp_get_array(we);
     dbg(lvl_info, "expanded to %d words", count);
-    if (count != 1 || file_exists(array[0]))
+    if (count > 0 && (count != 1 || file_exists(array[0])))
     {
         for (i = 0; i < count; i++)
         {
-            QString path = array[i];
-            QString name = path.split("/").last();
-            name = name.replace(".so", "");
-            name = name.replace(".dll", "");
+            QString path = QString::fromLocal8Bit(array[i]);
+            QString name = QFileInfo(path).fileName();
+            if (name.endsWith(".so"))
+                name.chop(3);
+            else if (name.endsWith(".dll"))
+                name.chop(4);
+            else
+                continue;
 
-            QString category = name.split("_")[0];
-            if (category.startsWith("lib"))
-            {
-                category = category.replace(0, 3, "");
-            }
-            name = name.split("_")[1];
+            if (name.startsWith("lib"))
+                name.remove(0, 3);
+
+            QStringList parts = name.split("_");
+            if (parts.size() < 2)
+                continue;
+
+            QString category = parts[0];
+            QString pluginName = parts.mid(1).join("_").toLower();
             if (category == "vehicle")
             {
-                m_vehiclePlugins[name] = path;
+                m_vehiclePlugins[pluginName] = path;
             }
         }
     }
@@ -103,23 +142,26 @@ void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs)
 {
     for (NavitVehicleConfig *config : configs)
     {
-        QString name = config->name.toLower();
         if (!config)
         {
             qWarning() << "Invalid vehicle config!";
             continue;
         }
+        if (!config->enabled)
+            continue;
 
+        QString name = config->name.toLower();
         if (!m_vehiclePlugins.contains(name))
         {
             qWarning() << "No plugin for:" << name;
             continue;
         }
 
-        NavitVehicleFactory *factory = qobject_cast<NavitVehicleFactory *>(loadPlugin(m_vehiclePlugins[name]));
+        const QString pluginPath = m_vehiclePlugins.value(name);
+        NavitVehicleFactory *factory = qobject_cast<NavitVehicleFactory *>(loadPlugin(pluginPath));
         if (!factory)
         {
-            qWarning() << "Unable to load vehicle factory for: " << config->name << m_vehiclePlugins[config->name];
+            qWarning() << "Unable to load vehicle factory for:" << config->name << pluginPath;
             continue;
         }
         Vehicle *vehicle = new Vehicle(m_navit, config, factory, this);
@@ -140,36 +182,41 @@ void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs)
 
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking)
 {
-    struct attr *attrs = g_new0(struct attr, 1);
-    attrs->type = attr_cdf_histsize;
-    attrs->u.num = tracking.cdf_histsize;
-    m_current_tracking = tracking_new(NULL, attr_generic_set_attr(NULL, attrs));
-    g_free(attrs);
+    struct attr track_attr{};
+    track_attr.type = attr_cdf_histsize;
+    track_attr.u.num = tracking.cdf_histsize;
+    struct attr *attrs[] = { &track_attr, nullptr };
+    m_current_tracking = tracking_new(NULL, attrs);
 }
 
 void PluginLoader::loadRoute(NavitRouteConfig &route)
 {
-    struct attr *attrs = g_new0(struct attr, 1);
-    attrs->type = attr_destination_distance;
-    attrs->u.num = route.destination_distance;
-    m_current_route = route_new(NULL, &attrs);
-    g_free(attrs);
+    struct attr route_attr{};
+    route_attr.type = attr_destination_distance;
+    route_attr.u.num = route.destination_distance;
+    struct attr *attrs[] = { &route_attr, nullptr };
+    m_current_route = route_new(NULL, attrs);
 }
 
 void PluginLoader::loadNavigation(NavitNavigationConfig &navigation)
 {
-    struct attr *parent = g_new0(struct attr, 1);
-    parent->u.navit = m_navit;
+    struct attr parent{};
+    parent.type = attr_navit;
+    parent.u.navit = m_navit;
 
-    struct attr *attrs = g_new0(struct attr, 0);
-
-    m_current_navigation = navigation_new(parent, &attrs);
+    struct attr *attrs[] = { nullptr };
+    m_current_navigation = navigation_new(&parent, attrs);
+    if (!m_current_navigation)
+        return;
 
     for (const NavitAnnounceConfig *announce : navigation.announce)
     {
+        if (!announce)
+            continue;
         for (const QString &type : announce->type.split(","))
         {
-            item_type itemType = item_from_name(type.toLocal8Bit().data());
+            QByteArray typeBytes = type.trimmed().toLocal8Bit();
+            item_type itemType = item_from_name(typeBytes.constData());
             int level[] = {
                 announce->level0,
                 announce->level1,
@@ -182,40 +229,62 @@ void PluginLoader::loadNavigation(NavitNavigationConfig &navigation)
             }
             else
             {
-                qWarning() << "Invalid type for announcement: " << type;
+                qWarning() << "Invalid type for announcement:" << type;
             }
         }
     }
-    g_free(attrs);
-    g_free(parent);
 }
 
 void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets)
 {
     for (NavitMapset *mapset : mapsets)
     {
-        struct attr *attrs = g_new0(struct attr, 0);
+        if (!mapset)
+            continue;
 
-        struct mapset *ms = mapset_new(NULL, &attrs);
+        struct attr *empty_attrs[] = { nullptr };
+        struct mapset *ms = mapset_new(NULL, empty_attrs);
+        if (!ms)
+            continue;
+
         for (const NavitMap *map : mapset->getMaps())
         {
-            struct attr map_attr, type_at, data_at;
-            struct attr **map_attrs = g_new0(struct attr *, 1);
+            if (!map || !map->enabled)
+                continue;
 
+            QString resolvedData = map->data;
+            if (resolvedData.contains("$NAVIT_USER_DATADIR"))
+            {
+                QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
+                if (dataDir.isEmpty())
+                    dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+                resolvedData.replace("$NAVIT_USER_DATADIR", dataDir);
+            }
+
+            if (map->type.isEmpty() || resolvedData.isEmpty())
+            {
+                qWarning() << "Skipping map with empty type or data path";
+                continue;
+            }
+
+            QByteArray typeBytes = map->type.toLocal8Bit();
+            QByteArray dataBytes = resolvedData.toLocal8Bit();
+
+            struct attr map_attr{};
+            struct attr type_at{};
+            struct attr data_at{};
             type_at.type = attr_type;
-            type_at.u.str = map->type.toLocal8Bit().data();
+            type_at.u.str = typeBytes.data();
             data_at.type = attr_data;
-            data_at.u.str = map->data.toLocal8Bit().data();
+            data_at.u.str = dataBytes.data();
 
-            map_attrs[0] = &type_at;
-            map_attrs[1] = &data_at;
+            struct attr *map_attrs[] = { &type_at, &data_at, nullptr };
 
             map_attr.type = attr_map;
             map_attr.u.map = map_new(NULL, map_attrs);
-            mapset_add_attr(ms, &map_attr);
-            g_free(map_attrs);
+            if (map_attr.u.map)
+                mapset_add_attr(ms, &map_attr);
         }
-        g_free(attrs);
         m_mapsets.append(ms);
         m_current_mapset = ms;
     }
@@ -233,7 +302,6 @@ QVector<mapset *> &PluginLoader::getMapsets() { return m_mapsets; }
 
 mapset *PluginLoader::getMapset()
 {
-    assert(m_current_mapset);
     return m_current_mapset;
 }
 
