@@ -1001,18 +1001,20 @@ struct wpoint {
     int x, y, w;
 };
 
+/** Where a point is relative to a rectangle, the flags can be combined (a corner is e.g. LEFT_OF | ABOVE) */
 enum relative_pos { INSIDE = 0, LEFT_OF = 1, RIGHT_OF = 2, ABOVE = 4, BELOW = 8 };
 
-static enum relative_pos relative_pos(struct wpoint *p, struct point_rect *r) {
+static int relative_pos(struct wpoint *p, struct point_rect *r) {
+    int pos = INSIDE;
     if (p->x < r->lu.x)
-        return LEFT_OF;
+        pos = LEFT_OF;
     else if (p->x > r->rl.x)
-        return RIGHT_OF;
+        pos = RIGHT_OF;
     if (p->y < r->lu.y)
-        return ABOVE;
+        pos |= ABOVE;
     else if (p->y > r->rl.y)
-        return BELOW;
-    return INSIDE;
+        pos |= BELOW;
+    return pos;
 }
 
 static void clip_line_endoint_to_rect_edge(
@@ -1049,14 +1051,14 @@ enum clip_result {
     CLIPRES_END_CLIPPED = 4,
 };
 
-static clip_result clip_line(struct wpoint *p1, struct wpoint *p2, struct point_rect *clip_rect) {
-    enum relative_pos rel_pos1, rel_pos2;
-    clip_result ret = CLIPRES_VISIBLE;
+static int clip_line(struct wpoint *p1, struct wpoint *p2, struct point_rect *clip_rect) {
+    int rel_pos1, rel_pos2;
+    int ret = CLIPRES_VISIBLE;
     int dx, dy, dw;
     rel_pos1 = relative_pos(p1, clip_rect);
-    if (rel_pos1 != INSIDE) ret = CLIPRES_START_CLIPPED;
+    if (rel_pos1 != INSIDE) ret |= CLIPRES_START_CLIPPED;
     rel_pos2 = relative_pos(p2, clip_rect);
-    if (rel_pos2 != INSIDE) ret = CLIPRES_END_CLIPPED;
+    if (rel_pos2 != INSIDE) ret |= CLIPRES_END_CLIPPED;
     dx = p2->x - p1->x;
     dy = p2->y - p1->y;
     dw = p2->w - p1->w;
@@ -1090,7 +1092,7 @@ void Graphics::draw_polyline_clipped(
     draw_polyline_context ctx{};
     struct wpoint segment_start, segment_end;
 
-    enum clip_result clip_result;
+    int clip_result;
     int r_width, r_height;
     struct point_rect r = m_r;
 
@@ -1114,19 +1116,21 @@ void Graphics::draw_polyline_clipped(
         segment_end = {pa[i].x, pa[i].y, widths[i]};
         clip_result = clip_line(&segment_start, &segment_end, &r);
         if (clip_result != CLIPRES_INVISIBLE) {
-            if ((i == 1) || (clip_result == CLIPRES_START_CLIPPED)) {
+            if ((i == 1) || (clip_result & CLIPRES_START_CLIPPED)) {
                 points_to_draw.push_back({segment_start.x, segment_start.y});
                 widths_to_draw.push_back(segment_start.w);
             }
             points_to_draw.push_back({segment_end.x, segment_end.y});
             widths_to_draw.push_back(segment_end.w);
         }
-        if ((i == pa.size() - 1) || (clip_result == CLIPRES_END_CLIPPED)) {
+        if ((i == pa.size() - 1) || (clip_result & CLIPRES_END_CLIPPED)) {
             // ... then draw the resulting polyline
             if (points_to_draw.size() > 1) {
                 if (poly) {
-                    draw_polyline_as_polygon(ctx, points_to_draw, widths_to_draw);
-                    draw_polygon(gc, ctx.res);
+                    /* a sharp bend can't be part of the same polygon, so every piece is drawn on its own */
+                    draw_polyline_as_polygon(ctx, points_to_draw, widths_to_draw, [&](std::span<const Point2i> piece) {
+                        draw_polygon(gc, piece);
+                    });
                 }
                 else {
                     draw_lines(gc, points_to_draw);

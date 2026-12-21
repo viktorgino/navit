@@ -61,6 +61,19 @@ class TestGraphicsPolygons : public QObject {
         QVERIFY(ctx.res.front() == ctx.res.back());
     }
 
+    /* A bend that is too sharp for one outline has to be drawn as separate polygons, each one closed */
+    void sharpBendIsSplitIntoPolygons() {
+        const PointList points = {{100, 100}, {200, 100}, {100, 105}};
+        const std::vector<int> widths = {6, 6, 6};
+        std::vector<PointList> pieces;
+        draw_polyline_context ctx{};
+        draw_polyline_as_polygon(ctx, points, widths, [&](std::span<const Point2i> piece) {
+            pieces.emplace_back(piece.begin(), piece.end());
+        });
+        QVERIFY(!pieces.empty());
+        for (const PointList &piece : pieces) QVERIFY(piece.front() == piece.back());
+    }
+
     /** Lines that cross themselves, turn around or have the same point several times */
     void unusualLines_data() {
         QTest::addColumn<QVector<QPoint>>("line");

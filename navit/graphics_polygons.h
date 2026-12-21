@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -38,3 +39,17 @@ struct draw_polyline_context {
  * @param widths Line width at each point, at least as many elements as `pnt`
  */
 void draw_polyline_as_polygon(draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths);
+
+/**
+ * @brief Convert a polyline to polygons that can be drawn, a sharp bend starts a new polygon
+ *
+ * A polygon can't have the outline of a line that turns by a large angle, so it is split there.
+ *
+ * @param ctx Scratch space
+ * @param pnt Points of the line. Nothing is generated for less than two points.
+ * @param widths Line width at each point, at least as many elements as `pnt`
+ * @param emit Called for each polygon
+ */
+void draw_polyline_as_polygon(
+    draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths,
+    const std::function<void(std::span<const Point2i>)> &emit);

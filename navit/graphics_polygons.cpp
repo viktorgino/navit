@@ -167,11 +167,20 @@ static void draw_end(struct draw_polyline_context *ctx, Point2i p) {
     }
 }
 
-void draw_polyline_as_polygon(draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths) {
+static void build_outline(
+    draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths,
+    const std::function<void(std::span<const Point2i>)> *emit) {
     ctx.res.clear();
     ctx.left.clear();
     ctx.right.clear();
     if (pnt.size() < 2) return;
+
+    /* the outline of what has been walked so far, the back of the line first */
+    const auto finish = [&] {
+        ctx.left.push_back(ctx.right.back());
+        ctx.res.assign(ctx.left.rbegin(), ctx.left.rend());
+        ctx.res.insert(ctx.res.end(), ctx.right.begin(), ctx.right.end());
+    };
 
     const size_t last = pnt.size() - 1;
     ctx.shape.l = 0;
@@ -182,16 +191,38 @@ void draw_polyline_as_polygon(draw_polyline_context &ctx, std::span<const Point2
         draw_shape(&ctx, pnt[i], pnt[i + 1], widths[i]);
         if (draw_middle(&ctx, pnt[i]) == 0) {
             draw_end(&ctx, pnt[i]);
-            ctx.left.push_back(ctx.right.back());
+            if (emit) {
+                finish();
+                (*emit)(ctx.res);
+                ctx.left.clear();
+                ctx.right.clear();
+            }
+            else {
+                ctx.left.push_back(ctx.right.back());
+            }
             draw_begin(&ctx, pnt[i]);
         }
     }
     draw_shape(&ctx, pnt[last - 1], pnt[last], widths[last - 1]);
     ctx.prev_shape = ctx.shape;
     draw_end(&ctx, pnt[last]);
+    if (emit) {
+        finish();
+        (*emit)(ctx.res);
+        return;
+    }
     ctx.left.push_back(ctx.right.back());
-
     ctx.res.reserve(ctx.left.size() + ctx.right.size());
     ctx.res.assign(ctx.left.rbegin(), ctx.left.rend());
     ctx.res.insert(ctx.res.end(), ctx.right.begin(), ctx.right.end());
+}
+
+void draw_polyline_as_polygon(draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths) {
+    build_outline(ctx, pnt, widths, nullptr);
+}
+
+void draw_polyline_as_polygon(
+    draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths,
+    const std::function<void(std::span<const Point2i>)> &emit) {
+    build_outline(ctx, pnt, widths, &emit);
 }
