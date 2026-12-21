@@ -270,6 +270,7 @@ void navit_exit()
     /* TODO: Android actually has no event loop, so we can't free all allocated resources here. Have to find better place to
      *  free all allocations on program exit. And don't forget to free all the stuff allocated in the code above.
      */
+    file_deinit();
     linguistics_free();
     debug_finished();
 }

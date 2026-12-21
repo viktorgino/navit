@@ -19,9 +19,15 @@ pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
 # testing binary
 add_executable(test_graphics_polygons testGraphicsPolygons.cpp)
 target_link_libraries(test_graphics_polygons PRIVATE navit_core Qt5::Core Qt5::Gui PkgConfig::GMODULE PkgConfig::GLIB2)
+if(LIBLZMA_FOUND)
+  target_link_libraries(test_graphics_polygons PRIVATE ${LIBLZMA_LIBRARIES})
+  target_include_directories(test_graphics_polygons PRIVATE ${LIBLZMA_INCLUDE_DIRS})
+endif()
 
 target_include_directories(test_graphics_polygons PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
-target_compile_definitions(test_graphics_polygons PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
+target_compile_definitions(test_graphics_polygons PRIVATE
+  NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config"
+  NAVIT_TEST_ICONS_DIR="${CMAKE_SOURCE_DIR}/navit/icons")
 # enable testing functionality
 enable_testing()
 

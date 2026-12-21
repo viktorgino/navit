@@ -12,6 +12,22 @@
 #include <navit_wrapper.h>
 #include <glib.h>
 
+extern "C"
+{
+#include "config.h"
+#include "coord.h"
+#include "file.h"
+#include "item.h"
+#include "map.h"
+#include "projection.h"
+#include "route.h"
+#include "transform.h"
+#include "zipfile.h"
+}
+#ifdef HAVE_LZMA
+#include <lzma.h>
+#endif
+
 static int test_draw_polyline_as_polygon()
 {
     QVector<LayoutCoord *> points = {
@@ -196,6 +212,178 @@ static int test_graphics_icon_path()
     return failures;
 }
 
+static int test_phase1b_backports()
+{
+    int failures = 0;
+
+    // 1. EV charging station POI item type and icon
+    if (item_from_name("poi_charging_station") != type_poi_charging_station)
+    {
+        std::cerr << "FAIL: item_from_name('poi_charging_station') mismatch\n";
+        failures++;
+    }
+#ifdef NAVIT_TEST_ICONS_DIR
+    if (!QFile::exists(QStringLiteral(NAVIT_TEST_ICONS_DIR "/charging_station.svg")))
+    {
+        std::cerr << "FAIL: charging_station.svg missing from navit/icons\n";
+        failures++;
+    }
+#endif
+
+    // 2. Degenerate coord_rect handling (should return 0 instead of asserting)
+    {
+        struct coord_rect bad1 = {{100, 100}, {50, 50}};   // lu.x > rl.x
+        struct coord_rect bad2 = {{0, 10}, {100, 50}};     // lu.y < rl.y
+        struct coord_rect good = {{0, 100}, {100, 0}};
+        struct coord pt = {50, 50};
+        if (coord_rect_overlap(&bad1, &good) != 0 || coord_rect_overlap(&good, &bad2) != 0)
+        {
+            std::cerr << "FAIL: degenerate coord_rect_overlap should return 0\n";
+            failures++;
+        }
+        if (coord_rect_contains(&bad1, &pt) != 0 || coord_rect_contains(&bad2, &pt) != 0)
+        {
+            std::cerr << "FAIL: degenerate coord_rect_contains should return 0\n";
+            failures++;
+        }
+        if (coord_rect_contains(&good, &pt) != 1)
+        {
+            std::cerr << "FAIL: valid coord_rect_contains should return 1\n";
+            failures++;
+        }
+    }
+
+    // 3. coord_parse with bare "utm:" initializes offset cleanly
+    {
+        struct coord c{};
+        int parsed = coord_parse("utm: 500000 5000000", projection_mg, &c);
+        if (parsed <= 0)
+        {
+            std::cerr << "FAIL: coord_parse('utm: 500000 5000000') failed\n";
+            failures++;
+        }
+    }
+
+    // 4. route_rect overflow safety with wide coordinates
+    {
+        struct coord c1 = {-1000000000, -1000000000};
+        struct coord c2 = {1000000000, 1000000000};
+        struct map_selection *sel = route_rect(18, &c1, &c2, 10, 0);
+        if (!sel || sel->u.c_rect.lu.x > sel->u.c_rect.rl.x || sel->u.c_rect.lu.y < sel->u.c_rect.rl.y)
+        {
+            std::cerr << "FAIL: route_rect overflowed or inverted bounds\n";
+            failures++;
+        }
+        map_selection_destroy(sel);
+    }
+
+    // 5. transform_copy must not share map_selection pointers
+    {
+        struct pcoord center = {projection_mg, 0, 0};
+        struct transformation *src = transform_new(&center, 16, 0);
+        struct transformation *dst = transform_new(&center, 16, 0);
+        struct map_selection sel{};
+        sel.order = 18;
+        sel.u.p_rect.lu = {0, 0};
+        sel.u.p_rect.rl = {100, 100};
+        src->map_sel = g_new0(struct map_selection, 1);
+        src->map_sel->order = 18;
+        transform_set_screen_selection(src, &sel);
+        transform_copy(src, dst);
+        if (dst->map_sel != nullptr || dst->screen_sel != nullptr)
+        {
+            std::cerr << "FAIL: transform_copy shared map_selection pointers\n";
+            failures++;
+        }
+        transform_destroy(src);
+        transform_destroy(dst);
+    }
+
+    // 6. file_data_read_method for STORED and (if available) LZMA
+    {
+        file_init();
+        const QByteArray payload("Navit Phase 1b binfile compression smoke payload!");
+        {
+            QTemporaryFile tmp;
+            if (tmp.open())
+            {
+                tmp.write(payload);
+                tmp.flush();
+                QByteArray pathBytes = tmp.fileName().toLocal8Bit();
+                struct file *f = file_create(pathBytes.data(), nullptr);
+                if (!f)
+                {
+                    std::cerr << "FAIL: file_create failed for STORED test\n";
+                    failures++;
+                }
+                else
+                {
+                    unsigned char *data = file_data_read_method(f, 0, payload.size(), payload.size(), ZIP_COMPRESSION_STORED);
+                    if (!data || std::memcmp(data, payload.constData(), payload.size()) != 0)
+                    {
+                        std::cerr << "FAIL: file_data_read_method(STORED) mismatch\n";
+                        failures++;
+                    }
+                    if (data)
+                        file_data_free(f, data);
+                    file_destroy(f);
+                }
+            }
+        }
+#ifdef HAVE_LZMA
+        {
+            QByteArray compressed(payload.size() + 128, '\0');
+            size_t outPos = 0;
+            lzma_ret rc = lzma_easy_buffer_encode(
+                LZMA_PRESET_DEFAULT,
+                LZMA_CHECK_CRC64,
+                nullptr,
+                reinterpret_cast<const uint8_t *>(payload.constData()),
+                static_cast<size_t>(payload.size()),
+                reinterpret_cast<uint8_t *>(compressed.data()),
+                &outPos,
+                static_cast<size_t>(compressed.size()));
+            if (rc != LZMA_OK)
+            {
+                std::cerr << "FAIL: lzma_easy_buffer_encode failed: " << rc << "\n";
+                failures++;
+            }
+            else
+            {
+                QTemporaryFile tmp;
+                if (tmp.open())
+                {
+                    tmp.write(compressed.constData(), static_cast<qint64>(outPos));
+                    tmp.flush();
+                    QByteArray pathBytes = tmp.fileName().toLocal8Bit();
+                    struct file *f = file_create(pathBytes.data(), nullptr);
+                    if (!f)
+                    {
+                        std::cerr << "FAIL: file_create failed for LZMA test\n";
+                        failures++;
+                    }
+                    else
+                    {
+                        unsigned char *data = file_data_read_method(f, 0, static_cast<int>(outPos), payload.size(), ZIP_COMPRESSION_LZMA);
+                        if (!data || std::memcmp(data, payload.constData(), payload.size()) != 0)
+                        {
+                            std::cerr << "FAIL: file_data_read_method(LZMA) mismatch\n";
+                            failures++;
+                        }
+                        if (data)
+                            file_data_free(f, data);
+                        file_destroy(f);
+                    }
+                }
+            }
+        }
+#endif
+        file_deinit();
+    }
+
+    return failures;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -204,12 +392,13 @@ int main(int argc, char **argv)
     failures += test_draw_polyline_as_polygon();
     failures += test_config_loader();
     failures += test_graphics_icon_path();
+    failures += test_phase1b_backports();
 
     if (failures > 0)
     {
         std::cerr << "FAILED with " << failures << " error(s)\n";
         return 1;
     }
-    std::cout << "PASS: all Phase 1 baseline tests succeeded\n";
+    std::cout << "PASS: all Phase 1 & 1b baseline tests succeeded\n";
     return 0;
 }

@@ -178,6 +178,7 @@ struct navigation
     struct navigation_command *cmd_last;
     struct callback_list *callback_speech;
     struct callback_list *callback;
+    struct callback_list *attr_cbl;
     NavitHandle navit;
     struct speech *speech;
     int level_last;
@@ -827,10 +828,15 @@ navigation_new(struct attr *parent, struct attr **attrs)
 {
     int i, j;
     struct attr *attr;
+    struct attr cbl;
     struct navigation *ret = (struct navigation *)navit_object_new(attrs, &navigation_func, sizeof(struct navigation));
     ret->hash = item_hash_new();
     ret->callback = callback_list_new();
     ret->callback_speech = callback_list_new();
+    ret->attr_cbl = callback_list_new();
+    cbl.type = attr_callback_list;
+    cbl.u.callback_list = ret->attr_cbl;
+    ret->attrs = attr_generic_prepend_attr(ret->attrs, &cbl);
     ret->level_last = 4;
     ret->distance_turn = 50;
     ret->turn_around_limit = 3;
@@ -1461,6 +1467,8 @@ static void navigation_itm_ways_update(struct navigation_itm *itm, struct map *g
         {
             if (is_same_way(w, h))
             {
+                map_convert_free(w->name);
+                map_convert_free(w->name_systematic);
                 g_free(w);
                 w = l;
                 dbg(lvl_debug, "  - way is already in list, discarding");
@@ -1600,7 +1608,6 @@ static struct navigation_itm *navigation_itm_new(struct navigation *this_, struc
 
         streetitem = street_item.u.item;
         ret->way.item = *streetitem;
-        item_hash_insert(this_->hash, streetitem, ret);
 
         mr = map_rect_new(streetitem->map, NULL);
         struct map *tmap = streetitem->map;
@@ -1611,6 +1618,7 @@ static struct navigation_itm *navigation_itm_new(struct navigation *this_, struc
             map_rect_destroy(mr);
             return NULL;
         }
+        item_hash_insert(this_->hash, streetitem, ret);
 
         if (item_attr_get(streetitem, attr_flags, &attr))
             ret->way.flags = attr.u.num;
@@ -3090,13 +3098,27 @@ static struct navigation_command *command_new(struct navigation *this_, struct n
  * @param this_ The navigation object for which to create turn instructions
  * @param route Not used
  */
+static void navigation_cmd_free(struct navigation *this_)
+{
+    struct navigation_command *cmd = this_->cmd_first;
+    while (cmd)
+    {
+        struct navigation_command *next = cmd->next;
+        if (cmd->maneuver)
+            g_free(cmd->maneuver);
+        g_free(cmd);
+        cmd = next;
+    }
+    this_->cmd_first = NULL;
+    this_->cmd_last = NULL;
+}
+
 static void make_maneuvers(struct navigation *this_, struct route *route)
 {
     struct navigation_itm *itm, *last = NULL, *last_itm = NULL;
     struct navigation_maneuver *maneuver;
+    navigation_cmd_free(this_);
     itm = this_->first;
-    this_->cmd_last = NULL;
-    this_->cmd_first = NULL;
     while (itm)
     {
         if (last)
@@ -3782,6 +3804,7 @@ static char *show_maneuver(struct navigation *nav, struct navigation_itm *itm, s
     switch (level)
     {
     case level_follow:
+        g_free(d);
         d = get_distance_str(nav, distance, type, 1);
         ret = g_strdup_printf(_("Follow the road for the next %s"), d);
         break;
@@ -4162,6 +4185,12 @@ static void navigation_update(struct navigation *this_, struct route *route, str
     map = route_get_map(this_->route);
     if (!map)
         return;
+    if (this_->route_mr)
+    {
+        struct map_rect *old_mr = this_->route_mr;
+        this_->route_mr = NULL;
+        map_rect_destroy(old_mr);
+    }
     this_->route_mr = map_rect_new(map, NULL);
     if (!this_->route_mr)
         return;
@@ -4197,6 +4226,8 @@ void navigation_destroy(struct navigation *this_)
     item_hash_destroy(this_->hash);
     callback_list_destroy(this_->callback);
     callback_list_destroy(this_->callback_speech);
+    callback_list_destroy(this_->attr_cbl);
+    attr_list_free(this_->attrs);
     g_free(this_);
 }
 

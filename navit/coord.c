@@ -182,7 +182,7 @@ int coord_parse(const char *coord_input, enum projection output_projection, stru
         g_strlcpy(proj, str, 1 + co - str);
         dbg(lvl_debug, "projection=%s", proj);
         str = co + 1;
-        s = strchr(str, space_as_sep ? ' ' : ',');
+        s = strchr(str, space_as_sep ? ',' : ' ');
         if (!strcmp(proj, "geo"))
             str_pro = projection_none;
         else
