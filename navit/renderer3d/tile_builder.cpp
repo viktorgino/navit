@@ -110,10 +110,11 @@ class TileMesher {
           m_canceled(canceled),
           m_size(tile.key.size()),
           m_pixel(tile.key.resolution()),
+          m_line_pixel(TileKey::resolution(tile.detail)),
           m_ground(m_size) {}
 
     void run(const ItemMap &items) {
-        const int lod = m_tile.key.lod;
+        const int lod = m_tile.detail;
         m_ground.setPaint(m_style.background);
         m_ground.addRectangle(0, 0, m_size, m_size);
         for (const MapStyle::Group &group : m_style.groups) {
@@ -130,7 +131,7 @@ class TileMesher {
                 }
             }
         }
-        if (lod >= TileBuilder::min_building_lod) addBuildings(items);
+        if (m_tile.key.lod >= TileBuilder::min_building_lod) addBuildings(items);
         m_tile.ground = to_mesh_data(m_ground);
         m_tile.buildings = to_mesh_data(m_buildings);
         addLabels();
@@ -142,6 +143,9 @@ class TileMesher {
     const std::atomic<bool> &m_canceled;
     const double m_size;
     const double m_pixel; /**< Size of a pixel at the scale the tile is made for */
+    /** Size of a pixel at the level of detail, lines are as wide in all tiles so that they don't change at the border
+     */
+    const double m_line_pixel;
     MeshBuffer m_ground;
     MeshBuffer m_buildings;
 
@@ -220,11 +224,11 @@ class TileMesher {
         if (type >= type_area && ring_extent(points) < 4 * m_pixel) return;
         if (ring_extent(points) < std::max(1.0f, element.width / 2) * m_pixel) return;
         RibbonBuilder::Pen pen;
-        pen.width = std::max(element.width, 1.0f) * m_pixel;
+        pen.width = std::max(element.width, 1.0f) * m_line_pixel;
         const bool dashed = element.dash > 0;
         if (dashed) {
-            pen.patternLength = (element.dash + element.gap) * m_pixel;
-            pen.patternOffset = element.dashOffset * m_pixel;
+            pen.patternLength = (element.dash + element.gap) * m_line_pixel;
+            pen.patternOffset = element.dashOffset * m_line_pixel;
         }
         else if (element.width >= 3)
             pen.roundSegments = std::clamp(static_cast<int>(element.width / 4) + 2, 3, 12);
@@ -233,14 +237,14 @@ class TileMesher {
     }
 
     void addArrows(const Ring &points, const MapStyle::Element &element, const QColor &color) {
-        const double size = std::clamp(element.width * 0.3, 2.5, 8.0) * m_pixel;
+        const double size = std::clamp(element.width * 0.3, 2.5, 8.0) * m_line_pixel;
         m_ground.setPaint(blend(color, Qt::white, 160));
         for (size_t i = 0; i + 1 < points.size(); i++) {
             const auto &[x, y] = points[i];
             const double dx = points[i + 1][0] - x, dy = points[i + 1][1] - y;
             const double length = std::hypot(dx, dy);
             if (length < size * 6) continue;
-            const int count = std::max(1, static_cast<int>(length / (120 * m_pixel)));
+            const int count = std::max(1, static_cast<int>(length / (120 * m_line_pixel)));
             const double ux = dx / length * size, uy = dy / length * size;
             for (int j = 0; j < count; j++) {
                 const double t = (j + 0.5) / count;
@@ -396,15 +400,16 @@ class TileMesher {
 }  // namespace
 
 std::unique_ptr<TileMeshData> TileBuilder::build(
-    const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled) const {
+    const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled, int detail) const {
     auto tile = std::make_unique<TileMeshData>();
     tile->key = key;
     tile->style = style;
+    tile->detail = detail < 0 ? key.lod : detail;
 
-    const std::unordered_set<int> types = style->visibleTypes(key.lod);
+    const std::unordered_set<int> types = style->visibleTypes(tile->detail);
     const QPointF origin = key.origin();
     /* lines can reach into the tile although they are outside */
-    const int margin = std::ceil((style->maxWidth(key.lod) / 2 + 1) * key.resolution());
+    const int margin = std::ceil((style->maxWidth(tile->detail) / 2 + 1) * TileKey::resolution(tile->detail));
 
     const CoordRect area{
         .left = static_cast<int>(origin.x()) - margin,
@@ -420,7 +425,7 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
     };
 
     ItemMap items;
-    MapCursor cursor(m_maps, {.area = area, .order = key.lod}, &canceled);
+    MapCursor cursor(m_maps, {.area = area, .order = tile->detail}, &canceled);
     while (MapItem *item = cursor.next()) {
         const ItemType type = item->type();
         if (!types.contains(type)) continue;

@@ -121,8 +121,10 @@ void MapTileManager::updateTiles() {
     if (!m_camera || !m_builder || !m_style || m_camera->viewport().width() <= 1) return;
 
     std::vector<TileKey> wanted = select_tiles(m_camera->camera());
-    if (wanted == m_wanted && !m_jobs.empty()) return;
+    const int detail = std::clamp(static_cast<int>(std::floor(m_camera->camera().zoom + 0.5)), 0, TileKey::max_lod);
+    if (wanted == m_wanted && detail == m_detail && !m_jobs.empty()) return;
     m_wanted = std::move(wanted);
+    m_detail = detail;
     m_update_count++;
 
     /* the ones that aren't needed any more */
@@ -138,20 +140,29 @@ void MapTileManager::updateTiles() {
         priority--;
         if (const auto it = m_rows.find(key); it != m_rows.end()) {
             m_tiles[it->second].last_used = m_update_count;
-            if (m_tiles[it->second].data->style == m_style) continue;
+            if (m_tiles[it->second].data->style == m_style && m_tiles[it->second].data->detail == detailFor(key))
+                continue;
         }
-        if (!m_jobs.contains(key)) startJob(key, priority);
+        if (const auto job = m_jobs.find(key); job != m_jobs.end()) {
+            if (job->second.detail == detailFor(key)) continue;
+            *job->second.canceled = true;
+            m_jobs.erase(job);
+        }
+        startJob(key, priority);
     }
     updateVisibility();
 }
 
+int MapTileManager::detailFor(const TileKey &key) const { return std::min(m_detail, key.lod + max_extra_detail); }
+
 void MapTileManager::startJob(const TileKey &key, int priority) {
     Job &job = m_jobs[key];
     job.style = m_style;
+    job.detail = detailFor(key);
     m_pool.start(
-        [this, key, builder = m_builder, style = m_style, canceled = job.canceled] {
+        [this, key, builder = m_builder, style = m_style, canceled = job.canceled, detail = job.detail] {
             if (*canceled) return;
-            std::shared_ptr<TileMeshData> data = builder->build(key, style, *canceled);
+            std::shared_ptr<TileMeshData> data = builder->build(key, style, *canceled, detail);
             if (!data) return;
             /* the destructor waits for this thread, so that this still exists */
             QMetaObject::invokeMethod(

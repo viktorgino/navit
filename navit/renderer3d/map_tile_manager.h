@@ -93,6 +93,7 @@ class MapTileManager : public QAbstractListModel {
     struct Job {
         std::shared_ptr<std::atomic<bool>> canceled = std::make_shared<std::atomic<bool>>(false);
         std::shared_ptr<const MapStyle> style;
+        int detail = 0;
         std::unique_ptr<TileMeshData> result; /**< Waits for the upload once it is set */
     };
 
@@ -108,9 +109,14 @@ class MapTileManager : public QAbstractListModel {
     std::unordered_map<TileKey, int> m_rows;
     std::unordered_map<TileKey, Job> m_jobs;
     std::vector<TileKey> m_wanted;
+    int m_detail = 0; /**< Level of detail of the camera, what is shown in all tiles */
     int m_visible_count = 0;
     qsizetype m_bytes = 0;
     quint64 m_update_count = 0;
+
+    /** How many levels a tile may show more than it is made for. Further away the detail can't be seen anyway. */
+    static constexpr int max_extra_detail = 2;
+    int detailFor(const TileKey &key) const;
     QTimer m_upload_timer;
     bool m_update_queued = false;
 

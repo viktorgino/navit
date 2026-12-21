@@ -49,6 +49,7 @@ struct MeshData {
 struct TileMeshData {
     TileKey key;
     std::shared_ptr<const MapStyle> style; /**< The style it was built with */
+    int detail = 0;                        /**< Which items are shown, see TileBuilder::build() */
     MeshData ground;
     MeshData buildings;
     std::vector<TileLabel> labels;
@@ -73,11 +74,15 @@ class TileBuilder {
     /**
      * @brief Build a tile
      *
+     * @param detail The level of detail that decides which items are shown. It is the same for all tiles that are on
+     * the screen at once, otherwise a road that is shown in one tile would end at the border of its neighbour. The
+     * size of the tile and of the lines is always the one of its own level. A negative value is the level of the tile.
      * @param canceled Stops building as soon as this is set
      * @return The tile, or `nullptr` if it was canceled
      */
     std::unique_ptr<TileMeshData> build(
-        const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled) const;
+        const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled,
+        int detail = -1) const;
 
    private:
     std::vector<Map> m_maps;
