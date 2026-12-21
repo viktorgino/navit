@@ -2251,7 +2251,8 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     char *description;
 
     // profile(0, NULL);
-    if (m_ready == 3) layout_switch();
+    /* also needed if the map is drawn by another renderer */
+    if (m_ready & 1) layout_switch();
     if (tracking) {
         tracking_update(tracking, vehicle, m_vehicleprofile, pro);
     }
@@ -2290,6 +2291,11 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
             vehicle->setFollowCursor(vehicle->getFollowCursor() - 1);
         else
             vehicle->setFollowCursor(vehicle->getFollow());
+    }
+    {
+        const NavitVehicleState state{true, getPosition(vehicle), getDirection(vehicle), getSpeed(vehicle)};
+        std::lock_guard lock(m_vehicle_state_mutex);
+        m_vehicle_state = state;
     }
     emit positionChanged(getPosition(vehicle));
 
@@ -2552,6 +2558,7 @@ int Navit::set_layout_by_name(const QString &name) {
                         update_current_layout(layout);
                         m_graphics.font_destroy_all();
                         set_cursors();
+                        callback_list_call_attr_0(m_attr_cbl, attr_layout);
                     },
                     true);
                 requestDraw();
@@ -2619,6 +2626,11 @@ double Navit::getDirection(Vehicle *vehicle) {
 }
 
 NavitVehicleInterface *Navit::getVehicle() { return m_plugins.getVehicle(); }
+
+NavitVehicleState Navit::getVehicleState() const {
+    std::lock_guard lock(m_vehicle_state_mutex);
+    return m_vehicle_state;
+}
 /**
  * @brief Blocks or unblocks redraw operations.
  *

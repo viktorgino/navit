@@ -32,6 +32,16 @@ class NavitVehicleInterface {
     virtual int getLag() = 0;
 };
 
+/**
+ * @brief Where the active vehicle is, matched to the street if tracking is enabled
+ */
+struct NavitVehicleState {
+    bool valid = false;
+    coord_geo position{};
+    double direction = 0; /**< In degrees */
+    double speed = 0;     /**< In km/h */
+};
+
 class NavitInterface {
    public:
     virtual int set_vehicleprofile_name(const QString &name) = 0;
@@ -69,6 +79,8 @@ class NavitInterface {
     virtual QString getRenderer() const = 0;
 
     virtual NavitVehicleInterface *getVehicle() = 0;
+    /** The state at the last update of the position, can be called from any thread */
+    virtual NavitVehicleState getVehicleState() const = 0;
 
     virtual Layout *getCurrentLayout() = 0;
     virtual const QVector<Layout *> &getLayouts() = 0;

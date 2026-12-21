@@ -71,6 +71,7 @@ add_library(
     transform.c
     track.c
     transform_2.cpp
+    core/geo_coord.h
     search_houseno_interpol.c
     traffic.c
     util.c

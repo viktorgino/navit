@@ -21,6 +21,7 @@
 #define NAVIT_NAVIT_H
 
 #include <atomic>
+#include <mutex>
 #include <string>
 
 #include <QObject>
@@ -126,6 +127,7 @@ class Navit : public QObject, public NavitInterface {
     const QVector<map *> getMaps() override;
 
     NavitVehicleInterface *getVehicle() override;
+    NavitVehicleState getVehicleState() const override;
 
     // Other public functions
     struct map *get_search_results_map();
@@ -232,6 +234,9 @@ class Navit : public QObject, public NavitInterface {
 
     int m_autozoom_active = 0;
     int m_autozoom_paused = 0;
+
+    mutable std::mutex m_vehicle_state_mutex;
+    NavitVehicleState m_vehicle_state;
 
     struct coord_geo m_center{};
     QString m_layout_before_tunnel;
