@@ -1,6 +1,7 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
+#include <set>
 
 #include "core/countries_c.h"
 #include "core/geometry.h"

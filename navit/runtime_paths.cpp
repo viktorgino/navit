@@ -71,7 +71,8 @@ QString expandVariables(const QString &path, bool *missing = nullptr) {
         ret += value;
         position = match.capturedEnd();
     }
-    return ret + QStringView(path).mid(position);
+    ret += QStringView(path).mid(position);
+    return ret;
 }
 
 bool hasWildcard(const QString &path) { return path.contains(QLatin1Char('*')) || path.contains(QLatin1Char('?')); }
