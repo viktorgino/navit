@@ -5,8 +5,6 @@ extern "C" {
 #include "callback.h"
 #include "item.h"
 #include "navit_object.h"
-#include "roadprofile.h"
-#include "vehicleprofile.h"
 }
 
 /** What the callbacks of a test have done */
@@ -38,6 +36,18 @@ static void destroy_list(Calls *calls, const char *name) {
     calls->names << name;
     callback_list_destroy(calls->list);
 }
+
+/** The object of the tests, only its references are counted */
+static void destroy_object(struct navit_object *object) { delete object; }
+
+static struct object_func object_func = [] {
+    struct object_func ret{};
+    ret.type = attr_log;
+    ret.destroy = reinterpret_cast<object_func_destroy>(destroy_object);
+    ret.ref = reinterpret_cast<object_func_ref>(navit_object_ref);
+    ret.unref = reinterpret_cast<object_func_unref>(navit_object_unref);
+    return ret;
+}();
 
 /** The attributes, callbacks and objects of the C code */
 class TestObjects : public QObject {
@@ -138,49 +148,17 @@ class TestObjects : public QObject {
     }
 
     void setsTheSameObjectAgain() {
-        struct attr *none[] = {nullptr};
-        struct roadprofile *profile = roadprofile_new(nullptr, none);
-        struct attr attr = object_attr(attr_roadprofile, profile);
+        auto *object = new navit_object{&object_func, 0, nullptr};
+        navit_object_ref(object);
+        struct attr attr = object_attr(attr_log, object);
         struct attr **attrs = attr_generic_set_attr(nullptr, &attr);
-        QCOMPARE(profile->refcount, 2);
+        QCOMPARE(object->refcount, 2);
         /* only the list keeps it from now on */
-        roadprofile_func.unref(reinterpret_cast<struct navit_object *>(profile));
+        navit_object_unref(object);
         attrs = attr_generic_set_attr(attrs, &attr);
-        QCOMPARE(attrs[0]->u.data, static_cast<void *>(profile));
-        QCOMPARE(profile->refcount, 1);
+        QCOMPARE(attrs[0]->u.data, static_cast<void *>(object));
+        QCOMPARE(object->refcount, 1);
         attr_list_free(attrs);
-    }
-
-    // ---- vehicle profiles
-
-    void vehicleProfileReleasesObjects() {
-        struct attr *types = attr_new_from_text("item_types", "street_1_city,street_2_city");
-        struct attr *road_attrs[] = {types, nullptr};
-        struct roadprofile *road = roadprofile_new(nullptr, road_attrs);
-        struct attr *none[] = {nullptr};
-        auto *option = static_cast<struct navit_object *>(profile_option_func.create(nullptr, none));
-
-        struct attr *name = attr_new_from_text("name", "car");
-        struct attr *attrs[] = {name, nullptr};
-        struct vehicleprofile *profile = vehicleprofile_new(nullptr, attrs);
-        struct attr attr = object_attr(attr_roadprofile, road);
-        vehicleprofile_add_attr(profile, &attr);
-        attr = object_attr(attr_profile_option, option);
-        vehicleprofile_add_attr(profile, &attr);
-        QCOMPARE(road->refcount, 4); /* this test, the attribute and the two types of streets */
-        QCOMPARE(option->refcount, 2);
-        QCOMPARE(vehicleprofile_get_roadprofile(profile, type_street_1_city), road);
-
-        vehicleprofile_func.unref(reinterpret_cast<struct navit_object *>(profile));
-        QCOMPARE(road->refcount, 1);
-        QCOMPARE(option->refcount, 1);
-
-        /* this doesn't call the profile anymore */
-        struct attr *active = attr_new_from_text("active", "1");
-        profile_option_func.set_attr(option, active);
-        profile_option_func.unref(option);
-        roadprofile_func.unref(reinterpret_cast<struct navit_object *>(road));
-        for (struct attr *used : {types, name, active}) attr_free(used);
     }
 };
 

@@ -106,8 +106,7 @@
 #include "event.h"
 #include "callback.h"
 #include "vehicle_wrapper.h"
-#include "vehicleprofile.h"
-#include "roadprofile.h"
+#include "core/vehicle_profile_c.h"
 #include "debug.h"
 
 struct map_priv {
@@ -214,9 +213,9 @@ struct route {
     struct callback *route_graph_flood_done_cb; /**< Callback when route graph flooding is done */
     struct callback_list *cbl2;                 /**< Callback list to call when route changes */
     int destination_distance; /**< Distance to the destination at which the destination is considered "reached" */
-    struct vehicleprofile *vehicleprofile; /**< Routing preferences */
-    int route_status;                      /**< Route Status */
-    int link_path;                         /**< Link paths over multiple waypoints together */
+    const struct vehicleprofile *vehicleprofile; /**< Routing preferences */
+    int route_status;                            /**< Route Status */
+    int link_path;                               /**< Link paths over multiple waypoints together */
     struct pcoord pc;
     VehicleHandle *v;
 };
@@ -242,24 +241,24 @@ struct attr_iter {
 };
 
 static struct route_info *route_find_nearest_street(
-    struct vehicleprofile *vehicleprofile, struct mapset *ms, struct pcoord *c);
+    const struct vehicleprofile *vehicleprofile, struct mapset *ms, struct pcoord *c);
 static void route_graph_update(struct route *this, struct callback *cb, int async);
 static struct route_path *route_path_new(
     struct route_graph *this, struct route_path *oldpath, struct route_info *pos, struct route_info *dst,
-    struct vehicleprofile *profile);
-static void route_graph_add_street(struct route_graph *this, struct item *item, struct vehicleprofile *profile);
+    const struct vehicleprofile *profile);
+static void route_graph_add_street(struct route_graph *this, struct item *item, const struct vehicleprofile *profile);
 static void route_graph_destroy(struct route_graph *this);
 static void route_path_update(struct route *this, int cancel, int async);
 static int route_time_seg(
-    struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist);
+    const struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist);
 static void route_graph_compute_shortest_path(
-    struct route_graph *graph, struct vehicleprofile *profile, struct callback *cb);
+    struct route_graph *graph, const struct vehicleprofile *profile, struct callback *cb);
 static int route_graph_is_path_computed(struct route_graph *this_);
 static struct route_graph_segment *route_graph_get_segment(
     struct route_graph *graph, struct street_data *sd, struct route_graph_segment *last);
 static int route_value_seg(
-    struct vehicleprofile *profile, struct route_graph_point *from, struct route_graph_segment *over, int dir);
-static void route_graph_init(struct route_graph *this, struct route_info *dst, struct vehicleprofile *profile);
+    const struct vehicleprofile *profile, struct route_graph_point *from, struct route_graph_segment *over, int dir);
+static void route_graph_init(struct route_graph *this, struct route_info *dst, const struct vehicleprofile *profile);
 static void route_graph_reset(struct route_graph *this);
 
 /**
@@ -527,7 +526,7 @@ void route_set_mapset(struct route *this, struct mapset *ms) { this->ms = ms; }
  * @param prof The vehicle profile
  */
 
-void route_set_profile(struct route *this, struct vehicleprofile *prof) {
+void route_set_profile(struct route *this, const struct vehicleprofile *prof) {
     if (this->vehicleprofile != prof) {
         int dest_count = g_list_length(this->destinations);
         struct pcoord *pc;
@@ -537,6 +536,11 @@ void route_set_profile(struct route *this, struct vehicleprofile *prof) {
         route_set_destinations(this, pc, dest_count, 1);
     }
 }
+
+/**
+ * @brief Returns the vehicle profile of a route, `NULL` if there is none
+ */
+const struct vehicleprofile *route_get_profile(struct route *this) { return this->vehicleprofile; }
 
 /**
  * @brief Returns the mapset of the route passed
@@ -982,7 +986,7 @@ static struct map_selection *route_rect_add(
  * @param count number of route points
  * @param proifle vehicleprofile
  */
-static struct map_selection *route_calc_selection(struct coord *c, int count, struct vehicleprofile *profile) {
+static struct map_selection *route_calc_selection(struct coord *c, int count, const struct vehicleprofile *profile) {
     struct map_selection *ret = NULL;
     int i;
     struct coord_rect r;
@@ -993,9 +997,7 @@ static struct map_selection *route_calc_selection(struct coord *c, int count, st
     r.rl = c[0];
     for (i = 1; i < count; i++) coord_rect_extend(&r, &c[i]);
 
-    depth = profile->route_depth;
-    if (!depth) depth = "4:25%,8:40000,18:10000";
-    depth = str = g_strdup(depth);
+    depth = str = g_strdup(vehicleprofile_get_route_depth(profile));
 
     while ((tok = strtok(str, ",")) != NULL) {
         int order = 0, dist = 0;
@@ -1407,7 +1409,7 @@ void route_graph_free_points(struct route_graph *this) {
  * @param profile The vehicle profile to use for routing. This determines which ways are passable
  * and how their costs are calculated.
  */
-static void route_graph_init(struct route_graph *this, struct route_info *dst, struct vehicleprofile *profile) {
+static void route_graph_init(struct route_graph *this, struct route_info *dst, const struct vehicleprofile *profile) {
     struct route_graph_segment *s = NULL;
     int val;
 
@@ -1446,8 +1448,8 @@ static void route_graph_init(struct route_graph *this, struct route_info *dst, s
  * value.
  *
  * After this method returns, the caller should call
- * {@link route_graph_init(struct route_graph *, struct route_info *, struct vehicleprofile *)} to initialize potential
- * end points. After that a route can be calculated.
+ * {@link route_graph_init(struct route_graph *, struct route_info *, const struct vehicleprofile *)} to initialize
+ * potential end points. After that a route can be calculated.
  *
  * References to elements of the route graph which were obtained prior to calling this function
  * remain valid after it returns.
@@ -1846,13 +1848,8 @@ static void route_graph_destroy(struct route_graph *this) {
  * <li>Initially the route weight of the vehicle profile for the given item type is used. If the
  * item type does not have a route weight in the vehicle profile given, it is considered impassable
  * and 0 is returned.</li>
- * <li>If the {@code maxspeed} attribute of the segment's item is set, either it or the previous
- * speed estimate for the segment is used, as governed by the vehicle profile's
- * {@code maxspeed_handling} attribute.</li>
- * <li>If a traffic distortion is present, its {@code maxspeed} is taken into account in a similar
- * manner. Unlike the regular {@code maxspeed}, a {@code maxspeed} resulting from a traffic
- * distortion is always considered if it limits the speed, regardless of {@code maxspeed_handling}.
- * </li>
+ * <li>The {@code maxspeed} attribute of the segment's item and the one of a traffic distortion are used
+ * if they are lower.</li>
  * <li>Access restrictions for dangerous goods, size or weight are evaluated, and 0 is returned if
  * the given vehicle profile violates one of them.</li>
  * </ul>
@@ -1863,22 +1860,15 @@ static void route_graph_destroy(struct route_graph *this) {
  * @return The estimated speed in km/h, or 0 if the segment is impassable
  */
 static int route_seg_speed(
-    struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist) {
-    struct roadprofile *roadprofile = vehicleprofile_get_roadprofile(profile, over->item.type);
-    int speed, maxspeed;
-    if (!roadprofile || !roadprofile->route_weight) return 0;
+    const struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist) {
+    const struct roadprofile *roadprofile = vehicleprofile_get_roadprofile(profile, over->item.type);
+    int speed;
+    if (!roadprofile) return 0;
     speed = roadprofile->route_weight;
-    if (profile->maxspeed_handling != maxspeed_ignore) {
-        if (over->flags & AF_SPEED_LIMIT) {
-            maxspeed = RSD_MAXSPEED(over);
-            if (profile->maxspeed_handling == maxspeed_enforce) speed = maxspeed;
-        }
-        else
-            maxspeed = INT_MAX;
-        if (dist && maxspeed > dist->maxspeed) maxspeed = dist->maxspeed;
-        if (maxspeed != INT_MAX && (profile->maxspeed_handling != maxspeed_restrict || maxspeed < speed))
-            speed = maxspeed;
-    }
+    /* it is -1 if the street has the flag, but not the attribute */
+    if ((over->flags & AF_SPEED_LIMIT) && RSD_MAXSPEED(over) > 0 && RSD_MAXSPEED(over) < speed)
+        speed = RSD_MAXSPEED(over);
+    if (dist && dist->maxspeed < speed) speed = dist->maxspeed;
     if (over->flags & AF_DANGEROUS_GOODS) {
         if (profile->dangerous_goods & RSD_DANGEROUS_GOODS(over)) return 0;
     }
@@ -1909,7 +1899,7 @@ static int route_seg_speed(
  */
 
 static int route_time_seg(
-    struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist) {
+    const struct vehicleprofile *profile, struct route_segment_data *over, struct route_traffic_distortion *dist) {
     int time = 0;
     int speed = route_seg_speed(profile, over, dist);
     if (!speed) return INT_MAX;
@@ -1934,7 +1924,8 @@ static int route_time_seg(
  * @return true if a traffic distortion was found, 0 if not
  */
 static int route_get_traffic_distortion(
-    struct route_graph_segment *seg, int dir, struct vehicleprofile *profile, struct route_traffic_distortion *ret) {
+    struct route_graph_segment *seg, int dir, const struct vehicleprofile *profile,
+    struct route_traffic_distortion *ret) {
     struct route_graph_point *start = seg->start;
     struct route_graph_point *end = seg->end;
     struct route_graph_segment *tmp, *found = NULL;
@@ -1978,7 +1969,7 @@ static int route_get_traffic_distortion(
     return 0;
 }
 
-static int route_through_traffic_allowed(struct vehicleprofile *profile, struct route_graph_segment *seg) {
+static int route_through_traffic_allowed(const struct vehicleprofile *profile, struct route_graph_segment *seg) {
     return (seg->data.flags & AF_THROUGH_TRAFFIC_LIMIT) == 0;
 }
 
@@ -2010,7 +2001,7 @@ static int route_through_traffic_allowed(struct vehicleprofile *profile, struct 
  */
 /* FIXME `from` as a name is highly misleading, find a better one */
 static int route_value_seg(
-    struct vehicleprofile *profile, struct route_graph_point *from, struct route_graph_segment *over, int dir) {
+    const struct vehicleprofile *profile, struct route_graph_point *from, struct route_graph_segment *over, int dir) {
     int ret;
     struct route_traffic_distortion dist, *distp = NULL;
     if (!dir) {
@@ -2087,7 +2078,7 @@ static int route_value_add(int val1, int val2) {
  * @param heap The heap
  */
 static void route_graph_point_update(
-    struct vehicleprofile *profile, struct route_graph_point *p, struct fibheap *heap) {
+    const struct vehicleprofile *profile, struct route_graph_point *p, struct fibheap *heap) {
     struct route_graph_segment *s = NULL;
     int new, val;
 
@@ -2154,7 +2145,7 @@ static void route_graph_point_update(
  * @param cb The callback function to call when flooding is complete (can be NULL)
  */
 static void route_graph_compute_shortest_path(
-    struct route_graph *graph, struct vehicleprofile *profile, struct callback *cb) {
+    struct route_graph *graph, const struct vehicleprofile *profile, struct callback *cb) {
     struct route_graph_point *p_min;
     struct route_graph_segment *s = NULL;
 
@@ -2236,7 +2227,7 @@ static void route_graph_set_traffic_distortion(struct route_graph *this, struct 
  * @param update Whether to update the end points
  */
 static void route_graph_add_traffic_distortion(
-    struct route_graph *this, struct vehicleprofile *profile, struct item *item, int update) {
+    struct route_graph *this, const struct vehicleprofile *profile, struct item *item, int update) {
     struct route_graph_point *s_pnt, *e_pnt;
     struct coord c, l;
     struct attr flags_attr, delay_attr, maxspeed_attr;
@@ -2287,7 +2278,7 @@ static void route_graph_add_traffic_distortion(
  * @param item The item to remove, must be of {@code type_traffic_distortion}
  */
 static void route_graph_remove_traffic_distortion(
-    struct route_graph *this, struct vehicleprofile *profile, struct item *item) {
+    struct route_graph *this, const struct vehicleprofile *profile, struct item *item) {
     struct route_graph_point *s_pnt = NULL, *e_pnt = NULL;
     struct coord c, l;
     struct route_graph_segment *curr;
@@ -2391,7 +2382,7 @@ static void route_graph_remove_traffic_distortion(
  * @param item The item to change, must be of {@code type_traffic_distortion}
  */
 static void route_graph_change_traffic_distortion(
-    struct route_graph *this, struct vehicleprofile *profile, struct item *item) {
+    struct route_graph *this, const struct vehicleprofile *profile, struct item *item) {
     /* TODO is there a more elegant way of doing this? */
     route_graph_remove_traffic_distortion(this, profile, item);
     route_graph_add_traffic_distortion(this, profile, item, 1);
@@ -2446,14 +2437,14 @@ void route_graph_add_turn_restriction(struct route_graph *this, struct item *ite
  * @param item The item to add
  * @param profile		The vehicle profile currently in use
  */
-static void route_graph_add_street(struct route_graph *this, struct item *item, struct vehicleprofile *profile) {
+static void route_graph_add_street(struct route_graph *this, struct item *item, const struct vehicleprofile *profile) {
 #ifdef AVOID_FLOAT
     int len = 0;
 #else
     double len = 0;
 #endif
     int segmented = 0;
-    struct roadprofile *roadp;
+    const struct roadprofile *roadp;
     int default_flags_value = AF_ALL;
     int *default_flags;
     struct route_graph_point *s_pnt, *e_pnt; /* Start and end point */
@@ -2772,7 +2763,7 @@ static int route_graph_count_points(struct route_graph *this) {
 
 static struct route_path *route_path_new(
     struct route_graph *this, struct route_path *oldpath, struct route_info *pos, struct route_info *dst,
-    struct vehicleprofile *profile) {
+    const struct vehicleprofile *profile) {
     struct route_graph_segment *s = NULL, *s1 = NULL, *s2 = NULL; /* candidate segments for cheapest path */
     struct route_graph_point *start; /* point at which the next segment starts, i.e. up to which the path is complete */
     struct route_info *posinfo, *dstinfo; /* same as pos and dst, but NULL if not part of current segment */
@@ -2787,8 +2778,8 @@ static struct route_path *route_path_new(
         return NULL;
     }
 
-    if (profile->mode == 2 ||
-        (profile->mode == 0 &&
+    if (profile->mode == route_mode_offroad ||
+        (profile->mode == route_mode_auto &&
          pos->lenextra + dst->lenextra > transform_distance(map_projection(pos->street->item.map), &pos->c, &dst->c)))
         return route_path_new_offroad(this, pos, dst);
     while ((s = route_graph_get_segment(this, pos->street, s))) {
@@ -3081,7 +3072,7 @@ void route_graph_build_done(struct route_graph *rg, int cancel) {
     rg->busy = 0;
 }
 
-static void route_graph_build_idle(struct route_graph *rg, struct vehicleprofile *profile) {
+static void route_graph_build_idle(struct route_graph *rg, const struct vehicleprofile *profile) {
     int count = 1000;
     struct item *item;
 
@@ -3119,7 +3110,7 @@ static void route_graph_build_idle(struct route_graph *rg, struct vehicleprofile
  */
 static struct route_graph *route_graph_build(
     struct mapset *ms, struct coord *c, int count, struct callback *done_cb, int async,
-    struct vehicleprofile *profile) {
+    const struct vehicleprofile *profile) {
     struct route_graph *ret = g_new0(struct route_graph, 1);
 
     dbg(lvl_debug, "enter");
@@ -3261,7 +3252,7 @@ void street_data_free(struct street_data *sd) { g_free(sd); }
  * @return The nearest street
  */
 static struct route_info *route_find_nearest_street(
-    struct vehicleprofile *vehicleprofile, struct mapset *ms, struct pcoord *pc) {
+    const struct vehicleprofile *vehicleprofile, struct mapset *ms, struct pcoord *pc) {
     struct route_info *ret = NULL;
     int max_dist = 1000;
     struct map_selection *sel;
@@ -4152,10 +4143,6 @@ int route_get_attr(struct route *this_, enum attr_type type, struct attr *attr, 
             attr->u.vehicle = this_->v;
             ret = (this_->v != NULL);
             dbg(lvl_debug, "get vehicle %p", this_->v);
-            break;
-        case attr_vehicleprofile:
-            attr->u.vehicleprofile = this_->vehicleprofile;
-            ret = (this_->vehicleprofile != NULL);
             break;
         case attr_route_status:
             attr->u.num = this_->route_status;

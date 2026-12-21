@@ -24,6 +24,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void trackingChanged(bool enabled);
     void autozoomChanged(bool enabled);
     void layoutChanged();
+    /** See NavitInterface::getVehicleProfile() */
+    void vehicleProfileChanged();
     /** The active vehicle has moved, see NavitInterface::getVehicleState() */
     void vehicleMoved();
     void destinationChanged();

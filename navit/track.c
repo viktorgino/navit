@@ -33,9 +33,8 @@
 #include "map.h"
 #include "mapset.h"
 #include "plugin.h"
-#include "vehicleprofile.h"
+#include "core/vehicle_profile_c.h"
 #include "vehicle_wrapper.h"
-#include "roadprofile.h"
 #include "util.h"
 #include "config.h"
 #include "callback.h"
@@ -82,12 +81,12 @@ struct cdf_data {
 
 struct tracking {
     NAVIT_OBJECT
-    struct callback_list *callback_list;   /**< Callbacks which will be called whenever the position changes */
-    struct mapset *ms;                     /**< The mapset */
-    struct route *rt;                      /**< The route */
-    struct map *map;                       /**< The tracking map which holds our past movements */
-    VehicleHandle vehicle;                 /**< The vehicle from which we are obtaining location data */
-    struct vehicleprofile *vehicleprofile; /**< The current vehicle profile */
+    struct callback_list *callback_list;         /**< Callbacks which will be called whenever the position changes */
+    struct mapset *ms;                           /**< The mapset */
+    struct route *rt;                            /**< The route */
+    struct map *map;                             /**< The tracking map which holds our past movements */
+    VehicleHandle vehicle;                       /**< The vehicle from which we are obtaining location data */
+    const struct vehicleprofile *vehicleprofile; /**< The current vehicle profile */
     struct coord last_updated;
     struct tracking_line *lines;
     struct tracking_line *curr_line;
@@ -485,7 +484,7 @@ static int tracking_angle_abs_diff(int a1, int a2, int full) {
 
 static int tracking_angle_delta(struct tracking *tr, int vehicle_angle, int street_angle, int flags) {
     int full = 180, ret = 360, fwd = 0, rev = 0;
-    struct vehicleprofile *profile = tr->vehicleprofile;
+    const struct vehicleprofile *profile = tr->vehicleprofile;
 
     if (profile) {
         fwd = ((flags & profile->flags_forward_mask) == profile->flags);
@@ -548,8 +547,8 @@ static int tracking_value(
     if (value >= min) return value;
     if ((flags & 16) && tr->route_pref) value += tracking_is_on_route(tr, tr->rt, &sd->item);
     if ((flags & 32) && tr->overspeed_percent_pref && tr->overspeed_pref) {
-        struct roadprofile *roadprofile =
-            g_hash_table_lookup(tr->vehicleprofile->roadprofile_hash, (void *)t->street->item.type);
+        const struct roadprofile *roadprofile =
+            vehicleprofile_get_roadprofile(tr->vehicleprofile, t->street->item.type);
         if (roadprofile && tr->speed > roadprofile->speed * tr->overspeed_percent_pref / 100)
             value += tr->overspeed_pref;
     }
@@ -565,17 +564,18 @@ static int tracking_value(
  * @param vehicleprofile The vehicle profile to use
  * @param pro The projection to use for transformations
  */
-void tracking_update(struct tracking *tr, VehicleHandle v, struct vehicleprofile *vehicleprofile, enum projection pro) {
+void tracking_update(
+    struct tracking *tr, VehicleHandle v, const struct vehicleprofile *vehicleprofile, enum projection pro) {
     struct tracking_line *t;
     int i, value, min, time;
     struct coord lpnt;
     struct coord cin;
-    struct attr valid, speed_attr, direction_attr, coord_geo, lag, time_attr, static_speed, static_distance;
+    struct attr valid, speed_attr, direction_attr, coord_geo, lag, time_attr;
     double speed, direction;
     if (v) tr->vehicle = v;
     if (vehicleprofile) tr->vehicleprofile = vehicleprofile;
 
-    if (!tr->vehicle) return;
+    if (!tr->vehicle || !tr->vehicleprofile) return;
     if (!vehicle_get_attr(tr->vehicle, attr_position_valid, &valid, NULL)) valid.u.num = attr_position_valid_valid;
     if (valid.u.num == attr_position_valid_invalid) {
         tr->valid = valid.u.num;
@@ -602,18 +602,12 @@ void tracking_update(struct tracking *tr, VehicleHandle v, struct vehicleprofile
         else
             tr->no_gps = 1;
     }
-    if (!vehicleprofile_get_attr(vehicleprofile, attr_static_speed, &static_speed, NULL) ||
-        !vehicleprofile_get_attr(vehicleprofile, attr_static_distance, &static_distance, NULL)) {
-        static_speed.u.num = 3;
-        static_distance.u.num = 10;
-        dbg(lvl_debug, "Using defaults for static position detection");
-    }
-    dbg(lvl_info, "Static speed: %ld, static distance: %ld", static_speed.u.num, static_distance.u.num);
     speed = *speed_attr.u.numd;
     direction = *direction_attr.u.numd;
     tr->valid = attr_position_valid_valid;
     transform_from_geo(pro, coord_geo.u.coord_geo, &tr->curr_in);
-    if ((speed < static_speed.u.num && transform_distance(pro, &tr->last_in, &tr->curr_in) < static_distance.u.num)) {
+    if (speed < tr->vehicleprofile->static_speed &&
+        transform_distance(pro, &tr->last_in, &tr->curr_in) < tr->vehicleprofile->static_distance) {
         dbg(lvl_debug, "static speed %f coord 0x%x,0x%x vs 0x%x,0x%x", speed, tr->last_in.x, tr->last_in.y,
             tr->curr_in.x, tr->curr_in.y);
         tr->valid = attr_position_valid_static;

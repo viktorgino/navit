@@ -2,6 +2,7 @@
 
 #include <string>
 #include <functional>
+#include <vector>
 
 #include <QList>
 #include <QObject>
@@ -14,6 +15,7 @@
 #include "includes/common.h"
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
+#include "core/vehicle_profile.h"
 
 /** The position in the attributes that exist more than once, see NavitInterface::get_attr() */
 struct attr_iter {
@@ -45,8 +47,18 @@ struct NavitVehicleState {
 
 class NavitInterface {
    public:
-    virtual int set_vehicleprofile_name(const QString &name) = 0;
-    virtual struct vehicleprofile *get_vehicleprofile() = 0;
+    /**
+     * @brief Use another vehicle profile, also for the current route
+     *
+     * NavitSignals::vehicleProfileChanged() is emitted afterwards if it isn't used already.
+     *
+     * @return `false` if there is no such profile
+     */
+    virtual bool setVehicleProfile(const QString &name) = 0;
+    /** @return `nullptr` if there are no profiles. Can be called from any thread. */
+    virtual const VehicleProfile *getVehicleProfile() const = 0;
+    /** They stay the same as long as this object exists, can be called from any thread */
+    virtual const std::vector<VehicleProfile> &getVehicleProfiles() const = 0;
     virtual int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) = 0;
     virtual struct mapset *get_mapset() = 0;
     virtual struct tracking *get_tracking() = 0;

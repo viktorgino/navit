@@ -37,7 +37,7 @@
 #include "event.h"
 #include "callback.h"
 #include "speech.h"
-#include "vehicleprofile.h"
+#include "core/vehicle_profile_c.h"
 #include "plugin.h"
 #include "navit_nls.h"
 #include "util.h"
@@ -158,7 +158,7 @@ struct navigation {
     struct route *route;
     struct map *map;
     struct item_hash *hash;
-    struct vehicleprofile *vehicleprofile;
+    const struct vehicleprofile *vehicleprofile;
     struct navigation_itm *first;
     struct navigation_itm *last;
     struct navigation_command *cmd_first;
@@ -3753,7 +3753,6 @@ static void navigation_update_idle(struct navigation *this_) {
  */
 static void navigation_update(struct navigation *this_, struct route *route, struct attr *attr) {
     struct map *map;
-    struct attr vehicleprofile;
     struct attr nav_status;
 
     if (attr->type != attr_route_status) return;
@@ -3799,10 +3798,7 @@ static void navigation_update(struct navigation *this_, struct route *route, str
     }
     this_->route_mr = map_rect_new(map, NULL);
     if (!this_->route_mr) return;
-    if (route_get_attr(route, attr_vehicleprofile, &vehicleprofile, NULL))
-        this_->vehicleprofile = vehicleprofile.u.vehicleprofile;
-    else
-        this_->vehicleprofile = NULL;
+    this_->vehicleprofile = route_get_profile(route);
     dbg(lvl_debug, "enter");
 
     this_->status_int = status_busy;

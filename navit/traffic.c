@@ -50,7 +50,6 @@
 #include "fib-1.1/fib.h"
 #include "event.h"
 #include "callback.h"
-#include "vehicleprofile.h"
 #include "debug.h"
 
 #undef TRAFFIC_DEBUG

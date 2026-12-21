@@ -50,6 +50,7 @@ add_library(
     core/search_service.cpp
     core/sun.cpp
     core/translations.cpp
+    core/vehicle_profile.cpp
     data_window.c
     file.cpp
     geom.cpp
@@ -67,8 +68,6 @@ add_library(
     navit_object.c
     navigation.c
     param.c
-    profile_option.c
-    roadprofile.c
     route.c
     speech.c
     track.c
@@ -77,7 +76,6 @@ add_library(
     util.cpp
     vehicle.cpp
     vehicle_wrapper.cpp
-    vehicleprofile.c
     includes/NavitConfig.h
     includes/NavitSignals.h
     config_loader.cpp
@@ -85,6 +83,7 @@ add_library(
     runtime_paths.cpp
     config_loader_navit.h
     config_loader_layout.h
+    config_loader_profiles.h
     graphics_polygons.cpp)
 
 generate_export_header(navit_core EXPORT_MACRO_NAME NAVIT_CORE_EXPORT EXPORT_FILE_NAME
@@ -129,7 +128,7 @@ endforeach()
 add_custom_target(navit_config_xml ALL COMMAND ${CMAKE_COMMAND} -E copy ${XML_FILES} ${CMAKE_BINARY_DIR})
 
 # Install/copy all JSON files
-set(JSONCFG_ALL_FILE_PREFIXES "navit;navit_layout_car_modern")
+set(JSONCFG_ALL_FILE_PREFIXES "navit;navit_layout_car_modern;navit_vehicleprofiles")
 set(JSON_FILES "")
 foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
     list(APPEND JSON_FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json)

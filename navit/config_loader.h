@@ -11,6 +11,7 @@
 
 #include "config_loader_navit.h"
 #include "config_loader_layout.h"
+#include "config_loader_profiles.h"
 
 #include "item.h"
 #include "transform.h"
@@ -20,6 +21,8 @@ class ConfigLoader {
    public:
     static bool loadNavit(const QString &fileName, NavitConfig &navitConfig, QString *error = nullptr);
     static bool loadLayout(const QString &fileName, Layout &layout, QString *error = nullptr);
+    static bool loadVehicleProfiles(
+        const QString &fileName, NavitVehicleProfilesConfig &profiles, QString *error = nullptr);
 
    private:
     template <typename T>

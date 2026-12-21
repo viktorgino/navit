@@ -41,48 +41,32 @@ QModelIndex NavitVehiclesModel::parent(const QModelIndex &child) const { return 
 int NavitVehiclesModel::columnCount(const QModelIndex &parent) const { return 0; }
 
 void NavitVehiclesModel::setNavit(NavitInstance *navitInstance) {
+    if (m_navitInstance == navitInstance) return;
+    if (m_navitInstance) disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
     m_navitInstance = navitInstance;
+    if (!m_navitInstance) return;
+    connect(
+        &m_navitInstance->getNavit().getSignals(), &NavitSignals::vehicleProfileChanged, this,
+        &NavitVehiclesModel::update);
     update();
 }
+
 void NavitVehiclesModel::update() {
-    if (m_navitInstance) {
-        NavitInterface &navit = m_navitInstance->getNavit();
-        struct attr attr;
-        struct attr_iter *iter;
+    if (!m_navitInstance) return;
+    const NavitInterface &navit = m_navitInstance->getNavit();
+    const VehicleProfile *active = navit.getVehicleProfile();
 
-        beginResetModel();
-        m_vehicles.clear();
-        endResetModel();
-
-        iter = NavitInterface::attr_iter_new();
-        struct vehicleprofile *vehicleprofile = navit.get_vehicleprofile();
-        QString activeVehicle = "";
-        if (vehicleprofile) {
-            activeVehicle = QString::fromLocal8Bit(vehicleprofile->name);
-        }
-        while (navit.get_attr(attr_vehicleprofile, &attr, iter)) {
-            QVariantMap vehicles;
-            QString vehicle = QString::fromLocal8Bit(attr.u.vehicleprofile->name);
-            vehicles.insert("name", vehicle);
-            vehicles.insert("action", "setVehicle");
-            if (activeVehicle == vehicle) {
-                vehicles.insert("imageUrl", "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg");
-            }
-            else {
-                vehicles.insert("imageUrl", "");
-            }
-
-            beginInsertRows(QModelIndex(), rowCount(), rowCount());
-            m_vehicles.append(vehicles);
-            endInsertRows();
-        }
-        NavitInterface::attr_iter_destroy(iter);
+    beginResetModel();
+    m_vehicles.clear();
+    for (const VehicleProfile &profile : navit.getVehicleProfiles()) {
+        m_vehicles.append(
+            {{"name", profile.name},
+             {"action", "setVehicle"},
+             {"imageUrl", &profile == active ? "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg" : ""}});
     }
+    endResetModel();
 }
 
 void NavitVehiclesModel::setVehicle(QString name) {
-    if (m_navitInstance) {
-        m_navitInstance->getNavit().set_vehicleprofile_name(name.toUtf8().data());
-        update();
-    }
+    if (m_navitInstance) m_navitInstance->getNavit().setVehicleProfile(name);
 }

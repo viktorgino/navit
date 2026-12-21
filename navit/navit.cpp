@@ -72,7 +72,6 @@ extern "C" {
 #include "map.h"
 #include "util.h"
 #include "messages.h"
-#include "vehicleprofile.h"
 #include "attr.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
@@ -109,6 +108,17 @@ static transformation initial_transform(const NavitConfig &config) {
         {center.value_or(Point2i{}), projection_mg}, 256, config.orientation != -1 ? config.orientation : 0);
 }
 
+static std::vector<VehicleProfile> load_vehicle_profiles() {
+    const QString path = NavitPaths::resolveConfigFile(QStringLiteral("navit_vehicleprofiles.json"));
+    NavitVehicleProfilesConfig config;
+    QString error;
+    if (!ConfigLoader::loadVehicleProfiles(path, config, &error)) {
+        qCWarning(lcCore) << "Routes can't be calculated, failed to load the vehicle profiles" << path << ":" << error;
+        return {};
+    }
+    return VehicleProfile::fromConfig(config);
+}
+
 Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     : QObject(parent),
       m_config(navitConfig),
@@ -116,7 +126,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_graphics(*this, graphics_factory(), this),
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
-      m_trans_cursor(m_trans) {
+      m_trans_cursor(m_trans),
+      m_vehicleprofiles(load_vehicle_profiles()) {
     m_self.type = attr_navit;
     m_self.u.navit = this;
 
@@ -507,8 +518,6 @@ void Navit::predraw() {
         draw_vehicle(vehicle, NULL);
     }
 }
-
-struct vehicleprofile *Navit::get_vehicleprofile() { return m_vehicleprofile; }
 
 void Navit::projection_set(enum projection pro, int draw_) {
     m_trans.setProjection(pro);
@@ -1351,9 +1360,6 @@ int Navit::set_attr_do(struct attr *attr, int init) {
         case attr_vehicle:
             qCDebug(lcCore) << "Can't set vehicle";
             return 0;
-        case attr_vehicleprofile:
-            attr_updated = set_vehicleprofile(attr->u.vehicleprofile);
-            break;
         case attr_zoom:
             zoom = m_trans.scale();
             attr_updated = (zoom != attr->u.num);
@@ -1494,15 +1500,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             break;
         case attr_transformation:
             attr->u.transformation = &m_trans;
-            break;
-        case attr_vehicleprofile:
-            if (iter) {
-                if (iter->index >= m_vehicleprofiles.size()) return 0;
-                attr->u.vehicleprofile = m_vehicleprofiles[iter->index++];
-            }
-            else {
-                attr->u.vehicleprofile = m_vehicleprofile;
-            }
             break;
         case attr_zoom:
             attr->u.num = m_trans.scale();
@@ -1647,9 +1644,6 @@ int Navit::add_attr(struct attr *attr) {
             break;
         case attr_speech:
             m_speech = attr->u.speech;
-            break;
-        case attr_vehicleprofile:
-            m_vehicleprofiles.push_back(attr->u.vehicleprofile);
             break;
         case attr_script:
         case attr_traffic:
@@ -1824,43 +1818,31 @@ void Navit::set_position(struct pcoord *c) {
     });
 }
 
-int Navit::set_vehicleprofile(struct vehicleprofile *vp) {
-    if (m_vehicleprofile == vp) return 0;
-    m_vehicleprofile = vp;
-    if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
-    return 1;
+/** Has to be called from the core thread, which calculates the route and matches the position to the streets */
+void Navit::useVehicleProfile(const VehicleProfile &profile) {
+    if (m_vehicleprofile == &profile) return;
+    qCInfo(lcCore) << "Using the vehicle profile" << profile.name;
+    m_vehicleprofile = &profile;
+    /* the tracking gets it with the next position */
+    if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), &profile);
+    emit m_signals.vehicleProfileChanged();
 }
 
-int Navit::set_vehicleprofile_name(const QString &name) {
-    for (struct vehicleprofile *profile : m_vehicleprofiles) {
-        struct attr attr;
-        if (vehicleprofile_get_attr(profile, attr_name, &attr, NULL) && name == QString::fromUtf8(attr.u.str)) {
-            set_vehicleprofile(profile);
-            return 1;
-        }
+bool Navit::setVehicleProfile(const QString &name) {
+    for (const VehicleProfile &profile : m_vehicleprofiles) {
+        if (profile.name != name) continue;
+        CoreThread::run([this, &profile] { useVehicleProfile(profile); });
+        return true;
     }
-    return 0;
+    return false;
 }
 
 void Navit::set_vehicle(Vehicle *vehicle) {
     m_plugins.setVehicle(vehicle);
 
-    if (vehicle != nullptr) {
-        if (set_vehicleprofile_name(vehicle->getProfileName())) return;
-    }
-    if (!m_vehicleprofile) {  // When deactivating vehicle, keep the last profile if any
-        if (!set_vehicleprofile_name("car")) {
-            /* We do not have a fallback "car" profile
-             * so lets set any profile */
-            if (!m_vehicleprofiles.empty()) {
-                m_vehicleprofile = m_vehicleprofiles.front();
-                if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
-            }
-        }
-    }
-    else {
-        if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
-    }
+    if (vehicle && setVehicleProfile(vehicle->getProfileName())) return;
+    if (m_vehicleprofile) return; /* keep the last one */
+    if (!setVehicleProfile("car") && !m_vehicleprofiles.empty()) useVehicleProfile(m_vehicleprofiles.front());
 }
 
 /**

@@ -69,7 +69,6 @@ constexpr SourceName sources[] = {
     {"vehicle", lcVehicle},
     {"track.", lcTrack},
     {"route.", lcRoute},
-    {"roadprofile", lcRoute},
     {"navigation.", lcNavigation},
     {"announcement", lcNavigation},
     {"speech", lcNavigation},

@@ -23,8 +23,6 @@ extern "C" {
 #include "route.h"
 #include "navigation.h"
 #include "graphics.h"
-#include "vehicleprofile.h"
-#include "roadprofile.h"
 #include "track.h"
 }
 

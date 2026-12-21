@@ -20,6 +20,7 @@
 #include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/navitrecentsmodel.h"
 #include "graphics/gui/navitsearchmodel.h"
+#include "graphics/gui/navitvehiclesmodel.h"
 #include "navit.h"
 
 extern "C" {
@@ -105,6 +106,8 @@ class TestGraphicsQt : public QObject {
         writeFile("map.txt", map_data);
         QVERIFY(QFile::copy(
             NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json", m_dir.filePath("navit_layout_car_modern.json")));
+        QVERIFY(QFile::copy(
+            NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", m_dir.filePath("navit_vehicleprofiles.json")));
         writeConfig();
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
@@ -351,6 +354,60 @@ class TestGraphicsQt : public QObject {
         }
         m_window->resize(320, 240);
         QTRY_COMPARE(m_graphics->frame().map.size(), QSize(320, 240));
+    }
+
+    /** The list in the menu, and the route that is calculated again */
+    void switchesVehicleProfile() {
+        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        NavitVehiclesModel model;
+        model.setNavit(navit);
+        const auto active = [&] {
+            QStringList ret;
+            for (int i = 0; i < model.rowCount(); i++) {
+                const QModelIndex index = model.index(i, 0);
+                if (!model.data(index, NavitVehiclesModel::ImageUrlRole).toString().isEmpty())
+                    ret << model.data(index, NavitVehiclesModel::NameRole).toString();
+            }
+            return ret;
+        };
+        QCOMPARE(model.rowCount(), int(m_navit->getVehicleProfiles().size()));
+        QCOMPARE(active(), QStringList{"car"});
+
+        const auto route_time = [&] {
+            long ret = -1;
+            CoreThread::run(
+                [&] {
+                    struct attr time{};
+                    if (route_get_attr(m_navit->get_route(), attr_destination_time, &time, nullptr)) ret = time.u.num;
+                },
+                true);
+            return ret;
+        };
+        const auto place = [](double lat, double lng) {
+            const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
+            return pcoord{projection_mg, c->x, c->y};
+        };
+        struct pcoord start = place(51.4960, 0), end = place(51.5040, 0);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "End", 1);
+        QTRY_VERIFY(route_time() > 0);
+        const long car_time = route_time(); /* 40 km/h */
+
+        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleProfileChanged);
+        model.setVehicle("pedestrian"); /* 5 km/h */
+        QTRY_COMPARE(active(), QStringList{"pedestrian"});
+        QTRY_VERIFY(std::abs(route_time() - 8 * car_time) < 50);
+        QCOMPARE(m_navit->getVehicleProfile()->name, "pedestrian");
+        QCOMPARE(changed.count(), 1);
+
+        QVERIFY(m_navit->setVehicleProfile("pedestrian"));
+        QVERIFY(!m_navit->setVehicleProfile("plane"));
+        QVERIFY(m_navit->setVehicleProfile("car"));
+        QTRY_COMPARE(active(), QStringList{"car"});
+        QTRY_COMPARE(route_time(), car_time);
+        QCOMPARE(changed.count(), 2);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(route_time(), -1);
     }
 
     void cleanupTestCase() {

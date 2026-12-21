@@ -36,6 +36,7 @@ navit_add_test(test_objects testObjects.cpp)
 navit_add_test(test_plugins testPlugins.cpp)
 navit_add_test(test_transform testTransform.cpp)
 navit_add_test(test_utilities testUtilities.cpp)
+navit_add_test(test_vehicle_profiles testVehicleProfiles.cpp)
 
 navit_add_test(test_file testFile.cpp)
 target_link_libraries(test_file PRIVATE PkgConfig::ZLIB)

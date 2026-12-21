@@ -18,7 +18,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "vehicleprofile.h"
 }
 
 class NavitVehiclesModel : public QAbstractItemModel {

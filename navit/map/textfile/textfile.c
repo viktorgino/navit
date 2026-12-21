@@ -56,6 +56,7 @@ static void get_line(struct map_rect_priv *mr) {
         dbg(lvl_debug, "read textfile line: %s", mr->line);
         remove_comment_line(mr->line);
         mr->lastlen = strlen(mr->line) + 1;
+        if (mr->lastlen > 2 && !strcmp(mr->line + mr->lastlen - 3, "\r\n")) strcpy(mr->line + mr->lastlen - 3, "\n");
         if (strlen(mr->line) >= TEXTFILE_LINE_SIZE - 1) dbg(lvl_error, "line too long: %s", mr->line);
     }
 }
@@ -198,7 +199,8 @@ static struct map_rect_priv *map_rect_new_textfile(struct map_priv *map, struct 
 #endif
     }
     else {
-        mr->f = fopen(map->filename, "r");
+        /* ftell() returns wrong positions on Windows otherwise, items could not be found again */
+        mr->f = fopen(map->filename, "rb");
     }
     if (!mr->f) {
         if (!(errno == ENOENT && map->no_warning_if_map_file_missing)) {

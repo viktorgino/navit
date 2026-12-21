@@ -1,0 +1,189 @@
+{
+    "profiles": [
+        {
+            "name": "car",
+            "access": "car",
+            "exclude": "high_occupancy_car_only",
+            "route_depth": "4:25%,8:40000,18:10000",
+            "static_speed": 5,
+            "static_distance": 25,
+            "roads": [
+                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10},
+                {"item_types": "street_2_city,track_paved", "speed": 30},
+                {"item_types": "street_3_city", "speed": 40},
+                {"item_types": "street_4_city", "speed": 50},
+                {"item_types": "highway_city", "speed": 80},
+                {"item_types": "street_1_land", "speed": 60},
+                {"item_types": "street_2_land", "speed": 65},
+                {"item_types": "street_3_land", "speed": 70},
+                {"item_types": "street_4_land", "speed": 80},
+                {"item_types": "street_n_lanes", "speed": 120},
+                {"item_types": "highway_land", "speed": 120},
+                {"item_types": "ramp", "speed": 40},
+                {"item_types": "roundabout", "speed": 10},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "car_shortest",
+            "access": "car",
+            "static_speed": 5,
+            "static_distance": 25,
+            "roads": [
+                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10, "route_weight": 60},
+                {"item_types": "street_2_city,track_paved", "speed": 30, "route_weight": 60},
+                {"item_types": "street_3_city", "speed": 40, "route_weight": 60},
+                {"item_types": "street_4_city", "speed": 50, "route_weight": 60},
+                {"item_types": "highway_city", "speed": 80, "route_weight": 60},
+                {"item_types": "street_1_land", "speed": 60},
+                {"item_types": "street_2_land", "speed": 65, "route_weight": 60},
+                {"item_types": "street_3_land", "speed": 70, "route_weight": 60},
+                {"item_types": "street_4_land", "speed": 80, "route_weight": 60},
+                {"item_types": "street_n_lanes", "speed": 120, "route_weight": 60},
+                {"item_types": "highway_land", "speed": 120, "route_weight": 60},
+                {"item_types": "ramp", "speed": 40, "route_weight": 60},
+                {"item_types": "roundabout", "speed": 10, "route_weight": 60},
+                {"item_types": "ferry", "speed": 40, "route_weight": 60}
+            ]
+        },
+        {
+            "name": "car_avoid_tolls",
+            "access": "car",
+            "exclude": "toll",
+            "static_speed": 5,
+            "static_distance": 25,
+            "roads": [
+                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10},
+                {"item_types": "street_2_city,track_paved", "speed": 30},
+                {"item_types": "street_3_city", "speed": 40},
+                {"item_types": "street_4_city", "speed": 50},
+                {"item_types": "highway_city", "speed": 80},
+                {"item_types": "street_1_land", "speed": 60},
+                {"item_types": "street_2_land", "speed": 65},
+                {"item_types": "street_3_land", "speed": 70},
+                {"item_types": "street_4_land", "speed": 80},
+                {"item_types": "street_n_lanes", "speed": 120},
+                {"item_types": "highway_land", "speed": 120},
+                {"item_types": "ramp", "speed": 40},
+                {"item_types": "roundabout", "speed": 10},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "car_pedantic",
+            "access": "car",
+            "route_depth": "18:25%,18:40000",
+            "static_speed": 5,
+            "static_distance": 25,
+            "roads": [
+                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10},
+                {"item_types": "street_2_city,track_paved", "speed": 30},
+                {"item_types": "street_3_city", "speed": 40},
+                {"item_types": "street_4_city", "speed": 50},
+                {"item_types": "highway_city", "speed": 80},
+                {"item_types": "street_1_land", "speed": 60},
+                {"item_types": "street_2_land", "speed": 65},
+                {"item_types": "street_3_land", "speed": 70},
+                {"item_types": "street_4_land", "speed": 80},
+                {"item_types": "street_n_lanes", "speed": 120},
+                {"item_types": "highway_land", "speed": 120},
+                {"item_types": "ramp", "speed": 40},
+                {"item_types": "roundabout", "speed": 10},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "bike",
+            "access": "bike",
+            "route_depth": "18:25%,18:40000",
+            "static_speed": 5,
+            "static_distance": 25,
+            "roads": [
+                {"item_types": "track_paved,cycleway", "speed": 20},
+                {"item_types": "street_0,street_1_city,street_1_land,living_street", "speed": 20},
+                {"item_types": "street_pedestrian,footway", "speed": 17},
+                {"item_types": "street_service,street_parking_lane", "speed": 17, "route_weight": 15},
+                {"item_types": "street_2_city,street_2_land", "speed": 20, "route_weight": 15},
+                {"item_types": "street_3_city,street_3_land", "speed": 20, "route_weight": 15},
+                {"item_types": "street_4_land,street_4_city", "speed": 20, "route_weight": 12},
+                {"item_types": "street_n_lanes,ramp", "speed": 20, "route_weight": 10},
+                {"item_types": "path,track_ground", "speed": 7},
+                {"item_types": "track_gravelled", "speed": 17, "route_weight": 12},
+                {"item_types": "steps", "speed": 2},
+                {"item_types": "roundabout", "speed": 20, "route_weight": 10},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "pedestrian",
+            "access": "pedestrian",
+            "oneway": false,
+            "route_depth": "18:25%,18:10000",
+            "static_speed": 3,
+            "static_distance": 10,
+            "roads": [
+                {"item_types": "footway,bridleway,path,steps", "speed": 5},
+                {"item_types": "hiking_mountain", "speed": 4},
+                {"item_types": "living_street,street_pedestrian", "speed": 5},
+                {"item_types": "track_gravelled,track_unpaved,track_grass,track_ground,hiking", "speed": 5},
+                {"item_types": "track_paved", "speed": 5},
+                {"item_types": "cycleway", "speed": 5},
+                {"item_types": "street_0,street_1_city,street_2_city", "speed": 5},
+                {"item_types": "street_3_city,street_4_city,street_service,street_parking_lane", "speed": 5},
+                {"item_types": "street_1_land,street_2_land", "speed": 5},
+                {"item_types": "street_3_land,street_4_land", "speed": 5},
+                {"item_types": "roundabout", "speed": 5},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "horse",
+            "access": "horse",
+            "oneway": false,
+            "route_depth": "18:25%,18:40000",
+            "static_speed": 3,
+            "static_distance": 10,
+            "roads": [
+                {"item_types": "bridleway", "speed": 10},
+                {"item_types": "footway,path,steps", "speed": 5},
+                {"item_types": "living_street,street_pedestrian", "speed": 5, "route_weight": 4},
+                {"item_types": "track_gravelled", "speed": 5},
+                {"item_types": "track_paved", "speed": 5},
+                {"item_types": "cycleway", "speed": 5},
+                {"item_types": "street_0,street_1_city,street_2_city", "speed": 5, "route_weight": 2},
+                {"item_types": "street_3_city,street_4_city,street_service,street_parking_lane", "speed": 5, "route_weight": 4},
+                {"item_types": "street_1_land,street_2_land", "speed": 5, "route_weight": 2},
+                {"item_types": "street_3_land,street_4_land", "speed": 5, "route_weight": 4},
+                {"item_types": "roundabout", "speed": 5, "route_weight": 2},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        },
+        {
+            "name": "Truck",
+            "access": "transport_truck",
+            "static_speed": 5,
+            "static_distance": 25,
+            "width": 274,
+            "height": 411,
+            "length": 2134,
+            "weight": 36287,
+            "axle_weight": 15422,
+            "roads": [
+                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10, "route_weight": 5},
+                {"item_types": "street_2_city,track_paved", "speed": 20},
+                {"item_types": "street_3_city", "speed": 30},
+                {"item_types": "street_4_city", "speed": 40},
+                {"item_types": "highway_city", "speed": 70},
+                {"item_types": "street_1_land", "speed": 50},
+                {"item_types": "street_2_land", "speed": 55},
+                {"item_types": "street_3_land", "speed": 60},
+                {"item_types": "street_4_land", "speed": 70},
+                {"item_types": "street_n_lanes", "speed": 80},
+                {"item_types": "highway_land", "speed": 80},
+                {"item_types": "ramp", "speed": 30},
+                {"item_types": "roundabout", "speed": 5},
+                {"item_types": "ferry", "speed": 40}
+            ]
+        }
+    ]
+}

@@ -58,7 +58,6 @@ extern "C" {
     struct route;
     struct tracking;
     struct transformation;
-    struct vehicleprofile;
     struct item;
 
 #ifdef __cplusplus
@@ -82,8 +81,9 @@ class Navit : public QObject, public NavitInterface {
 
     // Interfaces
     void draw() override;
-    int set_vehicleprofile_name(const QString &name) override;
-    struct vehicleprofile *get_vehicleprofile() override;
+    bool setVehicleProfile(const QString &name) override;
+    const VehicleProfile *getVehicleProfile() const override { return m_vehicleprofile; }
+    const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) override;
     struct mapset *get_mapset() override;
     struct tracking *get_tracking() override;
@@ -195,9 +195,9 @@ class Navit : public QObject, public NavitInterface {
     struct callback *m_nav_speech_cb = nullptr, *m_roadbook_callback = nullptr;
     struct datawindow *m_roadbook_window = nullptr;
     struct messagelist *m_messages = nullptr;
-    struct vehicleprofile *m_vehicleprofile = nullptr;
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
-    std::vector<struct vehicleprofile *> m_vehicleprofiles;
+    const std::vector<VehicleProfile> m_vehicleprofiles;
+    std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
@@ -229,7 +229,7 @@ class Navit : public QObject, public NavitInterface {
     int set_attr_do(struct attr *attr, int init);
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);
     void set_cursors();
-    int set_vehicleprofile(struct vehicleprofile *vp);
+    void useVehicleProfile(const VehicleProfile &profile);
 
     int restrict_to_range(int value, int min, int max);
     Point2i restrict_map_center_to_world_boundingbox(Point2i center);

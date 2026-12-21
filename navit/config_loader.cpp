@@ -137,6 +137,8 @@ const static QMap<QString, NewTypeBuilder> typeBuilders{
     {"QVector<NavitAnnounceConfig*>", build_list<NavitAnnounceConfig>},
     {"QVector<NavitMap*>", build_list<NavitMap>},
     {"QVector<NavitMapset*>", build_list<NavitMapset>},
+    {"QVector<NavitRoadProfileConfig*>", build_list<NavitRoadProfileConfig>},
+    {"QVector<NavitVehicleProfileConfig*>", build_list<NavitVehicleProfileConfig>},
     {"QVector<Point2i>", build_point_list},
     {"QVector<LayoutItemGraphElement*>", build_itemgraph_list},
     {"QVector<LayoutItemGraph*>", build_list<LayoutItemGraph>},
@@ -353,4 +355,8 @@ bool ConfigLoader::loadNavit(const QString &fileName, NavitConfig &navitConfig, 
 
 bool ConfigLoader::loadLayout(const QString &fileName, Layout &layout, QString *error) {
     return loadFromFile<Layout>(fileName, layout, error);
+}
+
+bool ConfigLoader::loadVehicleProfiles(const QString &fileName, NavitVehicleProfilesConfig &profiles, QString *error) {
+    return loadFromFile<NavitVehicleProfilesConfig>(fileName, profiles, error);
 }
