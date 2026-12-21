@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QDebug>
+#include <QPoint>
 #include <QTime>
 #include <QUrl>
 #include "navitinstance.h"
@@ -78,9 +79,11 @@ class NavitRoute : public QObject {
     void statusChanged();
     void nextTurnChanged();
    public slots:
-    void setDestination(QString label, int x, int y);
-    void setPosition(int x, int y);
-    void addStop(QString label, int x, int y, int position);
+    void setDestination(QString label, QPoint coordinate);
+    void setPosition(QPoint coordinate);
+    void addStop(QString label, QPoint coordinate, int position);
+    void addBookmark(QString label, QPoint coordinate);
+    QString getAddress(QPoint coordinate);
     void cancelNavigation();
 
    private:

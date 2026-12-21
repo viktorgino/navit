@@ -18,6 +18,23 @@ Item {
     id: __root
 
     property string prevState: ""
+    //* The map, its type depends on the renderer
+    readonly property var navit1: mapLoader.item
+
+    /**
+     * Show what can be done with a place on the map
+     *
+     * @param position where the place is on the screen
+     * @param coordinate map coordinate of the place
+     * @param label name of the place, its address is used if this is empty
+     */
+    function openPinpoint(position, coordinate, label) {
+        pinpointPopup.mouseY = position.y;
+        pinpointPopup.mouseX = position.x;
+        pinpointPopup.coordinate = coordinate;
+        pinpointPopup.address = label !== "" ? label : navitRoute.getAddress(coordinate);
+        pinpointPopup.open();
+    }
 
     height: parent.height
     onStateChanged: {
@@ -350,55 +367,58 @@ Item {
         }
     }
 
-    NavitMap {
-        id: navit1
+    Component {
+        id: cpuMap
 
-        property bool hasMoved: false
+        NavitMap {
+            navit: Navit
+        }
 
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        //        width: parent.width * 3
-        //        height: parent.height * 3
-        //        anchors.verticalCenter: parent.verticalCenter
-        //        anchors.horizontalCenter: parent.horizontalCenter
-        navit: Navit
-        onLeftButtonClicked: {
+    }
+
+    Loader {
+        id: mapLoader
+
+        anchors.fill: parent
+        sourceComponent: cpuMap
+    }
+
+    Connections {
+        function onLeftButtonClicked(position) {
             if (__root.state == "")
                 mapControls.showControls();
 
         }
-        onRightButtonClicked: {
+
+        function onRightButtonClicked(position) {
             navit1.followVehicle = false;
-            pinpointPopup.mouseY = position.y;
-            pinpointPopup.mouseX = position.x;
-            pinpointPopup.address = navit1.getAddress(position.x, position.y);
-            pinpointPopup.open();
+            __root.openPinpoint(position, navit1.coordinateAt(position.x, position.y), "");
         }
-        onPositionChanged: {
+
+        function onPositionChanged() {
             mapControls.restartTimer();
-            hasMoved = true;
         }
+
+        target: navit1
     }
 
     Text {
         id: zoomLevel
 
-        text: "Zoom Level : " + navit1.zoomLevel
+        text: "Zoom Level : " + (navit1 ? navit1.zoomLevel : "")
     }
 
     Text {
         id: pitch
 
-        text: "Pitch : " + navit1.pitch
+        text: "Pitch : " + (navit1 ? navit1.pitch : "")
         anchors.top: zoomLevel.bottom
     }
 
     Text {
         id: orientation
 
-        text: "Orientation : " + navit1.orientation
+        text: "Orientation : " + (navit1 ? navit1.orientation : "")
         anchors.top: pitch.bottom
 
         MouseArea {
@@ -411,7 +431,7 @@ Item {
     Text {
         id: followVehcile
 
-        text: "Follow Vehicle : " + navit1.followVehicle
+        text: "Follow Vehicle : " + (navit1 ? navit1.followVehicle : "")
         anchors.top: orientation.bottom
 
         MouseArea {
@@ -424,7 +444,7 @@ Item {
     Text {
         id: tracking
 
-        text: "Tracking : " + navit1.tracking
+        text: "Tracking : " + (navit1 ? navit1.tracking : "")
         anchors.top: followVehcile.bottom
 
         MouseArea {
@@ -437,7 +457,7 @@ Item {
     Text {
         id: autozoom
 
-        text: "Auto Zoom : " + navit1.autoZoom
+        text: "Auto Zoom : " + (navit1 ? navit1.autoZoom : "")
         anchors.top: tracking.bottom
 
         MouseArea {
@@ -479,9 +499,9 @@ Item {
         spacing: height * 0.02
         anchors.top: parent.top
         anchors.bottom: mapNavigationBar.top
-        pitch: navit1.pitch
-        orientation: navit1.orientation
-        autoZoom: navit1.autoZoom
+        pitch: navit1 ? navit1.pitch : 0
+        orientation: navit1 ? navit1.orientation : 0
+        autoZoom: navit1 ? navit1.autoZoom : false
         onDimensionClicked: {
             restartTimer();
             if (navit1.pitch != 0)
@@ -633,7 +653,7 @@ Item {
 
         width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
         height: width
-        x: navit1.followVehicle ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+        x: navit1 && navit1.followVehicle ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
         anchors.verticalCenter: parent.verticalCenter
 
         Rectangle {
@@ -697,7 +717,7 @@ Item {
 
         color: "#00000000"
         visible: false
-        anchors.fill: navit1
+        anchors.fill: mapLoader
 
         MouseArea {
             id: mouseArea
@@ -718,10 +738,7 @@ Item {
 
         property real mouseX: 0
         property real mouseY: 0
-        property var coordinates: {
-            "lng": 0,
-            "lat": 0
-        }
+        property point coordinate
 
         height: parent.height > parent.width ? parent.width * 0.6 : parent.height * 0.4
         width: parent.height > parent.width ? parent.width * 0.5 : parent.height * 0.4
@@ -746,16 +763,16 @@ Item {
         onMenuItemClicked: {
             switch (action) {
             case "setDestination":
-                navitRoute.setDestination(pinpointPopup.address, mouseX, mouseY);
+                navitRoute.setDestination(pinpointPopup.address, pinpointPopup.coordinate);
                 break;
             case "addStop":
-                navitRoute.addStop(pinpointPopup.address, mouseX, mouseY, 0);
+                navitRoute.addStop(pinpointPopup.address, pinpointPopup.coordinate, 0);
                 break;
             case "setPosition":
-                navitRoute.setPosition(mouseX, mouseY);
+                navitRoute.setPosition(pinpointPopup.coordinate);
                 break;
             case "bookmark":
-                navit1.addBookmark(pinpointPopup.address, mouseX, mouseY);
+                navitRoute.addBookmark(pinpointPopup.address, pinpointPopup.coordinate);
                 break;
             case "pois":
                 break;

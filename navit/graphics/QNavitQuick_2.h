@@ -63,8 +63,10 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_INVOKABLE void zoomOutFromPoint(int zoomLevel, int x, int y);
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void mapMove(int originX, int originY, int destinationX, int destinationY);
-    Q_INVOKABLE void addBookmark(QString label, int x, int y);
-    Q_INVOKABLE QString getAddress(int x, int y);
+    /**
+     * @brief Get the map coordinate that is shown at a position of the item
+     */
+    Q_INVOKABLE QPoint coordinateAt(int x, int y);
     Q_INVOKABLE void centerOnPosition();
 
     void setPitch(int pitch);

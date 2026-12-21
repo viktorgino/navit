@@ -26,10 +26,19 @@ extern "C" {
  */
 class NavitInstance : public QObject {
     Q_OBJECT
+    /** The item to show the map with: "cpu" for NavitMap or "quick3d" for MapView3D */
+    Q_PROPERTY(QString renderer READ renderer CONSTANT)
    public:
     NavitInstance(NavitInterface &nav, NavitGraphicsInterface &graphics) : m_graphics(graphics), m_navit(nav) {}
     NavitInterface &getNavit() { return m_navit; }
     NavitGraphicsInterface &getGraphics() { return m_graphics; }
+    QString renderer() const {
+#ifdef HAVE_QUICK3D
+        return m_navit.getRenderer();
+#else
+        return "cpu";
+#endif
+    }
 
    signals:
     /**

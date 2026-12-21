@@ -1,4 +1,5 @@
 #pragma once
+#include <QDebug>
 #include <QObject>
 #include <QVector>
 #include <QMetaType>
@@ -142,6 +143,7 @@ class NavitConfig : public QObject {
     Q_PROPERTY(int recent_dest MEMBER recent_dest)
     Q_PROPERTY(bool drag_bitmap MEMBER drag_bitmap)
     Q_PROPERTY(QString default_layout MEMBER default_layout)
+    Q_PROPERTY(QString renderer MEMBER renderer)
     Q_PROPERTY(bool tunnel_nightlayout MEMBER tunnel_nightlayout)
     Q_PROPERTY(int sunrise_degrees MEMBER sunrise_degrees)
     Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
@@ -161,6 +163,7 @@ class NavitConfig : public QObject {
     int recent_dest = 0;
     bool drag_bitmap = false;
     QString default_layout;
+    QString renderer = "cpu";        /**< How to draw the map: "cpu" or "quick3d", see getRenderer() */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
     NavitLogConfig log;
@@ -191,6 +194,17 @@ class NavitConfig : public QObject {
     int imperial = 0;
     int waypoints_flag = 0;
     bool auto_switch = true; /*auto switching between day/night layout enabled ?*/
+
+    /**
+     * @brief Get the renderer to use. The environment variable NAVIT_RENDERER takes precedence over the configuration.
+     */
+    QString getRenderer() const {
+        for (const QString &name : {qEnvironmentVariable("NAVIT_RENDERER"), renderer}) {
+            if (name == "cpu" || name == "quick3d") return name;
+            if (!name.isEmpty()) qWarning() << "Unknown renderer" << name;
+        }
+        return "cpu";
+    }
 
    private:
     NavitLogConfig *getLog() { return &log; }

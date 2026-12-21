@@ -305,25 +305,25 @@ void NavitRoute::cancelNavigation() {
     }
 }
 
-void NavitRoute::setDestination(QString label, int x, int y) {
-    if (m_navitInstance) {
-        cancelNavigation();
-        struct pcoord c = NavitHelper::positionToPcoord(m_navitInstance->getNavit(), x, y);
-        NavitHelper::setDestination(m_navitInstance->getNavit(), label, c.x, c.y);
-    }
+void NavitRoute::setDestination(QString label, QPoint coordinate) {
+    if (m_navitInstance)
+        NavitHelper::setDestination(m_navitInstance->getNavit(), label, coordinate.x(), coordinate.y());
 }
 
-void NavitRoute::setPosition(int x, int y) {
-    if (m_navitInstance) {
-        struct pcoord c = NavitHelper::positionToPcoord(m_navitInstance->getNavit(), x, y);
-        //        navit.set_position( &c);
-        NavitHelper::setPosition(m_navitInstance->getNavit(), c.x, c.y);
-    }
+void NavitRoute::setPosition(QPoint coordinate) {
+    if (m_navitInstance) NavitHelper::setPosition(m_navitInstance->getNavit(), coordinate.x(), coordinate.y());
 }
 
-void NavitRoute::addStop(QString label, int x, int y, int position) {
-    if (m_navitInstance) {
-        struct pcoord c = NavitHelper::positionToPcoord(m_navitInstance->getNavit(), x, y);
-        NavitHelper::addStop(m_navitInstance->getNavit(), position, label, c.x, c.y);
-    }
+void NavitRoute::addStop(QString label, QPoint coordinate, int position) {
+    if (m_navitInstance)
+        NavitHelper::addStop(m_navitInstance->getNavit(), position, label, coordinate.x(), coordinate.y());
+}
+
+void NavitRoute::addBookmark(QString label, QPoint coordinate) {
+    if (m_navitInstance) NavitHelper::addBookmark(m_navitInstance->getNavit(), label, coordinate.x(), coordinate.y());
+}
+
+QString NavitRoute::getAddress(QPoint coordinate) {
+    if (!m_navitInstance) return {};
+    return NavitHelper::getAddress(m_navitInstance->getNavit(), {coordinate.x(), coordinate.y()});
 }

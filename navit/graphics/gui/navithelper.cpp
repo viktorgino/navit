@@ -1,5 +1,10 @@
 #include "navithelper.h"
 
+#include <algorithm>
+#include <vector>
+
+#include "../event_qt.h"
+
 NavitHelper::NavitHelper() {}
 
 QString NavitHelper::formatDist(int dist) {
@@ -249,58 +254,38 @@ pcoord NavitHelper::coordToPcoord(NavitInterface &navit, int x, int y) {
     return c;
 }
 
-static void setDestinationStatic(NavitInterface *navit, char *label, int x, int y) {
-    assert(navit);
-    navit->set_destination(nullptr, nullptr, 0);
-    struct pcoord c = NavitHelper::coordToPcoord(*navit, x, y);
-    navit->set_destination(&c, label, 1);
-}
-
 void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {
-    event_add_timeout(
-        0, 0, callback_new_4(callback_cast(setDestinationStatic), (void *)&navit, label.toUtf8().data(), x, y));
-}
-
-static void setPositionStatic(NavitInterface *navit, int x, int y) {
-    assert(navit);
-    struct pcoord c = NavitHelper::coordToPcoord(*navit, x, y);
-    navit->set_position(&c);
+    struct pcoord c = coordToPcoord(navit, x, y);
+    navit.set_destination(nullptr, nullptr, 0);
+    navit.set_destination(&c, label.toUtf8().constData(), 1);
 }
 
 void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {
-    event_add_timeout(0, 0, callback_new_3(callback_cast(setPositionStatic), &navit, x, y));
-}
-
-static void addStopStatic(NavitInterface &navit, int position, char *label, pcoord *c) {
-    int dstcount = navit.get_destination_count() + 1;
-    int pos, i;
-    struct pcoord *dst = (pcoord *)g_alloca(dstcount * sizeof(struct pcoord));
-    dstcount = navit.get_destinations(dst, dstcount);
-
-    pos = position;
-    if (pos < 0) pos = 0;
-
-    for (i = dstcount; i > pos; i--) dst[i] = dst[i - 1];
-
-    dst[pos] = *c;
-
-    navit.add_destination_description(c, label);
-    navit.set_destinations(dst, dstcount + 1, label, 1);
+    struct pcoord c = coordToPcoord(navit, x, y);
+    navit.set_position(&c);
 }
 
 void NavitHelper::addStop(NavitInterface &navit, int position, QString label, int x, int y) {
-    struct pcoord c = NavitHelper::coordToPcoord(navit, x, y);
-    event_add_timeout(0, 0, callback_new_4(callback_cast(addStopStatic), &navit, position, label.toUtf8().data(), &c));
-}
-void addBookmarkStatic(NavitInterface &navit, QString label, int x, int y) {
-    struct attr attr;
-    struct pcoord c = NavitHelper::positionToPcoord(navit, x, y);
-    navit.get_attr(attr_bookmarks, &attr, nullptr);
+    qt_event_run(
+        [&navit, position, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
+            std::vector<struct pcoord> destinations(navit.get_destination_count());
+            destinations.resize(navit.get_destinations(destinations.data(), destinations.size()));
+            destinations.insert(destinations.begin() + std::clamp<int>(position, 0, destinations.size()), c);
 
-    bookmarks_add_bookmark(attr.u.bookmarks, &c, label.toUtf8().data());
+            navit.add_destination_description(&c, label.constData());
+            navit.set_destinations(destinations.data(), destinations.size(), label.constData(), 1);
+        },
+        false);
 }
+
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {
-    event_add_timeout(0, 0, callback_new_4(callback_cast(addBookmarkStatic), &navit, label.toUtf8().data(), x, y));
+    qt_event_run(
+        [&navit, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
+            struct attr attr;
+            if (!navit.get_attr(attr_bookmarks, &attr, nullptr) || !attr.u.bookmarks) return;
+            bookmarks_add_bookmark(attr.u.bookmarks, &c, label.constData());
+        },
+        false);
 }
 
 QString NavitHelper::get_icon(NavitInterface &navit, struct item *item) {

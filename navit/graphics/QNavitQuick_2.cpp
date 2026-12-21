@@ -208,9 +208,6 @@ void QNavitQuick_2::setAutozoom(bool autoZoom) { setNavitNumProperty(attr_autozo
 
 void QNavitQuick_2::setOrientation(int orientation) { setNavitNumProperty(attr_orientation, orientation); }
 
-void QNavitQuick_2::addBookmark(QString label, int x, int y) {
-    if (m_navitInstance) NavitHelper::addBookmark(m_navitInstance->getNavit(), label, x, y);
-}
 NavitInstance *QNavitQuick_2::navitInstance() { return m_navitInstance; }
 
 void QNavitQuick_2::unregisterCallbacks() {
@@ -265,12 +262,10 @@ void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
     }
 }
 
-QString QNavitQuick_2::getAddress(int x, int y) {
-    if (m_navitInstance) {
-        coord c = NavitHelper::positionToCoord(m_navitInstance->getNavit(), x, y);
-        return NavitHelper::getAddress(m_navitInstance->getNavit(), c);
-    }
-    return "";
+QPoint QNavitQuick_2::coordinateAt(int x, int y) {
+    if (!m_navitInstance) return {};
+    const coord c = NavitHelper::positionToCoord(m_navitInstance->getNavit(), x, y);
+    return {c.x, c.y};
 }
 
 void QNavitQuick_2::centerOnPosition() { emit onCenterOnPosition(m_navitInstance); }

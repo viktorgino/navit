@@ -118,6 +118,7 @@ class Navit : public QObject, public NavitInterface {
     void setPitch(const int &pitch) override;
     void setAutozoom(const int &autozoom, const int &min, const int &max) override;
     int getPitch() override;
+    QString getRenderer() const override { return m_config.getRenderer(); }
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;

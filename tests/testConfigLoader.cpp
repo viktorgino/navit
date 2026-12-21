@@ -1,5 +1,6 @@
 #include <QJsonDocument>
 #include <QTemporaryFile>
+#include <QRegularExpression>
 #include <QTest>
 #include <QVariantMap>
 
@@ -51,6 +52,48 @@ class TestConfigLoader : public QObject {
         LayoutRange *sr = layout.getCursors()[0]->getItemgra()[1]->getSpeedRange();
         QCOMPARE(sr->getMin(), 3);
         QCOMPARE(sr->getMax(), 32767);
+    }
+
+    void disabledLayersAreNotActive() {
+        Layout layout;
+        QString err;
+        QVERIFY2(
+            ConfigLoader::loadLayout(
+                QStringLiteral(NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json"), layout, &err),
+            qPrintable(err));
+        QStringList disabled;
+        for (LayoutLayer *layer : layout.getLayers()) {
+            if (!layer->getActive()) disabled << layer->getName();
+        }
+        QCOMPARE(disabled, QStringList{"Unknown"});
+    }
+
+    void selectsRenderer_data() {
+        QTest::addColumn<QString>("configured");
+        QTest::addColumn<QByteArray>("environment");
+        QTest::addColumn<QString>("expected");
+
+        QTest::newRow("default") << QString() << QByteArray() << "cpu";
+        QTest::newRow("cpu") << "cpu" << QByteArray() << "cpu";
+        QTest::newRow("quick3d") << "quick3d" << QByteArray() << "quick3d";
+        QTest::newRow("unknown") << "opengl" << QByteArray() << "cpu";
+        QTest::newRow("environment") << "cpu" << QByteArray("quick3d") << "quick3d";
+        QTest::newRow("unknown environment") << "quick3d" << QByteArray("opengl") << "quick3d";
+    }
+
+    void selectsRenderer() {
+        QFETCH(QString, configured);
+        QFETCH(QByteArray, environment);
+        QFETCH(QString, expected);
+
+        if (configured == "opengl" || environment == "opengl")
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unknown renderer \"opengl\""));
+        NavitConfig config;
+        if (!configured.isEmpty()) config.renderer = configured;
+        if (!environment.isEmpty()) qputenv("NAVIT_RENDERER", environment);
+        const QString renderer = config.getRenderer();
+        qunsetenv("NAVIT_RENDERER");
+        QCOMPARE(renderer, expected);
     }
 
     void parsesRangeFormatsAndRejectsInvalid() {

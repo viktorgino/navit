@@ -66,6 +66,7 @@ class NavitInterface {
     virtual void setPitch(const int &pitch) = 0;
     virtual void setAutozoom(const int &autozoom, const int &min, const int &max) = 0;
     virtual int getPitch() = 0;
+    virtual QString getRenderer() const = 0;
 
     virtual NavitVehicleInterface *getVehicle() = 0;
 
