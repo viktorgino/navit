@@ -19,6 +19,18 @@ repos:
     hooks:
       - id: black
         args: [--line-length=120]
+  - repo: https://github.com/cheshirekow/cmake-format-precommit
+    rev: v0.6.13
+    hooks:
+      - id: cmake-format
+  - repo: local
+    hooks:
+      # Needs Qt's qmlformat on PATH (e.g. C:/msys64/ucrt64/bin or <Qt>/bin)
+      - id: qmlformat
+        name: qmlformat
+        language: system
+        entry: qmlformat -i
+        files: \.qml$
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
