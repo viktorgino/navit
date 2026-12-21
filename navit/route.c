@@ -3224,7 +3224,7 @@ struct street_data *street_get_data(struct item *item) {
  * @param orig The street data to copy
  * @return The copied street data
  */
-struct street_data *street_data_dup(struct street_data *orig) {
+struct street_data *street_data_dup(const struct street_data *orig) {
     struct street_data *ret;
     int size = sizeof(struct street_data) + orig->count * sizeof(struct coord);
 

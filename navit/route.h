@@ -114,7 +114,7 @@ extern "C" {
     char *route_get_destination_description(struct route *this_, int n);
     struct coord route_get_coord_dist(struct route *this_, int dist);
     struct street_data *street_get_data(struct item *item);
-    struct street_data *street_data_dup(struct street_data *orig);
+    struct street_data *street_data_dup(const struct street_data *orig);
     void street_data_free(struct street_data *sd);
     void route_info_free(struct route_info *inf);
     struct street_data *route_info_street(struct route_info *rinf);

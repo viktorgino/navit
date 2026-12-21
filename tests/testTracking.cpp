@@ -1,13 +1,22 @@
 #include <QDateTime>
+#include <QFile>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
+#include <cmath>
 #include <vector>
 
 #include "config_loader.h"
+#include "core/geometry.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+
+extern "C" {
+#include "item.h"
+#include "route.h"
+}
 
 namespace {
 
@@ -22,11 +31,26 @@ struct FixInput {
     const char *time = "2026-01-01T12:00:00Z";
 };
 
+VehicleFix makeFix(
+    double lat, double lng, double speed, double direction, int fixType = 2, bool valid = true,
+    qint64 timestampSecs = 1767268800) {
+    return VehicleFix{
+        .coord = {lat, lng},
+        .speed = speed,
+        .direction = direction,
+        .valid = valid,
+        .fixType = fixType,
+        .lag = 0,
+        .timestampSecs = timestampSecs,
+    };
+}
+
 }  // namespace
 
 class TestTracking : public QObject {
     Q_OBJECT
 
+    QTemporaryDir m_dir;
     std::vector<VehicleProfile> m_profiles;
 
     const VehicleProfile *profile(const QString &name) const {
@@ -36,8 +60,26 @@ class TestTracking : public QObject {
         return nullptr;
     }
 
+    struct SyntheticMap {
+        MapFixture::MapPtr map;
+        MapFixture::MapsetPtr mapset;
+    };
+
+    SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
+        const QString path = m_dir.filePath(filename);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) return {};
+        file.write(content);
+        file.close();
+        MapFixture::MapPtr map = MapFixture::open("textfile", path);
+        if (!map) return {};
+        MapFixture::MapsetPtr ms = MapFixture::mapset({map.get()});
+        return {std::move(map), std::move(ms)};
+    }
+
    private slots:
     void initTestCase() {
+        QVERIFY(m_dir.isValid());
         QVERIFY(MapFixture::init());
 
         NavitVehicleProfilesConfig config;
@@ -113,6 +155,185 @@ class TestTracking : public QObject {
         }
         QCOMPARE(spy.count(), static_cast<int>(std::size(trace)));
         MapFixture::compareWithGolden(lines, "tracking_golden.txt");
+    }
+
+    /** Synthetic normal road snapping, speed limit, street name, and C street_data interop */
+    void normalRoadSnapping() {
+        const SyntheticMap m = openTextMap(
+            "normal.txt",
+            "type=street_3_city street_name=\"Main Avenue\" street_name_systematic=\"A 1\" maxspeed=50 flags=" +
+                QByteArray::number(AF_ALL | AF_SPEED_LIMIT) +
+                "\n"
+                "11.5000 48.1000\n"
+                "11.5050 48.1000\n");
+        QVERIFY(m.map && m.mapset);
+
+        Tracking tracking;
+        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setProfile(profile("car"));
+
+        // Fix offset ~8 m north of the east-west road centerline
+        tracking.update(makeFix(48.10007, 11.5020, 45.0, 90.0));
+        const TrackingUpdate &u = tracking.current();
+
+        QCOMPARE(u.validity, TrackingValidity::Valid);
+        QVERIFY(u.matchedItem.has_value());
+        QCOMPARE(u.streetName, QString("Main Avenue"));
+        QCOMPARE(u.streetNameSystematic, QString("A 1"));
+        QCOMPARE(u.speedLimit, 50);
+        QCOMPARE(u.streetDirection, 1);
+        QCOMPARE(u.inTunnel, false);
+        QVERIFY(std::abs(u.snappedCoord.lat - 48.1000) < 0.00002);
+        QVERIFY(std::abs(u.snappedCoord.lng - 11.5020) < 0.00005);
+        QVERIFY(u.offRouteDistance > 4.0 && u.offRouteDistance < 15.0);
+
+        const struct street_data *sd = tracking.currentStreetData();
+        QVERIFY(sd != nullptr);
+        QCOMPARE(sd->count, 2);
+        QCOMPARE(sd->maxspeed, 50);
+    }
+
+    /** Parallel one-way roads: heading disambiguates eastbound vs westbound carriageway */
+    void parallelRoadDisambiguation() {
+        const SyntheticMap m = openTextMap(
+            "parallel.txt",
+            "type=street_3_city street_name=\"Eastbound\" flags=" + QByteArray::number(AF_ALL | AF_ONEWAY) +
+                "\n"
+                "11.5000 48.10000\n"
+                "11.5050 48.10000\n"
+                "type=street_3_city street_name=\"Westbound\" flags=" +
+                QByteArray::number(AF_ALL | AF_ONEWAYREV) +
+                "\n"
+                "11.5000 48.10012\n"
+                "11.5050 48.10012\n");
+        QVERIFY(m.map && m.mapset);
+
+        Tracking tracking;
+        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setProfile(profile("car"));
+
+        // Midpoint between both carriageways, heading east -> must snap to Eastbound
+        tracking.update(makeFix(48.10006, 11.5020, 60.0, 90.0));
+        QCOMPARE(tracking.current().streetName, QString("Eastbound"));
+        QCOMPARE(tracking.current().streetDirection, 1);
+
+        // Same latitude, heading west -> must snap to Westbound
+        tracking.update(makeFix(48.10006, 11.5025, 60.0, 270.0));
+        QCOMPARE(tracking.current().streetName, QString("Westbound"));
+        QCOMPARE(tracking.current().streetDirection, -1);
+    }
+
+    /** U-turn on a two-way street flips streetDirection from +1 to -1 */
+    void uTurnDetection() {
+        const SyntheticMap m = openTextMap(
+            "uturn.txt", "type=street_2_city street_name=\"Loop Street\" flags=" + QByteArray::number(AF_ALL) +
+                             "\n"
+                             "11.5000 48.1000\n"
+                             "11.5040 48.1000\n");
+        QVERIFY(m.map && m.mapset);
+
+        Tracking tracking;
+        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setProfile(profile("car"));
+
+        tracking.update(makeFix(48.1000, 11.5015, 35.0, 90.0));
+        QCOMPARE(tracking.current().streetDirection, 1);
+
+        tracking.update(makeFix(48.1000, 11.5025, 35.0, 90.0));
+        QCOMPARE(tracking.current().streetDirection, 1);
+
+        // Execute U-turn heading west
+        tracking.update(makeFix(48.1000, 11.5022, 25.0, 270.0));
+        QCOMPARE(tracking.current().streetDirection, -1);
+        QCOMPARE(tracking.current().streetName, QString("Loop Street"));
+    }
+
+    /** Tunnel segment (AF_UNDERGROUND): sets inTunnel and extrapolates when GPS fix is lost */
+    void tunnelDetectionAndExtrapolation() {
+        const SyntheticMap m = openTextMap(
+            "tunnel.txt", "type=street_3_city street_name=\"Approach\" flags=" + QByteArray::number(AF_ALL) +
+                              "\n"
+                              "11.5000 48.1000\n"
+                              "11.5020 48.1000\n"
+                              "type=street_3_city street_name=\"City Tunnel\" flags=" +
+                              QByteArray::number(AF_ALL | AF_UNDERGROUND) +
+                              "\n"
+                              "11.5020 48.1000\n"
+                              "11.5060 48.1000\n"
+                              "type=street_3_city street_name=\"Exit Road\" flags=" +
+                              QByteArray::number(AF_ALL) +
+                              "\n"
+                              "11.5060 48.1000\n"
+                              "11.5080 48.1000\n");
+        QVERIFY(m.map && m.mapset);
+
+        TrackingConfig cfg;
+        cfg.tunnelExtrapolation = 10;  // 1.0 s step
+        Tracking tracking(cfg);
+        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setProfile(profile("car"));
+
+        // Surface approach
+        tracking.update(makeFix(48.1000, 11.5010, 54.0, 90.0, 2));
+        QCOMPARE(tracking.current().streetName, QString("Approach"));
+        QCOMPARE(tracking.current().inTunnel, false);
+
+        // Enter tunnel and lose GPS fix (fixType = 0)
+        tracking.update(makeFix(48.1000, 11.5025, 54.0, 90.0, 0));
+        QCOMPARE(tracking.current().streetName, QString("City Tunnel"));
+        QCOMPARE(tracking.current().inTunnel, true);
+        QVERIFY(tracking.current().streetFlags & AF_UNDERGROUND);
+        const Point2i tunnelPos1 = tracking.current().snappedMapCoord;
+
+        // Next update without GPS fix should extrapolate east along the tunnel (~15 m at 54 km/h)
+        tracking.update(makeFix(48.1000, 11.5025, 54.0, 90.0, 0));
+        QCOMPARE(tracking.current().inTunnel, true);
+        QVERIFY(tracking.current().snappedMapCoord.x > tunnelPos1.x);
+
+        // Exit tunnel onto surface road with GPS fix restored
+        tracking.update(makeFix(48.1000, 11.5070, 54.0, 90.0, 2));
+        QCOMPARE(tracking.current().streetName, QString("Exit Road"));
+        QCOMPARE(tracking.current().inTunnel, false);
+    }
+
+    /** Noisy heading smoothing across 359/1 wraparound + extreme off-road fallback */
+    void noisyFixAndHeadingSmoothing() {
+        const SyntheticMap m = openTextMap(
+            "noisy.txt", "type=street_3_city street_name=\"North Road\" flags=" + QByteArray::number(AF_ALL) +
+                             "\n"
+                             "11.5000 48.1000\n"
+                             "11.5000 48.1050\n");
+        QVERIFY(m.map && m.mapset);
+
+        TrackingConfig cfg;
+        cfg.cdfHistSize = 4;
+        Tracking tracking(cfg);
+        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setProfile(profile("car"));
+
+        // Feed oscillating headings around North (0 deg): 350, 10, 352, 8 -> circular mean ~0 deg
+        const double noisyHeadings[] = {350.0, 10.0, 352.0, 8.0};
+        for (int i = 0; i < 4; ++i) {
+            tracking.update(makeFix(48.1010 + i * 0.0005, 11.50002, 50.0, noisyHeadings[i]));
+        }
+        const double dir = tracking.current().direction;
+        QVERIFY2(dir < 5.0 || dir > 355.0, qPrintable(QString("Expected smoothed heading near 0, got %1").arg(dir)));
+        QCOMPARE(tracking.current().streetName, QString("North Road"));
+        QCOMPARE(tracking.current().streetDirection, 1);
+
+        // Feed > kMaxCdfHistSize fixes to verify bounded history stability
+        for (int i = 0; i < TrackingConfig::kMaxCdfHistSize * 2; ++i) {
+            tracking.update(makeFix(48.1025 + (i % 10) * 0.0001, 11.5000, 40.0, 0.0));
+        }
+        QCOMPARE(tracking.current().streetName, QString("North Road"));
+
+        // Far off-road fix (~400 m east) -> exceeds offroadLimitPref, must fall back to raw fix
+        tracking.update(makeFix(48.1025, 11.5055, 40.0, 90.0));
+        QVERIFY(!tracking.current().matchedItem.has_value());
+        QCOMPARE(tracking.current().streetDirection, 0);
+        QVERIFY(tracking.current().streetName.isEmpty());
+        QVERIFY(tracking.currentStreetData() == nullptr);
+        QVERIFY(std::abs(tracking.current().snappedCoord.lng - 11.5055) < 0.0001);
     }
 };
 
