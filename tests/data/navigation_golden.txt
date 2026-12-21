@@ -1,0 +1,8 @@
+car_ringallee_to_hafenweg status=4
+  nav_left_2 len=0 text=Turn left in 0 meters into Hafenweg 
+  nav_destination len=0 text=You have reached your destination in 0 meters 
+car_hafenweg_to_ringallee status=4
+  nav_destination len=0 text=You have reached your destination in 0 meters 
+ped_to_footway status=4
+  nav_left_2 len=0 text=Turn left in 0 meters into Hafenweg 
+  nav_destination len=0 text=You have reached your destination in 0 meters 
