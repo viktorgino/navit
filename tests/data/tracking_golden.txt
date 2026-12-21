@@ -1,0 +1,12 @@
+ringallee_1 valid=4 pos=1278658,6116156 seg=1 sdir=-1 dir=350.0 mdir=170.0 spd=50.0 max=-1 tunnel=0 street=Ringallee sys=B 1
+ringallee_2 valid=4 pos=1278686,6116490 seg=0 sdir=-1 dir=20.0 mdir=198.0 spd=50.0 max=-1 tunnel=0 street=Ringallee sys=B 1
+hauptstr_1 valid=4 pos=1278799,6116672 seg=0 sdir=1 dir=72.0 mdir=73.0 spd=40.0 max=-1 tunnel=0 street=Hauptstraße sys=-
+hauptstr_2 valid=4 pos=1278910,6116705 seg=1 sdir=1 dir=74.0 mdir=73.0 spd=40.0 max=-1 tunnel=0 street=Hauptstraße sys=-
+hauptstr_3 valid=4 pos=1279022,6116738 seg=2 sdir=1 dir=73.0 mdir=72.0 spd=35.0 max=-1 tunnel=0 street=Hauptstraße sys=-
+hafenweg_1 valid=4 pos=1279086,6116872 seg=0 sdir=1 dir=6.0 mdir=5.0 spd=28.0 max=30 tunnel=0 street=Hafenweg sys=-
+hafenweg_2 valid=4 pos=1279091,6117071 seg=1 sdir=1 dir=356.0 mdir=355.0 spd=28.0 max=30 tunnel=0 street=Hafenweg sys=-
+hafenweg_static valid=1 pos=1279091,6117071 seg=1 sdir=1 dir=356.0 mdir=355.0 spd=0.0 max=30 tunnel=0 street=Hafenweg sys=-
+hafenweg_uturn valid=4 pos=1279093,6116954 seg=0 sdir=-1 dir=185.0 mdir=5.0 spd=25.0 max=30 tunnel=0 street=Hafenweg sys=-
+offroad valid=4 pos=1277963,6117904 seg=0 sdir=0 dir=90.0 mdir=5.0 spd=30.0 max=-1 tunnel=0 street=- sys=-
+hauptstr_east valid=4 pos=1279242,6116804 seg=1 sdir=1 dir=73.0 mdir=73.0 spd=45.0 max=-1 tunnel=0 street=Hauptstraße sys=-
+invalid_fix valid=0 pos=1279242,6116804 seg=1 sdir=1 dir=73.0 mdir=73.0 spd=45.0 max=-1 tunnel=0 street=Hauptstraße sys=-
