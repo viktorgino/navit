@@ -65,7 +65,3 @@ char *c_convert(const char *text, const char *to, const char *from) {
     if (decoder.hasError() || encoder.hasError()) return nullptr;
     return c_string({encoded.constData(), std::size_t(encoded.size())});
 }
-
-void c_setenv(const char *name, const char *value, int overwrite) {
-    if (overwrite || !qEnvironmentVariableIsSet(name)) qputenv(name, value);
-}

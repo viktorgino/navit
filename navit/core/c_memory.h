@@ -38,8 +38,6 @@ __attribute__((format(printf, 1, 2)))
     /** @return The text in another character set, or NULL if that isn't known or the text isn't valid */
     char *c_convert(const char *text, const char *to, const char *from);
 
-    void c_setenv(const char *name, const char *value, int overwrite);
-
 #ifdef __cplusplus
 }
 
