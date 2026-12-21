@@ -21,8 +21,9 @@
 # talmik https://launchpad.net/~mikatom
 msgid ""
 msgstr ""
-"Project-Id-Version: navit 0.5.1\n"
+"Project-Id-Version: navit 0.5.7\n"
 "Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-18 21:46+0100\n"
 "PO-Revision-Date: 2024-04-13 17:24+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/navit/navit-core/"
@@ -37,6 +38,10 @@ msgstr ""
 
 msgid "Running from source directory\n"
 msgstr "Spuštěné ze zdrojové složky\n"
+
+#. libc of navit returns "dummy"
+msgid "Error getting current path. use ./ \n"
+msgstr ""
 
 #, c-format
 msgid "setting '%s' to '%s'\n"
@@ -146,7 +151,8 @@ msgstr[0] "za %d  kilometr"
 msgstr[1] "za %d  kilometry"
 msgstr[2] "za %d kilometrů"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Systematic Street Name 3: Separator (Space if required), 4: Street Name
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Systematic Street Name 3: Separator (Space if
+#. * required), 4: Street Name
 #, c-format
 msgid "%1$sonto the %2$s%3$s%4$s"
 msgstr "%1$sna %2$s%3$s%4$s"
@@ -156,17 +162,20 @@ msgstr "%1$sna %2$s%3$s%4$s"
 msgid "%1$sonto %2$s"
 msgstr "%1$sna %2$s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Masculine form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Masculine form. The stuff after
+#. * | doesn't have to be included
 #, c-format
 msgid "%1$sonto %2$s|masculine form"
 msgstr "%1$sna %2$s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Feminine form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Feminine form. The stuff after
+#. * | doesn't have to be included
 #, c-format
 msgid "%1$sonto %2$s|feminine form"
 msgstr "%1$sna %2$s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Neuter form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name. Neuter form. The stuff after |
+#. * doesn't have to be included
 #, c-format
 msgid "%1$sonto %2$s|neuter form"
 msgstr "%1$sna %2$s"
@@ -174,22 +183,26 @@ msgstr "%1$sna %2$s"
 msgid "onto the motorway ramp"
 msgstr "na přivadeč"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4: Systematic Street Name
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4:
+#. * Systematic Street Name
 #, c-format
 msgid "%sinto %s%s%s"
 msgstr "%sdo %s%s%s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4: Systematic Street Name. Masculine form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4:
+#. * Systematic Street Name. Masculine form. The stuff after | doesn't have to be included
 #, c-format
 msgid "%sinto %s%s%s|masculine form"
 msgstr "%sdo %s%s%s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4: Systematic Street Name. Feminine form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4:
+#. * Systematic Street Name. Feminine form. The stuff after | doesn't have to be included
 #, c-format
 msgid "%sinto %s%s%s|feminine form"
 msgstr "%sdo %s%s%s"
 
-#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4: Systematic Street Name. Neuter form. The stuff after | doesn't have to be included
+#. TRANSLATORS: Arguments: 1: Prefix (Space if required) 2: Street Name 3: Separator (Space if required), 4:
+#. * Systematic Street Name. Neuter form. The stuff after | doesn't have to be included
 #, c-format
 msgid "%sinto %s%s%s|neuter form"
 msgstr "%sdo %s%s%s"
@@ -236,22 +249,26 @@ msgstr "nyní"
 msgid "then"
 msgstr "pak"
 
-#. TRANSLATORS: the arg. is the phrase 'onto ...'. Right merge, the stuff after | doesn't have to be included.
+#. TRANSLATORS: the arg. is the phrase 'onto ...'. Right merge, the stuff after | doesn't have
+#. * to be included.
 #, c-format
 msgid "then merge%1$s|right"
 msgstr ""
 
-#. TRANSLATORS: the first arg. is distance, the second is the phrase 'onto ...'. Right merge, the stuff after | doesn't have to be included.
+#. TRANSLATORS: the first arg. is distance, the second is the phrase 'onto ...'. Right merge,
+#. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
 msgstr ""
 
-#. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to be included.
+#. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
+#. * be included.
 #, c-format
 msgid "then merge%1$s|left"
 msgstr ""
 
-#. TRANSLATORS: the first arg. is distance, the second is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to be included.
+#. TRANSLATORS: the first arg. is distance, the second is the phrase 'onto ...'. Left merge, the
+#. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
 msgstr ""
@@ -262,17 +279,18 @@ msgstr "na levé straně"
 msgid "on your right"
 msgstr "na pravé straně"
 
-#. TRANSLATORS: the first arg. is exit ref and/or name, the second is the direction of exit and the third is distance
+#. TRANSLATORS: the first arg. is exit ref and/or name, the second is the direction of exit and the
+#. * third is distance
 #, c-format
 msgid "Take exit %1$s %2$s %3$s"
 msgstr "Opusťte komunikaci na sjezdu %1$s %2$s %3$s"
 
-#. TRANSLATORS: the first arg. is the direction of exit, the second is distance, the third is destination
+#. TRANSLATORS: the first arg. is the direction of exit, the second is distance, the third is
+#. * destination
 #, c-format
 msgid "Take the exit %1$s %2$s%3$s"
 msgstr "Opusťte komunikaci na sjezdu %1$s %2$s%3$s"
 
-#. TRANSLATORS: as in "Keep right at interchange 42 Greenmond-West"
 msgid "at interchange"
 msgstr "sjeďte"
 
@@ -284,7 +302,8 @@ msgstr "na konci"
 msgid "then continue straight%1$s"
 msgstr "poté pokračujte přímo %1$s"
 
-#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is destination
+#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is
+#. * destination
 #, c-format
 msgid "Continue straight %1$s%2$s%3$s"
 msgstr "Pokračujte rovně %1$s%2$s%3$s"
@@ -294,7 +313,8 @@ msgstr "Pokračujte rovně %1$s%2$s%3$s"
 msgid "then keep right%1$s"
 msgstr "poté se držte vpravo%1$s"
 
-#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is destination
+#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is
+#. * destination
 #, c-format
 msgid "Keep right %1$s%2$s%3$s"
 msgstr "Držte se vpravo %1$s%2$s%3$s"
@@ -304,7 +324,8 @@ msgstr "Držte se vpravo %1$s%2$s%3$s"
 msgid "then keep left%1$s"
 msgstr "poté se držte vlevo%1$s"
 
-#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is destination
+#. TRANSLATORS: the first arg. is distance, the second is where to do the maneuver, the third is
+#. * destination
 #, c-format
 msgid "Keep left %1$s%2$s%3$s"
 msgstr "Držte se vlevo %1$s%2$s%3$s"
@@ -337,7 +358,8 @@ msgstr "Jeďte na %1$s silnici %2$s"
 msgid "after %i roads"
 msgstr "za %i silnice"
 
-#. TRANSLATORS: the first arg. is strength, the second is direction, the third is distance, the fourth is destination
+#. TRANSLATORS: the first arg. is strength, the second is direction, the third is distance, the
+#. * fourth is destination
 #, c-format
 msgid "Turn %1$s%2$s %3$s%4$s"
 msgstr "Zabočte %1$s%2$s %3$s%4$s"
@@ -356,6 +378,7 @@ msgid "then make a U-turn|right"
 msgstr "poté se otočte"
 
 #. TRANSLATORS: the arg. is distance. Right U-turn, the stuff after | doesn't have to be included.
+#.
 #, c-format
 msgid "Make a U-turn %1$s|right"
 msgstr "Otočte se %1$s"
@@ -1518,6 +1541,10 @@ msgstr "Wallis a Futuna"
 msgid "Samoa"
 msgstr "Samoa"
 
+#. 412
+msgid "Kosovo"
+msgstr ""
+
 #. 887
 msgid "Yemen"
 msgstr "Jemen"
@@ -1566,22 +1593,21 @@ msgstr ""
 
 #. We have not found an existing config file from all possibilities
 msgid "No config file navit.xml, navit.xml.local found"
-msgstr "Nebyl nalezen konfigurační soubor navit.xml, navit.xml.local"
+msgstr ""
 
 #, c-format
 msgid "Error parsing config file '%s': %s"
-msgstr "Chyba při načítání konfiguračního souboru '%s': %s"
+msgstr ""
 
 #, c-format
 msgid "Using config file '%s'"
-msgstr "Použit konfigurační soubor '%s'"
+msgstr ""
 
 #, c-format
 msgid "Error: No configuration found in config file '%s'"
-msgstr "Chyba: Nebylo nalezeno nastavení v konfiguračním souboru '%s'"
+msgstr ""
 
-msgid ""
-"Internal initialization failed, exiting. Check previous error messages."
+msgid "Internal initialization failed, exiting. Check previous error messages."
 msgstr ""
 
 msgid "unknown street"
@@ -1646,7 +1672,9 @@ msgstr "Záložka"
 msgid "Destination"
 msgstr "Cíl"
 
-#. TRANSLATORS: These texts are for menu items in GTK GUI. The _ indicates the mnemonic key (=underlined character) for this menu item. Please place the _ before a suitable character in the translation (or omit it if no mnemonic key is desired).
+#. TRANSLATORS: These texts are for menu items in GTK GUI. The _ indicates the mnemonic key (=underlined character)
+#. for this menu item. Please place the _ before a suitable character in the translation (or omit it if no mnemonic
+#. key is desired).
 msgid "_Display"
 msgstr "Zobrazit"
 
@@ -1808,15 +1836,15 @@ msgstr "POI %s. %s"
 
 #, c-format
 msgid "Set destination to %ld, %ld "
-msgstr "Nastavit cíl na %ld, %ld "
+msgstr ""
 
 #, c-format
 msgid "Set map to %ld, %ld "
-msgstr "Nastavit mapu na %ld, %ld "
+msgstr ""
 
 #, c-format
 msgid "Set next visit to %ld, %ld "
-msgstr "Nastavit příští návštěvu na %ld, %ld "
+msgstr ""
 
 msgid "POI search"
 msgstr "Vyhledávání POI"
@@ -2095,10 +2123,10 @@ msgid "Height Profile"
 msgstr "Výškový profil"
 
 msgid "please install a map *.heightlines.bin to provide elevationdata"
-msgstr "pro výškové údaje nainstalujte mapu *.heightlines.bin"
+msgstr ""
 
 msgid "The route must cross at least 2 heightlines"
-msgstr "Trasa musí překročit alspoň dvě vrstevnice."
+msgstr ""
 
 msgid "Route Description"
 msgstr "Popis trasy"
@@ -2107,7 +2135,7 @@ msgid "Show Locale"
 msgstr "Zobrazit jazyk"
 
 msgid "Network info"
-msgstr "Informace o síti"
+msgstr ""
 
 msgid "Former Destinations"
 msgstr "Minulé cíle"
@@ -2205,16 +2233,16 @@ msgid "Window Mode"
 msgstr "V okně"
 
 msgid "Auto zoom"
-msgstr "Automatické přiblížení"
+msgstr ""
 
 msgid "Manual zoom"
-msgstr "Ruční přiblížení"
+msgstr ""
 
 msgid "Layers"
-msgstr "Vrstvy"
+msgstr ""
 
 msgid "Zoom to route"
-msgstr "Přiblížit trasu"
+msgstr ""
 
 msgid "Description"
 msgstr "Popis"
@@ -2259,6 +2287,10 @@ msgstr "Ano"
 msgid "Cancel"
 msgstr "Storno"
 
+#. Android resource: @strings/channel_name
+msgid "Navit"
+msgstr ""
+
 #. Android resource: @strings/notification_ticker
 msgid "Navit started"
 msgstr "Startuje Navit"
@@ -2276,21 +2308,12 @@ msgid ""
 "Thank you for installing Navit!\n"
 "\n"
 "To start, select \"Download maps\" from the menu to download a map. Note: "
-"The map filesize may be large (>50MB) - a wifi connection is recommended.\n"
+"The map filesize may be large (&gt50MB) - a wifi connection is recommended.\n"
 "\n"
 "Mapdata: (c) OpenStreetMap contributors\n"
 "\n"
 "Enjoy Navit!"
 msgstr ""
-"Děkujeme za instalaci Navit!\n"
-"\n"
-"Pro začátek, vyberte \"Stáhnout mapy\" z menu pro stažení map. Poznámka: "
-"Velikost souboru map mohou být velké (>50MB) - wifi připojení je doporučeno."
-"\n"
-"\n"
-"Mapdata: (c) OpenStreetMap a přispěvovatelé\n"
-"\n"
-"Užijte si Navit!"
 
 #. Android resource: @strings/initial_info_box_OK
 msgid "OK"
@@ -2332,6 +2355,14 @@ msgstr "Nastavit umístění mapy"
 msgid "Route to here"
 msgstr "Cestovat sem"
 
+#. Android resource: @strings/position_popup_view
+msgid "View"
+msgstr ""
+
+#. Android resource: @strings/use_position_with
+msgid "Use position with"
+msgstr ""
+
 #. Android resource: @strings/map_delete
 msgid "Delete this map?"
 msgstr "Smazat tuto mapu?"
@@ -2359,6 +2390,22 @@ msgstr "Chyba při stahování map."
 #. Android resource: @strings/map_download_download_aborted
 msgid "Map download aborted"
 msgstr "Stahování map přerušeno"
+
+#. Android resource: @strings/map_download_cancel
+msgid "Cancel download"
+msgstr ""
+
+#. Android resource: @strings/    <string name="map_download_cancelling">Cancelling
+#. Android resource: @strings/    <string name="map_metadata_loading">Loading map list
+#. Android resource: @strings/    <string name="address_search_searching">Searching
+#. Android resource: @strings/    <string name="backing_up">Backing up
+#. Android resource: @strings/    <string name="restoring">Restoring
+msgid "    <string name="
+msgstr ""
+
+#. Android resource: @strings/map_metadata_failed
+msgid "Could not load map list. Check your connection and try again later."
+msgstr ""
 
 #. Android resource: @strings/map_download_not_enough_free_space
 msgid "Not enough free space"
@@ -2424,10 +2471,6 @@ msgstr "Shoda částí adresy"
 msgid "Search"
 msgstr "Vyhledat"
 
-#. Android resource: @strings/address_search_searching
-msgid "Searching..."
-msgstr "Vyhledávání…"
-
 #. Android resource: @strings/address_search_not_found
 msgid "Address not found"
 msgstr "Adresa nebyla nalezena"
@@ -2463,14 +2506,6 @@ msgstr "Vyberte akci"
 #. Android resource: @strings/please_insert_an_sd_card
 msgid "Please insert an SD Card"
 msgstr "Vložte SD kartu"
-
-#. Android resource: @strings/backing_up
-msgid "Backing up..."
-msgstr "Zálohování…"
-
-#. Android resource: @strings/restoring
-msgid "Restoring..."
-msgstr "Obnovování…"
 
 #. Android resource: @strings/failed_to_create_backup_directory
 msgid "Failed to create backup directory"
@@ -2539,7 +2574,7 @@ msgstr ""
 
 #. Android resource: @strings/permissions_info_box_title
 msgid "One or more ungranted permissions"
-msgstr "Chybí přinejmenším jedno oprávnění"
+msgstr ""
 
 #. Android resource: @strings/whole_planet
 msgid "Whole Planet"
@@ -3025,106 +3060,35 @@ msgstr "Jižní a Střední Amerika"
 msgid "Guyane Francaise"
 msgstr "Francouzská Guyana"
 
+#~ msgid ""
+#~ "Thank you for installing Navit!\n"
+#~ "\n"
+#~ "To start, select \"Download maps\" from the menu to download a map. Note: "
+#~ "The map filesize may be large (>50MB) - a wifi connection is "
+#~ "recommended.\n"
+#~ "\n"
+#~ "Mapdata: (c) OpenStreetMap contributors\n"
+#~ "\n"
+#~ "Enjoy Navit!"
+#~ msgstr ""
+#~ "Děkujeme za instalaci Navit!\n"
+#~ "\n"
+#~ "Pro začátek, vyberte \"Stáhnout mapy\" z menu pro stažení map. Poznámka: "
+#~ "Velikost souboru map mohou být velké (>50MB) - wifi připojení je "
+#~ "doporučeno.\n"
+#~ "\n"
+#~ "Mapdata: (c) OpenStreetMap a přispěvovatelé\n"
+#~ "\n"
+#~ "Užijte si Navit!"
+
+#~ msgid "Searching..."
+#~ msgstr "Vyhledávání…"
+
+#~ msgid "Backing up..."
+#~ msgstr "Zálohování…"
+
+#~ msgid "Restoring..."
+#~ msgstr "Obnovování…"
+
 #~ msgid "Distance from screen center (km)"
 #~ msgstr "Vzdálenost od středu mapy (km)"
-
-#. We have not found an existing config file from all possibilities
-msgid "No config file navit.xml, navit.xml.local found\n"
-msgstr ""
-
-#, c-format
-msgid "Set next visit to %ld, %ld \n"
-msgstr ""
-
-msgid "Select a search radius from screen center"
-msgstr ""
-
-#, c-format
-msgid "Error: No configuration found in config file '%s'\n"
-msgstr ""
-
-#, c-format
-msgid "Error parsing config file '%s': %s\n"
-msgstr ""
-
-#, c-format
-msgid "Set destination to %ld, %ld \n"
-msgstr ""
-
-msgid "Select a distance to look for (km)"
-msgstr ""
-
-msgid ""
-"Internal initialization failed, exiting. Check previous error messages.\n"
-msgstr ""
-
-#, c-format
-msgid "Using config file '%s'\n"
-msgstr ""
-
-#, c-format
-msgid "Set map to %ld, %ld \n"
-msgstr ""
-
-msgid ""
-"Current map location %s is not available\n"
-"Please restart Navit after you attach an SD card or select a different map "
-"location."
-msgstr ""
-
-msgid "filenamePath"
-msgstr ""
-
-msgid "Downloaded maps"
-msgstr ""
-
-msgid ""
-"New location set to %s\n"
-"Restart Navit to apply the changes."
-msgstr ""
-
-msgid "Map download aborted!"
-msgstr ""
-
-#. TRANSLATORS: first arg. is the manieth exit, second arg. is the destination to follow
-#, c-format
-msgid "then leave the roundabout at the %1$s %2$s"
-msgstr ""
-
-# TRANSLATORS: This is the distance to a Point of Interest (POI) in the POI window. It will be feet (imperial) or, meters (metric), depending on the user's preference.
-msgid "Distance(m)"
-msgstr ""
-
-msgid ""
-"Drop next \n"
-"Waypoint"
-msgstr ""
-
-#, c-format
-msgid "in %d m"
-msgstr ""
-
-msgid " (except Alaska and Hawaii)"
-msgstr ""
-
-msgid "Error downloading map!"
-msgstr ""
-
-msgid "partial match"
-msgstr ""
-
-msgid ""
-"Drop last \n"
-"Waypoint"
-msgstr ""
-
-#, c-format
-msgid "%d m"
-msgstr ""
-
-#, c-format
-msgid "Route %4.0fkm    %02d:%02d ETA"
-msgstr ""
-
-msgid "Map data (c) OpenStreetMap contributors, ODBL"
-msgstr ""

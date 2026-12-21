@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
@@ -129,6 +130,27 @@ class TestGraphicsQt : public QObject {
         m_graphics = static_cast<GraphicsQt *>(&instance->getGraphics());
     }
 
+    void iconsRender_data() {
+        QTest::addColumn<QString>("name");
+        for (const char *name : {"charging_station", "tram", "dimension_2D", "dimension_3D"})
+            QTest::newRow(name) << name;
+    }
+
+    void iconsRender() {
+        QFETCH(const QString, name);
+        QTest::failOnWarning();
+        QSvgRenderer renderer(QStringLiteral(NAVIT_TEST_ICONS_DIR "/%1.svg").arg(name));
+        QVERIFY(renderer.isValid());
+        QImage image(48, 48, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        renderer.render(&painter);
+        painter.end();
+        QImage empty(image.size(), image.format());
+        empty.fill(Qt::transparent);
+        QVERIFY(image != empty);
+    }
+
     void drawsMapInSizeOfItem() {
         QTRY_VERIFY(hasContent(m_graphics->frame().map));
         const GraphicsFrame frame = m_graphics->frame();
@@ -213,7 +235,8 @@ class TestGraphicsQt : public QObject {
         auto *navit = m_map->property("navit").value<NavitInstance *>();
         NavitSearchModel model;
         model.setNavit(navit);
-        QSignalSpy place(&model, &NavitSearchModel::placeRequested);
+        QSignalSpy place(&model, SIGNAL(placeRequested(QPoint, QString)));
+        QVERIFY(place.isValid());
         model.setSearchType(NavitSearchModel::SearchCountry);
         QCOMPARE(model.getSearchType(), NavitSearchModel::SearchCountry);
         for (const char *text : {"G", "Ge", "Germ"}) model.setSearchQuery(text);

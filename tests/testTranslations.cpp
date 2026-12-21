@@ -64,6 +64,15 @@ class TestTranslations : public QObject {
         QCOMPARE(QByteArray(_("Germany")), "Germany");
     }
 
+    /** Upstream has lost some translations, they were kept when its files were taken over */
+    void keptTexts() {
+        QVERIFY(load("es"));
+        QCOMPARE(QByteArray(_("then enter the roundabout")), "luego entre en la rotonda");
+        QCOMPARE(QByteArray(_("feet")), "pies");
+        QVERIFY(load("ka"));
+        QVERIFY(qstrcmp(_("Germany"), "Germany"));
+    }
+
     void allLanguagesCanBeLoaded() {
         const QStringList files = QDir(NAVIT_TEST_LOCALE_DIR).entryList({"navit_*.qm"});
         QVERIFY(files.size() > 70);
