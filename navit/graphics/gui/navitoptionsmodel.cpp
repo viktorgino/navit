@@ -93,7 +93,7 @@ QList<NavitOptionsModel::Option> NavitLayersModel::read(NavitInterface &navit) {
     QList<Option> ret;
     Layout *layout = navit.getCurrentLayout();
     if (!layout) return ret;
-    for (LayoutLayer *layer : layout->getLayers()) ret.append({layer->getName(), layer->getActive() != 0});
+    for (LayoutLayer &layer : layout->getLayers()) ret.append({layer.getName(), layer.getActive() != 0});
     return ret;
 }
 

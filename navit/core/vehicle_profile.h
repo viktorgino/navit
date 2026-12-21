@@ -9,8 +9,8 @@
 
 #include "core/vehicle_profile_c.h"
 
-class NavitVehicleProfileConfig;
-class NavitVehicleProfilesConfig;
+struct NavitVehicleProfileConfig;
+struct NavitVehicleProfilesConfig;
 
 using RoadProfile = struct roadprofile;
 

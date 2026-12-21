@@ -68,14 +68,14 @@ std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
     auto style = std::make_shared<MapStyle>();
     style->background = layout.getColor();
     if (layout.getUndergroundAlpha() > 0) style->undergroundAlpha = layout.getUndergroundAlpha();
-    for (LayoutLayer *layer : layout.getLayers()) {
-        if (!layer->getActive()) continue;
-        for (LayoutItemGraph *graph : layer->getItemgraphs()) {
+    for (LayoutLayer &layer : layout.getLayers()) {
+        if (!layer.getActive()) continue;
+        for (LayoutItemGraph &graph : layer.getItemgraphs()) {
             Group &group = style->groups.emplace_back();
-            group.orderMin = graph->getOrder()->getMin();
-            group.orderMax = graph->getOrder()->getMax();
-            group.types.assign(graph->getItemTypes().begin(), graph->getItemTypes().end());
-            for (LayoutItemGraphElement *element : graph->getElements())
+            group.orderMin = graph.getOrder()->getMin();
+            group.orderMax = graph.getOrder()->getMax();
+            group.types.assign(graph.getItemTypes().begin(), graph.getItemTypes().end());
+            for (const std::unique_ptr<LayoutItemGraphElement> &element : graph.getElements())
                 group.elements.push_back(style_element(*element, layout));
         }
     }

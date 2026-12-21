@@ -116,7 +116,7 @@ class NavitInterface {
     virtual BookmarksStore &getBookmarks() = 0;
 
     virtual Layout *getCurrentLayout() = 0;
-    virtual const QVector<Layout *> &getLayouts() = 0;
+    virtual std::vector<Layout *> getLayouts() = 0;
     /** Show or hide a layer of the current layout, NavitSignals::layersChanged() is emitted afterwards */
     virtual void setLayerActive(const QString &name, bool active) = 0;
     virtual const QVector<map *> getMaps() = 0;

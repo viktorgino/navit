@@ -37,7 +37,7 @@ class TestConfigLoader : public QObject {
         NavitConfig cfg;
         QString err;
         QVERIFY2(ConfigLoader::loadNavit(path, cfg, &err), qPrintable(err));
-        QVERIFY(!cfg.plugins.isEmpty());
+        QVERIFY(!cfg.plugins.empty());
         QVERIFY(!cfg.default_layout.isEmpty());
         // "center": "5150 N 75 W" -> ~51.8333 N, -1.25 W
         QVERIFY(qAbs(cfg.center.lat - 51.8333) < 0.05);
@@ -49,10 +49,10 @@ class TestConfigLoader : public QObject {
         Layout layout;
         QString err;
         QVERIFY2(ConfigLoader::loadLayout(path, layout, &err), qPrintable(err));
-        QVERIFY(!layout.getCursors().isEmpty());
-        QVERIFY(layout.getCursors()[0]->getItemgra().size() >= 2);
+        QVERIFY(!layout.getCursors().empty());
+        QVERIFY(layout.getCursors()[0].getItemgra().size() >= 2);
 
-        LayoutRange *sr = layout.getCursors()[0]->getItemgra()[1]->getSpeedRange();
+        LayoutRange *sr = layout.getCursors()[0].getItemgra()[1].getSpeedRange();
         QCOMPARE(sr->getMin(), 3);
         QCOMPARE(sr->getMax(), 32767);
     }
@@ -65,8 +65,8 @@ class TestConfigLoader : public QObject {
                 QStringLiteral(NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json"), layout, &err),
             qPrintable(err));
         QStringList disabled;
-        for (LayoutLayer *layer : layout.getLayers()) {
-            if (!layer->getActive()) disabled << layer->getName();
+        for (LayoutLayer &layer : layout.getLayers()) {
+            if (!layer.getActive()) disabled << layer.getName();
         }
         QCOMPARE(disabled, QStringList{"Unknown"});
     }
@@ -128,8 +128,8 @@ class TestConfigLoader : public QObject {
             if (tc.expectedOk) {
                 QVERIFY2(ok, qPrintable(err));
                 QCOMPARE(layout.getLayers().size(), 1);
-                QCOMPARE(layout.getLayers()[0]->getItemgraphs().size(), 1);
-                LayoutRange *r = layout.getLayers()[0]->getItemgraphs()[0]->getOrder();
+                QCOMPARE(layout.getLayers()[0].getItemgraphs().size(), 1);
+                LayoutRange *r = layout.getLayers()[0].getItemgraphs()[0].getOrder();
                 QCOMPARE(r->getMin(), tc.expectedMin);
                 QCOMPARE(r->getMax(), tc.expectedMax);
             }
@@ -148,13 +148,13 @@ class TestConfigLoader : public QObject {
             QVERIFY2(!names.contains(layout.getName()), qPrintable(layout.getName()));
             names << layout.getName();
             other_layouts << layout.getDaylayout() << layout.getNightlayout();
-            QVERIFY2(!layout.getLayers().isEmpty(), qPrintable(file.fileName()));
-            for (LayoutLayer *layer : layout.getLayers()) {
-                for (LayoutItemGraph *itemgraph : layer->getItemgraphs()) {
-                    QVERIFY2(!itemgraph->getElements().isEmpty(), qPrintable(layout.getName() + layer->getName()));
+            QVERIFY2(!layout.getLayers().empty(), qPrintable(file.fileName()));
+            for (LayoutLayer &layer : layout.getLayers()) {
+                for (LayoutItemGraph &itemgraph : layer.getItemgraphs()) {
+                    QVERIFY2(!itemgraph.getElements().empty(), qPrintable(layout.getName() + layer.getName()));
                     QVERIFY2(
-                        !itemgraph->getItemTypes().contains(type_none),
-                        qPrintable(layout.getName() + " has an unknown item in " + layer->getName()));
+                        !itemgraph.getItemTypes().contains(type_none),
+                        qPrintable(layout.getName() + " has an unknown item in " + layer.getName()));
                 }
             }
         }
@@ -248,7 +248,7 @@ class TestConfigLoader : public QObject {
         QCOMPARE(err.isEmpty(), valid);
         if (!valid) return;
 
-        const QVector<Point2i> &points = layout.getLayers()[0]->getItemgraphs()[0]->getElements()[0]->getCoords();
+        const QVector<Point2i> &points = layout.getLayers()[0].getItemgraphs()[0].getElements()[0]->getCoords();
         QCOMPARE(points.size(), count);
         if (count) {
             QVERIFY(points[0] == (Point2i{-21, -18}));
@@ -271,10 +271,10 @@ class TestConfigLoader : public QObject {
             load(R"([{"type":"mock","data":"a.json"},{"type":"other","enabled":false}])", valid, error),
             qPrintable(error));
         QCOMPARE(valid.traffic.size(), 2);
-        QCOMPARE(valid.traffic[0]->type, "mock");
-        QCOMPARE(valid.traffic[0]->data, "a.json");
-        QVERIFY(valid.traffic[0]->enabled);
-        QVERIFY(!valid.traffic[1]->enabled);
+        QCOMPARE(valid.traffic[0].type, "mock");
+        QCOMPARE(valid.traffic[0].data, "a.json");
+        QVERIFY(valid.traffic[0].enabled);
+        QVERIFY(!valid.traffic[1].enabled);
         QVERIFY(!load(R"([{"data":"a.json"}])", invalid, error));
     }
 

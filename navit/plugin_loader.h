@@ -30,7 +30,7 @@ class PluginLoader : public QObject {
     PluginLoader(NavitConfig &navitConfig, NavitInterface &navit, QObject *parent = nullptr);
 
     /** Get what should be logged, without the entries that change something else */
-    static QList<NavitLogging::Level> debugLevels(const QVector<NavitDebugConfig *> &debugConfigs);
+    static QList<NavitLogging::Level> debugLevels(const std::vector<NavitDebugConfig> &debugConfigs);
 
     void loadModules();
 
@@ -46,7 +46,7 @@ class PluginLoader : public QObject {
 
     const std::vector<MapSetPtr> &getMapsets() const;
 
-    /** Get the vehicles that are enabled, only one of them exists */
+    /** Get the vehicles that are enabled, only one of them exists. They belong to the configuration. */
     QList<NavitVehicleConfig *> vehicleConfigs() const;
     /** Get the plugin for a vehicle, writes a warning and returns `nullptr` if there is none */
     static NavitVehicleFactory *findVehicle(const NavitVehicleConfig &config);
@@ -71,15 +71,15 @@ class PluginLoader : public QObject {
 #endif
     std::unique_ptr<Vehicle> m_vehicle; /**< `nullptr` if none is active */
 
-    void loadDebug(const QVector<NavitDebugConfig *> &debugConfigs);
-    void loadPlugins(const QVector<NavitPluginConfig *> &plugins);
+    void loadDebug(const std::vector<NavitDebugConfig> &debugConfigs);
+    void loadPlugins(const std::vector<NavitPluginConfig> &plugins);
     void loadVehicle();
     void loadTracking(NavitTrackingConfig &tracking);
     void loadRoute(NavitRouteConfig &route);
     void loadNavigation(NavitNavigationConfig &navigation);
     void loadSpeech(NavitSpeechConfig &speech);
-    void loadTraffic(const QVector<NavitTrafficConfig *> &configs);
-    void loadMapsets(QVector<NavitMapset *> &mapsets);
+    void loadTraffic(const std::vector<NavitTrafficConfig> &configs);
+    void loadMapsets(const std::vector<NavitMapset> &mapsets);
 };
 
 #endif

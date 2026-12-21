@@ -845,9 +845,9 @@ void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_ti
 }
 
 LayoutCursor *Navit::get_layout_cursor(const QString &name) {
-    for (LayoutCursor *cursor : m_layout_current->getCursors()) {
-        if (cursor->getName() == name) {
-            return cursor;
+    for (LayoutCursor &cursor : m_layout_current->getCursors()) {
+        if (cursor.getName() == name) {
+            return &cursor;
         }
     }
     return nullptr;
@@ -857,8 +857,8 @@ void Navit::set_cursor() {
     Vehicle *vehicle = m_plugins.getVehicle();
     if (!vehicle) return;
     LayoutCursor *cursor = get_layout_cursor(vehicle->getCursorName());
-    if (!cursor && m_layout_current && !m_layout_current->getCursors().isEmpty())
-        cursor = m_layout_current->getCursors().first();
+    if (!cursor && m_layout_current && !m_layout_current->getCursors().empty())
+        cursor = &m_layout_current->getCursors().front();
     vehicle->set_cursor(cursor, 0);
 }
 
@@ -1258,19 +1258,23 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
 
 /** @return The layout, or `nullptr` if there is none with this name */
 Layout *Navit::get_layout_by_name(const QString &name) {
-    const auto it = std::ranges::find_if(m_layouts, [&](Layout *layout) { return layout->getName() == name; });
-    return it == m_layouts.end() || name.isEmpty() ? nullptr : *it;
+    const auto it = std::ranges::find_if(m_layouts, [&](const auto &layout) { return layout->getName() == name; });
+    return it == m_layouts.end() || name.isEmpty() ? nullptr : it->get();
 }
 
 Layout *Navit::getCurrentLayout() { return m_layout_current; }
 
-const QVector<Layout *> &Navit::getLayouts() { return m_layouts; }
+std::vector<Layout *> Navit::getLayouts() {
+    std::vector<Layout *> ret;
+    for (const std::unique_ptr<Layout> &layout : m_layouts) ret.push_back(layout.get());
+    return ret;
+}
 
 void Navit::setLayerActive(const QString &name, bool active) {
     CoreThread::run([this, name, active] {
         if (!m_layout_current) return;
-        for (LayoutLayer *layer : m_layout_current->getLayers()) {
-            if (layer->getName() == name) layer->setActive(active);
+        for (LayoutLayer &layer : m_layout_current->getLayers()) {
+            if (layer.getName() == name) layer.setActive(active);
         }
         emit m_signals.layersChanged();
         requestDraw();
@@ -1292,22 +1296,19 @@ void Navit::load_layouts() {
             qCDebug(lcCore) << "Already have the layout" << layout->getName() << ", ignoring" << file;
             continue;
         }
-        layout->setParent(this);
-        m_layouts.append(layout.release());
+        m_layouts.push_back(std::move(layout));
     }
-    if (m_layouts.isEmpty()) {
+    if (m_layouts.empty()) {
         qCWarning(lcCore) << "There is no layout (navit_layout_*.json), the map will be empty";
-        auto empty = std::make_unique<Layout>();
-        empty->setParent(this);
-        m_layouts.append(empty.release());
+        m_layouts.push_back(std::make_unique<Layout>());
     }
 
     m_layout_current = get_layout_by_name(m_config.default_layout);
     if (m_layout_current) return;
     if (!m_config.default_layout.isEmpty())
         qCWarning(lcCore) << "The default layout" << m_config.default_layout << "doesn't exist";
-    const auto active = std::ranges::find_if(m_layouts, [](Layout *layout) { return layout->getActive() != 0; });
-    m_layout_current = active == m_layouts.end() ? m_layouts.first() : *active;
+    const auto active = std::ranges::find_if(m_layouts, [](const auto &layout) { return layout->getActive() != 0; });
+    m_layout_current = active == m_layouts.end() ? m_layouts.front().get() : active->get();
 }
 
 int Navit::add_attr(struct attr *attr) {

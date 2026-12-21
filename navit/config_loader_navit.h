@@ -1,75 +1,74 @@
 #pragma once
+#include <vector>
+
 #include <QDebug>
 #include <QMargins>
-#include <QObject>
+#include <QString>
 #include <QVector>
-#include <QMetaType>
-#include <QMetaProperty>
 
 #include "config_loader_layout.h"
 
-class NavitLogConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(bool enabled MEMBER enabled)
-    Q_PROPERTY(QString type MEMBER type REQUIRED)
-    Q_PROPERTY(QString data MEMBER data REQUIRED)
-    Q_PROPERTY(int flush_size MEMBER flush_size)
-    Q_PROPERTY(int flush_time MEMBER flush_time)
-    Q_PROPERTY(QString attr_types MEMBER attr_types)
+/**
+ * @file
+ * The content of navit.json, as it is read by ConfigLoader. Everything is a plain value: pointers to the parts are
+ * valid as long as the NavitConfig exists and isn't changed.
+ *
+ * describe() of a struct lists the properties of its JSON object, see ConfigLoader.
+ */
 
-   public:
+struct NavitLogConfig {
     bool enabled = false;
     QString type;
     QString data;
     int flush_size = 0;
     int flush_time = 0;
     QString attr_types;
+
+    static constexpr const char *configName = "NavitLogConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("enabled", enabled);
+        f.required("type", type);
+        f.required("data", data);
+        f.optional("flush_size", flush_size);
+        f.optional("flush_time", flush_time);
+        f.optional("attr_types", attr_types);
+    }
 };
 
 /** Plugins that can be used, see PluginRegistry */
-class NavitPluginConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString path MEMBER path REQUIRED)
-    Q_PROPERTY(bool active MEMBER active)
-    Q_PROPERTY(bool ondemand MEMBER ondemand)
-    Q_PROPERTY(bool lazy MEMBER lazy)
-   public:
+struct NavitPluginConfig {
     QString path; /**< Name or path of a plugin, see NavitPaths::findPlugins() */
     bool active = true;
     /* These don't have an effect any more, plugins are always loaded when they are needed */
     bool lazy = false;
     bool ondemand = false;
+
+    static constexpr const char *configName = "NavitPluginConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("path", path);
+        f.optional("active", active);
+        f.optional("ondemand", ondemand);
+        f.optional("lazy", lazy);
+    }
 };
 
-class NavitDebugConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString name MEMBER name REQUIRED)
-    Q_PROPERTY(int level MEMBER level)
-    Q_PROPERTY(QString dbg_level MEMBER dbg_level)
-   public:
+struct NavitDebugConfig {
     QString name = "error";
     int level = 0;
     QString dbg_level;
+
+    static constexpr const char *configName = "NavitDebugConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("name", name);
+        f.optional("level", level);
+        f.optional("dbg_level", dbg_level);
+    }
 };
 
-class NavitVehicleConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString name MEMBER name REQUIRED)
-    Q_PROPERTY(QString source MEMBER source REQUIRED)
-    Q_PROPERTY(bool enabled MEMBER enabled)
-    Q_PROPERTY(bool active MEMBER active)
-    Q_PROPERTY(bool follow MEMBER follow)
-    Q_PROPERTY(bool update MEMBER update)
-    Q_PROPERTY(QString gpsd_query MEMBER gpsd_query)
-    Q_PROPERTY(int retry_interval MEMBER retry_interval)
-    Q_PROPERTY(int baudrate MEMBER baudrate)
-    Q_PROPERTY(bool checksum_ignore MEMBER checksum_ignore)
-    Q_PROPERTY(int interval MEMBER interval)
-    Q_PROPERTY(QString on_eof MEMBER on_eof)
-    Q_PROPERTY(QString profilename MEMBER profilename)
-    Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
-
-   public:
+struct NavitVehicleConfig {
     QString name;
     QString source; /**< The plugin and what it needs, for example "gpsd://localhost" */
     bool enabled = false;
@@ -85,121 +84,134 @@ class NavitVehicleConfig : public QObject {
     QString profilename;
     NavitLogConfig log;
 
-   private:
-    NavitLogConfig *getLog() { return &log; }
+    static constexpr const char *configName = "NavitVehicleConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("name", name);
+        f.required("source", source);
+        f.optional("enabled", enabled);
+        f.optional("active", active);
+        f.optional("follow", follow);
+        f.optional("update", update);
+        f.optional("gpsd_query", gpsd_query);
+        f.optional("retry_interval", retry_interval);
+        f.optional("baudrate", baudrate);
+        f.optional("checksum_ignore", checksum_ignore);
+        f.optional("interval", interval);
+        f.optional("on_eof", on_eof);
+        f.optional("profilename", profilename);
+        f.optional("log", log);
+    }
 };
 
-class NavitTrackingConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(int cdf_histsize MEMBER cdf_histsize)
-   public:
+struct NavitTrackingConfig {
     int cdf_histsize = 0;
+
+    static constexpr const char *configName = "NavitTrackingConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("cdf_histsize", cdf_histsize);
+    }
 };
 
-class NavitRouteConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(int destination_distance MEMBER destination_distance)
-   public:
+struct NavitRouteConfig {
     int destination_distance = 0;
+
+    static constexpr const char *configName = "NavitRouteConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("destination_distance", destination_distance);
+    }
 };
 
-class NavitAnnounceConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString type MEMBER type REQUIRED)
-    Q_PROPERTY(int level0 MEMBER level0)
-    Q_PROPERTY(int level1 MEMBER level1)
-    Q_PROPERTY(int level2 MEMBER level2)
-    Q_PROPERTY(QString unit MEMBER unit REQUIRED)
-   public:
+struct NavitAnnounceConfig {
     QString type;
     int level0 = 0;
     int level1 = 0;
     int level2 = 0;
     QString unit;
+
+    static constexpr const char *configName = "NavitAnnounceConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("type", type);
+        f.optional("level0", level0);
+        f.optional("level1", level1);
+        f.optional("level2", level2);
+        f.required("unit", unit);
+    }
 };
 
-class NavitNavigationConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QVector<NavitAnnounceConfig *> announce MEMBER announce CONSTANT)
-   public:
-    QVector<NavitAnnounceConfig *> announce;
+struct NavitNavigationConfig {
+    std::vector<NavitAnnounceConfig> announce;
 
-   private:
-    QVector<NavitAnnounceConfig *> getAnnounce() { return announce; }
+    static constexpr const char *configName = "NavitNavigationConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("announce", announce);
+    }
 };
 
-class NavitSpeechConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(bool enabled MEMBER enabled)
-    Q_PROPERTY(QString type MEMBER type)
-    Q_PROPERTY(QString cmdline MEMBER cmdline)
-    Q_PROPERTY(QString voice MEMBER voice)
-    Q_PROPERTY(double rate MEMBER rate)
-    Q_PROPERTY(double volume MEMBER volume)
-   public:
+struct NavitSpeechConfig {
     bool enabled = true;
     QString type = "qt"; /**< "qt", "cmdline", or "null" */
     QString cmdline;     /**< Command template for cmdline backend (e.g. "espeak-ng %s") */
     QString voice;
     double rate = 0.0;
     double volume = 1.0;
+
+    static constexpr const char *configName = "NavitSpeechConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("enabled", enabled);
+        f.optional("type", type);
+        f.optional("cmdline", cmdline);
+        f.optional("voice", voice);
+        f.optional("rate", rate);
+        f.optional("volume", volume);
+    }
 };
 
 /** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
-class NavitTrafficConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString type MEMBER type REQUIRED)
-    Q_PROPERTY(QString data MEMBER data)
-    Q_PROPERTY(bool enabled MEMBER enabled)
-   public:
+struct NavitTrafficConfig {
     QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
     QString data; /**< Given to the plugin */
     bool enabled = true;
+
+    static constexpr const char *configName = "NavitTrafficConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("type", type);
+        f.optional("data", data);
+        f.optional("enabled", enabled);
+    }
 };
 
-class NavitMap : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString type MEMBER type REQUIRED)
-    Q_PROPERTY(QString data MEMBER data REQUIRED)
-    Q_PROPERTY(bool enabled MEMBER enabled)
-   public:
+struct NavitMap {
     QString type;
     QString data;
     bool enabled = true;
+
+    static constexpr const char *configName = "NavitMap";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("type", type);
+        f.required("data", data);
+        f.optional("enabled", enabled);
+    }
 };
 
-class NavitMapset : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QVector<NavitMap *> maps MEMBER maps)
-   public:
-    QVector<NavitMap *> maps;
-    QVector<NavitMap *> getMaps() { return maps; }
+struct NavitMapset {
+    std::vector<NavitMap> maps;
+
+    static constexpr const char *configName = "NavitMapset";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("maps", maps);
+    }
 };
 
-class NavitConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(coord_geo *center READ getCenter CONSTANT)
-    Q_PROPERTY(int zoom MEMBER zoom REQUIRED)
-    Q_PROPERTY(bool vehicle_tracking MEMBER vehicle_tracking REQUIRED)
-    Q_PROPERTY(int orientation MEMBER orientation REQUIRED)
-    Q_PROPERTY(int recent_dest MEMBER recent_dest)
-    Q_PROPERTY(bool drag_bitmap MEMBER drag_bitmap)
-    Q_PROPERTY(QString default_layout MEMBER default_layout)
-    Q_PROPERTY(QString renderer MEMBER renderer)
-    Q_PROPERTY(QVector<int> screen_insets MEMBER screen_insets)
-    Q_PROPERTY(bool tunnel_nightlayout MEMBER tunnel_nightlayout)
-    Q_PROPERTY(int sunrise_degrees MEMBER sunrise_degrees)
-    Q_PROPERTY(QVector<NavitPluginConfig *> plugins MEMBER plugins)
-    Q_PROPERTY(QVector<NavitDebugConfig *> debug MEMBER debug)
-    Q_PROPERTY(QVector<NavitVehicleConfig *> vehicle MEMBER vehicle)
-    Q_PROPERTY(NavitTrackingConfig *tracking READ getTracking CONSTANT)
-    Q_PROPERTY(NavitRouteConfig *route READ getRoute CONSTANT)
-    Q_PROPERTY(NavitNavigationConfig *navigation READ getNavigation CONSTANT)
-    Q_PROPERTY(NavitSpeechConfig *speech READ getSpeech CONSTANT)
-    Q_PROPERTY(QVector<NavitTrafficConfig *> traffic MEMBER traffic)
-    Q_PROPERTY(QVector<NavitMapset *> mapsets MEMBER mapsets)
-
-   public:
+struct NavitConfig {
     coord_geo center = {0.0, 0.0};
     int zoom = 256;
     bool vehicle_tracking = false;
@@ -211,15 +223,15 @@ class NavitConfig : public QObject {
     QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
-    QVector<NavitPluginConfig *> plugins;
-    QVector<NavitDebugConfig *> debug;
-    QVector<NavitVehicleConfig *> vehicle;
+    std::vector<NavitPluginConfig> plugins;
+    std::vector<NavitDebugConfig> debug;
+    std::vector<NavitVehicleConfig> vehicle;
     NavitTrackingConfig tracking;
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
-    QVector<NavitTrafficConfig *> traffic;
-    QVector<NavitMapset *> mapsets;
+    std::vector<NavitTrafficConfig> traffic;
+    std::vector<NavitMapset> mapsets;
 
     int tracking_flag = 1;
     int recentdest_count = 10;
@@ -262,28 +274,28 @@ class NavitConfig : public QObject {
         return {screen_insets[0], screen_insets[1], screen_insets[2], screen_insets[3]};
     }
 
-   private:
-    QVector<NavitPluginConfig *> getPlugins() { return plugins; }
-    QVector<NavitDebugConfig *> getDebug() { return debug; }
-    QVector<NavitVehicleConfig *> getVehicle() { return vehicle; }
-    NavitTrackingConfig *getTracking() { return &tracking; }
-    NavitRouteConfig *getRoute() { return &route; }
-    NavitNavigationConfig *getNavigation() { return &navigation; }
-    NavitSpeechConfig *getSpeech() { return &speech; }
-    QVector<NavitMapset *> getMapsets() { return mapsets; }
-    coord_geo *getCenter() { return &center; }
+    static constexpr const char *configName = "NavitConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("center", center);
+        f.required("zoom", zoom);
+        f.required("vehicle_tracking", vehicle_tracking);
+        f.required("orientation", orientation);
+        f.optional("recent_dest", recent_dest);
+        f.optional("drag_bitmap", drag_bitmap);
+        f.optional("default_layout", default_layout);
+        f.optional("renderer", renderer);
+        f.optional("screen_insets", screen_insets);
+        f.optional("tunnel_nightlayout", tunnel_nightlayout);
+        f.optional("sunrise_degrees", sunrise_degrees);
+        f.optional("plugins", plugins);
+        f.optional("debug", debug);
+        f.optional("vehicle", vehicle);
+        f.optional("tracking", tracking);
+        f.optional("route", route);
+        f.optional("navigation", navigation);
+        f.optional("speech", speech);
+        f.optional("traffic", traffic);
+        f.optional("mapsets", mapsets);
+    }
 };
-
-Q_DECLARE_METATYPE(NavitLogConfig *)
-Q_DECLARE_METATYPE(QVector<NavitPluginConfig *>)
-Q_DECLARE_METATYPE(QVector<NavitDebugConfig *>)
-Q_DECLARE_METATYPE(QVector<NavitVehicleConfig *>)
-Q_DECLARE_METATYPE(NavitTrackingConfig *)
-Q_DECLARE_METATYPE(NavitRouteConfig *)
-Q_DECLARE_METATYPE(QVector<NavitAnnounceConfig *>)
-Q_DECLARE_METATYPE(NavitNavigationConfig *)
-Q_DECLARE_METATYPE(NavitSpeechConfig *)
-Q_DECLARE_METATYPE(QVector<NavitTrafficConfig *>)
-Q_DECLARE_METATYPE(QVector<NavitMap *>)
-Q_DECLARE_METATYPE(QVector<NavitMapset *>)
-Q_DECLARE_METATYPE(coord_geo *)

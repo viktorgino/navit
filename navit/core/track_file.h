@@ -12,7 +12,7 @@
 #include "core/position.h"
 #include "navit_core_export.h"
 
-class NavitLogConfig;
+struct NavitLogConfig;
 class QIODevice;
 
 /**

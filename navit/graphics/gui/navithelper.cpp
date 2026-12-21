@@ -77,12 +77,12 @@ void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y
 }
 
 QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &custom_icon) {
-    for (LayoutLayer *layer : layout.getLayers()) {
-        for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
-            if (!itemgra->getItemTypes().contains(type)) continue;
-            for (LayoutItemGraphElement *element : itemgra->getElements()) {
+    for (LayoutLayer &layer : layout.getLayers()) {
+        for (LayoutItemGraph &itemgra : layer.getItemgraphs()) {
+            if (!itemgra.getItemTypes().contains(type)) continue;
+            for (const auto &element : itemgra.getElements()) {
                 if (element->getType() != LayoutElementType::LayoutElementIcon) continue;
-                QString icon = static_cast<LayoutIcon *>(element)->getSrc();
+                QString icon = static_cast<LayoutIcon *>(element.get())->getSrc();
                 if (type.isCustomPoi() && !custom_icon.isEmpty())
                     icon = icon.isEmpty() ? custom_icon : icon.replace("%s", custom_icon);
                 if (icon.isEmpty() || icon.contains("%s")) continue;

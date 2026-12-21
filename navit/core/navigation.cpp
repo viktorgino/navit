@@ -176,10 +176,9 @@ Navigation::Navigation(QObject *parent) : QObject(parent) {
 }
 
 void Navigation::loadConfig(const NavitNavigationConfig &config) {
-    for (const NavitAnnounceConfig *announce : config.announce) {
-        if (!announce) continue;
-        const AnnounceThreshold t{announce->level0, announce->level1, announce->level2};
-        for (const QString &name : announce->type.split(',')) {
+    for (const NavitAnnounceConfig &announce : config.announce) {
+        const AnnounceThreshold t{announce.level0, announce.level1, announce.level2};
+        for (const QString &name : announce.type.split(',')) {
             const QByteArray bytes = name.trimmed().toLatin1();
             const enum item_type type = item_from_name(bytes.constData());
             if (type != type_none)

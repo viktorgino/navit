@@ -8,7 +8,7 @@
 #include "coord.h"
 #include "attr.h"
 
-class NavitVehicleConfig;
+struct NavitVehicleConfig;
 
 /** Everything is called from the core thread, which also has to emit the signals */
 class NavitVehiclePlugin {

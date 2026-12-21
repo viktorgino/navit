@@ -179,15 +179,15 @@ void Vehicle::draw_do() {
 
     /* clear old content by overwriting with an rectangle */
     m_gra->draw_rectangle(m_bg.get(), {0, 0}, m_real_w, m_real_h);
-    for (LayoutItemGraph *itemGraph : m_cursor->getItemgra()) {
-        LayoutRange *speed_range = itemGraph->getSpeedRange();
-        LayoutRange *angle_range = itemGraph->getAngleRange();
-        LayoutRange *sequence_range = itemGraph->getSequenceRange();
+    for (LayoutItemGraph &itemGraph : m_cursor->getItemgra()) {
+        LayoutRange *speed_range = itemGraph.getSpeedRange();
+        LayoutRange *angle_range = itemGraph.getAngleRange();
+        LayoutRange *sequence_range = itemGraph.getSequenceRange();
         if (speed >= speed_range->getMin() && speed <= speed_range->getMax() && angle >= angle_range->getMin() &&
             angle <= angle_range->getMax() && sequence >= sequence_range->getMin() &&
             sequence <= sequence_range->getMax()) {
             match = 1;
-            m_gra->draw_itemgra(itemGraph, m_trans, label);
+            m_gra->draw_itemgra(&itemGraph, m_trans, label);
         }
     }
 

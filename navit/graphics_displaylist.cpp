@@ -60,11 +60,11 @@ std::vector<displayitem> *GraphicsDisplayList::get_items(enum item_type type) {
  */
 void GraphicsDisplayList::update_types() {
     clear_types();
-    for (LayoutLayer *layer : m_layout->getLayers()) {
-        if (!layer->getActive()) continue;
-        for (LayoutItemGraph *itemgra : layer->getItemgraphs()) {
-            if (itemgra->getOrder()->getMin() > m_order || itemgra->getOrder()->getMax() < m_order) continue;
-            for (item_type type : itemgra->getItemTypes()) add_type(type);
+    for (LayoutLayer &layer : m_layout->getLayers()) {
+        if (!layer.getActive()) continue;
+        for (LayoutItemGraph &itemgra : layer.getItemgraphs()) {
+            if (itemgra.getOrder()->getMin() > m_order || itemgra.getOrder()->getMax() < m_order) continue;
+            for (item_type type : itemgra.getItemTypes()) add_type(type);
         }
     }
 }
@@ -80,8 +80,8 @@ void GraphicsDisplayList::xdisplay_free() {
 }
 
 void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout) {
-    for (LayoutItemGraphElement *element : itemGraph->getElements()) {
-        m_display_context.element = element;
+    for (const std::unique_ptr<LayoutItemGraphElement> &element : itemGraph->getElements()) {
+        m_display_context.element = element.get();
         for (item_type type : itemGraph->getItemTypes()) {
             std::vector<displayitem> *items = get_items(type);
             if (!items || items->empty()) continue;
@@ -92,9 +92,9 @@ void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Lay
 }
 
 void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout) {
-    for (LayoutItemGraph *itemGraph : layer->getItemgraphs()) {
-        if (order >= itemGraph->getOrder()->getMin() && order <= itemGraph->getOrder()->getMax())
-            xdisplay_draw_elements(itemGraph, layout);
+    for (LayoutItemGraph &itemGraph : layer->getItemgraphs()) {
+        if (order >= itemGraph.getOrder()->getMin() && order <= itemGraph.getOrder()->getMax())
+            xdisplay_draw_elements(&itemGraph, layout);
     }
 }
 
@@ -106,12 +106,12 @@ void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Lay
  */
 void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
     m_graphics.set_z_order(0);
-    for (LayoutLayer *layer : layout->getLayers()) {
-        if (layer->getActive()) {
+    for (LayoutLayer &layer : layout->getLayers()) {
+        if (layer.getActive()) {
             // TODO: fix layer references
             // if (lay->ref)
             // lay = lay->ref;
-            xdisplay_draw_layer(layer, order, layout);
+            xdisplay_draw_layer(&layer, order, layout);
         }
     }
 }

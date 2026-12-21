@@ -25,44 +25,43 @@ void PluginLoader::loadModules() {
     loadMapsets(m_navitConfig.mapsets);
 }
 
-QList<NavitLogging::Level> PluginLoader::debugLevels(const QVector<NavitDebugConfig *> &debugConfigs) {
+QList<NavitLogging::Level> PluginLoader::debugLevels(const std::vector<NavitDebugConfig> &debugConfigs) {
     static const QStringList levelNames = {"error", "warning", "info", "debug"};
     QList<NavitLogging::Level> levels;
-    for (const NavitDebugConfig *debug : debugConfigs) {
-        if (!debug || debug->name.isEmpty()) continue;
-        const int level = debug->dbg_level.isEmpty() ? debug->level : levelNames.indexOf(debug->dbg_level.toLower());
-        if (debug->name == "segv" || debug->name == "timestamps") continue;
+    for (const NavitDebugConfig &debug : debugConfigs) {
+        if (debug.name.isEmpty()) continue;
+        const int level = debug.dbg_level.isEmpty() ? debug.level : levelNames.indexOf(debug.dbg_level.toLower());
+        if (debug.name == "segv" || debug.name == "timestamps") continue;
         if (level < lvl_error || level > lvl_debug) {
-            qCWarning(lcConfig) << "Unknown debug level:" << debug->dbg_level << debug->level << "for" << debug->name;
+            qCWarning(lcConfig) << "Unknown debug level:" << debug.dbg_level << debug.level << "for" << debug.name;
         }
         else {
-            levels.append({debug->name, static_cast<dbg_level>(level)});
+            levels.append({debug.name, static_cast<dbg_level>(level)});
         }
     }
     return levels;
 }
 
-void PluginLoader::loadDebug(const QVector<NavitDebugConfig *> &debugConfigs) {
-    for (const NavitDebugConfig *debug : debugConfigs) {
-        if (!debug) continue;
-        if (debug->name == "segv") NavitLogging::setCrashHandler(debug->level > 0);
-        if (debug->name == "timestamps") NavitLogging::setTimestamps(debug->level > 0);
+void PluginLoader::loadDebug(const std::vector<NavitDebugConfig> &debugConfigs) {
+    for (const NavitDebugConfig &debug : debugConfigs) {
+        if (debug.name == "segv") NavitLogging::setCrashHandler(debug.level > 0);
+        if (debug.name == "timestamps") NavitLogging::setTimestamps(debug.level > 0);
     }
     const QList<NavitLogging::Level> levels = debugLevels(debugConfigs);
     if (!levels.isEmpty()) NavitLogging::setLevels(levels);
 }
 
-void PluginLoader::loadPlugins(const QVector<NavitPluginConfig *> &plugins) {
-    for (const NavitPluginConfig *plugin : plugins) {
-        if (!plugin || !plugin->active) continue;
-        if (!PluginRegistry::instance().add(plugin->path)) qCInfo(lcConfig) << "There is no plugin" << plugin->path;
+void PluginLoader::loadPlugins(const std::vector<NavitPluginConfig> &plugins) {
+    for (const NavitPluginConfig &plugin : plugins) {
+        if (!plugin.active) continue;
+        if (!PluginRegistry::instance().add(plugin.path)) qCInfo(lcConfig) << "There is no plugin" << plugin.path;
     }
 }
 
 QList<NavitVehicleConfig *> PluginLoader::vehicleConfigs() const {
     QList<NavitVehicleConfig *> ret;
-    for (NavitVehicleConfig *config : std::as_const(m_navitConfig.vehicle)) {
-        if (config && config->enabled) ret.append(config);
+    for (NavitVehicleConfig &config : m_navitConfig.vehicle) {
+        if (config.enabled) ret.append(&config);
     }
     return ret;
 }
@@ -118,53 +117,51 @@ void PluginLoader::loadSpeech(NavitSpeechConfig &speech) {
     }
 }
 
-void PluginLoader::loadTraffic(const QVector<NavitTrafficConfig *> &configs) {
+void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 #ifdef NAVIT_ENABLE_TRAFFIC
     m_current_traffic = std::make_unique<TrafficService>(m_current_route.get());
-    for (const NavitTrafficConfig *config : configs) {
-        if (!config || !config->enabled) continue;
-        auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(config->type);
+    for (const NavitTrafficConfig &config : configs) {
+        if (!config.enabled) continue;
+        auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(config.type);
         if (!factory) {
-            qCWarning(lcTraffic) << "There is no plugin for traffic information from" << config->type
+            qCWarning(lcTraffic) << "There is no plugin for traffic information from" << config.type
                                  << ", available are" << PluginRegistry::instance().types<NavitTrafficFactory>();
             continue;
         }
-        std::unique_ptr<NavitTrafficProvider> provider = factory->create(config->data);
+        std::unique_ptr<NavitTrafficProvider> provider = factory->create(config.data);
         if (provider)
             m_current_traffic->addProvider(std::move(provider));
         else
-            qCWarning(lcTraffic) << "Can't get traffic information from" << config->type << config->data;
+            qCWarning(lcTraffic) << "Can't get traffic information from" << config.type << config.data;
     }
 #else
-    if (std::ranges::any_of(configs, [](const NavitTrafficConfig *config) { return config && config->enabled; }))
+    if (std::ranges::any_of(configs, &NavitTrafficConfig::enabled))
         qCWarning(lcTraffic) << "Traffic information isn't used, Navit was built without NAVIT_ENABLE_TRAFFIC";
 #endif
 }
 
-void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
-    for (NavitMapset *mapset : mapsets) {
-        if (!mapset) continue;
-
+void PluginLoader::loadMapsets(const std::vector<NavitMapset> &mapsets) {
+    for (const NavitMapset &mapset : mapsets) {
         struct attr *empty_attrs[] = {nullptr};
         MapSetPtr ms(mapset_new(nullptr, empty_attrs));
         if (!ms) continue;
 
-        for (const NavitMap *map : mapset->getMaps()) {
-            if (!map || !map->enabled) continue;
+        for (const NavitMap &map : mapset.maps) {
+            if (!map.enabled) continue;
 
-            QString resolvedData = map->data;
+            QString resolvedData = map.data;
             if (resolvedData.contains("$NAVIT_USER_DATADIR")) {
                 QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
                 if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
                 resolvedData.replace("$NAVIT_USER_DATADIR", dataDir);
             }
 
-            if (map->type.isEmpty() || resolvedData.isEmpty()) {
+            if (map.type.isEmpty() || resolvedData.isEmpty()) {
                 qCWarning(lcConfig) << "Skipping map with empty type or data path";
                 continue;
             }
 
-            QByteArray typeBytes = map->type.toLocal8Bit();
+            QByteArray typeBytes = map.type.toLocal8Bit();
             QByteArray dataBytes = resolvedData.toLocal8Bit();
 
             struct attr map_attr{};

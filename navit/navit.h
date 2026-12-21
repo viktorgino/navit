@@ -21,6 +21,7 @@
 #define NAVIT_NAVIT_H
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -111,7 +112,7 @@ class Navit : public QObject, public NavitInterface {
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;
-    const QVector<Layout *> &getLayouts() override;
+    std::vector<Layout *> getLayouts() override;
     void setLayerActive(const QString &name, bool active) override;
     const QVector<map *> getMaps() override;
     void setMapActive(struct map *map, bool active) override;
@@ -162,8 +163,7 @@ class Navit : public QObject, public NavitInterface {
     GraphicsDisplayList m_displaylist;
     Layout *m_layout_current = nullptr; /*!< The current layout theme used to display the map */
 
-    QVector<Layout *> m_layouts;
-    QList<LayoutLayer *> m_layers;
+    std::vector<std::unique_ptr<Layout>> m_layouts; /**< They are not changed after Navit has started */
 
     struct attr m_self;
 

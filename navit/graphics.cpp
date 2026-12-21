@@ -1542,7 +1542,8 @@ void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char
     dc.pro = projection_screen;
     dc.trans = &t;
     dc.type = type_none;
-    for (LayoutItemGraphElement *element : itemGraph->getElements()) {
+    for (const std::unique_ptr<LayoutItemGraphElement> &owned : itemGraph->getElements()) {
+        LayoutItemGraphElement *element = owned.get();
         const QVector<Point2i> &coords = element->getCoords();
         if (coords.isEmpty())
             di.coords.assign(1, Point2i{});

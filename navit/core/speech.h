@@ -8,7 +8,7 @@
 #include "NavitSpeechPlugin.h"
 #include "navit_core_export.h"
 
-class NavitSpeechConfig;
+struct NavitSpeechConfig;
 
 /**
  * @brief Cross-platform TTS speech service consuming Navigation::announceRequested()

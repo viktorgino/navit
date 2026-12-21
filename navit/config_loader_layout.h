@@ -1,14 +1,27 @@
 #pragma once
 #include <atomic>
-#include <QObject>
-#include <QVector>
-#include <QString>
+#include <memory>
+#include <vector>
+
 #include <QColor>
+#include <QString>
+#include <QVector>
 
 #include "item_type_def.h"
 #include "coord.h"
 #include "point.h"
 #include "point2i.h"
+
+/**
+ * @file
+ * A layout as it is read from navit_layout_*.json by ConfigLoader.
+ *
+ * Everything is a plain value that belongs to what contains it: a layout owns its layers and cursors, these own their
+ * item graphs, and so on. Pointers to the parts are valid as long as the layout exists and isn't changed.
+ *
+ * describe() of a class lists the properties of its JSON object, and configName is how messages about the file call
+ * it, see ConfigLoader.
+ */
 
 enum LayoutElementType {
     LayoutElementPoint,
@@ -22,11 +35,8 @@ enum LayoutElementType {
     LayoutElementSpikes
 };
 
-class LayoutRange : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(int min MEMBER m_min REQUIRED)
-    Q_PROPERTY(int max MEMBER m_max REQUIRED)
-
+/** In JSON this is a text like "3", "-10", "3-" or "0-18" */
+class LayoutRange {
    public:
     int &getMin() { return m_min; }
     int &getMax() { return m_max; }
@@ -36,22 +46,28 @@ class LayoutRange : public QObject {
     int m_max = 32767;
 };
 
-class LayoutItemGraphElement : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QColor color MEMBER m_color)
-    Q_PROPERTY(int oneway MEMBER m_oneway)
-    Q_PROPERTY(int text_size MEMBER m_text_size)
-    Q_PROPERTY(QVector<Point2i> coords MEMBER m_coords)
-    Q_PROPERTY(LayoutElementType type MEMBER m_type)
-
+/** @brief How the items of an item graph are drawn. There is one class for each type. */
+class LayoutItemGraphElement {
    public:
-    explicit LayoutItemGraphElement(LayoutElementType type, QObject *parent = nullptr)
-        : QObject(parent), m_type(type) {}
+    explicit LayoutItemGraphElement(LayoutElementType type) : m_type(type) {}
+    LayoutItemGraphElement(const LayoutItemGraphElement &) = delete;
+    LayoutItemGraphElement &operator=(const LayoutItemGraphElement &) = delete;
+    virtual ~LayoutItemGraphElement() = default;
+
     LayoutElementType getType() { return m_type; }
     QColor &getColor() { return m_color; }
     int &getOneway() { return m_oneway; }
     int &getTextSize() { return m_text_size; }
     const QVector<Point2i> &getCoords() const { return m_coords; }
+
+    static constexpr const char *configName = "LayoutItemGraphElement";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("color", m_color);
+        f.optional("oneway", m_oneway);
+        f.optional("text_size", m_text_size);
+        f.optional("coords", m_coords);
+    }
 
    private:
     LayoutElementType m_type = LayoutElementPoint;
@@ -59,18 +75,21 @@ class LayoutItemGraphElement : public QObject {
     int m_oneway = 0;
     int m_text_size = 0;
     QVector<Point2i> m_coords;
-    Q_ENUM(LayoutElementType)
 };
 
 class LayoutSpikes : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(int width MEMBER m_width)
-    Q_PROPERTY(int distance MEMBER m_distance)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     int &getWidth() { return m_width; }
     int &getDistance() { return m_distance; }
+
+    static constexpr const char *configName = "LayoutSpikes";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("width", m_width);
+        f.optional("distance", m_distance);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     int m_width = 0;
@@ -78,26 +97,22 @@ class LayoutSpikes : public LayoutItemGraphElement {
 };
 
 class LayoutArrows : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(int width MEMBER m_width)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     int &getWidth() { return m_width; }
+
+    static constexpr const char *configName = "LayoutArrows";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("width", m_width);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     int m_width = 0;
 };
 
 class LayoutIcon : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(QString src MEMBER m_src REQUIRED)
-    Q_PROPERTY(int w MEMBER m_w)
-    Q_PROPERTY(int h MEMBER m_h)
-    Q_PROPERTY(int x MEMBER m_x)
-    Q_PROPERTY(int y MEMBER m_y)
-    Q_PROPERTY(int rotation MEMBER m_rotation)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     QString &getSrc() { return m_src; }
@@ -106,6 +121,18 @@ class LayoutIcon : public LayoutItemGraphElement {
     int &getX() { return m_x; }
     int &getY() { return m_y; }
     int &getRotation() { return m_rotation; }
+
+    static constexpr const char *configName = "LayoutIcon";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("src", m_src);
+        f.optional("w", m_w);
+        f.optional("h", m_h);
+        f.optional("x", m_x);
+        f.optional("y", m_y);
+        f.optional("rotation", m_rotation);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     QString m_src;
@@ -117,16 +144,20 @@ class LayoutIcon : public LayoutItemGraphElement {
 };
 
 class LayoutCircle : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(int radius MEMBER m_radius REQUIRED)
-    Q_PROPERTY(int width MEMBER m_width)
-    Q_PROPERTY(QColor background_color MEMBER m_background_color)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     int &getRadius() { return m_radius; }
     int &getWidth() { return m_width; }
     QColor &getBackgroundColor() { return m_background_color; }
+
+    static constexpr const char *configName = "LayoutCircle";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("radius", m_radius);
+        f.optional("width", m_width);
+        f.optional("background_color", m_background_color);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     int m_radius = 0;
@@ -135,25 +166,22 @@ class LayoutCircle : public LayoutItemGraphElement {
 };
 
 class LayoutText : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(QColor background_color MEMBER m_background_color)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     QColor &getBackgroundColor() { return m_background_color; }
+
+    static constexpr const char *configName = "LayoutText";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("background_color", m_background_color);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     QColor m_background_color = Qt::white; /**< Colour of the outline of the text */
 };
 
 class LayoutPolyline : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(int width MEMBER m_width)
-    Q_PROPERTY(QVector<int> dash MEMBER m_dash)
-    Q_PROPERTY(int offset MEMBER m_offset)
-    Q_PROPERTY(int directed MEMBER m_directed)
-    Q_PROPERTY(int radius MEMBER m_radius)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     int &getWidth() { return m_width; }
@@ -162,23 +190,26 @@ class LayoutPolyline : public LayoutItemGraphElement {
     int &getDirected() { return m_directed; }
     int &getRadius() { return m_radius; }
 
+    static constexpr const char *configName = "LayoutPolyline";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("width", m_width);
+        f.optional("dash", m_dash);
+        f.optional("offset", m_offset);
+        f.optional("directed", m_directed);
+        f.optional("radius", m_radius);
+        LayoutItemGraphElement::describe(f);
+    }
+
    private:
     int m_width = 0;
-    QVector<int> m_dash;
+    QVector<int> m_dash; /**< In JSON this is a text like "4,8" */
     int m_offset = 0;
     int m_directed = 0;
     int m_radius = 0;
 };
 
 class LayoutPolygon : public LayoutItemGraphElement {
-    Q_OBJECT
-    Q_PROPERTY(QString src MEMBER m_src)
-    Q_PROPERTY(int w MEMBER m_w)
-    Q_PROPERTY(int h MEMBER m_h)
-    Q_PROPERTY(int x MEMBER m_x)
-    Q_PROPERTY(int y MEMBER m_y)
-    Q_PROPERTY(int rotation MEMBER m_rotation)
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
     QString &getSrc() { return m_src; }
@@ -187,6 +218,18 @@ class LayoutPolygon : public LayoutItemGraphElement {
     int &getX() { return m_x; }
     int &getY() { return m_y; }
     int &getRotation() { return m_rotation; }
+
+    static constexpr const char *configName = "LayoutPolygon";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("src", m_src);
+        f.optional("w", m_w);
+        f.optional("h", m_h);
+        f.optional("x", m_x);
+        f.optional("y", m_y);
+        f.optional("rotation", m_rotation);
+        LayoutItemGraphElement::describe(f);
+    }
 
    private:
     QString m_src;
@@ -198,76 +241,72 @@ class LayoutPolygon : public LayoutItemGraphElement {
 };
 
 class LayoutImage : public LayoutItemGraphElement {
-    Q_OBJECT
-
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
 
-   private:
+    static constexpr const char *configName = "LayoutImage";
 };
 
-class LayoutItemGraph : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QVector<item_type> item_types MEMBER m_item_types)
-    Q_PROPERTY(LayoutRange *order READ getOrder)
-    Q_PROPERTY(LayoutRange *speed_range READ getSpeedRange)
-    Q_PROPERTY(LayoutRange *angle_range READ getAngleRange)
-    Q_PROPERTY(LayoutRange *sequence_range READ getSequenceRange)
-    Q_PROPERTY(QVector<LayoutItemGraphElement *> elements MEMBER m_elements)
-
+/** @brief The elements that items of some types are drawn with */
+class LayoutItemGraph {
    public:
     QVector<item_type> &getItemTypes() { return m_item_types; }
     LayoutRange *getOrder() { return &m_order; }
     LayoutRange *getSpeedRange() { return &m_speed_range; }
     LayoutRange *getAngleRange() { return &m_angle_range; }
     LayoutRange *getSequenceRange() { return &m_sequence_range; }
-    QVector<LayoutItemGraphElement *> getElements() { return m_elements; }
+    const std::vector<std::unique_ptr<LayoutItemGraphElement>> &getElements() const { return m_elements; }
+
+    static constexpr const char *configName = "LayoutItemGraph";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("item_types", m_item_types);
+        f.optional("order", m_order);
+        f.optional("speed_range", m_speed_range);
+        f.optional("angle_range", m_angle_range);
+        f.optional("sequence_range", m_sequence_range);
+        f.optional("elements", m_elements);
+    }
 
    private:
-    QVector<item_type> m_item_types;
+    QVector<item_type> m_item_types; /**< In JSON this is a text like "street_1_city,street_2_city" */
     LayoutRange m_order;
     LayoutRange m_speed_range;
     LayoutRange m_angle_range;
     LayoutRange m_sequence_range;
-    QVector<LayoutItemGraphElement *> m_elements;
+    std::vector<std::unique_ptr<LayoutItemGraphElement>> m_elements;
 };
 
-class LayoutCursor : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(int w MEMBER m_w REQUIRED)
-    Q_PROPERTY(int h MEMBER m_h REQUIRED)
-    Q_PROPERTY(QVector<LayoutItemGraph *> itemgra MEMBER m_itemgra)
-    Q_PROPERTY(QString name MEMBER m_name)
-    Q_PROPERTY(int interval MEMBER m_interval)
-    Q_PROPERTY(LayoutRange *sequence_range READ getSequenceRange)
-
+class LayoutCursor {
    public:
     int &getW() { return m_w; }
     int &getH() { return m_h; }
-    QVector<LayoutItemGraph *> getItemgra() { return m_itemgra; }
+    std::vector<LayoutItemGraph> &getItemgra() { return m_itemgra; }
     QString &getName() { return m_name; }
     int &getInterval() { return m_interval; }
     LayoutRange *getSequenceRange() { return &m_sequence_range; }
 
+    static constexpr const char *configName = "LayoutCursor";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("w", m_w);
+        f.required("h", m_h);
+        f.optional("itemgra", m_itemgra);
+        f.optional("name", m_name);
+        f.optional("interval", m_interval);
+        f.optional("sequence_range", m_sequence_range);
+    }
+
    private:
     int m_w = 0;
     int m_h = 0;
-    QVector<LayoutItemGraph *> m_itemgra;
+    std::vector<LayoutItemGraph> m_itemgra;
     QString m_name;
     int m_interval = 0;
     LayoutRange m_sequence_range;
 };
 
-class LayoutLayer : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString enabled READ getEnabled WRITE setEnabled)
-    Q_PROPERTY(QString name MEMBER m_name)
-    Q_PROPERTY(QString details MEMBER m_details)
-    Q_PROPERTY(LayoutRange *order READ getOrder)
-    Q_PROPERTY(QString ref MEMBER m_ref)
-    Q_PROPERTY(int active READ getActive WRITE setActive)
-    Q_PROPERTY(QVector<LayoutItemGraph *> itemgraphs MEMBER m_itemgraphs)
-
+class LayoutLayer {
    public:
     QString getEnabled() const { return m_enabled; }
     /** Layers that aren't enabled are loaded, but not drawn */
@@ -282,7 +321,19 @@ class LayoutLayer : public QObject {
     /** Can be used from any thread */
     int getActive() const { return m_active; }
     void setActive(int active) { m_active = active; }
-    QVector<LayoutItemGraph *> getItemgraphs() { return m_itemgraphs; }
+    std::vector<LayoutItemGraph> &getItemgraphs() { return m_itemgraphs; }
+
+    static constexpr const char *configName = "LayoutLayer";
+    template <class Fields>
+    void describe(Fields &f) {
+        if (f.optional("enabled", m_enabled)) setEnabled(m_enabled);
+        f.optional("name", m_name);
+        f.optional("details", m_details);
+        f.optional("order", m_order);
+        f.optional("ref", m_ref);
+        if (int active = m_active; f.optional("active", active)) setActive(active);
+        f.optional("itemgraphs", m_itemgraphs);
+    }
 
    private:
     QString m_enabled;
@@ -290,24 +341,11 @@ class LayoutLayer : public QObject {
     QString m_details;
     LayoutRange m_order;
     QString m_ref;
-    std::atomic<int> m_active = 1;
-    QVector<LayoutItemGraph *> m_itemgraphs;
+    std::atomic<int> m_active = 1; /**< Because of this a layer can't be copied or moved */
+    std::vector<LayoutItemGraph> m_itemgraphs;
 };
 
-class Layout : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString name MEMBER m_name REQUIRED)
-    Q_PROPERTY(int active MEMBER m_active)
-    Q_PROPERTY(QColor color MEMBER m_color)
-    Q_PROPERTY(QString font MEMBER m_font)
-    Q_PROPERTY(QString daylayout MEMBER m_daylayout)
-    Q_PROPERTY(QString nightlayout MEMBER m_nightlayout)
-    Q_PROPERTY(int icon_w MEMBER m_icon_w)
-    Q_PROPERTY(int icon_h MEMBER m_icon_h)
-    Q_PROPERTY(int underground_alpha MEMBER m_underground_alpha)
-    Q_PROPERTY(QVector<LayoutCursor *> cursors MEMBER m_cursors)
-    Q_PROPERTY(QVector<LayoutLayer *> layers MEMBER m_layers)
-
+class Layout {
    public:
     QString &getName() { return m_name; }
     int &getActive() { return m_active; }
@@ -318,8 +356,24 @@ class Layout : public QObject {
     int &getIconW() { return m_icon_w; }
     int &getIconH() { return m_icon_h; }
     int &getUndergroundAlpha() { return m_underground_alpha; }
-    QVector<LayoutCursor *> getCursors() { return m_cursors; }
-    QVector<LayoutLayer *> getLayers() { return m_layers; }
+    std::vector<LayoutCursor> &getCursors() { return m_cursors; }
+    std::vector<LayoutLayer> &getLayers() { return m_layers; }
+
+    static constexpr const char *configName = "Layout";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("name", m_name);
+        f.optional("active", m_active);
+        f.optional("color", m_color);
+        f.optional("font", m_font);
+        f.optional("daylayout", m_daylayout);
+        f.optional("nightlayout", m_nightlayout);
+        f.optional("icon_w", m_icon_w);
+        f.optional("icon_h", m_icon_h);
+        f.optional("underground_alpha", m_underground_alpha);
+        f.optional("cursors", m_cursors);
+        f.optional("layers", m_layers);
+    }
 
    private:
     QString m_name;
@@ -331,25 +385,6 @@ class Layout : public QObject {
     int m_icon_w = 0;
     int m_icon_h = 0;
     int m_underground_alpha = 0;
-    QVector<LayoutCursor *> m_cursors;
-    QVector<LayoutLayer *> m_layers;
+    std::vector<LayoutCursor> m_cursors;
+    std::vector<LayoutLayer> m_layers;
 };
-
-Q_DECLARE_METATYPE(LayoutRange *)
-Q_DECLARE_METATYPE(LayoutElementType)
-Q_DECLARE_METATYPE(QVector<int>)
-Q_DECLARE_METATYPE(QVector<item_type>)
-Q_DECLARE_METATYPE(QVector<Point2i>)
-Q_DECLARE_METATYPE(QVector<LayoutItemGraphElement *>)
-Q_DECLARE_METATYPE(QVector<LayoutSpikes *>)
-Q_DECLARE_METATYPE(QVector<LayoutArrows *>)
-Q_DECLARE_METATYPE(QVector<LayoutIcon *>)
-Q_DECLARE_METATYPE(QVector<LayoutCircle *>)
-Q_DECLARE_METATYPE(QVector<LayoutText *>)
-Q_DECLARE_METATYPE(QVector<LayoutPolyline *>)
-Q_DECLARE_METATYPE(QVector<LayoutPolygon *>)
-Q_DECLARE_METATYPE(QVector<LayoutImage *>)
-Q_DECLARE_METATYPE(QVector<LayoutItemGraph *>)
-Q_DECLARE_METATYPE(QVector<LayoutCursor *>)
-Q_DECLARE_METATYPE(QVector<LayoutLayer *>)
-Q_DECLARE_METATYPE(QVector<Layout *>)

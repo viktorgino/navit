@@ -130,15 +130,15 @@ std::optional<VehicleProfile> VehicleProfile::fromConfig(const NavitVehicleProfi
     ret.turn_around_penalty = config.turn_around_penalty;
     ret.turn_around_penalty2 = config.turn_around_penalty2;
 
-    for (const NavitRoadProfileConfig *road : config.roads) {
-        if (road->speed <= 0 || road->route_weight < 0)
-            return fail(QStringLiteral("invalid speed for '%1'").arg(road->item_types));
-        RoadProfile profile{road->speed, road->route_weight ? road->route_weight : road->speed};
+    for (const NavitRoadProfileConfig &road : config.roads) {
+        if (road.speed <= 0 || road.route_weight < 0)
+            return fail(QStringLiteral("invalid speed for '%1'").arg(road.item_types));
+        RoadProfile profile{road.speed, road.route_weight ? road.route_weight : road.speed};
         if (config.max_speed > 0) {
             profile.speed = std::min(profile.speed, config.max_speed);
             profile.route_weight = std::min(profile.route_weight, config.max_speed);
         }
-        for (const QString &type_name : split(road->item_types)) {
+        for (const QString &type_name : split(road.item_types)) {
             const enum item_type type = item_from_name(type_name.toLatin1().constData());
             if (type == type_none) return fail(QStringLiteral("unknown type of streets '%1'").arg(type_name));
             /* maptool doesn't write the access flags of other types, they would have to be added to item.c */
@@ -155,14 +155,14 @@ std::optional<VehicleProfile> VehicleProfile::fromConfig(const NavitVehicleProfi
 
 std::vector<VehicleProfile> VehicleProfile::fromConfig(const NavitVehicleProfilesConfig &config) {
     std::vector<VehicleProfile> ret;
-    for (const NavitVehicleProfileConfig *profile_config : config.profiles) {
+    for (const NavitVehicleProfileConfig &profile_config : config.profiles) {
         QString error;
-        std::optional<VehicleProfile> profile = fromConfig(*profile_config, &error);
-        const auto same_name = [&](const VehicleProfile &other) { return other.name == profile_config->name; };
+        std::optional<VehicleProfile> profile = fromConfig(profile_config, &error);
+        const auto same_name = [&](const VehicleProfile &other) { return other.name == profile_config.name; };
         if (!profile)
             qCWarning(lcConfig).noquote() << error;
         else if (std::any_of(ret.begin(), ret.end(), same_name))
-            qCWarning(lcConfig) << "There is more than one vehicle profile" << profile_config->name;
+            qCWarning(lcConfig) << "There is more than one vehicle profile" << profile_config.name;
         else
             ret.push_back(std::move(*profile));
     }

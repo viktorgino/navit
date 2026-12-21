@@ -1,43 +1,25 @@
 #pragma once
-#include <QObject>
+#include <vector>
+
 #include <QString>
-#include <QVector>
 
 /** One or more types of streets, see RoadProfile */
-class NavitRoadProfileConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString item_types MEMBER item_types REQUIRED)
-    Q_PROPERTY(int speed MEMBER speed REQUIRED)
-    Q_PROPERTY(int route_weight MEMBER route_weight)
-   public:
+struct NavitRoadProfileConfig {
     QString item_types;
     int speed = 0;
     int route_weight = 0; /**< The same as the speed if it isn't set */
+
+    static constexpr const char *configName = "NavitRoadProfileConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("item_types", item_types);
+        f.required("speed", speed);
+        f.optional("route_weight", route_weight);
+    }
 };
 
 /** See VehicleProfile, everything that isn't set has the default of that class */
-class NavitVehicleProfileConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QString name MEMBER name REQUIRED)
-    Q_PROPERTY(QString access MEMBER access REQUIRED)
-    Q_PROPERTY(QString exclude MEMBER exclude)
-    Q_PROPERTY(bool oneway MEMBER oneway)
-    Q_PROPERTY(QString route_mode MEMBER route_mode)
-    Q_PROPERTY(QString route_depth MEMBER route_depth)
-    Q_PROPERTY(int max_speed MEMBER max_speed)
-    Q_PROPERTY(int static_speed MEMBER static_speed)
-    Q_PROPERTY(int static_distance MEMBER static_distance)
-    Q_PROPERTY(int width MEMBER width)
-    Q_PROPERTY(int height MEMBER height)
-    Q_PROPERTY(int length MEMBER length)
-    Q_PROPERTY(int weight MEMBER weight)
-    Q_PROPERTY(int axle_weight MEMBER axle_weight)
-    Q_PROPERTY(QString dangerous_goods MEMBER dangerous_goods)
-    Q_PROPERTY(int through_traffic_penalty MEMBER through_traffic_penalty)
-    Q_PROPERTY(int turn_around_penalty MEMBER turn_around_penalty)
-    Q_PROPERTY(int turn_around_penalty2 MEMBER turn_around_penalty2)
-    Q_PROPERTY(QVector<NavitRoadProfileConfig *> roads MEMBER roads REQUIRED)
-   public:
+struct NavitVehicleProfileConfig {
     QString name;
     QString access;      /**< Whose access restrictions apply, for example "car" or "bike" */
     QString exclude;     /**< Streets that are never used, for example "toll,ford" */
@@ -56,16 +38,40 @@ class NavitVehicleProfileConfig : public QObject {
     int through_traffic_penalty = -1;
     int turn_around_penalty = 0;
     int turn_around_penalty2 = 0;
-    QVector<NavitRoadProfileConfig *> roads;
+    std::vector<NavitRoadProfileConfig> roads;
+
+    static constexpr const char *configName = "NavitVehicleProfileConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("name", name);
+        f.required("access", access);
+        f.optional("exclude", exclude);
+        f.optional("oneway", oneway);
+        f.optional("route_mode", route_mode);
+        f.optional("route_depth", route_depth);
+        f.optional("max_speed", max_speed);
+        f.optional("static_speed", static_speed);
+        f.optional("static_distance", static_distance);
+        f.optional("width", width);
+        f.optional("height", height);
+        f.optional("length", length);
+        f.optional("weight", weight);
+        f.optional("axle_weight", axle_weight);
+        f.optional("dangerous_goods", dangerous_goods);
+        f.optional("through_traffic_penalty", through_traffic_penalty);
+        f.optional("turn_around_penalty", turn_around_penalty);
+        f.optional("turn_around_penalty2", turn_around_penalty2);
+        f.required("roads", roads);
+    }
 };
 
 /** The content of navit_vehicleprofiles.json */
-class NavitVehicleProfilesConfig : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QVector<NavitVehicleProfileConfig *> profiles MEMBER profiles REQUIRED)
-   public:
-    QVector<NavitVehicleProfileConfig *> profiles;
-};
+struct NavitVehicleProfilesConfig {
+    std::vector<NavitVehicleProfileConfig> profiles;
 
-Q_DECLARE_METATYPE(QVector<NavitRoadProfileConfig *>)
-Q_DECLARE_METATYPE(QVector<NavitVehicleProfileConfig *>)
+    static constexpr const char *configName = "NavitVehicleProfilesConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("profiles", profiles);
+    }
+};

@@ -14,7 +14,7 @@
 #include "core/router.h"
 #include "navit_core_export.h"
 
-class NavitNavigationConfig;
+struct NavitNavigationConfig;
 
 /**
  * @brief Overall status of turn-by-turn navigation (matches legacy NavitRoute::Status values)

@@ -125,8 +125,8 @@ class TestPlugins : public QObject {
         QString error;
         QVERIFY2(ConfigLoader::loadNavit(NAVIT_TEST_CONFIG_DIR "/navit.json", config, &error), qPrintable(error));
         PluginRegistry &registry = PluginRegistry::instance();
-        for (const NavitPluginConfig *plugin : std::as_const(config.plugins))
-            QVERIFY2(registry.add(plugin->path), qPrintable(plugin->path));
+        for (const NavitPluginConfig &plugin : config.plugins)
+            QVERIFY2(registry.add(plugin.path), qPrintable(plugin.path));
 
         QVERIFY(registry.find<NavitGraphicsFactory>("qt"));
         QVERIFY(registry.find<NavitVehicleFactory>("Demo"));
