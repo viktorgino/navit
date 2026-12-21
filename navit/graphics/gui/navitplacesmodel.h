@@ -2,6 +2,7 @@
 #define NAVITPLACESMODEL_H
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
 #include "core/bookmarks_store.h"
@@ -11,7 +12,7 @@
 class NavitPlacesModel : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
-    Q_PROPERTY(NavitController *navit MEMBER m_navit WRITE setNavit NOTIFY navitChanged)
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
    public:
     enum PlacesModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole };
 
@@ -21,6 +22,7 @@ class NavitPlacesModel : public QAbstractListModel {
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
 
+    NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
 
     Q_INVOKABLE void setAsDestination(int index);
@@ -42,7 +44,7 @@ class NavitPlacesModel : public QAbstractListModel {
 
    private:
     QList<SavedPlace> m_places;
-    NavitController *m_navit = nullptr;
+    QPointer<NavitController> m_navit;
 
     QPoint coordinate(int index) const;
 };

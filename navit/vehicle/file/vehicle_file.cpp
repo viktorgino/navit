@@ -21,8 +21,9 @@
 #include <unistd.h>
 #endif
 
-NavitVehiclePlugin *VehicleFileFactory::instantiate(NavitInterface *, const NavitVehicleConfig &config) {
-    return new VehicleFile(config);
+std::unique_ptr<NavitVehiclePlugin> VehicleFileFactory::instantiate(
+    NavitInterface *, const NavitVehicleConfig &config) {
+    return std::make_unique<VehicleFile>(config);
 }
 
 namespace {

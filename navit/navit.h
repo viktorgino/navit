@@ -158,12 +158,13 @@ class Navit : public QObject, public NavitInterface {
    private:
     NavitSignals m_signals;
     NavitConfig &m_config;
+    /** They are not changed after Navit has started. Declared first, because the vehicle, the graphics and the display
+     * list keep pointers to them and to their parts, so they have to be destroyed last. */
+    std::vector<std::unique_ptr<Layout>> m_layouts;
     PluginLoader m_plugins;
     Graphics m_graphics;
     GraphicsDisplayList m_displaylist;
-    Layout *m_layout_current = nullptr; /*!< The current layout theme used to display the map */
-
-    std::vector<std::unique_ptr<Layout>> m_layouts; /**< They are not changed after Navit has started */
+    Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
 
     struct attr m_self;
 

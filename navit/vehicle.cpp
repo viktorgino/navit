@@ -54,23 +54,15 @@ extern "C" {
 #include "navit_nls.h"
 }
 
-/**
- * @brief Creates a new vehicle
- *
- * @param parent
- * @param attrs Points to a null-terminated array of pointers to the attributes
- * for the new vehicle type.
- *
- * @return The newly created vehicle object
- */
-
-Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory)
-    : m_config(config), m_plugin(factory->instantiate(navit, *config)), m_log(TrackLog::create(config->log)) {
+Vehicle::Vehicle(NavitInterface &navit, const NavitVehicleConfig &config, NavitVehicleFactory &factory)
+    : m_config(config), m_log(TrackLog::create(config.log)), m_plugin(factory.instantiate(&navit, config)) {
     assert(m_plugin);
-    m_follow = m_config->follow ? 1 : 0;
+    m_follow = m_config.follow ? 1 : 0;
     m_followCursor = m_follow;
 
-    if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin)) {
+    if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin.get())) {
+        /* Only so that it moves to another thread together with the vehicle. m_plugin owns it, and destroys it before
+         * QObject looks at its children. */
         pluginObj->setParent(this);
         connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SLOT(onPluginPositionChanged()));
     }
@@ -228,23 +220,17 @@ VehicleFix Vehicle::getFix() {
 
 void Vehicle::onPluginPositionChanged() {
     const VehicleFix fix = getFix();
-    if (m_log) m_log->add({fix, m_plugin->getDetails()}, m_config->profilename);
+    if (m_log) m_log->add({fix, m_plugin->getDetails()}, m_config.profilename);
     emit positionUpdated(fix);
 }
 
 const int &Vehicle::getFollow() { return m_follow; }
 const int &Vehicle::getFollowCursor() { return m_followCursor; }
-const QString &Vehicle::getName() {
-    static const QString empty;
-    return m_config ? m_config->name : empty;
-}
+const QString &Vehicle::getName() { return m_config.name; }
 const QString &Vehicle::getCursorName() {
     static const QString empty;
     return m_cursor ? m_cursor->getName() : empty;
 }
-const QString &Vehicle::getProfileName() {
-    static const QString empty;
-    return m_config ? m_config->profilename : empty;
-}
+const QString &Vehicle::getProfileName() { return m_config.profilename; }
 
 void Vehicle::setFollowCursor(const int &followCursor) { m_followCursor = followCursor; }

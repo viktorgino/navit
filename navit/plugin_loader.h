@@ -47,11 +47,11 @@ class PluginLoader : public QObject {
     const std::vector<MapSetPtr> &getMapsets() const;
 
     /** Get the vehicles that are enabled, only one of them exists. They belong to the configuration. */
-    QList<NavitVehicleConfig *> vehicleConfigs() const;
+    QList<const NavitVehicleConfig *> vehicleConfigs() const;
     /** Get the plugin for a vehicle, writes a warning and returns `nullptr` if there is none */
     static NavitVehicleFactory *findVehicle(const NavitVehicleConfig &config);
     /** Replace the vehicle, has to be called from the core thread as soon as it is running */
-    void setVehicle(NavitVehicleConfig &config, NavitVehicleFactory &factory);
+    void setVehicle(const NavitVehicleConfig &config, NavitVehicleFactory &factory);
     void destroyVehicle();
 
    private:

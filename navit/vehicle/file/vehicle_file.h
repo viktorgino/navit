@@ -18,7 +18,7 @@ class VehicleFileFactory : public QObject, public NavitVehicleFactory {
     Q_INTERFACES(NavitVehicleFactory)
 
    public:
-    NavitVehiclePlugin *instantiate(NavitInterface *navit, const NavitVehicleConfig &config) override;
+    std::unique_ptr<NavitVehiclePlugin> instantiate(NavitInterface *navit, const NavitVehicleConfig &config) override;
 };
 
 /**

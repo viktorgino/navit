@@ -84,7 +84,7 @@ class MapTileManager : public QAbstractListModel {
    private:
     struct Tile {
         std::unique_ptr<TileMeshData> data; /**< Without the vertices, they belong to the geometries */
-        MeshGeometry *ground = nullptr;
+        MeshGeometry *ground = nullptr;     /**< Its parent is the manager, like the one of the buildings */
         MeshGeometry *buildings = nullptr;
         qsizetype bytes = 0;
         bool visible = false;

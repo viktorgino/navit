@@ -196,14 +196,14 @@ void MapTileManager::addTile(std::unique_ptr<TileMeshData> data) {
 
     Tile tile;
     tile.bytes = data->bytes();
-    tile.ground = new MeshGeometry;
-    tile.ground->setParent(this);
-    tile.ground->setMesh(data->ground);
-    if (!data->buildings.isEmpty()) {
-        tile.buildings = new MeshGeometry;
-        tile.buildings->setParent(this);
-        tile.buildings->setMesh(data->buildings);
-    }
+    const auto geometry = [this](const MeshData &mesh) {
+        auto ret = std::make_unique<MeshGeometry>();
+        ret->setMesh(mesh);
+        ret->setParent(this); /* the owner from here on, see removeRow() */
+        return ret.release();
+    };
+    tile.ground = geometry(data->ground);
+    if (!data->buildings.isEmpty()) tile.buildings = geometry(data->buildings);
     data->ground = {};
     data->buildings = {};
     tile.data = std::move(data);

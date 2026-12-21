@@ -40,7 +40,12 @@ class ItemType {
     enum item_type type; /* the macros of item.h need this name */
 };
 
-/** Identifies an item of a map */
+/**
+ * @brief Identifies an item of a map
+ *
+ * The map is not owned, and is only there to tell items of different maps apart. It is not to be used after its mapset
+ * has been destroyed.
+ */
 struct ItemRef {
     ItemType type;
     int id_hi = 0;

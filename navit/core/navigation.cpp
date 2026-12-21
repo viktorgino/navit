@@ -208,7 +208,7 @@ void Navigation::setRouter(Router *router) {
     if (!m_router) return;
 
     m_statusConn = connect(
-        m_router, &Router::statusChanged, this,
+        router, &Router::statusChanged, this,
         [this](RouteStatus st) {
             switch (st) {
                 case RouteStatus::NoDestination:
@@ -236,7 +236,7 @@ void Navigation::setRouter(Router *router) {
         Qt::DirectConnection);
 
     m_routeConn = connect(
-        m_router, &Router::routeUpdated, this,
+        router, &Router::routeUpdated, this,
         [this](const RouteResult &res) {
             const std::shared_ptr<const RouteGraph> g = m_router ? m_router->graph() : nullptr;
             updateFromRoute(res, g.get());

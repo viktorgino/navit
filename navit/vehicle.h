@@ -46,8 +46,12 @@ extern "C" {
 class Vehicle : public QObject {
     Q_OBJECT
    public:
-    Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicleFactory *factory);
-    ~Vehicle();
+    /**
+     * @param config Has to exist as long as the vehicle
+     * @param factory Makes the plugin that reports the position, it is only used by the constructor
+     */
+    Vehicle(NavitInterface &navit, const NavitVehicleConfig &config, NavitVehicleFactory &factory);
+    ~Vehicle() override;
 
     void set_cursor(LayoutCursor *cursor, int overwrite);
     void draw(Graphics *gra, struct point *pnt, int angle, int speed);
@@ -81,15 +85,14 @@ class Vehicle : public QObject {
     void onPluginPositionChanged();
 
    private:
-    NavitVehicleConfig *m_config = nullptr;
-    NavitVehiclePlugin *m_plugin = nullptr;
+    const NavitVehicleConfig &m_config;
     std::unique_ptr<TrackLog> m_log; /**< Where the track is recorded, can be empty */
 
-    QString m_name;
     int m_follow = 0;
     int m_followCursor = 0;
 
     // cursor
+    /** Not owned and can be `nullptr`. It is a part of a layout of Navit, which exists longer than the vehicle. */
     LayoutCursor *m_cursor = nullptr;
     std::unique_ptr<Graphics> m_gra;
     std::unique_ptr<GraphicsContext> m_bg;
@@ -104,6 +107,10 @@ class Vehicle : public QObject {
     int m_speed = 0;
     int m_sequence = 0;
     CoreTimer m_animation{[this] { draw_do(); }};
+
+    /** Where the position comes from. The last member, so that it is destroyed before everything that is used when it
+     * reports a position. */
+    std::unique_ptr<NavitVehiclePlugin> m_plugin;
 };
 
 #endif

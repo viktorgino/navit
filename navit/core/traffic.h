@@ -28,7 +28,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
 
    public:
     /** @param router Has to exist as long as this object */
-    explicit TrafficService(Router *router, QObject *parent = nullptr);
+    explicit TrafficService(Router &router, QObject *parent = nullptr);
     ~TrafficService() override;
 
     /** Start a provider and use its events. @return `false` if it can't be started */
@@ -66,7 +66,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     };
     using Key = std::pair<int, QString>;
 
-    Router *m_router;
+    Router &m_router;
     MapSet m_mapset;
     std::vector<std::unique_ptr<NavitTrafficProvider>> m_providers;
     int m_last_source = 0;

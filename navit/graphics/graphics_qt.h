@@ -147,6 +147,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     QImage m_back;
     std::unique_ptr<QPainter> m_painter;
     int m_use_count = 0;
+    /** Not owned. Who has set it has to keep it until it sets another one, or this isn't used for drawing any more. */
     GraphicsContextQt *m_background_gc = nullptr;
 
     /* What is on the screen, protected by m_frame_mutex of the root graphics */
@@ -155,7 +156,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     QPoint m_front_position;
     QColor m_front_background;
     bool m_disable = false;
-    QList<GraphicsQt *> m_overlays;
+    QList<GraphicsQt *> m_overlays; /**< Not owned, an overlay removes itself when it is destroyed */
 
     void overlay_add(GraphicsQt &overlay);
     void overlay_remove(GraphicsQt &overlay);

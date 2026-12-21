@@ -7,6 +7,7 @@
 #include <QList>
 #include <QMetaType>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include "core/coordinates.h"
@@ -149,7 +150,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
         int level = 99;
     };
 
-    Router *m_router = nullptr;
+    QPointer<Router> m_router; /**< Not owned */
     QMetaObject::Connection m_statusConn;
     QMetaObject::Connection m_routeConn;
 

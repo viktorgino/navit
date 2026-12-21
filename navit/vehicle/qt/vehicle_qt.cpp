@@ -16,8 +16,8 @@ constexpr int kInterval = 1000; /**< in milliseconds */
 constexpr int kMaxAge = 20;     /**< in seconds, some sources begin with the position of the last time */
 }  // namespace
 
-NavitVehiclePlugin *VehicleQtFactory::instantiate(NavitInterface *, const NavitVehicleConfig &config) {
-    return new VehicleQt(config);
+std::unique_ptr<NavitVehiclePlugin> VehicleQtFactory::instantiate(NavitInterface *, const NavitVehicleConfig &config) {
+    return std::make_unique<VehicleQt>(config);
 }
 
 void QtPositionSource::open() {

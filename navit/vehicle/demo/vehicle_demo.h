@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 
 #include "NavitInterfaces.h"
 #include "core/core_thread.h"
@@ -20,7 +21,7 @@ class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_INTERFACES(NavitVehicleFactory)
 
    public:
-    NavitVehiclePlugin *instantiate(NavitInterface *navit, const NavitVehicleConfig &config) override;
+    std::unique_ptr<NavitVehiclePlugin> instantiate(NavitInterface *navit, const NavitVehicleConfig &config) override;
 };
 
 class VehicleDemo : public QObject, public NavitVehiclePlugin {
@@ -51,7 +52,7 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     int set_attr_do(struct attr *attr);
     int m_interval = 1000;
     int m_position_set = 0;
-    Router *m_router = nullptr;
+    QPointer<Router> m_router; /**< Not owned */
     struct coord_geo m_geo{};
     struct coord m_last{};
     double m_config_speed = 40;

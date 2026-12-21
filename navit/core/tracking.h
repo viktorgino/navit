@@ -8,6 +8,7 @@
 
 #include <QMetaType>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include "core/coordinates.h"
@@ -102,7 +103,9 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     const TrackingConfig &config() const { return m_config; }
 
     void setMapSet(MapSet mapset);
+    /** @param profile Can be `nullptr`, otherwise it has to exist until another one is set or this is destroyed */
     void setProfile(const VehicleProfile *profile);
+    /** @param router Streets of its route are preferred. Can be `nullptr`, and may be destroyed at any time. */
     void setRouter(const Router *router);
     void setProjection(projection pro);
 
@@ -137,8 +140,8 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     TrackingConfig m_config;
     MapSet m_mapset;
-    const VehicleProfile *m_profile = nullptr;
-    const Router *m_router = nullptr;
+    const VehicleProfile *m_profile = nullptr; /**< Not owned, see setProfile() */
+    QPointer<const Router> m_router;           /**< Not owned */
     projection m_pro = projection_mg;
 
     // Flat candidate-street cache (reused across reloads to avoid heap churn)

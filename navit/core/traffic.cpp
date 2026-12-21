@@ -168,8 +168,7 @@ int event_speed(const TrafficEvent &event, int usual_speed) {
 
 }  // namespace
 
-TrafficService::TrafficService(Router *router, QObject *parent) : QObject(parent), m_router(router) {
-    Q_ASSERT(router);
+TrafficService::TrafficService(Router &router, QObject *parent) : QObject(parent), m_router(router) {
     m_expiry_timer.setSingleShot(true);
     connect(&m_expiry_timer, &QTimer::timeout, this, [this] { removeExpired(); });
 }
@@ -274,7 +273,7 @@ void TrafficService::startExpiryTimer() {
 std::vector<TrafficService::Match> TrafficService::match(const TrafficLocation &location) const {
     using Direction = TrafficLocation::Direction;
 
-    const VehicleProfile *profile = m_router->profile();
+    const VehicleProfile *profile = m_router.profile();
     if (!profile) return {};
     std::vector<Match> ret;
 
@@ -302,7 +301,7 @@ std::vector<TrafficService::Match> TrafficService::match(const TrafficLocation &
 }
 
 std::vector<TrafficService::Match> TrafficService::matchPoint(Point2i point) const {
-    const VehicleProfile &profile = *m_router->profile();
+    const VehicleProfile &profile = *m_router.profile();
     const Sample sample{point};
     const double tolerance = kPointTolerance * mercator_scale(point.y);
     double best = tolerance * tolerance;
@@ -328,7 +327,7 @@ std::vector<TrafficService::Match> TrafficService::matchLine(const PointList &li
         double length = 0;
     };
 
-    const VehicleProfile &profile = *m_router->profile();
+    const VehicleProfile &profile = *m_router.profile();
     const std::vector<Map> maps = m_mapset.files(MapUse::Route);
     const double line_length = polyline_length(projection_mg, line);
     const std::vector<Sample> samples = make_samples(line, line_length);
@@ -397,5 +396,5 @@ void TrafficService::applyToRouter() {
         }
     }
     qCDebug(lcTraffic) << m_events.size() << "events affect" << penalties.size() << "streets";
-    m_router->setTrafficPenalties(std::move(penalties));
+    m_router.setTrafficPenalties(std::move(penalties));
 }

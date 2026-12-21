@@ -21,8 +21,8 @@
 
 #include <QDateTime>
 
-NavitVehiclePlugin *VehicleDemoFactory::instantiate(NavitInterface *navit, const NavitVehicleConfig &) {
-    return new VehicleDemo(navit);
+std::unique_ptr<NavitVehiclePlugin> VehicleDemoFactory::instantiate(NavitInterface *navit, const NavitVehicleConfig &) {
+    return std::make_unique<VehicleDemo>(navit);
 }
 
 VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(parent), m_navit(navit) {
@@ -85,7 +85,7 @@ void VehicleDemo::timer() {
     int len = static_cast<int>((m_config_speed * m_interval / 1000.0) / 3.6);
     dbg(lvl_debug, "###### Entering simulation loop");
     if (!m_config_speed) return;
-    Router *router = m_router ? m_router : (m_navit ? m_navit->get_route() : nullptr);
+    Router *router = m_router ? m_router.data() : (m_navit ? m_navit->get_route() : nullptr);
     const RouteResult res = router ? router->result() : RouteResult{};
 
     // Flatten the route geometry into a contiguous point list

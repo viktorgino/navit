@@ -35,7 +35,7 @@ class TestVehicles : public QObject {
         void start() {
             auto *factory = PluginRegistry::instance().find<NavitVehicleFactory>(config.source.section(':', 0, 0));
             QVERIFY(factory);
-            plugin.reset(factory->instantiate(nullptr, config));
+            plugin = factory->instantiate(nullptr, config);
             positions =
                 std::make_unique<QSignalSpy>(dynamic_cast<QObject *>(plugin.get()), SIGNAL(positionChanged(coord_geo)));
             QVERIFY(positions->isValid());

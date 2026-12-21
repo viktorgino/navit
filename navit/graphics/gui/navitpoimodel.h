@@ -2,6 +2,7 @@
 #define NAVITPOIMODEL_H
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
 #include "core/search_service.h"
@@ -12,7 +13,7 @@
 class NavitPOIModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(NavitController *navit MEMBER m_navit WRITE setNavit NOTIFY navitChanged)
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1,
@@ -40,6 +41,7 @@ class NavitPOIModel : public QAbstractListModel {
     void setAsPosition(int index);
     void addAsBookmark(int index);
     void addStop(int index, int position);
+    NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     void reset();
 
@@ -47,7 +49,7 @@ class NavitPOIModel : public QAbstractListModel {
     void navitChanged();
 
    private:
-    NavitController *m_navit = nullptr;
+    QPointer<NavitController> m_navit;
     QList<PoiResult> m_pois;
     SearchService m_service;
 

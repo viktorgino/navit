@@ -5,6 +5,7 @@
 #include <optional>
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QPoint>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
@@ -22,7 +23,7 @@
 class NavitSearchModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(NavitController *navit MEMBER m_navit WRITE setNavit NOTIFY navitChanged)
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(SearchType currentSearchType READ getSearchType WRITE setSearchType NOTIFY searchTypeChanged)
     Q_PROPERTY(QString searchQuery READ getSearchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
     Q_PROPERTY(QString country READ getCountry NOTIFY addressChanged)
@@ -46,6 +47,7 @@ class NavitSearchModel : public QAbstractListModel {
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
 
+    NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navitController);
     SearchType getSearchType() const { return m_type; }
     /** Go back to a step, to select something else */
@@ -85,7 +87,7 @@ class NavitSearchModel : public QAbstractListModel {
         QString label;
     };
 
-    NavitController *m_navit = nullptr;
+    QPointer<NavitController> m_navit;
     SearchType m_type = SearchCountry;
     std::array<QString, 4> m_queries;
     std::array<std::optional<SearchResult>, 4> m_selected;

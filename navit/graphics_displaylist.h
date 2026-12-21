@@ -79,6 +79,7 @@ class GraphicsDisplayList {
     int busy = 0;
     int m_workload = 0;
     QElapsedTimer m_load_timer;
+    /* The layouts and the mapset are not owned. They belong to Navit and its plugins, which exist longer than this. */
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;
     std::optional<Transform> m_trans; /**< The view that the map was loaded or drawn for */

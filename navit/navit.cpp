@@ -1526,7 +1526,7 @@ void Navit::use_vehicle() {
 }
 
 bool Navit::setVehicle(const QString &name) {
-    const QList<NavitVehicleConfig *> configs = m_plugins.vehicleConfigs();
+    const QList<const NavitVehicleConfig *> configs = m_plugins.vehicleConfigs();
     const auto config = std::ranges::find(configs, name, &NavitVehicleConfig::name);
     if (config == configs.end()) return false;
     NavitVehicleFactory *factory = PluginLoader::findVehicle(**config);

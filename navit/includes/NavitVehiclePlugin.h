@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <QObject>
 
 #include "NavitInterface.h"
@@ -39,8 +41,9 @@ class NavitVehiclePlugin {
 class NavitVehicleFactory {
    public:
     virtual ~NavitVehicleFactory() = default;
-    /** @param config Exists as long as the vehicle */
-    virtual NavitVehiclePlugin *instantiate(NavitInterface *navit, const NavitVehicleConfig &config) = 0;
+    /** @param config Exists as long as the plugin that is returned */
+    virtual std::unique_ptr<NavitVehiclePlugin> instantiate(
+        NavitInterface *navit, const NavitVehicleConfig &config) = 0;
 };
 #define NavitVehicleFactory_iid "navit.NavitVehicleFactory"
 Q_DECLARE_INTERFACE(NavitVehicleFactory, NavitVehicleFactory_iid)

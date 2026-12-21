@@ -58,17 +58,17 @@ void PluginLoader::loadPlugins(const std::vector<NavitPluginConfig> &plugins) {
     }
 }
 
-QList<NavitVehicleConfig *> PluginLoader::vehicleConfigs() const {
-    QList<NavitVehicleConfig *> ret;
-    for (NavitVehicleConfig &config : m_navitConfig.vehicle) {
+QList<const NavitVehicleConfig *> PluginLoader::vehicleConfigs() const {
+    QList<const NavitVehicleConfig *> ret;
+    for (const NavitVehicleConfig &config : m_navitConfig.vehicle) {
         if (config.enabled) ret.append(&config);
     }
     return ret;
 }
 
 void PluginLoader::loadVehicle() {
-    NavitVehicleConfig *active = nullptr;
-    for (NavitVehicleConfig *config : vehicleConfigs()) {
+    const NavitVehicleConfig *active = nullptr;
+    for (const NavitVehicleConfig *config : vehicleConfigs()) {
         if (config->active) active = config;
     }
     if (!active)
@@ -86,10 +86,10 @@ NavitVehicleFactory *PluginLoader::findVehicle(const NavitVehicleConfig &config)
     return factory;
 }
 
-void PluginLoader::setVehicle(NavitVehicleConfig &config, NavitVehicleFactory &factory) {
+void PluginLoader::setVehicle(const NavitVehicleConfig &config, NavitVehicleFactory &factory) {
     /* the previous one has to close its connection first, both could use the same device */
     m_vehicle.reset();
-    m_vehicle = std::make_unique<Vehicle>(&m_navit, &config, &factory);
+    m_vehicle = std::make_unique<Vehicle>(m_navit, config, factory);
 }
 
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
@@ -119,7 +119,7 @@ void PluginLoader::loadSpeech(NavitSpeechConfig &speech) {
 
 void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 #ifdef NAVIT_ENABLE_TRAFFIC
-    m_current_traffic = std::make_unique<TrafficService>(m_current_route.get());
+    m_current_traffic = std::make_unique<TrafficService>(*m_current_route);
     for (const NavitTrafficConfig &config : configs) {
         if (!config.enabled) continue;
         auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(config.type);

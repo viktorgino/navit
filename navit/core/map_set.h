@@ -157,7 +157,10 @@ struct MapQuery {
  */
 class MapCursor {
    public:
-    /** @param canceled If this is set the cursor behaves as if there were no more items */
+    /**
+     * @param canceled If this is set the cursor behaves as if there were no more items. Has to exist as long as the
+     * cursor.
+     */
     explicit MapCursor(std::vector<Map> maps, const MapQuery &query = {}, const std::atomic<bool> *canceled = nullptr);
     MapCursor(const MapCursor &) = delete;
     MapCursor &operator=(const MapCursor &) = delete;

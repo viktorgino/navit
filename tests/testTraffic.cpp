@@ -130,7 +130,7 @@ class TestTraffic : public QObject {
         QCOMPARE(m_base.status, RouteStatus::DoneNew);
         QCOMPARE(m_base.segments.size(), std::size_t(3));
 
-        m_traffic = std::make_unique<TrafficService>(m_router.get());
+        m_traffic = std::make_unique<TrafficService>(*m_router);
         m_traffic->setMapSet(MapSet(m_mapset.get()));
     }
 

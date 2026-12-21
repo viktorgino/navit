@@ -18,8 +18,9 @@ constexpr int kMaxNmea = 1 << 16;
 constexpr double kKmhPerMps = 3.6;
 }  // namespace
 
-NavitVehiclePlugin *VehicleGpsdFactory::instantiate(NavitInterface *, const NavitVehicleConfig &config) {
-    return new VehicleGpsd(config);
+std::unique_ptr<NavitVehiclePlugin> VehicleGpsdFactory::instantiate(
+    NavitInterface *, const NavitVehicleConfig &config) {
+    return std::make_unique<VehicleGpsd>(config);
 }
 
 VehicleGpsd::VehicleGpsd(const NavitVehicleConfig &config)
