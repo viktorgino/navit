@@ -105,10 +105,6 @@ Vehicle::~Vehicle() {
         callback_destroy(m_animate_callback);
         m_animate_callback = nullptr;
     }
-    delete m_bg;
-    m_bg = nullptr;
-    delete m_gra;
-    m_gra = nullptr;
     if (m_trans) {
         transform_destroy(m_trans);
         m_trans = nullptr;
@@ -239,18 +235,13 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
         QColor c;
         m_need_resize = 0;
 
-        m_gra = new Graphics(gra->get_navit_interface(), *gra, &m_cursor_pnt, m_real_w, m_real_h, 0);
-        if (m_gra) {
-            m_gra->init();
-            GraphicsFunctions &graphics_functions = ((Graphics *)m_gra)->get_graphics_functions();
+        m_gra = std::make_unique<Graphics>(gra->get_navit_interface(), *gra, &m_cursor_pnt, m_real_w, m_real_h, 0);
+        m_gra->init();
 
-            m_bg = new GraphicsContext(*graphics_functions.new_graphics_context(), (Graphics *)m_gra);
-
-            c.setAlpha(0);
-
-            m_bg->set_foreground(c);
-            m_gra->background_gc(m_bg);
-        }
+        m_bg = std::make_unique<GraphicsContext>(*m_gra);
+        c.setAlpha(0);
+        m_bg->set_foreground(c);
+        m_gra->background_gc(m_bg.get());
     }
     else if (m_need_resize) {
         /* seems the cursor was changed. Need to resize */
@@ -274,7 +265,7 @@ void Vehicle::draw_do() {
     m_gra->draw_mode(draw_mode_begin);
 
     /* clear old content by overwriting with an rectangle */
-    m_gra->draw_rectangle(m_bg, {0, 0}, m_real_w, m_real_h);
+    m_gra->draw_rectangle(m_bg.get(), {0, 0}, m_real_w, m_real_h);
     for (LayoutItemGraph *itemGraph : m_cursor->getItemgra()) {
         LayoutRange *speed_range = itemGraph->getSpeedRange();
         LayoutRange *angle_range = itemGraph->getAngleRange();

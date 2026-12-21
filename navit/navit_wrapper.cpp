@@ -92,9 +92,7 @@ int navit_set_layout_by_name(NavitHandle navit, const char *name) { return ((Nav
 int navit_block(NavitHandle navit, int block) { return ((Navit *)navit)->block(block); }
 int navit_get_blocked(NavitHandle navit) { return ((Navit *)navit)->get_blocked(); }
 GraphicsGCHandle graphics_gc_new(GraphicsHandle graphics) {
-    GraphicsFunctions &graphics_functions = ((Graphics *)graphics)->get_graphics_functions();
-
-    return (GraphicsGCHandle) new GraphicsContext(*graphics_functions.new_graphics_context(), (Graphics *)graphics);
+    return (GraphicsGCHandle) new GraphicsContext(*static_cast<Graphics *>(graphics));
 }
 void graphics_gc_set_foreground(GraphicsGCHandle gc, struct NavitColor *c) {
     if (!gc || !c) return;

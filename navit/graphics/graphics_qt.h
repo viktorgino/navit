@@ -24,6 +24,7 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QElapsedTimer>
+#include <QFont>
 #include <QImage>
 #include <QList>
 #include <QMutex>
@@ -37,19 +38,22 @@
 #include "navitinstance.h"
 #include "NavitInterfaces.h"
 
-#ifndef HAVE_FREETYPE
-#define HAVE_FREETYPE 0
-#endif
+class GraphicsImageQt : public NavitGraphicsImageInterface {
+   public:
+    explicit GraphicsImageQt(const QImage &image) : m_image(image) {}
+    const QImage &image() const { return m_image; }
 
-#if HAVE_FREETYPE
-#include "navit/font/freetype/font_freetype.h"
-#endif
+   private:
+    QImage m_image;
+};
 
-struct graphics_gc_priv;
-struct graphics_priv;
+class GraphicsFontQt : public NavitGraphicsFontInterface {
+   public:
+    explicit GraphicsFontQt(const QFont &font) : m_font(font) {}
+    const QFont &font() const { return m_font; }
 
-struct graphics_image_priv {
-    QImage image;
+   private:
+    QFont m_font;
 };
 
 /**
@@ -70,41 +74,27 @@ struct GraphicsFrame {
 
 class GraphicsQt;
 
-class GraphicsContextQt : public QObject, public NavitGraphicsContextInterface {
-    Q_OBJECT
+class GraphicsContextQt : public NavitGraphicsContextInterface {
    public:
-    GraphicsContextQt();
-    ~GraphicsContextQt();
     void set_linewidth(int width) override;
     void set_dashes(int width, int offset, unsigned char dash_list[], int n) override;
     void set_foreground(const QColor &c) override;
     void set_background(const QColor &c) override;
-    void set_texture(struct graphics_image *img) override;
+    void set_texture(const NavitGraphicsImageInterface *img) override;
 
-    QPen &pen();
-    QBrush &brush();
-
-    QPen &bg_pen();
-    QBrush &bg_brush();
+    const QPen &pen() const { return m_pen; }
+    const QBrush &brush() const { return m_brush; }
 
    private:
-    GraphicsQt *m_graphics;
     QPen m_pen;
-    QBrush m_brush;
-    QPen m_bg_pen;
-    QBrush m_bg_brush;
+    QBrush m_brush{Qt::SolidPattern};
 };
 
 class GraphicsQt : public QObject, public NavitGraphicsInterface {
     Q_OBJECT
    public:
-#if HAVE_FREETYPE
-    GraphicsQt(Navit &nav, graphics_methods *meth, callback_list *cbl);
-#error "GraphicsQt doesn't implement freetype"
-#else
     GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent = nullptr);
     GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent);
-#endif
     ~GraphicsQt();
 
     void draw_mode(enum draw_mode_num mode) override;
@@ -113,28 +103,28 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) override;
     void draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) override;
     void draw_text(
-        NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font,
+        NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, const NavitGraphicsFontInterface *font,
         QString &text, struct point *p, int dx, int dy) override;
-    void draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img) override;
+    void draw_image(
+        NavitGraphicsContextInterface *fg, struct point *p, const NavitGraphicsImageInterface *img) override;
     void draw_image_warp(
-        NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) override;
+        NavitGraphicsContextInterface *fg, struct point *p, int count, const NavitGraphicsImageInterface *img) override;
     void draw_polygon_with_holes(
         NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) override;
     void draw_drag(struct point *p) override;
     void background_gc(NavitGraphicsContextInterface *gc) override;
-    struct graphics_image_priv *image_new(
-        struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) override;
-    void image_free(struct graphics_image_priv *priv) override;
+    std::unique_ptr<NavitGraphicsImageInterface> image_new(
+        const QString &path, int *w, int *h, struct point *hot, int rotation) override;
     void *get_data(const char *type) override;
     void get_text_bbox(
-        struct graphics_font_priv *font, QString &text, int dx, int dy, struct point *ret, int estimate) override;
+        const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret,
+        int estimate) override;
     int set_attr(struct attr *attr) override;
     int show_native_keyboard(struct graphics_keyboard *kbd) override;
     void hide_native_keyboard(struct graphics_keyboard *kbd) override;
     navit_float get_dpi() override;
 
-    graphics_font_priv *font_new(char *font, int size, int flags) override;
-    void font_destroy(struct graphics_font_priv *font) override;
+    std::unique_ptr<NavitGraphicsFontInterface> font_new(const QString &family, int size, int flags) override;
 
     void resize_callback(int w, int h) override;
     void run_on_render_thread(std::function<void()> task, bool wait) override;
@@ -175,10 +165,6 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     QColor m_front_background;
     bool m_disable = false;
     QList<GraphicsQt *> m_overlays;
-#if HAVE_FREETYPE
-    struct font_priv *(*font_freetype_new)(void *meth);
-    struct font_freetype_methods freetype_methods;
-#endif
 
     void overlay_add(GraphicsQt &overlay);
     void overlay_remove(GraphicsQt &overlay);

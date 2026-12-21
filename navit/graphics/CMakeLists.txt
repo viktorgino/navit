@@ -9,8 +9,6 @@ set(CMAKE_AUTORCC ON)
 set(QML 0)
 set(QWIDGET 0)
 
-set(HAVE_FREETYPE 0)
-
 qt_add_resources(QT_QRC "graphics_qt.qrc")
 qt_add_resources(GUI_QT_QML_QRC "gui/gui_qt_qml.qrc")
 
@@ -88,4 +86,4 @@ qt_add_qml_module(
     QML_FILES
     ${NAVIT_GUI_QML_PATHS})
 
-target_compile_definitions(graphics_qt PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET} HAVE_FREETYPE=${HAVE_FREETYPE})
+target_compile_definitions(graphics_qt PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET})

@@ -130,7 +130,7 @@ class LayoutCircle : public LayoutItemGraphElement {
    private:
     int m_radius = 0;
     int m_width = 0;
-    QColor m_background_color;
+    QColor m_background_color = Qt::white; /**< Colour of the outline of the text */
 };
 
 class LayoutText : public LayoutItemGraphElement {
@@ -142,7 +142,7 @@ class LayoutText : public LayoutItemGraphElement {
     QColor &getBackgroundColor() { return m_background_color; }
 
    private:
-    QColor m_background_color;
+    QColor m_background_color = Qt::white; /**< Colour of the outline of the text */
 };
 
 class LayoutPolyline : public LayoutItemGraphElement {

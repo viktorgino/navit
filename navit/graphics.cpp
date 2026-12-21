@@ -26,6 +26,8 @@
 // #
 // ##############################################################################################################
 
+#include <algorithm>
+#include <ranges>
 #include <stdlib.h>
 #include <glib.h>
 #include <stdio.h>
@@ -57,11 +59,6 @@ extern "C" {
 #include "event.h"
 #include "util.h"
 }
-
-/**
- * @brief maximum amount of coordinates to allocate on stack using g_alloca
- */
-#define ALLOCA_COORD_LIMIT 16384
 
 constexpr QColor COLOR_WHITE_ = QColor(0xff, 0xff, 0xff, 0xff);
 constexpr QColor COLOR_BLACK_ = QColor(0x00, 0x00, 0x00, 0xff);
@@ -170,10 +167,10 @@ int Graphics::set_attr_do(struct attr *attr) {
  */
 int Graphics::set_attr(struct attr *attr) {
     int ret = 1;
-    /* FIXME if m_graphicsInterface.doesn't have a setter, we don't even try the generic attrs - is that what we want?
+    /* FIXME if m_graphicsInterface->doesn't have a setter, we don't even try the generic attrs - is that what we want?
      */
     dbg(lvl_debug, "enter");
-    ret = m_graphicsInterface.set_attr(attr);
+    ret = m_graphicsInterface->set_attr(attr);
     if (!ret) ret = set_attr_do(attr);
     return ret != 0;
 }
@@ -230,17 +227,16 @@ Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, 
       m_navit(navit),
       m_graphics_functions(graphicsFunctions),
       m_callbacks(callback_list_new()),
-      m_graphicsInterface(*m_graphics_functions.new_graphics(navit, m_callbacks)),
-      m_contextInterface(*m_graphics_functions.new_graphics_context()),
-      m_gcBackground(m_contextInterface, this),
-      m_gcMiddground(m_contextInterface, this),
-      m_gcForeground(m_contextInterface, this) {
+      m_graphicsInterface(m_graphics_functions.new_graphics(navit, m_callbacks)),
+      m_gcBackground(*this),
+      m_gcMiddground(*this),
+      m_gcForeground(*this),
+      m_image_cache(std::make_shared<ImageCache>()) {
     /* start with no scaling */
     m_dpi_factor = 1;
     // TODO: Add configurable DPI scaling
 
     m_font_size = 20;
-    m_image_cache_hash = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     // TODO: Add resize callback
     // if (m_dpi_factor != 1)
     //     callback_list_call_attr_2(m_callbacks, attr_resize, GINT_TO_POINTER(navit_get_width(parent->u.navit)),
@@ -273,13 +269,13 @@ Graphics::Graphics(
       m_navit(navit),
       m_graphics_functions(parent_graphics.get_graphics_functions()),
       m_callbacks(callback_list_new()),
-      m_graphicsInterface(*m_graphics_functions.new_graphics_overlay(
+      m_graphicsInterface(m_graphics_functions.new_graphics_overlay(
           parent_graphics.dpi_scale_point(p), parent_graphics.dpi_scale(w), parent_graphics.dpi_scale(h), wraparound,
           parent_graphics.get_graphics_interface())),
-      m_contextInterface(*m_graphics_functions.new_graphics_context()),
-      m_gcBackground(m_contextInterface, this),
-      m_gcMiddground(m_contextInterface, this),
-      m_gcForeground(m_contextInterface, this) {
+      m_gcBackground(*this),
+      m_gcMiddground(*this),
+      m_gcForeground(*this),
+      m_image_cache(parent_graphics.m_image_cache) {
     assert(m_parent);
 
     point_rect pr = {
@@ -297,54 +293,30 @@ Graphics::Graphics(
     };
 
     m_dpi_factor = parent_graphics.get_dpi_factor();
-    m_image_cache_hash = parent_graphics.getImageCacheHash();
 
     m_font_size = 20;
     set_rect(&pr);
 }
 
 Graphics::~Graphics() {
-    /* If it's not an overlay, free the image cache. */
-    // TODO: do we need to destroy layouts?
-    // if (!m_parent.has_value())
-    // {
-    //     struct graphics_image *img;
-    //     GList *ll, *l;
-    // /* We can't specify context (pointer to struct graphics) for g_hash_table_new to have it passed to free function
-    //    so we have to free img->priv manually, the rest would be freed by g_hash_table_destroy. GHashTableIter isn't
-    //    used because it broke n800 build at r5107.
-    // */
-    // for (ll = l = g_hash_to_list(m_image_cache_hash); l; l = g_list_next(l))
-    // {
-    //     img = (graphics_image *)layout->data;
-    //     if (img)
-    //         m_graphicsInterface.image_free(img->priv);
-    // }
-    // g_list_free(ll);
-    // g_hash_table_destroy(m_image_cache_hash);
-    // }
-
-    // m_gcBackground->destroy();
-    // m_gcMiddground->destroy();
-    // m_gcForeground->destroy();
-    font_destroy_all();
-    g_free(m_font);
-    // m_graphicsInterface.destroy();
+    /* the plugin uses the callbacks */
+    m_graphicsInterface.reset();
+    callback_list_destroy(m_callbacks);
 }
 
 void Graphics::run_on_render_thread(std::function<void()> task, bool wait) {
-    m_graphicsInterface.run_on_render_thread(std::move(task), wait);
+    m_graphicsInterface->run_on_render_thread(std::move(task), wait);
 }
 
 void Graphics::post_to_render_thread(std::function<void()> task) {
-    m_graphicsInterface.post_to_render_thread(std::move(task));
+    m_graphicsInterface->post_to_render_thread(std::move(task));
 }
 
-void Graphics::stop_render_thread() { m_graphicsInterface.stop_render_thread(); }
+void Graphics::stop_render_thread() { m_graphicsInterface->stop_render_thread(); }
 
 GraphicsFunctions &Graphics::get_graphics_functions() { return m_graphics_functions; }
 
-NavitGraphicsInterface &Graphics::get_graphics_interface() { return m_graphicsInterface; }
+NavitGraphicsInterface &Graphics::get_graphics_interface() { return *m_graphicsInterface; }
 
 NavitInterface &Graphics::get_navit_interface() { return m_navit; }
 /**
@@ -378,8 +350,6 @@ int Graphics::get_attr(enum attr_type type, struct attr *attr, struct attr_iter 
     return 0;
 }
 
-GHashTable *Graphics::getImageCacheHash() { return m_image_cache_hash; }
-
 /**
  * @brief Alters the size, position and wraparound for an overlay
  *
@@ -396,7 +366,7 @@ void Graphics::overlay_resize(struct point *p, int w, int h, int wraparound) {
     p_scaled = dpi_scale_point(p);
     w_scaled = dpi_scale(w);
     h_scaled = dpi_scale(h);
-    m_graphicsInterface.overlay_resize(&p_scaled, w_scaled, h_scaled, wraparound);
+    m_graphicsInterface->overlay_resize(&p_scaled, w_scaled, h_scaled, wraparound);
 }
 
 void Graphics::gc_init() {
@@ -429,7 +399,7 @@ void Graphics::init() {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void *Graphics::get_data(const char *type) { return (m_graphicsInterface.get_data(type)); }
+void *Graphics::get_data(const char *type) { return (m_graphicsInterface->get_data(type)); }
 
 void Graphics::add_callback(struct callback *cb) { callback_list_add(m_callbacks, cb); }
 
@@ -441,40 +411,21 @@ void Graphics::remove_callback(struct callback *cb) { callback_list_remove(m_cal
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-struct graphics_font *Graphics::font_new(int size, int flags) {
-    return named_font_new(m_default_font.toLocal8Bit().data(), size, flags);
+std::unique_ptr<graphics_font> Graphics::font_new(int size, int flags) {
+    return named_font_new(m_default_font, size, flags);
 }
 
-struct graphics_font *Graphics::named_font_new(char *font, int size, int flags) {
-    struct graphics_font *this_;
-
-    this_ = g_new0(struct graphics_font, 1);
-    this_->priv = m_graphicsInterface.font_new(font, dpi_scale(size), flags);
-    return this_;
-}
-
-void Graphics::font_destroy(struct graphics_font *gra_font) {
-    if (!gra_font) return;
-    m_graphicsInterface.font_destroy(gra_font->priv);
-    g_free(gra_font);
+std::unique_ptr<graphics_font> Graphics::named_font_new(const QString &font, int size, int flags) {
+    auto ret = std::make_unique<graphics_font>();
+    ret->priv = m_graphicsInterface->font_new(font, dpi_scale(size), flags);
+    return ret;
 }
 
 /**
  * Free all loaded fonts.
  * Used when switching layouts.
- * @param gra The graphics instance
- * @returns nothing
- * @author Sarah Nordstrom (05/2008)
  */
-void Graphics::font_destroy_all() {
-    int i;
-    for (i = 0; i < m_font_len; i++) {
-        if (!m_font[i]) continue;
-        m_graphicsInterface.font_destroy(m_font[i]->priv);
-        g_free(m_font[i]);
-        m_font[i] = NULL;
-    }
-}
+void Graphics::font_destroy_all() { m_fonts = {}; }
 
 /**
  * @brief Create a new image from file path, optionally scaled to w and h pixels.
@@ -486,11 +437,12 @@ void Graphics::font_destroy_all() {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-struct graphics_image *Graphics::image_new_scaled(QString &path, int w, int h) {
+const struct graphics_image *Graphics::image_new_scaled(QString &path, int w, int h) {
     return image_new_scaled_rotated(path, w, h, 0);
 }
 
-void Graphics::image_new_helper(graphics_image *image, QString &path, char *name, int width, int height, int rotate) {
+void Graphics::image_new_helper(
+    graphics_image *image, const QString &path, const QString &name, int width, int height, int rotate) {
     int i = 0;
     int stdsizes[] = {8, 12, 16, 22, 24, 32, 36, 48, 64, 72, 96, 128, 192, 256};
     const int numstdsizes = sizeof(stdsizes) / sizeof(int);
@@ -506,7 +458,7 @@ void Graphics::image_new_helper(graphics_image *image, QString &path, char *name
                 /* The best variant both for cpu usage and quality would be prescaled png of a needed size */
                 mode++;
                 if (width != IMAGE_W_H_UNSET && height != IMAGE_W_H_UNSET) {
-                    new_name = QString("%s_%d_%d.png").arg(name).arg(width, height);
+                    new_name = QString("%1_%2_%3.png").arg(name).arg(width).arg(height);
                 }
                 break;
             case 2:
@@ -520,18 +472,18 @@ void Graphics::image_new_helper(graphics_image *image, QString &path, char *name
                 mode++;
                 /* Next, try uncompressed and compressed svgs as they should give best quality but
                    rendering might take more cpu resources when the image is displayed for the first time */
-                new_name = QString("%s.svg").arg(name);
+                new_name = name + ".svg";
                 break;
             case 4:
                 mode++;
-                new_name = QString("%s.svgz").arg(name);
+                new_name = name + ".svgz";
                 break;
             case 5:
                 mode++;
                 i = 0;
                 /* If we have no size specifiers, try the default png now */
                 if (sz <= 0) {
-                    new_name = QString("%s.png").arg(name);
+                    new_name = name + ".png";
                     break;
                 }
                 /* Find best matching size from standard row */
@@ -555,19 +507,19 @@ void Graphics::image_new_helper(graphics_image *image, QString &path, char *name
                     if (i == numstdsizes) mode += 2;
                 }
                 if (n < 0 || n >= numstdsizes) break;
-                new_name = QString("%s_%d_%d.png").arg(name).arg(stdsizes[n], stdsizes[n]);
+                new_name = QString("%1_%2_%2.png").arg(name).arg(stdsizes[n]);
                 break;
 
             case 7:
                 /* Scaling the default prescaled png of unknown size to the needed size will give random quality loss */
                 mode++;
-                new_name = QString("%s.png").arg(name);
+                new_name = name + ".png";
                 break;
             case 8:
                 /* xpm format is used as a last resort, because its not widely supported and we are moving to svg and
                  * png formats */
                 mode++;
-                new_name = QString("%s.xpm").arg(name);
+                new_name = name + ".xpm";
                 break;
         }
         if (new_name.isEmpty()) continue;
@@ -576,11 +528,9 @@ void Graphics::image_new_helper(graphics_image *image, QString &path, char *name
         image->height = height;
         // dbg(lvl_debug, "Trying to load image '%s' for '%s' at %dx%d", new_name, path, width, height);
 
-        image->hot = dpi_scale_point(&image->hot);
         if (image->width != IMAGE_W_H_UNSET) image->width = dpi_scale(image->width);
         if (image->height != IMAGE_W_H_UNSET) image->height = dpi_scale(image->height);
-        image->priv =
-            m_graphicsInterface.image_new(&image->meth, new_name, &image->width, &image->height, &image->hot, rotate);
+        image->priv = m_graphicsInterface->image_new(new_name, &image->width, &image->height, &image->hot, rotate);
         image->hot = dpi_unscale_point(&image->hot);
         if (image->width != IMAGE_W_H_UNSET) image->width = dpi_unscale(image->width);
         if (image->height != IMAGE_W_H_UNSET) image->height = dpi_unscale(image->height);
@@ -603,19 +553,14 @@ void Graphics::image_new_helper(graphics_image *image, QString &path, char *name
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
-    struct graphics_image *image;
-    char *hash_key = g_strdup_printf("%s*%d*%d*%d", path.toLocal8Bit().data(), w, h, rotate);
+const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
     struct file_wordexp *we;
     int i;
     char **paths;
-    if (g_hash_table_lookup_extended(m_image_cache_hash, hash_key, NULL, (void **)&image)) {
-        g_free(hash_key);
-        dbg(lvl_debug, "Found cached image%sfor '%s'", image ? " " : " miss ", path.toLocal8Bit().data());
-        return image;
-    }
+    const QString key = QString("%1*%2*%3*%4").arg(path).arg(w).arg(h).arg(rotate);
+    if (const auto cached = m_image_cache->find(key); cached != m_image_cache->end()) return cached->second.get();
 
-    image = g_new0(struct graphics_image, 1);
+    auto image = std::make_unique<graphics_image>();
     image->height = h;
     image->width = w;
 
@@ -624,7 +569,7 @@ struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, 
 
     for (i = 0; i < file_wordexp_get_count(we) && !image->priv; i++) {
         char *ext;
-        char *s, *name;
+        char *s;
         char *pathi = paths[i];
         int len = strlen(pathi);
         int i, k;
@@ -676,23 +621,18 @@ struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, 
         if (w != IMAGE_W_H_UNSET) newwidth = w;
         if (h != IMAGE_W_H_UNSET) newheight = h;
 
-        name = g_strndup(pathi, s - pathi);
-        QString pathi_ = pathi;
-        image_new_helper(image, pathi_, name, newwidth, newheight, rotate);
-        g_free(name);
+        image_new_helper(
+            image.get(), QString::fromLocal8Bit(pathi), QString::fromLocal8Bit(pathi, s - pathi), newwidth, newheight,
+            rotate);
     }
 
     file_wordexp_destroy(we);
 
     if (!image->priv) {
-        qDebug() << "No image for " << path;
-        g_free(image);
-        image = NULL;
+        dbg(lvl_warning, "No image for %s", path.toLocal8Bit().data());
+        image.reset();
     }
-
-    g_hash_table_insert(m_image_cache_hash, hash_key, (gpointer)image);
-
-    return image;
+    return (*m_image_cache->insert_or_assign(key, std::move(image)).first).second.get();
 }
 
 /**
@@ -702,19 +642,8 @@ struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, 
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-struct graphics_image *Graphics::image_new(QString &path) {
+const struct graphics_image *Graphics::image_new(QString &path) {
     return image_new_scaled_rotated(path, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
-}
-
-/**
- * FIXME
- * @param <>
- * @returns <>
- * @author Martin Schaller (04/2008)
- */
-void Graphics::image_free(struct graphics_image *img) {
-    /* Image is cached inside m_image_cache_hash. So it would be freed only when graphics is destroyed => Do nothing
-     * here. */
 }
 
 /**
@@ -733,7 +662,7 @@ void Graphics::draw_mode(enum draw_mode_num mode, bool call_callback) {
         enum attr_type callback_type = mode == draw_mode_end ? attr_postdraw : attr_predraw;
         callback_list_call_attr_0(m_callbacks, callback_type);
     }
-    m_graphicsInterface.draw_mode(mode);
+    m_graphicsInterface->draw_mode(mode);
 }
 
 /**
@@ -744,7 +673,7 @@ void Graphics::draw_mode(enum draw_mode_num mode, bool call_callback) {
  */
 void Graphics::draw_lines(GraphicsContext *gc, std::span<const Point2i> p) {
     PointList buffer;
-    m_graphicsInterface.draw_lines(&gc->get_context_interface(), dpi_scale_points(p, buffer));
+    m_graphicsInterface->draw_lines(&gc->get_context_interface(), dpi_scale_points(p, buffer));
 }
 
 /**
@@ -758,7 +687,7 @@ void Graphics::draw_lines(GraphicsContext *gc, std::span<const Point2i> p) {
  */
 void Graphics::draw_circle(GraphicsContext *gc, Point2i p, int r) {
     struct point p_scaled = to_point(dpi_scale_point(p));
-    m_graphicsInterface.draw_circle(&gc->get_context_interface(), &p_scaled, dpi_scale(r));
+    m_graphicsInterface->draw_circle(&gc->get_context_interface(), &p_scaled, dpi_scale(r));
 }
 
 /**
@@ -769,7 +698,7 @@ void Graphics::draw_circle(GraphicsContext *gc, Point2i p, int r) {
  */
 void Graphics::draw_rectangle(GraphicsContext *gc, Point2i p, int w, int h) {
     struct point p_scaled = to_point(dpi_scale_point(p));
-    m_graphicsInterface.draw_rectangle(&gc->get_context_interface(), &p_scaled, dpi_scale(w), dpi_scale(h));
+    m_graphicsInterface->draw_rectangle(&gc->get_context_interface(), &p_scaled, dpi_scale(w), dpi_scale(h));
 }
 
 /**
@@ -780,7 +709,7 @@ void Graphics::draw_rectangle(GraphicsContext *gc, Point2i p, int w, int h) {
  */
 void Graphics::draw_polygon(GraphicsContext *gc, std::span<const Point2i> pin) {
     PointList buffer;
-    m_graphicsInterface.draw_polygon(&gc->get_context_interface(), dpi_scale_points(pin, buffer));
+    m_graphicsInterface->draw_polygon(&gc->get_context_interface(), dpi_scale_points(pin, buffer));
 }
 
 /**
@@ -793,13 +722,13 @@ void Graphics::draw_polygon(GraphicsContext *gc, std::span<const Point2i> pin) {
 void Graphics::draw_polygon_with_holes(
     GraphicsContext *gc, std::span<const Point2i> pin, const DisplayitemPolyHoles &holes) {
     if (m_dpi_factor == 1) {
-        m_graphicsInterface.draw_polygon_with_holes(&gc->get_context_interface(), pin, holes);
+        m_graphicsInterface->draw_polygon_with_holes(&gc->get_context_interface(), pin, holes);
         return;
     }
     PointList buffer;
     DisplayitemPolyHoles holes_scaled(holes.size());
     for (size_t i = 0; i < holes.size(); i++) dpi_scale_points(holes[i], holes_scaled[i]);
-    m_graphicsInterface.draw_polygon_with_holes(
+    m_graphicsInterface->draw_polygon_with_holes(
         &gc->get_context_interface(), dpi_scale_points(pin, buffer), holes_scaled);
 }
 
@@ -816,9 +745,9 @@ void Graphics::draw_rectangle_rounded(GraphicsContext *gc, struct point *plu, in
 void Graphics::draw_text(
     GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, Point2i p, int dx, int dy) {
     struct point p_scaled = to_point(dpi_scale_point(p));
-    m_graphicsInterface.draw_text(
-        &gc1->get_context_interface(), gc2 ? &gc2->get_context_interface() : nullptr, font->priv, text, &p_scaled, dx,
-        dy);
+    m_graphicsInterface->draw_text(
+        &gc1->get_context_interface(), gc2 ? &gc2->get_context_interface() : nullptr, font->priv.get(), text, &p_scaled,
+        dx, dy);
 }
 
 /**
@@ -829,7 +758,7 @@ void Graphics::draw_text(
  */
 void Graphics::get_text_bbox(
     struct graphics_font *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
-    m_graphicsInterface.get_text_bbox(font->priv, text, dx, dy, ret, estimate);
+    m_graphicsInterface->get_text_bbox(font->priv.get(), text, dx, dy, ret, estimate);
     ret[0] = dpi_unscale_point(&(ret[0]));
     ret[1] = dpi_unscale_point(&(ret[1]));
     ret[2] = dpi_unscale_point(&(ret[2]));
@@ -844,7 +773,7 @@ void Graphics::get_text_bbox(
  */
 void Graphics::overlay_disable(int disable) {
     m_disabled = disable;
-    m_graphicsInterface.overlay_disable(disable);
+    m_graphicsInterface->overlay_disable(disable);
 }
 
 int Graphics::is_disabled() { return m_disabled || (m_parent.has_value() && m_parent.value()->is_disabled()); }
@@ -855,10 +784,10 @@ int Graphics::is_disabled() { return m_disabled || (m_parent.has_value() && m_pa
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_image(GraphicsContext *gc, struct point *p, struct graphics_image *img) {
+void Graphics::draw_image(GraphicsContext *gc, struct point *p, const struct graphics_image *img) {
     struct point p_scaled;
     p_scaled = dpi_scale_point(p);
-    m_graphicsInterface.draw_image(&gc->get_context_interface(), &p_scaled, img->priv);
+    m_graphicsInterface->draw_image(&gc->get_context_interface(), &p_scaled, img->priv.get());
 }
 
 /**
@@ -867,9 +796,9 @@ void Graphics::draw_image(GraphicsContext *gc, struct point *p, struct graphics_
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, struct graphics_image *img) {
+void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, const struct graphics_image *img) {
     struct point p_scaled = to_point(dpi_scale_point(p));
-    m_graphicsInterface.draw_image_warp(&gc->get_context_interface(), &p_scaled, 1, img->priv);
+    m_graphicsInterface->draw_image_warp(&gc->get_context_interface(), &p_scaled, 1, img->priv.get());
 }
 
 // ##############################################################################################################
@@ -880,11 +809,11 @@ void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, struct graphics_i
 int Graphics::draw_drag(struct point *p) {
     struct point p_scaled;
     p_scaled = dpi_scale_point(p);
-    m_graphicsInterface.draw_drag(&p_scaled);
+    m_graphicsInterface->draw_drag(&p_scaled);
     return 1;
 }
 
-void Graphics::background_gc(GraphicsContext *gc) { m_graphicsInterface.background_gc(&gc->get_context_interface()); }
+void Graphics::background_gc(GraphicsContext *gc) { m_graphicsInterface->background_gc(&gc->get_context_interface()); }
 
 void Graphics::set_layout(Layout *layout) {
     if (layout) {
@@ -942,7 +871,7 @@ void Graphics::set_z_order(int z_order) { m_current_z_order = z_order; }
  * supported by the plugin
  */
 int Graphics::show_native_keyboard(struct graphics_keyboard *kbd) {
-    int ret = m_graphicsInterface.show_native_keyboard(kbd);
+    int ret = m_graphicsInterface->show_native_keyboard(kbd);
     dbg(lvl_debug, "return %d", ret);
     return ret;
 }
@@ -974,7 +903,7 @@ int Graphics::show_native_keyboard(struct graphics_keyboard *kbd) {
  * by the plugin
  */
 int Graphics::hide_native_keyboard(struct graphics_keyboard *kbd) {
-    m_graphicsInterface.hide_native_keyboard(kbd);
+    m_graphicsInterface->hide_native_keyboard(kbd);
     return 1;
 }
 
@@ -1044,9 +973,9 @@ void Graphics::display_draw_arrow(
     const std::array<Point2i, 4> pnt = {start, p, end, start};
 
     if (filled)
-        draw_polygon(dc->gc, pnt);
+        draw_polygon(dc->gc.get(), pnt);
     else
-        draw_lines(dc->gc, std::span(pnt).first(3));
+        draw_lines(dc->gc.get(), std::span(pnt).first(3));
 }
 
 /**
@@ -1103,7 +1032,7 @@ void Graphics::display_draw_spike(
     Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc) {
     const navit_float l = navit_sqrt(dx * dx + dy * dy);
     const std::array<Point2i, 2> pnt = {p, offset_point(p, -dy / l, dx / l, width)};
-    draw_lines(dc->gc, pnt);
+    draw_lines(dc->gc.get(), pnt);
 }
 
 /**
@@ -1374,25 +1303,10 @@ void Graphics::draw_polygon_with_holes_clipped(
     draw_polygon_with_holes(gc, clipped, clipped_holes);
 }
 
-void Graphics::display_context_free(struct display_context *dc) {
-    // if (dc->gc)
-    // delete dc->gc;
-    // if (dc->gc_background)
-    // delete dc->gc_background;
-    if (dc->img) image_free(dc->img);
-    dc->gc = NULL;
-    dc->gc_background = NULL;
-    dc->img = NULL;
-}
-
 struct graphics_font *Graphics::get_font(int size) {
-    if (size > 64) size = 64;
-    if (size >= m_font_len) {
-        m_font = g_renew(struct graphics_font *, m_font, size + 1);
-        while (m_font_len <= size) m_font[m_font_len++] = NULL;
-    }
-    if (!m_font[size]) m_font[size] = font_new(size * m_font_size, 0);
-    return m_font[size];
+    size = std::clamp<int>(size, 0, m_fonts.size() - 1);
+    if (!m_fonts[size]) m_fonts[size] = font_new(size * m_font_size, 0);
+    return m_fonts[size].get();
 }
 
 void Graphics::draw_text_std(int text_size, QString &text, Point2i p) {
@@ -1409,47 +1323,28 @@ void Graphics::draw_text_std(int text_size, QString &text, Point2i p) {
     draw_text(&m_gcMiddground, &m_gcForeground, font, text, p, 0x10000, 0);
 }
 
-QString Graphics::icon_path(QString icon) {
-    static char *navit_sharedir;
-    QString ret("%s/icons/%s");
-    struct file_wordexp *wordexp = NULL;
-    // dbg(lvl_debug, "enter %s", icon);
-    if (icon.contains("$")) {
-        wordexp = file_wordexp_new(icon.toLocal8Bit().data());
-        if (file_wordexp_get_count(wordexp)) icon = file_wordexp_get_array(wordexp)[0];
+/**
+ * @brief Get the path of a file that is part of the resources of Navit
+ *
+ * @param name Name of the file. May contain variables, and can be a path to use a file outside of `directory`.
+ * @param directory The directory of the resource in the shared directory of Navit
+ */
+static QString resource_path(QString name, const QString &directory) {
+    if (name.contains("$")) {
+        struct file_wordexp *wordexp = file_wordexp_new(name.toLocal8Bit().data());
+        if (file_wordexp_get_count(wordexp)) name = QString::fromLocal8Bit(file_wordexp_get_array(wordexp)[0]);
+        file_wordexp_destroy(wordexp);
     }
-    if (icon.contains("/"))
-        ret = icon;
-    else {
+    if (name.contains("/")) return name;
 #ifdef HAVE_API_ANDROID
-        ret = g_strdup_printf("res/drawable/%s", icon);
-#else
-        if (!navit_sharedir) navit_sharedir = getenv("NAVIT_SHAREDIR");
-        ret = ret.arg(navit_sharedir).arg(icon);
+    if (directory == "icons") return "res/drawable/" + name;
 #endif
-    }
-    if (wordexp) file_wordexp_destroy(wordexp);
-    return ret;
+    return QString("%1/%2/%3").arg(qEnvironmentVariable("NAVIT_SHAREDIR"), directory, name);
 }
 
-QString Graphics::texture_path(QString &texture) {
-    static char *navit_sharedir;
-    QString ret;
-    struct file_wordexp *wordexp = NULL;
-    // dbg(lvl_debug, "enter %s", texture);
-    if (texture.contains("$")) {
-        wordexp = file_wordexp_new(texture.toLocal8Bit().data());
-        if (file_wordexp_get_count(wordexp)) texture = file_wordexp_get_array(wordexp)[0];
-    }
-    if (texture.contains("/"))
-        ret = texture;
-    else {
-        if (!navit_sharedir) navit_sharedir = getenv("NAVIT_SHAREDIR");
-        ret = QString("%s/textures/%s").arg(navit_sharedir, texture);
-    }
-    if (wordexp) file_wordexp_destroy(wordexp);
-    return ret;
-}
+QString Graphics::icon_path(QString icon) { return resource_path(icon, "icons"); }
+
+QString Graphics::texture_path(QString &texture) { return resource_path(texture, "textures"); }
 
 /**
  * @brief Draw a multi-line text next to a specified point @p pref
@@ -1465,17 +1360,11 @@ QString Graphics::texture_path(QString &texture) {
 void Graphics::multiline_label_draw(
     GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label,
     int line_spacing) {
-    QStringList label_lines;
-    int max_lines = 10;
-
-    for (QString nl : label.split("\n")) {
-        for (QString nl2 : nl.split("\0")) {
-            label_lines.append(nl2);
-        }
-    }
+    const int max_lines = 10;
+    QStringList label_lines = label.split("\n");
     if (label_lines.size() > max_lines) { /* Does label_nblines overflows the number of entries in array label_lines? */
-        dbg(lvl_warning, "Too many lines (%d) in label, truncating to %d", label_lines.size(), max_lines);
-        label_lines = QStringList(label_lines.begin(), label_lines.begin() + max_lines);
+        dbg(lvl_warning, "Too many lines (%d) in label, truncating to %d", (int)label_lines.size(), max_lines);
+        label_lines.resize(max_lines);
     }
     /* Horizontally, we position the label next to the specified point (on the right handside) */
     /* Vertically, we center the text with respect to specified point */
@@ -1509,16 +1398,15 @@ void Graphics::displayitem_draw_polygon(
     LayoutPolygon *contextPolygon = static_cast<LayoutPolygon *>(dc->element);
     /* Set texture if any, and supported by graphics */
     if (!contextPolygon->getSrc().isEmpty()) {
-        struct graphics_image *texture;
         QString path = texture_path(contextPolygon->getSrc());
-        texture = image_new_scaled_rotated(
+        const struct graphics_image *texture = image_new_scaled_rotated(
             path, contextPolygon->getW(), contextPolygon->getH(), contextPolygon->getRotation());
         if (texture != NULL) dc->gc->set_texture(texture);
     }
     if (!holes.empty())
-        draw_polygon_with_holes_clipped(dc->gc, pa, holes);
+        draw_polygon_with_holes_clipped(dc->gc.get(), pa, holes);
     else
-        draw_polygon_clipped(dc->gc, pa);
+        draw_polygon_clipped(dc->gc.get(), pa);
 }
 
 void Graphics::displayitem_draw_polyline(
@@ -1527,27 +1415,35 @@ void Graphics::displayitem_draw_polyline(
     if (element->getWidth() > 0 && element->getDash().size() > 0)
         dc->gc->set_dashes(element->getWidth(), element->getOffset(), element->getDash());
     for (int &width : widths) width = std::max(width, 2);
-    draw_polyline_clipped(dc->gc, pa, widths, element->getWidth() > 1);
+    draw_polyline_clipped(dc->gc.get(), pa, widths, element->getWidth() > 1);
+}
+
+/**
+ * @brief Get the context for the outline of a text
+ *
+ * @return The context, `nullptr` for a text without outline
+ */
+static GraphicsContext *text_background(struct display_context *dc, const QColor &color) {
+    if (!dc->gc_background && color.isValid()) {
+        dc->gc_background = std::make_unique<GraphicsContext>(*dc->gra);
+        dc->gc_background->set_foreground(color);
+    }
+    return dc->gc_background.get();
 }
 
 void Graphics::displayitem_draw_circle(
     struct displayitem *di, struct display_context *dc, LayoutCircle *element, Point2i center) {
     if (element->getWidth() > 1) dc->gc->set_linewidth(element->getWidth());
-    draw_circle(dc->gc, center, element->getRadius());
+    draw_circle(dc->gc.get(), center, element->getRadius());
     if (element->getTextSize()) {
         struct graphics_font *font = get_font(element->getTextSize());
-        GraphicsContext *gc_background = dc->gc_background;
-        if (!gc_background && element->getBackgroundColor().isValid()) {
-            gc_background = new GraphicsContext(m_contextInterface, this);
-            gc_background->set_foreground(element->getBackgroundColor());
-            dc->gc_background = gc_background;
-        }
+        GraphicsContext *gc_background = text_background(dc, element->getBackgroundColor());
         if (font) {
             struct point p;
             /* Set p to the center of the circle */
             p.x = center.x + (element->getRadius() / 2);
             p.y = center.y + (element->getRadius() / 2);
-            multiline_label_draw(dc->gc, gc_background, font, p, di->label, element->getTextSize() + 1);
+            multiline_label_draw(dc->gc.get(), gc_background, font, p, di->label, element->getTextSize() + 1);
         }
         else
             dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
@@ -1558,17 +1454,12 @@ void Graphics::displayitem_draw_text(
     struct displayitem *di, struct display_context *dc, LayoutText *element, std::span<const Point2i> coords,
     const DisplayitemPolyHoles &holes) {
     struct graphics_font *font = get_font(element->getTextSize());
-    GraphicsContext *gc_background = dc->gc_background;
-    if (!gc_background && element->getBackgroundColor().isValid()) {
-        gc_background = new GraphicsContext(m_contextInterface, this);
-        gc_background->set_foreground(element->getBackgroundColor());
-        dc->gc_background = gc_background;
-    }
+    GraphicsContext *gc_background = text_background(dc, element->getBackgroundColor());
     if (font) {
-        label_line(dc->gc, gc_background, font, coords, di->label);
+        label_line(dc->gc.get(), gc_background, font, coords, di->label);
 
         for (const PointList &hole : holes) {
-            label_line(dc->gc, gc_background, font, hole, di->label);
+            label_line(dc->gc.get(), gc_background, font, hole, di->label);
         }
     }
     else
@@ -1577,7 +1468,7 @@ void Graphics::displayitem_draw_text(
 
 void Graphics::displayitem_draw_icon(
     struct displayitem *di, struct display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
-    struct graphics_image *img = dc->img;
+    const struct graphics_image *img = dc->img;
     if (!img || item_is_custom_poi(di->item)) {
         int icon_width = element->getW();
         int icon_height = element->getH();
@@ -1588,26 +1479,18 @@ void Graphics::displayitem_draw_icon(
             if (icon_width == -1) icon_width = layout->getIconW();
         }
         if (item_is_custom_poi(di->item)) {
-            QString icon;
-            QString src;
-
-            if (img) image_free(img);
-            src = element->getSrc();
-            if (src.isEmpty()) src = QString("%s");
-
-            // Second element should be the src
-            // TODO: add struct for label...
-            assert(di->label.size() > 0);
-            icon = src.arg(di->label[1]);
+            /* the source of the layout may refer to the one of the item */
+            QString icon = element->getSrc();
+            if (icon.isEmpty())
+                icon = di->icon_src;
+            else
+                icon.replace("%s", di->icon_src);
             path = icon_path(icon);
         }
         else
             path = icon_path(element->getSrc());
         img = image_new_scaled_rotated(path, icon_width, icon_height, element->getRotation());
-        if (img)
-            dc->img = img;
-        else
-            dbg(lvl_debug, "failed to load icon '%s'", path.toLocal8Bit().data());
+        dc->img = img;
     }
     if (img) {
         struct point p;
@@ -1625,20 +1508,20 @@ void Graphics::displayitem_draw_icon(
 
 void Graphics::displayitem_draw_image(struct displayitem *di, struct display_context *dc, Point2i pos) {
     // The first one should be the image path???
-    struct graphics_image *img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
+    const struct graphics_image *img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
     if (img) draw_image_warp(&m_gcBackground, pos, img);
 }
 
 /**
- * @brief Draw a displayitem element
+ * @brief Draw items with one element of the layout
  *
  * This function will invoke the appropriate draw primitive depending on the type of the element to draw
  *
- * @brief di The displayitem to draw
- * @brief l current layout for getting defaults and underground alpha
- * @brief dc The display_context to use to draw items
+ * @param items The items to draw, the last one is drawn first
+ * @param layout current layout for getting defaults and underground alpha
+ * @param dc The display_context to use to draw items. Its element has to be set.
  */
-void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct display_context *dc) {
+void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *layout, struct display_context *dc) {
     LayoutItemGraphElement *element = dc->element;
     int draw_underground = 0;
 
@@ -1647,7 +1530,13 @@ void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct d
     PointList t_coords;
     std::vector<int> width;
 
-    for (; di; di = di->next) {
+    dc->gc = std::make_unique<GraphicsContext>(*this);
+    dc->gc->set_foreground(element->getColor());
+    dc->gc_background.reset();
+    dc->img = nullptr;
+
+    for (struct displayitem &item : std::views::reverse(items)) {
+        struct displayitem *di = &item;
         int mindist = dc->mindist;
 
         di->z_order = ++(m_current_z_order);
@@ -1656,12 +1545,6 @@ void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct d
          * if street is not oneway or roundabout */
         if ((element->getOneway()) && ((!(di->flags & AF_ONEWAY)) || (di->flags & AF_ROUNDABOUT))) {
             continue;
-        }
-
-        if (!dc->gc) {
-            GraphicsContext *gc = new GraphicsContext(m_contextInterface, this);
-            dc->gc = gc;
-            dc->gc->set_foreground(element->getColor());
         }
 
         /* If the element id flagged AF_UNDERGROUND, we apply predefined transparenc to it if
@@ -1752,8 +1635,7 @@ void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t
         else
             di.coords.assign(coords.begin(), coords.end());
         dc.element = element;
-        displayitem_draw(&di, NULL, &dc);
-        display_context_free(&dc);
+        displayitems_draw({&di, 1}, NULL, &dc);
     }
 }
 
@@ -1794,7 +1676,7 @@ int Graphics::displayitem_get_displayed(struct displayitem *di) { return 1; }
  * @param gra graphics handle
  * @returns dpi value. May be fraction therefore double.
  */
-navit_float Graphics::get_dpi() { return m_graphicsInterface.get_dpi(); }
+navit_float Graphics::get_dpi() { return m_graphicsInterface->get_dpi(); }
 
 int Graphics::get_dpi_factor() { return m_dpi_factor; }
 #pragma region GraphicsContext
@@ -1805,9 +1687,8 @@ int Graphics::get_dpi_factor() { return m_dpi_factor; }
  * @returns new graphics context
  * @author Martin Schaller (04/2008)
  */
-GraphicsContext::GraphicsContext(NavitGraphicsContextInterface &contextInterface, Graphics *graphics)
-    : m_contextInterface(contextInterface), m_graphics(graphics) {}
-GraphicsContext::~GraphicsContext() {}
+GraphicsContext::GraphicsContext(Graphics &graphics)
+    : m_graphics(graphics), m_contextInterface(graphics.get_graphics_functions().new_graphics_context()) {}
 
 /**
  * Set foreground color.
@@ -1815,7 +1696,7 @@ GraphicsContext::~GraphicsContext() {}
  * @param c color to set
  * @author Martin Schaller (04/2008)
  */
-void GraphicsContext::set_foreground(const QColor &c) { m_contextInterface.set_foreground(c); }
+void GraphicsContext::set_foreground(const QColor &c) { m_contextInterface->set_foreground(c); }
 
 /**
  * FIXME
@@ -1823,7 +1704,7 @@ void GraphicsContext::set_foreground(const QColor &c) { m_contextInterface.set_f
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void GraphicsContext::set_background(const QColor &c) { m_contextInterface.set_background(c); }
+void GraphicsContext::set_background(const QColor &c) { m_contextInterface->set_background(c); }
 
 /**
  * Set textured background to current graphics context.
@@ -1832,7 +1713,9 @@ void GraphicsContext::set_background(const QColor &c) { m_contextInterface.set_b
  * @returns void
  * @author metalstrolch (04/2020)
  */
-void GraphicsContext::set_texture(struct graphics_image *img) { m_contextInterface.set_texture(img); }
+void GraphicsContext::set_texture(const struct graphics_image *img) {
+    m_contextInterface->set_texture(img ? img->priv.get() : nullptr);
+}
 
 /**
  * FIXME
@@ -1840,7 +1723,7 @@ void GraphicsContext::set_texture(struct graphics_image *img) { m_contextInterfa
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void GraphicsContext::set_linewidth(int width) { m_contextInterface.set_linewidth(m_graphics->dpi_scale(width)); }
+void GraphicsContext::set_linewidth(int width) { m_contextInterface->set_linewidth(m_graphics.dpi_scale(width)); }
 
 /**
  * FIXME
@@ -1852,11 +1735,11 @@ void GraphicsContext::set_dashes(int width, int offset, QVector<int> &dashes) {
     int a;
     unsigned char *scaled_dashes = (unsigned char *)g_alloca(sizeof(unsigned char) * dashes.size());
     for (a = 0; a < dashes.size(); a++) {
-        scaled_dashes[a] = m_graphics->dpi_scale(dashes[a]);
+        scaled_dashes[a] = m_graphics.dpi_scale(dashes[a]);
     }
-    m_contextInterface.set_dashes(
-        m_graphics->dpi_scale(width), m_graphics->dpi_scale(offset), scaled_dashes, dashes.size());
+    m_contextInterface->set_dashes(
+        m_graphics.dpi_scale(width), m_graphics.dpi_scale(offset), scaled_dashes, dashes.size());
 }
 
-NavitGraphicsContextInterface &GraphicsContext::get_context_interface() { return m_contextInterface; }
+NavitGraphicsContextInterface &GraphicsContext::get_context_interface() { return *m_contextInterface; }
 #pragma endregion

@@ -29,6 +29,7 @@
 #include "graphics.h"
 
 #include <glib.h>
+#include <memory>
 
 extern "C" {
 #include "attr.h"
@@ -109,8 +110,8 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     LayoutCursor *m_cursor = nullptr;
     struct callback *m_animate_callback = nullptr;
     struct event_timeout *m_animate_timer = nullptr;
-    Graphics *m_gra = nullptr;
-    GraphicsContext *m_bg = nullptr;
+    std::unique_ptr<Graphics> m_gra;
+    std::unique_ptr<GraphicsContext> m_bg;
     struct transformation *m_trans = nullptr;
     GHashTable *m_log_to_cb = nullptr;
 

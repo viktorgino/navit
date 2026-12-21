@@ -24,9 +24,10 @@
 
 #ifndef NAVIT_GRAPHICS_H
 #define NAVIT_GRAPHICS_H
-#include <optional>
 #include <array>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <cassert>
 #include <span>
 #include <vector>
@@ -63,12 +64,6 @@ struct display_list;
 struct mapset;
 
 /* This enum must be synchronized with the constants in NavitGraphics.java. */
-
-struct graphics_priv;
-struct graphics_font_priv;
-struct graphics_image_priv;
-struct graphics_font_methods;
-struct graphics_image_methods;
 
 struct graphics_keyboard_priv;
 
@@ -115,25 +110,15 @@ struct padding {
     int bottom;
 };
 
-struct graphics_font_methods {
-    void (*font_destroy)(struct graphics_font_priv *font);
-};
-
 struct graphics_font {
-    struct graphics_font_priv *priv;
-    struct graphics_font_methods meth;
-};
-
-struct graphics_image_methods {
-    void (*image_destroy)(struct graphics_image_priv *img);
+    std::unique_ptr<NavitGraphicsFontInterface> priv;
 };
 
 struct graphics_image {
-    struct graphics_image_priv *priv;
-    struct graphics_image_methods meth;
-    int width;
-    int height;
-    struct point hot;
+    std::unique_ptr<NavitGraphicsImageInterface> priv;
+    int width = 0;
+    int height = 0;
+    struct point hot{};
 };
 
 struct graphics_data_image {
@@ -147,9 +132,9 @@ struct graphics_data_image {
  * An item of the map together with its (untransformed) coordinates, as it is passed to the drawing routines.
  */
 struct displayitem {
-    struct displayitem *next = nullptr;
     struct item item{};
     QString label;
+    QString icon_src;           /**< Icon of a custom POI */
     DisplayitemPolyHoles holes; /**< Polygons to cut out of the area described by `coords` */
     int z_order = 0;
     int flags = 0;
@@ -176,33 +161,37 @@ struct transformation;
 
 class Graphics;
 
+/**
+ * @brief Colours and styles to draw with
+ *
+ * Each context has its own state, which isn't affected by other contexts of the same graphics.
+ */
 class GraphicsContext {
    public:
-    GraphicsContext(NavitGraphicsContextInterface &contextInterface, Graphics *graphics);
-    ~GraphicsContext();
+    explicit GraphicsContext(Graphics &graphics);
     void set_foreground(const QColor &c);
     void set_background(const QColor &c);
-    void set_texture(struct graphics_image *img);
+    void set_texture(const struct graphics_image *img);
     void set_linewidth(int width);
     void set_dashes(int width, int offset, QVector<int> &dashes);
 
     NavitGraphicsContextInterface &get_context_interface();
 
    private:
-    NavitGraphicsContextInterface &m_contextInterface;
-    Graphics *m_graphics;
+    Graphics &m_graphics;
+    std::unique_ptr<NavitGraphicsContextInterface> m_contextInterface;
 };
+
 struct display_context {
-    Graphics *gra;
-    LayoutItemGraphElement *element;
-    GraphicsContext *gc;
-    GraphicsContext *gc_background;
-    struct graphics_image *img;
-    enum projection pro;
-    int mindist;
-    struct transformation *trans;
-    enum item_type type;
-    int maxlen;
+    Graphics *gra = nullptr;
+    LayoutItemGraphElement *element = nullptr;
+    std::unique_ptr<GraphicsContext> gc;
+    std::unique_ptr<GraphicsContext> gc_background;
+    const struct graphics_image *img = nullptr; /**< Owned by the image cache of the graphics */
+    enum projection pro {};
+    int mindist = 0;
+    struct transformation *trans = nullptr;
+    enum item_type type {};
 };
 
 /**
@@ -221,7 +210,7 @@ class Graphics : public QObject {
     Graphics(
         NavitInterface &navit, Graphics &parent_graphics, point *p, int w, int h, int wraparound,
         QObject *parent = nullptr);
-    ~Graphics();
+    ~Graphics() override;
     GraphicsFunctions &get_graphics_functions();
     NavitGraphicsInterface &get_graphics_interface();
     NavitInterface &get_navit_interface();
@@ -242,13 +231,12 @@ class Graphics : public QObject {
     void *get_data(const char *type);
     void add_callback(struct callback *cb);
     void remove_callback(struct callback *cb);
-    struct graphics_font *font_new(int size, int flags);
-    struct graphics_font *named_font_new(char *font, int size, int flags);
-    void font_destroy(struct graphics_font *gra_font);
-    struct graphics_image *image_new_scaled(QString &path, int w, int h);
-    struct graphics_image *image_new_scaled_rotated(QString &path, int w, int h, int rotate);
-    struct graphics_image *image_new(QString &path);
-    void image_free(struct graphics_image *img);
+    std::unique_ptr<graphics_font> font_new(int size, int flags);
+    std::unique_ptr<graphics_font> named_font_new(const QString &font, int size, int flags);
+    /* Images are owned by a cache that is shared with the overlays */
+    const struct graphics_image *image_new_scaled(QString &path, int w, int h);
+    const struct graphics_image *image_new_scaled_rotated(QString &path, int w, int h, int rotate);
+    const struct graphics_image *image_new(QString &path);
     void draw_mode(enum draw_mode_num mode, bool call_callback = false);
     void draw_lines(GraphicsContext *gc, std::span<const Point2i> p);
     void draw_circle(GraphicsContext *gc, Point2i p, int r);
@@ -261,8 +249,8 @@ class Graphics : public QObject {
     void get_text_bbox(struct graphics_font *font, QString &text, int dx, int dy, struct point *ret, int estimate);
     void overlay_disable(int disable);
     int is_disabled();
-    void draw_image(GraphicsContext *gc, struct point *p, struct graphics_image *img);
-    void draw_image_warp(GraphicsContext *gc, Point2i p, struct graphics_image *img);
+    void draw_image(GraphicsContext *gc, struct point *p, const struct graphics_image *img);
+    void draw_image_warp(GraphicsContext *gc, Point2i p, const struct graphics_image *img);
     int draw_drag(struct point *p);
     void background_gc(GraphicsContext *gc);
     void draw_text_std(int text_size, QString &text, Point2i p);
@@ -291,16 +279,15 @@ class Graphics : public QObject {
     void label_line(
         GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, std::span<const Point2i> points,
         QString &label);
-    void display_add(
-        struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
     static void static_dpi_patch(struct callback_list *l, enum attr_type type, int pcount, void **p, void *context);
 
-    GHashTable *getImageCacheHash();
     void set_layout(Layout *layout);
     void draw_background();
     void set_z_order(int z_order);
-    void display_context_free(struct display_context *dc);
-    void displayitem_draw(struct displayitem *di, Layout *layout, struct display_context *dc);
+    /**
+     * @brief Draw items with the element of a layout that is set in the display context
+     */
+    void displayitems_draw(std::span<struct displayitem> items, Layout *layout, struct display_context *dc);
     void font_destroy_all();
     int get_dpi_factor();
 
@@ -311,15 +298,13 @@ class Graphics : public QObject {
 
     callback_list *m_callbacks;
 
-    NavitGraphicsInterface &m_graphicsInterface;
-    NavitGraphicsContextInterface &m_contextInterface;
+    std::unique_ptr<NavitGraphicsInterface> m_graphicsInterface;
     GraphicsContext m_gcBackground;
     GraphicsContext m_gcMiddground;
     GraphicsContext m_gcForeground;
 
     QString m_default_font;
-    int m_font_len = 0;
-    graphics_font **m_font = nullptr;
+    std::array<std::unique_ptr<graphics_font>, 65> m_fonts; /**< Indexed by text size */
 
     point_rect m_r{};
     int m_font_size;
@@ -328,14 +313,17 @@ class Graphics : public QObject {
      * Counter for z_order of displayitems;
      */
     int m_current_z_order = 0;
-    GHashTable *m_image_cache_hash;
+    /** Images by path and size, contains `nullptr` for images that can't be loaded */
+    using ImageCache = std::unordered_map<QString, std::unique_ptr<graphics_image>>;
+    std::shared_ptr<ImageCache> m_image_cache;
     /* for dpi compensation */
     int m_dpi_factor;
 
     int dpi_unscale(int p);
     struct point dpi_unscale_point(struct point *p);
     int set_attr_do(struct attr *attr);
-    void image_new_helper(graphics_image *image, QString &path, char *name, int width, int height, int rotate);
+    void image_new_helper(
+        graphics_image *image, const QString &path, const QString &name, int width, int height, int rotate);
     struct graphics_font *get_font(int size);
     void draw_polygon_with_holes_clipped(
         GraphicsContext *gc, std::span<const Point2i> pin, const DisplayitemPolyHoles &holes);

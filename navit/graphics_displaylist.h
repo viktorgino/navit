@@ -1,7 +1,9 @@
 #ifndef NAVIT_DISPLAYLIST_GRAPHICS_H
 #define NAVIT_DISPLAYLIST_GRAPHICS_H
 
-#include <array>
+#include <span>
+#include <unordered_map>
+#include <vector>
 
 #include <QList>
 #include "graphics.h"
@@ -22,25 +24,24 @@ extern "C" {
 #include "mapset.h"
 }
 
-#define HASH_SIZE 1024
-struct hash_entry {
-    enum item_type type;
-    struct displayitem *di;
-};
-struct displaylist_icon_cache {
-    unsigned int seq;
-};
-
 class GraphicsDisplayList {
    public:
     GraphicsDisplayList(Graphics &graphics);
     ~GraphicsDisplayList();
 
-    void update_layers(QVector<LayoutLayer *> layers, int order);
-    void update_hash();
-    void clear_hash();
-    struct hash_entry *get_hash_entry(enum item_type type);
-    struct hash_entry *set_hash_entry(enum item_type type);
+    /**
+     * @brief Forget all item types. Only items of types that are added afterwards are loaded from the map.
+     */
+    void clear_types();
+    void add_type(enum item_type type);
+
+    /**
+     * @brief Get the loaded items of a type
+     *
+     * @return The items, `nullptr` if the type isn't part of the list
+     */
+    std::vector<displayitem> *get_items(enum item_type type);
+
     /**
      * @brief Returns selection structure based on displaylist transform, projection and order.
      * Use this function to get map selection if you are going to fetch complete item data from the map based on
@@ -51,9 +52,9 @@ class GraphicsDisplayList {
     map_selection *get_selection();
     /**
      * @brief Compare displayitems based on their zorder values.
-     * Use with g_list_insert_sorted to sort less shaded items to be before more shaded ones in the result list.
+     * Use to sort less shaded items to be before more shaded ones.
      */
-    static int cmp_zorder(const struct displayitem *a, const struct displayitem *b);
+    static bool cmp_zorder(const struct displayitem *a, const struct displayitem *b);
 
     /**
      * @brief Returns list of displayitems clicked at given coordinates. The deeper item is in current layout, the
@@ -61,12 +62,9 @@ class GraphicsDisplayList {
      * @param displaylist
      * @param p clicked point
      * @param radius radius of clicked area
-     * @returns GList of displayitems
+     * @returns The displayitems, which are valid until the map is loaded again
      */
-    GList *get_clicked_list(Point2i p, int radius);
-    struct displaylist_handle *open();
-    struct displayitem *next(struct displaylist_handle *dlh);
-    void close(struct displaylist_handle *dlh);
+    std::vector<displayitem *> get_clicked_list(Point2i p, int radius);
     void draw(struct transformation *trans, Layout *layout, int flags);
     void do_draw(int cancel, int flags);
     void load_mapset(
@@ -80,6 +78,7 @@ class GraphicsDisplayList {
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
     void xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout);
     void xdisplay_free();
+    void display_add(std::vector<displayitem> &items, struct item *item, std::span<const struct coord> coords);
 
    private:
     Graphics &m_graphics;
@@ -91,29 +90,19 @@ class GraphicsDisplayList {
     struct display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
-    int m_max_offset = 0;
     struct mapset *m_mapset = nullptr;
     struct mapset_handle *m_mapset_handle = nullptr;
     struct map *m = nullptr;
-    int conv = 0;
     struct map_selection *m_map_selection = nullptr;
     struct map_rect *m_map_rect = nullptr;
     struct callback *idle_cb = nullptr;
     struct event_idle *idle_ev = nullptr;
     unsigned int seq = 0;
-    std::array<hash_entry, HASH_SIZE> m_hash_entries{};
-    GList *m_selection = nullptr;
+    std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
+    std::vector<struct coord> m_coords; /**< Buffer for the coordinates of the item that is being loaded */
 
-    int displayitem_within_dist(struct displayitem *di, Point2i p, int dist);
-
-    void process_selection();
-    void process_selection_item(struct item *item);
-    void clear_selection();
-    void remove_selection(struct item *item, enum item_type type);
-    void add_selection(struct item *item, enum item_type type);
-
-    void display_add_holes(struct displayitem *di, struct item *item);
-    void display_add(
-        struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
+    void update_types();
+    bool displayitem_within_dist(const displayitem &di, Point2i p, int dist);
+    void display_add_holes(displayitem &di, struct item *item);
 };
 #endif

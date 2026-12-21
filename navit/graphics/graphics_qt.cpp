@@ -41,7 +41,9 @@ extern "C" {
 // #include <QDBusConnection>
 // #include <QDBusInterface>
 #include <QFile>
+#include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
@@ -69,50 +71,6 @@ extern "C" {
 #include "gui/navitvehiclesmodel.h"
 #include "gui/navitmapsmodel.h"
 
-struct graphics_font_priv {
-    QFont *font;
-};
-
-static void image_destroy(struct graphics_image_priv *img) {
-    //    dbg(lvl_debug, "enter");
-    delete img;
-}
-
-struct graphics_image_methods image_methods = {image_destroy};
-
-#if HAVE_FREETYPE
-static bool setup_freetype(bool is_root) {
-    if (is_root) {
-        struct font_priv *(*font_freetype_new)(void *meth);
-        /* get font plugin if present */
-        font_freetype_new = (struct font_priv * (*)(void *)) plugin_get_category(plugin_category_font, "freetype");
-        if (!font_freetype_new) {
-            dbg(lvl_error, "no freetype");
-            return NULL;
-        }
-        m_font_freetype_new = font_freetype_new;
-        font_freetype_new(&m_freetype_methods);
-        meth->font_new =
-            (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *, char *, int, int))
-                m_freetype_methods.font_new;
-        meth->get_text_bbox = (void (*)(
-            struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
-            int))m_freetype_methods.get_text_bbox;
-    }
-    else {
-        if (m_font_freetype_new) {
-            m_font_freetype_new = m_font_freetype_new;
-            m_font_freetype_new(&m_freetype_methods);
-            meth->font_new = (struct graphics_font_priv * (*)(struct graphics_priv *, struct graphics_font_methods *,
-                                                              char *, int, int)) m_freetype_methods.font_new;
-            meth->get_text_bbox = (void (*)(
-                struct graphics_priv *, struct graphics_font_priv *, char *, int, int, struct point *,
-                int))m_freetype_methods.get_text_bbox;
-        }
-    }
-}
-#endif
-
 GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent)
     : QObject(parent), m_parent(nullptr), m_root(*this), m_callbacks(cbl), m_size(200, 200) {
     qDebug() << "graphics_qt_new";
@@ -136,16 +94,9 @@ GraphicsQt::GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInter
       m_position(p.x, p.y) {
     qDebug() << "graphics_qt_new::overlay";
     m_parent->overlay_add(*this);
-
-#if HAVE_FREETYPE
-    setup_freetype(false);
-#endif
 }
 
 GraphicsQt::~GraphicsQt() {
-#if HAVE_FREETYPE
-    m_freetype_methods.destroy();
-#endif
     if (m_parent)
         m_parent->overlay_remove(*this);
     else
@@ -184,84 +135,57 @@ void GraphicsQt::post_to_render_thread(std::function<void()> task) { qt_event_po
 
 void GraphicsQt::stop_render_thread() { qt_event_stop(); }
 
-struct graphics_image_priv *GraphicsQt::image_new(
-    struct graphics_image_methods *meth, QString &path, int *w, int *h, struct point *hot, int rotation) {
-    struct graphics_image_priv *image_priv;
-    //        dbg(lvl_debug,"enter %s, %d %d", path, *w, *h);
-    if (path[0] == 0) {
-        dbg(lvl_debug, "Refuse to load image without path");
-        return NULL;
-    }
-    QString key(path);
-    QString renderer_key(key);
-    int index = key.lastIndexOf(".");
-    QString extension;
-    if (index > 0) {
-        extension = key.right(index);
-    }
-    QFile imagefile(key);
-    if (!imagefile.exists()) {
-        /* file doesn't exit. Either navit wants us to guess file name by
-         * ommitting exstension, or the file does really not exist.
-         */
-        if (extension != "") {
-            /*file doesn't exist. give up */
-            qWarning() << "File does not exist: " << path;
-            return NULL;
-        }
-        else {
-            /* add ".svg" for renderer to try .svg file first in renderer */
-            dbg(lvl_debug, "Guess extension on %s", path.toLocal8Bit().data());
-            renderer_key += ".svg";
-        }
-    }
-    image_priv = new graphics_image_priv;
-    *meth = image_methods;
-
-    /* check if this can be rendered */
-    if (renderer_key.endsWith("svg")) {
-        QSvgRenderer renderer(renderer_key);
+/**
+ * @brief Render or load an image file
+ *
+ * @param size Size to render vector images with, invalid to use the default size of the image
+ */
+static QImage load_image(const QString &path, QSize size) {
+    if (path.endsWith(".svg") || path.endsWith(".svgz")) {
+        QSvgRenderer renderer(path);
         if (renderer.isValid()) {
-            dbg(lvl_debug, "render %s", path.toLocal8Bit().data());
-            /* try to render this */
             /* assume "standard" size if size is not given */
-            if (*w <= 0) *w = renderer.defaultSize().width();
-            if (*h <= 0) *h = renderer.defaultSize().height();
-            image_priv->image = QImage(*w, *h, QImage::Format_ARGB32_Premultiplied);
-            image_priv->image.fill(Qt::transparent);
-            QPainter painter(&image_priv->image);
+            if (size.width() <= 0) size.setWidth(renderer.defaultSize().width());
+            if (size.height() <= 0) size.setHeight(renderer.defaultSize().height());
+            QImage image(size, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
             renderer.render(&painter);
+            return image;
         }
     }
+    return QImage(path).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
 
-    if (image_priv->image.isNull()) {
-        /*cannot be rendered. try to load it */
-        dbg(lvl_debug, "cannot render %s", path.toLocal8Bit().data());
-        image_priv->image = QImage(key).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+std::unique_ptr<NavitGraphicsImageInterface> GraphicsQt::image_new(
+    const QString &path, int *w, int *h, struct point *hot, int rotation) {
+    if (path.isEmpty()) {
+        dbg(lvl_debug, "Refuse to load image without path");
+        return nullptr;
+    }
+    QString file = path;
+    if (!QFile::exists(file)) {
+        /* Either navit wants us to guess file name by ommitting the extension, or the file does really not exist. */
+        if (!QFileInfo(file).suffix().isEmpty()) return nullptr;
+        file += ".svg";
+        if (!QFile::exists(file)) return nullptr;
     }
 
-    /* check if we got image */
-    if (image_priv->image.isNull()) {
-        delete image_priv;
-        return NULL;
+    const QSize size(*w, *h);
+    QImage image = load_image(file, size);
+    if (image.isNull()) {
+        dbg(lvl_warning, "can't load image %s", file.toLocal8Bit().data());
+        return nullptr;
     }
+    if (!size.isEmpty() && image.size() != size) image = image.scaled(size);
 
-    /* check if we need to scale this */
-    if (*w > 0 && *h > 0 && image_priv->image.size() != QSize(*w, *h)) {
-        dbg(lvl_debug, "scale image %s, %d->%d,%d->%d", path.toLocal8Bit().data(), image_priv->image.width(), *w,
-            image_priv->image.height(), *h);
-        image_priv->image = image_priv->image.scaled(*w, *h, Qt::IgnoreAspectRatio, Qt::FastTransformation);
-    }
-
-    *w = image_priv->image.width();
-    *h = image_priv->image.height();
-    //        dbg(lvl_debug, "Got (%d,%d)", *w,*h);
+    *w = image.width();
+    *h = image.height();
     if (hot) {
         hot->x = *w / 2;
         hot->y = *h / 2;
     }
-
-    return image_priv;
+    return std::make_unique<GraphicsImageQt>(image);
 }
 
 static QPolygon to_polygon(std::span<const Point2i> points) {
@@ -338,107 +262,31 @@ void GraphicsQt::draw_circle(NavitGraphicsContextInterface *gc, struct point *p,
  * Renders given text on gr surface. Draws nice contrast outline around text.
  */
 void GraphicsQt::draw_text(
-    NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, struct graphics_font_priv *font,
+    NavitGraphicsContextInterface *fg, NavitGraphicsContextInterface *bg, const NavitGraphicsFontInterface *font,
     QString &text, struct point *p, int dx, int dy) {
-    dbg(lvl_debug, "enter gr=%p, fg=%p, bg=%p pos(%d,%d) d(%d, %d) %s", this, fg, bg, p->x, p->y, dx, dy,
-        text.toLocal8Bit().data());
+    if (!m_painter || !font) return;
 
-    GraphicsContextQt *fgContext = dynamic_cast<GraphicsContextQt *>(fg);
-    // GraphicsContextQt *bgContext = dynamic_cast<GraphicsContextQt *>(bg);
-    if (!m_painter) return;
-#if HAVE_FREETYPE
-    struct font_freetype_text *t;
-    struct font_freetype_glyph *g, **gp;
-    QColor transparent = {0x0000, 0x0000, 0x0000, 0x0000};
-    QColor fgc;
-    QColor bgc;
-    QColor temp;
+    const QTransform saved = m_painter->worldTransform();
+    const qreal cos = dx / 65536.0;
+    const qreal sin = dy / 65536.0;
+    m_painter->setWorldTransform(QTransform(cos, sin, -sin, cos, p->x, p->y), true);
 
-    int i, x, y;
-
-    if (!font) return;
-    /* extract colors */
-    fgc.r = fg->pen->color().red() << 8;
-    fgc.g = fg->pen->color().green() << 8;
-    fgc.b = fg->pen->color().blue() << 8;
-    fgc.a = fg->pen->color().alpha() << 8;
-    if (bg != nullptr) {
-        bgc.r = bg->pen->color().red() << 8;
-        bgc.g = bg->pen->color().green() << 8;
-        bgc.b = bg->pen->color().blue() << 8;
-        bgc.a = bg->pen->color().alpha() << 8;
-    }
-    else {
-        bgc = transparent;
-    }
-
-    t = m_freetype_methods.text_new(text, (struct font_freetype_font *)font, dx, dy);
-    x = p->x << 6;
-    y = p->y << 6;
-    gp = t->glyph;
-    i = t->glyph_count;
-    if (bg) {
-        while (i-- > 0) {
-            g = *gp++;
-            if (g->w && g->h) {
-                unsigned char *data;
-                QImage img(g->w + 2, g->h + 2, QImage::Format_ARGB32_Premultiplied);
-                data = img.bits();
-                m_freetype_methods.get_shadow(g, (unsigned char *)data, img.bytesPerLine(), &bgc, &transparent);
-
-                painter->drawImage(((x + g->x) >> 6) - 1, ((y + g->y) >> 6) - 1, img);
-            }
-            x += g->dx;
-            y += g->dy;
-        }
-    }
-    x = p->x << 6;
-    y = p->y << 6;
-    gp = t->glyph;
-    i = t->glyph_count;
-    while (i-- > 0) {
-        g = *gp++;
-        if (g->w && g->h) {
-            unsigned char *data;
-            QImage img(g->w, g->h, QImage::Format_ARGB32_Premultiplied);
-            data = img.bits();
-            m_freetype_methods.get_glyph(g, (unsigned char *)data, img.bytesPerLine(), &fgc, &bgc, &transparent);
-            painter->drawImage((x + g->x) >> 6, (y + g->y) >> 6, img);
-        }
-        x += g->dx;
-        y += g->dy;
-    }
-    m_freetype_methods.text_destroy(t);
-#else
-    qreal m_dx = ((qreal)dx) / 65536.0;
-    qreal m_dy = ((qreal)dy) / 65536.0;
-    QTransform sav = m_painter->worldTransform();
-    QTransform m(m_dx, m_dy, -m_dy, m_dx, p->x, p->y);
-    m_painter->setWorldTransform(m, TRUE);
-    m_painter->setFont(*font->font);
-
-    QPen outline;
     QPainterPath path;
-    // outline.setColor(bgContext->pen().color());
-    // TODO: find an universal way for setting this
-    outline.setColor(QColor(0, 0, 0, 200));
-    outline.setWidth(3);
-    m_painter->setPen(outline);
-    path.addText(0, 0, *font->font, text);
-    m_painter->drawPath(path);
+    path.addText(0, 0, static_cast<const GraphicsFontQt *>(font)->font(), text);
+    if (bg) {
+        const QColor color = static_cast<GraphicsContextQt *>(bg)->pen().color();
+        m_painter->strokePath(path, QPen(color, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    }
+    m_painter->fillPath(path, static_cast<GraphicsContextQt *>(fg)->pen().color());
 
-    // Paint fg
-    m_painter->setPen(fgContext->pen());
-    m_painter->drawText(0, 0, text);
-
-    m_painter->setWorldTransform(sav);
-#endif
+    m_painter->setWorldTransform(saved);
 }
 
-void GraphicsQt::draw_image(NavitGraphicsContextInterface *fg, struct point *p, struct graphics_image_priv *img) {
+void GraphicsQt::draw_image(
+    NavitGraphicsContextInterface *fg, struct point *p, const NavitGraphicsImageInterface *img) {
     //        dbg(lvl_debug,"enter");
     if (m_painter != nullptr)
-        m_painter->drawImage(p->x, p->y, img->image);
+        m_painter->drawImage(p->x, p->y, static_cast<const GraphicsImageQt *>(img)->image());
     else
         dbg(lvl_debug, "Try to draw image, but no painter");
 }
@@ -566,11 +414,6 @@ void *GraphicsQt::get_data(char const *type) {
     return NULL;
 }
 
-void GraphicsQt::image_free(struct graphics_image_priv *priv) {
-    //        dbg(lvl_debug,"enter");
-    delete priv;
-}
-
 /**
  * @brief	Calculate pixel space required for font display.
  * @param	gr	own private context
@@ -584,14 +427,14 @@ void GraphicsQt::image_free(struct graphics_image_priv *priv) {
  * Calculates the bounding box around the given text.
  */
 void GraphicsQt::get_text_bbox(
-    struct graphics_font_priv *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
+    const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret, int estimate) {
     int i;
     struct point pt;
     QRect r;
     //        dbg(lvl_debug,"enter %s %d %d", text, dx, dy);
 
     /* use QFontMetrix for bbox calculation as we do not always have a painter */
-    QFontMetrics fm(*font->font);
+    QFontMetrics fm(static_cast<const GraphicsFontQt *>(font)->font());
     r = fm.boundingRect(text);
 
     /* low left */
@@ -676,7 +519,7 @@ navit_float GraphicsQt::get_dpi() {
 }
 
 void GraphicsQt::draw_image_warp(
-    NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) {}
+    NavitGraphicsContextInterface *fg, struct point *p, int count, const NavitGraphicsImageInterface *img) {}
 
 int GraphicsQt::set_attr(struct attr *attr) { return 1; }
 
@@ -686,18 +529,6 @@ void GraphicsQt::hide_native_keyboard(struct graphics_keyboard *kbd) {}
 
 #pragma region end
 #pragma region GraphicsContext
-
-GraphicsContextQt::GraphicsContextQt() : m_brush(Qt::SolidPattern) {}
-
-GraphicsContextQt::~GraphicsContextQt() {}
-
-QPen &GraphicsContextQt::pen() { return m_pen; }
-
-QBrush &GraphicsContextQt::brush() { return m_brush; }
-
-QPen &GraphicsContextQt::bg_pen() { return m_bg_pen; }
-
-QBrush &GraphicsContextQt::bg_brush() { return m_bg_brush; }
 
 void GraphicsContextQt::set_linewidth(int w) {
     //        dbg(lvl_debug,"enter gc=%p, %d", gc, w);
@@ -729,50 +560,38 @@ void GraphicsContextQt::set_foreground(const QColor &c) {
     m_brush.setColor(c);
 }
 
-void GraphicsContextQt::set_background(const QColor &c) {
-    m_bg_pen.setColor(c);
-    m_bg_brush.setColor(c);
-}
+/* There is nothing that is drawn with the background colour, text gets its outline from a separate context */
+void GraphicsContextQt::set_background(const QColor &c) {}
 
-void GraphicsContextQt::set_texture(struct graphics_image *img) {
+void GraphicsContextQt::set_texture(const NavitGraphicsImageInterface *img) {
     if (!img) {
         // disable texture mode
-        m_brush.setStyle(Qt::SolidPattern);
+        m_brush = QBrush(m_brush.color());
+        return;
     }
-    else {
-        // set and enable texture
-        const QImage &image = img->priv->image;
-        QImage background(image.size(), QImage::Format_ARGB32_Premultiplied);
-        // Use fill color
-        background.fill(m_brush.color());
-        // Blit the (transparent) image on it.
-        QPainter(&background).drawImage(0, 0, image);
-        // Set the texture to the brush.
-        m_brush.setTextureImage(background);
-    }
+    const QImage &image = static_cast<const GraphicsImageQt *>(img)->image();
+    QImage background(image.size(), QImage::Format_ARGB32_Premultiplied);
+    // Use fill color
+    background.fill(m_brush.color());
+    // Blit the (transparent) image on it.
+    QPainter(&background).drawImage(0, 0, image);
+    // Set the texture to the brush.
+    m_brush.setTextureImage(background);
 }
 
 #pragma endregion
 #pragma region Fonts
 
-void GraphicsQt::font_destroy(struct graphics_font_priv *font) {
-    //        dbg(lvl_debug,"enter");
-    if (font->font != nullptr) delete (font->font);
-    g_free(font);
-}
-
 /**
- * List of font families to use, in order of preference
+ * List of font families to use if the one of the layout isn't available, in order of preference
  */
-static const char *fontfamilies[] = {
-    "Liberation Sans", "Arial", "NcrBI4nh", "luximbi", "FreeSans", "DejaVu Sans", NULL,
+static const QStringList font_families = {
+    "Liberation Sans", "Arial", "Noto Sans", "DejaVu Sans", "FreeSans", "NcrBI4nh", "luximbi",
 };
 
 /**
  * @brief	Allocate a font context
- * @param	gr	own private context
- * @param	meth	fill this structure with correct functions to be called with handle as interface to font
- * @param	font	font family e.g. "Arial"
+ * @param	family	font family e.g. "Arial"
  * @param	size	Font size in 16.6 fractional points @ 300dpi. This is bullsh***. The encoding is freetypes
  *          16.6 fixed point format usually giving points. One point is usually 72th part of an inch. But
  *          navit does not honor dpi correct. It's traditionally used freetype backend is fixed to 300 dpi.
@@ -781,66 +600,44 @@ static const char *fontfamilies[] = {
  *
  * @return	font handle
  *
- * Allocates a font handle and returnes filled interface stucture
+ * Falls back to one of font_families, and to the default font of Qt if there is none of them.
  */
+std::unique_ptr<NavitGraphicsFontInterface> GraphicsQt::font_new(const QString &family, int size, int flags) {
+    static const bool have_fonts = [] {
+        const bool ret = !QFontDatabase::families().isEmpty();
+        if (!ret) qWarning() << "No fonts found, labels won't be readable. Install one of" << font_families;
+        return ret;
+    }();
+    Q_UNUSED(have_fonts);
 
-graphics_font_priv *GraphicsQt::font_new(char *font, int size, int flags) {
-    int a = 0;
-    struct graphics_font_priv *font_priv;
-    dbg(lvl_debug, "enter (font %s, %d, 0x%x)", font, size, flags);
-    font_priv = g_new0(struct graphics_font_priv, 1);
-    font_priv->font = new QFont(fontfamilies[0]);
-    if (font != nullptr) font_priv->font->setFamily(font);
-    /* search for exact font match */
-    while ((!font_priv->font->exactMatch()) && (fontfamilies[a] != nullptr)) {
-        font_priv->font->setFamily(fontfamilies[a]);
-        a++;
-    }
-    if (font_priv->font->exactMatch()) {
-        dbg(lvl_debug, "Exactly matching font: %s", font_priv->font->family().toUtf8().data());
-    }
-    else {
-        /* set any font*/
-        if (font != nullptr) {
-            font_priv->font->setFamily(font);
-        }
-        else {
-            font_priv->font->setFamily(fontfamilies[0]);
-        }
-        dbg(lvl_debug, "No matching font. Resort to: %s", font_priv->font->family().toUtf8().data());
-    }
-
+    QStringList families = font_families;
+    if (!family.isEmpty()) families.prepend(family);
+    QFont font(families);
     /* Convert silly font size to pixels. by 64 is to convert fixpoint to int. */
     // TODO : Fix below calculation
-    font_priv->font->setPixelSize(((size * 400) / 72) / 64);
-    // font_priv->font->setStyleStrategy(QFont::PreferAntialias);
-    // font_priv->font->setStyleStrategy(QFont::NoSubpixelAntialias);
-    /* Check for bold font */
-    if (flags) {
-        font_priv->font->setBold(true);
-    }
-
-    return font_priv;
+    font.setPixelSize(std::max(((size * 400) / 72) / 64, 1));
+    font.setBold(flags);
+    return std::make_unique<GraphicsFontQt>(font);
 }
 #pragma endregion
 #pragma region "Register plugin"
 
-NavitGraphicsInterface *new_qt_graphics(NavitInterface &navit, callback_list *cbl) {
-    return new GraphicsQt(navit, cbl);
+static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics(NavitInterface &navit, callback_list *cbl) {
+    return std::make_unique<GraphicsQt>(navit, cbl);
 }
 
-NavitGraphicsInterface *new_qt_graphics_overlay(point p, int w, int h, int wraparound, NavitGraphicsInterface &parent) {
-    return new GraphicsQt(p, w, h, wraparound, parent);
+static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics_overlay(
+    point p, int w, int h, int wraparound, NavitGraphicsInterface &parent) {
+    return std::make_unique<GraphicsQt>(p, w, h, wraparound, parent);
 }
 
-NavitGraphicsContextInterface *new_qt_graphics_context() { return new GraphicsContextQt(); }
+static std::unique_ptr<NavitGraphicsContextInterface> new_qt_graphics_context() {
+    return std::make_unique<GraphicsContextQt>();
+}
 
-GraphicsFunctions *get_graphics_functions() {
-    return new GraphicsFunctions{
-        new_qt_graphics,
-        new_qt_graphics_overlay,
-        new_qt_graphics_context,
-    };
+static GraphicsFunctions *get_graphics_functions() {
+    static GraphicsFunctions functions = {new_qt_graphics, new_qt_graphics_overlay, new_qt_graphics_context};
+    return &functions;
 }
 
 static void init_graphics_qt_resources() { Q_INIT_RESOURCE(graphics_qt); }
