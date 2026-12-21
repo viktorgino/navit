@@ -13,6 +13,7 @@
 #include "core/core_thread.h"
 #include "core/map_set.h"
 #include "core/map_transform.h"
+#include "core/router.h"
 
 extern "C" {
 #include "coord.h"
@@ -64,6 +65,8 @@ class GraphicsDisplayList {
      * @param async Return right away, and load the map while there is nothing else to do
      */
     void load_mapset(struct mapset *mapset, const Transform &trans, Layout *layout, int async, int flags);
+    /** Set the route geometry to draw directly without a virtual route map layer */
+    void set_route(const RouteResult &route);
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
@@ -89,8 +92,12 @@ class GraphicsDisplayList {
     unsigned int seq = 0;
     std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
 
+    // Direct route geometry overlay (rendered without a virtual map layer)
+    RouteResult m_route;
+
     void set_transform(const Transform &trans);
     void update_types();
+    void append_route_items();
     bool displayitem_within_dist(const displayitem &di, Point2i p, int dist);
 };
 #endif

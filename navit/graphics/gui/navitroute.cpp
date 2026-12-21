@@ -6,6 +6,7 @@
 
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/router.h"
 #include "core/tracking.h"
 
 NavitRoute::NavitRoute() : m_status(Invalid) {}
@@ -79,16 +80,17 @@ void read_navigation(struct navigation *nav, RouteSnapshot &ret) {
     }
 }
 
-void read_route(struct route *route, RouteSnapshot &ret) {
-    struct attr attr;
-    if (route_get_attr(route, attr_destination_length, &attr, nullptr))
-        ret.distance =
-            take_text(attr_to_text_ext(&attr, nullptr, attr_format_with_units, attr_format_default, nullptr));
-    if (route_get_attr(route, attr_destination_time, &attr, nullptr)) {
-        char separators[] = ": ads :";
-        ret.timeLeft =
-            take_text(attr_to_text_ext(&attr, separators, attr_format_with_units, attr_format_default, nullptr));
-    }
+void read_route(const Router *router, RouteSnapshot &ret) {
+    const RouteResult res = router->result();
+    if (res.segments.empty()) return;
+    struct attr attr{};
+    attr.type = attr_destination_length;
+    attr.u.num = res.totalDistance;
+    ret.distance = take_text(attr_to_text_ext(&attr, nullptr, attr_format_with_units, attr_format_default, nullptr));
+    attr.type = attr_destination_time;
+    attr.u.num = res.totalTime;
+    char separators[] = ": ads :";
+    ret.timeLeft = take_text(attr_to_text_ext(&attr, separators, attr_format_with_units, attr_format_default, nullptr));
 }
 
 void read_tracking(const Tracking *tracking, RouteSnapshot &ret) {
@@ -107,7 +109,7 @@ RouteSnapshot read_snapshot(NavitInterface &navit) {
         [&] {
             ret.destinationCount = navit.get_destination_count();
             if (struct navigation *nav = navit.get_navigation()) read_navigation(nav, ret);
-            if (struct route *route = navit.get_route()) read_route(route, ret);
+            if (Router *router = navit.get_route()) read_route(router, ret);
             if (Tracking *tracking = navit.get_tracking()) read_tracking(tracking, ret);
         },
         true);

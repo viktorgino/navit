@@ -6,16 +6,9 @@
 #include "config_loader.h"
 #include "core/geo_coord.h"
 #include "core/map_transform.h"
+#include "core/router.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
-
-extern "C" {
-#include "route.h"
-}
-
-struct RouteDeleter {
-    void operator()(struct route *route) const { route_destroy(route); }
-};
 
 /** The profiles in navit_vehicleprofiles.json, and what they mean for a route */
 class TestVehicleProfiles : public QObject {
@@ -66,25 +59,19 @@ class TestVehicleProfiles : public QObject {
 
         const MapFixture::MapPtr map = MapFixture::open("textfile", file.fileName());
         const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
-        struct attr *attrs[] = {nullptr};
-        const std::unique_ptr<struct route, RouteDeleter> route(route_new(nullptr, attrs));
-        route_set_mapset(route.get(), mapset.get());
-        route_set_projection(route.get(), projection_mg);
-        route_set_profile(route.get(), &profile);
-        if (route_get_profile(route.get()) != &profile) return {};
+        Router router;
+        router.setMapSet(MapSet(mapset.get()));
+        router.setProjection(projection_mg);
+        router.setProfile(&profile);
+        if (!router.profile()) return {};
 
-        const auto place = [](double lng) {
-            const std::optional<Point2i> c = from_geo(projection_mg, {51.5, lng});
-            return pcoord{projection_mg, c->x, c->y};
-        };
-        struct pcoord start = place(back ? 0.0125 : -0.0025), end = place(back ? -0.0025 : 0.0125);
-        route_set_position(route.get(), &start);
-        route_set_destination(route.get(), &end, 0);
-        struct attr length{}, time{};
-        if (!route_get_attr(route.get(), attr_destination_length, &length, nullptr) ||
-            !route_get_attr(route.get(), attr_destination_time, &time, nullptr))
-            return {};
-        return {length.u.num, time.u.num};
+        const auto place = [](double lng) { return *from_geo(projection_mg, {51.5, lng}); };
+        const Point2i start = place(back ? 0.0125 : -0.0025), end = place(back ? -0.0025 : 0.0125);
+        router.setPosition(start, projection_mg, false);
+        router.setDestination({end, projection_mg, {}}, false);
+        const RouteResult res = router.result();
+        if (res.segments.empty()) return {};
+        return {res.totalDistance, res.totalTime};
     }
 
     /** Text files only have decimal numbers */
@@ -94,7 +81,6 @@ class TestVehicleProfiles : public QObject {
     void initTestCase() {
         QVERIFY(m_dir.isValid());
         QVERIFY(MapFixture::init());
-        route_init();
 
         NavitVehicleProfilesConfig config;
         QString error;

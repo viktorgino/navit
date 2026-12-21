@@ -87,11 +87,8 @@ void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
 }
 
 void PluginLoader::loadRoute(NavitRouteConfig &route) {
-    struct attr route_attr{};
-    route_attr.type = attr_destination_distance;
-    route_attr.u.num = route.destination_distance;
-    struct attr *attrs[] = {&route_attr, nullptr};
-    m_current_route = route_new(NULL, attrs);
+    m_current_route = new Router(route.destination_distance > 0 ? route.destination_distance : 50, this);
+    m_route_bridge = std::make_unique<struct route>(m_current_route);
 }
 
 void PluginLoader::loadNavigation(NavitNavigationConfig &navigation) {
@@ -171,7 +168,9 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
 
 Tracking *PluginLoader::getTracking() { return m_current_tracking; }
 
-route *PluginLoader::getRoute() { return m_current_route; }
+Router *PluginLoader::getRoute() { return m_current_route; }
+
+struct route *PluginLoader::getRouteBridge() { return m_route_bridge.get(); }
 
 navigation *PluginLoader::getNavigation() { return m_current_navigation; }
 

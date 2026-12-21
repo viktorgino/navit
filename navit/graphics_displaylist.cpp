@@ -119,6 +119,49 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
 #pragma endregion
 #pragma region Draw
 
+void GraphicsDisplayList::set_route(const RouteResult &route) { m_route = route; }
+
+void GraphicsDisplayList::append_route_items() {
+    if (!m_trans) return;
+    const projection dstPro = m_trans->pro();
+    const auto toView = [&](Point2i p) {
+        return m_route.pro == dstPro ? p : convert_projection(p, m_route.pro, dstPro);
+    };
+
+    if (std::vector<displayitem> *items = get_items(type_street_route)) {
+        for (const PointList &poly : m_route.geometry) {
+            if (poly.size() < 2) continue;
+            displayitem &di = items->emplace_back();
+            di.item.type = type_street_route;
+            di.coords.reserve(poly.size());
+            for (const Point2i &p : poly) di.coords.push_back(toView(p));
+        }
+    }
+    if (!m_route.geometry.empty() && !m_route.geometry.front().empty()) {
+        const enum item_type startType = m_route.startReverse ? type_route_start_reverse : type_route_start;
+        if (std::vector<displayitem> *items = get_items(startType)) {
+            displayitem &di = items->emplace_back();
+            di.item.type = startType;
+            di.coords.push_back(toView(m_route.geometry.front().front()));
+        }
+        if (std::vector<displayitem> *items = get_items(type_route_end)) {
+            displayitem &di = items->emplace_back();
+            di.item.type = type_route_end;
+            di.coords.push_back(toView(m_route.geometry.back().back()));
+        }
+    }
+    if (m_route.waypoints.size() > 1) {
+        if (std::vector<displayitem> *items = get_items(type_waypoint)) {
+            for (std::size_t i = 0; i + 1 < m_route.waypoints.size(); ++i) {
+                const RouteWaypoint &wp = m_route.waypoints[i];
+                displayitem &di = items->emplace_back();
+                di.item.type = type_waypoint;
+                di.coords.push_back(wp.pro == dstPro ? wp.point : convert_projection(wp.point, wp.pro, dstPro));
+            }
+        }
+    }
+}
+
 void GraphicsDisplayList::do_draw(int cancel, int flags) {
     int workload = 0;
 
@@ -150,6 +193,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     m_cursor.reset();
     busy = 0;
     if (cancel) return;
+    append_route_items();
     qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
     if (m_trans) draw(*m_trans, m_layout, flags);
 }

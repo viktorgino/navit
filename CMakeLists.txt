@@ -9,6 +9,7 @@ project(
 include_directories("${CMAKE_BINARY_DIR}")
 
 option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(NAVIT_ENABLE_TRAFFIC "Enable optional traffic subsystem" OFF)
 if(NAVIT_ENABLE_SANITIZERS)
     if(MSVC)
         message(WARNING "NAVIT_ENABLE_SANITIZERS is only configured for GCC/Clang builds.")

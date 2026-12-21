@@ -4,13 +4,13 @@
 
 #include "NavitInterfaces.h"
 #include "core/core_thread.h"
+#include "core/router.h"
 #include "core/tracking.h"
 #include <cmath>
 
 extern "C" {
 #include "debug.h"
 #include "map.h"
-#include "route.h"
 #include "transform.h"
 }
 
@@ -51,7 +51,7 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     int set_attr_do(struct attr *attr);
     int m_interval = 1000;
     int m_position_set = 0;
-    struct route *m_route = nullptr;
+    Router *m_router = nullptr;
     struct coord_geo m_geo{};
     struct coord m_last{};
     double m_config_speed = 40;

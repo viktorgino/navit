@@ -8,13 +8,13 @@
 
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/router.h"
 
 extern "C" {
 #include "attr.h"
 #include "config.h"
 #include "item.h"
 #include "map.h"
-#include "route.h"
 }
 
 namespace {
@@ -61,7 +61,6 @@ Tracking::Tracking(const TrackingConfig &config, QObject *parent) : QObject(pare
     m_streets.reserve(256);
     m_coordPool.reserve(2048);
     m_anglePool.reserve(2048);
-    m_streetDataBuf.reserve(sizeof(struct street_data) + 64 * sizeof(struct coord));
 }
 
 void Tracking::setConfig(const TrackingConfig &config) {
@@ -80,7 +79,7 @@ void Tracking::setMapSet(MapSet mapset) {
 
 void Tracking::setProfile(const VehicleProfile *profile) { m_profile = profile; }
 
-void Tracking::setRoute(struct route *route) { m_route = route; }
+void Tracking::setRouter(const Router *router) { m_router = router; }
 
 void Tracking::setProjection(projection pro) {
     if (m_pro != pro) {
@@ -106,28 +105,6 @@ std::span<const Point2i> Tracking::currentStreetCoords() const {
     if (!m_currStreetIndex || *m_currStreetIndex >= m_streets.size()) return {};
     const CandidateStreet &st = m_streets[*m_currStreetIndex];
     return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
-}
-
-const struct street_data *Tracking::currentStreetData() const {
-    if (!m_currStreetIndex || *m_currStreetIndex >= m_streets.size()) return nullptr;
-    const CandidateStreet &st = m_streets[*m_currStreetIndex];
-    const std::size_t needed = sizeof(struct street_data) + st.coordCount * sizeof(struct coord);
-    if (m_streetDataBuf.size() < needed) m_streetDataBuf.resize(needed);
-
-    auto *sd = reinterpret_cast<struct street_data *>(m_streetDataBuf.data());
-    sd->item = {};
-    sd->item.type = st.ref.type;
-    sd->item.id_hi = st.ref.id_hi;
-    sd->item.id_lo = st.ref.id_lo;
-    sd->item.map = st.ref.map;
-    sd->count = static_cast<int>(st.coordCount);
-    sd->flags = st.flags;
-    sd->maxspeed = st.maxspeed;
-    for (std::size_t i = 0; i < st.coordCount; ++i) {
-        const Point2i pt = m_coordPool[st.coordOffset + i];
-        sd->c[i] = {pt.x, pt.y};
-    }
-    return sd;
 }
 
 void Tracking::reloadLines(Point2i center) {
@@ -232,14 +209,7 @@ int Tracking::scoreSegment(const CandidateStreet &street, int segIdx, Point2i &c
     if (value >= bestScore) return value;
 
 #ifdef USE_ROUTING
-    if (m_config.routePref && m_route) {
-        struct item item{};
-        item.type = street.ref.type;
-        item.id_hi = street.ref.id_hi;
-        item.id_lo = street.ref.id_lo;
-        item.map = street.ref.map;
-        if (!route_contains(m_route, &item)) value += m_config.routePref;
-    }
+    if (m_config.routePref && m_router && !m_router->contains(street.ref)) value += m_config.routePref;
 #endif
     if (m_config.overspeedPercentPref && m_config.overspeedPref && m_profile) {
         if (const RoadProfile *rp = m_profile->road(street.ref.type)) {

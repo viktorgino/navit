@@ -62,7 +62,6 @@ extern "C" {
 #include "traffic.h"
 #include "param.h"
 #include "data_window.h"
-#include "route.h"
 #include "navigation.h"
 #include "speech.h"
 #include "log.h"
@@ -252,12 +251,13 @@ void Navit::draw_displaylist() {
     });
 }
 
-void Navit::redraw_route(struct route *route, struct attr *attr) {
-    int updated;
-    if (attr->type != attr_route_status) return;
-    updated = attr->u.num;
+void Navit::onRouteStatusChanged(RouteStatus status) {
+    if (status == RouteStatus::DoneNew || status == RouteStatus::DoneIncremental ||
+        status == RouteStatus::NoDestination || status == RouteStatus::NotFound) {
+        emit m_signals.routeChanged();
+    }
     if (m_ready != 3) return;
-    if (updated != route_status_path_done_new) return;
+    if (status != RouteStatus::DoneNew) return;
     if (m_plugins.getVehicle()) {
         if (m_plugins.getVehicle()->getFollowCursor() == 1) return;
         if (m_plugins.getVehicle()->getFollowCursor() <= m_plugins.getVehicle()->getFollow())
@@ -265,6 +265,8 @@ void Navit::redraw_route(struct route *route, struct attr *attr) {
     }
     requestDraw();
 }
+
+void Navit::onRouteUpdated(const RouteResult &result) { m_displaylist.set_route(result); }
 
 void Navit::handle_resize(int w, int h) {
     m_ready |= 2;
@@ -544,14 +546,17 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
             m_bookmarks.addRecent({text, to_geo(c->pro, {c->x, c->y})});
         }
 
-        if (m_plugins.getRoute()) {
+        if (Router *router = m_plugins.getRoute()) {
             struct attr attr;
             get_attr(attr_waypoints_flag, &attr, NULL);
-            if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
-                route_set_destination(m_plugins.getRoute(), c, async);
+            if (!c) {
+                router->setDestinations({}, async != 0);
+            }
+            else if (m_config.waypoints_flag == 0 || router->destinationCount() == 0) {
+                router->setDestination({{c->x, c->y}, c->pro, text}, async != 0);
             }
             else {
-                route_append_destination(m_plugins.getRoute(), c, async);
+                router->appendDestination({{c->x, c->y}, c->pro, text}, async != 0);
             }
         }
         save_destinations(text);
@@ -593,7 +598,13 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
         const int count = destinations.size();
         m_destination_valid = count > 0;
         if (count) m_destination = c[count - 1];
-        if (m_plugins.getRoute()) route_set_destinations(m_plugins.getRoute(), c, count, async);
+        if (Router *router = m_plugins.getRoute()) {
+            const QString text = QString::fromUtf8(label);
+            std::vector<RouteWaypoint> wps;
+            wps.reserve(count);
+            for (int i = 0; i < count; ++i) wps.push_back({{c[i].x, c[i].y}, c[i].pro, text});
+            router->setDestinations(std::move(wps), async != 0);
+        }
         save_destinations(QString::fromUtf8(label));
 
         emit m_signals.destinationChanged();
@@ -618,8 +629,12 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
  * @return The number of destinations stored in `pc`, never greater than `count`
  */
 int Navit::get_destinations(struct pcoord *pc, int count) {
-    if (!m_plugins.getRoute()) return 0;
-    return route_get_destinations(m_plugins.getRoute(), pc, count);
+    Router *router = m_plugins.getRoute();
+    if (!router || !pc || count <= 0) return 0;
+    const std::vector<RouteWaypoint> wps = router->destinations();
+    const int n = std::min(count, static_cast<int>(wps.size()));
+    for (int i = 0; i < n; ++i) pc[i] = {wps[i].pro, wps[i].point.x, wps[i].point.y};
+    return n;
 }
 
 /**
@@ -630,19 +645,20 @@ int Navit::get_destinations(struct pcoord *pc, int count) {
  */
 int Navit::get_destination_count() {
     if (!m_plugins.getRoute()) return 0;
-    return route_get_destination_count(m_plugins.getRoute());
+    return m_plugins.getRoute()->destinationCount();
 }
 
 char *Navit::get_destination_description(int n) {
     if (!m_plugins.getRoute()) return NULL;
-    return route_get_destination_description(m_plugins.getRoute(), n);
+    const QByteArray utf8 = m_plugins.getRoute()->destinationDescription(n).toUtf8();
+    return utf8.isEmpty() ? NULL : c_string(utf8.toStdString());
 }
 
 void Navit::remove_nth_waypoint(int n) {
     CoreThread::run([this, n]() mutable {
         if (!m_plugins.getRoute()) return;
-        if (route_get_destination_count(m_plugins.getRoute()) > 1) {
-            route_remove_nth_waypoint(m_plugins.getRoute(), n);
+        if (m_plugins.getRoute()->destinationCount() > 1) {
+            m_plugins.getRoute()->removeNthWaypoint(n);
             save_destinations({});
         }
         else {
@@ -654,8 +670,8 @@ void Navit::remove_nth_waypoint(int n) {
 void Navit::remove_waypoint() {
     CoreThread::run([this]() mutable {
         if (!m_plugins.getRoute()) return;
-        if (route_get_destination_count(m_plugins.getRoute()) > 1) {
-            route_remove_waypoint(m_plugins.getRoute());
+        if (m_plugins.getRoute()->destinationCount() > 1) {
+            m_plugins.getRoute()->removeWaypoint();
             save_destinations({});
         }
         else {
@@ -674,7 +690,7 @@ void Navit::remove_waypoint() {
  */
 int Navit::check_route() {
     if (m_plugins.getRoute()) {
-        return route_get_path_set(m_plugins.getRoute());
+        return m_plugins.getRoute()->hasPath() ? 1 : 0;
     }
 
     return 0;
@@ -708,10 +724,10 @@ void Navit::resume_navigation() {
     }
     if (destinations.empty()) return;
     qCInfo(lcCore) << "Resuming the navigation to" << saved->label;
-    if (destinations.size() == 1)
-        route_set_destination(m_plugins.getRoute(), destinations.data(), 1);
-    else
-        route_set_destinations(m_plugins.getRoute(), destinations.data(), int(destinations.size()), 1);
+    std::vector<RouteWaypoint> wps;
+    wps.reserve(destinations.size());
+    for (const struct pcoord &d : destinations) wps.push_back({{d.x, d.y}, d.pro, saved->label});
+    m_plugins.getRoute()->setDestinations(std::move(wps), true);
     m_destination = destinations.back();
     m_destination_valid = 1;
 }
@@ -851,17 +867,6 @@ void Navit::window_roadbook_new() {
     window_roadbook_update();
 }
 
-static void navit_redraw_route(void *data, struct route *route, struct attr *attr) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-    navit->redraw_route(route, attr);
-    emit navit->getSignals().routeChanged();
-}
-
-static void navit_route_destination_changed(Navit *navit) { emit navit->getSignals().routeChanged(); }
-
 static void navit_speak_callback(void *data) {
     if (data == nullptr) {
         return;
@@ -891,22 +896,16 @@ int Navit::init() {
     dbg(lvl_info, "Setting Vehicle");
     set_vehicle(m_plugins.getVehicle());
     load_dynamic_mapsets();
-    if (m_plugins.getRoute()) {
-        struct attr callback;
-        /* the route destroys them */
-        callback.type = attr_callback;
-        callback.u.callback = callback_new_attr_1(callback_cast(navit_redraw_route), attr_route_status, this);
-        route_add_attr(m_plugins.getRoute(), &callback);
-        callback.u.callback =
-            callback_new_attr_1(callback_cast(navit_route_destination_changed), attr_destination, this);
-        route_add_attr(m_plugins.getRoute(), &callback);
+    if (Router *router = m_plugins.getRoute()) {
+        connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
+        connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
     }
     if (m_plugins.getNavigation()) {
         if (m_speech) {
             m_nav_speech_cb = callback_new_1(callback_cast(navit_speak_callback), this);
             navigation_register_callback(m_plugins.getNavigation(), attr_navigation_speech, m_nav_speech_cb);
         }
-        if (m_plugins.getRoute()) navigation_set_route(m_plugins.getNavigation(), m_plugins.getRoute());
+        if (m_plugins.getRouteBridge()) navigation_set_route(m_plugins.getNavigation(), m_plugins.getRouteBridge());
     }
     dbg(lvl_info, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
@@ -933,28 +932,13 @@ void Navit::load_dynamic_mapsets() {
 
     struct map *map;
     struct mapset *mapset = m_plugins.getMapset();
-    if (m_plugins.getRoute()) {
-        if ((map = route_get_map(m_plugins.getRoute()))) {
-            struct attr map_a;
-            map_a.type = attr_map;
-            map_a.u.map = map;
-            mapset_add_attr(mapset, &map_a);
-        }
-        if ((map = route_get_graph_map(m_plugins.getRoute()))) {
-            struct attr map_a, active;
-            map_a.type = attr_map;
-            map_a.u.map = map;
-            active.type = attr_active;
-            active.u.num = 0;
-            mapset_add_attr(mapset, &map_a);
-            map_set_attr(map, &active);
-        }
-        route_set_mapset(m_plugins.getRoute(), mapset);
-        route_set_projection(m_plugins.getRoute(), m_trans.pro());
+    if (Router *router = m_plugins.getRoute()) {
+        router->setMapSet(MapSet(mapset));
+        router->setProjection(m_trans.pro());
     }
     if (Tracking *tracking = m_plugins.getTracking()) {
         tracking->setMapSet(MapSet(mapset));
-        if (m_plugins.getRoute()) tracking->setRoute(m_plugins.getRoute());
+        if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
     // TODO: fix traffic
@@ -1030,12 +1014,13 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
 
 void Navit::zoom_to_route(int orientation) {
     CoreThread::run([this, orientation] {
-        struct map *map = m_plugins.getRoute() ? route_get_map(m_plugins.getRoute()) : nullptr;
-        if (!map) return;
+        Router *router = m_plugins.getRoute();
+        if (!router) return;
+        const RouteResult res = router->result();
         std::optional<CoordRect> area;
-        MapCursor cursor({Map(map)}, {.pro = m_trans.pro()});
-        while (MapItem *item = cursor.next()) {
-            for (const Point2i &c : item->coords()) {
+        for (const PointList &poly : res.geometry) {
+            for (const Point2i &p : poly) {
+                const Point2i c = res.pro == m_trans.pro() ? p : convert_projection(p, res.pro, m_trans.pro());
                 if (!area) area = CoordRect::at(c);
                 area->extend(c);
             }
@@ -1467,7 +1452,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.num = m_trans.pro();
             break;
         case attr_route:
-            attr->u.route = m_plugins.getRoute();
+            attr->u.route = m_plugins.getRouteBridge();
             break;
         case attr_speech:
             if (m_speech) {
@@ -1718,10 +1703,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     std::vector<struct pcoord> destinations;
 
     enum projection pro = m_trans_cursor.pro();
-    int count;
-
-    char *destination_file;
-    char *description;
 
     if (tracking) {
         tracking->setProfile(m_vehicleprofile);
@@ -1742,15 +1723,11 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     cursor_pc.x = cursorCoord.x;
     cursor_pc.y = cursorCoord.y;
     cursor_pc.pro = pro;
-    if (m_plugins.getRoute()) {
-        if (tracking) {
-            const TrackingUpdate &u = tracking->current();
-            route_set_position_from_street(
-                m_plugins.getRoute(), {u.snappedMapCoord.x, u.snappedMapCoord.y}, u.segmentIndex, u.streetDirection,
-                tracking->currentStreetData(), pro);
-        }
+    if (Router *router = m_plugins.getRoute()) {
+        if (tracking)
+            router->setPositionFromTracking(tracking->current(), true);
         else
-            route_set_position(m_plugins.getRoute(), &cursor_pc);
+            router->setPosition({cursor_pc.x, cursor_pc.y}, cursor_pc.pro, true);
     }
     textfile_debug_log("type=trackpoint_tracked");
     if (m_ready == 3) {
@@ -1777,14 +1754,14 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     emit m_signals.vehicleMoved();
 
     /* Finally, if we reached our destination, stop navigation. */
-    if (m_plugins.getRoute()) {
-        switch (route_destination_reached(m_plugins.getRoute())) {
-            case 1:
-                description = route_get_destination_description(m_plugins.getRoute(), 0);
-                route_remove_waypoint(m_plugins.getRoute());
-                save_destinations(QString::fromUtf8(description));
-                c_free(description);
+    if (Router *router = m_plugins.getRoute()) {
+        switch (router->destinationReached()) {
+            case 1: {
+                const QString desc = router->destinationDescription(0);
+                router->removeWaypoint();
+                save_destinations(desc);
                 break;
+            }
             case 2:
                 set_destination(NULL, NULL, 0);
                 break;
@@ -1802,8 +1779,8 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
 
 void Navit::set_position(struct pcoord *c) {
     CoreThread::run([this, position = *c]() mutable {
-        if (m_plugins.getRoute()) {
-            route_set_position(m_plugins.getRoute(), &position);
+        if (Router *router = m_plugins.getRoute()) {
+            router->setPosition({position.x, position.y}, position.pro, true);
         }
         requestDraw();
     });
@@ -1815,7 +1792,7 @@ void Navit::useVehicleProfile(const VehicleProfile &profile) {
     qCInfo(lcCore) << "Using the vehicle profile" << profile.name;
     m_vehicleprofile = &profile;
     if (Tracking *tracking = m_plugins.getTracking()) tracking->setProfile(&profile);
-    if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), &profile);
+    if (Router *router = m_plugins.getRoute()) router->setProfile(&profile);
     emit m_signals.vehicleProfileChanged();
 }
 
@@ -1860,7 +1837,7 @@ struct gui *Navit::get_gui() { return NULL; }
 
 struct transformation *Navit::get_trans() { return &m_trans; }
 
-struct route *Navit::get_route() { return m_plugins.getRoute(); }
+Router *Navit::get_route() { return m_plugins.getRoute(); }
 
 struct navigation *Navit::get_navigation() { return m_plugins.getNavigation(); }
 
@@ -2022,7 +1999,13 @@ int Navit::block(int block) {
  */
 int Navit::get_blocked() { return m_blocked; }
 
-void Navit::shutdown() { CoreThread::stop(); }
+void Navit::shutdown() {
+    if (Router *router = m_plugins.getRoute()) {
+        router->cancel();
+        router->waitForIdle();
+    }
+    CoreThread::stop();
+}
 
 Navit::~Navit() {
     dbg(lvl_debug, "enter %p", this);
@@ -2056,7 +2039,6 @@ Navit::~Navit() {
 
     callback_destroy(m_nav_speech_cb);
     callback_destroy(m_roadbook_callback);
-    if (m_plugins.getRoute()) route_destroy(m_plugins.getRoute());
 
     /* the vehicles use an overlay of m_graphics, which is destroyed before m_plugins */
     m_plugins.destroyVehicles();

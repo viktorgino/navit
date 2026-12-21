@@ -17,8 +17,7 @@
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
-struct route;
-struct street_data;
+class Router;
 
 /**
  * @brief Raw position fix reported by a vehicle source
@@ -104,7 +103,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     void setMapSet(MapSet mapset);
     void setProfile(const VehicleProfile *profile);
-    void setRoute(struct route *route);
+    void setRouter(const Router *router);
     void setProjection(projection pro);
 
     /** Discard cached candidate streets (reloaded on the next update) */
@@ -115,14 +114,6 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     /** Coordinates of the currently matched street in the active projection (empty if off-road) */
     std::span<const Point2i> currentStreetCoords() const;
-
-    /**
-     * @brief Populate a C street_data struct for the currently matched street (for legacy route.c until Chunk 6.3)
-     *
-     * The returned pointer is owned by Tracking and valid until the next update() or flush().
-     * @return nullptr if no street is currently matched
-     */
-    const struct street_data *currentStreetData() const;
 
     /** Number of candidate streets currently loaded around the vehicle */
     std::size_t candidateStreetCount() const { return m_streets.size(); }
@@ -147,7 +138,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     TrackingConfig m_config;
     MapSet m_mapset;
     const VehicleProfile *m_profile = nullptr;
-    struct route *m_route = nullptr;
+    const Router *m_router = nullptr;
     projection m_pro = projection_mg;
 
     // Flat candidate-street cache (reused across reloads to avoid heap churn)
@@ -181,9 +172,6 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     QString m_cachedStreetNameSystematic;
     int m_cachedSpeedLimit = -1;
     int m_cachedCountryId = 0;
-
-    // Reusable buffer for currentStreetData() C interop
-    mutable std::vector<std::byte> m_streetDataBuf;
 
     TrackingUpdate m_current;
 

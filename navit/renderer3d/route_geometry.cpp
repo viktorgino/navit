@@ -5,13 +5,10 @@
 #include <cstddef>
 
 #include "core/core_thread.h"
-#include "core/map_set.h"
+#include "core/router.h"
 
 extern "C" {
 #include "coord.h"
-#include "item.h"
-#include "map.h"
-#include "route.h"
 }
 
 namespace {
@@ -26,8 +23,8 @@ RouteReader::RouteReader(NavitInterface &navit) : m_navit(navit) {
 }
 
 void RouteReader::read() {
-    struct route *route = m_navit.get_route();
-    emit pathsRead(route ? RouteGeometry::readRoute(route) : std::vector<RoutePath>());
+    Router *router = m_navit.get_route();
+    emit pathsRead(router ? RouteGeometry::readRoute(*router) : std::vector<RoutePath>());
 }
 
 RouteGeometry::~RouteGeometry() { stopReader(); }
@@ -93,23 +90,17 @@ QRectF RouteGeometry::routeArea() const {
     return area;
 }
 
-std::vector<RouteGeometry::Path> RouteGeometry::readRoute(struct route *route) {
+std::vector<RouteGeometry::Path> RouteGeometry::readRoute(const Router &router) {
     std::vector<Path> ret;
-    struct map *map = route_get_map(route);
-    if (!map) return ret;
-    MapCursor cursor({Map(map)}, {.pro = map_projection(map)});
-    while (MapItem *item = cursor.next()) {
-        if (item->type() != type_street_route) continue;
+    const RouteResult res = router.result();
+    ret.reserve(res.geometry.size());
+    for (const PointList &poly : res.geometry) {
+        if (poly.size() < 2) continue;
         Path path;
-        for (const Point2i &c : item->coords()) path.emplace_back(c.x, c.y);
-        if (path.empty()) continue;
-        /* the items are in the order of the route, usually each one starts where the last one ends */
-        if (ret.empty() || ret.back().back() != path.front()) ret.push_back({path.front()});
-        for (const QPointF &p : path) {
-            if (ret.back().back() != p) ret.back().push_back(p);
-        }
+        path.reserve(poly.size());
+        for (const Point2i &c : poly) path.emplace_back(c.x, c.y);
+        ret.push_back(std::move(path));
     }
-    std::erase_if(ret, [](const Path &path) { return path.size() < 2; });
     return ret;
 }
 

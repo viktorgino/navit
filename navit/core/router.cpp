@@ -6,8 +6,9 @@
 #include <limits>
 #include <unordered_set>
 
-#include <QMetaObject>
+#include <QPointer>
 
+#include "core/core_thread.h"
 #include "core/geometry.h"
 #include "core/indexed_heap.h"
 #include "core/logging.h"
@@ -1221,14 +1222,11 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
             if (canceled->load(std::memory_order_relaxed)) return;
         }
 
-        QMetaObject::invokeMethod(
-            this,
-            [this, canceled, res = std::move(res), g = std::move(g)]() mutable {
-                if (canceled->load(std::memory_order_relaxed)) return;
-                if (m_canceled == canceled) m_canceled.reset();
-                applyResult(std::move(res), std::move(g));
-            },
-            Qt::QueuedConnection);
+        CoreThread::post([self = QPointer<Router>(this), canceled, res = std::move(res), g = std::move(g)]() mutable {
+            if (!self || canceled->load(std::memory_order_relaxed)) return;
+            if (self->m_canceled == canceled) self->m_canceled.reset();
+            self->applyResult(std::move(res), std::move(g));
+        });
     });
 }
 

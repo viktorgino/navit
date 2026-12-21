@@ -372,14 +372,8 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(active(), QStringList{"car"});
 
         const auto route_time = [&] {
-            long ret = -1;
-            CoreThread::run(
-                [&] {
-                    struct attr time{};
-                    if (route_get_attr(m_navit->get_route(), attr_destination_time, &time, nullptr)) ret = time.u.num;
-                },
-                true);
-            return ret;
+            const RouteResult res = m_navit->get_route()->result();
+            return res.segments.empty() ? -1L : long(res.totalTime);
         };
         const auto place = [](double lat, double lng) {
             const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});

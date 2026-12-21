@@ -21,7 +21,6 @@ extern "C" {
 
 #include "mapset.h"
 
-#include "route.h"
 #include "navigation.h"
 #include "graphics.h"
 }

@@ -15,7 +15,6 @@
 
 extern "C" {
 #include "item.h"
-#include "route.h"
 }
 
 namespace {
@@ -157,7 +156,7 @@ class TestTracking : public QObject {
         MapFixture::compareWithGolden(lines, "tracking_golden.txt");
     }
 
-    /** Synthetic normal road snapping, speed limit, street name, and C street_data interop */
+    /** Synthetic normal road snapping, speed limit, and street name lookup */
     void normalRoadSnapping() {
         const SyntheticMap m = openTextMap(
             "normal.txt",
@@ -186,11 +185,6 @@ class TestTracking : public QObject {
         QVERIFY(std::abs(u.snappedCoord.lat - 48.1000) < 0.00002);
         QVERIFY(std::abs(u.snappedCoord.lng - 11.5020) < 0.00005);
         QVERIFY(u.offRouteDistance > 4.0 && u.offRouteDistance < 15.0);
-
-        const struct street_data *sd = tracking.currentStreetData();
-        QVERIFY(sd != nullptr);
-        QCOMPARE(sd->count, 2);
-        QCOMPARE(sd->maxspeed, 50);
     }
 
     /** Parallel one-way roads: heading disambiguates eastbound vs westbound carriageway */
@@ -332,7 +326,6 @@ class TestTracking : public QObject {
         QVERIFY(!tracking.current().matchedItem.has_value());
         QCOMPARE(tracking.current().streetDirection, 0);
         QVERIFY(tracking.current().streetName.isEmpty());
-        QVERIFY(tracking.currentStreetData() == nullptr);
         QVERIFY(std::abs(tracking.current().snappedCoord.lng - 11.5055) < 0.0001);
     }
 };

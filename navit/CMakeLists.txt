@@ -1,6 +1,5 @@
 include(GenerateExportHeader)
 
-add_subdirectory(fib-1.1)
 add_subdirectory(graphics)
 add_subdirectory(map/binfile)
 add_subdirectory(map/textfile)
@@ -13,8 +12,7 @@ set(NAVIT_LIBS
     Qt6::Svg
     PkgConfig::GLIB2
     PkgConfig::FONTCONFIG
-    PkgConfig::ZLIB
-    fib)
+    PkgConfig::ZLIB)
 if(TARGET Qt6::Quick3D)
     list(APPEND NAVIT_LIBS Qt6::Quick3D)
 endif()
@@ -50,6 +48,8 @@ add_library(
     core/indexed_heap.h
     core/router.h
     core/router.cpp
+    core/router_c_bridge.h
+    core/router_c_bridge.cpp
     core/search_service.cpp
     core/sun.cpp
     core/tracking.h
@@ -73,10 +73,8 @@ add_library(
     navit_object.c
     navigation.c
     param.c
-    route.c
     speech.c
     core/geo_coord.h
-    traffic.c
     util.cpp
     vehicle.cpp
     vehicle_wrapper.cpp

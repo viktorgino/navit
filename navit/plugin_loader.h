@@ -3,14 +3,17 @@
 
 #include <QObject>
 #include "NavitInterfaces.h"
+#include <memory>
+
 #include "config_loader.h"
 #include "core/logging.h"
+#include "core/router.h"
+#include "core/router_c_bridge.h"
 #include "core/tracking.h"
 #include "vehicle.h"
 
 extern "C" {
 #include "debug.h"
-#include "route.h"
 #include "navigation.h"
 #include "mapset.h"
 #include "map.h"
@@ -27,7 +30,9 @@ class PluginLoader : public QObject {
     void loadModules();
 
     Tracking *getTracking();
-    route *getRoute();
+    Router *getRoute();
+    /** Temporary C bridge for legacy navigation.c until Chunk 6.4 */
+    struct route *getRouteBridge();
     navigation *getNavigation();
     Vehicle *getVehicle();
     mapset *getMapset();
@@ -48,7 +53,8 @@ class PluginLoader : public QObject {
 
     Vehicle *m_current_vehicle = nullptr;
     Tracking *m_current_tracking = nullptr;
-    route *m_current_route = nullptr;
+    Router *m_current_route = nullptr;
+    std::unique_ptr<struct route> m_route_bridge;
     navigation *m_current_navigation = nullptr;
     mapset *m_current_mapset = nullptr;
 

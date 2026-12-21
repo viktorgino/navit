@@ -9,7 +9,7 @@
 
 #include "map_camera_controller.h"
 
-struct route;
+class Router;
 
 using RoutePath = std::vector<QPointF>;
 
@@ -66,8 +66,8 @@ class RouteGeometry : public QQuick3DGeometry {
     /** The area covered by the route, or its destinations if there is none */
     QRectF routeArea() const;
 
-    /** Read the coordinates of the active route. Has to be called from the thread of the core. */
-    static std::vector<Path> readRoute(struct route *route);
+    /** Read the coordinates of the active route directly from Router::result().geometry */
+    static std::vector<Path> readRoute(const Router &router);
 
    signals:
     void navitChanged();

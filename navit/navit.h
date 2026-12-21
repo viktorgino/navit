@@ -55,7 +55,6 @@ extern "C" {
     struct mapset;
     struct message;
     struct navigation;
-    struct route;
     struct transformation;
     struct item;
 
@@ -89,7 +88,7 @@ class Navit : public QObject, public NavitInterface {
     void set_center(struct pcoord *center, int set_timeout_) override;
     int set_attr(struct attr *attr) override;
     struct navigation *get_navigation() override;
-    struct route *get_route() override;
+    Router *get_route() override;
     void zoom_level(int level, struct point *p) override;
     void set_destination(struct pcoord *c, const char *description, int async) override;
     int get_width() override;
@@ -157,7 +156,8 @@ class Navit : public QObject, public NavitInterface {
     int get_blocked();
     void predraw();
     void window_roadbook_update();
-    void redraw_route(struct route *route, struct attr *attr);
+    void onRouteStatusChanged(RouteStatus status);
+    void onRouteUpdated(const RouteResult &result);
 
     static char *get_user_data_directory(int create);
 
