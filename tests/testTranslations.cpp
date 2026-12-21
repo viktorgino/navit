@@ -4,7 +4,6 @@
 
 #include "attr.h"
 #include "core/translations.h"
-#include "country.h"
 #include "navit_nls.h"
 
 /** The translations that are made from po/, they are in the folder of the build */
@@ -78,7 +77,6 @@ class TestTranslations : public QObject {
         qputenv("LANG", "de_CH.UTF-8");
         QCOMPARE(Translations::languages(), QStringList{"de_CH"});
         QCOMPARE(QByteArray(navit_nls_country()), "CH");
-        QCOMPARE(QByteArray(country_default()->u.str), "CH");
         qputenv("LC_ALL", "C.UTF-8");
         QCOMPARE(Translations::languages(), QStringList{"C"});
         QVERIFY(!navit_nls_country());

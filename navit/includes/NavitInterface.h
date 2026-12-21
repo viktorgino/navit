@@ -20,12 +20,6 @@ struct attr_iter {
     size_t index = 0;
 };
 
-/** A point to display on the map with a text */
-struct MapLabel {
-    struct coord position;
-    QString text;
-};
-
 class NavitVehicleInterface {
    public:
     virtual bool isPositionValid() = 0;
@@ -55,7 +49,6 @@ class NavitInterface {
     virtual struct mapset *get_mapset() = 0;
     virtual struct tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
-    virtual int populate_search_results_map(const QList<MapLabel> &search_results, struct coord_rect *r) = 0;
     virtual int set_attr(struct attr *attr) = 0;
     virtual struct navigation *get_navigation() = 0;
     virtual struct route *get_route() = 0;

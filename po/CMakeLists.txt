@@ -31,7 +31,7 @@ message(STATUS "Translations: ${TRANSLATION_COUNT} languages")
 find_program(XGETTEXT xgettext)
 if(XGETTEXT)
     file(GLOB C_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/navit/*.c
-         ${PROJECT_SOURCE_DIR}/navit/*.cpp)
+         ${PROJECT_SOURCE_DIR}/navit/*.cpp ${PROJECT_SOURCE_DIR}/navit/core/*.cpp)
     file(GLOB_RECURSE QML_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS
          ${PROJECT_SOURCE_DIR}/navit/graphics/gui/*.qml)
     set(TEMPLATE ${CMAKE_CURRENT_BINARY_DIR}/navit.pot)

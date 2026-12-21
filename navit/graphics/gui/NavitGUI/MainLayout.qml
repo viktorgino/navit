@@ -811,6 +811,10 @@ Item {
             __root.state = "";
             __root.prevState = "";
         }
+        onPlaceRequested: (coordinate, label) => {
+            navit1.centerOn(coordinate);
+            __root.openPinpoint(Qt.point(__root.width / 2, __root.height / 2), coordinate, label);
+        }
     }
 
     MenuDrawer {

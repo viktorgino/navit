@@ -29,6 +29,7 @@ Item {
     signal openSearch()
     signal closeSearch()
     signal closeDrawer()
+    signal placeRequested(point coordinate, string label)
 
     function close() {
         stackView.clear();
@@ -169,6 +170,9 @@ Item {
         id: searchModel
 
         navit: Navit
+        onPlaceRequested: (coordinate, label) => {
+            return __root.placeRequested(coordinate, label);
+        }
     }
 
     Rectangle {

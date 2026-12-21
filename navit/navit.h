@@ -87,7 +87,6 @@ class Navit : public QObject, public NavitInterface {
     struct mapset *get_mapset() override;
     struct tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
-    int populate_search_results_map(const QList<MapLabel> &search_results, struct coord_rect *r) override;
     int set_attr(struct attr *attr) override;
     struct navigation *get_navigation() override;
     struct route *get_route() override;
@@ -122,7 +121,6 @@ class Navit : public QObject, public NavitInterface {
     NavitSignals &getSignals() override { return m_signals; }
 
     // Other public functions
-    struct map *get_search_results_map();
     void draw_async(int async);
     int get_ready();
     void draw_displaylist();

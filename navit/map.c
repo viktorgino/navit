@@ -48,7 +48,6 @@
 #include "transform.h"
 #include "plugin.h"
 #include "callback.h"
-#include "country.h"
 #include "navit_object.h"
 
 struct map {
@@ -352,12 +351,8 @@ struct map_search {
  * The item passed to this function specifies a "superior item" to "search within" - e.g. a town
  * in which we want to search for a street, or a country in which to search for a town.
  *
- * Please also note that the search for countries is not handled by map plugins but by navit internally -
- * have a look into country.c for details. Because of that every map plugin has to accept a country item
- * to be passed as "superior item".
- *
- * Note: If you change something here, please make sure to also update the documentation of mapset_search_new()
- * in mapset.c!
+ * Please also note that the search for countries is not handled by map plugins, see core/countries.h. Because of that
+ * every map plugin has to accept a country item to be passed as "superior item", which only has a type and an ID.
  *
  * @param m The map that should be searched
  * @param item Specifies a superior item to "search within" (see description)
@@ -368,29 +363,17 @@ struct map_search {
 struct map_search *map_search_new(struct map *m, struct item *item, struct attr *search_attr, int partial) {
     struct map_search *this_;
     dbg(lvl_debug, "enter(%p,%p,%p,%d)", m, item, search_attr, partial);
-    dbg(lvl_debug, "0x%x 0x%x 0x%x", attr_country_all, search_attr->type, attr_country_name);
+    if (!m->meth.map_search_new) return NULL;
     this_ = g_new0(struct map_search, 1);
     this_->m = m;
     this_->search_attr = *search_attr;
-    if ((search_attr->type >= attr_country_all && search_attr->type <= attr_country_name) ||
-        search_attr->type == attr_country_id)
-        this_->priv = country_search_new(&this_->search_attr, partial);
-    else {
-        if (m->meth.map_search_new) {
-            if (m->meth.charset)
-                this_->search_attr.u.str =
-                    g_convert(this_->search_attr.u.str, -1, m->meth.charset, "utf-8", NULL, NULL, NULL);
-            this_->priv = m->meth.map_search_new(m->priv, item, &this_->search_attr, partial);
-            if (!this_->priv) {
-                if (m->meth.charset) g_free(this_->search_attr.u.str);
-                g_free(this_);
-                this_ = NULL;
-            }
-        }
-        else {
-            g_free(this_);
-            this_ = NULL;
-        }
+    if (m->meth.charset)
+        this_->search_attr.u.str = g_convert(this_->search_attr.u.str, -1, m->meth.charset, "utf-8", NULL, NULL, NULL);
+    this_->priv = m->meth.map_search_new(m->priv, item, &this_->search_attr, partial);
+    if (!this_->priv) {
+        if (m->meth.charset) g_free(this_->search_attr.u.str);
+        g_free(this_);
+        return NULL;
     }
     return this_;
 }
@@ -400,7 +383,7 @@ struct map_search *map_search_new(struct map *m, struct item *item, struct attr 
  *
  * This returns an item of the result of a search on a map and advances the "item pointer" one step,
  * so that at the next call the next item will be returned. If there are no more items in the result
- * NULL is returned.
+ * NULL is returned. If this is busy_item there may be more, which allows to cancel a search that takes long.
  *
  * @param this_ Map search struct of the search
  * @return One item of the result
@@ -409,11 +392,8 @@ struct item *map_search_get_item(struct map_search *this_) {
     struct item *ret;
 
     if (!this_) return NULL;
-    if ((this_->search_attr.type >= attr_country_all && this_->search_attr.type <= attr_country_name) ||
-        this_->search_attr.type == attr_country_id)
-        return country_search_get_item(this_->priv);
     ret = this_->m->meth.map_search_get_item(this_->priv);
-    if (ret) ret->map = this_->m;
+    if (ret && ret != &busy_item) ret->map = this_->m;
     return ret;
 }
 
@@ -424,12 +404,8 @@ struct item *map_search_get_item(struct map_search *this_) {
  */
 void map_search_destroy(struct map_search *this_) {
     if (!this_) return;
-    if (this_->search_attr.type >= attr_country_all && this_->search_attr.type <= attr_country_name)
-        country_search_destroy(this_->priv);
-    else {
-        if (this_->m->meth.charset) g_free(this_->search_attr.u.str);
-        this_->m->meth.map_search_destroy(this_->priv);
-    }
+    if (this_->m->meth.charset) g_free(this_->search_attr.u.str);
+    this_->m->meth.map_search_destroy(this_->priv);
     g_free(this_);
 }
 

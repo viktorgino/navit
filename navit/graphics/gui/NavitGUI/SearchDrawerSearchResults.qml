@@ -66,7 +66,7 @@ Item {
 
                 width: height * 2
                 height: parent.height * 0.8
-                text: (distance / 1000).toFixed(1)
+                text: distance >= 0 ? (distance / 1000).toFixed(1) : ""
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.left: parent.left
@@ -79,6 +79,7 @@ Item {
                 id: awayText
 
                 text: qsTr("kilometers away")
+                visible: distance >= 0
                 anchors.horizontalCenter: distanceText.horizontalCenter
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter

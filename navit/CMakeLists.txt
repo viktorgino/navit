@@ -33,18 +33,21 @@ add_library(
     core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp
+    core/countries.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
     core/event_c.cpp
     core/geometry.cpp
+    core/house_numbers.cpp
     core/address.cpp
     core/logging.cpp
+    core/map_search.cpp
     core/map_set.cpp
     core/map_transform.cpp
     core/plugin_registry.cpp
+    core/search_service.cpp
     core/sun.cpp
     core/translations.cpp
-    country.c
     data_window.c
     file.cpp
     geom.cpp
@@ -67,11 +70,9 @@ add_library(
     profile_option.c
     roadprofile.c
     route.c
-    search.c
     speech.c
     track.c
     core/geo_coord.h
-    search_houseno_interpol.c
     traffic.c
     util.cpp
     vehicle.cpp

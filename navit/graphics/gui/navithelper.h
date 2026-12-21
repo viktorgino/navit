@@ -21,7 +21,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "search.h"
 #include "bookmarks.h"
 
 #include "callback.h"
@@ -32,7 +31,7 @@ class NavitHelper {
     NavitHelper();
 
     /** The maps that can be read by the thread of the user interface, or another one */
-    static std::vector<Map> mapFiles(NavitInterface &navit);
+    static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use = MapUse::Display);
     static QString getAddress(NavitInterface &navit, struct coord center);
     static QString formatDist(int dist);
     static pcoord positionToPcoord(NavitInterface &navit, int x, int y);

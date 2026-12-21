@@ -69,11 +69,11 @@ house=1 1279108,6117005
 # street_name partial 'Haupt'
 street=Hauptstraße 1278908,6116704
 # house_number partial ''
-house=4 1278818,6116707
-house=6 1278863,6116721
-house=8 1278907,6116734
+house=4 1278819,6116708
+house=6 1278864,6116721
+house=8 1278908,6116735
 house=3 1278836,6116680
-house=5 1278892,6116697
+house=5 1278891,6116696
 house=2 1278752,6116688
 house=10 1278975,6116755
 house=7 1278975,6116721
@@ -91,7 +91,7 @@ house=12b 1279075,6116788
 # house_number partial '12B'
 house=12b 1279075,6116788
 # house_number partial '5'
-house=5 1278892,6116697
+house=5 1278891,6116696
 # house_number partial '99'
 # house_number exact '1'
 house=1 1278752,6116655

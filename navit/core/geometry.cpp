@@ -47,6 +47,30 @@ double polyline_length(projection pro, std::span<const Point2i> line) {
     return ret;
 }
 
+std::optional<Point2i> line_middle(std::span<const Point2i> line) {
+    if (line.empty()) return std::nullopt;
+    const auto length = [&](size_t i) {
+        return std::hypot(
+            static_cast<double>(line[i].x) - line[i + 1].x, static_cast<double>(line[i].y) - line[i + 1].y);
+    };
+    double left = 0;
+    for (size_t i = 0; i + 1 < line.size(); i++) left += length(i);
+    left /= 2;
+    for (size_t i = 0; i + 1 < line.size(); i++) {
+        const double current = length(i);
+        if (current < left) {
+            left -= current;
+            continue;
+        }
+        if (current <= 0) break;
+        const double behind = current - left;
+        return Point2i{
+            static_cast<int>((line[i].x * behind + line[i + 1].x * left) / current),
+            static_cast<int>((line[i].y * behind + line[i + 1].y * left) / current)};
+    }
+    return line.front();
+}
+
 int bearing(Point2i from, Point2i to) {
     const double angle = std::atan2(static_cast<double>(to.x) - from.x, static_cast<double>(to.y) - from.y);
     const double degrees = angle * 180 / std::numbers::pi;

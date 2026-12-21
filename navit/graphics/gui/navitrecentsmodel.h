@@ -17,7 +17,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "search.h"
 }
 
 class NavitRecentsModel : public QAbstractItemModel {

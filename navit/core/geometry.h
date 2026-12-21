@@ -11,6 +11,9 @@ double map_distance(projection pro, Point2i a, Point2i b);
 /** Length of a line in meters */
 double polyline_length(projection pro, std::span<const Point2i> line);
 
+/** Get the point in the middle of a line. Nothing if it is empty. */
+std::optional<Point2i> line_middle(std::span<const Point2i> line);
+
 /** Direction from one point to another in degrees, 0 is north and 90 is east */
 int bearing(Point2i from, Point2i to);
 

@@ -1,462 +1,212 @@
 #include "navitsearchmodel.h"
 
+#include "core/geometry.h"
 #include "core/logging.h"
 
-SearchWorker::SearchWorker(
-    NavitInstance *navit, search_list *searchResultList, QString searchQuery, enum attr_type search_type)
-    : m_navitInstance(navit),
-      m_searchResultList(searchResultList),
-      m_searchQuery(searchQuery),
-      m_search_type(search_type) {}
-
-void SearchWorker::run() {
-    if (m_searchQuery == "" && m_search_type != attr_house_number) return;
-
-    struct search_list_result *res;
-
-    struct attr attr;
-    QString label;
-    QString icon;
-
-    QByteArray qry2 = m_searchQuery.toLocal8Bit();
-    attr.u.str = static_cast<char *>(malloc(qry2.size() + 1));
-    memcpy(attr.u.str, qry2.data(), qry2.size() + 1);
-    attr.type = static_cast<enum attr_type>(m_search_type);
-
-    search_list_search(m_searchResultList, &attr, 1);
-
-    int i = 0;
-    while ((res = search_list_get_result(m_searchResultList))) {
-        SearchResult result;
-        QStringList addressString;
-        SearchAddress address;
-
-        if (res->country) {
-            label = QString(res->country->name);
-            icon = res->country->flag;
-            addressString.append(label);
-            address.country = label;
-        }
-
-        if (res->town) {
-            QString district = "";
-            label = res->town->common.town_name;
-            if (res->town->common.district_name) {
-                district = QString(" (%1)").arg(res->town->common.district_name);
-                label.append(district);
-            }
-
-            icon = "icons/bigcity.png";
-
-            if (res->town->common.postal_mask)
-                addressString.append(res->town->common.postal_mask);
-            else if (res->town->common.postal)
-                addressString.append(res->town->common.postal);
-
-            struct attr state_attr;
-            if (attr_generic_get_attr(res->town->common.attrs, nullptr, attr_state_name, &state_attr, nullptr)) {
-                addressString.append(state_attr.u.str);
-            }
-
-            if (res->town->common.county_name) {
-                addressString.append(res->town->common.county_name);
-            }
-            struct attr municipality_attr;
-            if (attr_generic_get_attr(
-                    res->town->common.attrs, nullptr, attr_municipality_name, &municipality_attr, nullptr)) {
-                addressString.append(municipality_attr.u.str);
-            }
-
-            addressString.append(label);
-
-            address.town = label;
-        }
-
-        if (res->street) {
-            label = QString(res->street->name);
-            icon = "icons/smallcity.png";
-            addressString.append(label);
-
-            if (res->street->common.postal_mask)
-                addressString.append(res->street->common.postal_mask);
-            else if (res->street->common.postal)
-                addressString.append(res->street->common.postal);
-
-            address.street = label;
-        }
-
-        if (res->house_number) {
-            QString houseNumber = QString(res->house_number->house_number);
-            icon = "icons/smallcity.png";
-            address.house = label;
-
-            QStringList fullAddress;
-            for (int i = addressString.size(); i-- > 0;) {
-                fullAddress << addressString[i];
-            }
-            label = QString("%0 %1").arg(houseNumber, fullAddress.join(", "));
-            addressString.clear();
-        }
-
-        if (m_search_type != attr_country_all) {
-            memcpy(&result.coords, res->c, sizeof result.coords);
-        }
-        QStringList reverseAddrStr;
-        while (!addressString.isEmpty()) {
-            reverseAddrStr << addressString.takeLast();
-        }
-
-        result.index = i;
-        result.label = label;
-        result.icon = icon;
-        result.address = address;
-        result.addressString = reverseAddrStr.join(", ");
-        result.distance = "0";
-        i++;
-        emit gotSearchResult(result);
-
-        if (QThread::currentThread()->isInterruptionRequested()) {
-            break;
-        }
-    }
+extern "C" {
+#include "attr.h"
+#include "navit_nls.h"
+#include "track.h"
 }
 
-NavitSearchModel::NavitSearchModel(QObject *parent) {
-    connect(this, &NavitSearchModel::searchQueryChanged, this, &NavitSearchModel::search);
-    qRegisterMetaType<SearchResult>("SearchResult");
-}
-NavitSearchModel::~NavitSearchModel() {
-    qCDebug(lcSearch) << "Deleting NavitSearchModel";
-    if (m_searchWorker) {
-        qCDebug(lcSearch) << "Deleting m_searchWorker";
-        delete m_searchWorker;
-    }
+/** In ms, there is no search for every letter while the user is typing */
+static constexpr int search_delay = 200;
+
+NavitSearchModel::NavitSearchModel(QObject *parent) : QAbstractListModel(parent) {
+    m_delay.setSingleShot(true);
+    m_delay.setInterval(search_delay);
+    connect(&m_delay, &QTimer::timeout, this, &NavitSearchModel::search);
+    connect(&m_service, &SearchService::resultsFound, this, &NavitSearchModel::addResults);
 }
 
 QHash<int, QByteArray> NavitSearchModel::roleNames() const {
-    QHash<int, QByteArray> roles;
-    roles[LabelRole] = "label";
-    roles[NameRole] = "name";
-    roles[IconRole] = "icon";
-    roles[AddressRole] = "address";
-    roles[DistanceRole] = "distance";
-
-    return roles;
+    return {
+        {LabelRole, "label"},     {NameRole, "name"},         {IconRole, "icon"},
+        {AddressRole, "address"}, {DistanceRole, "distance"},
+    };
 }
 
 QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
-    if (index.row() < 0 || index.row() >= m_searchResults.count()) return QVariant();
-
-    const SearchResult *poi = &m_searchResults.at(index.row());
-
-    if (role == LabelRole)
-        return poi->label;
-    else if (role == NameRole)
-        return poi->label;
-    else if (role == IconRole)
-        return poi->icon;
-    else if (role == AddressRole)
-        return poi->addressString;
-    else if (role == DistanceRole)
-        return poi->distance;
-    return QVariant();
+    if (index.row() < 0 || index.row() >= m_results.size()) return {};
+    const SearchResult &result = m_results[index.row()];
+    switch (role) {
+        case LabelRole:
+        case NameRole:
+            return result.displayName();
+        case IconRole:
+            if (result.level == SearchLevel::Country)
+                return QString("country_%1").arg(find_country(result.item.id_lo)->iso2);
+            return result.level == SearchLevel::Town ? "icons/bigcity.png" : "icons/smallcity.png";
+        case AddressRole:
+            return format_address(pathTo(result));
+        case DistanceRole:
+            /* negative if it isn't known */
+            if (!result.position || result.position->pro != m_center.pro) return -1;
+            return static_cast<int>(map_distance(m_center.pro, m_center.point, result.position->point));
+        default:
+            return {};
+    }
 }
 
-int NavitSearchModel::rowCount(const QModelIndex &parent) const { return m_searchResults.count(); }
-
-Qt::ItemFlags NavitSearchModel::flags(const QModelIndex &index) const {
-    return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-}
-
-bool NavitSearchModel::setData(const QModelIndex &index, const QVariant &value, int role) { return false; }
-
-QModelIndex NavitSearchModel::index(int row, int column, const QModelIndex &parent) const {
-    return createIndex(row, column);
-}
-
-QModelIndex NavitSearchModel::parent(const QModelIndex &child) const { return QModelIndex(); }
-
-int NavitSearchModel::columnCount(const QModelIndex &parent) const { return 0; }
+int NavitSearchModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_results.size(); }
 
 void NavitSearchModel::setNavit(NavitInstance *navitInstance) {
+    m_service.cancel();
     m_navitInstance = navitInstance;
-
-    NavitInterface &navit = m_navitInstance->getNavit();
-    struct mapset *ms = navit.get_mapset();
-    m_searchResultList = search_list_new(ms);
-    search_list_set_default_country();
-
-    changeSearchType(SearchTown);
+    if (navitInstance) reset();
 }
 
-void NavitSearchModel::receiveSearchResult(SearchResult result) {
-    beginInsertRows(QModelIndex(), rowCount(), rowCount());
-    m_searchResults.append(result);
+void NavitSearchModel::addResults(const QList<SearchResult> &results) {
+    beginInsertRows(QModelIndex(), m_results.size(), m_results.size() + results.size() - 1);
+    m_results << results;
     endInsertRows();
 }
-void NavitSearchModel::changeSearchType(enum SearchType searchType, bool restoreQuery) {
+
+void NavitSearchModel::clearResults() {
+    m_delay.stop();
+    m_service.cancel();
     beginResetModel();
-    m_searchResults.clear();
+    m_results.clear();
     endResetModel();
-
-    m_search_type = searchType;
-    emit searchTypeChanged();
-
-    if (restoreQuery) {
-        switch (m_search_type) {
-            case SearchCountry:
-                m_searchQuery = m_searchQueryCountry;
-                m_searchQueryTown = "";
-                m_searchQueryStreet = "";
-                m_address.address.country = "";
-                m_address.address.town = "";
-                m_address.address.street = "";
-                m_address.address.house = "";
-                break;
-            case SearchTown:
-                m_searchQuery = m_searchQueryTown;
-                m_searchQueryStreet = "";
-                m_address.address.town = "";
-                m_address.address.street = "";
-                m_address.address.house = "";
-                break;
-            case SearchStreet:
-                m_searchQuery = m_searchQueryStreet;
-                m_address.address.street = "";
-                m_address.address.house = "";
-                break;
-            case SearchHouse:
-                m_address.address.house = "";
-                break;
-        }
-
-        emit searchQueryChanged();
-        emit addressChanged();
-    }
-}
-
-enum NavitSearchModel::SearchType NavitSearchModel::getSearchType() { return m_search_type; }
-
-void NavitSearchModel::stopSearchWorker(bool clearModel) {
-    if (m_searchWorker != nullptr) {
-        m_searchWorker->requestInterruption();
-        m_searchWorker->wait();
-        m_searchWorker = nullptr;
-    }
-    if (clearModel) {
-        beginResetModel();
-        m_searchResults.clear();
-        endResetModel();
-    }
 }
 
 void NavitSearchModel::search() {
-    stopSearchWorker(true);
-    if (m_searchQuery == "" && m_search_type != SearchHouse) {
-        return;
-    }
+    clearResults();
+    if (!m_navitInstance) return;
+    const QString &query = m_queries[m_type];
+    /* all house numbers of a street can be shown, but not all towns */
+    if (query.isEmpty() && m_type != SearchHouse) return;
 
-    m_searchWorker = new SearchWorker(
-        m_navitInstance, m_searchResultList, m_searchQuery, static_cast<enum attr_type>(m_search_type));
-    connect(m_searchWorker, &SearchWorker::gotSearchResult, this, &NavitSearchModel::receiveSearchResult);
-    m_searchWorker->start();
-}
-
-void NavitSearchModel::search_list_set_default_country() {
     NavitInterface &navit = m_navitInstance->getNavit();
-    struct attr search_attr, country_name, country_iso2, *country_attr;
-    struct item *item;
-    struct country_search *cs;
-    struct tracking *tracking;
-    struct search_list_result *res;
-
-    country_attr = country_default();
-    tracking = navit.get_tracking();
-    if (tracking && tracking_get_attr(tracking, attr_country_id, &search_attr, nullptr)) country_attr = &search_attr;
-    if (country_attr) {
-        cs = country_search_new(country_attr, 0);
-        item = country_search_get_item(cs);
-        if (item && item_attr_get(item, attr_country_name, &country_name)) {
-            search_attr.type = attr_country_all;
-            qCDebug(lcSearch) << "country " << country_name.u.str;
-            search_attr.u.str = country_name.u.str;
-            search_list_search(m_searchResultList, &search_attr, 0);
-            while ((res = search_list_get_result(m_searchResultList)));
-            m_country_iso2 = item_attr_get(item, attr_country_iso2, &country_iso2) ? country_iso2.u.str : "";
-        }
-        country_search_destroy(cs);
-    }
-    else {
-        qCWarning(lcSearch) << "warning: no default country found";
-        if (!m_country_iso2.isEmpty()) {
-            qCDebug(lcSearch) << "attempting to use country" << m_country_iso2;
-            search_attr.type = attr_country_iso2;
-            search_attr.u.str = m_country_iso2.data();
-            search_list_search(m_searchResultList, &search_attr, 0);
-            while ((res = search_list_get_result(m_searchResultList)));
-        }
-    }
-    search_list_select(m_searchResultList, attr_country_all, 0, 0);
-
-    m_address.address.country = search_attr.u.str;
-    emit addressChanged();
-
-    m_search_type = SearchTown;
-    searchTypeChanged();
+    m_center = {navit.get_trans()->center(), navit.get_trans()->pro()};
+    SearchRequest request{.level = static_cast<SearchLevel>(m_type), .text = query};
+    if (m_type != SearchCountry) request.parent = m_selected[m_type - 1];
+    m_service.search(NavitHelper::mapFiles(navit, MapUse::Search), std::move(request));
 }
 
-void NavitSearchModel::select(int index) {
-    enum attr_type type;
-    type = static_cast<enum attr_type>(m_search_type);
-
-    search_list_select(m_searchResultList, type, 0, 0);
-    search_list_select(m_searchResultList, type, index + 1, 1);
-
-    SearchResult result = m_searchResults.at(index);
-
-    m_address.address = result.address;
-    m_address.coords = result.coords;
-    m_address.addressString = result.addressString;
-    m_address.label = result.label;
-
-    emit addressChanged();
-
-    switch (m_search_type) {
-        case SearchCountry:
-            changeSearchType(SearchTown, false);
-            m_searchQueryCountry = m_searchQuery;
-            break;
-        case SearchTown:
-            changeSearchType(SearchStreet, false);
-            m_searchQueryTown = m_searchQuery;
-            break;
-        case SearchStreet:
-            changeSearchType(SearchHouse, false);
-            m_searchQueryStreet = m_searchQuery;
-            break;
-        case SearchHouse:
-            setAsDestination(index);
-            reset();
-            break;
-    }
-    m_searchQuery = "";
+void NavitSearchModel::setSearchQuery(const QString &query) {
+    if (query == m_queries[m_type]) return;
+    m_queries[m_type] = query;
+    m_delay.start();
     emit searchQueryChanged();
 }
 
-void NavitSearchModel::setAsDestination(int index) {
-    if (m_searchResults.size() > index) {
-        stopSearchWorker();
-        qCDebug(lcSearch) << "Setting destination : " << m_searchResults[index].addressString;
-        NavitHelper::setDestination(
-            m_navitInstance->getNavit(), m_searchResults[index].addressString, m_searchResults[index].coords.x,
-            m_searchResults[index].coords.y);
-        stopSearchWorker(true);
+void NavitSearchModel::setSearchType(SearchType type) {
+    int step = SearchCountry;
+    while (step < type && m_selected[step]) step++;
+    m_type = static_cast<SearchType>(step);
+    for (size_t i = step; i < m_selected.size(); i++) {
+        m_selected[i].reset();
+        if (i > static_cast<size_t>(step)) m_queries[i].clear();
     }
+    emit searchTypeChanged();
+    emit addressChanged();
+    emit searchQueryChanged();
+    search();
 }
 
-void NavitSearchModel::addStop(int index, int position) {
-    if (m_searchResults.size() > index) {
-        stopSearchWorker();
-        NavitHelper::addStop(
-            m_navitInstance->getNavit(), position, m_searchResults[index].addressString,
-            m_searchResults[index].coords.x, m_searchResults[index].coords.y);
-        stopSearchWorker(true);
+void NavitSearchModel::select(int index) {
+    if (index < 0 || index >= m_results.size()) return;
+    if (m_type == SearchHouse) {
+        setAsDestination(index);
+        reset();
+        return;
     }
+    /* what is searched next belongs to this result */
+    m_selected[m_type] = SearchResult(m_results[index]);
+    setSearchType(static_cast<SearchType>(m_type + 1));
 }
 
-void NavitSearchModel::setAsPosition(int index) {
-    if (m_searchResults.size() > index) {
-        stopSearchWorker();
-        NavitHelper::setPosition(
-            m_navitInstance->getNavit(), m_searchResults[index].coords.x, m_searchResults[index].coords.y);
-        stopSearchWorker(true);
-    }
-}
-
-void NavitSearchModel::addAsBookmark(int index) {
-    if (m_searchResults.size() > index) {
-        stopSearchWorker();
-        NavitHelper::addBookmark(
-            m_navitInstance->getNavit(), m_searchResults[index].addressString, m_searchResults[index].coords.x,
-            m_searchResults[index].coords.y);
-        stopSearchWorker(true);
-    }
-}
-void NavitSearchModel::setAddressAsDestination() {
-    stopSearchWorker();
-    NavitHelper::setDestination(
-        m_navitInstance->getNavit(), m_address.addressString, m_address.coords.x, m_address.coords.y);
-    stopSearchWorker(true);
-}
-void NavitSearchModel::setAddressAsPosition() {
-    stopSearchWorker();
-    NavitHelper::setPosition(m_navitInstance->getNavit(), m_address.coords.x, m_address.coords.y);
-    stopSearchWorker(true);
-}
-void NavitSearchModel::addAddressAsBookmark() {
-    stopSearchWorker();
-    NavitHelper::addBookmark(
-        m_navitInstance->getNavit(), m_address.addressString, m_address.coords.x, m_address.coords.y);
-    stopSearchWorker(true);
-}
-void NavitSearchModel::addAddressStop(int position) {
-    stopSearchWorker();
-    NavitHelper::addStop(
-        m_navitInstance->getNavit(), position, m_address.addressString, m_address.coords.x, m_address.coords.y);
-    stopSearchWorker(true);
-}
-void NavitSearchModel::remove(int index) {
-    //    if(index < m_recents.size()){
-    //        beginRemoveRows(QModelIndex(), index, index);
-    //        m_recents.removeAt(index);
-    //        endInsertRows();
-    //    }
-}
-void NavitSearchModel::viewAddressOnMap() { viewOnMap(m_address); }
-void NavitSearchModel::viewResultOnMap(int index) {
-    SearchResult result = m_searchResults.at(index);
-    viewOnMap(result);
-}
-
-void NavitSearchModel::viewOnMap(SearchResult pointMap) {
-    QList<SearchResult> resultToMap;
-    resultToMap << pointMap;
-    searchResultsToMap(resultToMap);
-
-    struct pcoord pc;
-    pc.x = pointMap.coords.x;
-    pc.y = pointMap.coords.y;
-    pc.pro = pointMap.coords.pro;
-
-    m_navitInstance->getNavit().set_center(&pc, 1);
-}
-
-void NavitSearchModel::searchResultsToMap(QList<SearchResult> results) {
-    QList<MapLabel> labels;
-    struct attr a;
-
-    for (const SearchResult &result : results) {
-        labels.append({{int(result.coords.x), int(result.coords.y)}, result.addressString});
-        qCDebug(lcSearch) << "Adding" << result.addressString << "to the map" << result.coords.x << result.coords.y;
-    }
-    if (!m_navitInstance->getNavit().populate_search_results_map(labels, nullptr)) return;
-
-    a.type = attr_orientation;
-    a.u.num = 0;
-    m_navitInstance->getNavit().set_attr(&a); /* Set orientation to North */
+void NavitSearchModel::selectDefaultCountry() {
+    int id = 0;
+    CoreThread::run(
+        [&] {
+            struct tracking *tracking = m_navitInstance->getNavit().get_tracking();
+            struct attr attr{};
+            if (tracking && tracking_get_attr(tracking, attr_country_id, &attr, nullptr)) id = attr.u.num;
+        },
+        true);
+    const Country *country = find_country(id);
+    const char *code = navit_nls_country();
+    if (!country && code) country = find_country(code);
+    if (country)
+        m_selected[SearchCountry] = SearchResult::fromCountry(*country);
+    else
+        qCInfo(lcSearch) << "The country of the user isn't known";
 }
 
 void NavitSearchModel::reset() {
-    stopSearchWorker(true);
-
-    m_search_type = SearchTown;
-    searchTypeChanged();
-
-    m_searchQuery = "";
-    searchQueryChanged();
-
-    m_address = SearchResult();
-    addressChanged();
-
-    search_list_set_default_country();
+    m_queries = {};
+    m_selected = {};
+    if (m_navitInstance) selectDefaultCountry();
+    setSearchType(SearchTown);
 }
+
+#pragma region Places
+
+std::vector<SearchResult> NavitSearchModel::pathTo(const SearchResult &result) const {
+    std::vector<SearchResult> ret;
+    for (int i = 0; i < static_cast<int>(result.level); i++) {
+        if (m_selected[i]) ret.push_back(*m_selected[i]);
+    }
+    ret.push_back(result);
+    return ret;
+}
+
+QString NavitSearchModel::selectedName(SearchType type) const {
+    return m_selected[type] ? m_selected[type]->displayName() : QString();
+}
+
+std::optional<NavitSearchModel::Place> NavitSearchModel::resultPlace(int index) const {
+    if (index < 0 || index >= m_results.size() || !m_results[index].position) return std::nullopt;
+    const Point2i &point = m_results[index].position->point;
+    return Place{{point.x, point.y}, format_address(pathTo(m_results[index]))};
+}
+
+std::optional<NavitSearchModel::Place> NavitSearchModel::selectedPlace() const {
+    for (int i = SearchHouse; i >= SearchCountry; i--) {
+        if (!m_selected[i] || !m_selected[i]->position) continue;
+        const Point2i &point = m_selected[i]->position->point;
+        return Place{{point.x, point.y}, format_address(pathTo(*m_selected[i]))};
+    }
+    return std::nullopt;
+}
+
+void NavitSearchModel::setDestination(const std::optional<Place> &place) {
+    if (place)
+        NavitHelper::setDestination(
+            m_navitInstance->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
+}
+
+void NavitSearchModel::setPosition(const std::optional<Place> &place) {
+    if (place) NavitHelper::setPosition(m_navitInstance->getNavit(), place->coordinate.x(), place->coordinate.y());
+}
+
+void NavitSearchModel::addBookmark(const std::optional<Place> &place) {
+    if (place)
+        NavitHelper::addBookmark(
+            m_navitInstance->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
+}
+
+void NavitSearchModel::addStop(const std::optional<Place> &place, int position) {
+    if (place)
+        NavitHelper::addStop(
+            m_navitInstance->getNavit(), position, place->label, place->coordinate.x(), place->coordinate.y());
+}
+
+void NavitSearchModel::view(const std::optional<Place> &place) {
+    if (place) emit placeRequested(place->coordinate, place->label);
+}
+
+void NavitSearchModel::setAsDestination(int index) { setDestination(resultPlace(index)); }
+void NavitSearchModel::setAsPosition(int index) { setPosition(resultPlace(index)); }
+void NavitSearchModel::addAsBookmark(int index) { addBookmark(resultPlace(index)); }
+void NavitSearchModel::addStop(int index, int position) { addStop(resultPlace(index), position); }
+void NavitSearchModel::viewResultOnMap(int index) { view(resultPlace(index)); }
+void NavitSearchModel::setAddressAsDestination() { setDestination(selectedPlace()); }
+void NavitSearchModel::setAddressAsPosition() { setPosition(selectedPlace()); }
+void NavitSearchModel::addAddressAsBookmark() { addBookmark(selectedPlace()); }
+void NavitSearchModel::addAddressStop(int position) { addStop(selectedPlace(), position); }
+void NavitSearchModel::viewAddressOnMap() { view(selectedPlace()); }
+
+#pragma endregion

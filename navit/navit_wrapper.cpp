@@ -5,7 +5,6 @@
 #include "navit_wrapper.h"
 
 struct mapset *navit_get_mapset(NavitHandle navit) { return ((Navit *)navit)->get_mapset(); }
-struct map *navit_get_search_results_map(NavitHandle navit) { return ((Navit *)navit)->get_search_results_map(); }
 struct tracking *navit_get_tracking(NavitHandle navit) { return ((Navit *)navit)->get_tracking(); }
 char *navit_get_user_data_directory(int create) { return Navit::get_user_data_directory(create); }
 void navit_draw_async(NavitHandle navit, int async) { return ((Navit *)navit)->draw_async(async); }

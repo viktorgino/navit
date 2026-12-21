@@ -30,7 +30,6 @@
 #include "maptool.h"
 #include "debug.h"
 #include "linguistics.h"
-#include "country.h"
 #include "file.h"
 #include "types.h"
 #include "transform.h"
@@ -133,7 +132,7 @@ char *osm_types[] = {"unknown", "node", "way", "relation"};
     } while (0)
 
 /* Table of country codes with possible is_in spellings.
- *  Note: If you update this list, check also country array in country.c
+ *  Note: If you update this list, check also country_table in core/countries.cpp
  */
 struct country_table {
     int countryid;

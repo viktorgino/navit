@@ -51,6 +51,10 @@ Item {
         cameraController.centerOnPosition();
     }
 
+    function centerOn(coordinate) {
+        cameraController.centerOn(coordinate);
+    }
+
     function coordinateAt(x, y) {
         return cameraController.coordinateAt(x, y);
     }

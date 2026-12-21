@@ -19,7 +19,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-#include "search.h"
 #include "bookmarks.h"
 
 #include "route.h"

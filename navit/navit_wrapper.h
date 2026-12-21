@@ -36,7 +36,6 @@ extern "C" {
     typedef void *GraphicsGCHandle;
 
     struct mapset *navit_get_mapset(NavitHandle navit);
-    struct map *navit_get_search_results_map(NavitHandle navit);
     struct tracking *navit_get_tracking(NavitHandle navit);
     char *navit_get_user_data_directory(int create);
     void navit_draw_async(NavitHandle navit, int async);

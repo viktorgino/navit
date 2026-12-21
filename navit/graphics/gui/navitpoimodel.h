@@ -1,76 +1,14 @@
 #ifndef NAVITPOIMODEL_H
 #define NAVITPOIMODEL_H
 
-#include <QAbstractItemModel>
-#include <QDebug>
-#include <QMap>
-#include <QVariant>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QAbstractListModel>
 
-#include "core/core_thread.h"
-#include "navitinstance.h"
+#include "core/search_service.h"
 #include "navithelper.h"
+#include "navitinstance.h"
 
-extern "C" {
-#include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
-#include "navit.h"
-
-#include "coord.h"
-#include "attr.h"
-#include "map.h"
-#include "transform.h"
-
-#include "mapset.h"
-#include "search.h"
-}
-
-/**
- * @brief Searches for points of interest around a position
- *
- * Reads the maps in small steps, while the core thread has nothing else to do. Has to be destroyed on the core thread.
- */
-class POISearchWorker : public QObject {
-    Q_OBJECT
-   public:
-    /**
-     * @param filter Name of the item type to search for, empty for all points of interest
-     * @param screenX Position on the screen, negative to use the center of the map
-     * @param distance In meters
-     */
-    POISearchWorker(NavitInterface &navit, QString filter, int screenX, int screenY, int distance);
-    ~POISearchWorker() override;
-    void start();
-
-   signals:
-    void gotSearchResult(QVariantMap poi);
-
-   private:
-    NavitInterface &m_navit;
-    QString m_filter;
-    int m_screenX;
-    int m_screenY;
-    int m_distance;
-
-    enum projection m_pro {};
-    struct coord m_center{};
-    struct map_selection *m_sel = nullptr;
-    struct mapset_handle *m_h = nullptr;
-    /* the map that is being read */
-    struct map_selection *m_selm = nullptr;
-    struct map_rect *m_mr = nullptr;
-
-    CoreTimer m_step{[this] { process(); }};
-
-    void prepare();
-    void process();
-    bool openNextMap();
-    void closeMap();
-    void processItem(struct item *item);
-};
-
-class NavitPOIModel : public QAbstractItemModel {
+/** @brief Points of interest around a position, the closest one is the first */
+class NavitPOIModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
    public:
@@ -84,18 +22,17 @@ class NavitPOIModel : public QAbstractItemModel {
         LabelRole
     };
 
-    NavitPOIModel(QObject *parent = 0);
-    ~NavitPOIModel() override;
+    explicit NavitPOIModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
-    Qt::ItemFlags flags(const QModelIndex &index) const override;
-    bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
 
-    QModelIndex index(int row, int column, const QModelIndex &parent = QModelIndex()) const override;
-    QModelIndex parent(const QModelIndex &child) const override;
-    int columnCount(const QModelIndex &parent = QModelIndex()) const override;
    public slots:
+    /**
+     * @param filter Name of the item type to search for, empty for all points of interest
+     * @param screenX Position on the screen, negative to use the center of the map
+     * @param distance In meters
+     */
     void search(QString filter, int screenX = -1, int screenY = -1, int distance = 15000);
     void setAsDestination(int index);
     void setAsPosition(int index);
@@ -105,13 +42,13 @@ class NavitPOIModel : public QAbstractItemModel {
     void reset();
 
    private:
-    void receiveSearchResult(const QVariantMap &poi);
-    QList<QVariantMap> m_pois;
     NavitInstance *m_navitInstance = nullptr;
-    QStringList m_poiTypes;
-    void stopWorker(bool clearModel = false);
-    POISearchWorker *m_poiWorker = nullptr;
-    int m_searchId = 0; /**< To recognize results of an earlier search that are still queued */
+    QList<PoiResult> m_pois;
+    SearchService m_service;
+
+    void addResults(const QList<PoiResult> &results);
+    bool isValid(int index) const { return m_navitInstance && index >= 0 && index < m_pois.size(); }
+    static QString label(const PoiResult &poi);
 };
 
 #endif  // NAVITPOIMODEL_H

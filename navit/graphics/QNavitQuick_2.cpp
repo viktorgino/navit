@@ -277,6 +277,14 @@ QPoint QNavitQuick_2::coordinateAt(int x, int y) {
     return {c.x, c.y};
 }
 
+void QNavitQuick_2::centerOn(QPoint coordinate) {
+    setFollowVehicle(false);
+    postToNavit([coordinate](NavitInterface &navit) {
+        struct pcoord center = {navit.get_trans()->pro(), coordinate.x(), coordinate.y()};
+        navit.set_center(&center, 1);
+    });
+}
+
 void QNavitQuick_2::centerOnPosition() {
     postToNavit([](NavitInterface &navit) { navit.set_center_cursor_draw(); });
 }

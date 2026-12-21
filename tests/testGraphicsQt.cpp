@@ -21,7 +21,6 @@ extern "C" {
 #include "main.h"
 #include "navigation.h"
 #include "route.h"
-#include "search.h"
 #include "track.h"
 }
 
@@ -109,7 +108,6 @@ class TestGraphicsQt : public QObject {
         route_init();
         navigation_init();
         tracking_init();
-        search_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

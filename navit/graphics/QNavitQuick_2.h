@@ -65,6 +65,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
      */
     Q_INVOKABLE QPoint coordinateAt(int x, int y);
     Q_INVOKABLE void centerOnPosition();
+    /** Show a map coordinate instead of the vehicle */
+    Q_INVOKABLE void centerOn(QPoint coordinate);
 
     void setPitch(int pitch);
     void setAutozoom(bool autoZoom);

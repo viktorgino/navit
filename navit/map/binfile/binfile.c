@@ -172,6 +172,7 @@ struct map_search_priv {
     struct coord_rect rect_new;
     char *parent_name;
     GHashTable *search_results;
+    int scanned; /**< Number of items since the last busy_item */
 };
 
 static void push_tile(struct map_rect_priv *mr, struct tile *t, int offset, int length);
@@ -2048,14 +2049,33 @@ static int item_inside_poly_list(struct item *it, GList *l) {
     return 0;
 }
 
+/** Get the next item to compare. Now and then this is busy_item, so that a search in a large map can be canceled. */
+static struct item *binmap_search_next(struct map_search_priv *map_search) {
+    if (++map_search->scanned >= 1000) {
+        map_search->scanned = 0;
+        return &busy_item;
+    }
+    return map_rect_get_item_binfile(map_search->mr);
+}
+
+/** Whether an item has the name of the street that is searched for. With an index there are only items of the street.
+ */
+static int binmap_search_is_in_street(struct map_search_priv *map_search, struct item *it) {
+    struct attr street;
+    if (map_search->mode != 2) return 1;
+    return map_search->parent_name && binfile_attr_get(it->priv_data, attr_street_name, &street) &&
+           !strcmp(street.u.str, map_search->parent_name);
+}
+
 static struct item *binmap_search_get_item(struct map_search_priv *map_search) {
     struct item *it;
     struct attr at;
     enum linguistics_cmp_mode mode = (map_search->partial ? linguistics_cmp_partial : 0);
 
     for (;;) {
-        while ((it = map_rect_get_item_binfile(map_search->mr))) {
+        while ((it = binmap_search_next(map_search))) {
             int has_house_number = 0;
+            if (it == &busy_item) return it;
             switch (map_search->search.type) {
                 case attr_town_postal:
                 case attr_town_name:
@@ -2148,10 +2168,8 @@ static struct item *binmap_search_get_item(struct map_search_priv *map_search) {
                          (map_search->mode == 1 && item_is_street(*it)) || it->type == type_house_number) &&
                         !(map_search->boundaries && !item_inside_poly_list(it, map_search->boundaries))) {
                         if (has_house_number) {
-                            struct attr at2;
-                            if ((binfile_attr_get(it->priv_data, attr_street_name, &at2) || map_search->mode != 2) &&
-                                !linguistics_compare(at.u.str, map_search->search.u.str, mode) &&
-                                !strcmp(at2.u.str, map_search->parent_name)) {
+                            if (!linguistics_compare(at.u.str, map_search->search.u.str, mode) &&
+                                binmap_search_is_in_street(map_search, it)) {
                                 if (!duplicate(map_search, it, attr_house_number, 0)) {
                                     binfile_attr_rewind(it->priv_data);
                                     return it;
@@ -2159,9 +2177,7 @@ static struct item *binmap_search_get_item(struct map_search_priv *map_search) {
                             }
                         }
                         else {
-                            struct attr at2;
-                            if ((binfile_attr_get(it->priv_data, attr_street_name, &at2) || map_search->mode != 2) &&
-                                !strcmp(at2.u.str, map_search->parent_name)) {
+                            if (binmap_search_is_in_street(map_search, it)) {
                                 if (!duplicate(map_search, it, attr_house_number_interpolation_no_ends_incrmt_2, 0)) {
                                     binfile_attr_rewind(it->priv_data);
                                     return it;

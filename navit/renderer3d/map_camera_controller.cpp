@@ -298,6 +298,13 @@ void MapCameraController::zoomToArea(const QRectF &area) {
     setTargetZoom(14 - std::log2(units * 1.2));
 }
 
+void MapCameraController::centerOn(QPoint coordinate) {
+    setFollowVehicle(false);
+    MapCamera camera = m_camera;
+    camera.center = coordinate;
+    setCamera(camera);
+}
+
 void MapCameraController::centerOnPosition() {
     if (!m_vehicle_valid) return;
     MapCamera camera = m_camera;

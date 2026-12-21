@@ -115,6 +115,8 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void centerOnPosition();
+    /** Show a map coordinate instead of the vehicle */
+    Q_INVOKABLE void centerOn(QPoint coordinate);
     /** Show an area, with some space around it */
     void zoomToArea(const QRectF &area);
 
