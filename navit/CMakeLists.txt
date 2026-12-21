@@ -31,16 +31,23 @@ set(NAVIT_LIBS Qt5::Core Qt5::Quick Qt5::Svg Qt5::Quick3D
     ${GLIB_LIBRARIES}
     PkgConfig::FONTCONFIG PkgConfig::ZLIB fib)
 
-add_library (navit_core SHARED announcement.c atom.c attr.c cache.c callback.c command.c coord.c country.c data_window.c debug.c
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_library (navit_core SHARED announcement.c atom.c attr.c cache.c callback.c command.c config_.c coord.c country.c data_window.c debug.c
 event.c file.c geom.c graphics.cpp graphics_displaylist.cpp item.c log.c main.c map.c maps.c
 linguistics.c mapset.c maptype.c messages.c bookmarks.c navit.cpp navit_wrapper.cpp navit_nls.c navigation.c param.c phrase.c plugin.c
 profile.c profile_option.c projection.c roadprofile.c route.c search.c speech.c sunriset.c transform.c track.c transform_2.cpp
-search_houseno_interpol.c traffic.c util.c vehicle.cpp vehicle_wrapper.cpp vehicleprofile.c xmlconfig.c start_real.cpp 
+search_houseno_interpol.c traffic.c util.c vehicle.cpp vehicle_wrapper.cpp vehicleprofile.c xmlconfig.c
 includes/NavitConfig.h config_loader.cpp plugin_loader.cpp config_loader_navit.h config_loader_layout.h
 graphics_polygons.cpp)
 
 if(WIN32)
-# add_compile_definitions(navit_core PRIVATE #ifdef _WIN32=1939 HAVE_API_WIN32_BASE=1)
+	target_sources(navit_core PRIVATE support/win32/mmap.c)
+	target_compile_definitions(navit_core PUBLIC HAVE_API_WIN32_BASE=1 HAVE_API_WIN32=1)
+	if(MINGW)
+		target_link_options(navit_core PRIVATE -Wl,--export-all-symbols)
+	endif()
+	target_link_libraries(navit_core ws2_32 winmm)
 endif()
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
@@ -63,7 +70,7 @@ foreach(XMLFILE_PREFIX ${XMLCFG_ALL_FILE_PREFIXES})
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${XMLFILE_PREFIX}.xml DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/${XMLFILE_PREFIX}.xml)
 endforeach()
 message("Copying files: ${XML_FILES}")
-add_custom_target(navit_config_xml ALL DEPENDS COMMAND cp ${XML_FILES} ${CMAKE_BINARY_DIR})
+add_custom_target(navit_config_xml ALL COMMAND ${CMAKE_COMMAND} -E copy ${XML_FILES} ${CMAKE_BINARY_DIR})
 
 # Install all JSON files
 set(JSONCFG_ALL_FILE_PREFIXES "navit;navit_layout_car_modern")
@@ -73,7 +80,7 @@ foreach(JSONFILE_PREFIX ${JSONCFG_ALL_FILE_PREFIXES})
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config/${JSONFILE_PREFIX}.json DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/${JSONFILE_PREFIX}.json)
 endforeach()
 message("Copying files: ${JSON_FILES}")
-add_custom_target(navit_config_json ALL DEPENDS COMMAND cp ${JSON_FILES} ${CMAKE_BINARY_DIR})
+add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
 
 target_link_libraries(graphics_qt5 navit_core)

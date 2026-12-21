@@ -1277,8 +1277,8 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
         g_free(newxmldir);
         newxmldir = g_strdup(".");
     }
-    setenv("XMLDIR", newxmldir, 1);
-    setenv("XMLFILE", newxmlfile, 1);
+    g_setenv("XMLDIR", newxmldir, 1);
+    g_setenv("XMLFILE", newxmlfile, 1);
     document->active = document->xpointer ? 0 : 1;
     document->first = NULL;
     document->last = NULL;
@@ -1293,13 +1293,13 @@ static gboolean parse_file(struct xmldocument *document, xmlerror **error)
     g_markup_parse_context_free(context);
     g_free(contents);
     if (xmldir)
-        setenv("XMLDIR", xmldir, 1);
+        g_setenv("XMLDIR", xmldir, 1);
     else
-        unsetenv("XMLDIR");
+        g_unsetenv("XMLDIR");
     if (xmlfile)
-        setenv("XMLFILE", xmlfile, 1);
+        g_setenv("XMLFILE", xmlfile, 1);
     else
-        unsetenv("XMLFILE");
+        g_unsetenv("XMLFILE");
     g_free(newxmldir);
     g_free(newxmlfile);
     dbg(lvl_debug, "return %d", result);

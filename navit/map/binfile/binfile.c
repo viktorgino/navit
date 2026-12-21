@@ -2709,7 +2709,7 @@ static struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **
     return m;
 }
 
-void plugin_init(void) {
+G_MODULE_EXPORT void plugin_init(void) {
     dbg(lvl_debug,"binfile: plugin_init");
     if (sizeof(struct zip_cd) != 46) {
         dbg(lvl_error,"error: sizeof(struct zip_cd)=%zu",sizeof(struct zip_cd));

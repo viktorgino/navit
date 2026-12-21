@@ -23,7 +23,7 @@
 #endif
 extern "C"
 {
-#include "../config.h"
+#include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
 #include "callback.h"
@@ -1015,10 +1015,15 @@ GraphicsFunctions *get_graphics_functions()
     };
 }
 
-void plugin_init()
+static void init_graphics_qt5_resources()
+{
+    Q_INIT_RESOURCE(graphics_qt5);
+}
+
+extern "C" G_MODULE_EXPORT void plugin_init()
 {
     qDebug() << "Graphics plugin init";
-    Q_INIT_RESOURCE(graphics_qt5);
+    init_graphics_qt5_resources();
     dbg(lvl_debug, "Graphics plugin init");
 
     /* register our QtQuick widget to allow it's usage within QML */

@@ -89,7 +89,7 @@ static int config_set_attr_int(struct config *this_, struct attr *attr)
     switch (attr->type)
     {
     case attr_language:
-        setenv("LANG", attr->u.str, 1);
+        g_setenv("LANG", attr->u.str, 1);
         return 1;
     case attr_cache_size:
         return file_set_cache_size(attr->u.num);

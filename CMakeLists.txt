@@ -1,7 +1,21 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.21)
 
 message(STATUS "Building with CMake V${CMAKE_VERSION}")
 project(navit C CXX)
+
+include_directories("${CMAKE_BINARY_DIR}")
+
+option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(NAVIT_ENABLE_SANITIZERS)
+	if(MSVC)
+		message(WARNING "NAVIT_ENABLE_SANITIZERS is only configured for GCC/Clang builds.")
+	elseif(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		message(WARNING "MinGW GCC does not ship libasan/libubsan; ignoring NAVIT_ENABLE_SANITIZERS.")
+	else()
+		add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+		add_link_options(-fsanitize=address,undefined)
+	endif()
+endif()
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
@@ -400,7 +414,7 @@ IF(NOT svg2png_scaling_textures)
         set(svg2png_scaling_textures 0)
 ENDIF()
 
-add_feature(BUILD_MAPTOOL "default" TRUE)
+add_feature(BUILD_MAPTOOL "default" FALSE)
 add_feature(XSL_PROCESSING "default" TRUE)
 
 set(SUPPORTED_XSLT_PROCESSORS "saxonb-xslt;saxon;saxon8;saxon-xslt;xsltproc;transform.exe")
@@ -446,8 +460,10 @@ if(WIN32 OR WINCE)
 	# vehicle_file is broken for windows. use vehicle_wince instead
 	# whicle_wince isn't buildable on non-CE windows ssytems
 
-	# plugins currently not supported on windows
-	set_with_reason(USE_PLUGINS "win32: currently not supported" FALSE)
+	# GLib gmodule works natively on Windows via LoadLibrary; keep plugins enabled when found
+	if(NOT GMODULE_FOUND)
+		set_with_reason(USE_PLUGINS "win32: gmodule-2.0 not found" FALSE)
+	endif()
 
 	set(HAVE_API_WIN32_BASE 1)
 	set(EZXML_NOMMAP 1)
@@ -489,7 +505,9 @@ if(WIN32 OR WINCE)
 		add_plugin(support/xgetopt "Windows detected" TRUE)
 	endif(MSVC)
 	set_with_reason(USE_NATIVE_LANGUAGE_SUPPORT "Windows detected" TRUE)
-	enable_language(RC)
+	if(MSVC)
+		enable_language(RC)
+	endif()
 
 	set(XSLTS "windows;${XSLTS}" CACHE STRING "define a semicolon seperated list of XSLTs to process")
 endif()
@@ -506,7 +524,7 @@ if(CMAKE_SIZEOF_VOID_P LESS 8)
 endif()
 
 if(BUILD_MAPTOOL)
-	find_package(Protobuf-c REQUIRED)
+	find_package(Protobuf-c)
 	if(NOT PROTOBUF_C_FOUND)
 		set_with_reason(BUILD_MAPTOOL "PROTOBUF-C not found" FALSE)
 	endif()
@@ -581,8 +599,10 @@ set(XSLTS ${XSLTS} CACHE STRING "define a semicolon seperated list of XSLTs to p
 # Plugins
 if(USE_PLUGINS)
 	set(MODULE_BUILD_TYPE "MODULE")
-	add_definitions("-fPIC")
-	list(APPEND NAVIT_LIBS dl)
+	if(NOT WIN32)
+		add_definitions("-fPIC")
+		list(APPEND NAVIT_LIBS dl)
+	endif()
 else()
 	set(MODULE_BUILD_TYPE "STATIC")
 endif(USE_PLUGINS)
@@ -679,6 +699,7 @@ if (NOT NAVIT_DEPENDENCY_ERROR)
 	message("\nTo configure your build use 'cmake -L' to find changeable variables and run cmake again with 'cmake -D <var-name>=<your value> ...'.")
 endif(NOT NAVIT_DEPENDENCY_ERROR)
 
+enable_testing()
 add_subdirectory (navit)
 add_subdirectory (tests)
 # add_subdirectory (man)

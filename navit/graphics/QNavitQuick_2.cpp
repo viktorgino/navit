@@ -19,7 +19,9 @@
  */
 
 #include <glib.h>
+#ifdef HAVE_UNISTD_H
 #include <unistd.h>
+#endif
 
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */

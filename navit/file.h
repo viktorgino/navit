@@ -31,6 +31,7 @@ extern "C" {
 #include <time.h>
 #endif
 #include "param.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <glib.h>
 
@@ -48,8 +49,8 @@ struct file {
 	int version;
 #endif
 #if defined(_WIN32) || defined(__CEGCC__)
-	long map_handle;
-	long map_file;
+	intptr_t map_handle;
+	intptr_t map_file;
 #endif
 	char *name;
 	int special;

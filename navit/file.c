@@ -26,9 +26,15 @@
 #endif /* _WIN32 */
 #include <string.h>
 #include <sys/stat.h>
+#if defined(_WIN32) || defined(__CEGCC__)
+#include "support/win32/sys/mman.h"
+#else
 #include <sys/mman.h>
+#endif
 #include <stdlib.h>
+#ifdef HAVE_WORDEXP
 #include <wordexp.h>
+#endif
 #include <glib.h>
 #include <zlib.h>
 #include "debug.h"
@@ -648,15 +654,27 @@ void *file_opendir(char *dir)
     return opendir(dir);
 }
 #else
+struct file_dir_win32
+{
+    HANDLE hFind;
+    WIN32_FIND_DATAA findData;
+    int hasFirst;
+    char nameBuf[MAX_PATH];
+};
+
 void *file_opendir(char *dir)
 {
-    WIN32_FIND_DATAA FindFileData;
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-#undef UNICODE // we need FindFirstFileA() which takes an 8-bit c-string
+    struct file_dir_win32 *d = g_new0(struct file_dir_win32, 1);
     char *fname = g_alloca(sizeof(char) * (strlen(dir) + 4));
     sprintf(fname, "%s\\*", dir);
-    hFind = FindFirstFileA(fname, &FindFileData);
-    return hFind;
+    d->hFind = FindFirstFileA(fname, &d->findData);
+    if (d->hFind == INVALID_HANDLE_VALUE)
+    {
+        g_free(d);
+        return NULL;
+    }
+    d->hasFirst = 1;
+    return d;
 }
 #endif
 
@@ -673,16 +691,23 @@ char *file_readdir(void *hnd)
 #else
 char *file_readdir(void *hnd)
 {
-    WIN32_FIND_DATA FindFileData;
-
-    if (FindNextFile(hnd, &FindFileData))
-    {
-        return FindFileData.cFileName;
-    }
-    else
-    {
+    struct file_dir_win32 *d = (struct file_dir_win32 *)hnd;
+    if (!d)
         return NULL;
+    if (d->hasFirst)
+    {
+        d->hasFirst = 0;
+        strncpy(d->nameBuf, d->findData.cFileName, MAX_PATH - 1);
+        d->nameBuf[MAX_PATH - 1] = '\0';
+        return d->nameBuf;
     }
+    if (FindNextFileA(d->hFind, &d->findData))
+    {
+        strncpy(d->nameBuf, d->findData.cFileName, MAX_PATH - 1);
+        d->nameBuf[MAX_PATH - 1] = '\0';
+        return d->nameBuf;
+    }
+    return NULL;
 }
 #endif /* _WIN32 */
 
@@ -694,7 +719,11 @@ void file_closedir(void *hnd)
 #else
 void file_closedir(void *hnd)
 {
-    FindClose(hnd);
+    struct file_dir_win32 *d = (struct file_dir_win32 *)hnd;
+    if (!d)
+        return;
+    FindClose(d->hFind);
+    g_free(d);
 }
 #endif /* _WIN32 */
 
@@ -768,6 +797,7 @@ void file_destroy(struct file *f)
     g_free(f);
 }
 
+#ifdef HAVE_WORDEXP
 struct file_wordexp
 {
     int err;
@@ -808,6 +838,191 @@ void file_wordexp_destroy(struct file_wordexp *wexp)
     g_free(wexp->pattern);
     g_free(wexp);
 }
+#else
+struct file_wordexp
+{
+    char *pattern;
+    char **matches;
+    int count;
+};
+
+static char *file_expand_env_vars(const char *input)
+{
+    GString *out = g_string_new("");
+    const char *p = input;
+    while (*p)
+    {
+        if (*p == '$')
+        {
+            p++;
+            const char *start = p;
+            char *var_name = NULL;
+            if (*p == '{')
+            {
+                p++;
+                start = p;
+                while (*p && *p != '}')
+                    p++;
+                var_name = g_strndup(start, p - start);
+                if (*p == '}')
+                    p++;
+            }
+            else
+            {
+                while (*p && (g_ascii_isalnum(*p) || *p == '_'))
+                    p++;
+                var_name = g_strndup(start, p - start);
+            }
+            if (var_name && *var_name)
+            {
+                const char *val = getenv(var_name);
+                if (val)
+                    g_string_append(out, val);
+            }
+            else
+            {
+                g_string_append_c(out, '$');
+            }
+            g_free(var_name);
+        }
+        else
+        {
+            g_string_append_c(out, *p++);
+        }
+    }
+    return g_string_free(out, FALSE);
+}
+
+#ifdef _WIN32
+static void file_glob_win32(const char *pattern, GPtrArray *results)
+{
+    const char *wild = strpbrk(pattern, "*?");
+    if (!wild)
+    {
+        if (file_exists(pattern))
+            g_ptr_array_add(results, g_strdup(pattern));
+        return;
+    }
+
+    /* Find the directory prefix before the first wildcard */
+    const char *sep_before = wild;
+    while (sep_before > pattern && *sep_before != '/' && *sep_before != '\\')
+        sep_before--;
+
+    /* Find the separator after the first wildcard segment */
+    const char *sep_after = strpbrk(wild, "/\\");
+
+    char *dir = NULL;
+    char *seg_pattern = NULL;
+    if (*sep_before == '/' || *sep_before == '\\')
+    {
+        dir = g_strndup(pattern, sep_before - pattern);
+        if (sep_after)
+            seg_pattern = g_strndup(sep_before + 1, sep_after - (sep_before + 1));
+        else
+            seg_pattern = g_strdup(sep_before + 1);
+    }
+    else
+    {
+        dir = g_strdup(".");
+        if (sep_after)
+            seg_pattern = g_strndup(pattern, sep_after - pattern);
+        else
+            seg_pattern = g_strdup(pattern);
+    }
+
+    char *search = g_strdup_printf("%s/%s", dir, seg_pattern);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(search, &fd);
+    g_free(search);
+    g_free(seg_pattern);
+
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+                continue;
+            char *next = NULL;
+            if (!strcmp(dir, "."))
+                next = sep_after ? g_strdup_printf("%s%s", fd.cFileName, sep_after) : g_strdup(fd.cFileName);
+            else
+                next = sep_after ? g_strdup_printf("%s/%s%s", dir, fd.cFileName, sep_after) : g_strdup_printf("%s/%s", dir, fd.cFileName);
+
+            if (sep_after)
+            {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    file_glob_win32(next, results);
+                g_free(next);
+            }
+            else
+            {
+                g_ptr_array_add(results, next);
+            }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    g_free(dir);
+}
+#endif
+
+struct file_wordexp *
+file_wordexp_new(const char *pattern)
+{
+    struct file_wordexp *ret = g_new0(struct file_wordexp, 1);
+    char *expanded = file_expand_env_vars(pattern ? pattern : "");
+    ret->pattern = expanded;
+
+#ifdef _WIN32
+    if (strpbrk(expanded, "*?"))
+    {
+        GPtrArray *results = g_ptr_array_new();
+        file_glob_win32(expanded, results);
+        if (results->len > 0)
+        {
+            ret->count = (int)results->len;
+            g_ptr_array_add(results, NULL);
+            ret->matches = (char **)g_ptr_array_free(results, FALSE);
+            return ret;
+        }
+        g_ptr_array_free(results, TRUE);
+    }
+#endif
+    return ret;
+}
+
+int file_wordexp_get_count(struct file_wordexp *wexp)
+{
+    if (!wexp)
+        return 0;
+    if (wexp->matches && wexp->count > 0)
+        return wexp->count;
+    return 1;
+}
+
+char **file_wordexp_get_array(struct file_wordexp *wexp)
+{
+    if (!wexp)
+        return NULL;
+    if (wexp->matches && wexp->count > 0)
+        return wexp->matches;
+    return &wexp->pattern;
+}
+
+void file_wordexp_destroy(struct file_wordexp *wexp)
+{
+    if (!wexp)
+        return;
+    if (wexp->matches)
+    {
+        for (int i = 0; i < wexp->count; i++)
+            g_free(wexp->matches[i]);
+        g_free(wexp->matches);
+    }
+    g_free(wexp->pattern);
+    g_free(wexp);
+}
+#endif
 
 int file_version(struct file *file, int mode)
 {

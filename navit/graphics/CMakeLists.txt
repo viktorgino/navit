@@ -20,7 +20,7 @@ pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
 qt5_add_resources(QT5_QRC "graphics_qt5.qrc")
 qt5_add_resources(GUI_QT5_QML_QRC "gui/gui_qt5_qml.qrc")
 
-add_library (graphics_qt5 SHARED graphics_qt5 graphics_qt5.cpp event_qt5.cpp qt5graphicsworker.cpp navitinstance.h
+add_library (graphics_qt5 SHARED graphics_qt5.cpp event_qt5.cpp qt5graphicsworker.cpp navitinstance.h
     gui/gui_qt5_qml.cpp
     gui/navitpoimodel.cpp gui/navitrecentsmodel.cpp gui/navitfavouritesmodel.cpp gui/navitsearchmodel.cpp
     gui/navithelper.cpp gui/navitroute.cpp gui/navitlayoutsmodel.cpp gui/navitlayersmodel.cpp
@@ -35,7 +35,11 @@ target_include_directories(graphics_qt5 PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAK
 set_target_properties(graphics_qt5 PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt5")
 # pass QML and QWIDGET preference to source
 
-add_custom_target(graphics_qml_files ALL DEPENDS COMMAND cp -R ${CMAKE_CURRENT_SOURCE_DIR}/gui/NavitGUI ${CMAKE_BINARY_DIR}/navit)
-add_custom_target(qraphics_qmldir ALL DEPENDS COMMAND cp -R ${CMAKE_CURRENT_SOURCE_DIR}/qmldir ${CMAKE_BINARY_DIR}/navit/graphics)
+add_custom_target(graphics_qml_files ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/navit/NavitGUI
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/gui/NavitGUI ${CMAKE_BINARY_DIR}/navit/NavitGUI)
+add_custom_target(qraphics_qmldir ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/navit/graphics
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/qmldir ${CMAKE_BINARY_DIR}/navit/graphics/qmldir)
 
 target_compile_definitions(graphics_qt5 PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET} HAVE_FREETYPE=${HAVE_FREETYPE})

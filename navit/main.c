@@ -116,7 +116,7 @@ static void main_setup_environment(int mode)
                 val = g_strdup(val);
                 break;
             }
-            setenv(var, val, 0);
+            g_setenv(var, val, 0);
             g_free(val);
         }
         i++;
@@ -130,7 +130,7 @@ void main_init(const char *program)
     spawn_process_init();
 
     cbl = callback_list_new();
-    setenv("LC_NUMERIC", "C", 1);
+    g_setenv("LC_NUMERIC", "C", 1);
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
     if (file_exists("navit.c") || file_exists("navit.o") || file_exists("navit.lo") || file_exists("THIS_IS_THE_NAVIT_WORKING_DIR") || file_exists("Makefile"))
@@ -144,7 +144,7 @@ void main_init(const char *program)
             buffer[1] = '/';
             buffer[2] = 0;
         }
-        setenv("NAVIT_PREFIX", buffer, 0);
+        g_setenv("NAVIT_PREFIX", buffer, 0);
         main_setup_environment(0);
     }
     else
@@ -162,11 +162,11 @@ void main_init(const char *program)
                 s[l - progpath_len] = '\0';
                 if (strcmp(s, PREFIX))
                     printf(_("setting '%s' to '%s'\n"), "NAVIT_PREFIX", s);
-                setenv("NAVIT_PREFIX", s, 0);
+                g_setenv("NAVIT_PREFIX", s, 0);
                 g_free(s);
             }
             else
-                setenv("NAVIT_PREFIX", PREFIX, 0);
+                g_setenv("NAVIT_PREFIX", PREFIX, 0);
         }
         main_setup_environment(1);
     }
@@ -182,6 +182,6 @@ void main_init(const char *program)
     s = getenv("NAVIT_WID");
     if (s)
     {
-        setenv("SDL_WINDOWID", s, 0);
+        g_setenv("SDL_WINDOWID", s, 0);
     }
 }
