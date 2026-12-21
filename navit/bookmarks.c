@@ -32,7 +32,6 @@
 #include "transform.h"
 #include "callback.h"
 #include "map.h"
-#include "command.h"
 #include "bookmarks.h"
 #include "navit_wrapper.h"
 #include "navit_nls.h"

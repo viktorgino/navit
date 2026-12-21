@@ -44,7 +44,7 @@
 #include "route_protected.h"
 #include "route.h"
 #include "transform.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "traffic.h"
 #include "plugin.h"
 #include "fib-1.1/fib.h"
@@ -265,9 +265,6 @@ struct xml_state {
 
 /**
  * @brief Data for an XML element
- *
- * `names` and `values` are always two separate arrays for this struct, regardless of what is indicated by
- * `XML_ATTR_DISTANCE`.
  */
 struct xml_element {
     char *tag_name; /**< The tag name */
@@ -4504,8 +4501,6 @@ static void traffic_loop(struct traffic *this_) {
  */
 static struct traffic *traffic_new(struct attr *parent, struct attr **attrs) {
     struct traffic *this_;
-    struct traffic_priv *(*traffic_new)(
-        NavitHandle nav, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl);
     struct attr *attr;
 
     attr = attr_search(attrs, attr_type);
@@ -4514,12 +4509,6 @@ static struct traffic *traffic_new(struct attr *parent, struct attr **attrs) {
         return NULL;
     }
     dbg(lvl_debug, "type='%s'", attr->u.str);
-    traffic_new = plugin_get_category(plugin_category_traffic, attr->u.str);
-    dbg(lvl_debug, "new=%p", traffic_new);
-    if (!traffic_new) {
-        dbg(lvl_error, "wrong type '%s'", attr->u.str);
-        return NULL;
-    }
     this_ = (struct traffic *)navit_object_new(attrs, &traffic_func, sizeof(struct traffic));
     if (parent->type == attr_navit)
         this_->navit = parent->u.navit;
@@ -4529,7 +4518,7 @@ static struct traffic *traffic_new(struct attr *parent, struct attr **attrs) {
         return NULL;
     }
 
-    this_->priv = traffic_new(parent->u.navit, &this_->meth, this_->attrs, NULL);
+    this_->priv = traffic_type_new(attr->u.str, parent->u.navit, &this_->meth, this_->attrs, NULL);
     dbg(lvl_debug, "get_messages=%p", this_->meth.get_messages);
     dbg(lvl_debug, "priv=%p", this_->priv);
     if (!this_->priv) {
@@ -4551,51 +4540,16 @@ static struct traffic *traffic_new(struct attr *parent, struct attr **attrs) {
 /**
  * @brief Creates a new XML element structure.
  *
- * Note that the structure of `names` and `values` may differ between XML libraries. Behavior is indicated by the
- * `XML_ATTR_DISTANCE` constant.
- *
- * If `XML_ATTR_DISTANCE == 1`, `names` and `values` are two separate arrays, and `values[n]` is the value that
- * corresponds to `names[n]`.
- *
- * If `XML_ATTR_DISTANCE == 2`, attribute names and values are kept in a single array in which names and values
- * alternate, names first. In this case, `names` points to the array while `values` points to its second element, i.e.
- * the first value. In this case, `value` is invalid for an empty array, and dereferencing it may segfault.
- *
  * @param tag_name The tag name
- * @param names Attribute names
- * @param values Attribute values
+ * @param names Attribute names, terminated by NULL
+ * @param values Attribute values, `values[n]` is the value of `names[n]`
  */
 static struct xml_element *traffic_xml_element_new(const char *tag_name, const char **names, const char **values) {
     struct xml_element *ret = g_new0(struct xml_element, 1);
-    const char **in;
-    char **out;
 
     ret->tag_name = g_strdup(tag_name);
-    if (names) {
-        ret->names = g_new0(char *, g_strv_length((gchar **)names) / XML_ATTR_DISTANCE + 1);
-        in = names;
-        out = ret->names;
-        while (*in) {
-            *out++ = g_strdup(*in);
-            in += XML_ATTR_DISTANCE;
-        }
-    }
-    /* extra check for mixed name-value array */
-    if (names && *names && values) {
-#if XML_ATTR_DISTANCE == 1
-        ret->values = g_new0(char *, g_strv_length((gchar **)values) + 1);
-#else
-        ret->values = g_new0(char *, g_strv_length((gchar **)values) / XML_ATTR_DISTANCE + 2);
-#endif
-        in = values;
-        out = ret->values;
-        while (*in) {
-            *out++ = g_strdup(*in++);
-#if XML_ATTR_DISTANCE > 1
-            if (*in) in++;
-#endif
-        }
-    }
+    ret->names = g_strdupv((gchar **)names);
+    ret->values = g_strdupv((gchar **)values);
     return ret;
 }
 
@@ -4605,17 +4559,9 @@ static struct xml_element *traffic_xml_element_new(const char *tag_name, const c
  * This will free up the memory used by the struct and all its members.
  */
 static void traffic_xml_element_destroy(struct xml_element *this_) {
-    void **iter;
-
     g_free(this_->tag_name);
-    if (this_->names) {
-        for (iter = (void **)this_->names; *iter; iter++) g_free(*iter);
-        g_free(this_->names);
-    }
-    if (this_->values) {
-        for (iter = (void **)this_->values; *iter; iter++) g_free(*iter);
-        g_free(this_->values);
-    }
+    g_strfreev(this_->names);
+    g_strfreev(this_->values);
     g_free(this_->text);
     g_free(this_);
 }
@@ -4692,7 +4638,8 @@ static int traffic_xml_is_tagstack_valid(struct xml_state *state) {
  * @param data Points to a `struct xml_state` holding parser state
  */
 static void traffic_xml_start(
-    xml_context *dummy, const char *tag_name, const char **names, const char **values, void *data, GError **error) {
+    GMarkupParseContext *context, const char *tag_name, const char **names, const char **values, void *data,
+    GError **error) {
     struct xml_state *state = (struct xml_state *)data;
     struct xml_element *el;
 
@@ -4737,7 +4684,7 @@ static void traffic_xml_start(
  * @param tag_name The tag name
  * @param data Points to a `struct xml_state` holding parser state
  */
-static void traffic_xml_end(xml_context *dummy, const char *tag_name, void *data, GError **error) {
+static void traffic_xml_end(GMarkupParseContext *context, const char *tag_name, void *data, GError **error) {
     struct xml_state *state = (struct xml_state *)data;
     struct xml_element *el = state->tagstack ? (struct xml_element *)state->tagstack->data : NULL;
     struct traffic_message *message;
@@ -4912,7 +4859,7 @@ static void traffic_xml_end(xml_context *dummy, const char *tag_name, void *data
  * @param len The number of characters in `text`
  * @param data Points to a `struct xml_state` holding parser state
  */
-static void traffic_xml_text(xml_context *dummy, const char *text, gsize len, void *data, GError **error) {
+static void traffic_xml_text(GMarkupParseContext *context, const char *text, gsize len, void *data, GError **error) {
     struct xml_state *state = (struct xml_state *)data;
     char *text_sz = g_strndup(text, len);
     struct xml_element *el = state->tagstack ? (struct xml_element *)state->tagstack->data : NULL;
@@ -5582,7 +5529,7 @@ static struct map_priv *traffic_map_new(struct map_methods *meth, struct attr **
 
 void traffic_init(void) {
     dbg(lvl_debug, "enter");
-    plugin_register_category(plugin_category_map, "traffic", traffic_map_new);
+    map_type_register("traffic", traffic_map_new);
 }
 
 struct map *traffic_get_map(struct traffic *this_) {
@@ -5633,6 +5580,37 @@ struct map *traffic_get_map(struct traffic *this_) {
 }
 
 /**
+ * @brief Parse XML text with traffic messages
+ *
+ * @param state Receives the messages, is passed to the callbacks
+ *
+ * @return True on success, false on failure.
+ */
+static int traffic_xml_parse_text(const char *document, struct xml_state *state) {
+    GMarkupParser parser = {traffic_xml_start, traffic_xml_end, traffic_xml_text, NULL, NULL};
+    GMarkupParseContext *context = g_markup_parse_context_new(&parser, 0, state, NULL);
+    gboolean result = g_markup_parse_context_parse(context, document, strlen(document), NULL);
+
+    g_markup_parse_context_free(context);
+    if (!result) dbg(lvl_error, "Cannot parse data as XML: '%s'", document);
+    return result;
+}
+
+/** Like traffic_xml_parse_text(), for the content of a file */
+static int traffic_xml_parse_file(const char *filename, struct xml_state *state) {
+    gchar *contents;
+    int ret;
+
+    if (!g_file_get_contents(filename, &contents, NULL, NULL)) {
+        dbg(lvl_error, "could not open XML file %s", filename);
+        return 0;
+    }
+    ret = traffic_xml_parse_text(contents, state);
+    g_free(contents);
+    return ret;
+}
+
+/**
  * @brief Reads previously stored traffic messages from parsed XML data.
  *
  * @param state The XML parser state after parsing the XML data
@@ -5663,7 +5641,7 @@ struct traffic_message **traffic_get_messages_from_xml_file(struct traffic *this
 
     if (filename) {
         memset(&state, 0, sizeof(struct xml_state));
-        read_success = xml_parse_file(filename, &state, traffic_xml_start, traffic_xml_end, traffic_xml_text);
+        read_success = traffic_xml_parse_file(filename, &state);
         if (read_success) {
             ret = traffic_get_messages_from_parsed_xml(&state);
         }
@@ -5681,7 +5659,7 @@ struct traffic_message **traffic_get_messages_from_xml_string(struct traffic *th
 
     if (xml) {
         memset(&state, 0, sizeof(struct xml_state));
-        read_success = xml_parse_text(xml, &state, traffic_xml_start, traffic_xml_end, traffic_xml_text);
+        read_success = traffic_xml_parse_text(xml, &state);
         if (read_success) {
             ret = traffic_get_messages_from_parsed_xml(&state);
         }

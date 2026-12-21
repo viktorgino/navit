@@ -40,7 +40,7 @@
 #include "route_protected.h"
 #include "route.h"
 #include "transform.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "android.h"
 #include "traffic.h"
 #include "plugin.h"

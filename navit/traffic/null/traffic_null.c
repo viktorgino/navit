@@ -37,7 +37,7 @@
 #include "config.h"
 #include "coord.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "traffic.h"
 #include "plugin.h"
 #include "debug.h"

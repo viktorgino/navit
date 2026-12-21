@@ -328,7 +328,8 @@ static struct map_methods map_methods_textfile = {
     map_rect_get_item_byid_textfile,
 };
 
-static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
+/** Used by textfile_plugin.cpp */
+struct map_priv *map_new_textfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     struct map_priv *m;
     struct attr *data = attr_search(attrs, attr_data);
     struct attr *charset = attr_search(attrs, attr_charset);
@@ -364,9 +365,4 @@ static struct map_priv *map_new_textfile(struct map_methods *meth, struct attr *
     file_wordexp_destroy(wexp);
     g_free(wdata);
     return m;
-}
-
-G_MODULE_EXPORT void plugin_init(void) {
-    dbg(lvl_debug, "textfile: plugin_init");
-    plugin_register_category(plugin_category_map, "textfile", map_new_textfile);
 }

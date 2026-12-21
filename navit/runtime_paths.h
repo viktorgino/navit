@@ -23,9 +23,15 @@ QStringList pluginSearchRoots();
 QStringList qmlImportPaths();
 
 /**
- * Resolve a relative plugin path/glob pattern against CWD or pluginSearchRoots().
+ * Find the libraries of plugins.
+ *
+ * @param path Either the name of a plugin like "map_binfile", which is searched for in pluginSearchRoots() and in the
+ *             folders for its category. The names of the libraries of all platforms are known ("libmap_binfile.so",
+ *             "map_binfile.dll", ...). Or the path of a library, which can contain variables ("$NAVIT_LIBDIR/...") and
+ *             wildcards. The extension can be omitted. A relative path is searched for in pluginSearchRoots().
+ * @return Existing files, empty if there is none
  */
-QString resolvePluginPattern(const QString &pattern);
+QStringList findPlugins(const QString &path);
 
 }  // namespace NavitPaths
 

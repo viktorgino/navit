@@ -63,9 +63,7 @@ extern "C" {
     struct tracking;
     struct transformation;
     struct vehicleprofile;
-    struct command_table;
     struct item;
-    struct object_func;
 
 #ifdef __cplusplus
 }

@@ -20,7 +20,7 @@
 #ifndef NAVIT_TRACK_H
 #define NAVIT_TRACK_H
 #include <time.h>
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "coord.h"
 #include "vehicle_wrapper.h"
 #ifdef __cplusplus

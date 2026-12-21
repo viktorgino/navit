@@ -45,7 +45,7 @@
 #include "event.h"
 #include "callback.h"
 #include "debug.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "log.h"
 #ifndef HAVE_API_WIN32_BASE
 #include <errno.h>

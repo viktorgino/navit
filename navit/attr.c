@@ -41,7 +41,7 @@
 #include "endianess.h"
 #include "util.h"
 #include "types.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct attr_name {
     enum attr_type attr;

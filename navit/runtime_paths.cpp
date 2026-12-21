@@ -3,13 +3,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QLibrary>
+#include <QRegularExpression>
 #include <QStandardPaths>
-
-#include <glib.h>
-
-extern "C" {
-#include "file.h"
-}
 
 namespace {
 
@@ -21,22 +17,57 @@ void appendUniqueExistingDir(QStringList &out, const QString &path) {
     if (!out.contains(canonical)) out.append(canonical);
 }
 
-bool patternMatchesExistingFile(const QString &pattern) {
-    if (pattern.isEmpty()) return false;
-    QByteArray bytes = pattern.toLocal8Bit();
-    struct file_wordexp *we = file_wordexp_new(bytes.constData());
-    if (!we) return false;
-    const int count = file_wordexp_get_count(we);
-    char **array = file_wordexp_get_array(we);
-    const bool matched = count > 0 && (count != 1 || file_exists(array[0]));
-    file_wordexp_destroy(we);
-    return matched;
+const QStringList &libraryPrefixes() {
+    static const QStringList prefixes = {QString(), QStringLiteral("lib")};
+    return prefixes;
 }
 
-bool isRelativePattern(const QString &pattern) {
-    if (pattern.isEmpty()) return false;
-    if (pattern.startsWith(QLatin1Char('$')) || pattern.startsWith(QLatin1Char('~'))) return false;
-    return QDir::isRelativePath(pattern);
+const QStringList &librarySuffixes() {
+#if defined(Q_OS_WIN)
+    static const QStringList suffixes = {QStringLiteral(".dll")};
+#elif defined(Q_OS_DARWIN)
+    static const QStringList suffixes = {QStringLiteral(".dylib"), QStringLiteral(".so")};
+#else
+    static const QStringList suffixes = {QStringLiteral(".so")};
+#endif
+    return suffixes;
+}
+
+/** Replace a leading "~" and variables. @return Empty if a variable isn't set */
+QString expandVariables(QString path) {
+    static const QRegularExpression variable(QStringLiteral("\\$(?:\\{(\\w+)\\}|(\\w+))"));
+    if (path == QLatin1String("~") || path.startsWith(QLatin1String("~/"))) path.replace(0, 1, QDir::homePath());
+    for (QRegularExpressionMatch match = variable.match(path); match.hasMatch(); match = variable.match(path)) {
+        const QString value = qEnvironmentVariable((match.captured(1) + match.captured(2)).toLatin1().constData());
+        if (value.isEmpty()) return QString();
+        path.replace(match.capturedStart(), match.capturedLength(), value);
+    }
+    return path;
+}
+
+/** Get the libraries in a folder that match a relative path, each part of it can contain wildcards */
+void appendMatchingLibraries(QStringList &out, const QDir &dir, const QStringList &path) {
+    if (path.size() > 1) {
+        const QString &part = path.first();
+        const QStringList rest = path.mid(1);
+        if (part.isEmpty()) {
+            appendMatchingLibraries(out, dir, rest);
+        }
+        else if (dir.exists(part)) {
+            appendMatchingLibraries(out, QDir(dir.filePath(part)), rest);
+        }
+        else {
+            for (const QString &name : dir.entryList({part}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+                appendMatchingLibraries(out, QDir(dir.filePath(name)), rest);
+        }
+        return;
+    }
+    QStringList names = {path.first()};
+    for (const QString &suffix : librarySuffixes()) names.append(path.first() + suffix);
+    for (const QString &name : dir.entryList(names, QDir::Files, QDir::Name)) {
+        const QString file = QDir::cleanPath(dir.absoluteFilePath(name));
+        if (QLibrary::isLibrary(name) && !out.contains(file)) out.append(file);
+    }
 }
 
 }  // namespace
@@ -117,18 +148,41 @@ QStringList qmlImportPaths() {
     return paths;
 }
 
-QString resolvePluginPattern(const QString &pattern) {
-    if (!isRelativePattern(pattern)) return pattern;
-    if (patternMatchesExistingFile(pattern)) return pattern;
+QStringList findPlugins(const QString &path) {
+    const QString expanded = QDir::fromNativeSeparators(expandVariables(path));
+    if (expanded.isEmpty()) return {};
 
-    const QString cwd = QDir::cleanPath(QDir::currentPath());
     const QStringList roots = pluginSearchRoots();
-    for (const QString &root : roots) {
-        if (root == cwd) continue;
-        const QString candidate = QDir(root).filePath(pattern);
-        if (patternMatchesExistingFile(candidate)) return candidate;
+    static const QRegularExpression plugin_name(QStringLiteral("^([a-z]+)_(\\w+)$"));
+    if (const QRegularExpressionMatch match = plugin_name.match(expanded); match.hasMatch()) {
+        const QString category = match.captured(1), type = match.captured(2);
+        for (const QString &root : roots) {
+            for (const QString &parent : {QStringLiteral("./"), QStringLiteral("navit/")}) {
+                for (const QString &folder :
+                     {QString(), category + QLatin1Char('/'), category + QLatin1Char('/') + type + QLatin1Char('/')}) {
+                    for (const QString &prefix : libraryPrefixes()) {
+                        for (const QString &suffix : librarySuffixes()) {
+                            const QFileInfo file(QDir(root), parent + folder + prefix + expanded + suffix);
+                            if (file.isFile()) return {QDir::cleanPath(file.absoluteFilePath())};
+                        }
+                    }
+                }
+            }
+        }
+        return {};
     }
-    return pattern;
+
+    QStringList ret;
+    if (QDir::isAbsolutePath(expanded)) {
+        const QString root = QFileInfo(expanded.section(QLatin1Char('/'), 0, 0) + QLatin1Char('/')).absoluteFilePath();
+        appendMatchingLibraries(ret, QDir(root), expanded.split(QLatin1Char('/')).mid(1));
+        return ret;
+    }
+    for (const QString &root : roots) {
+        appendMatchingLibraries(ret, QDir(root), expanded.split(QLatin1Char('/')));
+        if (!ret.isEmpty()) break;
+    }
+    return ret;
 }
 
 }  // namespace NavitPaths

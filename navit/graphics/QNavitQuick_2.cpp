@@ -33,7 +33,6 @@
 
 #include "graphics.h"
 #include "keys.h"
-#include "plugin.h"
 #include "window.h"
 
 #include "bookmarks.h"

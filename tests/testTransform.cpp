@@ -8,6 +8,7 @@
 #include <glib.h>
 #include <graphics_polygons.h>
 #include <navit_wrapper.h>
+#include "core/plugin_registry.h"
 #include "core/map_transform.h"
 
 extern "C" {
@@ -17,7 +18,6 @@ extern "C" {
 #include "file.h"
 #include "item.h"
 #include "map.h"
-#include "plugin.h"
 #include "projection.h"
 #include "route.h"
 #include "transform.h"
@@ -27,24 +27,6 @@ extern "C" {
 #ifdef HAVE_LZMA
 #include <lzma.h>
 #endif
-
-static QString findBinfilePlugin() {
-#ifdef Q_OS_WIN
-    const QStringList candidates = {
-        QStringLiteral(NAVIT_TEST_BIN_DIR "/libmap_binfile.dll"),
-        QStringLiteral(NAVIT_TEST_PLUGINS_DIR "/map/binfile/libmap_binfile.dll"),
-    };
-#else
-    const QStringList candidates = {
-        QStringLiteral(NAVIT_TEST_BIN_DIR "/libmap_binfile.so"),
-        QStringLiteral(NAVIT_TEST_PLUGINS_DIR "/map/binfile/libmap_binfile.so"),
-    };
-#endif
-    for (const QString &c : candidates) {
-        if (QFile::exists(c)) return c;
-    }
-    return QString();
-}
 
 class TestTransform : public QObject {
     Q_OBJECT
@@ -186,13 +168,7 @@ class TestTransform : public QObject {
     }
 
     void loadsSampleBinfileFixture() {
-        const QString pluginPath = findBinfilePlugin();
-        QVERIFY2(!pluginPath.isEmpty(), "libmap_binfile plugin not found");
-
-        QByteArray pluginBytes = pluginPath.toLocal8Bit();
-        struct plugin *pl = plugin_new(pluginBytes.data(), 1, 0, 0);
-        QVERIFY(pl != nullptr);
-        QVERIFY(plugin_has_init(pl));
+        QVERIFY(PluginRegistry::instance().add("map_binfile"));
 
         const QString fixturePath = QStringLiteral(NAVIT_TEST_DATA_DIR "/sample_test.bin");
         QVERIFY2(QFile::exists(fixturePath), qPrintable(fixturePath));

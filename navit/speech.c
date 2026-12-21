@@ -23,7 +23,7 @@
 #include "item.h"
 #include "speech.h"
 #include "plugin.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct speech {
     NAVIT_OBJECT;
@@ -33,7 +33,6 @@ struct speech {
 
 struct speech *speech_new(struct attr *parent, struct attr **attrs) {
     struct speech *this_;
-    struct speech_priv *(*speech_new)(struct speech_methods *meth, struct attr **attrs, struct attr *parent);
     struct attr *attr;
 
     attr = attr_search(attrs, attr_type);
@@ -42,14 +41,8 @@ struct speech *speech_new(struct attr *parent, struct attr **attrs) {
         return NULL;
     }
     dbg(lvl_debug, "type='%s'", attr->u.str);
-    speech_new = plugin_get_category(plugin_category_speech, attr->u.str);
-    dbg(lvl_debug, "new=%p", speech_new);
-    if (!speech_new) {
-        dbg(lvl_error, "wrong type '%s'", attr->u.str);
-        return NULL;
-    }
     this_ = (struct speech *)navit_object_new(attrs, &speech_func, sizeof(struct speech));
-    this_->priv = speech_new(&this_->meth, this_->attrs, parent);
+    this_->priv = speech_type_new(attr->u.str, &this_->meth, this_->attrs, parent);
     dbg(lvl_debug, "say=%p", this_->meth.say);
     dbg(lvl_debug, "priv=%p", this_->priv);
     if (!this_->priv) {
@@ -62,7 +55,7 @@ struct speech *speech_new(struct attr *parent, struct attr **attrs) {
 }
 
 void speech_destroy(struct speech *this_) {
-    if (this_->priv) this_->meth.destroy(this_->priv);
+    if (this_->priv && this_->meth.destroy) this_->meth.destroy(this_->priv);
     navit_object_destroy((struct navit_object *)this_);
 }
 

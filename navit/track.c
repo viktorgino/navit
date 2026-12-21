@@ -24,7 +24,7 @@
 #include "item.h"
 #include "attr.h"
 #include "track.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "debug.h"
 #include "transform.h"
 #include "coord.h"
@@ -1089,4 +1089,4 @@ static struct map_priv *tracking_map_new(struct map_methods *meth, struct attr *
     return ret;
 }
 
-void tracking_init(void) { plugin_register_category(plugin_category_map, "tracking", tracking_map_new); }
+void tracking_init(void) { map_type_register("tracking", tracking_map_new); }

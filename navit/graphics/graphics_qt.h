@@ -169,4 +169,20 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void collect_overlays(QList<GraphicsFrame::Overlay> &overlays) const;
 };
 
+class GraphicsQtPlugin : public QObject, public NavitGraphicsFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID NavitGraphicsFactory_iid FILE "graphics_qt.json")
+    Q_INTERFACES(NavitGraphicsFactory)
+
+   public:
+    /** Registers the types for QML */
+    GraphicsQtPlugin();
+
+    std::unique_ptr<NavitGraphicsInterface> new_graphics(
+        NavitInterface &navit, std::function<void(int w, int h)> resized) override;
+    std::unique_ptr<NavitGraphicsInterface> new_graphics_overlay(
+        point position, int w, int h, int wraparound, NavitGraphicsInterface &parent) override;
+    std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() override;
+};
+
 #endif

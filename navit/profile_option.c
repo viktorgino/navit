@@ -20,7 +20,7 @@
 #include <glib.h>
 #include "item.h"
 #include "debug.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct profile_option {
     NAVIT_OBJECT

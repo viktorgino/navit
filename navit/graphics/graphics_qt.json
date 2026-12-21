@@ -1,0 +1,4 @@
+{
+    "name": "graphics_qt",
+    "provides": ["qt"]
+}

@@ -25,6 +25,7 @@ class NavitLogConfig : public QObject {
     QString attr_types;
 };
 
+/** Plugins that can be used, see PluginRegistry */
 class NavitPluginConfig : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString path MEMBER path REQUIRED)
@@ -32,8 +33,9 @@ class NavitPluginConfig : public QObject {
     Q_PROPERTY(bool ondemand MEMBER ondemand)
     Q_PROPERTY(bool lazy MEMBER lazy)
    public:
-    QString path;
+    QString path; /**< Name or path of a plugin, see NavitPaths::findPlugins() */
     bool active = true;
+    /* These don't have an effect any more, plugins are always loaded when they are needed */
     bool lazy = false;
     bool ondemand = false;
 };

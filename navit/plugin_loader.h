@@ -2,7 +2,6 @@
 #define NAVIT_PLUGIN_LOADER_H
 
 #include <QObject>
-#include <QPluginLoader>
 #include "NavitInterfaces.h"
 #include "config_loader.h"
 #include "core/logging.h"
@@ -10,7 +9,6 @@
 
 extern "C" {
 #include "debug.h"
-#include "plugin.h"
 #include "track.h"
 #include "route.h"
 #include "navigation.h"
@@ -45,7 +43,6 @@ class PluginLoader : public QObject {
     NavitConfig &m_navitConfig;
     NavitInterface *m_navit;
 
-    QVector<plugin *> m_plugins;
     QVector<mapset *> m_mapsets;
 
     QVector<Vehicle *> m_vehicles;
@@ -56,14 +53,8 @@ class PluginLoader : public QObject {
     navigation *m_current_navigation = nullptr;
     mapset *m_current_mapset = nullptr;
 
-    QMap<QString, QString> m_vehiclePlugins;
-
-    QObject *loadPlugin(QString path);
-
-    void loadQtPlugins(const NavitPluginConfig *plugin, const QString &resolvedPattern);
-
     void loadDebug(const QVector<NavitDebugConfig *> &debugConfigs);
-    void loadPlugins(QVector<NavitPluginConfig *> &plugins);
+    void loadPlugins(const QVector<NavitPluginConfig *> &plugins);
     void loadVehicles(QVector<NavitVehicleConfig *> &configs);
     void loadTracking(NavitTrackingConfig &tracking);
     void loadRoute(NavitRouteConfig &route);

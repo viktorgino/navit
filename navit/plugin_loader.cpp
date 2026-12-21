@@ -1,8 +1,7 @@
 #include "plugin_loader.h"
 
 #include "core/logging.h"
-#include "runtime_paths.h"
-#include <QFileInfo>
+#include "core/plugin_registry.h"
 #include <QStandardPaths>
 
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent)
@@ -46,77 +45,11 @@ void PluginLoader::loadDebug(const QVector<NavitDebugConfig *> &debugConfigs) {
     if (!levels.isEmpty()) NavitLogging::setLevels(levels);
 }
 
-void PluginLoader::loadPlugins(QVector<NavitPluginConfig *> &plugins) {
+void PluginLoader::loadPlugins(const QVector<NavitPluginConfig *> &plugins) {
     for (const NavitPluginConfig *plugin : plugins) {
         if (!plugin || !plugin->active) continue;
-        const QString resolvedPattern = NavitPaths::resolvePluginPattern(plugin->path);
-        QByteArray pathBytes = resolvedPattern.toLocal8Bit();
-        struct plugin *pl = plugin_new(pathBytes.data(), plugin->active, plugin->lazy, plugin->ondemand);
-        if (pl && plugin_has_init(pl)) {
-            m_plugins.append(pl);
-        }
-        else {
-            loadQtPlugins(plugin, resolvedPattern);
-        }
+        if (!PluginRegistry::instance().add(plugin->path)) qCInfo(lcConfig) << "There is no plugin" << plugin->path;
     }
-}
-
-void PluginLoader::loadQtPlugins(const NavitPluginConfig *plugin, const QString &resolvedPattern) {
-    struct file_wordexp *we;
-    int i, count;
-    char **array;
-
-    if (!plugin || resolvedPattern.isEmpty()) {
-        dbg(lvl_error, "Invalid path_pattern");
-        return;
-    }
-
-    QByteArray pathBytes = resolvedPattern.toLocal8Bit();
-    dbg(lvl_debug, "path=\"%s\", active=%d, lazy=%d, ondemand=%d", pathBytes.constData(), plugin->active, plugin->lazy,
-        plugin->ondemand);
-
-    we = file_wordexp_new(pathBytes.constData());
-    count = file_wordexp_get_count(we);
-    array = file_wordexp_get_array(we);
-    dbg(lvl_info, "expanded to %d words", count);
-    if (count > 0 && (count != 1 || file_exists(array[0]))) {
-        for (i = 0; i < count; i++) {
-            QString path = QString::fromLocal8Bit(array[i]);
-            QString name = QFileInfo(path).fileName();
-            if (name.endsWith(".so"))
-                name.chop(3);
-            else if (name.endsWith(".dll"))
-                name.chop(4);
-            else
-                continue;
-
-            if (name.startsWith("lib")) name.remove(0, 3);
-
-            QStringList parts = name.split("_");
-            if (parts.size() < 2) continue;
-
-            QString category = parts[0];
-            QString pluginName = parts.mid(1).join("_").toLower();
-            if (category == "vehicle") {
-                m_vehiclePlugins[pluginName] = path;
-            }
-        }
-    }
-    file_wordexp_destroy(we);
-}
-
-QObject *PluginLoader::loadPlugin(QString path) {
-    QPluginLoader pluginLoader(path);
-    pluginLoader.load();
-    if (pluginLoader.isLoaded()) {
-        qCDebug(lcConfig) << "loaded module " << path;
-    }
-    else {
-        qCWarning(lcConfig) << "Unable to load plugin: " << path << pluginLoader.errorString();
-        return nullptr;
-    }
-    QObject *plugin = pluginLoader.instance();
-    return plugin;
 }
 
 void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
@@ -127,16 +60,10 @@ void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
         }
         if (!config->enabled) continue;
 
-        QString name = config->name.toLower();
-        if (!m_vehiclePlugins.contains(name)) {
-            qCWarning(lcConfig) << "No plugin for:" << name;
-            continue;
-        }
-
-        const QString pluginPath = m_vehiclePlugins.value(name);
-        NavitVehicleFactory *factory = qobject_cast<NavitVehicleFactory *>(loadPlugin(pluginPath));
+        auto *factory = PluginRegistry::instance().find<NavitVehicleFactory>(config->name);
         if (!factory) {
-            qCWarning(lcConfig) << "Unable to load vehicle factory for:" << config->name << pluginPath;
+            qCWarning(lcConfig) << "There is no plugin for the vehicle" << config->name << ", available are"
+                                << PluginRegistry::instance().types<NavitVehicleFactory>();
             continue;
         }
         Vehicle *vehicle = new Vehicle(m_navit, config, factory, this);

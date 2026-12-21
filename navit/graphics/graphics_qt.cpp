@@ -30,7 +30,6 @@ extern "C" {
 #include "point.h" /* needs to be before graphics.h */
 #include "transform.h"
 
-#include "plugin.h"
 #include "window.h"
 }
 
@@ -607,31 +606,14 @@ std::unique_ptr<NavitGraphicsFontInterface> GraphicsQt::font_new(const QString &
 #pragma endregion
 #pragma region "Register plugin"
 
-static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics(
-    NavitInterface &navit, std::function<void(int, int)> resized) {
-    return std::make_unique<GraphicsQt>(navit, std::move(resized));
+/* these macros can't be used within a class */
+static void init_resources() {
+    Q_INIT_RESOURCE(graphics_qt);
+    Q_INIT_RESOURCE(gui_qt_qml);
 }
 
-static std::unique_ptr<NavitGraphicsInterface> new_qt_graphics_overlay(
-    point p, int w, int h, int wraparound, NavitGraphicsInterface &parent) {
-    return std::make_unique<GraphicsQt>(p, w, h, wraparound, parent);
-}
-
-static std::unique_ptr<NavitGraphicsContextInterface> new_qt_graphics_context() {
-    return std::make_unique<GraphicsContextQt>();
-}
-
-static GraphicsFunctions *get_graphics_functions() {
-    static GraphicsFunctions functions = {new_qt_graphics, new_qt_graphics_overlay, new_qt_graphics_context};
-    return &functions;
-}
-
-static void init_graphics_qt_resources() { Q_INIT_RESOURCE(graphics_qt); }
-
-extern "C" G_MODULE_EXPORT void plugin_init() {
-    qCDebug(lcGraphics) << "Graphics plugin init";
-    init_graphics_qt_resources();
-    dbg(lvl_debug, "Graphics plugin init");
+GraphicsQtPlugin::GraphicsQtPlugin() {
+    init_resources();
 
     /* register our QtQuick widget to allow it's usage within QML */
     qmlRegisterType<QNavitQuick_2>("Navit.Graphics", 2, 0, "NavitMap");
@@ -651,8 +633,20 @@ extern "C" G_MODULE_EXPORT void plugin_init() {
     qmlRegisterType<RouteGeometry>("Navit.Map3D", 1, 0, "RouteGeometry");
     qmlRegisterType<VehicleMarkerGeometry>("Navit.Map3D", 1, 0, "VehicleMarkerGeometry");
 #endif
+}
 
-    plugin_register_category(plugin_category_graphics, "qt", (void *)get_graphics_functions);
+std::unique_ptr<NavitGraphicsInterface> GraphicsQtPlugin::new_graphics(
+    NavitInterface &navit, std::function<void(int, int)> resized) {
+    return std::make_unique<GraphicsQt>(navit, std::move(resized));
+}
+
+std::unique_ptr<NavitGraphicsInterface> GraphicsQtPlugin::new_graphics_overlay(
+    point position, int w, int h, int wraparound, NavitGraphicsInterface &parent) {
+    return std::make_unique<GraphicsQt>(position, w, h, wraparound, parent);
+}
+
+std::unique_ptr<NavitGraphicsContextInterface> GraphicsQtPlugin::new_graphics_context() {
+    return std::make_unique<GraphicsContextQt>();
 }
 
 #pragma endregion

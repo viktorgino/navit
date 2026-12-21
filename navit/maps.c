@@ -23,7 +23,7 @@
 #include "file.h"
 #include "map.h"
 #include "mapset.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct maps;
 

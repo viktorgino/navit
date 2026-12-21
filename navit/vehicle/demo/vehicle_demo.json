@@ -1,0 +1,4 @@
+{
+    "name": "vehicle_demo",
+    "provides": ["demo"]
+}

@@ -1,56 +1,34 @@
 /**
  * Navit, a modular navigation system.
- * Copyright (C) 2005-2008 Navit Team
+ * Copyright (C) 2005-2009 Navit Team
  *
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Library General Public License
+ * modify it under the terms of the GNU General Public License
  * version 2 as published by the Free Software Foundation.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Library General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Library General Public
- * License along with this program; if not, write to the
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the
  * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
  * Boston, MA  02110-1301, USA.
  */
 
-#ifndef NAVIT_XMLCONFIG_H
-#define NAVIT_XMLCONFIG_H
+#ifndef NAVIT_OBJECT_H
+#define NAVIT_OBJECT_H
 
-#include "config.h"
-#include "glib.h"
+#include "item.h" /* needs to be first, as attr.h depends on it */
+
+#include "attr.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#ifndef USE_EZXML
-#ifdef HAVE_GLIB
-#define USE_EZXML 0
-#else
-#define USE_EZXML 1
-#endif
-#endif
-
-#if !USE_EZXML
-#define XML_ATTR_DISTANCE 1
-    typedef GMarkupParseContext xml_context;
-#else
-#include "ezxml.h"
-#define XML_ATTR_DISTANCE 2
-#undef G_MARKUP_ERROR
-#undef G_MARKUP_ERROR_INVALID_CONTENT
-#undef G_MARKUP_ERROR_PARSE
-#undef G_MARKUP_ERROR_UNKNOWN_ELEMENT
-#define G_MARKUP_ERROR 0
-#define G_MARKUP_ERROR_INVALID_CONTENT 0
-#define G_MARKUP_ERROR_PARSE 0
-#define G_MARKUP_ERROR_UNKNOWN_ELEMENT 0
-typedef void *xml_context;
-#endif
+    struct attr_iter;
 
     typedef void *(*object_func_new)(struct attr *parent, struct attr **attrs);
     typedef int (*object_func_get_attr)(void *, enum attr_type type, struct attr *attr, struct attr_iter *iter);
@@ -115,8 +93,8 @@ typedef void *xml_context;
     };
 
     extern struct object_func map_func, mapset_func, tracking_func, maps_func, layout_func, roadprofile_func,
-        vehicleprofile_func, layer_func, config_func, profile_option_func, log_func, speech_func, navigation_func,
-        route_func, traffic_func;
+        vehicleprofile_func, layer_func, profile_option_func, log_func, speech_func, navigation_func, route_func,
+        traffic_func;
 
 #define HAS_OBJECT_FUNC(x)                                                                                         \
     ((x) == attr_map || (x) == attr_mapset || (x) == attr_navit || (x) == attr_osd || (x) == attr_trackingo ||     \
@@ -133,7 +111,6 @@ typedef void *xml_context;
         NAVIT_OBJECT
     };
 
-    int navit_object_set_methods(void *in, int in_size, void *out, int out_size);
     struct navit_object *navit_object_new(struct attr **attrs, struct object_func *func, int size);
     struct navit_object *navit_object_ref(struct navit_object *obj);
     void *navit_object_unref(struct navit_object *obj);
@@ -145,27 +122,6 @@ typedef void *xml_context;
     int navit_object_add_attr(struct navit_object *obj, struct attr *attr);
     int navit_object_remove_attr(struct navit_object *obj, struct attr *attr);
     void navit_object_destroy(struct navit_object *obj);
-
-    typedef GError xmlerror;
-
-    /* prototypes */
-    enum attr_type;
-    struct object_func *object_func_lookup(enum attr_type type);
-    int xml_parse_file(
-        char *filename, void *data,
-        void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
-        void (*end)(xml_context *, const char *, void *, GError **),
-        void (*text)(xml_context *, const char *, gsize, void *, GError **));
-    int xml_parse_text(
-        const char *document, void *data,
-        void (*start)(xml_context *, const char *, const char **, const char **, void *, GError **),
-        void (*end)(xml_context *, const char *, void *, GError **),
-        void (*text)(xml_context *, const char *, gsize, void *, GError **));
-    gboolean config_load(const char *filename, xmlerror **error);
-    // static void xinclude(GMarkupParseContext *context, const gchar **attribute_names, const gchar **attribute_values,
-    // struct xmldocument *doc_old, xmlerror **error);
-
-    /* end of prototypes */
 
 #ifdef __cplusplus
 }

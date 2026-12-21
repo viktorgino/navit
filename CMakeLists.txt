@@ -144,7 +144,7 @@ endif()
 # Core feature flags
 option(BUILD_MAPTOOL "Build maptool utility (kept decoupled from core app)" OFF)
 option(USE_ROUTING "Enable routing support" ON)
-option(USE_PLUGINS "Enable dynamically loaded gmodule plugins" ON)
+option(NAVIT_STATIC_PLUGINS "Link the core library and all plugins into the programs" OFF)
 option(USE_SVG "Enable SVG icons" ON)
 
 if(NOT CACHE_SIZE)
@@ -166,9 +166,6 @@ endif()
 # pkg-config based detection (GLOBAL imported targets visible to sibling subdirectories like tests/)
 # ######################################################################################################################
 find_package(PkgConfig REQUIRED)
-
-pkg_check_modules(GMODULE REQUIRED IMPORTED_TARGET GLOBAL gmodule-2.0)
-set(HAVE_GMODULE 1)
 
 pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET GLOBAL glib-2.0>=2.10)
 set(HAVE_GLIB 1)
@@ -255,10 +252,6 @@ if(WIN32)
     set(EZXML_NOMMAP 1)
     set(USE_NATIVE_LANGUAGE_SUPPORT 1)
 
-    if(NOT GMODULE_FOUND)
-        set(USE_PLUGINS OFF)
-    endif()
-
     check_library_exists(ws2_32 WSAStartup "" HAVE_WINSOCK)
     if(HAVE_WINSOCK)
         list(APPEND NAVIT_LIBS ws2_32)
@@ -267,15 +260,6 @@ if(WIN32)
     if(MSVC)
         enable_language(RC)
     endif()
-endif()
-
-if(USE_PLUGINS)
-    set(MODULE_BUILD_TYPE "MODULE")
-    if(NOT WIN32)
-        list(APPEND NAVIT_LIBS dl)
-    endif()
-else()
-    set(MODULE_BUILD_TYPE "STATIC")
 endif()
 
 if(CMAKE_SIZEOF_VOID_P LESS 8)
@@ -292,9 +276,11 @@ endif()
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
 
-message(STATUS "Use plugins: ${MODULE_BUILD_TYPE} (USE_PLUGINS=${USE_PLUGINS})")
+message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
 message(STATUS "BUILD_MAPTOOL: ${BUILD_MAPTOOL}")
+
+include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
 
 enable_testing()
 add_subdirectory(navit)

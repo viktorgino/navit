@@ -2545,7 +2545,10 @@ static void binfile_check_version(struct map_priv *m) {
     }
 }
 
-static struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
+_Static_assert(sizeof(struct zip_cd) == 46, "the structures have to be packed, they are read from the file");
+
+/** Used by binfile_plugin.cpp */
+struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     struct map_priv *m;
     struct attr *data = attr_search(attrs, attr_data);
     struct attr *check_version, *flags, *url, *download_enabled;
@@ -2582,12 +2585,4 @@ static struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **
         load_changes(m);
     }
     return m;
-}
-
-G_MODULE_EXPORT void plugin_init(void) {
-    dbg(lvl_debug, "binfile: plugin_init");
-    if (sizeof(struct zip_cd) != 46) {
-        dbg(lvl_error, "error: sizeof(struct zip_cd)=%zu", sizeof(struct zip_cd));
-    }
-    plugin_register_category(plugin_category_map, "binfile", map_new_binfile);
 }

@@ -8,7 +8,6 @@
 #cmakedefine HAVE_API_WIN32_CE 1
 #cmakedefine HAVE_API_TOMTOM 1
 #cmakedefine HAVE_GLIB 1
-#cmakedefine HAVE_GMODULE 1
 #cmakedefine HAVE_GETCWD 1
 #define CACHE_SIZE @CACHE_SIZE@
 #cmakedefine AVOID_FLOAT 1
@@ -38,7 +37,6 @@
 
 #cmakedefine HAVE_FONTCONFIG 1
 
-#cmakedefine USE_PLUGINS 1
 
 #cmakedefine SDL_TTF 1
 

@@ -12,8 +12,9 @@ set(QWIDGET 0)
 qt_add_resources(QT_QRC "graphics_qt.qrc")
 qt_add_resources(GUI_QT_QML_QRC "gui/gui_qt_qml.qrc")
 
-add_library(
-    graphics_qt SHARED
+navit_add_plugin(
+    graphics_qt
+    GraphicsQtPlugin
     graphics_qt.cpp
     navitinstance.h
     gui/gui_qt_qml.cpp
@@ -58,7 +59,7 @@ if(TARGET Qt6::Quick3D)
     endforeach()
 endif()
 
-target_link_libraries(graphics_qt PRIVATE PkgConfig::GMODULE PkgConfig::GLIB2 Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
+target_link_libraries(graphics_qt PRIVATE PkgConfig::GLIB2 Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
 if(TARGET Qt6::Quick3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()

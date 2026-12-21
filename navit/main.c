@@ -40,7 +40,7 @@
 #include "debug.h"
 #include "main.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "coord.h"
 #include "route.h"
 #include "navigation.h"

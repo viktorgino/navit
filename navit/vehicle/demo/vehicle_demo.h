@@ -7,9 +7,7 @@
 #include <cmath>
 
 extern "C" {
-#include "callback.h"
 #include "debug.h"
-#include "event.h"
 #include "util.h"
 #include "track.h"
 #include "map.h"
@@ -19,7 +17,7 @@ extern "C" {
 
 class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID NavitVehicleFactory_iid FILE "test.json")
+    Q_PLUGIN_METADATA(IID NavitVehicleFactory_iid FILE "vehicle_demo.json")
     Q_INTERFACES(NavitVehicleFactory)
 
    public:

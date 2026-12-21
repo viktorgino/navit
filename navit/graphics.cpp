@@ -46,7 +46,6 @@ extern "C" {
 #include "point.h"
 #include "projection.h"
 #include "item.h"
-#include "xmlconfig.h"
 #include "map.h"
 #include "coord.h"
 #include "transform.h"
@@ -176,13 +175,13 @@ int Graphics::set_attr(struct attr *attr) {
 
 void Graphics::set_rect(struct point_rect *pr) { m_r = *pr; }
 
-Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, QObject *parent)
+Graphics::Graphics(NavitInterface &navit, NavitGraphicsFactory &factory, QObject *parent)
     : QObject(parent),
       m_parent(std::nullopt),
       m_navit(navit),
-      m_graphics_functions(graphicsFunctions),
-      m_graphicsInterface(m_graphics_functions.new_graphics(
-          navit, [this](int w, int h) { emit resized(dpi_unscale(w), dpi_unscale(h)); })),
+      m_factory(factory),
+      m_graphicsInterface(
+          m_factory.new_graphics(navit, [this](int w, int h) { emit resized(dpi_unscale(w), dpi_unscale(h)); })),
       m_gcBackground(*this),
       m_gcMiddground(*this),
       m_gcForeground(*this),
@@ -218,8 +217,8 @@ Graphics::Graphics(
     : QObject(parent),
       m_parent(&parent_graphics),
       m_navit(navit),
-      m_graphics_functions(parent_graphics.get_graphics_functions()),
-      m_graphicsInterface(m_graphics_functions.new_graphics_overlay(
+      m_factory(parent_graphics.get_factory()),
+      m_graphicsInterface(m_factory.new_graphics_overlay(
           parent_graphics.dpi_scale_point(p), parent_graphics.dpi_scale(w), parent_graphics.dpi_scale(h), wraparound,
           parent_graphics.get_graphics_interface())),
       m_gcBackground(*this),
@@ -250,7 +249,7 @@ Graphics::Graphics(
 
 Graphics::~Graphics() = default;
 
-GraphicsFunctions &Graphics::get_graphics_functions() { return m_graphics_functions; }
+NavitGraphicsFactory &Graphics::get_factory() { return m_factory; }
 
 NavitGraphicsInterface &Graphics::get_graphics_interface() { return *m_graphicsInterface; }
 
@@ -1617,7 +1616,7 @@ int Graphics::get_dpi_factor() { return m_dpi_factor; }
  * @author Martin Schaller (04/2008)
  */
 GraphicsContext::GraphicsContext(Graphics &graphics)
-    : m_graphics(graphics), m_contextInterface(graphics.get_graphics_functions().new_graphics_context()) {}
+    : m_graphics(graphics), m_contextInterface(graphics.get_factory().new_graphics_context()) {}
 
 /**
  * Set foreground color.

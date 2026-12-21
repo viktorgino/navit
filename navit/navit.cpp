@@ -37,13 +37,13 @@
 #include "navit.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/plugin_registry.h"
 #include "runtime_paths.h"
 
 extern "C" {
 #include "debug.h"
 #include "callback.h"
 #include "item.h"
-#include "xmlconfig.h"
 #include "projection.h"
 #include "map.h"
 #include "mapset.h"
@@ -61,7 +61,6 @@ extern "C" {
 #include "vehicle_wrapper.h"
 #include "log.h"
 #include "file.h"
-#include "command.h"
 #include "navit_nls.h"
 #include "map.h"
 #include "util.h"
@@ -70,7 +69,6 @@ extern "C" {
 #include "sunriset.h"
 #include "bookmarks.h"
 #include "attr.h"
-#include "plugin.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
 #include "util.h"
@@ -97,12 +95,10 @@ extern "C" {
  * @{
  */
 
-GraphicsFunctions &getGraphicsFunctions() {
-    auto ret = reinterpret_cast<GraphicsFunctions *(*)()>(plugin_get_category(plugin_category_graphics, "qt"));
-    if (!ret) {
-        qFatal("Graphics plugin 'qt' not loaded! Ensure graphics_qt plugin is in the configured plugin path.");
-    }
-    return *static_cast<GraphicsFunctions *>(ret());
+static NavitGraphicsFactory &graphics_factory() {
+    auto *factory = PluginRegistry::instance().find<NavitGraphicsFactory>("qt");
+    if (!factory) qFatal("The plugin graphics_qt can't be loaded. Is it part of \"plugins\" in navit.json?");
+    return *factory;
 }
 
 static transformation initial_transform(const NavitConfig &config) {
@@ -115,7 +111,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     : QObject(parent),
       m_config(navitConfig),
       m_plugins(m_config, this, this),
-      m_graphics(*this, getGraphicsFunctions(), this),
+      m_graphics(*this, graphics_factory(), this),
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
       m_trans_cursor(m_trans) {

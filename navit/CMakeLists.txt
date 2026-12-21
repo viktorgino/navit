@@ -11,7 +11,6 @@ set(NAVIT_LIBS
     Qt6::Gui
     Qt6::Quick
     Qt6::Svg
-    PkgConfig::GMODULE
     PkgConfig::GLIB2
     PkgConfig::FONTCONFIG
     PkgConfig::ZLIB
@@ -26,14 +25,13 @@ endif()
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_library(
-    navit_core SHARED
+    navit_core
+    ${NAVIT_LIBRARY_TYPE}
     announcement.c
     atom.c
     attr.c
     cache.c
     callback.c
-    command.c
-    config_.c
     core/coord_c.cpp
     core/coordinates.cpp
     core/core_thread.cpp
@@ -42,6 +40,7 @@ add_library(
     core/geometry.cpp
     core/logging.cpp
     core/map_transform.cpp
+    core/plugin_registry.cpp
     country.c
     data_window.c
     file.c
@@ -61,10 +60,10 @@ add_library(
     navit.cpp
     navit_wrapper.cpp
     navit_nls.c
+    navit_object.c
     navigation.c
     param.c
     phrase.c
-    plugin.c
     profile_option.c
     roadprofile.c
     route.c
@@ -79,7 +78,6 @@ add_library(
     vehicle.cpp
     vehicle_wrapper.cpp
     vehicleprofile.c
-    xmlconfig.c
     includes/NavitConfig.h
     includes/NavitSignals.h
     config_loader.cpp
@@ -114,10 +112,11 @@ target_link_libraries(navit_core ${NAVIT_LIBS})
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
                                              ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})
 
-set_target_properties(
-    navit_core
-    PROPERTIES COMPILE_DEFINITIONS
-               "MODULE=navit;LIBDIR=\"${CMAKE_INSTALL_PREFIX}/${LIB_DIR}\";PREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
+target_compile_definitions(navit_core PRIVATE MODULE=navit "LIBDIR=\"${CMAKE_INSTALL_PREFIX}/${LIB_DIR}\""
+                                              "PREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
+if(NAVIT_STATIC_PLUGINS)
+    target_compile_definitions(navit_core PUBLIC NAVIT_CORE_STATIC_DEFINE)
+endif()
 
 # Install/copy all XML files
 set(XMLCFG_ALL_FILE_PREFIXES
@@ -140,14 +139,16 @@ endforeach()
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
 
 target_link_libraries(graphics_qt PRIVATE navit_core)
-target_link_libraries(map_binfile navit_core)
-target_link_libraries(map_textfile navit_core)
+target_link_libraries(map_binfile PRIVATE navit_core)
+target_link_libraries(map_textfile PRIVATE navit_core)
 target_link_libraries(vehicle_demo navit_core)
+
+navit_create_plugins_target()
 
 qt_add_resources(NAVIT_QRC "navit.qrc")
 
 add_executable(navit_app start_real.cpp ${NAVIT_QRC})
-target_link_libraries(navit_app PRIVATE navit_core ${NAVIT_LIBS})
+target_link_libraries(navit_app PRIVATE navit_plugins navit_core ${NAVIT_LIBS})
 if(MSVC)
     target_compile_options(navit_app PRIVATE /W4)
 else()

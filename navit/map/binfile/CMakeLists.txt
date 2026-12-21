@@ -1,2 +1,5 @@
-add_library(map_binfile SHARED binfile.c)
-target_include_directories(map_binfile PRIVATE "../" "../../")
+set(CMAKE_AUTOMOC ON)
+navit_add_plugin(map_binfile BinfileMapPlugin binfile.c binfile_plugin.cpp)
+target_link_libraries(map_binfile PRIVATE Qt6::Core)
+target_include_directories(map_binfile PRIVATE "../" "../../" "../../includes")
+target_compile_definitions(map_binfile PRIVATE MODULE=map_binfile)

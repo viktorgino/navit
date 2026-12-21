@@ -123,8 +123,8 @@ class TestRenderer3d : public QObject {
         QVERIFY(!config.isEmpty());
         config["center"] = "5130 N 0000 E";
         config["plugins"] = QJsonArray{
-            QJsonObject{{"path", NAVIT_TEST_GRAPHICS_PLUGIN}, {"active", true}},
-            QJsonObject{{"path", NAVIT_TEST_TEXTFILE_PLUGIN}, {"active", true}},
+            QJsonObject{{"path", "graphics_qt"}, {"active", true}},
+            QJsonObject{{"path", "map_textfile"}, {"active", true}},
         };
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},

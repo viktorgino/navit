@@ -1,4 +1,5 @@
-add_library(map_textfile SHARED textfile.c)
-target_include_directories(map_textfile PRIVATE "../" "../../")
-
-set_target_properties(map_textfile PROPERTIES COMPILE_DEFINITIONS "MODULE=map_textfile")
+set(CMAKE_AUTOMOC ON)
+navit_add_plugin(map_textfile TextfileMapPlugin textfile.c textfile_plugin.cpp)
+target_link_libraries(map_textfile PRIVATE Qt6::Core)
+target_include_directories(map_textfile PRIVATE "../" "../../" "../../includes")
+target_compile_definitions(map_textfile PRIVATE MODULE=map_textfile)

@@ -203,12 +203,12 @@ void graphics_clip_polygon(const struct point_rect &r, std::span<const Point2i> 
 class Graphics : public QObject {
     Q_OBJECT
    public:
-    Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, QObject *parent = nullptr);
+    Graphics(NavitInterface &navit, NavitGraphicsFactory &factory, QObject *parent = nullptr);
     Graphics(
         NavitInterface &navit, Graphics &parent_graphics, point *p, int w, int h, int wraparound,
         QObject *parent = nullptr);
     ~Graphics() override;
-    GraphicsFunctions &get_graphics_functions();
+    NavitGraphicsFactory &get_factory();
     NavitGraphicsInterface &get_graphics_interface();
     NavitInterface &get_navit_interface();
 
@@ -287,7 +287,7 @@ class Graphics : public QObject {
    private:
     std::optional<Graphics *> m_parent;
     NavitInterface &m_navit;
-    GraphicsFunctions &m_graphics_functions;
+    NavitGraphicsFactory &m_factory;
 
     std::unique_ptr<NavitGraphicsInterface> m_graphicsInterface;
     GraphicsContext m_gcBackground;

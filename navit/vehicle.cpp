@@ -43,7 +43,6 @@ extern "C" {
 #include "debug.h"
 #include "coord.h"
 #include "item.h"
-#include "xmlconfig.h"
 #include "log.h"
 #include "plugin.h"
 #include "transform.h"

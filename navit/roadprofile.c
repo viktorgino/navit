@@ -20,7 +20,7 @@
 #include <glib.h>
 #include "debug.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "roadprofile.h"
 
 static void roadprofile_set_attr_do(struct roadprofile *this, struct attr *attr) {

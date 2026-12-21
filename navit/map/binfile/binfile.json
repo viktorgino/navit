@@ -1,0 +1,4 @@
+{
+    "name": "map_binfile",
+    "provides": ["binfile"]
+}

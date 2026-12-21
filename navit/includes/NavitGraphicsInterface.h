@@ -87,11 +87,16 @@ class NavitGraphicsInterface {
     virtual navit_float get_dpi() = 0;
 };
 
-/** Functions provided by a graphics plugin */
-struct GraphicsFunctions {
-    /** The second parameter has to be called on the core thread when the size of the map has changed */
-    std::unique_ptr<NavitGraphicsInterface> (*new_graphics)(NavitInterface &, std::function<void(int w, int h)>);
-    std::unique_ptr<NavitGraphicsInterface> (*new_graphics_overlay)(
-        point, int, int, int, NavitGraphicsInterface &parent);
-    std::unique_ptr<NavitGraphicsContextInterface> (*new_graphics_context)();
+/** Implemented by the plugins that draw the map, see PluginRegistry */
+class NavitGraphicsFactory {
+   public:
+    virtual ~NavitGraphicsFactory() = default;
+    /** @param resized Has to be called on the core thread when the size of the map has changed */
+    virtual std::unique_ptr<NavitGraphicsInterface> new_graphics(
+        NavitInterface &navit, std::function<void(int w, int h)> resized) = 0;
+    virtual std::unique_ptr<NavitGraphicsInterface> new_graphics_overlay(
+        point position, int w, int h, int wraparound, NavitGraphicsInterface &parent) = 0;
+    virtual std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() = 0;
 };
+#define NavitGraphicsFactory_iid "navit.NavitGraphicsFactory"
+Q_DECLARE_INTERFACE(NavitGraphicsFactory, NavitGraphicsFactory_iid)

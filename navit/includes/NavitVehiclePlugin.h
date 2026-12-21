@@ -25,8 +25,10 @@ class NavitVehiclePlugin {
     virtual void positionChanged(const coord_geo &position) = 0;
 };
 
+/** Implemented by the plugins that provide a position, see PluginRegistry */
 class NavitVehicleFactory {
    public:
+    virtual ~NavitVehicleFactory() = default;
     virtual NavitVehiclePlugin *instantiate(NavitInterface *navit) = 0;
 };
 #define NavitVehicleFactory_iid "navit.NavitVehicleFactory"

@@ -5,7 +5,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-add_library(vehicle_demo MODULE vehicle_demo.cpp)
+navit_add_plugin(vehicle_demo VehicleDemoFactory vehicle_demo.cpp)
 
 target_link_libraries(vehicle_demo Qt6::Core)
 

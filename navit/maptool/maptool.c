@@ -244,26 +244,7 @@ static void files_relation_processing_destroy(struct files_relation_processing *
     g_free(files_relproc);
 }
 
-static struct plugins *plugins;
-
-static void add_plugin(char *path) {
-    struct attr pa_attr = {attr_path};
-    struct attr pl_attr = {attr_plugins};
-    struct attr *attrs[2] = {&pa_attr, NULL};
-
-    if (!plugins) {
-        file_init();
-        plugins = plugins_new(NULL, NULL);
-    }
-    pa_attr.u.str = path;
-    pl_attr.u.plugins = plugins;
-    plugin_new(&pl_attr, attrs);
-}
-
-static void maptool_init(FILE *rule_file) {
-    if (plugins) plugins_init(plugins);
-    osm_init(rule_file);
-}
+static void maptool_init(FILE *rule_file) { osm_init(rule_file); }
 
 static void usage(void) {
     FILE *f = stdout;
@@ -319,7 +300,6 @@ static void usage(void) {
     fprintf(f, "-B \n");
     fprintf(f, "-m (--map) \n");
     fprintf(f, "-O \n");
-    fprintf(f, "-p (--plugin) \n");
     fprintf(f, "-u (--url) \n");
 
     exit(0);
@@ -381,7 +361,6 @@ static int parse_option(struct maptool_params *p, char **argv, int argc, int *op
         {"nodes-only", 0, 0, 'N'},
         {"map", 1, 0, 'm'},
         {"o5m", 0, 0, 'M'},
-        {"plugin", 1, 0, 'p'},
         {"protobuf", 0, 0, 'P'},
         {"start", 1, 0, 's'},
         {"timestamp", 1, 0, 't'},
@@ -401,7 +380,7 @@ static int parse_option(struct maptool_params *p, char **argv, int argc, int *op
 #ifdef HAVE_POSTGRESQL
         "d:"
 #endif
-        "e:hi:knm:p:r:s:t:T:wu:z:Ux:",
+        "e:hi:knm:r:s:t:T:wu:z:Ux:",
         long_options, option_index);
     if (c == -1) return 1;
     switch (c) {
@@ -497,9 +476,6 @@ static int parse_option(struct maptool_params *p, char **argv, int argc, int *op
         case 'k':
             fprintf(stderr, "I will KEEP tmp files\n");
             p->keep_tmpfiles = 1;
-            break;
-        case 'p':
-            add_plugin(optarg);
             break;
         case 's':
             p->start = atoi(optarg);
@@ -963,7 +939,7 @@ int main(int argc, char **argv) {
 
     p.result = argv[optind];
 
-    // initialize plugins and OSM mappings
+    // initialize OSM mappings
     maptool_init(p.rule_file);
     if (p.protobufdb_operation) {
 #ifdef _WIN32

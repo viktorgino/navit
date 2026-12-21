@@ -22,7 +22,7 @@
 #include <string.h>
 #include "debug.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "roadprofile.h"
 #include "vehicleprofile.h"
 #include "callback.h"

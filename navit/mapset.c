@@ -34,7 +34,7 @@
 #include "mapset.h"
 #include "projection.h"
 #include "map.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct mapset {
     NAVIT_OBJECT

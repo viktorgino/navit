@@ -14,8 +14,6 @@ extern "C" {
 #include "point.h" /* needs to be before graphics.h */
 
 #include "graphics.h"
-#include "plugin.h"
-#include "plugin_def.h"
 #include "window.h"
 }
 

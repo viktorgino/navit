@@ -94,7 +94,7 @@
 #include "coord.h"
 #include "projection.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "map.h"
 #include "mapset.h"
 #include "route_protected.h"
@@ -4200,8 +4200,8 @@ struct attr_iter *route_attr_iter_new(void) { return g_new0(struct attr_iter, 1)
 void route_attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
 
 void route_init(void) {
-    plugin_register_category(plugin_category_map, "route", route_map_new);
-    plugin_register_category(plugin_category_map, "route_graph", route_graph_map_new);
+    map_type_register("route", route_map_new);
+    map_type_register("route_graph", route_graph_map_new);
 }
 
 void route_destroy(struct route *this_) {

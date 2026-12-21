@@ -24,7 +24,7 @@
  * This file contains the code that makes navit able to load maps. Because
  * navit is able to open maps in different formats, this code does not handle
  * any map format itself. This is done by map plugins which register to this
- * code by calling plugin_register_category(plugin_category_map, ).
+ * code by calling map_type_register(), or implement NavitMapFactory.
  *
  * When opening a new map, the map plugin will return a pointer to a map_priv
  * struct, which can be defined by the map plugin and contains whatever private
@@ -50,7 +50,7 @@
 #include "plugin.h"
 #include "callback.h"
 #include "country.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 
 struct map {
     NAVIT_OBJECT
@@ -70,7 +70,7 @@ struct map_rect {
  * This function opens a new map based on the attributes passed. This function
  * takes the attribute "attr_type" to determine which type of map to open and passes
  * all attributes to the map plugin's function that was specified in the
- * plugin_register_new_map_type()-call.
+ * map_type_register() call, or to find the plugin that implements NavitMapFactory.
  *
  * Note that every plugin should accept an attribute of type "attr_data" to be passed
  * with the filename of the map to be opened as value.
@@ -80,25 +80,18 @@ struct map_rect {
  */
 struct map *map_new(struct attr *parent, struct attr **attrs) {
     struct map *m;
-    struct map_priv *(*maptype_new)(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
     struct attr *type = attr_search(attrs, attr_type);
 
     if (!type) {
         dbg(lvl_error, "missing type");
         return NULL;
     }
-    maptype_new = plugin_get_category(plugin_category_map, type->u.str);
-    if (!maptype_new) {
-        dbg(lvl_error, "invalid type '%s'", type->u.str);
-        return NULL;
-    }
-
     m = g_new0(struct map, 1);
     m->attrs = attr_list_dup(attrs);
     m->func = &map_func;
     navit_object_ref((struct navit_object *)m);
     m->attr_cbl = callback_list_new();
-    m->priv = maptype_new(&m->meth, attrs, m->attr_cbl);
+    m->priv = map_type_new(type->u.str, &m->meth, attrs, m->attr_cbl);
     if (!m->priv) {
         map_destroy(m);
         m = NULL;

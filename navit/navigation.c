@@ -27,7 +27,7 @@
 #include "navigation.h"
 #include "coord.h"
 #include "item.h"
-#include "xmlconfig.h"
+#include "navit_object.h"
 #include "route.h"
 #include "transform.h"
 #include "mapset.h"
@@ -4349,7 +4349,7 @@ void navigation_set_route(struct navigation *this_, struct route *route) {
     }
 }
 
-void navigation_init(void) { plugin_register_category(plugin_category_map, "navigation", navigation_map_new); }
+void navigation_init(void) { map_type_register("navigation", navigation_map_new); }
 
 struct object_func navigation_func = {
     attr_navigation,

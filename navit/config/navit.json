@@ -34,63 +34,16 @@
     ],
     "plugins": [
         {
-            "path": "libgraphics_qt.dll",
-            "ondemand": true
+            "path": "graphics_qt"
         },
         {
-            "path": "libmap_binfile.dll",
-            "ondemand": true
+            "path": "map_binfile"
         },
         {
-            "path": "libmap_textfile.dll",
-            "ondemand": true
+            "path": "map_textfile"
         },
         {
-            "path": "navit/*/lib*.so",
-            "ondemand": true
-        },
-        {
-            "path": "navit/*/lib*.dll",
-            "ondemand": true
-        },
-        {
-            "path": "$NAVIT_LIBDIR/map/binfile/libmap_binfile.so",
-            "ondemand": true
-        },
-        {
-            "path": "navit/map/textfile/libmap_textfile.so",
-            "ondemand": true
-        },
-        {
-            "path": "navit/map/binfile/libmap_binfile.so",
-            "ondemand": true
-        },
-        {
-            "path": "navit/vehicle/demo/libvehicle_demo.so",
-            "ondemand": true
-        },
-        {
-            "path": "navit/map/textfile/libmap_textfile.dll",
-            "ondemand": true
-        },
-        {
-            "path": "navit/map/binfile/libmap_binfile.dll",
-            "ondemand": true
-        },
-        {
-            "path": "navit/vehicle/demo/libvehicle_demo.dll",
-            "ondemand": true
-        },
-        {
-            "path": "$NAVIT_LIBDIR/*/lib*.so",
-            "active": true
-        },
-        {
-            "path": "$NAVIT_LIBDIR/autoload/${NAVIT_LIBPREFIX}lib*.so"
-        },
-        {
-            "path": "$NAVIT_LIBDIR/*/${NAVIT_LIBPREFIX}libgraphics_null.so",
-            "active": false
+            "path": "vehicle_demo"
         }
     ],
     "vehicle": [
