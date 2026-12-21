@@ -1,0 +1,6 @@
+# Commits that only reformat code; ignored by git blame.
+# Enable with: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# clang-format, black (first pass)
+0d5246b2f796a83919cf2e44ffb095925a5d8a85
+# cmake-format, qmlformat
+166708c01482ffa24104959325d0798a3c40b0dc
