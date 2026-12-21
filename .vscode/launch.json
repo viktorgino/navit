@@ -2,148 +2,40 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Navit (UCRT64 lldb)",
-            "type": "lldb",
+            "name": "Navit (UCRT64)",
+            "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build-ucrt64/navit_app.exe",
             "args": [],
+            "stopAtEntry": false,
             "cwd": "${workspaceFolder}/build-ucrt64",
-            "env": {
-                "PATH": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
-            },
+            "environment": [
+                {
+                    "name": "PATH",
+                    "value": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
+                }
+            ],
+            "console": "integratedTerminal",
+            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
             "preLaunchTask": "UCRT64: build"
         },
         {
-            "name": "Tests (UCRT64 lldb)",
-            "type": "lldb",
+            "name": "Tests (UCRT64)",
+            "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build-ucrt64/tests/test_graphics_polygons.exe",
             "args": [],
+            "stopAtEntry": false,
             "cwd": "${workspaceFolder}/build-ucrt64/tests",
-            "env": {
-                "PATH": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
-            },
+            "environment": [
+                {
+                    "name": "PATH",
+                    "value": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
+                }
+            ],
+            "console": "integratedTerminal",
+            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
             "preLaunchTask": "UCRT64: build tests"
-        },
-        {
-            "name": "Navit (UCRT64 gdb)",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build-ucrt64/navit_app.exe",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}/build-ucrt64",
-            "environment": [
-                {
-                    "name": "PATH",
-                    "value": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
-                }
-            ],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
-            "showDisplayString": true,
-            "preLaunchTask": "UCRT64: build",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set disassembly flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
-        },
-        {
-            "name": "Tests (UCRT64 gdb)",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build-ucrt64/tests/test_graphics_polygons.exe",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}/build-ucrt64/tests",
-            "environment": [
-                {
-                    "name": "PATH",
-                    "value": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
-                }
-            ],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
-            "showDisplayString": true,
-            "preLaunchTask": "UCRT64: build tests",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set disassembly flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
-        },
-        {
-            "name": "Navit (Linux gdb)",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/navit_app",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}/build",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
-            "showDisplayString": true,
-            "preLaunchTask": "CMake: build",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set disassembly flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
-        },
-        {
-            "name": "Tests (Linux gdb)",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/tests/test_graphics_polygons",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}/build/tests",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "visualizerFile": "${workspaceFolder}/.vscode/qt5_2.natvis",
-            "showDisplayString": true,
-            "preLaunchTask": "CMake: build tests",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set disassembly flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
         }
     ]
 }
