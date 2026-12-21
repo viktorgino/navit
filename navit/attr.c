@@ -295,9 +295,14 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
                 break;
             }
             if (attr >= attr_type_coord_geo_begin && attr <= attr_type_coord_geo_end) {
+                if (!coord_parse(value, projection_mg, &c)) {
+                    dbg(lvl_error, "'%s' is not a coordinate", value);
+                    g_free(ret);
+                    ret = NULL;
+                    break;
+                }
                 g = g_new(struct coord_geo, 1);
                 ret->u.coord_geo = g;
-                coord_parse(value, projection_mg, &c);
                 transform_to_geo(projection_mg, &c, g);
                 break;
             }

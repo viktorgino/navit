@@ -1,4 +1,5 @@
 #include "config_loader.h"
+#include "core/coordinates.h"
 
 using NewTypeBuilder = bool (*)(const QVariant &, QVariant &, QObject *, QString *);
 using NewItemGraphItemBuilder = LayoutItemGraphElement *(*)(const QVariant &, QObject *, QString *);
@@ -114,15 +115,12 @@ bool build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObjec
     coord_geo *value = propertyValue.value<coord_geo *>();
     if (!value) return setError(error, QStringLiteral("Invalid coord_geo* property pointer"));
 
-    struct coord c{};
-    coord_geo g{};
-    QByteArray coordBytes = jsonObject.toString().toLocal8Bit();
-    if (!coord_parse(coordBytes.data(), projection_mg, &c))
+    const std::optional<ParsedCoordinate> coordinate = parse_coordinate(jsonObject.toString().toStdString());
+    if (!coordinate)
         return setError(error, QStringLiteral("Failed to parse coordinate: '%1'").arg(jsonObject.toString()));
 
-    transform_to_geo(projection_mg, &c, &g);
-    value->lat = g.lat;
-    value->lng = g.lng;
+    value->lat = coordinate->geo.lat;
+    value->lng = coordinate->geo.lng;
     return true;
 }
 

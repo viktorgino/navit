@@ -39,7 +39,7 @@
 #include "config_loader_layout.h"
 #include "point2i.h"
 #include "navit_wrapper.h"
-#include "transform_2.h"
+#include "core/map_transform.h"
 #include "graphics_polygons.h"
 
 // #include <geos.h>
@@ -59,7 +59,6 @@ struct point;
 struct container;
 struct graphics_font;
 struct graphics_image;
-struct transformation;
 struct display_list;
 struct mapset;
 
@@ -157,7 +156,6 @@ struct layout;
 struct mapset;
 struct point;
 struct point_rect;
-struct transformation;
 
 class Graphics;
 
@@ -190,7 +188,7 @@ struct display_context {
     const struct graphics_image *img = nullptr; /**< Owned by the image cache of the graphics */
     enum projection pro {};
     int mindist = 0;
-    struct transformation *trans = nullptr;
+    const Transform *trans = nullptr;
     enum item_type type {};
 };
 
@@ -256,7 +254,7 @@ class Graphics : public QObject {
     void draw_text_std(int text_size, QString &text, Point2i p);
     static QString icon_path(QString icon);
     QString texture_path(QString &texture);
-    void draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t, char *label);
+    void draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char *label);
 
     void display_draw_arrow(
         Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled);
@@ -332,7 +330,7 @@ class Graphics : public QObject {
         GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, struct point pref, QString &label,
         int line_spacing);
     void displayitem_transform_holes(
-        struct transformation *trans, enum projection pro, const DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
+        const Transform &trans, enum projection pro, const DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
         int mindist);
     void displayitem_draw_polygon(
         struct display_context *dc, std::span<const Point2i> pa, const DisplayitemPolyHoles &holes);

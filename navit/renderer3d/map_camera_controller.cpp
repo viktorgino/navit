@@ -29,12 +29,12 @@ void MapCameraController::setNavit(NavitInstance *navit) {
     m_navit = navit;
     if (navit) {
         NavitInterface &core = navit->getNavit();
-        struct coord center{};
+        Point2i center;
         long scale = 16;
         qt_event_run(
             [&] {
-                center = *transform_get_center(core.get_trans());
-                scale = transform_get_scale(core.get_trans());
+                center = core.get_trans()->center();
+                scale = core.get_trans()->scale();
             },
             true);
         MapCamera camera = m_camera;

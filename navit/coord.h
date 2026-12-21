@@ -59,30 +59,7 @@ extern "C" {
         struct coord rl;
     };
 
-#ifdef AVOID_FLOAT
-    /**
-     * On platforms where we are trying to avoid floats, sometimes we can't.
-     * It is better on these platforms to use single precision floating points
-     * over double precision ones since performance is much better.
-     */
-    typedef float navit_float;
-#define navit_sin(x) sinf(x)
-#define navit_cos(x) cosf(x)
-#define navit_tan(x) tanf(x)
-#define navit_atan(x) atanf(x)
-#define navit_acos(x) acosf(x)
-#define navit_asin(x) asinf(x)
-#define navit_sqrt(x) sqrtf(x)
-#else
-typedef double navit_float;
-#define navit_sin(x) sin(x)
-#define navit_cos(x) cos(x)
-#define navit_tan(x) tan(x)
-#define navit_atan(x) atan(x)
-#define navit_acos(x) acos(x)
-#define navit_asin(x) asin(x)
-#define navit_sqrt(x) sqrt(x)
-#endif
+    typedef double navit_float;
 
     //! A double mercator coordinate
     struct coord_d {
@@ -139,51 +116,22 @@ typedef double navit_float;
         DEGREES_MINUTES_SECONDS_BRIEF
     };
 
-    enum projection;
     struct attr;
 
     struct coord *coord_get(unsigned char **p);
-    struct coord *coord_new(int x, int y);
     struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs);
-    void coord_destroy(struct coord *c);
-    int coord_parse(const char *c_str, enum projection pro, struct coord *c_ret);
-    int pcoord_parse(const char *c_str, enum projection pro, struct pcoord *c_ret);
-    void coord_print(enum projection pro, struct coord *c, FILE *out);
-    struct coord_rect *coord_rect_new(struct coord *lu, struct coord *rl);
-    void coord_rect_destroy(struct coord_rect *r);
-    int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2);
-    int coord_rect_contains(struct coord_rect *r, struct coord *c);
-    void coord_rect_extend(struct coord_rect *r, struct coord *c);
-    void coord_format_with_sep(float lat, float lng, enum coord_format fmt, char *buffer, int size, const char *sep);
-    void coord_format(float lat, float lng, enum coord_format fmt, char *buffer, int size);
-    void coord_geo_format_short(const struct coord_geo *gc, char *buffer, int size, char *sep);
-    void pcoord_format_degree_short(const struct pcoord *pc, char *buffer, int size, char *sep);
-    void pcoord_format_absolute(const struct pcoord *pc, char *buffer, int size, char *sep);
-    char *coordinates_geo(const struct coord_geo *gc, char sep);
-
-    /* prototypes */
-    enum coord_format;
-    enum projection;
-    struct attr;
-    struct coord;
-    struct coord_rect;
-    struct pcoord;
-    struct coord *coord_get(unsigned char **p);
-    struct coord *coord_new(int x, int y);
-    struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs);
-    void coord_destroy(struct coord *c);
-    struct coord_rect *coord_rect_new(struct coord *lu, struct coord *rl);
-    void coord_rect_destroy(struct coord_rect *r);
-    int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2);
-    int coord_rect_contains(struct coord_rect *r, struct coord *c);
-    void coord_rect_extend(struct coord_rect *r, struct coord *c);
-    int coord_parse(const char *c_str, enum projection pro, struct coord *c_ret);
-    int pcoord_parse(const char *c_str, enum projection pro, struct pcoord *pc_ret);
-    void coord_print(enum projection pro, struct coord *c, FILE *out);
-    void coord_format(float lat, float lng, enum coord_format fmt, char *buffer, int size);
-    unsigned int coord_hash(const void *key);
     int coord_equal(const void *a, const void *b);
-/* end of prototypes */
+
+    /**
+     * @brief Read a coordinate at the beginning of a text, see parse_coordinate() for the formats
+     *
+     * @return The length of the coordinate, or 0 if there is none. The result isn't changed then.
+     */
+    int coord_parse(const char *text, enum projection pro, struct coord *result);
+    void coord_print(enum projection pro, struct coord *c, FILE *out);
+    int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2);
+    int coord_rect_contains(struct coord_rect *r, struct coord *c);
+    void coord_rect_extend(struct coord_rect *r, struct coord *c);
 #ifdef __cplusplus
 }
 #endif

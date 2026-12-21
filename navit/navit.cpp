@@ -32,6 +32,8 @@
 #include <math.h>
 #include <time.h>
 
+#include <numeric>
+
 #include "navit.h"
 #include "runtime_paths.h"
 
@@ -102,15 +104,20 @@ GraphicsFunctions &getGraphicsFunctions() {
     return *static_cast<GraphicsFunctions *>(ret());
 }
 
+static transformation initial_transform(const NavitConfig &config) {
+    const std::optional<Point2i> center = from_geo(projection_mg, {config.center.lat, config.center.lng});
+    return transformation(
+        {center.value_or(Point2i{}), projection_mg}, 256, config.orientation != -1 ? config.orientation : 0);
+}
+
 Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     : QObject(parent),
       m_config(navitConfig),
       m_plugins(m_config, this, this),
       m_graphics(*this, getGraphicsFunctions(), this),
-      m_displaylist(m_graphics) {
-    struct pcoord center;
-    int zoom = 256;
-
+      m_displaylist(m_graphics),
+      m_trans(initial_transform(navitConfig)),
+      m_trans_cursor(m_trans) {
     connect(this, &Navit::positionChanged, this, &Navit::onPositionChanged);
 
     m_self.type = attr_navit;
@@ -128,11 +135,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     m_autozoom_paused = 0;
     m_layout_before_tunnel = "";
 
-    transform_from_geo_pcoord(projection::projection_mg, &m_config.center, &center);
-    m_trans = transform_new(&center, zoom, (m_config.orientation != -1) ? m_config.orientation : 0);
-    m_trans_cursor = transform_new(&center, zoom, (m_config.orientation != -1) ? m_config.orientation : 0);
-
-    m_bookmarks = bookmarks_new(&m_self, NULL, m_trans);
+    m_bookmarks = bookmarks_new(&m_self, NULL, &m_trans);
 
     m_prevTs = 0;
 
@@ -335,7 +338,6 @@ void Navit::draw_async(int async) {
             m_blocked |= 2;
             return;
         }
-        transform_setup_source_rect(m_trans);
         m_displaylist.draw_graphics(
             m_plugins.getMapset(), m_trans, m_layout_current, async, NULL, m_graphics_flags | 1);
     });
@@ -404,10 +406,8 @@ void Navit::redraw_route(struct route *route, struct attr *attr) {
 }
 
 void Navit::handle_resize(int w, int h) {
-    struct map_selection sel;
     int callback = (m_ready == 1);
     m_ready |= 2;
-    memset(&sel, 0, sizeof(sel));
     int firstcall = 0;
 
     /* Fix for #1135: Check if pitch was set while w and h were 0. In this case set pitch
@@ -426,11 +426,10 @@ void Navit::handle_resize(int w, int h) {
         setPitch(m_config.pitch);
     }
 
-    sel.u.p_rect.rl.x = w;
-    sel.u.p_rect.rl.y = h;
-    transform_set_screen_selection(m_trans, &sel);
+    m_trans.setScreenSize(w, h);
     m_graphics.init();
-    m_graphics.set_rect(&sel.u.p_rect);
+    struct point_rect rect = {{0, 0}, {w, h}};
+    m_graphics.set_rect(&rect);
     if (callback) callback_list_call_attr_1(m_attr_cbl, attr_graphics_ready, this);
     if (m_ready == 3) {
         /* About to resize. Cancel drawing whatever it is */
@@ -454,27 +453,22 @@ int Navit::restrict_to_range(int value, int min, int max) {
     return value;
 }
 
-void Navit::restrict_map_center_to_world_boundingbox(struct transformation *tr, struct coord *new_center) {
-    new_center->x = restrict_to_range(new_center->x, WORLD_BOUNDINGBOX_MIN_X, WORLD_BOUNDINGBOX_MAX_X);
-    new_center->y = restrict_to_range(new_center->y, WORLD_BOUNDINGBOX_MIN_Y, WORLD_BOUNDINGBOX_MAX_Y);
+Point2i Navit::restrict_map_center_to_world_boundingbox(Point2i center) {
+    return {
+        restrict_to_range(center.x, WORLD_BOUNDINGBOX_MIN_X, WORLD_BOUNDINGBOX_MAX_X),
+        restrict_to_range(center.y, WORLD_BOUNDINGBOX_MIN_Y, WORLD_BOUNDINGBOX_MAX_Y)};
 }
 
 /**
  * @brief Change map center position by translating from "old" to "new".
  */
-void Navit::update_transformation(struct transformation *tr, struct point *old, struct point *new_) {
+void Navit::update_transformation(Transform &tr, Point2i old, Point2i new_) {
     /* Code for rotation was removed in rev. 5252; see Trac #1078. */
-    struct coord coord_old, coord_new;
-    struct coord center_new, *center_old;
-    if (!transform_reverse(tr, old, &coord_old)) return;
-    if (!transform_reverse(tr, new_, &coord_new)) return;
-    center_old = transform_get_center(tr);
-    center_new.x = center_old->x + coord_old.x - coord_new.x;
-    center_new.y = center_old->y + coord_old.y - coord_new.y;
-    restrict_map_center_to_world_boundingbox(tr, &center_new);
-    dbg(lvl_debug, "change center from 0x%x,0x%x to 0x%x,0x%x", center_old->x, center_old->y, center_new.x,
-        center_new.y);
-    transform_set_center(tr, &center_new);
+    const std::optional<Point2i> coord_old = tr.toMap(old), coord_new = tr.toMap(new_);
+    if (!coord_old || !coord_new) return;
+    const Point2i center = tr.center();
+    tr.setCenter(restrict_map_center_to_world_boundingbox(
+        {center.x + coord_old->x - coord_new->x, center.y + coord_old->y - coord_new->y}));
 }
 
 void Navit::set_timeout() {
@@ -501,14 +495,12 @@ void Navit::motion_timeout() {
     dx = (m_current.x - m_last.x);
     dy = (m_current.y - m_last.y);
     if (dx || dy) {
-        struct transformation *tr;
         m_last = m_current;
         m_graphics.overlay_disable(1);
-        tr = transform_dup(m_trans);
-        update_transformation(tr, &m_pressed, &m_current);
+        Transform tr = m_trans;
+        update_transformation(tr, to_point2i(m_pressed), to_point2i(m_current));
         m_displaylist.draw_cancel();
         m_displaylist.draw(tr, m_layout_current, m_graphics_flags | 512);
-        transform_destroy(tr);
     }
     m_motion_timeout = NULL;
     return;
@@ -540,16 +532,15 @@ void Navit::handle_motion(struct point *p) {
 }
 
 void Navit::scale(long scale, struct point *p, int draw_) {
-    struct coord c1, c2, *center;
     if (scale < m_config.zoom_min) scale = m_config.zoom_min;
     if (scale > m_config.zoom_max) scale = m_config.zoom_max;
-    if (p) transform_reverse(m_trans, p, &c1);
-    transform_set_scale(m_trans, scale);
-    if (p) {
-        transform_reverse(m_trans, p, &c2);
-        center = transform_center(m_trans);
-        center->x += c1.x - c2.x;
-        center->y += c1.y - c2.y;
+    const std::optional<Point2i> before = p ? m_trans.toMap(to_point2i(*p)) : std::nullopt;
+    m_trans.setScale(scale);
+    if (before) {
+        if (const std::optional<Point2i> after = m_trans.toMap(to_point2i(*p))) {
+            const Point2i center = m_trans.center();
+            m_trans.setCenter({center.x + before->x - after->x, center.y + before->y - after->y});
+        }
     }
     if (draw_) requestDraw();
 }
@@ -567,7 +558,7 @@ void Navit::scale(long scale, struct point *p, int draw_) {
  */
 void Navit::autozoom(struct coord *c, int speed) {
     struct point pc;
-    int distance, w, h;
+    int distance;
     double new_scale;
     long scale_;
 
@@ -582,12 +573,12 @@ void Navit::autozoom(struct coord *c, int speed) {
 
     distance = speed * m_config.autozoom_secs;
 
-    transform_get_size(m_trans, &w, &h);
-    const std::optional<Point2i> center = transform_point(m_trans, transform_get_projection(m_trans), to_point2i(*c));
+    const int w = m_trans.width(), h = m_trans.height();
+    const std::optional<Point2i> center = m_trans.toScreen(m_trans.pro(), to_point2i(*c));
     if (!center) return;
     pc = to_point(*center);
 
-    scale_ = transform_get_scale(m_trans);
+    scale_ = m_trans.scale();
 
     /* We make sure that the point we want to see is within a certain range
      * around the vehicle. The radius of this circle is the size of the
@@ -645,7 +636,7 @@ void Navit::zoom_level(int level, struct point *p) {
  * @returns nothing
  */
 void Navit::zoom_in(int factor, struct point *p) {
-    long scale_ = transform_get_scale(m_trans) / factor;
+    long scale_ = m_trans.scale() / factor;
     if (m_autozoom_active) {
         m_autozoom_paused = 10;
     }
@@ -662,7 +653,7 @@ void Navit::zoom_in(int factor, struct point *p) {
  * @returns nothing
  */
 void Navit::zoom_out(int factor, struct point *p) {
-    long scale_ = transform_get_scale(m_trans) * factor;
+    long scale_ = m_trans.scale() * factor;
     if (m_autozoom_active) {
         m_autozoom_paused = 10;
     }
@@ -692,8 +683,7 @@ void Navit::zoom_out_cursor(int factor) {
 void Navit::setPitch(const int &pitch) {
     if (m_config.pitch != pitch) {
         m_config.pitch = pitch;
-        transform_set_pitch(
-            m_trans,
+        m_trans.setPitch(
             round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h)));  // Pitch corrected for window resolution
         requestDraw();
     }
@@ -704,15 +694,14 @@ void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
     m_config.autozoom_max = max;
 }
 int Navit::getPitch() {
-    return round(
-        transform_get_pitch(m_trans) * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
+    return round(m_trans.pitch() * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
 }
 void Navit::add_message(const char *message) { message_new(m_messages, message); }
 
 struct message *Navit::get_messages() { return message_get(m_messages); }
 
 void Navit::predraw() {
-    transform_copy(m_trans, m_trans_cursor);
+    m_trans_cursor = m_trans;
     for (Vehicle *vehicle : m_plugins.getVehicles()) {
         draw_vehicle(vehicle, NULL);
     }
@@ -758,13 +747,7 @@ struct vehicleprofile *Navit::get_vehicleprofile() { return m_vehicleprofile; }
 GList *Navit::get_vehicleprofiles() { return m_vehicleprofiles; }
 
 void Navit::projection_set(enum projection pro, int draw_) {
-    struct coord_geo g;
-    struct coord *c;
-
-    c = transform_center(m_trans);
-    transform_to_geo(transform_get_projection(m_trans), c, &g);
-    transform_set_projection(m_trans, pro);
-    transform_from_geo(pro, &g, c);
+    m_trans.setProjection(pro);
     if (draw_) requestDraw();
 }
 
@@ -1373,7 +1356,7 @@ void Navit::load_dynamic_mapsets() {
             map_set_attr(map, &active);
         }
         route_set_mapset(m_plugins.getRoute(), mapset);
-        route_set_projection(m_plugins.getRoute(), transform_get_projection(m_trans));
+        route_set_projection(m_plugins.getRoute(), m_trans.pro());
     }
     if (m_plugins.getTracking()) {
         tracking_set_mapset(m_plugins.getTracking(), mapset);
@@ -1443,21 +1426,15 @@ const QVector<map *> Navit::getMaps() {
 }
 
 void Navit::zoom_to_rect(struct coord_rect *r) {
-    struct coord c;
-    int w, h, scale = 16;
+    int scale = 16;
+    const int w = m_trans.width(), h = m_trans.height();
 
-    c.x = (r->rl.x + r->lu.x) / 2;
-    c.y = (r->rl.y + r->lu.y) / 2;
-    transform_set_center(m_trans, &c);
-    transform_get_size(m_trans, &w, &h);
-    dbg(lvl_debug, "center 0x%x,0x%x w %d h %d", c.x, c.y, w, h);
+    m_trans.setCenter({std::midpoint(r->rl.x, r->lu.x), std::midpoint(r->rl.y, r->lu.y)});
     dbg(lvl_debug, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
     while (scale < 1 << 20) {
-        transform_set_scale(m_trans, scale);
-        transform_setup_source_rect(m_trans);
-        const enum projection pro = transform_get_projection(m_trans);
-        const std::optional<Point2i> p1 = transform_point(m_trans, pro, to_point2i(r->lu));
-        const std::optional<Point2i> p2 = transform_point(m_trans, pro, to_point2i(r->rl));
+        m_trans.setScale(scale);
+        const std::optional<Point2i> p1 = m_trans.toScreen(m_trans.pro(), to_point2i(r->lu));
+        const std::optional<Point2i> p2 = m_trans.toScreen(m_trans.pro(), to_point2i(r->rl));
         const auto visible = [w, h](const std::optional<Point2i> &p) {
             return p && p->x >= 0 && p->x <= w && p->y >= 0 && p->y <= h;
         };
@@ -1497,7 +1474,7 @@ void Navit::zoom_to_route(int orientation) {
             map_rect_destroy(mr);
         }
         if (!count) return;
-        if (orientation != -1) transform_set_yaw(m_trans, orientation);
+        if (orientation != -1) m_trans.setYaw(orientation);
         zoom_to_rect(&r);
     });
 }
@@ -1511,26 +1488,15 @@ void Navit::zoom_to_route(int orientation) {
  */
 void Navit::set_center(struct pcoord *center, int set_timeout_) {
     m_graphics.run_on_render_thread([this, center = *center, set_timeout_] {
-        const enum projection pro = transform_get_projection(m_trans);
-        struct coord c = {center.x, center.y};
-        if (pro != center.pro) {
-            struct coord from = c;
-            transform_from_to(&from, center.pro, &c, pro);
-        }
-        transform_set_center(m_trans, &c);
+        m_trans.setCenter(convert_projection({center.x, center.y}, center.pro, m_trans.pro()));
         if (set_timeout_) set_timeout();
         requestDraw();
     });
 }
 
 void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_) {
-    int width, height;
-    struct point po;
-    transform_set_center(m_trans, c);
-    transform_get_size(m_trans, &width, &height);
-    po.x = width / 2;
-    po.y = height / 2;
-    update_transformation(m_trans, &po, p);
+    m_trans.setCenter(to_point2i(*c));
+    update_transformation(m_trans, {m_trans.width() / 2, m_trans.height() / 2}, to_point2i(*p));
     if (set_timeout_) set_timeout();
 }
 
@@ -1580,14 +1546,13 @@ void Navit::set_cursors() {
 int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
     assert(m_plugins.getVehicle());
 
-    int width, height;
+    int width = m_trans.width(), height = m_trans.height();
     struct padding *padding = NULL;
 
     float offset = m_config.radius;  // Cursor offset from the center of the screen (percent).
 
     padding = (struct padding *)m_graphics.get_data("padding");
 
-    transform_get_size(m_trans, &width, &height);
     dbg(lvl_debug, "width=%d height=%d", width, height);
 
     if (padding) {
@@ -1628,7 +1593,7 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
 coord Navit::get_vehicle_cursor_coords(Vehicle *vehicle) {
     coord cursorPosition;
     coord_geo position = getPosition(vehicle);
-    transform_from_geo(transform_get_projection(m_trans), &position, &cursorPosition);
+    transform_from_geo(m_trans.pro(), &position, &cursorPosition);
     return cursorPosition;
 }
 /**
@@ -1655,7 +1620,7 @@ void Navit::set_center_cursor(int autozoom_, int keep_orientation) {
 
     coord cursorPosition = get_vehicle_cursor_coords(m_plugins.getVehicle());
     get_cursor_pnt(&pn, keep_orientation, &dir);
-    transform_set_yaw(m_trans, dir);
+    m_trans.setYaw(dir);
     set_center_coord_screen(&cursorPosition, &pn, 0);
     if (autozoom_) {
         autozoom(&cursorPosition, getSpeed(m_plugins.getVehicle()));
@@ -1674,9 +1639,9 @@ void Navit::set_center_cursor(int autozoom_, int keep_orientation) {
  */
 
 void Navit::drag_map(struct point *origin, struct point *destination) {
-    update_transformation(m_trans, origin, destination);
+    update_transformation(m_trans, to_point2i(*origin), to_point2i(*destination));
     m_graphics.draw_drag(destination);
-    transform_copy(m_trans, m_trans_cursor);
+    m_trans_cursor = m_trans;
     m_graphics.overlay_disable(0);
     set_timeout();
     requestDraw();
@@ -1698,18 +1663,15 @@ void Navit::set_center_cursor_draw() {
 }
 
 void Navit::set_center_screen(struct point *p, int set_timeout) {
-    struct coord c;
-    struct pcoord pc;
-    transform_reverse(m_trans, p, &c);
-    pc.x = c.x;
-    pc.y = c.y;
-    pc.pro = transform_get_projection(m_trans);
+    const std::optional<Point2i> c = m_trans.toMap(to_point2i(*p));
+    if (!c) return;
+    struct pcoord pc = {m_trans.pro(), c->x, c->y};
     set_center(&pc, set_timeout);
 }
 
 int Navit::set_attr_do(struct attr *attr, int init) {
     int dir = 0, orient_old = 0, attr_updated = 0;
-    struct coord co;
+    struct coord co = to_coord(m_trans.center());
     long zoom;
 
     dbg(lvl_debug, "enter, this_=%p, attr=%p (%s), init=%d", this, attr, attr_to_name(attr->type), init);
@@ -1723,9 +1685,9 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_autozoom_active = attr->u.num;
             break;
         case attr_center:
-            transform_from_geo(transform_get_projection(m_trans), attr->u.coord_geo, &co);
+            transform_from_geo(m_trans.pro(), attr->u.coord_geo, &co);
             dbg(lvl_debug, "0x%x,0x%x", co.x, co.y);
-            transform_set_center(m_trans, &co);
+            m_trans.setCenter(to_point2i(co));
             break;
         case attr_drag_bitmap:
             attr_updated = (m_config.drag_bitmap != !!attr->u.num);
@@ -1771,7 +1733,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
                         dir = getDirection(m_plugins.getVehicle());
                     }
                 }
-                transform_set_yaw(m_trans, dir);
+                m_trans.setYaw(dir);
                 attr_updated = (orient_old != m_config.orientation);
                 if (attr_updated) requestDraw();
             }
@@ -1780,7 +1742,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             qDebug() << "Trying to set pitch";
             break;
         case attr_projection:
-            if (m_trans && transform_get_projection(m_trans) != attr->u.projection) {
+            if (m_trans.pro() != attr->u.projection) {
                 projection_set(attr->u.projection, !init);
                 attr_updated = 1;
             }
@@ -1808,7 +1770,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_config.tracking_flag = !!attr->u.num;
             break;
         case attr_transformation:
-            m_trans = attr->u.transformation;
+            if (attr->u.transformation && attr->u.transformation != &m_trans) m_trans = *attr->u.transformation;
             break;
         case attr_use_mousewheel:
             attr_updated = (m_config.use_mousewheel != !!attr->u.num);
@@ -1821,9 +1783,9 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             attr_updated = set_vehicleprofile(attr->u.vehicleprofile);
             break;
         case attr_zoom:
-            zoom = transform_get_scale(m_trans);
+            zoom = m_trans.scale();
             attr_updated = (zoom != attr->u.num);
-            transform_set_scale(m_trans, attr->u.num);
+            m_trans.setScale(attr->u.num);
             if (attr_updated && !init) requestDraw();
             break;
         case attr_message:
@@ -1869,7 +1831,7 @@ int Navit::set_attr(struct attr *attr) { return set_attr_do(attr, 0); }
 
 int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
     struct message *msg;
-    struct coord *c;
+    struct coord c;
     int len, offset;
     int ret = 1;
 
@@ -1914,8 +1876,8 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.callback_list = m_attr_cbl;
             break;
         case attr_center:
-            c = transform_get_center(m_trans);
-            transform_to_geo(transform_get_projection(m_trans), c, &m_center);
+            c = to_coord(m_trans.center());
+            transform_to_geo(m_trans.pro(), &c, &m_center);
             attr->u.coord_geo = &m_center;
             break;
         case attr_destination:
@@ -1950,12 +1912,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.num = m_config.orientation;
             break;
         case attr_projection:
-            if (m_trans) {
-                attr->u.num = transform_get_projection(m_trans);
-            }
-            else {
-                return 0;
-            }
+            attr->u.num = m_trans.pro();
             break;
         case attr_route:
             attr->u.route = m_plugins.getRoute();
@@ -1978,7 +1935,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.tracking = m_plugins.getTracking();
             break;
         case attr_transformation:
-            attr->u.transformation = m_trans;
+            attr->u.transformation = &m_trans;
             break;
         case attr_vehicleprofile:
             if (iter) {
@@ -1996,7 +1953,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             }
             break;
         case attr_zoom:
-            attr->u.num = transform_get_scale(m_trans);
+            attr->u.num = m_trans.scale();
             break;
         case attr_autozoom_active:
             attr->u.num = m_autozoom_active;
@@ -2201,14 +2158,13 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
     if (pnt)
         cursor_pnt = *pnt;
     else {
-        pro = transform_get_projection(m_trans_cursor);
+        pro = m_trans_cursor.pro();
         if (!pro) return;
-        const std::optional<Point2i> cursor = transform_point(m_trans_cursor, pro, to_point2i(cursorCoord));
+        const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         if (!cursor) return;
         cursor_pnt = to_point(*cursor);
     }
-    vehicle->draw(
-        &m_graphics, &cursor_pnt, getDirection(vehicle) - transform_get_yaw(m_trans_cursor), getSpeed(vehicle));
+    vehicle->draw(&m_graphics, &cursor_pnt, getDirection(vehicle) - m_trans_cursor.yaw(), getSpeed(vehicle));
 }
 void Navit::onPositionChanged(const coord_geo &position) {
     callback_list_call_attr_2(m_attr_cbl, attr_position_coord_geo, this, m_plugins.getVehicle());
@@ -2244,7 +2200,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     struct tracking *tracking = getActiveTracking(vehicle);
     struct pcoord *pc;
 
-    enum projection pro = transform_get_projection(m_trans_cursor);
+    enum projection pro = m_trans_cursor.pro();
     int count;
 
     char *destination_file;
@@ -2278,9 +2234,9 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     // callback_list_call_attr_0(m_attr_cbl, attr_position);
     textfile_debug_log("type=trackpoint_tracked");
     if (m_ready == 3) {
-        const std::optional<Point2i> cursor = transform_point(m_trans_cursor, pro, to_point2i(cursorCoord));
+        const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
-        const bool visible = cursor && transform_within_border(m_trans_cursor, &cursor_pnt, m_config.border);
+        const bool visible = cursor && m_trans_cursor.isOnScreen(*cursor, m_config.border);
         if (m_config.follow_cursor && vehicle->getFollowCursor() <= vehicle->getFollow() &&
             (vehicle->getFollowCursor() == 1 || !visible))
             set_center_cursor_draw();
@@ -2413,7 +2369,7 @@ int Navit::add_vehicle(Vehicle *vehicle) {
 
 struct gui *Navit::get_gui() { return NULL; }
 
-struct transformation *Navit::get_trans() { return m_trans; }
+struct transformation *Navit::get_trans() { return &m_trans; }
 
 struct route *Navit::get_route() { return m_plugins.getRoute(); }
 

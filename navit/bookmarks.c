@@ -405,18 +405,17 @@ void bookmarks_set_center_from_file(struct bookmarks *this_, char *file) {
     char line[256];
     char *ret;
 
-    enum projection pro;
-    struct coord *center;
-
     f = fopen(file, "r");
     if (!f) return;
     ret = fgets(line, 256, f);
     fclose(f);
 
     if (ret) {
-        center = transform_center(this_->trans);
-        pro = transform_get_projection(this_->trans);
-        coord_parse(g_strchomp(line), pro, center);
+        struct coord center;
+        if (coord_parse(g_strchomp(line), transform_get_projection(this_->trans), &center))
+            transform_set_center(this_->trans, &center);
+        else
+            dbg(lvl_error, "No coordinate in %s", file);
     }
     else {
         dbg(lvl_error, "Error on getline (%s)", strerror(errno));
@@ -426,14 +425,10 @@ void bookmarks_set_center_from_file(struct bookmarks *this_, char *file) {
 
 void bookmarks_write_center_to_file(struct bookmarks *this_, char *file) {
     FILE *f;
-    enum projection pro;
-    struct coord *center;
-
     f = fopen(file, "w+");
     if (f) {
-        center = transform_center(this_->trans);
-        pro = transform_get_projection(this_->trans);
-        coord_print(pro, center, f);
+        struct coord center = transform_get_center(this_->trans);
+        coord_print(transform_get_projection(this_->trans), &center, f);
         fclose(f);
     }
     else {
@@ -643,16 +638,18 @@ static GList *read_former_destination_map_as_list(struct map *map) {
     struct attr attr;
     struct former_destination *dest;
     struct coord c;
-    int more;
+    int more, has_label;
     GList *list = NULL;
     if (map && (mr = map_rect_new(map, NULL))) {
         while ((item = map_rect_get_item(mr))) {
             if (item->type != type_former_destination) continue;
+            has_label = item_attr_get(item, attr_label, &attr);
+            more = item_coord_get(item, &c, 1);
+            /* damaged entry, there would be no place to go to */
+            if (!more) continue;
             dest = g_new0(struct former_destination, 1);
             dest->type = item->type;
-            item_attr_get(item, attr_label, &attr);
-            dest->description = g_strdup(attr.u.str);
-            more = item_coord_get(item, &c, 1);
+            dest->description = g_strdup(has_label ? attr.u.str : "");
             while (more) {
                 dest->c = g_list_append(dest->c, g_new(struct coord, 1));
                 *(struct coord *)g_list_last(dest->c)->data = c;

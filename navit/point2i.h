@@ -29,3 +29,4 @@ using PointList = std::vector<Point2i>;
 constexpr Point2i to_point2i(const struct point &p) { return {p.x, p.y}; }
 constexpr Point2i to_point2i(const struct coord &c) { return {c.x, c.y}; }
 constexpr struct point to_point(Point2i p) { return {p.x, p.y}; }
+constexpr struct coord to_coord(Point2i p) { return {p.x, p.y}; }

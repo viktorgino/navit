@@ -34,7 +34,10 @@ add_library(
     callback.c
     command.c
     config_.c
-    coord.c
+    core/coord_c.cpp
+    core/coordinates.cpp
+    core/geometry.cpp
+    core/map_transform.cpp
     country.c
     data_window.c
     debug.c
@@ -62,15 +65,12 @@ add_library(
     plugin.c
     profile.c
     profile_option.c
-    projection.c
     roadprofile.c
     route.c
     search.c
     speech.c
     sunriset.c
-    transform.c
     track.c
-    transform_2.cpp
     core/geo_coord.h
     search_houseno_interpol.c
     traffic.c

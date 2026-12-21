@@ -360,7 +360,7 @@ void GraphicsQt::end_draw() {
     }
     else {
         struct transformation *trans = navitInstance.getNavit().get_trans();
-        emit navitInstance.mapUpdated(trans ? transform_get_scale(trans) : 0);
+        emit navitInstance.mapUpdated(trans ? trans->scale() : 0);
     }
 }
 

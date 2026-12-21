@@ -1,0 +1,41 @@
+#pragma once
+
+#include <optional>
+#include <span>
+
+#include "core/coordinates.h"
+
+/** Distance between two map coordinates in meters */
+double map_distance(projection pro, Point2i a, Point2i b);
+
+/** Length of a line in meters */
+double polyline_length(projection pro, std::span<const Point2i> line);
+
+/** Direction from one point to another in degrees, 0 is north and 90 is east */
+int bearing(Point2i from, Point2i to);
+
+/** Get the point (projection_mg) in a distance in meters and a direction in degrees */
+Point2i point_in_direction(Point2i from, double distance, double direction);
+
+/** Square of the distance in units of the map, INT_MAX if it doesn't fit */
+int distance_squared(Point2i a, Point2i b);
+
+struct ClosestPoint {
+    Point2i point;
+    int distance_squared = 0;
+    int segment = 0; /**< Index of the first point of the segment */
+};
+
+/**
+ * @brief Get the point of a line that is closest to another point
+ *
+ * @return Nothing if all of the line is so far away that the square of the distance doesn't fit
+ */
+std::optional<ClosestPoint> closest_point(std::span<const Point2i> line, Point2i to);
+
+/**
+ * @brief Leave out points of a line (Ramer-Douglas-Peucker algorithm)
+ *
+ * @param tolerance_squared Square of the distance the result may have from the line
+ */
+PointList simplify_line(std::span<const Point2i> line, double tolerance_squared);

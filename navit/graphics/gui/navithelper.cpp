@@ -33,7 +33,7 @@ QString NavitHelper::getClosest(QList<QVariantMap> items, int maxDistance) {
 }
 
 QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int distance) {
-    struct transformation *trans;
+    const Transform *trans;
 
     struct map_selection *sel, *selm;
     struct coord c;
@@ -47,7 +47,7 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
     int idist = 0;
 
     trans = navit.get_trans();
-    pro = transform_get_projection(trans);
+    pro = trans->pro();
 
     pcenter.x = center.x;
     pcenter.y = center.y;
@@ -105,7 +105,7 @@ QVariantMap NavitHelper::getPOI(NavitInterface &navit, struct coord center, int 
 }
 
 QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QString filter) {
-    struct transformation *trans;
+    const Transform *trans;
 
     struct map_selection *sel, *selm;
     struct coord c;
@@ -120,7 +120,7 @@ QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QStr
     int distance = 1000;
 
     trans = navit.get_trans();
-    pro = transform_get_projection(trans);
+    pro = trans->pro();
 
     pcenter.x = center.x;
     pcenter.y = center.y;
@@ -219,24 +219,17 @@ QString NavitHelper::getAddress(NavitInterface &navit, struct coord center, QStr
 }
 
 coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
-    struct coord co;
-
-    struct point p;
-    p.x = x;
-    p.y = y;
-
-    struct transformation *trans = navit.get_trans();
-    transform_reverse(trans, &p, &co);
-
-    return co;
+    const Transform *trans = navit.get_trans();
+    /* use the center if there is only sky at this place */
+    return to_coord(trans->toMap({x, y}).value_or(trans->center()));
 }
 pcoord NavitHelper::positionToPcoord(NavitInterface &navit, int x, int y) {
     struct pcoord c;
 
     struct coord co = positionToCoord(navit, x, y);
-    struct transformation *trans = navit.get_trans();
+    const Transform *trans = navit.get_trans();
 
-    c.pro = transform_get_projection(trans);
+    c.pro = trans->pro();
     c.x = co.x;
     c.y = co.y;
 
@@ -245,9 +238,9 @@ pcoord NavitHelper::positionToPcoord(NavitInterface &navit, int x, int y) {
 pcoord NavitHelper::coordToPcoord(NavitInterface &navit, int x, int y) {
     struct pcoord c;
 
-    struct transformation *trans = navit.get_trans();
+    const Transform *trans = navit.get_trans();
 
-    c.pro = transform_get_projection(trans);
+    c.pro = trans->pro();
     c.x = x;
     c.y = y;
 

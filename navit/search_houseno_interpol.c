@@ -183,7 +183,7 @@ struct pcoord *search_house_number_coordinate(struct item *item, struct house_nu
             }
             if (count == max) dbg(lvl_error, "coordinate overflow");
             for (i = 0; i < count - 1; i++) {
-                distances[i] = navit_sqrt(transform_distance_sq(&c[i], &c[i + 1]));
+                distances[i] = sqrt(transform_distance_sq(&c[i], &c[i + 1]));
                 distance_sum += distances[i];
                 dbg(lvl_debug, "distance[%d]=%d", i, distances[i]);
             }

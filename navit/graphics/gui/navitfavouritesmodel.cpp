@@ -51,7 +51,7 @@ void NavitFavouritesModel::update() {
 
         m_favourites.clear();
 
-        projection = transform_get_projection(navit.get_trans());
+        projection = navit.get_trans()->pro();
 
         if (navit.get_attr(attr_bookmarks, &mattr, nullptr)) {
             bookmarks_item_rewind(mattr.u.bookmarks);

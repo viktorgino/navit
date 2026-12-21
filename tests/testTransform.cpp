@@ -8,7 +8,7 @@
 #include <glib.h>
 #include <graphics_polygons.h>
 #include <navit_wrapper.h>
-#include <transform_2.h>
+#include "core/map_transform.h"
 
 extern "C" {
 #include "attr.h"
@@ -98,66 +98,37 @@ class TestTransform : public QObject {
         map_selection_destroy(sel);
     }
 
-    void transformCopyDoesNotShareSelections() {
-        struct pcoord center = {projection_mg, 0, 0};
-        struct transformation *src = transform_new(&center, 16, 0);
-        struct transformation *dst = transform_new(&center, 16, 0);
-        struct map_selection sel{};
-        sel.order = 18;
-        sel.u.p_rect.lu = {0, 0};
-        sel.u.p_rect.rl = {100, 100};
-        src->map_sel = g_new0(struct map_selection, 1);
-        src->map_sel->order = 18;
-        transform_set_screen_selection(src, &sel);
-        transform_copy(src, dst);
-        QVERIFY(dst->map_sel == nullptr);
-        QVERIFY(dst->screen_sel == nullptr);
-        transform_destroy(src);
-        transform_destroy(dst);
-    }
-
-    void transformPointBuf2DAnd3D() {
-        struct pcoord center = {projection_mg, 1288000, 6129000};
-        struct transformation *trans = transform_new(&center, 16, 0);
-        QVERIFY(trans != nullptr);
-        struct point screenCenter = {400, 300};
-        struct map_selection sel{};
-        sel.order = 18;
-        sel.u.p_rect.lu = {0, 0};
-        sel.u.p_rect.rl = {800, 600};
-        transform_set_screen_selection(trans, &sel);
-        transform_set_screen_center(trans, &screenCenter);
-        transform_setup_source_rect(trans);
+    void transformPoints2DAnd3D() {
+        Transform trans({{1288000, 6129000}, projection_mg}, 16, 0);
+        trans.setScreenSize(800, 600);
 
         const PointList coords = {{1288000, 6129000}, {1288500, 6129500}};
 
         // 2D
         PointList out;
         std::vector<int> widths;
-        transform_point_buf(trans, projection_mg, coords, out, 0, 7, &widths);
+        trans.toScreen(projection_mg, coords, out, 0, 7, &widths);
         QCOMPARE(out.size(), size_t(2));
         QVERIFY(qAbs(out[0].x - 400) <= 2);
         QVERIFY(qAbs(out[0].y - 300) <= 2);
         QVERIFY(widths == (std::vector<int>{7, 7}));
 
-        const std::optional<Point2i> single = transform_point(trans, projection_mg, coords[1]);
+        const std::optional<Point2i> single = trans.toScreen(projection_mg, coords[1]);
         QVERIFY(single.has_value());
         QVERIFY(*single == out[1]);
 
         // Buffers are reusable
-        transform_point_buf(trans, projection_mg, std::span(coords).first(1), out, 0, 7, &widths);
+        trans.toScreen(projection_mg, std::span(coords).first(1), out, 0, 7, &widths);
         QCOMPARE(out.size(), size_t(1));
         QCOMPARE(widths.size(), size_t(1));
 
         // 3D pitch
-        transform_set_pitch(trans, 45.0);
-        transform_point_buf(trans, projection_mg, coords, out, 0, 0);
+        trans.setPitch(45);
+        trans.toScreen(projection_mg, coords, out);
         QVERIFY(!out.empty());
 
         // Far behind the viewer, there is no matching point on the screen
-        QVERIFY(!transform_point(trans, projection_mg, {1288000, 6129000 - 1000000}).has_value());
-
-        transform_destroy(trans);
+        QVERIFY(!trans.toScreen(projection_mg, {1288000, 6129000 - 1000000}).has_value());
     }
 
     void fileDataReadStoredAndLzma() {

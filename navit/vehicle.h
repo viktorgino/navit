@@ -112,7 +112,7 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     struct event_timeout *m_animate_timer = nullptr;
     std::unique_ptr<Graphics> m_gra;
     std::unique_ptr<GraphicsContext> m_bg;
-    struct transformation *m_trans = nullptr;
+    Transform m_trans{{{}, projection_screen}, 16, 0};
     GHashTable *m_log_to_cb = nullptr;
 
     int m_cursor_fixed = 0;

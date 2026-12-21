@@ -30,7 +30,7 @@
 #include "graphics.h"
 #include "config_loader.h"
 #include "plugin_loader.h"
-#include "transform_2.h"
+#include "core/map_transform.h"
 
 extern "C" {
 #include "coord.h"
@@ -200,7 +200,8 @@ class Navit : public QObject, public NavitInterface {
     struct attr m_self;
 
     struct action *m_action = nullptr;
-    struct transformation *m_trans = nullptr, *m_trans_cursor = nullptr;
+    struct transformation m_trans;        /**< The view on the map */
+    struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
     struct compass *m_compass = nullptr;
     struct speech *m_speech = nullptr;
     struct callback_list *m_attr_cbl = nullptr;
@@ -252,8 +253,8 @@ class Navit : public QObject, public NavitInterface {
     int set_vehicleprofile(struct vehicleprofile *vp);
 
     int restrict_to_range(int value, int min, int max);
-    void restrict_map_center_to_world_boundingbox(struct transformation *tr, struct coord *new_center);
-    void update_transformation(struct transformation *tr, struct point *old, struct point *new_);
+    Point2i restrict_map_center_to_world_boundingbox(Point2i center);
+    void update_transformation(Transform &tr, Point2i old, Point2i new_);
 
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);

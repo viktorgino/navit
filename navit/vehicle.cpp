@@ -81,13 +81,6 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
         connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SIGNAL(positionChanged(coord_geo)));
     }
 
-    struct pcoord center;
-
-    center.pro = projection_screen;
-    center.x = 0;
-    center.y = 0;
-    m_trans = transform_new(&center, 16, 0);
-
     dbg(lvl_debug, "leave");
     m_log_to_cb = g_hash_table_new(NULL, NULL);
 }
@@ -104,10 +97,6 @@ Vehicle::~Vehicle() {
     if (m_animate_callback) {
         callback_destroy(m_animate_callback);
         m_animate_callback = nullptr;
-    }
-    if (m_trans) {
-        transform_destroy(m_trans);
-        m_trans = nullptr;
     }
     if (m_log_to_cb) {
         g_hash_table_destroy(m_log_to_cb);
@@ -200,7 +189,6 @@ void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite) {
  * @param speed The speed of the vehicle.
  */
 void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
-    struct point sc;
     if (angle < 0) angle += 360;
     dbg(lvl_debug, "point %d,%d", pnt->x, pnt->y);
     m_cursor_pnt = *pnt;
@@ -213,7 +201,7 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
         navit_float radius;
 
         /* get the radius of the out circle. Pythagoras greets */
-        radius = navit_sqrt((m_cursor->getW() * m_cursor->getW()) + (m_cursor->getH() * m_cursor->getH()));
+        radius = std::sqrt((m_cursor->getW() * m_cursor->getW()) + (m_cursor->getH() * m_cursor->getH()));
         /* since we rotate the rectangle around the center to indicate direction, the overlay needs to be at least the
          * radius of the out circle big. The +1 compensates the rounding error.
          */
@@ -221,9 +209,7 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
         m_real_h = (int)radius + 1;
 
         /* set transform center to the middle of the cursor */
-        sc.x = m_real_w / 2;
-        sc.y = m_real_h / 2;
-        transform_set_screen_center(m_trans, &sc);
+        m_trans.setScreenCenter({m_real_w / 2, m_real_h / 2});
     }
 
     /* move the cursor point from te center to the top left*/
@@ -261,7 +247,7 @@ void Vehicle::draw_do() {
 
     if (!m_cursor || !m_gra) return;
 
-    transform_set_yaw(m_trans, -m_angle);
+    m_trans.setYaw(-m_angle);
     m_gra->draw_mode(draw_mode_begin);
 
     /* clear old content by overwriting with an rectangle */

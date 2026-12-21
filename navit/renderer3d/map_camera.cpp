@@ -6,22 +6,6 @@
 
 static double radians(double degrees) { return degrees * std::numbers::pi / 180; }
 
-QPointF mercator_from_geo(const GeoCoord &geo) {
-    return {
-        mercator_earth_radius * radians(geo.lng),
-        mercator_earth_radius * std::log(std::tan(std::numbers::pi / 4 + radians(geo.lat) / 2))};
-}
-
-GeoCoord geo_from_mercator(QPointF mercator) {
-    return {
-        .lat = (2 * std::atan(std::exp(mercator.y() / mercator_earth_radius)) - std::numbers::pi / 2) * 180 /
-               std::numbers::pi,
-        .lng = mercator.x() / mercator_earth_radius * 180 / std::numbers::pi,
-    };
-}
-
-double mercator_scale(double y) { return std::cosh(y / mercator_earth_radius); }
-
 /**
  * Directions of the camera. The first two components are the east and north part, the third one is the height.
  */

@@ -13,17 +13,16 @@ static constexpr size_t DEFAULT_COORD_COUNT = 16384;
 
 GraphicsDisplayList::GraphicsDisplayList(Graphics &graphics) : m_graphics(graphics) {}
 
-GraphicsDisplayList::~GraphicsDisplayList() {
-    if (m_display_context.trans) transform_destroy(m_display_context.trans);
+/** All coordinates are converted to the projection of the view when they are loaded */
+void GraphicsDisplayList::set_transform(const Transform &trans) {
+    m_trans = trans;
+    m_display_context.trans = &*m_trans;
+    m_display_context.pro = m_trans->pro();
 }
 
 void GraphicsDisplayList::load_mapset(
-    struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags) {
-    int order = transform_get_order(trans);
-
-    coord_geo geo;
-    transform_to_geo(trans->pro, &trans->map_center, &geo);
-    qDebug() << "Current pos: " << geo.lat << geo.lng;
+    struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags) {
+    const int order = trans.order();
 
     dbg(lvl_debug, "enter");
     if (busy) {
@@ -35,8 +34,7 @@ void GraphicsDisplayList::load_mapset(
 
     m_display_context.gra = &m_graphics;
     m_mapset = mapset;
-    if (m_display_context.trans && m_display_context.trans != trans) transform_destroy(m_display_context.trans);
-    if (m_display_context.trans != trans) m_display_context.trans = transform_dup(trans);
+    set_transform(trans);
     m_workload = async ? 100 : 0;
     this->cb = cb;
     seq++;
@@ -146,9 +144,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         m_order_hashed = m_order;
         m_layout_hashed = m_layout;
     }
-    if (m_display_context.trans) {
-        pro = transform_get_projection(m_display_context.trans);
-    }
+    if (m_trans) pro = m_trans->pro();
     while (!cancel) {
         if (!m_mapset_handle) m_mapset_handle = mapset_open(m_mapset);
         if (!m) {
@@ -158,7 +154,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
                 m_mapset_handle = NULL;
                 break;
             }
-            m_display_context.pro = map_projection(m);
+            m_map_projection = map_projection(m);
             if (route_selection)
                 m_map_selection = (map_selection *)route_selection;
             else
@@ -192,8 +188,10 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
                     count = get_coords();
                     if (count <= 0) continue;
                 }
-                if (m_display_context.pro != pro)
-                    transform_from_to_count(m_coords.data(), m_display_context.pro, m_coords.data(), pro, count);
+                if (m_map_projection != pro) {
+                    for (struct coord &c : std::span(m_coords).first(count))
+                        c = to_coord(convert_projection(to_point2i(c), m_map_projection, pro));
+                }
 
                 display_add(*items, item, {m_coords.data(), static_cast<size_t>(count)});
                 if (++workload == m_workload) return;
@@ -210,7 +208,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     callback_destroy(idle_cb);
     idle_cb = NULL;
     busy = 0;
-    if (!cancel) draw(m_display_context.trans, m_layout, flags);
+    if (!cancel && m_trans) draw(*m_trans, m_layout, flags);
     map_rect_destroy(m_map_rect);
     if (!route_selection) map_selection_destroy(m_map_selection);
     mapset_close(m_mapset_handle);
@@ -223,10 +221,9 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     if (m_coords.size() > DEFAULT_COORD_COUNT) std::vector<struct coord>().swap(m_coords);
 }
 
-void GraphicsDisplayList::draw(struct transformation *trans, Layout *layout, int flags) {
-    int order = transform_get_order(trans);
-    if (m_display_context.trans && m_display_context.trans != trans) transform_destroy(m_display_context.trans);
-    if (m_display_context.trans != trans) m_display_context.trans = transform_dup(trans);
+void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags) {
+    const int order = trans.order();
+    set_transform(trans);
     m_display_context.gra = &m_graphics;
     m_display_context.mindist = flags & 512 ? 15 : 2;
     // FIXME find a better place to set the background color
@@ -242,7 +239,7 @@ void GraphicsDisplayList::draw(struct transformation *trans, Layout *layout, int
 }
 
 void GraphicsDisplayList::draw_graphics(
-    struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags) {
+    struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags) {
     load_mapset(mapset, trans, layout, async, cb, flags);
 }
 
@@ -306,7 +303,13 @@ void GraphicsDisplayList::display_add(
 #pragma region Selection
 
 struct map_selection *GraphicsDisplayList::get_selection() {
-    return transform_get_selection(m_display_context.trans, m_display_context.pro, m_order);
+    if (!m_trans) return nullptr;
+    const CoordRect area = m_trans->visibleArea();
+    struct map_selection *selection = g_new0(struct map_selection, 1);
+    selection->u.c_rect = convert_area(area, m_trans->pro(), m_map_projection).toMap();
+    selection->order = m_order;
+    selection->range = item_range_all;
+    return selection;
 }
 
 #pragma endregion
@@ -359,7 +362,8 @@ static bool within_dist_polygon(Point2i p, std::span<const Point2i> poly_pnt, in
 bool GraphicsDisplayList::displayitem_within_dist(const displayitem &di, Point2i p, int dist) {
     PointList pa;
 
-    transform_point_buf(m_display_context.trans, m_display_context.pro, di.coords, pa, 0, 0);
+    if (!m_trans) return false;
+    m_trans->toScreen(m_display_context.pro, di.coords, pa);
     if (pa.empty()) return false;
 
     if (di.item.type < type_line) return within_dist_point(p, pa[0], dist);

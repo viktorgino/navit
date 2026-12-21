@@ -998,7 +998,7 @@ void Graphics::display_draw_arrows(
         navit_float dy = pnt[i + 1].y - pnt[i].y;
         navit_float dw = widths[i + 1] - widths[i];
         /* calculate the length of the way segment */
-        const navit_float l = navit_sqrt(dx * dx + dy * dy);
+        const navit_float l = std::sqrt(dx * dx + dy * dy);
         if (l == 0) continue;
         /* calculate the vector per length */
         dx = dx / l;
@@ -1030,7 +1030,7 @@ void Graphics::display_draw_arrows(
 
 void Graphics::display_draw_spike(
     Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc) {
-    const navit_float l = navit_sqrt(dx * dx + dy * dy);
+    const navit_float l = std::sqrt(dx * dx + dy * dy);
     const std::array<Point2i, 2> pnt = {p, offset_point(p, -dy / l, dx / l, width)};
     draw_lines(dc->gc.get(), pnt);
 }
@@ -1056,7 +1056,7 @@ void Graphics::display_draw_spikes(
         navit_float dy = pnt[i + 1].y - pnt[i].y;
         navit_float dw = widths[i + 1] - widths[i];
         /* calculate the length of the way segment */
-        const navit_float l = navit_sqrt(dx * dx + dy * dy);
+        const navit_float l = std::sqrt(dx * dx + dy * dy);
         const int spike_count = l / distance;
         /* only draw if the segment is longer than one spike */
         if (l <= widths[i] || spike_count == 0) continue;
@@ -1387,10 +1387,10 @@ void Graphics::multiline_label_draw(
  * @param mindist minimal distance between points
  */
 void Graphics::displayitem_transform_holes(
-    struct transformation *trans, enum projection pro, const DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
+    const Transform &trans, enum projection pro, const DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
     int mindist) {
     out.resize(in.size());
-    for (size_t i = 0; i < in.size(); i++) transform_point_buf(trans, pro, in[i], out[i], mindist, 0);
+    for (size_t i = 0; i < in.size(); i++) trans.toScreen(pro, in[i], out[i], mindist);
 }
 
 void Graphics::displayitem_draw_polygon(
@@ -1564,7 +1564,7 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
             }
         }
 
-        displayitem_transform_holes(dc->trans, dc->pro, di->holes, t_holes, mindist);
+        displayitem_transform_holes(*dc->trans, dc->pro, di->holes, t_holes, mindist);
 
         if (dc->type == type_poly_water_tiled) mindist = 0;
 
@@ -1582,7 +1582,7 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
             default:
                 break;
         }
-        transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, element_width, &width);
+        dc->trans->toScreen(dc->pro, di->coords, t_coords, mindist, element_width, &width);
         /* completely behind the view plane */
         if (t_coords.empty()) continue;
 
@@ -1618,7 +1618,7 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
     }
 }
 
-void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t, char *label) {
+void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char *label) {
     struct display_context dc{};
     struct displayitem di;
 
@@ -1626,7 +1626,7 @@ void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t
     di.label = QString(label);
     dc.gra = this;
     dc.pro = projection_screen;
-    dc.trans = t;
+    dc.trans = &t;
     dc.type = type_none;
     for (LayoutItemGraphElement *element : itemGraph->getElements()) {
         const QVector<Point2i> &coords = element->getCoords();

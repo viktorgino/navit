@@ -28,6 +28,7 @@ endfunction()
 navit_add_test(test_graphics_polygons testGraphicsPolygons.cpp)
 navit_add_test(test_config_loader testConfigLoader.cpp)
 navit_add_test(test_displaylist testDisplayList.cpp)
+navit_add_test(test_coord testCoord.cpp)
 navit_add_test(test_transform testTransform.cpp)
 
 if(TARGET graphics_qt AND TARGET map_textfile)

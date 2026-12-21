@@ -1,6 +1,7 @@
 #ifndef NAVIT_DISPLAYLIST_GRAPHICS_H
 #define NAVIT_DISPLAYLIST_GRAPHICS_H
 
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -8,7 +9,7 @@
 #include <QList>
 #include "graphics.h"
 #include "config_loader_layout.h"
-#include "transform_2.h"
+#include "core/map_transform.h"
 
 #include <glib.h>
 
@@ -27,7 +28,6 @@ extern "C" {
 class GraphicsDisplayList {
    public:
     GraphicsDisplayList(Graphics &graphics);
-    ~GraphicsDisplayList();
 
     /**
      * @brief Forget all item types. Only items of types that are added afterwards are loaded from the map.
@@ -65,14 +65,14 @@ class GraphicsDisplayList {
      * @returns The displayitems, which are valid until the map is loaded again
      */
     std::vector<displayitem *> get_clicked_list(Point2i p, int radius);
-    void draw(struct transformation *trans, Layout *layout, int flags);
+    void draw(const Transform &trans, Layout *layout, int flags);
     void do_draw(int cancel, int flags);
     void load_mapset(
-        struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
+        struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags);
 
     static void static_do_draw(int cancel, int flags, void *context);
     void draw_graphics(
-        struct mapset *mapset, struct transformation *trans, Layout *layout, int async, struct callback *cb, int flags);
+        struct mapset *mapset, const Transform &trans, Layout *layout, int async, struct callback *cb, int flags);
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
@@ -87,6 +87,8 @@ class GraphicsDisplayList {
     struct callback *cb = nullptr;
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;
+    std::optional<Transform> m_trans;    /**< The view that the map was loaded or drawn for */
+    enum projection m_map_projection {}; /**< Projection of the map that is being loaded */
     struct display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
@@ -101,6 +103,7 @@ class GraphicsDisplayList {
     std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
     std::vector<struct coord> m_coords; /**< Buffer for the coordinates of the item that is being loaded */
 
+    void set_transform(const Transform &trans);
     void update_types();
     bool displayitem_within_dist(const displayitem &di, Point2i p, int dist);
     void display_add_holes(displayitem &di, struct item *item);

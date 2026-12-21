@@ -7,18 +7,7 @@
 #include <QSizeF>
 #include <QVector3D>
 
-#include "core/geo_coord.h"
-
-/** Radius of the sphere used by the Mercator projection of Navit (projection_mg) */
-inline constexpr double mercator_earth_radius = 6371000.0;
-
-QPointF mercator_from_geo(const GeoCoord &geo);
-GeoCoord geo_from_mercator(QPointF mercator);
-
-/**
- * @brief Mercator units per meter at a map coordinate
- */
-double mercator_scale(double y);
+#include "core/coordinates.h"
 
 /**
  * @brief The view on the map

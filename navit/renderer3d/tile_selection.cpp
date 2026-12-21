@@ -5,7 +5,7 @@
 #include <unordered_set>
 
 /** End of the world in the Mercator projection */
-static constexpr double world_limit = mercator_earth_radius * 3.14159265358979323846;
+static constexpr double world_limit = earth_radius * 3.14159265358979323846;
 
 /** Whether a tile intersects a convex area, which is either clockwise or counterclockwise */
 static bool intersects(const TileKey &key, const std::array<QPointF, 4> &area) {

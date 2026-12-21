@@ -3,10 +3,6 @@
 POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, int screenX, int screenY, int distance)
     : m_navitInstance(navitInstance), m_filter(filter), m_screenX(screenX), m_screenY(screenY), m_distance(distance) {
     NavitInterface &navit = m_navitInstance->getNavit();
-    struct point p;
-    struct transformation *trans;
-
-    struct coord center;
     struct pcoord pcenter;
 
     if (m_screenX < 0) {
@@ -14,22 +10,20 @@ POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, i
         m_screenY = navit.get_height() / 2;
     }
 
-    p.x = m_screenX;
-    p.y = m_screenY;
+    const Transform *trans = navit.get_trans();
+    m_pro = trans->pro();
+    /* use the center if there is only sky at this place */
+    m_center = to_coord(trans->toMap({m_screenX, m_screenY}).value_or(trans->center()));
 
-    trans = navit.get_trans();
-    m_pro = transform_get_projection(trans);
-    transform_reverse(trans, &p, &center);
-
-    pcenter.x = center.x;
-    pcenter.y = center.y;
+    pcenter.x = m_center.x;
+    pcenter.y = m_center.y;
     pcenter.pro = m_pro;
 
-    int distanceSel = m_distance * transform_scale(abs(center.y) + m_distance * 1.5);
+    int distanceSel = m_distance * transform_scale(abs(m_center.y) + m_distance * 1.5);
     qDebug() << "distanceSel : " << distanceSel;
     m_sel = map_selection_rect_new(&(pcenter), distanceSel, 18);
 
-    dbg(lvl_debug, "screenX : %d screenY : %d center is at %x, %x", m_screenX, m_screenY, center.x, center.y);
+    dbg(lvl_debug, "screenX : %d screenY : %d center is at %x, %x", m_screenX, m_screenY, m_center.x, m_center.y);
 
     m_h = mapset_open(navit.get_mapset());
 }
