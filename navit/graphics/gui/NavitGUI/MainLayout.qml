@@ -380,7 +380,17 @@ Item {
         id: mapLoader
 
         anchors.fill: parent
-        sourceComponent: cpuMap
+        Component.onCompleted: {
+            if (Navit.renderer === "quick3d")
+                source = "qrc:/NavitGUI/MapView3D.qml";
+            else
+                sourceComponent = cpuMap;
+        }
+        onLoaded: {
+            if (Navit.renderer === "quick3d")
+                item.navit = Navit;
+
+        }
     }
 
     Connections {
@@ -399,7 +409,13 @@ Item {
             mapControls.restartTimer();
         }
 
+        // only the 3D map knows what is selected
+        function onPoiClicked(label, coordinate, position) {
+            __root.openPinpoint(position, coordinate, label);
+        }
+
         target: navit1
+        ignoreUnknownSignals: true
     }
 
     Text {

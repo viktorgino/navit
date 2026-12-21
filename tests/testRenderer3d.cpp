@@ -1,0 +1,591 @@
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <cmath>
+#include <memory>
+#include <thread>
+
+#include "config_loader.h"
+#include "navit.h"
+#include "renderer3d/label_overlay_controller.h"
+#include "renderer3d/map_camera.h"
+#include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_tile_manager.h"
+#include "renderer3d/mesh_buffer.h"
+#include "renderer3d/route_geometry.h"
+#include "renderer3d/tile_builder.h"
+#include "renderer3d/tile_selection.h"
+
+extern "C" {
+#include "atom.h"
+#include "debug.h"
+#include "file.h"
+#include "geom.h"
+#include "linguistics.h"
+#include "main.h"
+#include "navigation.h"
+#include "route.h"
+#include "search.h"
+#include "track.h"
+}
+
+/** Two streets, a wood and a building around 51.5 N 0 E */
+static const char *const map_data =
+    "type=street_3_city label=\"First Street\"\n-0.0001 51.4950\n-0.0001 51.5050\n"
+    "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
+    "type=poly_wood\n0.0010 51.5010\n0.0060 51.5010\n0.0060 51.5040\n0.0010 51.5040\n0.0010 51.5010\n"
+    "type=poly_building height=30\n-0.0004 51.4996\n-0.0002 51.4996\n-0.0002 51.4998\n-0.0004 51.4998\n"
+    "-0.0004 51.4996\n";
+
+static const GeoCoord map_center{.lat = 51.5, .lng = 0};
+
+static const char *const window_qml = R"(
+import QtQuick
+import QtQuick.Window
+import Navit 1.0
+Window {
+    width: 400; height: 300; visible: true
+    Loader {
+        objectName: "loader"; anchors.fill: parent; source: "qrc:/NavitGUI/MapView3D.qml"
+        onLoaded: item.navit = Navit
+    }
+}
+)";
+
+static bool fuzzy(double a, double b, double tolerance) { return std::abs(a - b) <= tolerance; }
+
+static bool is_near(QPointF a, QPointF b, double tolerance) {
+    return std::hypot(a.x() - b.x(), a.y() - b.y()) <= tolerance;
+}
+
+/** The area covered by the triangles of a mesh, areas that are covered twice count twice */
+static double mesh_area(const MeshBuffer &mesh) {
+    double ret = 0;
+    const auto v = mesh.vertices();
+    const auto idx = mesh.indices();
+    for (size_t i = 0; i + 2 < idx.size(); i += 3) {
+        const auto &a = v[idx[i]], &b = v[idx[i + 1]], &c = v[idx[i + 2]];
+        ret += std::abs((double(b.x) - a.x) * (double(c.z) - a.z) - (double(c.x) - a.x) * (double(b.z) - a.z)) / 2;
+    }
+    return ret;
+}
+
+static MapCamera make_camera(double zoom, double yaw, double pitch) {
+    /* not on the border of a tile */
+    return {
+        .center = mercator_from_geo({.lat = 51.5003, .lng = 0.0004}),
+        .zoom = zoom,
+        .yaw = yaw,
+        .pitch = pitch,
+        .viewport = {800, 600}};
+}
+
+static bool overlap(const std::vector<TileKey> &tiles) {
+    for (size_t i = 0; i < tiles.size(); i++) {
+        for (size_t j = 0; j < tiles.size(); j++) {
+            if (i != j && tiles[i].contains(tiles[j])) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * There can only be one event thread per process, so that all tests share an instance of Navit.
+ */
+class TestRenderer3d : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    NavitConfig m_config;
+    std::unique_ptr<Navit> m_navit;
+    std::shared_ptr<const MapStyle> m_style;
+    std::shared_ptr<TileBuilder> m_builder;
+
+    void writeFile(const QString &name, const QByteArray &content) {
+        QFile file(m_dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+    }
+
+    void writeConfig() {
+        QFile file(NAVIT_TEST_CONFIG_DIR "/navit.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
+        QVERIFY(!config.isEmpty());
+        config["center"] = "5130 N 0000 E";
+        config["plugins"] = QJsonArray{
+            QJsonObject{{"path", NAVIT_TEST_GRAPHICS_PLUGIN}, {"active", true}},
+            QJsonObject{{"path", NAVIT_TEST_TEXTFILE_PLUGIN}, {"active", true}},
+        };
+        config["mapsets"] = QJsonArray{
+            QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},
+        };
+        writeFile("navit.json", QJsonDocument(config).toJson());
+    }
+
+    std::unique_ptr<TileMeshData> build(int lod) const {
+        const std::atomic<bool> canceled = false;
+        /* the building is south west of the center */
+        return m_builder->build(TileKey::at(mercator_from_geo({51.4997, -0.0003}), lod), m_style, canceled);
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(m_dir.isValid());
+        qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
+        writeFile("map.txt", map_data);
+        QVERIFY(QFile::copy(
+            NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json", m_dir.filePath("navit_layout_car_modern.json")));
+        writeConfig();
+        QVERIFY(QDir::setCurrent(m_dir.path()));
+
+        QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
+        atom_init();
+        main_init(program.data());
+        file_init();
+        route_init();
+        navigation_init();
+        tracking_init();
+        search_init();
+        linguistics_init();
+        geom_init();
+        debug_init(program.data());
+
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
+        m_navit = std::make_unique<Navit>(m_config);
+        Layout *layout = m_navit->getCurrentLayout();
+        QVERIFY(layout);
+        m_style = MapStyle::fromLayout(*layout);
+        QVERIFY(!m_style->groups.empty());
+        const std::vector<struct map *> maps = TileBuilder::staticMaps(m_navit->get_mapset());
+        QCOMPARE(maps.size(), size_t(1));
+        m_builder = std::make_shared<TileBuilder>(maps);
+    }
+
+    void convertsGeographicCoordinates() {
+        for (const GeoCoord geo : {GeoCoord{0, 0}, {51.5, -0.12}, {-33.9, 151.2}, {80, 179}}) {
+            const GeoCoord back = geo_from_mercator(mercator_from_geo(geo));
+            QVERIFY(fuzzy(back.lat, geo.lat, 1e-9) && fuzzy(back.lng, geo.lng, 1e-9));
+        }
+        /* a degree on the equator */
+        QVERIFY(fuzzy(mercator_from_geo({0, 1}).x(), 111194.93, 0.01));
+        QVERIFY(fuzzy(mercator_scale(mercator_from_geo({60, 0}).y()), 2, 1e-9));
+    }
+
+    void cameraMapsPositions_data() {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<double>("yaw");
+        QTest::addColumn<double>("pitch");
+        for (double zoom : {2., 10., 14.5, 18.}) {
+            for (double yaw : {0., 77., 250.}) {
+                for (double pitch : {0., 30., 60.})
+                    QTest::addRow("zoom %g yaw %g pitch %g", zoom, yaw, pitch) << zoom << yaw << pitch;
+            }
+        }
+    }
+    void cameraMapsPositions() {
+        QFETCH(double, zoom);
+        QFETCH(double, yaw);
+        QFETCH(double, pitch);
+        const MapCamera camera = make_camera(zoom, yaw, pitch);
+        QVERIFY(is_near(*camera.groundToScreen(camera.center), {400, 300}, 1e-6));
+        for (const QPointF p : {QPointF(400, 300), {10, 590}, {790, 400}, {200, 200}}) {
+            const std::optional<QPointF> ground = camera.screenToGround(p);
+            QVERIFY(ground);
+            const std::optional<QPointF> back = camera.groundToScreen(*ground);
+            QVERIFY(back);
+            QVERIFY(is_near(*back, p, 1e-4));
+        }
+    }
+
+    void cameraLooksInTheRightDirection() {
+        MapCamera camera = make_camera(13, 0, 0);
+        QCOMPARE(camera.resolution(), 2.0);
+        QVERIFY(is_near(*camera.screenToGround({500, 300}) - camera.center, {200, 0}, 1e-6));
+        QVERIFY(is_near(*camera.screenToGround({400, 200}) - camera.center, {0, 200}, 1e-6));
+        camera.yaw = 90;
+        QVERIFY(is_near(*camera.screenToGround({400, 200}) - camera.center, {200, 0}, 1e-6));
+        /* the upper part shows what is further away */
+        camera = make_camera(13, 0, 50);
+        const double up = camera.screenToGround({400, 200})->y() - camera.center.y();
+        const double down = camera.center.y() - camera.screenToGround({400, 400})->y();
+        QVERIFY(up > down);
+        /* and high objects reach up */
+        QVERIFY(camera.groundToScreen(camera.center, 50)->y() < 300);
+    }
+
+    void movesPlaceToPosition() {
+        MapCamera camera = make_camera(15, 40, 45);
+        const QPointF place = *camera.screenToGround({100, 500});
+        camera.moveTo(place, {700, 350});
+        QVERIFY(is_near(*camera.groundToScreen(place), {700, 350}, 1e-4));
+    }
+
+    void tileKeysFormATree() {
+        const TileKey key = TileKey::at(mercator_from_geo({-10.5, -20.2}), 12);
+        QVERIFY(QRectF(key.origin(), QSizeF(key.size(), key.size())).contains(mercator_from_geo({-10.5, -20.2})));
+        for (int i = 0; i < 4; i++) {
+            QVERIFY(key.child(i).parent() == key);
+            QVERIFY(key.contains(key.child(i).child(3)));
+            QVERIFY(!key.child(i).contains(key));
+        }
+        QVERIFY(!key.contains(TileKey{12, key.x + 1, key.y}));
+        QCOMPARE(key.size(), 2 * key.child(0).size());
+    }
+
+    void selectedTilesCoverTheView() {
+        for (double zoom : {3., 9.4, 14.6, 19.}) {
+            for (double pitch : {0., 30., 60.}) {
+                const MapCamera camera = make_camera(zoom, 33, pitch);
+                const std::vector<TileKey> tiles = select_tiles(camera);
+                QVERIFY(!tiles.empty());
+                QVERIFY2(tiles.size() <= 30, qPrintable(QString::number(tiles.size())));
+                QVERIFY(!overlap(tiles));
+                /* the first one is the most important one */
+                QVERIFY(tiles.front().contains(TileKey::at(camera.center, TileKey::max_lod)));
+                for (const QPointF p : {QPointF(400, 300), {1, 599}, {799, 599}, {1, 300}, {799, 300}, {400, 200}}) {
+                    const TileKey place = TileKey::at(*camera.screenToGround(p), TileKey::max_lod);
+                    QVERIFY(std::ranges::any_of(tiles, [&](const TileKey &key) { return key.contains(place); }));
+                }
+            }
+        }
+    }
+
+    void missingTilesAreReplaced() {
+        const TileKey key{12, 5, 7};
+        const auto replace = [&](const std::vector<TileKey> &available) {
+            return replace_missing_tiles({key, {12, 6, 7}}, [&](const TileKey &k) {
+                return std::ranges::find(available, k) != available.end();
+            });
+        };
+        const TileKey other{12, 6, 7};
+        QVERIFY(replace({}).empty());
+        const std::vector<TileKey> both = replace({key, other});
+        QCOMPARE(both.size(), size_t(2));
+        QVERIFY(std::ranges::count(both, key) == 1 && std::ranges::count(both, other) == 1);
+        /* the one with less details covers all of it, so that there is no place for the others */
+        const std::vector<TileKey> with_parent = replace({key.parent().parent()});
+        QVERIFY(with_parent == std::vector{key.parent().parent()});
+        const std::vector<TileKey> with_children =
+            replace({key.child(0), key.child(1), key.child(2), key.child(3), other});
+        QCOMPARE(with_children.size(), size_t(5));
+        QVERIFY(!overlap(with_children));
+    }
+
+    void meshIsCutAtTheBorder() {
+        MeshBuffer mesh(100);
+        mesh.setPaint(Qt::red);
+        mesh.addRectangle(-50, -50, 50, 50);
+        QVERIFY(fuzzy(mesh_area(mesh), 2500, 0.01));
+        mesh.addTriangle({200, 200}, {300, 200}, {200, 300});
+        QVERIFY(fuzzy(mesh_area(mesh), 2500, 0.01));
+        /* the corner of the square is inside of this triangle */
+        mesh.addTriangle({50, 50}, {250, 50}, {50, 250});
+        QVERIFY(fuzzy(mesh_area(mesh), 5000, 0.01));
+        for (const MeshBuffer::Vertex &v : mesh.vertices()) {
+            QVERIFY(v.x >= 0 && v.x <= 100 && v.z <= 0 && v.z >= -100);
+            QCOMPARE(v.color, float(0xff0000));
+        }
+        QCOMPARE(mesh.vertexData().size(), qsizetype(mesh.vertices().size_bytes()));
+    }
+
+    void ribbonHasItsWidth() {
+        MeshBuffer mesh;
+        mesh.setPaint(Qt::black, 0.5);
+        RibbonBuilder(mesh, {.width = 4, .patternLength = 10})
+            .addLine(std::array<std::array<double, 2>, 2>{{{0, 0}, {30, 0}}});
+        QVERIFY(fuzzy(mesh_area(mesh), 120, 0.01));
+        float end = 0;
+        for (const MeshBuffer::Vertex &v : mesh.vertices()) {
+            QVERIFY(fuzzy(std::abs(v.z), 2, 1e-5));
+            end = std::max(end, v.u);
+        }
+        QVERIFY(fuzzy(end, 3, 1e-5));
+
+        /* a bend doesn't leave a gap */
+        MeshBuffer bend;
+        bend.setPaint(Qt::black);
+        RibbonBuilder(bend, {.width = 4, .roundSegments = 8})
+            .addLine(std::array<std::array<double, 2>, 3>{{{0, 0}, {30, 0}, {30, 30}}});
+        QVERIFY(mesh_area(bend) > 240);
+        for (const MeshBuffer::Vertex &v : bend.vertices()) QVERIFY(v.x >= -2.001 && v.x <= 32.001);
+    }
+
+    void tileHasTheItemsOfTheMap() {
+        const std::unique_ptr<TileMeshData> tile = build(16);
+        QVERIFY(tile);
+        QCOMPARE(tile->items, 3); /* the wood is in another tile */
+        QVERIFY(!tile->ground.isEmpty());
+        const float size = tile->key.size();
+        QVERIFY(tile->ground.min.x() >= 0 && tile->ground.max.x() <= size);
+        QVERIFY(tile->ground.min.z() >= -size && tile->ground.max.z() <= 0);
+
+        QVERIFY(!tile->buildings.isEmpty());
+        const double height = 30 * mercator_scale(tile->key.center().y());
+        QVERIFY2(fuzzy(tile->buildings.max.y(), height, 1), qPrintable(QString::number(tile->buildings.max.y())));
+
+        const auto has_label = [&](const QString &text) {
+            return std::ranges::any_of(tile->labels, [&](const TileLabel &l) { return l.text == text && l.line; });
+        };
+        QVERIFY(has_label("First Street"));
+        QVERIFY(has_label("Second Street"));
+    }
+
+    void buildingsAreFlatFromFarAway() {
+        const std::unique_ptr<TileMeshData> tile = build(TileBuilder::min_building_lod - 1);
+        QVERIFY(tile);
+        QVERIFY(!tile->ground.isEmpty());
+        QVERIFY(tile->buildings.isEmpty());
+    }
+
+    void canceledTileIsNotBuilt() {
+        const std::atomic<bool> canceled = true;
+        QVERIFY(!m_builder->build(TileKey::at(mercator_from_geo(map_center), 14), m_style, canceled));
+    }
+
+    void threadsBuildTheSameTiles() {
+        std::vector<std::unique_ptr<TileMeshData>> expected;
+        for (int lod = 12; lod < 18; lod++) expected.push_back(build(lod));
+        std::atomic<int> different = 0;
+        std::vector<std::thread> threads;
+        for (int i = 0; i < 4; i++) {
+            threads.emplace_back([&] {
+                for (int n = 0; n < 60; n++) {
+                    const TileMeshData &other = *expected[n % expected.size()];
+                    const std::unique_ptr<TileMeshData> tile = build(other.key.lod);
+                    if (tile->ground.vertices != other.ground.vertices || tile->labels.size() != other.labels.size())
+                        different++;
+                }
+            });
+        }
+        for (std::thread &thread : threads) thread.join();
+        QCOMPARE(different.load(), 0);
+    }
+
+    void labelsDontOverlap() {
+        const MapCamera camera = make_camera(14, 0, 0);
+        const auto label = [&](double x, double y, const QString &text, bool line = false) {
+            TileLabel ret;
+            ret.coordinate = *camera.screenToGround({x, y});
+            ret.text = text;
+            ret.textSize = 14;
+            ret.line = line;
+            return ret;
+        };
+        const std::vector<TileLabel> labels = {label(400, 300, "Important"),    label(405, 304, "Hidden"),
+                                               label(400, 400, "Below"),        label(-50, 300, "Outside"),
+                                               label(100, 100, "Street", true), label(200, 100, "Street", true),
+                                               label(600, 100, "Street", true)};
+        std::vector<const TileLabel *> pointers;
+        for (const TileLabel &l : labels) pointers.push_back(&l);
+        QVERIFY(LabelOverlayController::selectLabels(pointers, camera, 100) == (std::vector{0, 2, 4, 6}));
+        QCOMPARE(LabelOverlayController::selectLabels(pointers, camera, 2).size(), size_t(2));
+    }
+
+    void controllerMovesTheMap() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(15);
+        const QPointF place = *controller.camera().screenToGround({200, 200});
+
+        controller.grab({200, 200});
+        controller.moveGrabbed({500, 450});
+        QVERIFY(is_near(*controller.camera().groundToScreen(place), {500, 450}, 1e-3));
+
+        /* the place below the pointer stays where it is, also during the animation */
+        controller.zoomBy(2, {500, 450});
+        QVERIFY(controller.animating());
+        for (int i = 0; i < 300 && controller.animating(); i++) {
+            controller.tick(1 / 60.0);
+            QVERIFY(is_near(*controller.camera().groundToScreen(place), {500, 450}, 1e-2));
+        }
+        QVERIFY(!controller.animating());
+        QCOMPARE(controller.zoomLevel(), 17.0);
+
+        controller.transformAt({500, 450}, -1, 30);
+        QVERIFY(is_near(*controller.camera().groundToScreen(place), {500, 450}, 1e-2));
+        QVERIFY(fuzzy(controller.yaw(), 30, 1e-9));
+
+        controller.setPitch(90);
+        QCOMPARE(controller.pitch(), MapCamera::max_pitch);
+        for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+        QCOMPARE(controller.currentPitch(), MapCamera::max_pitch);
+    }
+
+    void sceneCoordinatesStaySmall() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        for (double lng = -170; lng <= 170; lng += 0.7) {
+            controller.setCenter({.lat = 60, .lng = lng});
+            controller.setZoomLevel(18);
+            const QVector3D position = controller.toScene(controller.camera().center);
+            QVERIFY(std::abs(position.x()) <= 65536 && std::abs(position.z()) <= 65536);
+        }
+    }
+
+    void controllerFollowsTheVehicle() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(16);
+        controller.updateVehicle(map_center, 0, 50);
+        controller.setFollowVehicle(true);
+        controller.setOrientation(-1);
+        controller.changePitch(45);
+        const auto settle = [&] {
+            for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
+        };
+        settle();
+        /* close enough to have been driven there */
+        const GeoCoord next{.lat = map_center.lat, .lng = 0.001};
+        controller.updateVehicle(next, 90, 50);
+        settle();
+        QVERIFY(!controller.animating());
+        const std::optional<QPointF> position = controller.camera().groundToScreen(mercator_from_geo(next));
+        QVERIFY(position);
+        QVERIFY(fuzzy(position->x(), 400, 0.5));
+        QVERIFY2(position->y() > 350 && position->y() < 500, "there is more space ahead of the vehicle");
+        QVERIFY(fuzzy(controller.yaw(), 90, 0.1));
+
+        controller.setCenter(map_center);
+        QVERIFY(!controller.followVehicle());
+        QVERIFY(MapCameraController::zoomForSpeed(20) > MapCameraController::zoomForSpeed(120));
+    }
+
+    void routeIsShown() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        RouteGeometry route;
+        route.setCamera(&controller);
+        QVERIFY(route.isEmpty());
+
+        const QPointF start(1000, 2000);
+        route.setPaths(
+            {{start, start + QPointF(5000, 0), start + QPointF(5000, 5000)},
+             {{9000, 9000}},
+             {{8000, 8000}, {9000, 8500}}});
+        QVERIFY(!route.isEmpty());
+        QCOMPARE(route.paths().size(), size_t(2)); /* a single point can't be drawn */
+        /* three segments and one bend */
+        QCOMPARE(route.vertexData().size(), qsizetype((3 * 4 + 4) * 6 * sizeof(float)));
+        QCOMPARE(route.indexData().size(), qsizetype((3 * 2 + 2) * 3 * sizeof(quint32)));
+        QVERIFY(route.boundsMax().x() >= 8000 && route.boundsMin().z() <= -6500);
+
+        controller.zoomToRoute();
+        for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+        for (const QPointF &p : {start, QPointF(9000, 8500)}) {
+            const std::optional<QPointF> position = controller.camera().groundToScreen(p);
+            QVERIFY(position && QRectF(0, 0, 800, 600).contains(*position));
+        }
+        route.setPaths({});
+        QVERIFY(route.isEmpty());
+    }
+
+    void managerKeepsTheTilesInView() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setProperty("maxTiles", 20);
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+        QTRY_VERIFY(loaded());
+        QCOMPARE(size_t(manager.visibleTiles()), select_tiles(controller.camera()).size());
+        QVERIFY(!manager.visibleLabels().empty());
+
+        /* there is always something to see while other tiles are loaded */
+        for (int i = 0; i < 40; i++) {
+            controller.setZoomLevel(16 - i % 4);
+            QCoreApplication::processEvents();
+            QVERIFY(manager.visibleTiles() > 0);
+        }
+        for (int i = 0; i < 40; i++) {
+            controller.setCenter({.lat = map_center.lat, .lng = i * 0.0005});
+            QTest::qWait(i % 10);
+        }
+        QTRY_VERIFY(loaded());
+        QVERIFY2(manager.rowCount() <= 20, qPrintable(QString::number(manager.rowCount())));
+
+        /* a new style replaces all tiles, the old ones are shown until then */
+        auto style = std::make_shared<MapStyle>(*m_style);
+        std::erase_if(style->groups, [](const MapStyle::Group &group) {
+            return std::ranges::any_of(group.elements, [](const auto &e) { return e.type == LayoutElementText; });
+        });
+        manager.setSource(m_builder, style);
+        QTRY_VERIFY(loaded());
+        QTRY_VERIFY(manager.visibleLabels().empty());
+    }
+
+    void managerCanBeDestroyedWhileLoading() {
+        for (int i = 0; i < 20; i++) {
+            MapCameraController controller;
+            controller.setViewport({800, 600});
+            controller.setCenter(map_center);
+            MapTileManager manager;
+            manager.setSource(m_builder, m_style);
+            manager.setCamera(&controller);
+            QTest::qWait(i % 5);
+        }
+    }
+
+    void viewShowsTheMap() {
+        QQmlApplicationEngine engine;
+        engine.loadData(window_qml);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QObject *loader = window->findChild<QObject *>("loader");
+        QVERIFY(loader);
+        QObject *item = loader->property("item").value<QObject *>();
+        QVERIFY(item);
+        auto *controller = item->property("controller").value<MapCameraController *>();
+        auto *tiles = item->property("tileManager").value<MapTileManager *>();
+        auto *view = item->property("view").value<QQuickItem *>();
+        QVERIFY(controller && tiles && view);
+
+        controller->setCenter(map_center);
+        controller->setZoomLevel(16);
+        controller->changePitch(40);
+        controller->setYaw(25);
+        QTRY_VERIFY(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0);
+        const QImage image = window->grabWindow();
+        if (QQuickWindow::graphicsApi() == QSGRendererInterface::Software || image.isNull())
+            QSKIP("There is no graphics hardware");
+        QSet<QRgb> colors;
+        for (int y = 0; y < image.height(); y += 3) {
+            for (int x = 0; x < image.width(); x += 3) colors.insert(image.pixel(x, y));
+        }
+        QVERIFY2(colors.size() > 4, qPrintable(QString::number(colors.size())));
+
+        /* labels are placed without asking the view, both have to agree */
+        for (const QPointF p : {QPointF(200, 150), {20, 280}, {390, 200}, {100, 60}}) {
+            const QPointF ground = *controller->camera().screenToGround(p);
+            QVector3D position;
+            QVERIFY(QMetaObject::invokeMethod(
+                view, "mapFrom3DScene", Q_RETURN_ARG(QVector3D, position),
+                Q_ARG(QVector3D, controller->toScene(ground))));
+            QVERIFY2(
+                is_near(position.toPointF(), p, 0.5), qPrintable(QString("%1 %2").arg(position.x()).arg(position.y())));
+        }
+    }
+
+    void cleanupTestCase() {
+        m_builder.reset();
+        if (m_navit) m_navit->shutdown();
+        m_navit.reset();
+        QDir::setCurrent(QDir::tempPath());
+    }
+};
+
+QTEST_MAIN(TestRenderer3d)
+#include "testRenderer3d.moc"

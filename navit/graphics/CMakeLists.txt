@@ -33,13 +33,41 @@ add_library(
     ${GUI_QT_QML_QRC}
     ${QT_QRC})
 
+# The map drawn with Qt Quick 3D, NavitMap is used if it isn't available
+set(NAVIT_RENDERER3D_QML_FILES "")
+set(NAVIT_RENDERER3D_SHADERS "")
+if(TARGET Qt6::Quick3D)
+    target_sources(
+        graphics_qt
+        PRIVATE ../renderer3d/core_callbacks.cpp
+                ../renderer3d/label_overlay_controller.cpp
+                ../renderer3d/map_camera.cpp
+                ../renderer3d/map_camera_controller.cpp
+                ../renderer3d/map_style.cpp
+                ../renderer3d/map_tile_manager.cpp
+                ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/mesh_geometry.cpp
+                ../renderer3d/route_geometry.cpp
+                ../renderer3d/tile_builder.cpp
+                ../renderer3d/tile_selection.cpp
+                ../renderer3d/vehicle_marker_geometry.cpp)
+    target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(graphics_qt PUBLIC HAVE_QUICK3D=1)
+    set(NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapView3D.qml)
+    foreach(SHADER map.vert map.frag route.vert route.frag)
+        set(SHADER_PATH "../renderer3d/shaders/${SHADER}")
+        set_source_files_properties("${SHADER_PATH}" PROPERTIES QT_RESOURCE_ALIAS "shaders/${SHADER}")
+        list(APPEND NAVIT_RENDERER3D_SHADERS "${SHADER_PATH}")
+    endforeach()
+endif()
+
 target_link_libraries(graphics_qt PRIVATE PkgConfig::GMODULE PkgConfig::GLIB2 Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
 if(TARGET Qt6::Quick3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
-set_target_properties(graphics_qt PROPERTIES COMPILE_DEFINITIONS "MODULE=graphics_qt")
+target_compile_definitions(graphics_qt PRIVATE MODULE=graphics_qt)
 if(MINGW)
     # plugin_init is marked for export, which would hide everything else from the tests
     target_link_options(graphics_qt PRIVATE -Wl,--export-all-symbols)
@@ -63,7 +91,8 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerRecentsList.qml
     SearchDrawerSearchResults.qml
     SpeedGauge.qml
-    icons.js)
+    icons.js
+    ${NAVIT_RENDERER3D_QML_FILES})
 
 set(NAVIT_GUI_QML_PATHS "")
 foreach(QML_FILE ${NAVIT_GUI_QML_FILES})
@@ -84,6 +113,8 @@ qt_add_qml_module(
     "${CMAKE_BINARY_DIR}/NavitGUI"
     NO_PLUGIN
     QML_FILES
-    ${NAVIT_GUI_QML_PATHS})
+    ${NAVIT_GUI_QML_PATHS}
+    RESOURCES
+    ${NAVIT_RENDERER3D_SHADERS})
 
 target_compile_definitions(graphics_qt PRIVATE USE_QML=${QML} USE_QWIDGET=${QWIDGET})

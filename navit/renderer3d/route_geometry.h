@@ -1,0 +1,65 @@
+#pragma once
+
+#include <vector>
+
+#include <QPointF>
+#include <QPointer>
+#include <QQuick3DGeometry>
+#include <QRectF>
+
+#include "core_callbacks.h"
+#include "map_camera_controller.h"
+
+struct route;
+
+/**
+ * @brief The active route as a ribbon
+ *
+ * The positions are the ones of the middle of the route, and the normals point to its sides. The shader moves the
+ * vertices by the current width, so that nothing has to be built again when the map is zoomed.
+ */
+class RouteGeometry : public QQuick3DGeometry {
+    Q_OBJECT
+    Q_PROPERTY(NavitInstance *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
+    Q_PROPERTY(bool empty READ isEmpty NOTIFY routeChanged)
+    /** Position in the scene, relative to the origin of the camera */
+    Q_PROPERTY(QVector3D position READ position NOTIFY positionChanged)
+
+   public:
+    using Path = std::vector<QPointF>;
+
+    using QQuick3DGeometry::QQuick3DGeometry;
+
+    NavitInstance *navit() const { return m_navit; }
+    void setNavit(NavitInstance *navit);
+    MapCameraController *camera() const { return m_camera; }
+    void setCamera(MapCameraController *camera);
+
+    bool isEmpty() const { return m_paths.empty(); }
+    QVector3D position() const { return m_camera ? m_camera->toScene(m_origin) : QVector3D(); }
+
+    /** Set the coordinates of the route. A route may have gaps, so that it consists of several paths. */
+    void setPaths(std::vector<Path> paths);
+    const std::vector<Path> &paths() const { return m_paths; }
+    /** The area covered by the route, or its destinations if there is none */
+    QRectF routeArea() const;
+
+    /** Read the coordinates of the active route. Has to be called from the thread of the core. */
+    static std::vector<Path> readRoute(struct route *route);
+
+   signals:
+    void navitChanged();
+    void cameraChanged();
+    void routeChanged();
+    void positionChanged();
+
+   private:
+    QPointer<NavitInstance> m_navit;
+    QPointer<MapCameraController> m_camera;
+    std::vector<Path> m_paths;
+    QPointF m_origin;
+    CoreCallbacks m_callbacks; /**< Has to be destroyed first, the callbacks use the other members */
+
+    void showRoute();
+};

@@ -1,0 +1,172 @@
+#pragma once
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QPointer>
+#include <QRectF>
+#include <QVector3D>
+
+#include "core_callbacks.h"
+#include "map_camera.h"
+#include "navitinstance.h"
+
+/**
+ * @brief Controls the view of the 3D map
+ *
+ * Offers the same properties and functions as NavitMap, so that the user interface can use either of them. Movements
+ * are animated by calling tick() for every frame while #animating is set.
+ *
+ * Scene coordinates are relative to #origin, which is moved along with the camera. This keeps them small enough for the
+ * precision of the graphics hardware.
+ */
+class MapCameraController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(NavitInstance *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    Q_PROPERTY(QSizeF viewport READ viewport WRITE setViewport NOTIFY cameraChanged)
+
+    Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
+    Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY cameraChanged)
+    Q_PROPERTY(double yaw READ yaw WRITE setYaw NOTIFY cameraChanged)
+    /** The pitch that was set last. The camera moves smoothly until #currentPitch has reached it. */
+    Q_PROPERTY(double pitch READ pitch WRITE setPitch NOTIFY settingsChanged)
+    Q_PROPERTY(double currentPitch READ currentPitch NOTIFY cameraChanged)
+    Q_PROPERTY(QPointF origin READ origin NOTIFY originChanged)
+
+    Q_PROPERTY(QVector3D cameraPosition READ cameraPosition NOTIFY cameraChanged)
+    Q_PROPERTY(QVector3D cameraRotation READ cameraRotation NOTIFY cameraChanged)
+    Q_PROPERTY(double fieldOfView READ fieldOfView CONSTANT)
+    Q_PROPERTY(double clipNear READ clipNear NOTIFY cameraChanged)
+    Q_PROPERTY(double clipFar READ clipFar NOTIFY cameraChanged)
+    Q_PROPERTY(double resolution READ resolution NOTIFY cameraChanged)
+
+    /** Direction that is up in degrees, -1 to follow the direction of the vehicle */
+    Q_PROPERTY(int orientation READ orientation WRITE setOrientation NOTIFY settingsChanged)
+    Q_PROPERTY(bool followVehicle READ followVehicle WRITE setFollowVehicle NOTIFY settingsChanged)
+    Q_PROPERTY(bool autoZoom READ autoZoom WRITE setAutoZoom NOTIFY settingsChanged)
+    Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY settingsChanged)
+
+    Q_PROPERTY(bool vehicleValid READ vehicleValid NOTIFY vehicleChanged)
+    Q_PROPERTY(QVector3D vehiclePosition READ vehiclePosition NOTIFY vehicleChanged)
+    Q_PROPERTY(double vehicleHeading READ vehicleHeading NOTIFY vehicleChanged)
+    Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
+
+   public:
+    explicit MapCameraController(QObject *parent = nullptr) : QObject(parent) {}
+
+    NavitInstance *navit() const { return m_navit; }
+    void setNavit(NavitInstance *navit);
+    QSizeF viewport() const { return m_camera.viewport; }
+    void setViewport(QSizeF viewport);
+
+    const MapCamera &camera() const { return m_camera; }
+    GeoCoord center() const { return geo_from_mercator(m_camera.center); }
+    void setCenter(const GeoCoord &center);
+    double zoomLevel() const { return m_camera.zoom; }
+    void setZoomLevel(double zoom);
+    double yaw() const { return m_camera.yaw; }
+    void setYaw(double yaw);
+    double pitch() const { return m_target_pitch; }
+    double currentPitch() const { return m_camera.pitch; }
+    void setPitch(double pitch);
+    QPointF origin() const { return m_origin; }
+
+    QVector3D cameraPosition() const { return m_camera.scenePosition(m_origin); }
+    QVector3D cameraRotation() const { return m_camera.sceneRotation(); }
+    double fieldOfView() const { return MapCamera::field_of_view; }
+    double clipNear() const { return m_camera.clipNear(); }
+    double clipFar() const { return m_camera.clipFar(); }
+    double resolution() const { return m_camera.resolution(); }
+
+    int orientation() const { return m_orientation; }
+    void setOrientation(int orientation);
+    bool followVehicle() const { return m_follow_vehicle; }
+    void setFollowVehicle(bool follow);
+    bool autoZoom() const { return m_auto_zoom; }
+    void setAutoZoom(bool auto_zoom);
+    bool tracking() const { return m_tracking; }
+    void setTracking(bool tracking);
+
+    bool vehicleValid() const { return m_vehicle_valid; }
+    QVector3D vehiclePosition() const { return toScene(m_vehicle); }
+    double vehicleHeading() const { return m_vehicle_heading; }
+    bool animating() const { return m_animating; }
+
+    QVector3D toScene(QPointF coordinate) const {
+        return QVector3D(coordinate.x() - m_origin.x(), 0, -(coordinate.y() - m_origin.y()));
+    }
+
+    /** Advance animations, to be called for each frame */
+    Q_INVOKABLE void tick(double seconds);
+
+    /** Map coordinate at a position of the item */
+    Q_INVOKABLE QPoint coordinateAt(double x, double y) const;
+    Q_INVOKABLE GeoCoord geoAt(double x, double y) const;
+
+    /** Remember the place at a position of the viewport, moveGrabbed() keeps it below the pointer */
+    Q_INVOKABLE void grab(QPointF position);
+    Q_INVOKABLE void moveGrabbed(QPointF position);
+    /** Zoom by a number of levels and rotate, while the place at the position stays where it is */
+    Q_INVOKABLE void transformAt(QPointF position, double zoom, double rotation);
+    Q_INVOKABLE void changePitch(double degrees);
+    Q_INVOKABLE void changeYaw(double degrees);
+
+    /** Zoom smoothly. The factor is the change of the scale, like for NavitMap. */
+    Q_INVOKABLE void zoomIn(int factor);
+    Q_INVOKABLE void zoomOut(int factor);
+    Q_INVOKABLE void zoomBy(double levels, QPointF position);
+    Q_INVOKABLE void zoomToRoute();
+    Q_INVOKABLE void centerOnPosition();
+    /** Show an area, with some space around it */
+    void zoomToArea(const QRectF &area);
+
+    /** Set the position of the vehicle that is approached within the time between two updates */
+    void updateVehicle(const GeoCoord &position, double heading, double speed);
+
+    /** The zoom to use while driving with a speed in km/h */
+    static double zoomForSpeed(double speed);
+
+   signals:
+    void navitChanged();
+    void cameraChanged();
+    void originChanged();
+    void settingsChanged();
+    void vehicleChanged();
+    void animatingChanged();
+    /** The route has to be shown, see zoomToRoute() */
+    void routeAreaRequested();
+
+   private:
+    QPointer<NavitInstance> m_navit;
+    MapCamera m_camera;
+    QPointF m_origin;
+
+    double m_target_zoom = 14;
+    double m_target_yaw = 0;
+    double m_target_pitch = 0;
+    QPointF m_zoom_position; /**< The place shown here doesn't move while zooming */
+    bool m_zoom_at_position = false;
+    QPointF m_grabbed;
+
+    int m_orientation = 0;
+    bool m_follow_vehicle = false;
+    bool m_auto_zoom = false;
+    bool m_tracking = true;
+    bool m_animating = false;
+
+    bool m_vehicle_valid = false;
+    QPointF m_vehicle, m_vehicle_from, m_vehicle_to;
+    double m_vehicle_heading = 0, m_heading_from = 0, m_heading_to = 0;
+    double m_vehicle_speed = 0;
+    double m_vehicle_time = 0;     /**< Since the last update in seconds */
+    double m_vehicle_interval = 1; /**< Expected time between two updates in seconds */
+    QElapsedTimer m_vehicle_timer;
+
+    CoreCallbacks m_callbacks; /**< Has to be destroyed first, the callbacks use the other members */
+
+    void setCamera(MapCamera camera);
+    void setAnimating(bool animating);
+    void setTargetZoom(double zoom);
+    void rotateTo(double yaw);
+    void followPosition(MapCamera &camera) const;
+    void readVehicle();
+};

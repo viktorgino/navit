@@ -1,0 +1,100 @@
+#include "map_style.h"
+
+#include <algorithm>
+
+#include <QFileInfo>
+#include <QHash>
+#include <QMutex>
+
+/** The layouts use the units of the CPU renderer, see GraphicsQt::font_new */
+static int text_pixels(int text_size) { return text_size * 20 * 400 / 72 / 64; }
+
+QString MapStyle::iconFile(const QString &name) {
+    if (name.isEmpty() || name.contains("%s")) return {};
+    static QMutex mutex;
+    static QHash<QString, QString> files;
+    QMutexLocker locker(&mutex);
+    if (const auto it = files.constFind(name); it != files.constEnd()) return *it;
+
+    const QString path = name.contains('/') ? name : qEnvironmentVariable("NAVIT_SHAREDIR") + "/icons/" + name;
+    const QFileInfo info(path);
+    const QString base = info.path() + '/' + info.completeBaseName();
+    for (const QString &file : {base + ".svg", path, base + ".png"}) {
+        if (QFileInfo(file).isFile()) return files[name] = file;
+    }
+    return files[name] = QString();
+}
+
+static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &layout) {
+    MapStyle::Element ret{.type = element.getType(), .color = element.getColor(), .oneway = element.getOneway() != 0};
+    ret.textSize = text_pixels(element.getTextSize());
+    switch (element.getType()) {
+        case LayoutElementPolyline: {
+            auto &line = static_cast<LayoutPolyline &>(element);
+            ret.width = std::max(line.getWidth(), 1);
+            const QVector<int> &dash = line.getDash();
+            if (!dash.isEmpty()) {
+                ret.dash = std::max(dash[0], 1);
+                ret.gap = std::max(dash.value(1, dash[0]), 1);
+                ret.dashOffset = line.getOffset();
+            }
+            break;
+        }
+        case LayoutElementArrows:
+            ret.width = static_cast<LayoutArrows &>(element).getWidth();
+            break;
+        case LayoutElementCircle: {
+            auto &circle = static_cast<LayoutCircle &>(element);
+            ret.radius = circle.getRadius();
+            ret.halo = circle.getBackgroundColor();
+            break;
+        }
+        case LayoutElementText:
+            ret.halo = static_cast<LayoutText &>(element).getBackgroundColor();
+            break;
+        case LayoutElementIcon: {
+            auto &icon = static_cast<LayoutIcon &>(element);
+            ret.icon = icon.getSrc();
+            ret.iconSize = icon.getW() > 0 ? icon.getW() : std::max(layout.getIconW(), 16);
+            break;
+        }
+        default:
+            break;
+    }
+    return ret;
+}
+
+std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
+    auto style = std::make_shared<MapStyle>();
+    style->background = layout.getColor();
+    if (layout.getUndergroundAlpha() > 0) style->undergroundAlpha = layout.getUndergroundAlpha();
+    for (LayoutLayer *layer : layout.getLayers()) {
+        if (!layer->getActive()) continue;
+        for (LayoutItemGraph *graph : layer->getItemgraphs()) {
+            Group &group = style->groups.emplace_back();
+            group.orderMin = graph->getOrder()->getMin();
+            group.orderMax = graph->getOrder()->getMax();
+            group.types.assign(graph->getItemTypes().begin(), graph->getItemTypes().end());
+            for (LayoutItemGraphElement *element : graph->getElements())
+                group.elements.push_back(style_element(*element, layout));
+        }
+    }
+    return style;
+}
+
+std::unordered_set<int> MapStyle::visibleTypes(int lod) const {
+    std::unordered_set<int> ret;
+    for (const Group &group : groups) {
+        if (lod >= group.orderMin && lod <= group.orderMax) ret.insert(group.types.begin(), group.types.end());
+    }
+    return ret;
+}
+
+float MapStyle::maxWidth(int lod) const {
+    float ret = 0;
+    for (const Group &group : groups) {
+        if (lod < group.orderMin || lod > group.orderMax) continue;
+        for (const Element &element : group.elements) ret = std::max(ret, element.width);
+    }
+    return ret;
+}

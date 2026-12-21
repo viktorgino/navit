@@ -37,3 +37,13 @@ if(TARGET graphics_qt AND TARGET map_textfile)
     target_compile_definitions(test_graphics_qt PRIVATE NAVIT_TEST_GRAPHICS_PLUGIN="$<TARGET_FILE:graphics_qt>"
                                                         NAVIT_TEST_TEXTFILE_PLUGIN="$<TARGET_FILE:map_textfile>")
 endif()
+
+if(TARGET graphics_qt
+   AND TARGET map_textfile
+   AND TARGET Qt6::Quick3D)
+    navit_add_test(test_renderer3d testRenderer3d.cpp)
+    target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Quick3D Qt6::Svg)
+    add_dependencies(test_renderer3d map_textfile)
+    target_compile_definitions(test_renderer3d PRIVATE NAVIT_TEST_GRAPHICS_PLUGIN="$<TARGET_FILE:graphics_qt>"
+                                                       NAVIT_TEST_TEXTFILE_PLUGIN="$<TARGET_FILE:map_textfile>")
+endif()

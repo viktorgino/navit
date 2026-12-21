@@ -1,0 +1,344 @@
+#include "map_camera_controller.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "event_qt.h"
+
+extern "C" {
+#include "transform.h"
+}
+
+/** The origin moves in steps of the size of the biggest tile that is built from exact numbers */
+static constexpr double origin_step = 1 << 14;
+
+/** Difference between two directions in degrees, from -180 to 180 */
+static double angle_difference(double from, double to) { return std::remainder(to - from, 360.0); }
+
+static double normalize_angle(double angle) {
+    const double ret = std::fmod(angle, 360.0);
+    return ret < 0 ? ret + 360 : ret;
+}
+
+/** Part of the way that is covered in a frame, independent of the frame rate */
+static double ease(double seconds, double duration) { return 1 - std::exp(-seconds * 4 / duration); }
+
+void MapCameraController::setNavit(NavitInstance *navit) {
+    if (m_navit == navit) return;
+    m_callbacks.clear();
+    m_navit = navit;
+    if (navit) {
+        NavitInterface &core = navit->getNavit();
+        struct coord center{};
+        long scale = 16;
+        qt_event_run(
+            [&] {
+                center = *transform_get_center(core.get_trans());
+                scale = transform_get_scale(core.get_trans());
+            },
+            true);
+        MapCamera camera = m_camera;
+        camera.center = QPointF(center.x, center.y);
+        camera.zoom = std::clamp(14 - std::log2(scale / 16.0), MapCamera::min_zoom, MapCamera::max_zoom);
+        m_target_zoom = camera.zoom;
+        setCamera(camera);
+
+        struct attr attr;
+        if (core.get_attr(attr_follow_cursor, &attr, nullptr)) m_follow_vehicle = attr.u.num;
+        if (core.get_attr(attr_orientation, &attr, nullptr)) m_orientation = attr.u.num;
+        if (core.get_attr(attr_tracking, &attr, nullptr)) m_tracking = attr.u.num;
+        emit settingsChanged();
+
+        m_callbacks.add(navit, attr_position_coord_geo, [this] {
+            QMetaObject::invokeMethod(this, &MapCameraController::readVehicle);
+        });
+        readVehicle();
+    }
+    emit navitChanged();
+}
+
+void MapCameraController::setCamera(MapCamera camera) {
+    camera.zoom = std::clamp(camera.zoom, MapCamera::min_zoom, MapCamera::max_zoom);
+    camera.pitch = std::clamp(camera.pitch, 0.0, MapCamera::max_pitch);
+    camera.yaw = normalize_angle(camera.yaw);
+    const double limit = 20000000;
+    camera.center = {std::clamp(camera.center.x(), -limit, limit), std::clamp(camera.center.y(), -limit, limit)};
+    if (camera == m_camera) return;
+    m_camera = camera;
+
+    const QPointF offset = camera.center - m_origin;
+    const double step = std::max(origin_step, std::exp2(std::ceil(std::log2(camera.distance()))));
+    if (std::max(std::abs(offset.x()), std::abs(offset.y())) > 2 * step || (m_origin.isNull() && !offset.isNull())) {
+        m_origin = {std::round(camera.center.x() / step) * step, std::round(camera.center.y() / step) * step};
+        emit originChanged();
+        emit vehicleChanged();
+    }
+    emit cameraChanged();
+}
+
+void MapCameraController::setViewport(QSizeF viewport) {
+    if (viewport.isEmpty()) return;
+    MapCamera camera = m_camera;
+    camera.viewport = viewport;
+    setCamera(camera);
+}
+
+void MapCameraController::setCenter(const GeoCoord &center) {
+    setFollowVehicle(false);
+    MapCamera camera = m_camera;
+    camera.center = mercator_from_geo(center);
+    setCamera(camera);
+}
+
+void MapCameraController::setZoomLevel(double zoom) {
+    MapCamera camera = m_camera;
+    camera.zoom = zoom;
+    setCamera(camera);
+    m_target_zoom = m_camera.zoom;
+}
+
+void MapCameraController::setYaw(double yaw) {
+    MapCamera camera = m_camera;
+    camera.yaw = yaw;
+    setCamera(camera);
+    m_target_yaw = m_camera.yaw;
+    if (m_orientation != qRound(m_camera.yaw)) {
+        m_orientation = qRound(m_camera.yaw);
+        emit settingsChanged();
+    }
+}
+
+void MapCameraController::setPitch(double pitch) {
+    pitch = std::clamp(pitch, 0.0, MapCamera::max_pitch);
+    if (pitch == m_target_pitch) return;
+    m_target_pitch = pitch;
+    emit settingsChanged();
+    setAnimating(true);
+}
+
+void MapCameraController::rotateTo(double yaw) {
+    m_target_yaw = normalize_angle(yaw);
+    if (m_target_yaw != m_camera.yaw) setAnimating(true);
+}
+
+void MapCameraController::setOrientation(int orientation) {
+    if (orientation != -1) orientation = qRound(normalize_angle(orientation));
+    if (m_orientation != orientation) {
+        m_orientation = orientation;
+        emit settingsChanged();
+    }
+    if (orientation != -1)
+        rotateTo(orientation);
+    else if (m_vehicle_valid)
+        rotateTo(m_vehicle_heading);
+}
+
+void MapCameraController::setFollowVehicle(bool follow) {
+    if (m_follow_vehicle == follow) return;
+    m_follow_vehicle = follow;
+    emit settingsChanged();
+    if (follow && m_vehicle_valid) setAnimating(true);
+}
+
+void MapCameraController::setAutoZoom(bool auto_zoom) {
+    if (m_auto_zoom == auto_zoom) return;
+    m_auto_zoom = auto_zoom;
+    emit settingsChanged();
+    if (auto_zoom && m_follow_vehicle && m_vehicle_valid) setTargetZoom(zoomForSpeed(m_vehicle_speed));
+}
+
+void MapCameraController::setTracking(bool tracking) {
+    if (m_tracking == tracking) return;
+    m_tracking = tracking;
+    if (m_navit) {
+        qt_event_post([navit = m_navit, tracking] {
+            if (!navit) return;
+            struct attr attr;
+            attr.type = attr_tracking;
+            attr.u.num = tracking;
+            navit->getNavit().set_attr(&attr);
+        });
+    }
+    emit settingsChanged();
+}
+
+void MapCameraController::setAnimating(bool animating) {
+    if (m_animating == animating) return;
+    m_animating = animating;
+    emit animatingChanged();
+}
+
+double MapCameraController::zoomForSpeed(double speed) {
+    /* a street with houses up to 30 km/h, the next kilometers on a motorway */
+    return std::clamp(17.0 - (speed - 30) / 30, 14.0, 17.0);
+}
+
+/** The vehicle is shown below the middle if the map is tilted, what is ahead is more interesting */
+void MapCameraController::followPosition(MapCamera &camera) const {
+    const double t = camera.pitch / MapCamera::max_pitch;
+    camera.moveTo(m_vehicle, {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + 0.25 * t)});
+}
+
+void MapCameraController::tick(double seconds) {
+    if (!m_animating) return;
+    seconds = std::clamp(seconds, 0.0, 0.25);
+    MapCamera camera = m_camera;
+    bool active = false;
+
+    if (m_vehicle_valid && m_vehicle_time < m_vehicle_interval) {
+        m_vehicle_time = std::min(m_vehicle_time + seconds, m_vehicle_interval);
+        const double t = m_vehicle_time / m_vehicle_interval;
+        m_vehicle = m_vehicle_from + (m_vehicle_to - m_vehicle_from) * t;
+        /* turn faster than the position changes, corners would be cut otherwise */
+        m_vehicle_heading =
+            normalize_angle(m_heading_from + angle_difference(m_heading_from, m_heading_to) * std::min(1.0, t * 2));
+        active |= m_vehicle_time < m_vehicle_interval;
+        emit vehicleChanged();
+    }
+    if (m_vehicle_valid && m_follow_vehicle && m_orientation == -1) m_target_yaw = m_vehicle_heading;
+
+    if (const double difference = m_target_pitch - camera.pitch; difference != 0) {
+        camera.pitch = std::abs(difference) < 0.05 ? m_target_pitch : camera.pitch + difference * ease(seconds, 0.6);
+        active = true;
+    }
+    if (const double difference = angle_difference(camera.yaw, m_target_yaw); std::abs(difference) > 1e-9) {
+        camera.yaw =
+            std::abs(difference) < 0.05 ? m_target_yaw : normalize_angle(camera.yaw + difference * ease(seconds, 0.6));
+        active = true;
+    }
+    if (const double difference = m_target_zoom - camera.zoom; difference != 0) {
+        const std::optional<QPointF> fixed = m_zoom_at_position ? camera.screenToGround(m_zoom_position) : std::nullopt;
+        camera.zoom = std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, 0.5);
+        if (fixed) camera.moveTo(*fixed, m_zoom_position);
+        active = true;
+    }
+    if (m_vehicle_valid && m_follow_vehicle) {
+        const QPointF before = camera.center;
+        followPosition(camera);
+        /* get there quickly if the vehicle isn't in view yet, and stay on it afterwards */
+        const QPointF step = camera.center - before;
+        const double pixels = std::hypot(step.x(), step.y()) / camera.resolution();
+        if (pixels > 40 && pixels < 5000) {
+            camera.center = before + step * ease(seconds, 0.5);
+            active = true;
+        }
+    }
+    setCamera(camera);
+    setAnimating(active);
+}
+
+QPoint MapCameraController::coordinateAt(double x, double y) const {
+    return m_camera.screenToGround({x, y}).value_or(m_camera.center).toPoint();
+}
+
+GeoCoord MapCameraController::geoAt(double x, double y) const {
+    return geo_from_mercator(m_camera.screenToGround({x, y}).value_or(m_camera.center));
+}
+
+void MapCameraController::grab(QPointF position) {
+    /* everything above this is too far away to be moved in a useful way */
+    position.setY(std::max(position.y(), m_camera.pitch > 30 ? m_camera.viewport.height() * 0.15 : 0));
+    m_grabbed = m_camera.screenToGround(position).value_or(m_camera.center);
+}
+
+void MapCameraController::moveGrabbed(QPointF position) {
+    setFollowVehicle(false);
+    position.setY(std::max(position.y(), m_camera.pitch > 30 ? m_camera.viewport.height() * 0.15 : 0));
+    MapCamera camera = m_camera;
+    camera.moveTo(m_grabbed, position);
+    setCamera(camera);
+}
+
+void MapCameraController::transformAt(QPointF position, double zoom, double rotation) {
+    setAutoZoom(false);
+    MapCamera camera = m_camera;
+    const std::optional<QPointF> fixed = camera.screenToGround(position);
+    camera.zoom = std::clamp(camera.zoom + zoom, MapCamera::min_zoom, MapCamera::max_zoom);
+    camera.yaw += rotation;
+    if (fixed && !m_follow_vehicle) camera.moveTo(*fixed, position);
+    setCamera(camera);
+    m_target_zoom = m_camera.zoom;
+    if (rotation != 0) setYaw(m_camera.yaw);
+}
+
+void MapCameraController::changePitch(double degrees) {
+    MapCamera camera = m_camera;
+    camera.pitch += degrees;
+    setCamera(camera);
+    m_target_pitch = m_camera.pitch;
+    emit settingsChanged();
+}
+
+void MapCameraController::changeYaw(double degrees) { setYaw(m_camera.yaw + degrees); }
+
+void MapCameraController::setTargetZoom(double zoom) {
+    m_target_zoom = std::clamp(zoom, MapCamera::min_zoom, MapCamera::max_zoom);
+    m_zoom_at_position = false;
+    if (m_target_zoom != m_camera.zoom) setAnimating(true);
+}
+
+void MapCameraController::zoomIn(int factor) { setTargetZoom(m_target_zoom + std::log2(std::max(factor, 1))); }
+
+void MapCameraController::zoomOut(int factor) { setTargetZoom(m_target_zoom - std::log2(std::max(factor, 1))); }
+
+void MapCameraController::zoomBy(double levels, QPointF position) {
+    setAutoZoom(false);
+    setTargetZoom(m_target_zoom + levels);
+    m_zoom_position = position;
+    m_zoom_at_position = !m_follow_vehicle;
+}
+
+void MapCameraController::zoomToRoute() { emit routeAreaRequested(); }
+
+void MapCameraController::zoomToArea(const QRectF &area) {
+    setFollowVehicle(false);
+    MapCamera camera = m_camera;
+    camera.center = area.center();
+    const double units = std::max(
+        {area.width() / camera.viewport.width(), area.height() / camera.viewport.height(), std::exp2(14 - 17.0)});
+    setCamera(camera);
+    setTargetZoom(14 - std::log2(units * 1.2));
+}
+
+void MapCameraController::centerOnPosition() {
+    if (!m_vehicle_valid) return;
+    MapCamera camera = m_camera;
+    followPosition(camera);
+    setCamera(camera);
+    if (m_auto_zoom) setTargetZoom(zoomForSpeed(m_vehicle_speed));
+}
+
+void MapCameraController::updateVehicle(const GeoCoord &position, double heading, double speed) {
+    const QPointF coordinate = mercator_from_geo(position);
+    if (m_vehicle_valid && m_vehicle_timer.isValid())
+        m_vehicle_interval = std::clamp(m_vehicle_timer.elapsed() / 1000.0, 0.05, 1.5);
+    m_vehicle_timer.start();
+
+    const QPointF jump = coordinate - m_vehicle;
+    if (!m_vehicle_valid || std::hypot(jump.x(), jump.y()) > 500 * mercator_scale(coordinate.y())) {
+        /* it didn't drive there */
+        m_vehicle = coordinate;
+        m_vehicle_heading = normalize_angle(heading);
+    }
+    m_vehicle_valid = true;
+    m_vehicle_from = m_vehicle;
+    m_vehicle_to = coordinate;
+    m_heading_from = m_vehicle_heading;
+    m_heading_to = normalize_angle(heading);
+    m_vehicle_speed = speed;
+    m_vehicle_time = 0;
+    if (m_auto_zoom && m_follow_vehicle) {
+        /* don't react to every small change */
+        const double zoom = zoomForSpeed(speed);
+        if (std::abs(zoom - m_target_zoom) > 0.25) setTargetZoom(zoom);
+    }
+    emit vehicleChanged();
+    setAnimating(true);
+}
+
+void MapCameraController::readVehicle() {
+    if (!m_navit) return;
+    const NavitVehicleState state = m_navit->getNavit().getVehicleState();
+    if (state.valid)
+        updateVehicle({.lat = state.position.lat, .lng = state.position.lng}, state.direction, state.speed);
+}

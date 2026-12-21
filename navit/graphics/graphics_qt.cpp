@@ -71,6 +71,14 @@ extern "C" {
 #include "gui/navitvehiclesmodel.h"
 #include "gui/navitmapsmodel.h"
 
+#ifdef HAVE_QUICK3D
+#include "renderer3d/label_overlay_controller.h"
+#include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_tile_manager.h"
+#include "renderer3d/route_geometry.h"
+#include "renderer3d/vehicle_marker_geometry.h"
+#endif
+
 GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent)
     : QObject(parent), m_parent(nullptr), m_root(*this), m_callbacks(cbl), m_size(200, 200) {
     qDebug() << "graphics_qt_new";
@@ -658,6 +666,13 @@ extern "C" G_MODULE_EXPORT void plugin_init() {
     qmlRegisterType<NavitLayersModel>("Navit.Layers", 1, 0, "NavitLayers");
     qmlRegisterType<NavitVehiclesModel>("Navit.Vehicles", 1, 0, "NavitVehicles");
     qmlRegisterType<NavitMapsModel>("Navit.Maps", 1, 0, "NavitMaps");
+#ifdef HAVE_QUICK3D
+    qmlRegisterType<MapCameraController>("Navit.Map3D", 1, 0, "MapCameraController");
+    qmlRegisterType<MapTileManager>("Navit.Map3D", 1, 0, "MapTileManager");
+    qmlRegisterType<LabelOverlayController>("Navit.Map3D", 1, 0, "LabelOverlayController");
+    qmlRegisterType<RouteGeometry>("Navit.Map3D", 1, 0, "RouteGeometry");
+    qmlRegisterType<VehicleMarkerGeometry>("Navit.Map3D", 1, 0, "VehicleMarkerGeometry");
+#endif
 
     plugin_register_category(plugin_category_graphics, "qt", (void *)get_graphics_functions);
     qt_event_init();
