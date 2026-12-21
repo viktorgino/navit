@@ -1,6 +1,9 @@
 
 #include "graphics_polygons.h"
-struct circle {
+
+#include <optional>
+
+static const struct circle {
     short x, y, fowler;
 } circle64[] = {
     {0, 128, 0},      {13, 127, 13},    {25, 126, 25},    {37, 122, 38},    {49, 118, 53},    {60, 113, 67},
@@ -16,20 +19,18 @@ struct circle {
     {-49, 118, 971},  {-37, 122, 986},  {-25, 126, 999},  {-13, 127, 1011},
 };
 
-static LayoutCoord *intersection(LayoutCoord *a1, int adx, int ady, LayoutCoord *b1, int bdx, int bdy) {
+static std::optional<Point2i> intersection(Point2i a1, int adx, int ady, Point2i b1, int bdx, int bdy) {
     int n, a, b;
     n = bdy * adx - bdx * ady;
-    a = bdx * (a1->getY() - b1->getY()) - bdy * (a1->getX() - b1->getX());
-    b = adx * (a1->getY() - b1->getY()) - ady * (a1->getX() - b1->getX());
+    a = bdx * (a1.y - b1.y) - bdy * (a1.x - b1.x);
+    b = adx * (a1.y - b1.y) - ady * (a1.x - b1.x);
     if (n < 0) {
         n = -n;
         a = -a;
         b = -b;
     }
-    if (n == 0) return nullptr;
-    int x = a1->getX() + a * adx / n;
-    int y = a1->getY() + a * ady / n;
-    return new LayoutCoord(x, y);
+    if (n == 0) return std::nullopt;
+    return Point2i{a1.x + a * adx / n, a1.y + a * ady / n};
 }
 
 static int fowler(int dy, int dx) {
@@ -69,7 +70,7 @@ static void draw_shape_update(struct draw_polyline_shape *shape) {
     shape->dyw = (shape->dy * shape->wi * shape->lscale) / shape->l;
 }
 
-static void draw_shape(struct draw_polyline_context *ctx, LayoutCoord *pnt, LayoutCoord *next_pnt, int wi) {
+static void draw_shape(struct draw_polyline_context *ctx, Point2i pnt, Point2i next_pnt, int wi) {
     int dxs, dys, lscales;
     int lscale = 16;
     int l;
@@ -82,8 +83,8 @@ static void draw_shape(struct draw_polyline_context *ctx, LayoutCoord *pnt, Layo
         draw_shape_update(prev);
     }
     shape->wi = wi;
-    shape->dx = (next_pnt->getX() - pnt->getX());
-    shape->dy = (next_pnt->getY() - pnt->getY());
+    shape->dx = next_pnt.x - pnt.x;
+    shape->dy = next_pnt.y - pnt.y;
     if (wi > 16)
         shape->step = 4;
     else if (wi > 8)
@@ -107,100 +108,90 @@ static void draw_shape(struct draw_polyline_context *ctx, LayoutCoord *pnt, Layo
     draw_shape_update(shape);
 }
 
-static LayoutCoord *draw_point(struct draw_polyline_shape *shape, LayoutCoord *src, LayoutCoord *dst, int pos) {
-    int x, y;
-    if (pos) {
-        x = (src->getX() * 2 - shape->dyw) / 2;
-        y = (src->getY() * 2 - shape->dxw) / 2;
-    }
-    else {
-        x = (src->getX() * 2 + shape->dyw) / 2;
-        y = (src->getY() * 2 + shape->dxw) / 2;
-    }
-    dst->set(x, y);
-    return dst;
+static Point2i draw_point(const struct draw_polyline_shape &shape, Point2i src, int pos) {
+    if (pos) return {(src.x * 2 - shape.dyw) / 2, (src.y * 2 - shape.dxw) / 2};
+    return {(src.x * 2 + shape.dyw) / 2, (src.y * 2 + shape.dxw) / 2};
 }
 
-static void draw_begin(struct draw_polyline_context *ctx, LayoutCoord *p) {
-    struct draw_polyline_shape *shape = &ctx->shape;
-    int i, x, y;
-    for (i = 0; i <= 32; i += shape->step) {
-        x = (p->getX() * 256 + (shape->dyw * circle64[i].y) + (shape->dxw * circle64[i].x)) / 256;
-        y = (p->getY() * 256 + (shape->dxw * circle64[i].y) - (shape->dyw * circle64[i].x)) / 256;
-        ctx->res.append(new LayoutCoord(x, y));
+static void draw_begin(struct draw_polyline_context *ctx, Point2i p) {
+    const struct draw_polyline_shape *shape = &ctx->shape;
+    for (int i = 0; i <= 32; i += shape->step) {
+        ctx->right.push_back(
+            {(p.x * 256 + (shape->dyw * circle64[i].y) + (shape->dxw * circle64[i].x)) / 256,
+             (p.y * 256 + (shape->dxw * circle64[i].y) - (shape->dyw * circle64[i].x)) / 256});
     }
 }
 
-static int draw_middle(struct draw_polyline_context *ctx, LayoutCoord *p) {
+static int draw_middle(struct draw_polyline_context *ctx, Point2i p) {
     int delta = ctx->prev_shape.fow - ctx->shape.fow;
     if (delta > 512) delta -= 1024;
     if (delta < -512) delta += 1024;
     if (delta < 16 && delta > -16) {
-        ctx->res.prepend(draw_point(&ctx->shape, p, new LayoutCoord(), 0));
-        ctx->res.append(draw_point(&ctx->shape, p, new LayoutCoord(), 1));
+        ctx->left.push_back(draw_point(ctx->shape, p, 0));
+        ctx->right.push_back(draw_point(ctx->shape, p, 1));
         return 1;
     }
     if (delta > 0) {
-        LayoutCoord pos, poso;
-        draw_point(&ctx->shape, p, &pos, 1);
-        draw_point(&ctx->prev_shape, p, &poso, 1);
         if (delta >= 256) return 0;
-        LayoutCoord *inters =
-            intersection(&pos, ctx->shape.dx, ctx->shape.dy, &poso, ctx->prev_shape.dx, ctx->prev_shape.dy);
-        if (inters != nullptr) {
-            ctx->res.append(inters);
-            ctx->res.prepend(draw_point(&ctx->prev_shape, p, new LayoutCoord(), 0));
-            ctx->res.prepend(draw_point(&ctx->shape, p, new LayoutCoord(), 0));
+        const Point2i pos = draw_point(ctx->shape, p, 1);
+        const Point2i poso = draw_point(ctx->prev_shape, p, 1);
+        if (const auto inters =
+                intersection(pos, ctx->shape.dx, ctx->shape.dy, poso, ctx->prev_shape.dx, ctx->prev_shape.dy)) {
+            ctx->right.push_back(*inters);
+            ctx->left.push_back(draw_point(ctx->prev_shape, p, 0));
+            ctx->left.push_back(draw_point(ctx->shape, p, 0));
             return 1;
         }
     }
     else {
-        LayoutCoord neg, nego;
-        draw_point(&ctx->shape, p, &neg, 0);
-        draw_point(&ctx->prev_shape, p, &nego, 0);
         if (delta <= -256) return 0;
-        LayoutCoord *inters =
-            intersection(&neg, ctx->shape.dx, ctx->shape.dy, &nego, ctx->prev_shape.dx, ctx->prev_shape.dy);
-        if (inters != nullptr) {
-            ctx->res.prepend(inters);
-            ctx->res.append(draw_point(&ctx->prev_shape, p, new LayoutCoord(), 1));
-            ctx->res.append(draw_point(&ctx->shape, p, new LayoutCoord(), 1));
+        const Point2i neg = draw_point(ctx->shape, p, 0);
+        const Point2i nego = draw_point(ctx->prev_shape, p, 0);
+        if (const auto inters =
+                intersection(neg, ctx->shape.dx, ctx->shape.dy, nego, ctx->prev_shape.dx, ctx->prev_shape.dy)) {
+            ctx->left.push_back(*inters);
+            ctx->right.push_back(draw_point(ctx->prev_shape, p, 1));
+            ctx->right.push_back(draw_point(ctx->shape, p, 1));
             return 1;
         }
     }
     return 0;
 }
 
-static void draw_end(struct draw_polyline_context *ctx, LayoutCoord *p) {
-    int i, x, y;
-    struct draw_polyline_shape *shape = &ctx->prev_shape;
-    for (i = 0; i <= 32; i += shape->step) {
-        x = (p->getX() * 256 + (shape->dyw * circle64[i].y) - (shape->dxw * circle64[i].x)) / 256;
-        y = (p->getY() * 256 + (shape->dxw * circle64[i].y) + (shape->dyw * circle64[i].x)) / 256;
-        ctx->res.prepend(new LayoutCoord(x, y));
+static void draw_end(struct draw_polyline_context *ctx, Point2i p) {
+    const struct draw_polyline_shape *shape = &ctx->prev_shape;
+    for (int i = 0; i <= 32; i += shape->step) {
+        ctx->left.push_back(
+            {(p.x * 256 + (shape->dyw * circle64[i].y) - (shape->dxw * circle64[i].x)) / 256,
+             (p.y * 256 + (shape->dxw * circle64[i].y) + (shape->dyw * circle64[i].x)) / 256});
     }
 }
 
-void draw_polyline_as_polygon(draw_polyline_context &ctx, QVector<LayoutCoord *> &pnt, QVector<int> &widths) {
+void draw_polyline_as_polygon(draw_polyline_context &ctx, std::span<const Point2i> pnt, std::span<const int> widths) {
+    ctx.res.clear();
+    ctx.left.clear();
+    ctx.right.clear();
     if (pnt.size() < 2) return;
 
+    const size_t last = pnt.size() - 1;
     ctx.shape.l = 0;
     ctx.shape.wi = 0;
     draw_shape(&ctx, pnt[0], pnt[1], widths[0]);
     draw_begin(&ctx, pnt[0]);
-    for (int i = 1; i < pnt.size() - 1; i++) {
+    for (size_t i = 1; i < last; i++) {
         draw_shape(&ctx, pnt[i], pnt[i + 1], widths[i]);
         if (draw_middle(&ctx, pnt[i]) == 0) {
             draw_end(&ctx, pnt[i]);
-            ctx.res.prepend(new LayoutCoord(ctx.res.last()));
-            //     draw_polygon(gc, ctx.res);
-            //     qDeleteAll(ctx.res);
-            //     ctx.res.clear();
+            ctx.left.push_back(ctx.right.back());
             draw_begin(&ctx, pnt[i]);
         }
     }
-    draw_shape(&ctx, pnt[pnt.size() - 2], pnt.last(), widths[pnt.size() - 2]);
+    draw_shape(&ctx, pnt[last - 1], pnt[last], widths[last - 1]);
     ctx.prev_shape = ctx.shape;
-    draw_end(&ctx, pnt.last());
-    ctx.res.prepend(new LayoutCoord(ctx.res.last()));
+    draw_end(&ctx, pnt[last]);
+    ctx.left.push_back(ctx.right.back());
+
+    ctx.res.reserve(ctx.left.size() + ctx.right.size());
+    ctx.res.assign(ctx.left.rbegin(), ctx.left.rend());
+    ctx.res.insert(ctx.res.end(), ctx.right.begin(), ctx.right.end());
 }

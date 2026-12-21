@@ -283,56 +283,47 @@ struct graphics_image_priv *GraphicsQt::image_new(
     return image_priv;
 }
 
-void GraphicsQt::draw_lines(NavitGraphicsContextInterface *gc, struct point *p, int count) {
-    int i;
+static QPolygon to_polygon(std::span<const Point2i> points) {
     QPolygon polygon;
-    GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d, %d)", gr, gc, p->x, p->y);
-    if (m_painter == nullptr) return;
-
-    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
-    m_painter->setPen(context->pen());
-    m_painter->drawPolyline(polygon);
+    polygon.reserve(points.size());
+    for (Point2i p : points) polygon.append(QPoint(p.x, p.y));
+    return polygon;
 }
 
-void GraphicsQt::draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count) {
-    int i;
-    QPolygon polygon;
+void GraphicsQt::draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d, %d)", gr, gc, p->x, p->y);
     if (m_painter == nullptr) return;
 
-    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
+    m_painter->setPen(context->pen());
+    m_painter->drawPolyline(to_polygon(points));
+}
+
+void GraphicsQt::draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) {
+    GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
+    if (m_painter == nullptr) return;
+
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
-
-    m_painter->drawPolygon(polygon);
+    m_painter->drawPolygon(to_polygon(points));
 }
 
 void GraphicsQt::draw_polygon_with_holes(
-    NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount, struct point **holes) {
-    int i;
-    int j;
-    QPainterPath path;
-    QPainterPath inner;
-    QPolygon polygon;
+    NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
-    // dbg(lvl_error,"enter gr=%p, gc=%p, (%d, %d) holes %d", gr, gc, p->x, p->y, hole_count);
     if (m_painter == nullptr) return;
     m_painter->setPen(context->pen());
     m_painter->setBrush(context->brush());
-    /* construct outer polygon */
-    for (i = 0; i < count; i++) polygon.putPoints(i, 1, p[i].x, p[i].y);
-    /* add it to outer path */
-    path.addPolygon(polygon);
-    /* construct the polygons for the holes and add them to inner */
-    for (j = 0; j < hole_count; j++) {
-        QPolygon hole;
-        for (i = 0; i < ccount[j]; i++) hole.putPoints(i, 1, holes[j][i].x, holes[j][i].y);
-        inner.addPolygon(hole);
+
+    QPainterPath path;
+    path.addPolygon(to_polygon(outline));
+    path.closeSubpath();
+
+    QPainterPath inner;
+    for (const PointList &hole : holes) {
+        inner.addPolygon(to_polygon(hole));
+        inner.closeSubpath();
     }
-    /* intersect */
-    if (hole_count > 0) path = path.subtracted(inner);
+    if (!holes.empty()) path = path.subtracted(inner);
 
     m_painter->drawPath(path);
 }

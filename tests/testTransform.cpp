@@ -129,27 +129,34 @@ class TestTransform : public QObject {
         transform_set_screen_center(trans, &screenCenter);
         transform_setup_source_rect(trans);
 
-        QVector<LayoutCoord *> coords = {
-            new LayoutCoord(1288000, 6129000),
-            new LayoutCoord(1288500, 6129500),
-        };
+        const PointList coords = {{1288000, 6129000}, {1288500, 6129500}};
 
         // 2D
-        QVector<LayoutCoord *> out2d;
-        transform_point_buf(trans, projection_mg, coords, out2d, 0, 0, nullptr);
-        QVERIFY(out2d.size() == 2);
-        QVERIFY(qAbs(out2d[0]->getX() - 400) <= 2);
-        QVERIFY(qAbs(out2d[0]->getY() - 300) <= 2);
-        qDeleteAll(out2d);
+        PointList out;
+        std::vector<int> widths;
+        transform_point_buf(trans, projection_mg, coords, out, 0, 7, &widths);
+        QCOMPARE(out.size(), size_t(2));
+        QVERIFY(qAbs(out[0].x - 400) <= 2);
+        QVERIFY(qAbs(out[0].y - 300) <= 2);
+        QVERIFY(widths == (std::vector<int>{7, 7}));
+
+        const std::optional<Point2i> single = transform_point(trans, projection_mg, coords[1]);
+        QVERIFY(single.has_value());
+        QVERIFY(*single == out[1]);
+
+        // Buffers are reusable
+        transform_point_buf(trans, projection_mg, std::span(coords).first(1), out, 0, 7, &widths);
+        QCOMPARE(out.size(), size_t(1));
+        QCOMPARE(widths.size(), size_t(1));
 
         // 3D pitch
         transform_set_pitch(trans, 45.0);
-        QVector<LayoutCoord *> out3d;
-        transform_point_buf(trans, projection_mg, coords, out3d, 0, 0, nullptr);
-        QVERIFY(!out3d.isEmpty());
-        qDeleteAll(out3d);
+        transform_point_buf(trans, projection_mg, coords, out, 0, 0);
+        QVERIFY(!out.empty());
 
-        qDeleteAll(coords);
+        // Far behind the viewer, there is no matching point on the screen
+        QVERIFY(!transform_point(trans, projection_mg, {1288000, 6129000 - 1000000}).has_value());
+
         transform_destroy(trans);
     }
 

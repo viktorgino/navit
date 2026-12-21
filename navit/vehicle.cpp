@@ -262,7 +262,6 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
 }
 
 void Vehicle::draw_do() {
-    LayoutCoord p(0, 0);
     int speed = m_speed;
     int angle = m_angle;
     int sequence = m_sequence;
@@ -275,7 +274,7 @@ void Vehicle::draw_do() {
     m_gra->draw_mode(draw_mode_begin);
 
     /* clear old content by overwriting with an rectangle */
-    m_gra->draw_rectangle(m_bg, &p, m_real_w, m_real_h);
+    m_gra->draw_rectangle(m_bg, {0, 0}, m_real_w, m_real_h);
     for (LayoutItemGraph *itemGraph : m_cursor->getItemgra()) {
         LayoutRange *speed_range = itemGraph->getSpeedRange();
         LayoutRange *angle_range = itemGraph->getAngleRange();

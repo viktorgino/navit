@@ -93,6 +93,45 @@ class TestConfigLoader : public QObject {
         }
     }
 
+    void parsesElementCoords_data() {
+        QTest::addColumn<QByteArray>("coords");
+        QTest::addColumn<bool>("valid");
+        QTest::addColumn<int>("count");
+
+        QTest::newRow("empty") << QByteArray("[]") << true << 0;
+        QTest::newRow("points") << QByteArray(R"([{"x":-21,"y":-18},{"x":0,"y":21}])") << true << 2;
+        QTest::newRow("not a list") << QByteArray(R"({"x":0,"y":0})") << false << 0;
+        QTest::newRow("not an object") << QByteArray("[1]") << false << 0;
+        QTest::newRow("missing y") << QByteArray(R"([{"x":0}])") << false << 0;
+        QTest::newRow("not a number") << QByteArray(R"([{"x":0,"y":"abc"}])") << false << 0;
+    }
+
+    void parsesElementCoords() {
+        QFETCH(QByteArray, coords);
+        QFETCH(bool, valid);
+        QFETCH(int, count);
+
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        tmp.write(
+            R"({"name":"T","layers":[{"name":"L","itemgraphs":[{"elements":[{"type":"polygon","coords":)" + coords +
+            "}]}]}]}");
+        tmp.flush();
+
+        Layout layout;
+        QString err;
+        QCOMPARE(ConfigLoader::loadLayout(tmp.fileName(), layout, &err), valid);
+        QCOMPARE(err.isEmpty(), valid);
+        if (!valid) return;
+
+        const QVector<Point2i> &points = layout.getLayers()[0]->getItemgraphs()[0]->getElements()[0]->getCoords();
+        QCOMPARE(points.size(), count);
+        if (count) {
+            QVERIFY(points[0] == (Point2i{-21, -18}));
+            QVERIFY(points[1] == (Point2i{0, 21}));
+        }
+    }
+
     void parsesCoordGeo() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

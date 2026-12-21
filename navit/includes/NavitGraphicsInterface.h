@@ -1,5 +1,8 @@
 #pragma once
 
+#include <span>
+#include <vector>
+
 #include <QObject>
 
 #include "NavitInterface.h"
@@ -7,6 +10,7 @@
 #include "coord.h"
 #include "item.h"
 #include "point.h"
+#include "point2i.h"
 #include "attr.h"
 #include "includes/common.h"
 
@@ -25,8 +29,8 @@ class NavitGraphicsInterface {
     explicit NavitGraphicsInterface(NavitInterface &navit, callback_list *cbl) {};
     explicit NavitGraphicsInterface(struct point *p, int w, int h, int wraparound, NavitGraphicsInterface &parent) {};
     virtual void draw_mode(enum draw_mode_num mode) = 0;
-    virtual void draw_lines(NavitGraphicsContextInterface *gc, struct point *p, int count) = 0;
-    virtual void draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count) = 0;
+    virtual void draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) = 0;
+    virtual void draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) = 0;
     virtual void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) = 0;
     virtual void draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) = 0;
     virtual void draw_text(
@@ -36,8 +40,7 @@ class NavitGraphicsInterface {
     virtual void draw_image_warp(
         NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) = 0;
     virtual void draw_polygon_with_holes(
-        NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount,
-        struct point **holes) = 0;
+        NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) = 0;
     virtual void draw_drag(struct point *p) = 0;
     virtual graphics_font_priv *font_new(char *font, int size, int flags) = 0;
     virtual void font_destroy(struct graphics_font_priv *font) = 0;

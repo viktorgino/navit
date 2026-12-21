@@ -31,6 +31,8 @@
 #include <stdio.h>
 #include <math.h>
 
+#include <algorithm>
+
 #include "graphics.h"
 
 extern "C" {
@@ -83,27 +85,27 @@ constexpr uint8_t UNDERGROUND_ALPHA_ = 0xFF;
  * @see GraphicsContext
  */
 
-// static void
-// circle_to_points(const struct point *center, int diameter, int scale, int start, int len, QVector<LayoutCoord *>
-// &res,
-//                  int *pos, int dir);
-
 int Graphics::dpi_scale(int p) {
     int result;
     result = p * m_dpi_factor;
     return result;
 }
-struct point Graphics::dpi_scale_point(LayoutCoord *point) {
-    struct point result = {-1, -1};
-    result.x = dpi_scale(point->getX());
-    result.y = dpi_scale(point->getY());
-    return result;
-}
-struct point Graphics::dpi_scale_point(point *point) {
-    struct point result = {-1, -1};
-    result.x = dpi_scale(point->x);
-    result.y = dpi_scale(point->y);
-    return result;
+Point2i Graphics::dpi_scale_point(Point2i p) { return {dpi_scale(p.x), dpi_scale(p.y)}; }
+struct point Graphics::dpi_scale_point(const struct point *p) { return {dpi_scale(p->x), dpi_scale(p->y)}; }
+
+/**
+ * @brief Scale a list of points for the graphics backend
+ *
+ * @param points Points to scale
+ * @param buffer Storage for the scaled points, untouched if there is nothing to scale
+ * @returns The scaled points. Either refers to `buffer` or to `points`.
+ */
+std::span<const Point2i> Graphics::dpi_scale_points(std::span<const Point2i> points, PointList &buffer) {
+    if (m_dpi_factor == 1) return points;
+    buffer.clear();
+    buffer.reserve(points.size());
+    for (Point2i p : points) buffer.push_back(dpi_scale_point(p));
+    return buffer;
 }
 int Graphics::dpi_unscale(int p) {
     int result;
@@ -222,10 +224,6 @@ void Graphics::dpi_patch(struct callback_list *l, enum attr_type type, int pcoun
     }
     /* any more?  attr_keypress doesn't come with coordinates */
 }
-QString logFileName() {
-    QDateTime now = QDateTime::currentDateTime();
-    return now.toString("yyyy-MM-dd_hh-mm-ss-z.log");
-}
 Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, QObject *parent)
     : QObject(parent),
       m_parent(std::nullopt),
@@ -237,10 +235,6 @@ Graphics::Graphics(NavitInterface &navit, GraphicsFunctions &graphicsFunctions, 
       m_gcBackground(m_contextInterface, this),
       m_gcMiddground(m_contextInterface, this),
       m_gcForeground(m_contextInterface, this) {
-    m_logFile.setFileName(logFileName());
-    m_logFile.open(QIODevice::WriteOnly);
-    m_logFile.close();
-
     /* start with no scaling */
     m_dpi_factor = 1;
     // TODO: Add configurable DPI scaling
@@ -738,17 +732,9 @@ void Graphics::draw_mode(enum draw_mode_num mode, bool call_callback) {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_lines(GraphicsContext *gc, QVector<LayoutCoord *> &p) {
-    struct point *p_scaled;
-    int a;
-    if (p.size() < ALLOCA_COORD_LIMIT)
-        p_scaled = (point *)g_alloca(sizeof(struct point) * p.size());
-    else
-        p_scaled = (point *)g_malloc(sizeof(struct point) * p.size());
-
-    for (a = 0; a < p.size(); a++) p_scaled[a] = dpi_scale_point(p[a]);
-    m_graphicsInterface.draw_lines(&gc->get_context_interface(), p_scaled, p.size());
-    if (p.size() >= ALLOCA_COORD_LIMIT) g_free(p_scaled);
+void Graphics::draw_lines(GraphicsContext *gc, std::span<const Point2i> p) {
+    PointList buffer;
+    m_graphicsInterface.draw_lines(&gc->get_context_interface(), dpi_scale_points(p, buffer));
 }
 
 /**
@@ -760,9 +746,8 @@ void Graphics::draw_lines(GraphicsContext *gc, QVector<LayoutCoord *> &p) {
  *
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_circle(GraphicsContext *gc, LayoutCoord *p, int r) {
-    struct point p_scaled;
-    p_scaled = dpi_scale_point(p);
+void Graphics::draw_circle(GraphicsContext *gc, Point2i p, int r) {
+    struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface.draw_circle(&gc->get_context_interface(), &p_scaled, dpi_scale(r));
 }
 
@@ -772,117 +757,44 @@ void Graphics::draw_circle(GraphicsContext *gc, LayoutCoord *p, int r) {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_rectangle(GraphicsContext *gc, LayoutCoord *p, int w, int h) {
-    struct point p_scaled;
-    p_scaled = dpi_scale_point(p);
+void Graphics::draw_rectangle(GraphicsContext *gc, Point2i p, int w, int h) {
+    struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface.draw_rectangle(&gc->get_context_interface(), &p_scaled, dpi_scale(w), dpi_scale(h));
 }
 
 /**
  * @brief Draw a plain polygon on the display
  *
- * @param gra The graphics instance on which to draw
  * @param gc The graphics context
- * @param[in] pin An array of points forming the polygon
- * @param count_in The number of elements inside @p pin
+ * @param[in] pin Points forming the polygon
  */
-void Graphics::draw_polygon(GraphicsContext *gc, QVector<LayoutCoord *> &pin) {
-    struct point *pin_scaled;
-    int a;
-    if (pin.size() < ALLOCA_COORD_LIMIT)
-        pin_scaled = (point *)g_alloca(sizeof(struct point) * pin.size());
-    else
-        pin_scaled = (point *)g_malloc(sizeof(struct point) * pin.size());
-
-    for (a = 0; a < pin.size(); a++) pin_scaled[a] = dpi_scale_point(pin[a]);
-    m_graphicsInterface.draw_polygon(&gc->get_context_interface(), pin_scaled, pin.size());
-    if (pin.size() >= ALLOCA_COORD_LIMIT) g_free(pin_scaled);
+void Graphics::draw_polygon(GraphicsContext *gc, std::span<const Point2i> pin) {
+    PointList buffer;
+    m_graphicsInterface.draw_polygon(&gc->get_context_interface(), dpi_scale_points(pin, buffer));
 }
 
 /**
  * @brief Draw a plain polygon with holes on the display
  *
- * @param gra The graphics instance on which to draw
  * @param gc The graphics context
- * @param[in] pin An array of points forming the polygon
- * @param count_in The number of elements inside @p pin
- * @param hole_count The number of hole polygons to cut out
- * @param pcount array of [hole_count] integers giving the number of
- *        points per hole
- * @param holes array of point arrays for the hole polygons
+ * @param[in] pin Points forming the outline of the polygon
+ * @param holes The polygons to cut out
  */
-void Graphics::draw_polygon_with_holes(GraphicsContext *gc, QVector<LayoutCoord *> &pin, DisplayitemPolyHoles &holes) {
-    struct point *pin_scaled;
-    struct point **holes_scaled;
-    int *hole_coord_count;
-    if (pin.size() < ALLOCA_COORD_LIMIT) {
-        pin_scaled = (point *)g_alloca(sizeof(struct point) * pin.size());
+void Graphics::draw_polygon_with_holes(
+    GraphicsContext *gc, std::span<const Point2i> pin, const DisplayitemPolyHoles &holes) {
+    if (m_dpi_factor == 1) {
+        m_graphicsInterface.draw_polygon_with_holes(&gc->get_context_interface(), pin, holes);
+        return;
     }
-    else {
-        pin_scaled = (point *)g_malloc(sizeof(struct point) * pin.size());
-    }
-    if (holes.size() < ALLOCA_COORD_LIMIT) {
-        holes_scaled = (point **)g_alloca(sizeof(struct point *) * holes.size());
-        hole_coord_count = (int *)g_alloca(sizeof(int) * holes.size());
-    }
-    else {
-        holes_scaled = (point **)g_malloc(sizeof(struct point *) * holes.size());
-        hole_coord_count = (int *)g_malloc(sizeof(int) * holes.size());
-    }
-    /* scale the outline */
-    for (int a = 0; a < pin.size(); a++) {
-        pin_scaled[a] = dpi_scale_point(pin[a]);
-    }
-    /*scale the holes */
-    for (int b = 0; b < holes.size(); b++) {
-        QVector<LayoutCoord *> hole = holes[b];
-        holes_scaled[b] = (point *)g_malloc(sizeof(*(holes_scaled[b])) * hole.size());
-        for (int i = 0; i < hole.size(); i++) {
-            holes_scaled[b][i] = dpi_scale_point(hole[i]);
-        }
-    }
+    PointList buffer;
+    DisplayitemPolyHoles holes_scaled(holes.size());
+    for (size_t i = 0; i < holes.size(); i++) dpi_scale_points(holes[i], holes_scaled[i]);
     m_graphicsInterface.draw_polygon_with_holes(
-        &gc->get_context_interface(), pin_scaled, pin.size(), holes.size(), hole_coord_count, holes_scaled);
-    /* free the hole arrays */
-    for (int b = 0; b < holes.size(); b++) {
-        g_free(holes_scaled[b]);
-    }
-    if (pin.size() >= ALLOCA_COORD_LIMIT) {
-        g_free(pin_scaled);
-    }
-    if (holes.size() >= ALLOCA_COORD_LIMIT) {
-        g_free(holes_scaled);
-        g_free(hole_coord_count);
-    }
+        &gc->get_context_interface(), dpi_scale_points(pin, buffer), holes_scaled);
 }
 
 void Graphics::draw_rectangle_rounded(GraphicsContext *gc, struct point *plu, int w, int h, int r, int fill) {
-    // TODO: maybe fix, but not used
-    // QVector<LayoutCoord *> p;
-    // struct point pi0 = {plu->x + r, plu->y + r};
-    // struct point pi1 = {plu->x + w - r, plu->y + r};
-    // struct point pi2 = {plu->x + w - r, plu->y + h - r};
-    // struct point pi3 = {plu->x + r, plu->y + h - r};
-    // int i = 0;
-    // for (int x = 0; i < r * 4 + 32; i++)
-    // {
-    //     p.append(new LayoutCoord());
-    // }
-
-    // circle_to_points(&pi2, r * 2, 0, -1, 258, p, i, 1);
-    // circle_to_points(&pi1, r * 2, 0, 255, 258, p, i, 1);
-    // circle_to_points(&pi0, r * 2, 0, 511, 258, p, i, 1);
-    // circle_to_points(&pi3, r * 2, 0, 767, 258, p, i, 1);
-    // p[i] = p[0];
-    // i++;
-    // QVector<LayoutCoord *> res = QVector<LayoutCoord *>(p.begin(), p.begin() + i);
-    // if (fill)
-    //     draw_polygon(gc, res);
-    // else
-    //     draw_lines(gc, res);
-
-    // qDeleteAll(p);
-    // qDeleteAll(res);
+    // TODO: not implemented, currently there are no users
 }
 
 /**
@@ -892,10 +804,8 @@ void Graphics::draw_rectangle_rounded(GraphicsContext *gc, struct point *plu, in
  * @author Martin Schaller (04/2008)
  */
 void Graphics::draw_text(
-    GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, LayoutCoord *p, int dx,
-    int dy) {
-    struct point p_scaled;
-    p_scaled = dpi_scale_point(p);
+    GraphicsContext *gc1, GraphicsContext *gc2, struct graphics_font *font, QString &text, Point2i p, int dx, int dy) {
+    struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface.draw_text(
         &gc1->get_context_interface(), gc2 ? &gc2->get_context_interface() : nullptr, font->priv, text, &p_scaled, dx,
         dy);
@@ -947,8 +857,8 @@ void Graphics::draw_image(GraphicsContext *gc, struct point *p, struct graphics_
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void Graphics::draw_image_warp(GraphicsContext *gc, LayoutCoord *p, struct graphics_image *img) {
-    struct point p_scaled = dpi_scale_point(p);
+void Graphics::draw_image_warp(GraphicsContext *gc, Point2i p, struct graphics_image *img) {
+    struct point p_scaled = to_point(dpi_scale_point(p));
     m_graphicsInterface.draw_image_warp(&gc->get_context_interface(), &p_scaled, 1, img->priv);
 }
 
@@ -976,8 +886,7 @@ void Graphics::set_layout(Layout *layout) {
 }
 
 void Graphics::draw_background() {
-    LayoutCoord lu(&m_r.lu);
-    draw_rectangle(&m_gcBackground, &lu, m_r.rl.x - m_r.lu.x, m_r.rl.y - m_r.lu.y);
+    draw_rectangle(&m_gcBackground, to_point2i(m_r.lu), m_r.rl.x - m_r.lu.x, m_r.rl.y - m_r.lu.y);
 }
 
 void Graphics::set_z_order(int z_order) { m_current_z_order = z_order; }
@@ -1069,12 +978,11 @@ int Graphics::hide_native_keyboard(struct graphics_keyboard *kbd) {
  * @author Martin Schaller (04/2008)
  */
 void Graphics::label_line(
-    GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, QVector<LayoutCoord *> points,
+    GraphicsContext *fg, GraphicsContext *bg, struct graphics_font *font, std::span<const Point2i> points,
     QString &label) {
-    int i, x, y, tl, tlm, th, thm, tlsq, l;
+    int x, y, tl, tlm, th, thm, tlsq, l;
     float lsq;
     double dx, dy;
-    LayoutCoord p_t;
     struct point pb[5];
 
     get_text_bbox(font, label, 0x10000, 0x00, pb, 1);
@@ -1084,51 +992,51 @@ void Graphics::label_line(
     tlm = tl * 32;
     thm = th * 36;
     tlsq = tlm * tlm;
-    for (i = 0; i < points.size() - 1; i++) {
-        dx = points[i + 1]->getX() - points[i]->getX();
+    for (size_t i = 0; i + 1 < points.size(); i++) {
+        dx = points[i + 1].x - points[i].x;
         dx *= 32;
-        dy = points[i + 1]->getY() - points[i]->getY();
+        dy = points[i + 1].y - points[i].y;
         dy *= 32;
         lsq = dx * dx + dy * dy;
         if (lsq > tlsq) {
             l = (int)sqrtf(lsq);
-            x = points[i]->getX();
-            y = points[i]->getY();
+            x = points[i].x;
+            y = points[i].y;
             if (dx < 0) {
                 dx = -dx;
                 dy = -dy;
-                x = points[i + 1]->getX();
-                y = points[i + 1]->getY();
+                x = points[i + 1].x;
+                y = points[i + 1].y;
             }
             x += (l - tlm) * dx / l / 64;
             y += (l - tlm) * dy / l / 64;
             x -= dy * thm / l / 64;
             y += dx * thm / l / 64;
-            p_t.set(x, y);
             if (x < m_r.rl.x && x + tl > m_r.lu.x && y + tl > m_r.lu.y && y - tl < m_r.rl.y)
-                draw_text(fg, bg, font, label, &p_t, dx * 0x10000 / l, dy * 0x10000 / l);
+                draw_text(fg, bg, font, label, {x, y}, dx * 0x10000 / l, dy * 0x10000 / l);
         }
     }
 }
 
+/** Point at the given distance from `origin` along the direction `dx`, `dy` */
+static Point2i offset_point(Point2i origin, navit_float dx, navit_float dy, navit_float distance) {
+    return {static_cast<int>(origin.x + dx * distance), static_cast<int>(origin.y + dy * distance)};
+}
+
 void Graphics::display_draw_arrow(
-    LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled) {
+    Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc, int filled) {
     /* half the width in every direction */
     width /= 2;
-    LayoutCoord *start = new LayoutCoord(-dx * width + dy * width, -dy * width - dx * width);
-    LayoutCoord *end = new LayoutCoord(-dx * width - dy * width, -dy * width + dx * width);
+    const Point2i start{
+        static_cast<int>(p.x - dx * width + dy * width), static_cast<int>(p.y - dy * width - dx * width)};
+    const Point2i end{static_cast<int>(p.x - dx * width - dy * width), static_cast<int>(p.y - dy * width + dx * width)};
+    /* the last point closes the loop for filled arrows */
+    const std::array<Point2i, 4> pnt = {start, p, end, start};
 
-    QVector<LayoutCoord *> pnt = {start, new LayoutCoord(p), end};
-
-    if (filled) {
-        /* close the loop */
-        pnt.append(new LayoutCoord(start));
+    if (filled)
         draw_polygon(dc->gc, pnt);
-    }
-    else {
-        draw_lines(dc->gc, pnt);
-    }
-    qDeleteAll(pnt);
+    else
+        draw_lines(dc->gc, std::span(pnt).first(3));
 }
 
 /**
@@ -1138,87 +1046,54 @@ void Graphics::display_draw_arrow(
  * arrows according to current view settings by interpolating sizes at
  * given arrow position,
  *
- * @param gra current graphics instance handle
  * @param dc current drawing context
- * @param pnt array of points for this polyline
- * @param count number of points in pnt
- * @param width arrray of integers giving the expexted line width at the corresponding point
+ * @param pnt points for this polyline
+ * @param widths expected line width at the corresponding point
  * @param filled. True to draw filled arrows, false to draw only line arrows.
  */
 void Graphics::display_draw_arrows(
-    struct display_context *dc, QVector<LayoutCoord *> &pnt, QVector<int> &widths, int filled) {
-    navit_float dx, dy, dw, l;
-    int i;
-    LayoutCoord p;
-    int x, y;
-    int w;
-    for (i = 0; i < pnt.size() - 1; i++) {
+    struct display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int filled) {
+    for (size_t i = 0; i + 1 < pnt.size(); i++) {
         /* get the X and Y size */
-        dx = pnt[i + 1]->getX() - pnt[i]->getX();
-        dy = pnt[i + 1]->getY() - pnt[i]->getY();
-        dw = widths[i + 1] - widths[i];
+        navit_float dx = pnt[i + 1].x - pnt[i].x;
+        navit_float dy = pnt[i + 1].y - pnt[i].y;
+        navit_float dw = widths[i + 1] - widths[i];
         /* calculate the length of the way segment */
-        l = navit_sqrt(dx * dx + dy * dy);
-        if (l) {
-            /* length is not zero */
-            /* calculate the vector per length */
-            dx = dx / l;
-            dy = dy / l;
-            dw = dw / l;
-            /* different behaviour for oneway arrows than for routing graph ones */
-            if (filled) {
-                if (l > (2 * widths[i])) {
-                    /* print arrow at middle point */
-                    x += pnt[i]->getX() + dx * (l / 2);
-                    y += pnt[i]->getY() + dy * (l / 2);
-                    p.set(x, y);
-                    w = widths[i];
-                    w += dw * (l / 2);
-                    display_draw_arrow(&p, dx, dy, w, dc, filled);
-                }
-                /* if line is quite long, print arrows at 1/4 and 3/4 length */
-                if (l > (20 * widths[i])) {
-                    /* at 1/4 the line length */
-                    x += pnt[i]->getX() + dx * (l / 4);
-                    y += pnt[i]->getY() + dy * (l / 4);
-                    p.set(x, y);
-                    w = widths[i];
-                    w += dw * (l / 4);
-                    display_draw_arrow(&p, dx, dy, w, dc, filled);
-                    /* at 3/4 the arrow length */
-                    x += pnt[i + 1]->getX() - dx * (l / 4);
-                    y += pnt[i + 1]->getY() - dy * (l / 4);
-                    p.set(x, y);
-                    w = widths[i + 1];
-                    w -= dw * (l / 4);
-                    display_draw_arrow(&p, dx, dy, w, dc, filled);
-                }
+        const navit_float l = navit_sqrt(dx * dx + dy * dy);
+        if (l == 0) continue;
+        /* calculate the vector per length */
+        dx = dx / l;
+        dy = dy / l;
+        dw = dw / l;
+        /* different behaviour for oneway arrows than for routing graph ones */
+        if (filled) {
+            if (l > (2 * widths[i])) {
+                /* print arrow at middle point */
+                const int w = widths[i] + dw * (l / 2);
+                display_draw_arrow(offset_point(pnt[i], dx, dy, l / 2), dx, dy, w, dc, filled);
             }
-            else {
-                /*FIXME: what if line length was smaller than 15?*/
-                /* print arrow 15 units from start */
-                x += pnt[i]->getX() + dx * 15;
-                y += pnt[i]->getY() + dy * 15;
-                p.set(x, y);
-                display_draw_arrow(&p, dx, dy, 20, dc, filled);
-                /* print arrow 15 units before end */
-                x += pnt[i + 1]->getX() - dx * 15;
-                y += pnt[i + 1]->getY() - dy * 15;
-                p.set(x, y);
-                display_draw_arrow(&p, dx, dy, 20, dc, filled);
+            /* if line is quite long, print arrows at 1/4 and 3/4 length */
+            if (l > (20 * widths[i])) {
+                int w = widths[i] + dw * (l / 4);
+                display_draw_arrow(offset_point(pnt[i], dx, dy, l / 4), dx, dy, w, dc, filled);
+                w = widths[i + 1] - dw * (l / 4);
+                display_draw_arrow(offset_point(pnt[i + 1], dx, dy, -l / 4), dx, dy, w, dc, filled);
             }
+        }
+        else {
+            /*FIXME: what if line length was smaller than 15?*/
+            /* print arrows 15 units from start and 15 units before end */
+            display_draw_arrow(offset_point(pnt[i], dx, dy, 15), dx, dy, 20, dc, filled);
+            display_draw_arrow(offset_point(pnt[i + 1], dx, dy, -15), dx, dy, 20, dc, filled);
         }
     }
 }
 
 void Graphics::display_draw_spike(
-    LayoutCoord *p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc) {
-    QVector<LayoutCoord *> pnt;
-    navit_float l = navit_sqrt(dx * dx + dy * dy);
-    pnt.append(new LayoutCoord(p));
-    pnt.append(new LayoutCoord((-dy / l) * width, (dx / l) * width));
+    Point2i p, navit_float dx, navit_float dy, navit_float width, struct display_context *dc) {
+    const navit_float l = navit_sqrt(dx * dx + dy * dy);
+    const std::array<Point2i, 2> pnt = {p, offset_point(p, -dy / l, dx / l, width)};
     draw_lines(dc->gc, pnt);
-    qDeleteAll(pnt);
 }
 
 /**
@@ -1228,160 +1103,33 @@ void Graphics::display_draw_spike(
  * spikes according to current view settings by interpolating sizes at
  * given spike position,
  *
- * @param gra current graphics instance handle
  * @param dc current drawing context
- * @param pnt array of points for this polyline
- * @param count number of points in pnt
- * @param width array of integers giving the expected line width at the corresponding point
+ * @param pnt points for this polyline
+ * @param widths expected line width at the corresponding point
  * @param distance giving the distance between spikes
  */
 void Graphics::display_draw_spikes(
-    struct display_context *dc, QVector<LayoutCoord *> &pnt, QVector<int> &widths, int distance) {
-    navit_float dx, dy, dw, l;
-    int i;
-    LayoutCoord p;
-    int x, y;
-    int w;
-    for (i = 0; i < pnt.size() - 1; i++) {
+    struct display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int distance) {
+    if (distance <= 0) return;
+    for (size_t i = 0; i + 1 < pnt.size(); i++) {
         /* get the X and Y size */
-        dx = pnt[i + 1]->getX() - pnt[i]->getX();
-        dy = pnt[i + 1]->getY() - pnt[i]->getY();
-        dw = widths[i + 1] - widths[i];
+        navit_float dx = pnt[i + 1].x - pnt[i].x;
+        navit_float dy = pnt[i + 1].y - pnt[i].y;
+        navit_float dw = widths[i + 1] - widths[i];
         /* calculate the length of the way segment */
-        l = navit_sqrt(dx * dx + dy * dy);
-        if (l != 0) {
-            /* length is not zero */
-            if (l > widths[i]) {
-                /* length is bigger than the length of one spike */
-                int a;
-                int spike_count = l / distance;
-                /* calculate the vector per spike */
-                dx = dx / spike_count;
-                dy = dy / spike_count;
-                dw = dw / spike_count;
-                for (a = 0; a < spike_count; a++) {
-                    x += pnt[i]->getX() + dx * a;
-                    y += pnt[i]->getY() + dy * a;
-                    p.set(x, y);
-                    w = widths[i];
-                    w += dw * a;
-                    display_draw_spike(&p, dx, dy, w, dc);
-                }
-            }
+        const navit_float l = navit_sqrt(dx * dx + dy * dy);
+        const int spike_count = l / distance;
+        /* only draw if the segment is longer than one spike */
+        if (l <= widths[i] || spike_count == 0) continue;
+        /* calculate the vector per spike */
+        dx = dx / spike_count;
+        dy = dy / spike_count;
+        dw = dw / spike_count;
+        for (int a = 0; a < spike_count; a++) {
+            const int w = widths[i] + dw * a;
+            display_draw_spike(offset_point(pnt[i], dx, dy, a), dx, dy, w, dc);
         }
     }
-}
-
-/**
- * @brief Create a set of points on a circle or on a circular arc
- *
- * @param center Center point of the circle
- * @param diameter Diameter of the circle
- * @param scale Unused
- * @param start Position of the first point on the circle (in 1/1024th of the circle), -1 being the bottom of the
- * circle, 511 being the top of the circle
- * @param len Length of the arc on the circle, relative to start (in 1/1024th of the circle), 514 is half a circle, 1028
- * is a full circle (or 1027 if first and last points are connected with a line)
- * @param[out] res Returned an array of points that will form the resulting circle
- * @param[out] pos Index of the last point filled inside array @p res
- * @param dir Direction of the circle (valid values are 1 (counter-clockwise) or -1 (clockwise), other values may lead
- * to unknown result)
- */
-// static void circle_to_points(const struct point *center, int diameter, int scale, int start, int len,
-// QVector<LayoutCoord *> &res,
-//                              int *pos, int dir)
-// {
-//     struct circle *c;
-//     int count = 64;
-//     int end = start + len;
-//     int i, step;
-//     c = circle64;
-//     if (diameter > 128)
-//         step = 1;
-//     else if (diameter > 64)
-//         step = 2;
-//     else if (diameter > 16)
-//         step = 4;
-//     else if (diameter > 4)
-//         step = 8;
-//     else
-//         step = 16;
-//     if (len > 0)
-//     {
-//         while (start < 0)
-//         {
-//             start += 1024;
-//             end += 1024;
-//         }
-//         while (end > 0)
-//         {
-//             i = 0;
-//             while (i < count && c[i].fowler <= start)
-//                 i += step;
-//             while (i < count && c[i].fowler < end)
-//             {
-//                 if (1 < *pos || 0 < dir)
-//                 {
-//                     res[*pos]->set(center->x + ((c[i].x * diameter + 128) >> 8), center->y + ((c[i].y * diameter +
-//                     128) >> 8));
-//                     (*pos) += dir;
-//                 }
-//                 i += step;
-//             }
-//             end -= 1024;
-//             start -= 1024;
-//         }
-//     }
-//     else
-//     {
-//         while (start > 1024)
-//         {
-//             start -= 1024;
-//             end -= 1024;
-//         }
-//         while (end < 1024)
-//         {
-//             i = count - 1;
-//             while (i >= 0 && c[i].fowler >= start)
-//                 i -= step;
-//             while (i >= 0 && c[i].fowler > end)
-//             {
-//                 if (1 < *pos || 0 < dir)
-//                 {
-//                     res[*pos]->set(center->x + ((c[i].x * diameter + 128) >> 8), center->y + ((c[i].y * diameter +
-//                     128) >> 8));
-//                     (*pos) += dir;
-//                 }
-//                 i -= step;
-//             }
-//             start += 1024;
-//             end += 1024;
-//         }
-//     }
-// }
-
-void writePolygonLog(QString tag, QString clss, QFile &file, QVector<LayoutCoord *> &pnt) {
-    QString line = QString("%1:").arg(tag);
-    for (LayoutCoord *p : pnt) {
-        line.append(QString("%1,%2;").arg(p->getX()).arg(p->getY()));
-    }
-    if (line.size() > 0) {
-        line.chop(1);
-    }
-    line.append("\n");
-    file.write(line.toLocal8Bit());
-}
-
-void writeWidthLog(QString tag, QFile &file, QVector<int> &pnt) {
-    QString line = QString("%1:").arg(tag);
-    for (int &p : pnt) {
-        line.append(QString("%1,").arg(p));
-    }
-    if (line.size() > 0) {
-        line.chop(1);
-    }
-    line.append("\n");
-    file.write(line.toLocal8Bit());
 }
 
 struct wpoint {
@@ -1463,21 +1211,18 @@ static clip_result clip_line(struct wpoint *p1, struct wpoint *p2, struct point_
  *
  * Polylines are a serie of lines connected to each other.
  *
- * @param gra The graphics instance on which to draw
  * @param gc The graphics context
- * @param[in] pin An array of points forming the polygon
- * @param count_in The number of elements inside @p pin
- * @param[in] width An array of width matching the line starting from the corresponding @p pa (if all equal, all lines
+ * @param[in] pa Points forming the line
+ * @param[in] widths Widths matching the line starting from the corresponding @p pa (if all equal, all lines
  * will have the same width)
  * @param poly A boolean indicating whether the polyline should be closed to form a polygon (only the contour of this
  * polygon will be drawn)
  */
-void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *> &pa, QVector<int> &widths, int poly) {
-    if (pa.size() == 0) {
-        return;
-    }
-    QVector<LayoutCoord *> points_to_draw;
-    QVector<int> _widths;
+void Graphics::draw_polyline_clipped(
+    GraphicsContext *gc, std::span<const Point2i> pa, std::span<const int> widths, int poly) {
+    PointList points_to_draw;
+    std::vector<int> widths_to_draw;
+    draw_polyline_context ctx{};
     struct wpoint segment_start, segment_end;
 
     enum clip_result clip_result;
@@ -1499,205 +1244,124 @@ void Graphics::draw_polyline_clipped(GraphicsContext *gc, QVector<LayoutCoord *>
     r.rl.y += r_height / 3;
     // Iterate over line segments, push them into points_to_draw
     // until we reach a completely invisible segment...
-    for (int i = 1; i < pa.size(); i++) {
-        segment_start.x = pa[i - 1]->getX();
-        segment_start.y = pa[i - 1]->getY();
-        segment_start.w = widths[(i - 1)];
-        segment_end.x = pa[i]->getX();
-        segment_end.y = pa[i]->getY();
-        segment_end.w = widths[i];
+    for (size_t i = 1; i < pa.size(); i++) {
+        segment_start = {pa[i - 1].x, pa[i - 1].y, widths[i - 1]};
+        segment_end = {pa[i].x, pa[i].y, widths[i]};
         clip_result = clip_line(&segment_start, &segment_end, &r);
         if (clip_result != CLIPRES_INVISIBLE) {
             if ((i == 1) || (clip_result == CLIPRES_START_CLIPPED)) {
-                points_to_draw.append(new LayoutCoord(segment_start.x, segment_start.y));
-                _widths.append(segment_start.w);
+                points_to_draw.push_back({segment_start.x, segment_start.y});
+                widths_to_draw.push_back(segment_start.w);
             }
-            points_to_draw.append(new LayoutCoord(segment_end.x, segment_end.y));
-            _widths.append(segment_end.w);
+            points_to_draw.push_back({segment_end.x, segment_end.y});
+            widths_to_draw.push_back(segment_end.w);
         }
         if ((i == pa.size() - 1) || (clip_result == CLIPRES_END_CLIPPED)) {
             // ... then draw the resulting polyline
             if (points_to_draw.size() > 1) {
                 if (poly) {
-                    draw_polyline_context ctx;
-                    draw_polyline_as_polygon(ctx, points_to_draw, _widths);
+                    draw_polyline_as_polygon(ctx, points_to_draw, widths_to_draw);
                     draw_polygon(gc, ctx.res);
-
-                    m_logFile.open(QIODevice::Append);
-                    writeWidthLog("widths", m_logFile, _widths);
-                    writePolygonLog("p7", "LineString", m_logFile, points_to_draw);
-                    writePolygonLog("p8", "Polygon", m_logFile, ctx.res);
-                    m_logFile.close();
-                    qDeleteAll(ctx.res);
                 }
                 else {
                     draw_lines(gc, points_to_draw);
                 }
-                qDeleteAll(points_to_draw);
                 points_to_draw.clear();
-                _widths.clear();
+                widths_to_draw.clear();
             }
         }
     }
-
-    qDeleteAll(points_to_draw);
 }
 
-static int is_inside(LayoutCoord *p, struct point_rect *r, int edge) {
+static bool is_inside(Point2i p, const struct point_rect &r, int edge) {
     switch (edge) {
         case 0:
-            return p->getX() >= r->lu.x;
+            return p.x >= r.lu.x;
         case 1:
-            return p->getX() <= r->rl.x;
+            return p.x <= r.rl.x;
         case 2:
-            return p->getY() >= r->lu.y;
+            return p.y >= r.lu.y;
         case 3:
-            return p->getY() <= r->rl.y;
+            return p.y <= r.rl.y;
         default:
-            return 0;
+            return false;
     }
 }
 
-static void poly_intersection(LayoutCoord *p1, LayoutCoord *p2, struct point_rect *r, int edge, LayoutCoord *ret) {
-    int dx = p2->getX() - p1->getX();
-    int dy = p2->getY() - p1->getY();
-    int x;
-    int y;
+static Point2i poly_intersection(Point2i p1, Point2i p2, const struct point_rect &r, int edge) {
+    const int dx = p2.x - p1.x;
+    const int dy = p2.y - p1.y;
     switch (edge) {
         case 0:
-            y = p1->getY() + ((float)r->lu.x - p1->getX()) * dy / dx;
-            x = r->lu.x;
-            break;
+            return {r.lu.x, static_cast<int>(p1.y + ((float)r.lu.x - p1.x) * dy / dx)};
         case 1:
-            y = p1->getY() + ((float)r->rl.x - p1->getX()) * dy / dx;
-            x = r->rl.x;
-            break;
+            return {r.rl.x, static_cast<int>(p1.y + ((float)r.rl.x - p1.x) * dy / dx)};
         case 2:
-            x = p1->getX() + ((float)r->lu.y - p1->getY()) * dx / dy;
-            y = r->lu.y;
-            break;
-        case 3:
-            x = p1->getX() + ((float)r->rl.y - p1->getY()) * dx / dy;
-            y = r->rl.y;
-            break;
+            return {static_cast<int>(p1.x + ((float)r.lu.y - p1.y) * dx / dy), r.lu.y};
+        default:
+            return {static_cast<int>(p1.x + ((float)r.rl.y - p1.y) * dx / dy), r.rl.y};
     }
-    ret->set(x, y);
 }
 
-/**
- * @brief clip a polygon inside a rectangle
- *
- * This function clippes a given polygon inside a rectangle. It writes the result into provided buffer.
- *
- * @param[in] r rectangle to clip into
- * @param[in] pin point array of input polygon
- * @param[in] count_in number of points in pin
- * @param[out] out preallocated buffer of at least count_in *8 +1 points size
- * @param[out] count_out size of out number of points, number of points used in out at return
- */
-void Graphics::clip_polygon(struct point_rect *rectangle, QVector<LayoutCoord *> &in, QVector<LayoutCoord *> &out) {
-    /* prepare buffers. We have two buffers that we flip over.
-     * 1. the output buffer
-     * 2. temp
-     */
-    /* use temp as first buffer. So we get the final result in out*/
-    /* start with input polygon */
-    QVector<LayoutCoord *> temp;
-    QVector<LayoutCoord *> *pout = &temp;
-    QVector<LayoutCoord *> *pin = &in;
+void graphics_clip_polygon(const struct point_rect &r, std::span<const Point2i> in, PointList &out) {
+    PointList temp;
 
-    /* sanity check */
-    if (rectangle == nullptr) {
-        return;
-    }
+    out.assign(in.begin(), in.end());
+    /* clip all four directions of a rectangle, each one works on the result of the previous one */
+    for (int edge = 0; edge < 4 && !out.empty(); edge++) {
+        std::swap(temp, out);
+        out.clear();
 
-    /* clip all four directions of a rectangle */
-    for (int edge = 0; edge < 4; edge++) {
-        /* iterate all points in current buffer */
-        for (int i = 0; i < pin->size(); i++) {
-            int lastId = (pin->size() + (i - 1)) % pin->size();
-            LayoutCoord *first = pin->at(i);
-            LayoutCoord *last = pin->at(lastId);
-            if (is_inside(first, rectangle, edge)) {
-                if (!is_inside(last, rectangle, edge)) {
-                    LayoutCoord *pi = new LayoutCoord();
-                    /* current segment crosses border from outside to inside. Add crossing point with border first */
-                    poly_intersection(last, first, rectangle, edge, pi);
-                    pout->append(pi);
-                }
-                /* add point if inside */
-                pout->append(new LayoutCoord(first));
+        Point2i last = temp.back();
+        for (Point2i current : temp) {
+            /* Add the crossing point if the current segment crosses the border. It's always calculated from outside
+             * to inside, so shared edges of adjacent polygons are cut at the same point. */
+            if (is_inside(current, r, edge)) {
+                if (!is_inside(last, r, edge)) out.push_back(poly_intersection(last, current, r, edge));
+                out.push_back(current);
             }
-            else {
-                if (is_inside(last, rectangle, edge)) {
-                    LayoutCoord *pi = new LayoutCoord();
-                    /*current segment crosses border from inside to outside. Add crossing point with border */
-                    poly_intersection(first, last, rectangle, edge, pi);
-                    pout->append(pi);
-                }
-                /* skip point if outside */
+            else if (is_inside(last, r, edge)) {
+                out.push_back(poly_intersection(current, last, r, edge));
             }
-        }
-        /* switch buffer */
-        if (pout == &temp) {
-            pout = &out;
-            pin = &temp;
-        }
-        else {
-            pin = &out;
-            pout = &temp;
+            last = current;
         }
     }
 }
 
 /**
- * @brief Draw a plain polygon on the display
+ * @brief Draw the visible part of a plain polygon on the display
  *
- * @param gra The graphics instance on which to draw
  * @param gc The graphics context
- * @param[in] pin An array of points forming the polygon
- * @param count_in The number of elements inside @p pin
+ * @param[in] pin Points forming the polygon
  */
-void Graphics::draw_polygon_clipped(GraphicsContext *gc, QVector<LayoutCoord *> &pin) {
-    struct point_rect r = m_r;
-    QVector<LayoutCoord *> clipped;
-
-    clip_polygon(&r, pin, clipped);
-    draw_polygon(gc, clipped);
-
-    qDeleteAll(clipped);
+void Graphics::draw_polygon_clipped(GraphicsContext *gc, std::span<const Point2i> pin) {
+    PointList clipped;
+    graphics_clip_polygon(m_r, pin, clipped);
+    if (!clipped.empty()) draw_polygon(gc, clipped);
 }
 
 /**
- * @brief Draw a plain polygon with holes on the display
+ * @brief Draw the visible part of a plain polygon with holes on the display
  *
- * @param gra The graphics instance on which to draw
  * @param gc The graphics context
- * @param[in] pin An array of points forming the polygon
- * @param count_in The number of elements inside @p pin
- * @param hole_count The number of hole polygons to cut out
- * @param pcount array of [hole_count] integers giving the number of
- *        points per hole
- * @param holes array of point arrays for the hole polygons
+ * @param[in] pin Points forming the outline of the polygon
+ * @param holes The polygons to cut out
  */
 void Graphics::draw_polygon_with_holes_clipped(
-    GraphicsContext *gc, QVector<LayoutCoord *> &pin, DisplayitemPolyHoles &holes) {
-    QVector<LayoutCoord *> clipped;
-    QVector<QVector<LayoutCoord *>> found_holes;
+    GraphicsContext *gc, std::span<const Point2i> pin, const DisplayitemPolyHoles &holes) {
+    PointList clipped;
+    DisplayitemPolyHoles clipped_holes;
 
-    /* clip outer polygon */
-    clip_polygon(&m_r, pin, clipped);
-    /* clip the holes */
-    for (QVector<LayoutCoord *> hole : holes) {
-        QVector<LayoutCoord *> buffer;
-        clip_polygon(&m_r, hole, buffer);
-        if (buffer.size() > 0) {
-            found_holes.append(buffer);
-        }
+    graphics_clip_polygon(m_r, pin, clipped);
+    if (clipped.empty()) return;
+
+    clipped_holes.reserve(holes.size());
+    for (const PointList &hole : holes) {
+        PointList buffer;
+        graphics_clip_polygon(m_r, hole, buffer);
+        if (!buffer.empty()) clipped_holes.push_back(std::move(buffer));
     }
-    /* call drawing function */
-    draw_polygon_with_holes(gc, clipped, found_holes);
-    qDeleteAll(clipped);
+    draw_polygon_with_holes(gc, clipped, clipped_holes);
 }
 
 void Graphics::display_context_free(struct display_context *dc) {
@@ -1721,18 +1385,17 @@ struct graphics_font *Graphics::get_font(int size) {
     return m_font[size];
 }
 
-void Graphics::draw_text_std(int text_size, QString &text, LayoutCoord *p) {
+void Graphics::draw_text_std(int text_size, QString &text, Point2i p) {
     struct graphics_font *font = get_font(text_size);
     struct point bbox[4];
     int i;
 
     get_text_bbox(font, text, 0x10000, 0, bbox, 0);
     for (i = 0; i < 4; i++) {
-        bbox[i].x += p->getX();
-        bbox[i].y += p->getY();
+        bbox[i].x += p.x;
+        bbox[i].y += p.y;
     }
-    LayoutCoord c(&bbox[1]);
-    draw_rectangle(&m_gcForeground, &c, bbox[2].x - bbox[0].x, bbox[0].y - bbox[1].y + 5);
+    draw_rectangle(&m_gcForeground, to_point2i(bbox[1]), bbox[2].x - bbox[0].x, bbox[0].y - bbox[1].y + 5);
     draw_text(&m_gcMiddground, &m_gcForeground, font, text, p, 0x10000, 0);
 }
 
@@ -1778,14 +1441,6 @@ QString Graphics::texture_path(QString &texture) {
     return ret;
 }
 
-int Graphics::limit_count(QVector<LayoutCoord *> &coords, int count) {
-    int i;
-    for (i = 1; i < count; i++) {
-        if (coords[i]->getX() == coords[0]->getX() && coords[i]->getY() == coords[0]->getY()) return i + 1;
-    }
-    return count;
-}
-
 /**
  * @brief Draw a multi-line text next to a specified point @p pref
  *
@@ -1814,53 +1469,33 @@ void Graphics::multiline_label_draw(
     }
     /* Horizontally, we position the label next to the specified point (on the right handside) */
     /* Vertically, we center the text with respect to specified point */
-    LayoutCoord p(pref.x + 1, pref.y - (label_lines.size() * line_spacing) / 2);
+    Point2i p{pref.x + 1, pref.y - (static_cast<int>(label_lines.size()) * line_spacing) / 2};
 
     /* Parse all stored lines, and display them */
     for (QString line : label_lines) {
-        draw_text(fg, bg, font, line, &p, 0x10000, 0);
-        p.set(p.getX(), p.getY() + line_spacing);
+        draw_text(fg, bg, font, line, p, 0x10000, 0);
+        p.y += line_spacing;
     }
 }
 
 /**
- * @brief coordnate transfor hole coordinates
- *
- * This function transform a whole set of polygon holes. It therefore allocates memory
- * attached to a displayitem_poly_holes structure and call transform
+ * @brief Transform the coordinates of a set of polygon holes
  *
  * @param trans transformation to be used
  * @param pro projection to be used
- * @param in filled holes structure to transform
- * @param out structure to place result in. Remember to deallocate!
+ * @param in holes to transform
+ * @param out receives the transformed holes
  * @param mindist minimal distance between points
  */
 void Graphics::displayitem_transform_holes(
-    struct transformation *trans, enum projection pro, DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
+    struct transformation *trans, enum projection pro, const DisplayitemPolyHoles &in, DisplayitemPolyHoles &out,
     int mindist) {
-    for (QVector<LayoutCoord *> hole : in) {
-        QVector<LayoutCoord *> transformedHole;
-        transform_point_buf(trans, pro, hole, transformedHole, mindist, 0, NULL);
-
-        out.append(transformedHole);
-    }
-}
-
-/**
- * @brief free hole structure allocated by displayitem_transform_holes
- *
- * @param holes structure to deallocate
- */
-void Graphics::displayitem_free_holes(DisplayitemPolyHoles &holes) {
-    for (QVector<LayoutCoord *> hole : holes) {
-        qDeleteAll(hole);
-        hole.clear();
-    }
-    holes.clear();
+    out.resize(in.size());
+    for (size_t i = 0; i < in.size(); i++) transform_point_buf(trans, pro, in[i], out[i], mindist, 0);
 }
 
 void Graphics::displayitem_draw_polygon(
-    struct display_context *dc, QVector<LayoutCoord *> &pa, DisplayitemPolyHoles &holes) {
+    struct display_context *dc, std::span<const Point2i> pa, const DisplayitemPolyHoles &holes) {
     LayoutPolygon *contextPolygon = static_cast<LayoutPolygon *>(dc->element);
     /* Set texture if any, and supported by graphics */
     if (!contextPolygon->getSrc().isEmpty()) {
@@ -1870,54 +1505,26 @@ void Graphics::displayitem_draw_polygon(
             path, contextPolygon->getW(), contextPolygon->getH(), contextPolygon->getRotation());
         if (texture != NULL) dc->gc->set_texture(texture);
     }
-    if (holes.size() > 0)
+    if (!holes.empty())
         draw_polygon_with_holes_clipped(dc->gc, pa, holes);
     else
         draw_polygon_clipped(dc->gc, pa);
 }
 
 void Graphics::displayitem_draw_polyline(
-    struct display_context *dc, LayoutPolyline *element, QVector<LayoutCoord *> &pa, QVector<int> &widths) {
-    int i;
+    struct display_context *dc, LayoutPolyline *element, std::span<const Point2i> pa, std::span<int> widths) {
     dc->gc->set_linewidth(1);
     if (element->getWidth() > 0 && element->getDash().size() > 0)
         dc->gc->set_dashes(element->getWidth(), element->getOffset(), element->getDash());
-    for (i = 0; i < pa.size(); i++) {
-        if (widths[i] < 2) widths[i] = 2;
-    }
+    for (int &width : widths) width = std::max(width, 2);
     draw_polyline_clipped(dc->gc, pa, widths, element->getWidth() > 1);
 }
 
 void Graphics::displayitem_draw_circle(
-    struct displayitem *di, struct display_context *dc, LayoutCircle *element, LayoutCoord *pa) {
-    if (pa) {
-        if (element->getWidth() > 1) dc->gc->set_linewidth(element->getWidth());
-        draw_circle(dc->gc, pa, element->getRadius());
-        if (element->getTextSize()) {
-            struct graphics_font *font = get_font(element->getTextSize());
-            GraphicsContext *gc_background = dc->gc_background;
-            if (!gc_background && element->getBackgroundColor().isValid()) {
-                gc_background = new GraphicsContext(m_contextInterface, this);
-                gc_background->set_foreground(element->getBackgroundColor());
-                dc->gc_background = gc_background;
-            }
-            if (font) {
-                struct point p;
-                /* Set p to the center of the circle */
-                p.x = pa->getX() + (element->getRadius() / 2);
-                p.y = pa->getY() + (element->getRadius() / 2);
-                multiline_label_draw(dc->gc, gc_background, font, p, di->label, element->getTextSize() + 1);
-            }
-            else
-                dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
-        }
-    }
-}
-
-void Graphics::displayitem_draw_text(
-    struct displayitem *di, struct display_context *dc, LayoutText *element, QVector<LayoutCoord *> &coords,
-    DisplayitemPolyHoles &holes) {
-    if (coords.size() > 0) {
+    struct displayitem *di, struct display_context *dc, LayoutCircle *element, Point2i center) {
+    if (element->getWidth() > 1) dc->gc->set_linewidth(element->getWidth());
+    draw_circle(dc->gc, center, element->getRadius());
+    if (element->getTextSize()) {
         struct graphics_font *font = get_font(element->getTextSize());
         GraphicsContext *gc_background = dc->gc_background;
         if (!gc_background && element->getBackgroundColor().isValid()) {
@@ -1926,73 +1533,90 @@ void Graphics::displayitem_draw_text(
             dc->gc_background = gc_background;
         }
         if (font) {
-            label_line(dc->gc, gc_background, font, coords, di->label);
-
-            for (QVector<LayoutCoord *> hole : holes) {
-                label_line(dc->gc, gc_background, font, hole, di->label);
-            }
+            struct point p;
+            /* Set p to the center of the circle */
+            p.x = center.x + (element->getRadius() / 2);
+            p.y = center.y + (element->getRadius() / 2);
+            multiline_label_draw(dc->gc, gc_background, font, p, di->label, element->getTextSize() + 1);
         }
         else
             dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
     }
 }
 
+void Graphics::displayitem_draw_text(
+    struct displayitem *di, struct display_context *dc, LayoutText *element, std::span<const Point2i> coords,
+    const DisplayitemPolyHoles &holes) {
+    struct graphics_font *font = get_font(element->getTextSize());
+    GraphicsContext *gc_background = dc->gc_background;
+    if (!gc_background && element->getBackgroundColor().isValid()) {
+        gc_background = new GraphicsContext(m_contextInterface, this);
+        gc_background->set_foreground(element->getBackgroundColor());
+        dc->gc_background = gc_background;
+    }
+    if (font) {
+        label_line(dc->gc, gc_background, font, coords, di->label);
+
+        for (const PointList &hole : holes) {
+            label_line(dc->gc, gc_background, font, hole, di->label);
+        }
+    }
+    else
+        dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
+}
+
 void Graphics::displayitem_draw_icon(
-    struct displayitem *di, struct display_context *dc, LayoutIcon *element, LayoutCoord *pa, Layout *layout) {
-    if (pa) {
-        struct graphics_image *img = dc->img;
-        if (!img || item_is_custom_poi(di->item)) {
-            int icon_width = element->getW();
-            int icon_height = element->getH();
-            QString path;
-            /* get the standard icon size out of the layout if unset */
-            if (layout) {
-                if (icon_height == -1) icon_height = layout->getIconH();
-                if (icon_width == -1) icon_width = layout->getIconW();
-            }
-            if (item_is_custom_poi(di->item)) {
-                QString icon;
-                QString src;
-
-                if (img) image_free(img);
-                src = element->getSrc();
-                if (src.isEmpty()) src = QString("%s");
-
-                // Second element should be the src
-                // TODO: add struct for label...
-                assert(di->label.size() > 0);
-                icon = src.arg(di->label[1]);
-                path = icon_path(icon);
-            }
-            else
-                path = icon_path(element->getSrc());
-            img = image_new_scaled_rotated(path, icon_width, icon_height, element->getRotation());
-            if (img)
-                dc->img = img;
-            else
-                dbg(lvl_debug, "failed to load icon '%s'", path.toLocal8Bit().data());
+    struct displayitem *di, struct display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
+    struct graphics_image *img = dc->img;
+    if (!img || item_is_custom_poi(di->item)) {
+        int icon_width = element->getW();
+        int icon_height = element->getH();
+        QString path;
+        /* get the standard icon size out of the layout if unset */
+        if (layout) {
+            if (icon_height == -1) icon_height = layout->getIconH();
+            if (icon_width == -1) icon_width = layout->getIconW();
         }
-        if (img) {
-            struct point p;
-            if (element->getX() != -1 || element->getY() != -1) {
-                p.x = pa->getX() - element->getX();
-                p.y = pa->getY() - element->getY();
-            }
-            else {
-                p.x = pa->getX() - img->hot.x;
-                p.y = pa->getY() - img->hot.y;
-            }
-            draw_image(&m_gcBackground, &p, img);
+        if (item_is_custom_poi(di->item)) {
+            QString icon;
+            QString src;
+
+            if (img) image_free(img);
+            src = element->getSrc();
+            if (src.isEmpty()) src = QString("%s");
+
+            // Second element should be the src
+            // TODO: add struct for label...
+            assert(di->label.size() > 0);
+            icon = src.arg(di->label[1]);
+            path = icon_path(icon);
         }
+        else
+            path = icon_path(element->getSrc());
+        img = image_new_scaled_rotated(path, icon_width, icon_height, element->getRotation());
+        if (img)
+            dc->img = img;
+        else
+            dbg(lvl_debug, "failed to load icon '%s'", path.toLocal8Bit().data());
+    }
+    if (img) {
+        struct point p;
+        if (element->getX() != -1 || element->getY() != -1) {
+            p.x = pos.x - element->getX();
+            p.y = pos.y - element->getY();
+        }
+        else {
+            p.x = pos.x - img->hot.x;
+            p.y = pos.y - img->hot.y;
+        }
+        draw_image(&m_gcBackground, &p, img);
     }
 }
 
-void Graphics::displayitem_draw_image(struct displayitem *di, struct display_context *dc, LayoutCoord *pa) {
-    // dbg(lvl_debug, "image: '%s'", di->label);
-    struct graphics_image *img = dc->img;
+void Graphics::displayitem_draw_image(struct displayitem *di, struct display_context *dc, Point2i pos) {
     // The first one should be the image path???
-    img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
-    if (img) draw_image_warp(&m_gcBackground, pa, img);
+    struct graphics_image *img = image_new_scaled_rotated(di->label, IMAGE_W_H_UNSET, IMAGE_W_H_UNSET, 0);
+    if (img) draw_image_warp(&m_gcBackground, pos, img);
 }
 
 /**
@@ -2005,26 +1629,22 @@ void Graphics::displayitem_draw_image(struct displayitem *di, struct display_con
  * @brief dc The display_context to use to draw items
  */
 void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct display_context *dc) {
-    QVector<int> width;
-
     LayoutItemGraphElement *element = dc->element;
     int draw_underground = 0;
 
-    // m_logFile.open(QIODevice::Append);
-    // m_logFile.write("START\n");
-    // m_logFile.close();
-    while (di) {
-        // int count = di->count;
+    /* buffers for the transformed coordinates, reused for all items */
+    DisplayitemPolyHoles t_holes;
+    PointList t_coords;
+    std::vector<int> width;
+
+    for (; di; di = di->next) {
         int mindist = dc->mindist;
-        DisplayitemPolyHoles t_holes;
-        QVector<LayoutCoord *> t_coords;
 
         di->z_order = ++(m_current_z_order);
 
         /* Skip elements that are to be drawn on oneway streets only
          * if street is not oneway or roundabout */
         if ((element->getOneway()) && ((!(di->flags & AF_ONEWAY)) || (di->flags & AF_ROUNDABOUT))) {
-            di = di->next;
             continue;
         }
 
@@ -2055,114 +1675,75 @@ void Graphics::displayitem_draw(struct displayitem *di, Layout *layout, struct d
 
         if (dc->type == type_poly_water_tiled) mindist = 0;
 
+        int element_width = 0;
         switch (element->getType()) {
-            case LayoutElementType::LayoutElementPolygon: {
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0, NULL);
+            case LayoutElementType::LayoutElementPolyline:
+                element_width = static_cast<LayoutPolyline *>(element)->getWidth();
+                break;
+            case LayoutElementType::LayoutElementArrows:
+                element_width = static_cast<LayoutArrows *>(element)->getWidth();
+                break;
+            case LayoutElementType::LayoutElementSpikes:
+                element_width = static_cast<LayoutSpikes *>(element)->getWidth();
+                break;
+            default:
+                break;
+        }
+        transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, element_width, &width);
+        /* completely behind the view plane */
+        if (t_coords.empty()) continue;
+
+        switch (element->getType()) {
+            case LayoutElementType::LayoutElementPolygon:
                 displayitem_draw_polygon(dc, t_coords, t_holes);
                 break;
-            }
-            case LayoutElementType::LayoutElementPolyline: {
-                LayoutPolyline *polyline = static_cast<LayoutPolyline *>(element);
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, polyline->getWidth(), &width);
+            case LayoutElementType::LayoutElementPolyline:
                 displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
                 break;
-            }
-            case LayoutElementType::LayoutElementCircle: {
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-                displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.first());
+            case LayoutElementType::LayoutElementCircle:
+                displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.front());
                 break;
-            }
-            case LayoutElementType::LayoutElementText: {
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
+            case LayoutElementType::LayoutElementText:
                 displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, t_holes);
                 break;
-            }
-            case LayoutElementType::LayoutElementIcon: {
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-                displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.first(), layout);
+            case LayoutElementType::LayoutElementIcon:
+                displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.front(), layout);
                 break;
-            }
-            case LayoutElementType::LayoutElementImage: {
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, 0);
-                displayitem_draw_image(di, dc, t_coords.first());
+            case LayoutElementType::LayoutElementImage:
+                displayitem_draw_image(di, dc, t_coords.front());
                 break;
-            }
-            case LayoutElementType::LayoutElementArrows: {
-                LayoutArrows *arrows = static_cast<LayoutArrows *>(element);
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, arrows->getWidth(), &width);
-                display_draw_arrows(dc, t_coords, width, arrows->getOneway());
+            case LayoutElementType::LayoutElementArrows:
+                display_draw_arrows(dc, t_coords, width, element->getOneway());
                 break;
-            }
-            case LayoutElementType::LayoutElementSpikes: {
-                LayoutSpikes *spikes = static_cast<LayoutSpikes *>(element);
-                transform_point_buf(dc->trans, dc->pro, di->coords, t_coords, mindist, spikes->getWidth(), &width);
-                display_draw_spikes(dc, t_coords, width, spikes->getDistance());
+            case LayoutElementType::LayoutElementSpikes:
+                display_draw_spikes(dc, t_coords, width, static_cast<LayoutSpikes *>(element)->getDistance());
                 break;
-            }
             case LayoutElementType::LayoutElementPoint:
                 qWarning() << "Can't draw point";
+                break;
         }
-        /* free space allocated for holes */
-        displayitem_free_holes(t_holes);
-        qDeleteAll(t_coords);
-
-        di = di->next;
     }
 }
 
 void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, struct transformation *t, char *label) {
-    struct display_context dc;
-    int max_coord = 32;
-    int count = 0;
-    char *buffer;
-    struct displayitem *di;
-    if (max_coord < ALLOCA_COORD_LIMIT) {
-        buffer = (char *)g_alloca(sizeof(struct displayitem) + max_coord * sizeof(struct coord));
-    }
-    else {
-        buffer = (char *)g_malloc(sizeof(struct displayitem) + max_coord * sizeof(struct coord));
-    }
-    di = (struct displayitem *)buffer;
+    struct display_context dc{};
+    struct displayitem di;
 
-    di->item.type = type_none;
-    di->item.id_hi = 0;
-    di->item.id_lo = 0;
-    di->item.map = NULL;
-    di->z_order = 0;
-    di->label = QString(label);
-    di->holes.clear();
-    di->coords.clear();
+    di.item.type = type_none;
+    di.label = QString(label);
     dc.gra = this;
-    dc.gc = NULL;
-    dc.gc_background = NULL;
-    dc.img = NULL;
     dc.pro = projection_screen;
-    dc.mindist = 0;
     dc.trans = t;
     dc.type = type_none;
-    dc.maxlen = max_coord;
     for (LayoutItemGraphElement *element : itemGraph->getElements()) {
-        QVector<LayoutCoord *> coords = element->getCoords();
-        if (coords.size() > 0) {
-            if (coords.size() > max_coord) {
-                qWarning() << "maximum number of coords reached: " << coords.size() << ">" << max_coord;
-                count = max_coord;
-            }
-            else
-                count = coords.size();
-            di->coords = QVector<LayoutCoord *>(coords.begin(), coords.begin() + count);
-        }
-        else {
-            LayoutCoord coord;
-            di->coords.append(&coord);
-        }
+        const QVector<Point2i> &coords = element->getCoords();
+        if (coords.isEmpty())
+            di.coords.assign(1, Point2i{});
+        else
+            di.coords.assign(coords.begin(), coords.end());
         dc.element = element;
-        di->next = NULL;
-        displayitem_draw(di, NULL, &dc);
+        displayitem_draw(&di, NULL, &dc);
         display_context_free(&dc);
-    }
-    if (max_coord >= ALLOCA_COORD_LIMIT) {
-        g_free(buffer);
     }
 }
 

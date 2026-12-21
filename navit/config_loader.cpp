@@ -87,6 +87,28 @@ bool build_int_list(const QVariant &jsonObject, QVariant &propertyValue, QObject
     return true;
 }
 
+bool build_point_list(const QVariant &jsonList, QVariant &propertyValue, QObject *parent, QString *error) {
+    Q_UNUSED(parent);
+    if (jsonList.typeId() != QMetaType::QVariantList)
+        return setError(error, QStringLiteral("Expected JSON array for coordinate list"));
+
+    QVector<Point2i> *listPtr = static_cast<QVector<Point2i> *>(propertyValue.data());
+    if (!listPtr) return setError(error, QStringLiteral("Invalid QVector<Point2i> property pointer"));
+
+    const QVariantList items = jsonList.toList();
+    listPtr->reserve(items.size());
+    for (const QVariant &item : items) {
+        if (item.typeId() != QMetaType::QVariantMap)
+            return setError(error, QStringLiteral("Expected JSON object with 'x' and 'y' for coordinate"));
+        const QVariantMap map = item.toMap();
+        bool okX = false, okY = false;
+        const Point2i point{map.value(QStringLiteral("x")).toInt(&okX), map.value(QStringLiteral("y")).toInt(&okY)};
+        if (!okX || !okY) return setError(error, QStringLiteral("Coordinate requires integer 'x' and 'y'"));
+        listPtr->append(point);
+    }
+    return true;
+}
+
 bool build_coord_geo(const QVariant &jsonObject, QVariant &propertyValue, QObject *parent, QString *error) {
     Q_UNUSED(parent);
     coord_geo *value = propertyValue.value<coord_geo *>();
@@ -115,7 +137,7 @@ const static QMap<QString, NewTypeBuilder> typeBuilders{
     {"QVector<NavitAnnounceConfig*>", build_list<NavitAnnounceConfig>},
     {"QVector<NavitMap*>", build_list<NavitMap>},
     {"QVector<NavitMapset*>", build_list<NavitMapset>},
-    {"QVector<LayoutCoord*>", build_list<LayoutCoord>},
+    {"QVector<Point2i>", build_point_list},
     {"QVector<LayoutItemGraphElement*>", build_itemgraph_list},
     {"QVector<LayoutItemGraph*>", build_list<LayoutItemGraph>},
     {"QVector<LayoutCursor*>", build_list<LayoutCursor>},

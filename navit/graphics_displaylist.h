@@ -63,7 +63,7 @@ class GraphicsDisplayList {
      * @param radius radius of clicked area
      * @returns GList of displayitems
      */
-    GList *get_clicked_list(LayoutCoord *p, int radius);
+    GList *get_clicked_list(Point2i p, int radius);
     struct displaylist_handle *open();
     struct displayitem *next(struct displaylist_handle *dlh);
     void close(struct displaylist_handle *dlh);
@@ -104,11 +104,7 @@ class GraphicsDisplayList {
     std::array<hash_entry, HASH_SIZE> m_hash_entries{};
     GList *m_selection = nullptr;
 
-    int displayitem_within_dist(struct displayitem *di, LayoutCoord *p, int dist);
-    int within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, LayoutCoord *line_p1, int dist);
-    int within_dist_point(LayoutCoord *p0, LayoutCoord *p1, int dist);
-    int within_dist_polyline(LayoutCoord *p, QVector<LayoutCoord *> &line_pnt, int dist, int close);
-    int within_dist_polygon(LayoutCoord *p, QVector<LayoutCoord *> &poly_pnt, int dist);
+    int displayitem_within_dist(struct displayitem *di, Point2i p, int dist);
 
     void process_selection();
     void process_selection_item(struct item *item);
@@ -116,7 +112,7 @@ class GraphicsDisplayList {
     void remove_selection(struct item *item, enum item_type type);
     void add_selection(struct item *item, enum item_type type);
 
-    void display_add_holes(struct displayitem *di, struct item *item, char **p);
+    void display_add_holes(struct displayitem *di, struct item *item);
     void display_add(
         struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count);
 };

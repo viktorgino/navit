@@ -7,6 +7,7 @@
 #include "item_type_def.h"
 #include "coord.h"
 #include "point.h"
+#include "point2i.h"
 
 enum LayoutElementType {
     LayoutElementPoint,
@@ -18,40 +19,6 @@ enum LayoutElementType {
     LayoutElementImage,
     LayoutElementArrows,
     LayoutElementSpikes
-};
-class LayoutCoord : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(int x MEMBER m_x REQUIRED)
-    Q_PROPERTY(int y MEMBER m_y REQUIRED)
-
-   public:
-    explicit LayoutCoord(QObject *parent = nullptr) : QObject(parent) {}
-    LayoutCoord(int x, int y, QObject *parent = nullptr) : QObject(parent), m_x(x), m_y(y) {}
-    LayoutCoord(point *p, QObject *parent = nullptr) : QObject(parent), m_x(p->x), m_y(p->y) {}
-    LayoutCoord(coord *c, QObject *parent = nullptr) : QObject(parent), m_x(c->x), m_y(c->y) {}
-    LayoutCoord(LayoutCoord *c, QObject *parent = nullptr) : QObject(parent), m_x(c->getX()), m_y(c->getY()) {}
-    void set(LayoutCoord *c) {
-        m_x = c->getX();
-        m_y = c->getY();
-    }
-    void set(point *p) {
-        m_x = p->x;
-        m_y = p->y;
-    }
-    void set(coord *c) {
-        m_x = c->x;
-        m_y = c->y;
-    }
-    void set(int x, int y) {
-        m_x = x;
-        m_y = y;
-    }
-    int &getX() { return m_x; }
-    int &getY() { return m_y; }
-
-   private:
-    int m_x = 0;
-    int m_y = 0;
 };
 
 class LayoutRange : public QObject {
@@ -73,7 +40,7 @@ class LayoutItemGraphElement : public QObject {
     Q_PROPERTY(QColor color MEMBER m_color)
     Q_PROPERTY(int oneway MEMBER m_oneway)
     Q_PROPERTY(int text_size MEMBER m_text_size)
-    Q_PROPERTY(QVector<LayoutCoord *> coords MEMBER m_coords)
+    Q_PROPERTY(QVector<Point2i> coords MEMBER m_coords)
     Q_PROPERTY(LayoutElementType type MEMBER m_type)
 
    public:
@@ -83,14 +50,14 @@ class LayoutItemGraphElement : public QObject {
     QColor &getColor() { return m_color; }
     int &getOneway() { return m_oneway; }
     int &getTextSize() { return m_text_size; }
-    QVector<LayoutCoord *> getCoords() { return m_coords; }
+    const QVector<Point2i> &getCoords() const { return m_coords; }
 
    private:
     LayoutElementType m_type = LayoutElementPoint;
     QColor m_color;
     int m_oneway = 0;
     int m_text_size = 0;
-    QVector<LayoutCoord *> m_coords;
+    QVector<Point2i> m_coords;
     Q_ENUM(LayoutElementType)
 };
 
@@ -364,7 +331,7 @@ Q_DECLARE_METATYPE(LayoutRange *)
 Q_DECLARE_METATYPE(LayoutElementType)
 Q_DECLARE_METATYPE(QVector<int>)
 Q_DECLARE_METATYPE(QVector<item_type>)
-Q_DECLARE_METATYPE(QVector<LayoutCoord *>)
+Q_DECLARE_METATYPE(QVector<Point2i>)
 Q_DECLARE_METATYPE(QVector<LayoutItemGraphElement *>)
 Q_DECLARE_METATYPE(QVector<LayoutSpikes *>)
 Q_DECLARE_METATYPE(QVector<LayoutArrows *>)

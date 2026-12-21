@@ -356,7 +356,7 @@ void Navit::map_progress() {
     struct mapset *ms;
     struct mapset_handle *msh;
     struct attr attr;
-    LayoutCoord p(10, 32);
+    Point2i p{10, 32};
 
     if (m_ready != 3) return;
 
@@ -366,8 +366,8 @@ void Navit::map_progress() {
         if (map_get_attr(map, attr_progress, &attr, NULL)) {
             QString str = QString("%1           ").arg(attr.u.str);
             m_graphics.draw_mode(draw_mode_begin);
-            m_graphics.draw_text_std(16, str, &p);
-            p.set(p.getX(), p.getY() + 32);
+            m_graphics.draw_text_std(16, str, p);
+            p.y += 32;
             m_graphics.draw_mode(draw_mode_end);
         }
     }
@@ -539,14 +539,6 @@ void Navit::scale(long scale, struct point *p, int draw_) {
     if (draw_) emit requestDraw();
 }
 
-void transform_point(transformation *t, projection required_projection, LayoutCoord *coord, LayoutCoord *result) {
-    QVector<LayoutCoord *> coords;
-    QVector<LayoutCoord *> results;
-
-    coords.append(coord);
-    coords.append(result);
-    transform_point_buf(t, required_projection, coords, results, 0, 0, nullptr);
-}
 /**
  * @brief Automatically adjusts zoom level
  *
@@ -560,8 +552,6 @@ void transform_point(transformation *t, projection required_projection, LayoutCo
  */
 void Navit::autozoom(struct coord *c, int speed) {
     struct point pc;
-    LayoutCoord centerTrans;
-    LayoutCoord center(c);
     int distance, w, h;
     double new_scale;
     long scale_;
@@ -578,9 +568,9 @@ void Navit::autozoom(struct coord *c, int speed) {
     distance = speed * m_config.autozoom_secs;
 
     transform_get_size(m_trans, &w, &h);
-    transform_point(m_trans, transform_get_projection(m_trans), &center, &centerTrans);
-    pc.x = centerTrans.getX();
-    pc.y = centerTrans.getY();
+    const std::optional<Point2i> center = transform_point(m_trans, transform_get_projection(m_trans), to_point2i(*c));
+    if (!center) return;
+    pc = to_point(*center);
 
     scale_ = transform_get_scale(m_trans);
 
@@ -1425,19 +1415,16 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
     dbg(lvl_debug, "center 0x%x,0x%x w %d h %d", c.x, c.y, w, h);
     dbg(lvl_debug, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
     while (scale < 1 << 20) {
-        LayoutCoord p1, p2;
-        LayoutCoord lu(&r->lu);
-        LayoutCoord rl(&r->rl);
         transform_set_scale(m_trans, scale);
         transform_setup_source_rect(m_trans);
-        transform_point(m_trans, transform_get_projection(m_trans), &lu, &p1);
-        transform_point(m_trans, transform_get_projection(m_trans), &rl, &p2);
-        dbg(lvl_debug, "%d,%d-%d,%d", p1.getX(), p1.getY(), p2.getX(), p2.getY());
-        if (p1.getX() < 0 || p2.getX() < 0 || p1.getX() > w || p2.getX() > w || p1.getY() < 0 || p2.getY() < 0 ||
-            p1.getY() > h || p2.getY() > h)
-            scale *= 2;
-        else
-            break;
+        const enum projection pro = transform_get_projection(m_trans);
+        const std::optional<Point2i> p1 = transform_point(m_trans, pro, to_point2i(r->lu));
+        const std::optional<Point2i> p2 = transform_point(m_trans, pro, to_point2i(r->rl));
+        const auto visible = [w, h](const std::optional<Point2i> &p) {
+            return p && p->x >= 0 && p->x <= w && p->y >= 0 && p->y <= h;
+        };
+        if (visible(p1) && visible(p2)) break;
+        scale *= 2;
     }
     dbg(lvl_debug, "scale=%d (0x%x) of %d (0x%x)", scale, scale, 1 << 20, 1 << 20);
     if (m_ready == 3) draw_async(0);
@@ -2175,13 +2162,11 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
     if (pnt)
         cursor_pnt = *pnt;
     else {
-        LayoutCoord c(&cursorCoord);
-        LayoutCoord pnt;
         pro = transform_get_projection(m_trans_cursor);
         if (!pro) return;
-        transform_point(m_trans_cursor, pro, &c, &pnt);
-        cursor_pnt.x = pnt.getX();
-        cursor_pnt.y = pnt.getY();
+        const std::optional<Point2i> cursor = transform_point(m_trans_cursor, pro, to_point2i(cursorCoord));
+        if (!cursor) return;
+        cursor_pnt = to_point(*cursor);
     }
     vehicle->draw(
         &m_graphics, &cursor_pnt, getDirection(vehicle) - transform_get_yaw(m_trans_cursor), getSpeed(vehicle));
@@ -2211,7 +2196,6 @@ void Navit::onPositionChanged(const coord_geo &position) {
  */
 void Navit::onVehiclePositionUpdated(const coord_geo &position) {
     struct pcoord cursor_pc;
-    struct point cursor_pnt, *pnt = &cursor_pnt;
     struct tracking *tracking = NULL;
     struct pcoord *pc;
 
@@ -2252,14 +2236,14 @@ void Navit::onVehiclePositionUpdated(const coord_geo &position) {
     // callback_list_call_attr_0(m_attr_cbl, attr_position);
     textfile_debug_log("type=trackpoint_tracked");
     if (m_ready == 3) {
-        LayoutCoord c(&cursorCoord);
-        LayoutCoord p(&cursor_pnt);
-        transform_point(m_trans_cursor, pro, &c, &p);
+        const std::optional<Point2i> cursor = transform_point(m_trans_cursor, pro, to_point2i(cursorCoord));
+        struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
+        const bool visible = cursor && transform_within_border(m_trans_cursor, &cursor_pnt, m_config.border);
         if (m_config.follow_cursor && vehicle->getFollowCursor() <= vehicle->getFollow() &&
-            (vehicle->getFollowCursor() == 1 || !transform_within_border(m_trans_cursor, &cursor_pnt, m_config.border)))
+            (vehicle->getFollowCursor() == 1 || !visible))
             set_center_cursor_draw();
-        else
-            draw_vehicle(vehicle, pnt);
+        else if (cursor)
+            draw_vehicle(vehicle, &cursor_pnt);
 
         if (vehicle->getFollowCursor() > 1)
             vehicle->setFollowCursor(vehicle->getFollowCursor() - 1);

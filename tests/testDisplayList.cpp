@@ -11,29 +11,19 @@ class TestDisplayList : public QObject {
     Q_OBJECT
 
    private slots:
-    void displayItemOwnsCoordsAndHoles() {
-        auto *di = new displayitem();
-        di->item.type = type_poly_water;
-        di->label = QStringLiteral("Test Lake");
-        di->z_order = 10;
-        di->coords.append(new LayoutCoord(0, 0));
-        di->coords.append(new LayoutCoord(100, 0));
-        di->coords.append(new LayoutCoord(100, 100));
-        di->coords.append(new LayoutCoord(0, 100));
+    void displayItemStoresCoordsByValue() {
+        displayitem di;
+        di.coords = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+        di.holes.push_back({{20, 20}, {80, 20}, {80, 80}, {20, 80}});
 
-        QVector<LayoutCoord *> hole;
-        hole.append(new LayoutCoord(20, 20));
-        hole.append(new LayoutCoord(80, 20));
-        hole.append(new LayoutCoord(80, 80));
-        hole.append(new LayoutCoord(20, 80));
-        di->holes.append(hole);
+        const displayitem copy = di;
+        di.coords[0] = {5, 5};
+        di.holes.clear();
 
-        QCOMPARE(di->coords.size(), 4);
-        QCOMPARE(di->holes.size(), 1);
-        QCOMPARE(di->holes[0].size(), 4);
-        QCOMPARE(di->label, QStringLiteral("Test Lake"));
-
-        delete di;
+        QCOMPARE(copy.coords.size(), size_t(4));
+        QVERIFY(copy.coords[0] == (Point2i{0, 0}));
+        QCOMPARE(copy.holes.size(), size_t(1));
+        QCOMPARE(copy.holes[0].size(), size_t(4));
     }
 
     void cmpZOrderSortsHigherFirst() {
@@ -56,7 +46,7 @@ class TestDisplayList : public QObject {
 
         // Empty list operations must be safe no-ops
         dl.xdisplay_free();
-        QVERIFY(dl.get_clicked_list(nullptr, 5) == nullptr);
+        QVERIFY(dl.get_clicked_list({0, 0}, 5) == nullptr);
         QVERIFY(dl.next(nullptr) == nullptr);
 
         struct hash_entry *e1 = dl.set_hash_entry(type_street_1_city);
@@ -70,8 +60,7 @@ class TestDisplayList : public QObject {
         auto *di = new displayitem();
         di->item.type = type_street_1_city;
         di->z_order = 5;
-        di->coords.append(new LayoutCoord(10, 10));
-        di->coords.append(new LayoutCoord(50, 50));
+        di->coords = {{10, 10}, {50, 50}};
         e1->di = di;
 
         struct displaylist_handle *dlh = dl.open();

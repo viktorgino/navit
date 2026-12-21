@@ -89,8 +89,8 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void emit_update();
 
     void draw_mode(enum draw_mode_num mode) override;
-    void draw_lines(NavitGraphicsContextInterface *gc, struct point *p, int count) override;
-    void draw_polygon(NavitGraphicsContextInterface *gc, struct point *p, int count) override;
+    void draw_lines(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) override;
+    void draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) override;
     void draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) override;
     void draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) override;
     void draw_text(
@@ -100,8 +100,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void draw_image_warp(
         NavitGraphicsContextInterface *fg, struct point *p, int count, struct graphics_image_priv *img) override;
     void draw_polygon_with_holes(
-        NavitGraphicsContextInterface *gc, struct point *p, int count, int hole_count, int *ccount,
-        struct point **holes) override;
+        NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) override;
     void draw_drag(struct point *p) override;
     void background_gc(NavitGraphicsContextInterface *gc) override;
     struct graphics_image_priv *image_new(

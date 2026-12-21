@@ -24,35 +24,35 @@ struct z_clip_result {
 const navit_float gar2geo_units = 360.0 / (1 << 24);
 const navit_float geo2gar_units = 1 / (360.0 / (1 << 24));
 
-static point transform_project_onto_view_plane(transformation *t, coord_3d c) {
+static point transform_project_onto_view_plane(const transformation *t, coord_3d c) {
     struct point result;
     result.x = (long long)c.x * t->xscale / c.z;
     result.y = (long long)c.y * t->yscale / c.z;
     return result;
 }
 
-static int transform_points_too_close(point screen_point, LayoutCoord *screen_point_old, int mindist) {
+static bool transform_points_too_close(Point2i p, Point2i p_old, int mindist) {
     if (!mindist) {
-        return 0;
+        return false;
     }
     // approximation of Euclidean distance
-    return (abs(screen_point.x - screen_point_old->getX()) + abs(screen_point.y - screen_point_old->getY())) < mindist;
+    return (abs(p.x - p_old.x) + abs(p.y - p_old.y)) < mindist;
 }
 
-static void transform_to_geo2(projection pro, LayoutCoord *coord, coord_geo *g) {
+static void transform_to_geo2(projection pro, Point2i coord, coord_geo *g) {
     int x, y, northern, zone;
     switch (pro) {
         case projection_mg:
-            g->lng = coord->getX() / 6371000.0 / M_PI * 180;
-            g->lat = navit_atan(exp(coord->getY() / 6371000.0)) / M_PI * 360 - 90;
+            g->lng = coord.x / 6371000.0 / M_PI * 180;
+            g->lat = navit_atan(exp(coord.y / 6371000.0)) / M_PI * 360 - 90;
             break;
         case projection_garmin:
-            g->lng = coord->getX() * gar2geo_units;
-            g->lat = coord->getY() * gar2geo_units;
+            g->lng = coord.x * gar2geo_units;
+            g->lat = coord.y * gar2geo_units;
             break;
         case projection_utm:
-            x = coord->getX();
-            y = coord->getY();
+            x = coord.x;
+            y = coord.y;
             northern = y >= 0;
             if (!northern) {
                 y += 10000000;
@@ -65,45 +65,37 @@ static void transform_to_geo2(projection pro, LayoutCoord *coord, coord_geo *g) 
             break;
     }
 }
-static void transform_from_geo2(projection pro, coord_geo *g, LayoutCoord *coord) {
+
+static Point2i transform_from_geo2(projection pro, const coord_geo &g) {
     switch (pro) {
         case projection_mg:
-            coord->set(g->lng * 6371000.0 * M_PI / 180, log(navit_tan(M_PI_4 + g->lat * M_PI / 360)) * 6371000.0);
-            break;
+            return {
+                static_cast<int>(g.lng * 6371000.0 * M_PI / 180),
+                static_cast<int>(log(navit_tan(M_PI_4 + g.lat * M_PI / 360)) * 6371000.0)};
         case projection_garmin:
-            coord->set(g->lng * geo2gar_units, g->lat * geo2gar_units);
-            break;
+            return {static_cast<int>(g.lng * geo2gar_units), static_cast<int>(g.lat * geo2gar_units)};
         default:
-            break;
+            return {};
     }
 }
 
-static void transform_correct_projection(
-    transformation *t, projection required_projection, LayoutCoord *coord, LayoutCoord *result) {
-    struct coord_geo g;
-    if (required_projection == t->pro) {
-        result->set(coord->getX(), coord->getY());
-    }
-    else {
-        transform_to_geo2(required_projection, coord, &g);
-        transform_from_geo2(t->pro, &g, result);
-    }
+static Point2i transform_correct_projection(const transformation *t, projection required_projection, Point2i coord) {
+    if (required_projection == t->pro) return coord;
+
+    struct coord_geo g{};
+    transform_to_geo2(required_projection, coord, &g);
+    return transform_from_geo2(t->pro, g);
 }
 
-static void transform_shift_by_center_and_scale(transformation *t, LayoutCoord *coord, LayoutCoord *result) {
-    int x = coord->getX() - t->map_center.x;
-    int y = coord->getY() - t->map_center.y;
-    x >>= t->scale_shift;
-    y >>= t->scale_shift;
-
-    result->set(x, y);
+static Point2i transform_shift_by_center_and_scale(const transformation *t, Point2i coord) {
+    return {(coord.x - t->map_center.x) >> t->scale_shift, (coord.y - t->map_center.y) >> t->scale_shift};
 }
 
-static coord_3d transform_rotate(transformation *t, LayoutCoord *coord) {
+static coord_3d transform_rotate(const transformation *t, Point2i coord) {
     struct coord_3d result;
-    result.x = coord->getX() * t->m00 + coord->getY() * t->m01 + HOG(*t) * t->m02;
-    result.y = coord->getX() * t->m10 + coord->getY() * t->m11 + HOG(*t) * t->m12;
-    result.z = (coord->getX() * t->m20 + coord->getY() * t->m21 + HOG(*t) * t->m22);
+    result.x = coord.x * t->m00 + coord.y * t->m01 + HOG(*t) * t->m02;
+    result.y = coord.x * t->m10 + coord.y * t->m11 + HOG(*t) * t->m12;
+    result.z = (coord.x * t->m20 + coord.y * t->m21 + HOG(*t) * t->m22);
     result.z += t->offz << POST_SHIFT;
     dbg(lvl_debug, "result: (%d,%d,%d)", result.x, result.y, result.z);
     return result;
@@ -143,24 +135,30 @@ static z_clip_result transform_z_clip_if_necessary(coord_3d coord, int zlimit, z
 }
 
 void transform_point_buf(
-    transformation *t, projection required_projection, QVector<LayoutCoord *> &coords, QVector<LayoutCoord *> &result,
-    int mindist, int width, QVector<int> *width_result) {
-    LayoutCoord projected_coord, shifted_coord;
-    struct coord_3d rotated_coord;
-    int zlimit = t->znear;
+    const transformation *t, projection required_projection, std::span<const Point2i> coords, PointList &result,
+    int mindist, int width, std::vector<int> *width_result) {
+    const int zlimit = t->znear;
+    const int count = static_cast<int>(coords.size());
     struct z_clip_result clip_result, clip_result_old = {{0, 0}, -1, 0, 0};
 
-    dbg(lvl_debug, "count=%d", coords.size());
-    for (int i = 0; i < coords.size(); i++) {
-        int x, y;
-        dbg(lvl_debug, "input coord %d: (%d, %d)", i, coords[i]->getX(), coords[i]->getY());
+    result.clear();
+    result.reserve(coords.size());
+    if (width_result) {
+        width_result->clear();
+        width_result->reserve(coords.size());
+    }
 
-        transform_correct_projection(t, required_projection, coords[i], &projected_coord);
-        transform_shift_by_center_and_scale(t, &projected_coord, &projected_coord);
-        rotated_coord = transform_rotate(t, &projected_coord);
+    dbg(lvl_debug, "count=%d", count);
+    for (int i = 0; i < count; i++) {
+        Point2i screen;
+        dbg(lvl_debug, "input coord %d: (%d, %d)", i, coords[i].x, coords[i].y);
+
+        const Point2i projected = transform_correct_projection(t, required_projection, coords[i]);
+        const Point2i shifted = transform_shift_by_center_and_scale(t, projected);
+        const coord_3d rotated = transform_rotate(t, shifted);
 
         if (t->ddd) {
-            clip_result = transform_z_clip_if_necessary(rotated_coord, zlimit, clip_result_old);
+            clip_result = transform_z_clip_if_necessary(rotated, zlimit, clip_result_old);
             clip_result_old = clip_result;
             if (clip_result.process_coord_again) {
                 i--;
@@ -168,35 +166,38 @@ void transform_point_buf(
             else if (clip_result.skip_coord) {
                 continue;
             }
-            struct point point_on = transform_project_onto_view_plane(t, clip_result.clipped_coord);
-            x = point_on.x;
-            y = point_on.y;
+            screen = to_point2i(transform_project_onto_view_plane(t, clip_result.clipped_coord));
         }
         else {
-            x = rotated_coord.x >> POST_SHIFT;
-            y = rotated_coord.y >> POST_SHIFT;
+            screen = {rotated.x >> POST_SHIFT, rotated.y >> POST_SHIFT};
         }
-        x += t->offx;
-        y += t->offy;
-        dbg(lvl_debug, "result: (%d, %d)", x, y);
+        screen.x += t->offx;
+        screen.y += t->offy;
+        dbg(lvl_debug, "result: (%d, %d)", screen.x, screen.y);
 
-        if (i > 0 && i != coords.size() - 1 &&
-            (coords[i + 1]->getX() != coords[0]->getX() || coords[i + 1]->getY() != coords[0]->getY())) {
-            if (result.size() > 0 && transform_points_too_close(point(x, y), result.last(), mindist)) {
+        if (i > 0 && i != count - 1 && coords[i + 1] != coords[0]) {
+            if (!result.empty() && transform_points_too_close(screen, result.back(), mindist)) {
                 continue;
             }
         }
 
-        result.append(new LayoutCoord(x, y));
+        result.push_back(screen);
 
         if (width_result) {
             if (t->ddd) {
                 dbg(lvl_debug, "width %d * %d / %d", width, t->wscale, clip_result.clipped_coord.z);
-                width_result->append(width * t->wscale / clip_result.clipped_coord.z);
+                width_result->push_back(width * t->wscale / clip_result.clipped_coord.z);
             }
             else {
-                width_result->append(width);
+                width_result->push_back(width);
             }
         }
     }
+}
+
+std::optional<Point2i> transform_point(const transformation *t, projection required_projection, Point2i coord) {
+    PointList result;
+    transform_point_buf(t, required_projection, {&coord, 1}, result, 0, 0);
+    if (result.empty()) return std::nullopt;
+    return result.front();
 }

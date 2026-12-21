@@ -1,5 +1,7 @@
 #include "graphics_displaylist.h"
 
+#include <algorithm>
+
 extern void *route_selection;
 
 struct displaylist_handle {
@@ -422,30 +424,24 @@ int GraphicsDisplayList::draw_cancel() {
 #pragma region Display Add
 
 /**
- * @brief add the holes structure into preallocated area after displayitem
+ * @brief Add the holes of a polygon to a displayitem
  *
+ * @param di displayitem to add the holes to
  * @param item to extract holes from
- * @param hole_count precounted number of holes
- * @param p changeable pointer to buffer. Advanced by the size used
- * @returns pointer to newly created holes structure
  */
-void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item *item, char **p) {
+void GraphicsDisplayList::display_add_holes(struct displayitem *di, struct item *item) {
     struct attr attr;
     item_attr_rewind(item);
     while (item_attr_get(item, attr_poly_hole, &attr)) {
-        QVector<LayoutCoord *> hole;
-        for (int i = 0; i < attr.u.poly_hole->coord_count; i++) {
-            coord &c = attr.u.poly_hole->coord[i];
-            hole.append(new LayoutCoord(c.x, c.y));
-        }
-        di->holes.append(std::move(hole));
+        PointList &hole = di->holes.emplace_back();
+        hole.reserve(attr.u.poly_hole->coord_count);
+        for (int i = 0; i < attr.u.poly_hole->coord_count; i++) hole.push_back(to_point2i(attr.u.poly_hole->coord[i]));
     }
 }
 
 void GraphicsDisplayList::display_add(
     struct hash_entry *entry, struct item *item, int count, struct coord *c, char **label, int label_count) {
     struct displayitem *di = new displayitem;
-    char *p;
     struct attr attr;
 
     /* check for and remember flags (for underground drawing) */
@@ -457,7 +453,7 @@ void GraphicsDisplayList::display_add(
     di->item = *item;
     di->z_order = 0;
 
-    display_add_holes(di, item, &p);
+    display_add_holes(di, item);
     if (label && label_count) {
         for (int i = 0; i < label_count; i++) {
             if (label[i]) {
@@ -469,9 +465,8 @@ void GraphicsDisplayList::display_add(
         }
     }
 
-    for (int i = 0; i < count; i++) {
-        di->coords.append(new LayoutCoord(&c[i]));
-    }
+    di->coords.reserve(count);
+    for (int i = 0; i < count; i++) di->coords.push_back(to_point2i(c[i]));
 
     di->next = entry->di;
     entry->di = di;
@@ -583,98 +578,59 @@ void GraphicsDisplayList::clear_selection() {
 #pragma endregion
 #pragma region Distance
 
-int GraphicsDisplayList::within_dist_point(LayoutCoord *p0, LayoutCoord *p1, int dist) {
-    if (p0->getX() == 32767 || p0->getY() == 32767 || p1->getX() == 32767 || p1->getY() == 32767) return 0;
-    if (p0->getX() == -32768 || p0->getY() == -32768 || p1->getX() == -32768 || p1->getY() == -32768) return 0;
-    if ((p0->getX() - p1->getX()) * (p0->getX() - p1->getX()) + (p0->getY() - p1->getY()) * (p0->getY() - p1->getY()) <=
-        dist * dist) {
-        return 1;
-    }
-    return 0;
+static bool within_dist_point(Point2i p0, Point2i p1, int dist) {
+    if (p0.x == 32767 || p0.y == 32767 || p1.x == 32767 || p1.y == 32767) return false;
+    if (p0.x == -32768 || p0.y == -32768 || p1.x == -32768 || p1.y == -32768) return false;
+    return (p0.x - p1.x) * (p0.x - p1.x) + (p0.y - p1.y) * (p0.y - p1.y) <= dist * dist;
 }
 
-int GraphicsDisplayList::within_dist_line(LayoutCoord *p, LayoutCoord *line_p0, LayoutCoord *line_p1, int dist) {
-    int vx, vy, wx, wy;
-    int c1, c2;
-    LayoutCoord line_p;
+static bool within_dist_line(Point2i p, Point2i line_p0, Point2i line_p1, int dist) {
+    if (p.x < std::min(line_p0.x, line_p1.x) - dist || p.x > std::max(line_p0.x, line_p1.x) + dist) return false;
+    if (p.y < std::min(line_p0.y, line_p1.y) - dist || p.y > std::max(line_p0.y, line_p1.y) + dist) return false;
 
-    if (line_p0->getX() < line_p1->getX()) {
-        if (p->getX() < line_p0->getX() - dist) return 0;
-        if (p->getX() > line_p1->getX() + dist) return 0;
-    }
-    else {
-        if (p->getX() < line_p1->getX() - dist) return 0;
-        if (p->getX() > line_p0->getX() + dist) return 0;
-    }
-    if (line_p0->getY() < line_p1->getY()) {
-        if (p->getY() < line_p0->getY() - dist) return 0;
-        if (p->getY() > line_p1->getY() + dist) return 0;
-    }
-    else {
-        if (p->getY() < line_p1->getY() - dist) return 0;
-        if (p->getY() > line_p0->getY() + dist) return 0;
-    }
+    const int vx = line_p1.x - line_p0.x;
+    const int vy = line_p1.y - line_p0.y;
+    const int wx = p.x - line_p0.x;
+    const int wy = p.y - line_p0.y;
 
-    vx = line_p1->getX() - line_p0->getX();
-    vy = line_p1->getY() - line_p0->getY();
-    wx = p->getX() - line_p0->getX();
-    wy = p->getY() - line_p0->getY();
-
-    c1 = vx * wx + vy * wy;
+    const int c1 = vx * wx + vy * wy;
     if (c1 <= 0) return within_dist_point(p, line_p0, dist);
-    c2 = vx * vx + vy * vy;
+    const int c2 = vx * vx + vy * vy;
     if (c2 <= c1) return within_dist_point(p, line_p1, dist);
 
-    line_p.set(line_p0->getX() + vx * c1 / c2, line_p0->getY() + vy * c1 / c2);
-    return within_dist_point(p, &line_p, dist);
+    return within_dist_point(p, {line_p0.x + vx * c1 / c2, line_p0.y + vy * c1 / c2}, dist);
 }
 
-int GraphicsDisplayList::within_dist_polyline(LayoutCoord *p, QVector<LayoutCoord *> &line_pnt, int dist, int close) {
-    if (line_pnt.size() < 2) return 0;
-    int i;
-    for (i = 0; i < line_pnt.size() - 1; i++) {
-        if (within_dist_line(p, line_pnt[i], line_pnt[i + 1], dist)) {
-            return 1;
-        }
+static bool within_dist_polyline(Point2i p, std::span<const Point2i> line_pnt, int dist, bool close) {
+    if (line_pnt.size() < 2) return false;
+    for (size_t i = 0; i < line_pnt.size() - 1; i++) {
+        if (within_dist_line(p, line_pnt[i], line_pnt[i + 1], dist)) return true;
     }
-    if (close) return (within_dist_line(p, line_pnt.first(), line_pnt.last(), dist));
-    return 0;
+    return close && within_dist_line(p, line_pnt.front(), line_pnt.back(), dist);
 }
 
-int GraphicsDisplayList::within_dist_polygon(LayoutCoord *p, QVector<LayoutCoord *> &poly_pnt, int dist) {
-    if (poly_pnt.size() < 3) return 0;
-    int i, j, c = 0;
-    for (i = 0, j = poly_pnt.size() - 1; i < poly_pnt.size(); j = i++) {
-        if ((((poly_pnt[i]->getY() <= p->getY()) && (p->getY() < poly_pnt[j]->getY())) ||
-             ((poly_pnt[j]->getY() <= p->getY()) && (p->getY() < poly_pnt[i]->getY()))) &&
-            (p->getX() < (poly_pnt[j]->getX() - poly_pnt[i]->getX()) * (p->getY() - poly_pnt[i]->getY()) /
-                                 (poly_pnt[j]->getY() - poly_pnt[i]->getY()) +
-                             poly_pnt[i]->getX()))
-            c = !c;
+static bool within_dist_polygon(Point2i p, std::span<const Point2i> poly_pnt, int dist) {
+    if (poly_pnt.size() < 3) return false;
+    bool inside = false;
+    Point2i b = poly_pnt.back();
+    for (Point2i a : poly_pnt) {
+        if (((a.y <= p.y && p.y < b.y) || (b.y <= p.y && p.y < a.y)) &&
+            p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
+        b = a;
     }
-    if (!c) return within_dist_polyline(p, poly_pnt, dist, 1);
-    return c;
+    return inside || within_dist_polyline(p, poly_pnt, dist, true);
 }
 
-int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, LayoutCoord *p, int dist) {
-    int result;
-    QVector<LayoutCoord *> pa;
+int GraphicsDisplayList::displayitem_within_dist(struct displayitem *di, Point2i p, int dist) {
+    PointList pa;
 
-    transform_point_buf(m_display_context.trans, m_display_context.pro, di->coords, pa, 0, 0, NULL);
-    if (pa.isEmpty()) return 0;
+    transform_point_buf(m_display_context.trans, m_display_context.pro, di->coords, pa, 0, 0);
+    if (pa.empty()) return 0;
 
-    if (di->item.type < type_line) {
-        result = within_dist_point(p, pa[0], dist);
-    }
-    else if (di->item.type < type_area) {
-        result = within_dist_polyline(p, pa, dist, 0);
-    }
-    else
-        result = within_dist_polygon(p, pa, dist);
-
-    qDeleteAll(pa);
-
-    return result;
+    if (di->item.type < type_line) return within_dist_point(p, pa[0], dist);
+    if (di->item.type < type_area) return within_dist_polyline(p, pa, dist, false);
+    return within_dist_polygon(p, pa, dist);
 }
 
 #pragma endregion
@@ -686,7 +642,7 @@ int GraphicsDisplayList::cmp_zorder(const struct displayitem *a, const struct di
     return 0;
 }
 
-GList *GraphicsDisplayList::get_clicked_list(LayoutCoord *p, int radius) {
+GList *GraphicsDisplayList::get_clicked_list(Point2i p, int radius) {
     GList *l = NULL;
     struct displayitem *di;
     struct displaylist_handle *dlh = open();
