@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 
 #include "core/logging.h"
 
@@ -131,9 +132,19 @@ void BookmarksStore::save() const {
 
     /* replaces the old file when everything is on the disk */
     QDir().mkpath(QFileInfo(m_file).path());
-    QSaveFile file(m_file);
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
-        qCWarning(lcCore) << "Can't save" << m_file << file.errorString();
+    const QByteArray data = QJsonDocument(root).toJson();
+    /* On Windows this fails while another program has the file open, like a virus scanner that checks the last change
+     */
+    constexpr int attempts = 10;
+    for (int i = 1;; i++) {
+        QSaveFile file(m_file);
+        if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()) return;
+        if (i == attempts) {
+            qCWarning(lcCore) << "Can't save" << m_file << file.errorString();
+            return;
+        }
+        QThread::msleep(5 * i);
+    }
 }
 
 void BookmarksStore::import(
