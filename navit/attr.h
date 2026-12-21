@@ -77,7 +77,7 @@ extern "C" {
 #define AF_MOPED (1 << 28)
 #define AF_HORSE (1 << 29)
 #define AF_BIKE (1 << 30)
-#define AF_PEDESTRIAN ((int)(1u << 31))
+#define AF_PEDESTRIAN (-0x7fffffff - 1) /* bit 31 as an int, without a cast */
 
 #define AF_PBH (AF_PEDESTRIAN | AF_BIKE | AF_HORSE)
 #define AF_MOTORIZED_FAST                                                                           \

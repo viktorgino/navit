@@ -18,8 +18,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifndef QNAVITQUICK2_H
-#define QNAVITQUICK2_H
+#pragma once
 
 #include <QColor>
 #include <QtQuick/QQuickPaintedItem>
@@ -119,5 +118,3 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void propertiesChanged();
     void zoomLevelChanged();
 };
-
-#endif

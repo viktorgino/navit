@@ -28,7 +28,7 @@ extern "C" {
 #include "item.h"
 #include "attr.h"
 
-#define sq(x) ((double)(x) * (x))
+#define sq(x) (1.0 * (x) * (x))
 
     struct rect {
         struct coord l, h;

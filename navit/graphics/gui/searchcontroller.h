@@ -1,5 +1,4 @@
-#ifndef SEARCHCONTROLLER_H
-#define SEARCHCONTROLLER_H
+#pragma once
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
@@ -55,5 +54,3 @@ class SearchController : public QObject {
     NavitRecentsModel m_recents{this};
     NavitFavouritesModel m_favourites{this};
 };
-
-#endif  // SEARCHCONTROLLER_H

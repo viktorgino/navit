@@ -1,5 +1,4 @@
-#ifndef NAVITRECENTSMODEL_H
-#define NAVITRECENTSMODEL_H
+#pragma once
 
 #include "navitplacesmodel.h"
 
@@ -17,5 +16,3 @@ class NavitRecentsModel : public NavitPlacesModel {
     QList<SavedPlace> read(const BookmarksStore &store) const override { return store.recents(); }
     void removeFrom(BookmarksStore &store, int index) override { store.removeRecent(index); }
 };
-
-#endif  // NAVITRECENTSMODEL_H

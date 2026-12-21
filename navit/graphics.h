@@ -22,8 +22,7 @@
  * @brief Exported functions / structures for the graphics subsystem.
  */
 
-#ifndef NAVIT_GRAPHICS_H
-#define NAVIT_GRAPHICS_H
+#pragma once
 #include <array>
 #include <memory>
 #include <optional>
@@ -50,7 +49,7 @@ extern "C" {
 #include "point.h"
 }
 
-typedef std::vector<PointList> DisplayitemPolyHoles;
+using DisplayitemPolyHoles = std::vector<PointList>;
 
 struct attr;
 struct point;
@@ -75,7 +74,7 @@ struct graphics_keyboard {
      * The Android implementation (the first to support a native on-screen keyboard) does not use this field
      * due to limitations of the platform. */
     int mode;                                /**< Mode flags for the keyboard */
-    char *lang;                              /**< The preferred language for text input, may be {@code NULL}. */
+    char *lang;                              /**< The preferred language for text input, may be {@code nullptr}. */
     struct graphics_keyboard_priv *gra_priv; /**< Private data determined by the graphics plugin. The
                                               *   graphics plugin is responsible for its management. If it
                                               *   uses this member, it must free the associated data in
@@ -83,7 +82,7 @@ struct graphics_keyboard {
 };
 
 /** Magic value for unset/unspecified width/height. */
-#define IMAGE_W_H_UNSET (-1)
+inline constexpr int IMAGE_W_H_UNSET = -1;
 
 /** @brief The functions to be implemented by graphics plugins.
  *
@@ -319,5 +318,3 @@ class Graphics : public QObject {
         struct display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int distance);
     void displayitem_draw_image(struct displayitem *di, struct display_context *dc, Point2i pos);
 };
-
-#endif

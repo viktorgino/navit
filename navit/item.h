@@ -39,9 +39,10 @@ extern "C" {
       there are many "suburbs" that users will consider towns (not districts/counties);
       we want navit's town search to find them
 */
-/* The order of points, lines and areas is only right for unsigned numbers, see item_type_def.h */
-#define item_type_is_point(type) ((unsigned int)(type) < (unsigned int)type_line)
-#define item_type_is_area(type) ((unsigned int)(type) >= (unsigned int)type_area)
+/* The order of points, lines and areas is only right for unsigned numbers, see item_type_def.h. Adding 0u makes them
+ * unsigned without a cast, which C++ would warn about. */
+#define item_type_is_point(type) ((type) + 0u < type_line + 0u)
+#define item_type_is_area(type) ((type) + 0u >= type_area + 0u)
 #define item_is_town(item) ((item).type >= type_town_label && (item).type <= type_district_label_1e7)
 #define item_is_district(item) ((item).type >= type_district_label && (item).type <= type_district_label_1e7)
 #define item_is_poly_place(item) ((item).type >= type_poly_place1 && (item).type <= type_poly_place6)

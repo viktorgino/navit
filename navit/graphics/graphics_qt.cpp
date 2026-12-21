@@ -257,7 +257,7 @@ void GraphicsQt::draw_image(
 
 /**
  * @brief	Drag layer.
- * @param	p	vector the bitmap is moved from base, or NULL to indicate 0:0 vector
+ * @param	p	vector the bitmap is moved from base, or nullptr to indicate 0:0 vector
  *
  * Move an overlay to a new position. The new position is used from the next time the overlay is drawn. This does
  * nothing for the root layer, which is dragged by QNavitQuick_2.
@@ -437,7 +437,7 @@ navit_float GraphicsQt::get_dpi() {
     //    if (primary != nullptr) {
     //        dpi = primary->physicalDotsPerInch();
     //    }
-    return (navit_float)dpi;
+    return dpi;
 }
 
 void GraphicsQt::draw_image_warp(

@@ -1,5 +1,4 @@
-#ifndef NAVIT_PLUGIN_LOADER_H
-#define NAVIT_PLUGIN_LOADER_H
+#pragma once
 
 #include <QObject>
 #include "NavitInterfaces.h"
@@ -81,5 +80,3 @@ class PluginLoader : public QObject {
     void loadTraffic(const std::vector<NavitTrafficConfig> &configs);
     void loadMapsets(const std::vector<NavitMapset> &mapsets);
 };
-
-#endif

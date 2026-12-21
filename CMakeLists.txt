@@ -37,6 +37,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT MSVC)
     # The same results on all processors, ARM64 would round a multiplication with an addition only once
     add_compile_options(-ffp-contract=off)
+    # No casts and null pointers in the style of C in the C++ code
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wold-style-cast;-Wzero-as-null-pointer-constant>")
 endif()
 
 set(NAVIT_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")

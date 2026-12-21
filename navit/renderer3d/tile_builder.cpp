@@ -10,7 +10,16 @@
 
 #include "map_camera.h"
 #include "mesh_buffer.h"
+
+/* not our code, so it is not held to our warnings */
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wzero-as-null-pointer-constant"
+#endif
 #include "third_party/earcut.hpp"
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 
 extern "C" {
 #include "attr.h"

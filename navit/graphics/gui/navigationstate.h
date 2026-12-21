@@ -1,5 +1,4 @@
-#ifndef NAVIGATIONSTATE_H
-#define NAVIGATIONSTATE_H
+#pragma once
 
 #include <memory>
 
@@ -114,5 +113,3 @@ class NavigationState : public QObject {
 
     void show(const NavigationSnapshot &snapshot);
 };
-
-#endif  // NAVIGATIONSTATE_H

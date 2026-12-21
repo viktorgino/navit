@@ -1,5 +1,4 @@
-#ifndef NAVITFAVOURITESMODEL_H
-#define NAVITFAVOURITESMODEL_H
+#pragma once
 
 #include "navitplacesmodel.h"
 
@@ -24,5 +23,3 @@ class NavitFavouritesModel : public NavitPlacesModel {
     QList<SavedPlace> read(const BookmarksStore &store) const override { return store.favourites(); }
     void removeFrom(BookmarksStore &store, int index) override { store.removeFavourite(index); }
 };
-
-#endif  // NAVITFAVOURITESMODEL_H

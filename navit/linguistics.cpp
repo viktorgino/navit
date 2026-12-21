@@ -312,7 +312,7 @@ const std::unordered_map<std::string_view, std::string_view> &lower_case() {
     return characters;
 }
 
-/** Get the replacements for a character: itself, one letter, several letters. The last two can be NULL */
+/** Get the replacements for a character: itself, one letter, several letters. The last two can be nullptr */
 const char *const *find_special(std::string_view character) {
     static const auto characters = [] {
         std::unordered_map<std::string_view, const char *const *> ret;
@@ -475,7 +475,7 @@ int linguistics_name_match(const char *s1, const char *s2) {
  * @param mode Replacement mode. 0=do nothing, 1=replace with single
  * UTF character, 2=replace with multiple letters if the commonly used
  * replacement has multitple letter (e.g. a-umlaut -> ae)
- * @returns copy of string, with characters replaced. NULL if there was nothing to replace and the mode isn't 0
+ * @returns copy of string, with characters replaced. nullptr if there was nothing to replace and the mode isn't 0
  */
 char *linguistics_expand_special(const char *str, int mode) {
     if (!mode) return c_string(str);

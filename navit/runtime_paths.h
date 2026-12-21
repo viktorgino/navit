@@ -1,5 +1,4 @@
-#ifndef NAVIT_RUNTIME_PATHS_H
-#define NAVIT_RUNTIME_PATHS_H
+#pragma once
 
 #include <QString>
 #include <QStringList>
@@ -56,5 +55,3 @@ QStringList expand(const QString &path);
 QStringList findPlugins(const QString &path);
 
 }  // namespace NavitPaths
-
-#endif  // NAVIT_RUNTIME_PATHS_H

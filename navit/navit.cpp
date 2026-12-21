@@ -168,7 +168,7 @@ struct mapset *Navit::get_mapset() {
     else {
         dbg(lvl_error, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
     }
-    return NULL;
+    return nullptr;
 }
 
 Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
@@ -190,7 +190,7 @@ char *Navit::get_user_data_directory(int create) {
         dbg(lvl_debug, "creating dir %s", dir);
         if (file_mkdir(dir, 1)) {
             dbg(lvl_error, "failed creating dir %s", dir);
-            return NULL;
+            return nullptr;
         }
     }
     return dir;
@@ -372,18 +372,18 @@ void Navit::autozoom(struct coord *c, int speed) {
      * perspective etc. Quite rough, but should be enough. */
 
     if (w > h) {
-        new_scale = (double)distance / h * 16;
+        new_scale = static_cast<double>(distance) / h * 16;
     }
     else {
-        new_scale = (double)distance / w * 16;
+        new_scale = static_cast<double>(distance) / w * 16;
     }
 
-    if (abs((int)new_scale - (int)scale_) < 2) {
+    if (abs(static_cast<int>(new_scale) - static_cast<int>(scale_)) < 2) {
         return;  // Smoothing
     }
     if (new_scale > m_config.autozoom_max) new_scale = m_config.autozoom_max;
     if (new_scale < m_config.autozoom_min) new_scale = m_config.autozoom_min;
-    if (new_scale != scale_) scale((long)new_scale, &pc, 0);
+    if (new_scale != scale_) scale(static_cast<long>(new_scale), &pc, 0);
 }
 
 /**
@@ -391,7 +391,7 @@ void Navit::autozoom(struct coord *c, int speed) {
  *
  * @param navit The navit instance
  * @param level The zoom level between 0-18
- * @param p The invariant point (if set to NULL, default to center)
+ * @param p The invariant point (if set to nullptr, default to center)
  * @returns nothing
  */
 
@@ -418,7 +418,7 @@ void Navit::zoom_level(int level, struct point *p) {
  *
  * @param navit The navit instance
  * @param factor The zoom factor, usually 2
- * @param p The invariant point (if set to NULL, default to center)
+ * @param p The invariant point (if set to nullptr, default to center)
  * @returns nothing
  */
 void Navit::zoom_in(int factor, struct point *p) {
@@ -435,7 +435,7 @@ void Navit::zoom_in(int factor, struct point *p) {
  *
  * @param navit The navit instance
  * @param factor The zoom factor, usually 2
- * @param p The invariant point (if set to NULL, default to center)
+ * @param p The invariant point (if set to nullptr, default to center)
  * @returns nothing
  */
 void Navit::zoom_out(int factor, struct point *p) {
@@ -448,22 +448,22 @@ void Navit::zoom_out(int factor, struct point *p) {
 
 void Navit::zoom_in_cursor(int factor) {
     struct point p;
-    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL)) {
+    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, nullptr)) {
         zoom_in(factor, &p);
         m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
     else
-        zoom_in(factor, NULL);
+        zoom_in(factor, nullptr);
 }
 
 void Navit::zoom_out_cursor(int factor) {
     struct point p;
-    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, NULL)) {
+    if (m_plugins.getVehicle() && m_plugins.getVehicle()->getFollowCursor() <= 1 && get_cursor_pnt(&p, 0, nullptr)) {
         zoom_out(2, &p);
         m_plugins.getVehicle()->setFollowCursor(m_plugins.getVehicle()->getFollow());
     }
     else
-        zoom_out(2, NULL);
+        zoom_out(2, nullptr);
 }
 
 void Navit::setPitch(const int &pitch) {
@@ -484,7 +484,7 @@ int Navit::getPitch() {
 }
 void Navit::predraw() {
     m_trans_cursor = m_trans;
-    if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, NULL);
+    if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, nullptr);
 }
 
 void Navit::projection_set(enum projection pro, int draw_) {
@@ -515,7 +515,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
 
         if (Router *router = m_plugins.getRoute()) {
             struct attr attr;
-            get_attr(attr_waypoints_flag, &attr, NULL);
+            get_attr(attr_waypoints_flag, &attr, nullptr);
             if (!c) {
                 router->setDestinations({}, async != 0);
             }
@@ -616,9 +616,9 @@ int Navit::get_destination_count() {
 }
 
 char *Navit::get_destination_description(int n) {
-    if (!m_plugins.getRoute()) return NULL;
+    if (!m_plugins.getRoute()) return nullptr;
     const QByteArray utf8 = m_plugins.getRoute()->destinationDescription(n).toUtf8();
-    return utf8.isEmpty() ? NULL : c_string(utf8.toStdString());
+    return utf8.isEmpty() ? nullptr : c_string(utf8.toStdString());
 }
 
 void Navit::remove_nth_waypoint(int n) {
@@ -629,7 +629,7 @@ void Navit::remove_nth_waypoint(int n) {
             save_destinations({});
         }
         else {
-            set_destination(NULL, NULL, 0);
+            set_destination(nullptr, nullptr, 0);
         }
     });
 }
@@ -642,7 +642,7 @@ void Navit::remove_waypoint() {
             save_destinations({});
         }
         else {
-            set_destination(NULL, NULL, 0);
+            set_destination(nullptr, nullptr, 0);
         }
     });
 }
@@ -869,7 +869,7 @@ void Navit::set_cursor() {
  * @param p Receives the screen coordinates for the cursor
  * @param keep_orientation Whether to maintain the current map orientation. If false, the map will be
  * rotated so that the bearing of the vehicle is up.
- * @param dir Receives the new map orientation as requested by `screen_orientation` (can be `NULL`)
+ * @param dir Receives the new map orientation as requested by `screen_orientation` (can be `nullptr`)
  *
  * @return Always 1
  */
@@ -1194,7 +1194,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             break;
         case attr_displaylist:
             attr->u.displaylist = &m_displaylist;
-            return (attr->u.displaylist != NULL);
+            return attr->u.displaylist != nullptr;
         case attr_follow:
             if (!m_plugins.getVehicle()) return 0;
             if (!m_plugins.getVehicle()) return 0;
@@ -1352,7 +1352,7 @@ static int coord_not_set(struct coord c) { return !(c.x || c.y); }
  *
  * @param this_ The navit instance
  * @param nv vehicle to draw
- * @param pnt Screen coordinates of the vehicle. If NULL, position stored in nv is used.
+ * @param pnt Screen coordinates of the vehicle. If nullptr, position stored in nv is used.
  * @returns nothing
  */
 
@@ -1462,7 +1462,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
                 break;
             }
             case 2:
-                set_destination(NULL, NULL, 0);
+                set_destination(nullptr, nullptr, 0);
                 break;
         }
     }

@@ -1,5 +1,4 @@
-#ifndef NAVITPOIMODEL_H
-#define NAVITPOIMODEL_H
+#pragma once
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -57,5 +56,3 @@ class NavitPOIModel : public QAbstractListModel {
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
     static QString label(const PoiResult &poi);
 };
-
-#endif  // NAVITPOIMODEL_H

@@ -196,7 +196,7 @@ bool uncompress(unsigned char *dest, int dest_size, const unsigned char *source,
  *
  * @param options attr_readwrite to be able to write, attr_create to create the file or remove its content, attr_cache
  *                (default 1) to keep the data that is read. Files with an attr_url aren't supported at the moment.
- * @return NULL if it can't be opened
+ * @return nullptr if it can't be opened
  */
 struct file *file_create(const char *name, struct attr **options) {
     if (const attr *url = find_option(options, attr_url)) {
@@ -255,7 +255,7 @@ int file_mmap(struct file *file) {
     return 1;
 }
 
-/** @return NULL if the file doesn't have that much data. Otherwise it has to be freed with file_data_free() */
+/** @return nullptr if the file doesn't have that much data. Otherwise it has to be freed with file_data_free() */
 unsigned char *file_data_read(struct file *file, long long offset, int size) {
     FileImpl *f = impl(file);
     if (f->begin) return offset >= 0 && size >= 0 && offset + size <= f->size ? f->begin + offset : nullptr;

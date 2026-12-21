@@ -1,5 +1,4 @@
-#ifndef NAVITCONTROLLER_H
-#define NAVITCONTROLLER_H
+#pragma once
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
@@ -67,5 +66,3 @@ class NavitController : public QObject {
     NavitInterface &m_navit;
     NavitGraphicsInterface &m_graphics;
 };
-
-#endif  // NAVITCONTROLLER_H

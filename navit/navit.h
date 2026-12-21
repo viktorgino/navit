@@ -17,8 +17,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifndef NAVIT_NAVIT_H
-#define NAVIT_NAVIT_H
+#pragma once
 
 #include <atomic>
 #include <memory>
@@ -227,5 +226,3 @@ class Navit : public QObject, public NavitInterface {
     double getDirection(Vehicle *vehicle);
 };
 /* end of prototypes */
-
-#endif

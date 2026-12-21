@@ -1,5 +1,4 @@
-#ifndef NAVIT_DISPLAYLIST_GRAPHICS_H
-#define NAVIT_DISPLAYLIST_GRAPHICS_H
+#pragma once
 
 #include <optional>
 #include <span>
@@ -101,4 +100,3 @@ class GraphicsDisplayList {
     void append_route_items();
     bool displayitem_within_dist(const displayitem &di, Point2i p, int dist);
 };
-#endif

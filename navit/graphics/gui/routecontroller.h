@@ -1,5 +1,4 @@
-#ifndef ROUTECONTROLLER_H
-#define ROUTECONTROLLER_H
+#pragma once
 
 #include <memory>
 
@@ -67,5 +66,3 @@ class RouteController : public QObject {
     void setDestinations(const QStringList &destinations);
     void showLastDestination();
 };
-
-#endif  // ROUTECONTROLLER_H

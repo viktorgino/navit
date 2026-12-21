@@ -17,8 +17,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifndef NAVIT_VEHICLE_H
-#define NAVIT_VEHICLE_H
+#pragma once
 
 #include <QObject>
 #include "NavitInterfaces.h"
@@ -112,5 +111,3 @@ class Vehicle : public QObject {
      * reports a position. */
     std::unique_ptr<NavitVehiclePlugin> m_plugin;
 };
-
-#endif

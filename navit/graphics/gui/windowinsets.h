@@ -1,5 +1,4 @@
-#ifndef WINDOWINSETS_H
-#define WINDOWINSETS_H
+#pragma once
 
 #include <QMargins>
 #include <QObject>
@@ -56,5 +55,3 @@ class WindowInsets : public QObject {
         return ret;
     }
 };
-
-#endif  // WINDOWINSETS_H

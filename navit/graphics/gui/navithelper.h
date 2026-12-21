@@ -1,5 +1,4 @@
-#ifndef NAVITHELPER_H
-#define NAVITHELPER_H
+#pragma once
 
 #include <QString>
 #include <QDebug>
@@ -46,5 +45,3 @@ class NavitHelper {
      */
     static QString get_icon(Layout &layout, ItemType type, const QString &custom_icon = {});
 };
-
-#endif  // NAVITHELPER_H

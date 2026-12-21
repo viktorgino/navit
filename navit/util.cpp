@@ -247,7 +247,7 @@ int compare_name_systematic(const char *s1, const char *s2) {
  *
  * Usage is similar to the familiar C functions that take a format string and a variable argument list.
  *
- * Return value is a concatenation of `buffer` (unless it is NULL) and `fmt`, with the remaining arguments
+ * Return value is a concatenation of `buffer` (unless it is nullptr) and `fmt`, with the remaining arguments
  * inserted into `fmt`.
  *
  * @param buffer An existing string, can be null and will be freed by this function
@@ -306,7 +306,7 @@ void square_shape_str(char *s) {
     target_cols = target_cols + target_cols / 10; /* Allow 10% extra on columns */
 
     cur_cols = 0;
-    last_break = NULL;
+    last_break = nullptr;
     for (c = s; *c != '\0'; c++) {
         if (*c == ' ') {
             if (cur_cols >= target_cols) { /* This line is too long, break at the previous non alnum character */

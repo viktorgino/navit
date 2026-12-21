@@ -1,5 +1,4 @@
-#ifndef NAVITOPTIONSMODEL_H
-#define NAVITOPTIONSMODEL_H
+#pragma once
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -129,5 +128,3 @@ class NavitVehiclesModel : public NavitOptionsModel {
     QList<Option> read(NavitInterface &navit) override;
     void apply(NavitInterface &navit, int row, const Option &option) override;
 };
-
-#endif  // NAVITOPTIONSMODEL_H

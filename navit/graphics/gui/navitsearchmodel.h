@@ -1,5 +1,4 @@
-#ifndef NAVITSEARCHMODEL_H
-#define NAVITSEARCHMODEL_H
+#pragma once
 
 #include <array>
 #include <optional>
@@ -115,5 +114,3 @@ class NavitSearchModel : public QAbstractListModel {
     QString getStreet() const { return selectedName(SearchStreet); }
     QString getHouse() const { return selectedName(SearchHouse); }
 };
-
-#endif  // NAVITSEARCHMODEL_H

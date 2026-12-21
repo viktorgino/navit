@@ -87,7 +87,7 @@ void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite) {
     m_need_resize = 1;
     m_cursor = cursor;
 
-    /* if the graphics was already created, but a NULL cursor was set, we need to disable
+    /* if the graphics was already created, but a nullptr cursor was set, we need to disable
      * otherwise stale overlay
      */
     if (m_gra) {
@@ -124,8 +124,8 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
         /* since we rotate the rectangle around the center to indicate direction, the overlay needs to be at least the
          * radius of the out circle big. The +1 compensates the rounding error.
          */
-        m_real_w = (int)radius + 1;
-        m_real_h = (int)radius + 1;
+        m_real_w = static_cast<int>(radius) + 1;
+        m_real_h = static_cast<int>(radius) + 1;
 
         /* set transform center to the middle of the cursor */
         m_trans.setScreenCenter({m_real_w / 2, m_real_h / 2});

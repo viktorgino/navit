@@ -81,7 +81,7 @@ long long geom_poly_area(struct coord *c, int count) {
     int i, j = 0;
     for (i = 0; i < count; i++) {
         if (++j == count) j = 0;
-        area += (long long)(c[i].x + c[j].x) * (c[i].y - c[j].y);
+        area += static_cast<long long>(c[i].x + c[j].x) * (c[i].y - c[j].y);
     }
     return area / 2;
 }
@@ -99,7 +99,6 @@ int geom_poly_centroid(struct coord *p, int count, struct coord *c) {
     int i, j;
     long long x0 = p[0].x, y0 = p[0].y, xi, yi, xj, yj;
 
-    /*fprintf(stderr,"area="LONGLONG_FMT"\n", area );*/
     for (i = 0, j = 0; i < count; i++) {
         if (++j == count) j = 0;
         xi = p[i].x - x0;
@@ -173,7 +172,7 @@ int geom_poly_point_inside(struct coord *cp, int count, struct coord *c) {
     struct coord *last = cp + count - 1;
     while (cp < last) {
         if ((cp[0].y > c->y) != (cp[1].y > c->y) &&
-            c->x < ((long long)cp[1].x - cp[0].x) * (c->y - cp[0].y) / (cp[1].y - cp[0].y) + cp[0].x) {
+            c->x < (static_cast<long long>(cp[1].x) - cp[0].x) * (c->y - cp[0].y) / (cp[1].y - cp[0].y) + cp[0].x) {
             ret = !ret;
         }
         cp++;

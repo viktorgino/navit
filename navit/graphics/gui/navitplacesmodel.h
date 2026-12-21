@@ -1,5 +1,4 @@
-#ifndef NAVITPLACESMODEL_H
-#define NAVITPLACESMODEL_H
+#pragma once
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -48,5 +47,3 @@ class NavitPlacesModel : public QAbstractListModel {
 
     QPoint coordinate(int index) const;
 };
-
-#endif  // NAVITPLACESMODEL_H

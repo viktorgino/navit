@@ -80,7 +80,11 @@ extern "C" {
 #define callback_list_call_attr_3(cbl, type, p1, p2, p3) callback_list_call_attr_args(cbl, type, 3, p1, p2, p3)
 #define callback_list_call_attr_4(cbl, type, p1, p2, p3, p4) callback_list_call_attr_args(cbl, type, 4, p1, p2, p3, p4)
 
+#ifdef __cplusplus
+#define callback_cast(x) reinterpret_cast<void (*)(void)>(x)
+#else
 #define callback_cast(x) (void (*)(void))(x)
+#endif
 #ifdef __cplusplus
 }
 #endif

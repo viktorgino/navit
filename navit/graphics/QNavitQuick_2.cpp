@@ -173,7 +173,7 @@ void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
 
 void QNavitQuick_2::setTracking(bool tracking) { setNavitNumProperty(attr_tracking, tracking); }
 
-void QNavitQuick_2::setAutozoom(bool autoZoom) { setNavitNumProperty(attr_autozoom_active, (int)autoZoom); }
+void QNavitQuick_2::setAutozoom(bool autoZoom) { setNavitNumProperty(attr_autozoom_active, autoZoom ? 1 : 0); }
 
 void QNavitQuick_2::setOrientation(int orientation) { setNavitNumProperty(attr_orientation, orientation); }
 

@@ -281,7 +281,7 @@ NavitInterface &Graphics::get_navit_interface() { return m_navit; }
  * @param this The graphics instance
  * @param type The attribute type to search for
  * @param attr Points to a {@code struct attr} which will receive the attribute
- * @param iter An iterator. This parameter may be NULL.
+ * @param iter An iterator. This parameter may be nullptr.
  *
  * @return True if a matching attribute was found, false if not.
  *
@@ -508,7 +508,7 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
         i = pathi - ext + len;
 
         /* Dont allow too long or too short file name extensions*/
-        if (ext && ((i > 5) || (i < 1))) ext = NULL;
+        if (ext && ((i > 5) || (i < 1))) ext = nullptr;
 
         /* Search for _w_h name part, begin from char before extension if it exists */
         if (ext)
@@ -816,7 +816,7 @@ int Graphics::show_native_keyboard(struct graphics_keyboard *kbd) {
  * expecting user input, allowing the input method to take the appropriate action.
  *
  * The graphics plugin must free any data it has stored in {@code kbd->gra_priv} and reset the pointer
- * to {@code NULL} to indicate it has done so.
+ * to {@code nullptr} to indicate it has done so.
  *
  * The caller may free {@code kbd} after this function returns.
  *
@@ -862,7 +862,7 @@ void Graphics::label_line(
         dy *= 32;
         lsq = dx * dx + dy * dy;
         if (lsq > tlsq) {
-            l = (int)sqrtf(lsq);
+            l = static_cast<int>(sqrtf(lsq));
             x = points[i].x;
             y = points[i].y;
             if (dx < 0) {
@@ -1021,23 +1021,23 @@ static void clip_line_endoint_to_rect_edge(
     // overflow (i.e. undefined behaviour) at high
     // zoom levels.
     if (rel_pos & LEFT_OF) {
-        p->y += (((float)clip_rect->lu.x) - p->x) * dy / dx;
-        p->w += (((float)clip_rect->lu.x) - p->x) * dw / dx;
+        p->y += (static_cast<float>(clip_rect->lu.x) - p->x) * dy / dx;
+        p->w += (static_cast<float>(clip_rect->lu.x) - p->x) * dw / dx;
         p->x = clip_rect->lu.x;
     }
     else if (rel_pos & RIGHT_OF) {
-        p->y += (((float)clip_rect->rl.x) - p->x) * dy / dx;
-        p->w += (((float)clip_rect->rl.x) - p->x) * dw / dx;
+        p->y += (static_cast<float>(clip_rect->rl.x) - p->x) * dy / dx;
+        p->w += (static_cast<float>(clip_rect->rl.x) - p->x) * dw / dx;
         p->x = clip_rect->rl.x;
     }
     else if (rel_pos & ABOVE) {
-        p->x += (((float)clip_rect->lu.y) - p->y) * dx / dy;
-        p->w += (((float)clip_rect->lu.y) - p->y) * dw / dy;
+        p->x += (static_cast<float>(clip_rect->lu.y) - p->y) * dx / dy;
+        p->w += (static_cast<float>(clip_rect->lu.y) - p->y) * dw / dy;
         p->y = clip_rect->lu.y;
     }
     else if (rel_pos & BELOW) {
-        p->x += (((float)clip_rect->rl.y) - p->y) * dx / dy;
-        p->w += (((float)clip_rect->rl.y) - p->y) * dw / dy;
+        p->x += (static_cast<float>(clip_rect->rl.y) - p->y) * dx / dy;
+        p->w += (static_cast<float>(clip_rect->rl.y) - p->y) * dw / dy;
         p->y = clip_rect->rl.y;
     }
 }
@@ -1160,13 +1160,13 @@ static Point2i poly_intersection(Point2i p1, Point2i p2, const struct point_rect
     const int dy = p2.y - p1.y;
     switch (edge) {
         case 0:
-            return {r.lu.x, static_cast<int>(p1.y + ((float)r.lu.x - p1.x) * dy / dx)};
+            return {r.lu.x, static_cast<int>(p1.y + (static_cast<float>(r.lu.x) - p1.x) * dy / dx)};
         case 1:
-            return {r.rl.x, static_cast<int>(p1.y + ((float)r.rl.x - p1.x) * dy / dx)};
+            return {r.rl.x, static_cast<int>(p1.y + (static_cast<float>(r.rl.x) - p1.x) * dy / dx)};
         case 2:
-            return {static_cast<int>(p1.x + ((float)r.lu.y - p1.y) * dx / dy), r.lu.y};
+            return {static_cast<int>(p1.x + (static_cast<float>(r.lu.y) - p1.y) * dx / dy), r.lu.y};
         default:
-            return {static_cast<int>(p1.x + ((float)r.rl.y - p1.y) * dx / dy), r.rl.y};
+            return {static_cast<int>(p1.x + (static_cast<float>(r.rl.y) - p1.y) * dx / dy), r.rl.y};
     }
 }
 
@@ -1277,7 +1277,8 @@ void Graphics::multiline_label_draw(
     const int max_lines = 10;
     QStringList label_lines = label.split("\n");
     if (label_lines.size() > max_lines) { /* Does label_nblines overflows the number of entries in array label_lines? */
-        dbg(lvl_warning, "Too many lines (%d) in label, truncating to %d", (int)label_lines.size(), max_lines);
+        dbg(lvl_warning, "Too many lines (%d) in label, truncating to %d", static_cast<int>(label_lines.size()),
+            max_lines);
         label_lines.resize(max_lines);
     }
     /* Horizontally, we position the label next to the specified point (on the right handside) */
@@ -1315,7 +1316,7 @@ void Graphics::displayitem_draw_polygon(
         QString path = texture_path(contextPolygon->getSrc());
         const struct graphics_image *texture = image_new_scaled_rotated(
             path, contextPolygon->getW(), contextPolygon->getH(), contextPolygon->getRotation());
-        if (texture != NULL) dc->gc->set_texture(texture);
+        if (texture) dc->gc->set_texture(texture);
     }
     if (!holes.empty())
         draw_polygon_with_holes_clipped(dc->gc.get(), pa, holes);
@@ -1550,7 +1551,7 @@ void Graphics::draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char
         else
             di.coords.assign(coords.begin(), coords.end());
         dc.element = element;
-        displayitems_draw({&di, 1}, NULL, &dc);
+        displayitems_draw({&di, 1}, nullptr, &dc);
     }
 }
 
