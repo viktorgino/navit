@@ -3,14 +3,13 @@
 #include <algorithm>
 
 #include "core/c_memory.h"
-#include "core/countries_c.h"
 
 extern "C" {
 #include "linguistics.h"
 #include "navit_nls.h"
 }
 
-/* If you update this list, look at country_table in maptool/osm.c also */
+/* If you update this list, look at country_table in maptool/osm.c of upstream Navit also */
 static constexpr Country country_table[] = {
     {20, "AND", "AD", "AND", _n("Andorra")},
     {784, "UAE", "AE", "ARE", _n("United Arab Emirates")},
@@ -278,11 +277,6 @@ const Country *find_country(int id) {
 const Country *find_country(std::string_view code) {
     const auto it = std::ranges::find(country_table, code, &Country::iso2);
     return it != std::end(country_table) ? it : nullptr;
-}
-
-int country_id_from_iso2(const char *code) {
-    const Country *country = code ? find_country(QByteArray(code).toUpper().toStdString()) : nullptr;
-    return country ? country->id : 0;
 }
 
 std::vector<const Country *> search_countries(const QString &text, bool partial) {

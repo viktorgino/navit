@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <set>
 
-#include "core/countries_c.h"
 #include "core/geometry.h"
 #include "core/house_numbers.h"
 #include "core/search_service.h"
@@ -157,10 +156,6 @@ class TestSearch : public QObject {
         QVERIFY(ids.size() > 240);
         QVERIFY(!find_country(0));
         QVERIFY(!find_country("xx"));
-        QCOMPARE(country_id_from_iso2("DE"), 276);
-        QCOMPARE(country_id_from_iso2("de"), 276);
-        QCOMPARE(country_id_from_iso2("xx"), 0);
-        QCOMPARE(country_id_from_iso2(nullptr), 0);
     }
 
     void houseNumbers_data() {

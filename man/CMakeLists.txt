@@ -1,4 +1,3 @@
-install(FILES maptool.1 DESTINATION ${MAN_DIR})
 if(NOT DEFINED NAVIT_BINARY)
     set(NAVIT_BINARY navit)
 endif()

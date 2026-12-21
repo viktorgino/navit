@@ -25,7 +25,10 @@ Optional, CMake uses them if they are installed:
 
 .. note::
 
-   Navit itself doesn't need GLib, protobuf-c, fontconfig or Freetype. Only maptool needs GLib and protobuf-c.
+   Navit doesn't need GLib, protobuf-c, fontconfig or Freetype.
+
+   maptool, which makes maps from OpenStreetMap data, is not part of this source tree any more. Use the maptool of
+   `upstream Navit <https://github.com/navit-gps/navit>`_, the format of the maps is the same.
 
 On Debian 13 (trixie), the script of the job ``embedded-linux`` in ``.github/workflows/ci.yml`` lists the packages.
 Packages of Navit have to depend on ``qt6-svg-plugins`` and on the ``qml6-module-…`` packages of that list, otherwise
@@ -59,10 +62,6 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
-
-``BUILD_MAPTOOL``
-  Also builds maptool, which makes maps from OpenStreetMap data. It needs a 64 bit system, pkg-config, GLib, protobuf-c
-  and its compiler ``protoc-c``.
 
 Embedded Linux
 ==============

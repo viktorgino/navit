@@ -118,7 +118,7 @@ Use of libraries
 ----------------
 
  * Navit uses Qt 6 and the C++ standard library. New code should use these, and not add other libraries without a discussion.
- * Navit doesn't use GLib. The remaining C code uses the functions of `core/c_memory.h` and `core/c_collections.h`, for example `c_new()`, `c_free()` and `c_strdup()`. Only maptool still needs GLib.
+ * Navit doesn't use GLib. The remaining C code uses the functions of `core/c_memory.h` and `core/c_collections.h`, for example `c_new()`, `c_free()` and `c_strdup()`.
 
 Comments
 --------

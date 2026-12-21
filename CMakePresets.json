@@ -9,8 +9,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "NAVIT_ENABLE_SANITIZERS": "ON",
-        "BUILD_MAPTOOL": "OFF"
+        "NAVIT_ENABLE_SANITIZERS": "ON"
       },
       "condition": {
         "type": "equals",
@@ -25,8 +24,7 @@
       "binaryDir": "${sourceDir}/build-linux-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "BUILD_MAPTOOL": "OFF"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       },
       "condition": {
         "type": "equals",
@@ -41,8 +39,7 @@
       "binaryDir": "${sourceDir}/build-embedded-linux",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "$env{OECORE_NATIVE_SYSROOT}/usr/share/cmake/OEToolchainConfig.cmake",
-        "BUILD_MAPTOOL": "OFF"
+        "CMAKE_TOOLCHAIN_FILE": "$env{OECORE_NATIVE_SYSROOT}/usr/share/cmake/OEToolchainConfig.cmake"
       },
       "condition": {
         "type": "equals",
@@ -57,8 +54,7 @@
       "binaryDir": "${sourceDir}/build-windows-msvc",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "BUILD_MAPTOOL": "OFF"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       },
       "condition": {
         "type": "equals",
@@ -75,8 +71,7 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
         "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "BUILD_MAPTOOL": "OFF"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       },
       "condition": {
         "type": "equals",

@@ -64,7 +64,6 @@ constexpr SourceName sources[] = {
     {"maps.", lcMap},
     {"mapset", lcMap},
     {"maptype", lcMap},
-    {"maptool", lcMap},
     {"file.", lcMap},
     {"cache.", lcMap},
     {"vehicle", lcVehicle},

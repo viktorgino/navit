@@ -41,8 +41,6 @@ jobs:
             cxx: clang++
           - build_type: Debug
             options: -DNAVIT_ENABLE_SANITIZERS=ON -DNAVIT_ENABLE_TRAFFIC=ON
-          - build_type: Release
-            options: -DBUILD_MAPTOOL=ON
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.cxx }}
@@ -54,11 +52,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             ninja-build zlib1g-dev liblzma-dev libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
             libspeechd2 fonts-dejavu-core
-      - name: Install dependencies of maptool
-        if: matrix.build_type == 'Release'
-        run: >
-          sudo apt-get install -y --no-install-recommends
-          pkg-config libglib2.0-dev libprotobuf-c-dev protobuf-c-compiler
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -135,8 +128,7 @@ jobs:
   embedded-linux:
     name: Embedded Linux ARM64
     runs-on: ubuntu-24.04-arm
-    # The Qt of the distribution, as on devices with Debian. GLib's and protobuf-c's headers aren't installed, only
-    # maptool needs them.
+    # The Qt of the distribution, as on devices with Debian.
     container: debian:trixie
     timeout-minutes: 90
     steps:

@@ -146,7 +146,6 @@ if(EXTRA_DEFINES)
 endif()
 
 # Core feature flags
-option(BUILD_MAPTOOL "Build maptool, which makes maps from OpenStreetMap data. Needs GLib and protobuf-c" OFF)
 option(USE_ROUTING "Enable routing support" ON)
 option(NAVIT_STATIC_PLUGINS "Link the core library and all plugins into the programs" OFF)
 option(USE_SVG "Enable SVG icons" ON)
@@ -245,14 +244,10 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY
 message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
 message(STATUS "NAVIT_ENABLE_TRAFFIC: ${NAVIT_ENABLE_TRAFFIC}")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
-message(STATUS "BUILD_MAPTOOL: ${BUILD_MAPTOOL}")
 
 include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
 
 enable_testing()
 add_subdirectory(navit)
-if(BUILD_MAPTOOL)
-    add_subdirectory(navit/maptool)
-endif()
 add_subdirectory(po)
 add_subdirectory(tests)
