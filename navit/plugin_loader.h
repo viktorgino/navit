@@ -53,7 +53,7 @@ class PluginLoader : public QObject {
 
     Vehicle *m_current_vehicle = nullptr;
     Tracking *m_current_tracking = nullptr;
-    Router *m_current_route = nullptr;
+    std::unique_ptr<Router> m_current_route;
     std::unique_ptr<struct route> m_route_bridge;
     navigation *m_current_navigation = nullptr;
     mapset *m_current_mapset = nullptr;

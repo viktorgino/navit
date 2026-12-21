@@ -172,6 +172,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     init();
 
     CoreThread::start();
+    if (Router *router = m_plugins.getRoute()) CoreThread::adopt(router);
 }
 
 // m_plugins.getMapset()
@@ -2003,6 +2004,8 @@ void Navit::shutdown() {
     if (Router *router = m_plugins.getRoute()) {
         router->cancel();
         router->waitForIdle();
+        QThread *caller = QThread::currentThread();
+        CoreThread::run([router, caller] { router->moveToThread(caller); }, true);
     }
     CoreThread::stop();
 }
