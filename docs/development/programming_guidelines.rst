@@ -13,7 +13,7 @@ Those enforce the coding style for our C and Java files. During this phase we ha
  * verification that the modified files don't contain trailing spaces.
    You can use `sed 's/\s*$//' -i "$f"` if you want to clean your files before pushing your PR.
  * verification that the style of our C and C++  code is respected using `astyle`
-   (to the exception of the following folders: `navit/support/`, `navit/fib-1.1/`, `navit/traffic/permanentrestrictions/`).
+   (to the exception of the folder `navit/traffic/permanentrestrictions/`).
    You can use the following command on the files you are modifying (replacing `$f` by your file name):
    `astyle --indent=spaces=4 --style=attach -n --max-code-length=120 -xf -xh "${f}"`
  * verification that the style of our Java code follows our standards using `./gradlew checkstyleMain`
@@ -117,12 +117,8 @@ use
 Use of libraries
 ----------------
 
- * Navit uses `GLIB <http://developer.gnome.org/glib/>`_ extensively. In general, code should use GLib's functions in preference to functions from libc.
-   For example, use `g_new()` / `g_free()` / `g_realloc()`, rather than `malloc()` / `free()` / `realloc()`, `g_strdup()` rather than `strdup()`, `g_strcmp0()` rather than `strcmp()` etc.
- * Unfortunately, not all platforms that Navit runs on have a native GLib version.
-   For these platforms, there is code replacing these libraries under `navit/support/`.
-   Take care to only use functions from GLib (or other libraries), that is also present under `navit/support/`.
-   If you need something that is not present there, please discuss it on IRC - it may be possible to add it to the support code.
+ * Navit uses Qt 6 and the C++ standard library. New code should use these, and not add other libraries without a discussion.
+ * Navit doesn't use GLib. The remaining C code uses the functions of `core/c_memory.h` and `core/c_collections.h`, for example `c_new()`, `c_free()` and `c_strdup()`. Only maptool still needs GLib.
 
 Comments
 --------

@@ -94,24 +94,6 @@ macro(module_add_library MODULE_NAME)
     endif()
 endmacro(module_add_library)
 
-macro(supportlib_add_library LIB_NAME)
-    add_library(${LIB_NAME} ${ARGN})
-    target_link_libraries(${LIB_NAME} ${${LIB_NAME}_LIBS})
-    set_target_properties(${LIB_NAME} PROPERTIES COMPILE_FLAGS "${NAVIT_COMPILE_FLAGS}")
-    set_target_properties(${LIB_NAME} PROPERTIES COMPILE_DEFINITIONS "MODULE=${LIB_NAME}")
-    install(
-        TARGETS ${LIB_NAME}
-        DESTINATION ${LIB_DIR}/${${LIB_NAME}_TYPE}
-        PERMISSIONS
-            OWNER_READ
-            OWNER_WRITE
-            OWNER_EXECUTE
-            GROUP_READ
-            GROUP_EXECUTE
-            WORLD_READ
-            WORLD_EXECUTE)
-endmacro(supportlib_add_library)
-
 macro(message_error)
     set(NAVIT_DEPENDENCY_ERROR 1)
     message(SEND_ERROR ${ARGN})

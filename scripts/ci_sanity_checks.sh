@@ -25,7 +25,7 @@ check_diff(){
 
 # List the files that are different from the trunk
 for f in $(git diff --name-only refs/remotes/origin/trunk | sort -u); do
-    if [[ "${f}" =~ navit/support/ ]] || [[ "${f}" =~ navit/fib-1\.1/ ]] || [[ "${f}" =~ navit/traffic/permanentrestrictions/ ]] ; then
+    if [[ "${f}" =~ navit/traffic/permanentrestrictions/ ]] ; then
         echo "[DEBUG] Skipping file ${f} ..."
         continue
     fi

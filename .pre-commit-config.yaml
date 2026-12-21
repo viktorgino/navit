@@ -2,8 +2,6 @@
 # Run on everything:  pre-commit run --all-files
 exclude: |
   (?x)^(
-    navit/fib-1\.1/|
-    navit/support/|
     navit/graphics/gui/NavitGUI/assets/|
     po/|
     docs/

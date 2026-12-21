@@ -37,8 +37,6 @@ Builds:
     gradle:
       - yes
     output: build/outputs/apk/release/navit-release.apk
-    rm:
-      - navit/support/espeak/espeak-data/*
     prebuild:
       - sed -i -e '/gradlew/d' scripts/build_android.sh
     build: scripts/build_android.sh
