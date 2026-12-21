@@ -54,7 +54,6 @@ extern "C" {
     struct layout;
     struct mapset;
     struct message;
-    struct navigation;
     struct transformation;
     struct item;
 
@@ -87,8 +86,9 @@ class Navit : public QObject, public NavitInterface {
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
     int set_attr(struct attr *attr) override;
-    struct navigation *get_navigation() override;
+    Navigation *get_navigation() override;
     Router *get_route() override;
+    SpeechService *get_speech() override;
     void zoom_level(int level, struct point *p) override;
     void set_destination(struct pcoord *c, const char *description, int async) override;
     int get_width() override;
@@ -189,9 +189,7 @@ class Navit : public QObject, public NavitInterface {
     struct transformation m_trans;        /**< The view on the map */
     struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
     struct compass *m_compass = nullptr;
-    struct speech *m_speech = nullptr;
     struct window *m_win = nullptr;
-    struct callback *m_nav_speech_cb = nullptr, *m_roadbook_callback = nullptr;
     struct datawindow *m_roadbook_window = nullptr;
     struct messagelist *m_messages = nullptr;
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};

@@ -15,6 +15,7 @@ void PluginLoader::loadModules() {
     loadTracking(m_navitConfig.tracking);
     loadRoute(m_navitConfig.route);
     loadNavigation(m_navitConfig.navigation);
+    loadSpeech(m_navitConfig.speech);
     loadMapsets(m_navitConfig.mapsets);
 }
 
@@ -88,36 +89,20 @@ void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
 
 void PluginLoader::loadRoute(NavitRouteConfig &route) {
     m_current_route = std::make_unique<Router>(route.destination_distance > 0 ? route.destination_distance : 50);
-    m_route_bridge = std::make_unique<struct route>(m_current_route.get());
 }
 
 void PluginLoader::loadNavigation(NavitNavigationConfig &navigation) {
-    struct attr parent{};
-    parent.type = attr_navit;
-    parent.u.navit = m_navit;
+    m_current_navigation = std::make_unique<Navigation>();
+    m_current_navigation->loadConfig(navigation);
+    if (m_current_route) m_current_navigation->setRouter(m_current_route.get());
+}
 
-    struct attr *attrs[] = {nullptr};
-    m_current_navigation = navigation_new(&parent, attrs);
-    if (!m_current_navigation) return;
-
-    for (const NavitAnnounceConfig *announce : navigation.announce) {
-        if (!announce) continue;
-        for (const QString &type : announce->type.split(",")) {
-            QByteArray typeBytes = type.trimmed().toLocal8Bit();
-            item_type itemType = item_from_name(typeBytes.constData());
-            int level[] = {
-                announce->level0,
-                announce->level1,
-                announce->level2,
-            };
-
-            if (itemType != type_none) {
-                navigation_set_announce(m_current_navigation, itemType, level);
-            }
-            else {
-                qCWarning(lcConfig) << "Invalid type for announcement:" << type;
-            }
-        }
+void PluginLoader::loadSpeech(NavitSpeechConfig &speech) {
+    m_current_speech = std::make_unique<SpeechService>();
+    m_current_speech->configure(speech);
+    if (m_current_navigation) {
+        connect(
+            m_current_navigation.get(), &Navigation::announceRequested, m_current_speech.get(), &SpeechService::speak);
     }
 }
 
@@ -170,9 +155,9 @@ Tracking *PluginLoader::getTracking() { return m_current_tracking; }
 
 Router *PluginLoader::getRoute() { return m_current_route.get(); }
 
-struct route *PluginLoader::getRouteBridge() { return m_route_bridge.get(); }
+Navigation *PluginLoader::getNavigation() { return m_current_navigation.get(); }
 
-navigation *PluginLoader::getNavigation() { return m_current_navigation; }
+SpeechService *PluginLoader::getSpeech() { return m_current_speech.get(); }
 
 Vehicle *PluginLoader::getVehicle() { return m_current_vehicle; }
 

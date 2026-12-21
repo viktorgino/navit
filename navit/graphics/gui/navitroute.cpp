@@ -6,6 +6,7 @@
 
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/navigation.h"
 #include "core/router.h"
 #include "core/tracking.h"
 
@@ -58,25 +59,21 @@ QString take_text(char *text) {
     return ret;
 }
 
-void read_navigation(struct navigation *nav, RouteSnapshot &ret) {
-    struct attr attr;
-    if (navigation_get_attr(nav, attr_nav_status, &attr, nullptr)) ret.status = int(attr.u.num);
-    struct map *map = navigation_get_map(nav);
-    if (!map) return;
+void read_navigation(const Navigation *nav, RouteSnapshot &ret) {
+    ret.status = static_cast<int>(nav->status());
+    const QList<Maneuver> list = nav->maneuvers();
     ret.directions.emplace();
-    MapCursor cursor({Map(map)});
-    for (int i = 0; MapItem *item = cursor.next(); i++) {
-        const QString direction = item->text(attr_navigation_long);
-        if (!direction.isEmpty()) *ret.directions << direction;
-        if (!ret.nextTurnIcon && item->type() != type_nav_position && item->type() != type_nav_none)
-            ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(item->type().name())));
-        if (i != 1) continue;
-
-        /* the first one is the position */
-        if (const std::optional<int> length = item->number(attr_length))
-            ret.nextTurnDistance = QString("%1 meters").arg(*length);
-        const QString name = item->text(attr_street_name), number = item->text(attr_street_name_systematic);
+    for (const Maneuver &m : list) {
+        if (!m.longText.isEmpty()) *ret.directions << m.longText;
+    }
+    if (!list.isEmpty()) {
+        const Maneuver &next = list.first();
+        if (!next.iconId.isEmpty())
+            ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(next.iconId)));
+        ret.nextTurnDistance = Navigation::formatDistance(next.distance, nav->isImperial());
+        const QString name = next.streetName, number = next.streetNameSystematic;
         ret.nextTurn = name.isEmpty() || number.isEmpty() ? name + number : QString("%1 (%2)").arg(name, number);
+        if (ret.nextTurn->isEmpty()) ret.nextTurn = next.shortText;
     }
 }
 
@@ -108,7 +105,7 @@ RouteSnapshot read_snapshot(NavitInterface &navit) {
     CoreThread::run(
         [&] {
             ret.destinationCount = navit.get_destination_count();
-            if (struct navigation *nav = navit.get_navigation()) read_navigation(nav, ret);
+            if (Navigation *nav = navit.get_navigation()) read_navigation(nav, ret);
             if (Router *router = navit.get_route()) read_route(router, ret);
             if (Tracking *tracking = navit.get_tracking()) read_tracking(tracking, ret);
         },
@@ -120,7 +117,10 @@ RouteSnapshot read_snapshot(NavitInterface &navit) {
 
 void NavitRoute::setNavit(NavitInstance *navitInstance) {
     if (m_navitInstance == navitInstance) return;
-    if (m_navitInstance) disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
+    if (m_navitInstance) {
+        disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
+        if (Navigation *nav = m_navitInstance->getNavit().get_navigation()) disconnect(nav, nullptr, this, nullptr);
+    }
     m_navitInstance = navitInstance;
     if (!m_navitInstance) return;
 
@@ -131,6 +131,10 @@ void NavitRoute::setNavit(NavitInstance *navitInstance) {
     connect(signal, &NavitSignals::vehicleMoved, this, &NavitRoute::routeUpdate);
     connect(signal, &NavitSignals::destinationChanged, this, &NavitRoute::destinationUpdate);
     connect(signal, &NavitSignals::routeChanged, this, &NavitRoute::statusUpdate);
+    if (Navigation *nav = navit.get_navigation()) {
+        connect(nav, &Navigation::maneuversUpdated, this, &NavitRoute::routeUpdate);
+        connect(nav, &Navigation::statusChanged, this, &NavitRoute::statusUpdate);
+    }
 
     routeUpdate();
 }
@@ -220,22 +224,18 @@ void NavitRoute::statusUpdate() {
     if (!m_navitInstance) return;
     NavitInterface &navit = m_navitInstance->getNavit();
     std::optional<int> status;
-    CoreThread::run(
-        [&] {
-            struct attr attr;
-            struct navigation *nav = navit.get_navigation();
-            if (nav && navigation_get_attr(nav, attr_nav_status, &attr, nullptr)) status = int(attr.u.num);
-        },
-        true);
+    if (Navigation *nav = navit.get_navigation()) status = static_cast<int>(nav->status());
     setStatus(status);
 }
 
 void NavitRoute::setStatus(std::optional<int> navStatus) {
     if (!navStatus) return;
-    const int status = *navStatus == status_recalculating ? status_routing : *navStatus;
+    const int status = *navStatus == static_cast<int>(NavigationStatus::Recalculating)
+                           ? static_cast<int>(NavigationStatus::Routing)
+                           : *navStatus;
     if (m_status == status) return;
     m_status = static_cast<Status>(status);
-    qCDebug(lcGui) << "status : " << nav_status_to_text(status);
+    qCDebug(lcGui) << "status : " << Navigation::statusName(static_cast<NavigationStatus>(status));
     emit statusChanged();
 }
 

@@ -7,12 +7,12 @@
 #include <QTime>
 #include <QUrl>
 #include <optional>
+#include "core/navigation.h"
 #include "navitinstance.h"
 
 extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
-#include "navit.h"
 
 #include "coord.h"
 #include "attr.h"
@@ -20,9 +20,6 @@ extern "C" {
 #include "transform.h"
 
 #include "mapset.h"
-
-#include "navigation.h"
-#include "graphics.h"
 }
 
 #include "navit.h"
@@ -50,12 +47,12 @@ class NavitRoute : public QObject {
     void statusUpdate();
 
     enum Status {
-        Invalid = status_invalid,
-        NoRoute = status_no_route,
-        Idle = status_no_destination,
-        Calculating = status_calculating,
-        Recalculating = status_recalculating,
-        Navigating = status_routing
+        Invalid = static_cast<int>(NavigationStatus::Invalid),
+        NoRoute = static_cast<int>(NavigationStatus::NoRoute),
+        Idle = static_cast<int>(NavigationStatus::NoDestination),
+        Calculating = static_cast<int>(NavigationStatus::Calculating),
+        Recalculating = static_cast<int>(NavigationStatus::Recalculating),
+        Navigating = static_cast<int>(NavigationStatus::Routing)
     };
 
     Q_ENUMS(Status)

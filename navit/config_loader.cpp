@@ -131,6 +131,7 @@ const static QMap<QString, NewTypeBuilder> typeBuilders{
     {"NavitTrackingConfig*", build_struct<NavitTrackingConfig>},
     {"NavitRouteConfig*", build_struct<NavitRouteConfig>},
     {"NavitNavigationConfig*", build_struct<NavitNavigationConfig>},
+    {"NavitSpeechConfig*", build_struct<NavitSpeechConfig>},
     {"QVector<NavitPluginConfig*>", build_list<NavitPluginConfig>},
     {"QVector<NavitDebugConfig*>", build_list<NavitDebugConfig>},
     {"QVector<NavitVehicleConfig*>", build_list<NavitVehicleConfig>},

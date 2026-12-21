@@ -103,16 +103,8 @@ struct map_priv *map_type_new(
     return nullptr;
 }
 
-struct speech_priv *speech_type_new(
-    const char *type, struct speech_methods *meth, struct attr **attrs, struct attr *parent) {
-    if (auto *factory = PluginRegistry::instance().find<NavitSpeechFactory>(QString::fromUtf8(type)))
-        return factory->create(meth, attrs, parent);
-    qCCritical(lcConfig) << "There is no plugin for speech output with" << type;
-    return nullptr;
-}
-
 struct traffic_priv *traffic_type_new(
-    const char *type, NavitHandle navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) {
+    const char *type, void *navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) {
     if (auto *factory = PluginRegistry::instance().find<NavitTrafficFactory>(QString::fromUtf8(type)))
         return factory->create(navit, meth, attrs, cbl);
     qCCritical(lcTraffic) << "There is no plugin for traffic information from" << type;

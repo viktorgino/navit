@@ -1,22 +1,37 @@
 #pragma once
 
+#include <QString>
 #include <QtPlugin>
+#include <memory>
 
-struct attr;
-struct speech_methods;
-struct speech_priv;
+/**
+ * @brief Interface implemented by TTS speech output backends
+ */
+class NavitSpeechBackend {
+   public:
+    virtual ~NavitSpeechBackend() = default;
 
-/** Implemented by the plugins for speech output, see PluginRegistry */
+    /** Short identifier of the backend (e.g. "qt", "cmdline", "null") */
+    virtual QString name() const = 0;
+    /** Whether the underlying TTS engine is ready to speak */
+    virtual bool isAvailable() const = 0;
+    /** Speak a localized phrase asynchronously; returns true if accepted */
+    virtual bool say(const QString &text) = 0;
+    /** Stop any currently playing utterance */
+    virtual void stop() {}
+    /** Speech rate in [-1.0, 1.0] (0.0 = default) */
+    virtual void setRate(double) {}
+    /** Volume in [0.0, 1.0] */
+    virtual void setVolume(double) {}
+    /** Optional preferred voice name */
+    virtual void setVoice(const QString &) {}
+};
+
+/** Optional Qt plugin factory for external speech backends, see PluginRegistry */
 class NavitSpeechFactory {
    public:
     virtual ~NavitSpeechFactory() = default;
-    /**
-     * @brief Create a speech output
-     *
-     * @param meth Receives the functions of the speech output, see speech.h
-     * @return The private data of the speech output, `nullptr` on failure
-     */
-    virtual struct speech_priv *create(struct speech_methods *meth, struct attr **attrs, struct attr *parent) = 0;
+    virtual std::unique_ptr<NavitSpeechBackend> create(const QString &configData) = 0;
 };
 #define NavitSpeechFactory_iid "navit.NavitSpeechFactory"
 Q_DECLARE_INTERFACE(NavitSpeechFactory, NavitSpeechFactory_iid)

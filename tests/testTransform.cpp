@@ -19,7 +19,6 @@ extern "C" {
 #include "item.h"
 #include "map.h"
 #include "projection.h"
-#include "route.h"
 #include "transform.h"
 #include "zipfile.h"
 }
@@ -70,14 +69,6 @@ class TestTransform : public QObject {
         QCOMPARE(coord_rect_contains(&bad1, &pt), 0);
         QCOMPARE(coord_rect_contains(&bad2, &pt), 0);
         QCOMPARE(coord_rect_contains(&good, &pt), 1);
-
-        struct coord c1 = {-1000000000, -1000000000};
-        struct coord c2 = {1000000000, 1000000000};
-        struct map_selection *sel = route_rect(18, &c1, &c2, 10, 0);
-        QVERIFY(sel != nullptr);
-        QVERIFY(sel->u.c_rect.lu.x <= sel->u.c_rect.rl.x);
-        QVERIFY(sel->u.c_rect.lu.y >= sel->u.c_rect.rl.y);
-        map_selection_destroy(sel);
     }
 
     void transformPoints2DAnd3D() {

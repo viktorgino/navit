@@ -26,7 +26,6 @@
 #include "item.h"
 #include "debug.h"
 #include "file.h"
-#include "navit_wrapper.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,8 +37,6 @@ extern "C" {
     struct callback_list;
     struct map_methods;
     struct map_priv;
-    struct speech_methods;
-    struct speech_priv;
     struct traffic_methods;
     struct traffic_priv;
 
@@ -55,11 +52,8 @@ extern "C" {
      */
     struct map_priv *map_type_new(
         const char *type, struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
-    struct speech_priv *speech_type_new(
-        const char *type, struct speech_methods *meth, struct attr **attrs, struct attr *parent);
     struct traffic_priv *traffic_type_new(
-        const char *type, NavitHandle navit, struct traffic_methods *meth, struct attr **attrs,
-        struct callback_list *cbl);
+        const char *type, void *navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl);
 
 #ifdef __cplusplus
 }

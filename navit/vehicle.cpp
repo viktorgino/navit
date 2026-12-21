@@ -236,26 +236,6 @@ void Vehicle::onPluginPositionChanged(const coord_geo &position) {
     emit positionUpdated(getFix());
 }
 
-double *Vehicle::getSpeedPtr() {
-    m_attrSpeed = getSpeed();
-    return &m_attrSpeed;
-}
-
-double *Vehicle::getDirectionPtr() {
-    m_attrDirection = getDirection();
-    return &m_attrDirection;
-}
-
-coord_geo *Vehicle::getPositionPtr() {
-    m_attrGeo = getPosition();
-    return &m_attrGeo;
-}
-
-char *Vehicle::getIso8601TimePtr() {
-    m_attrIso8601 = getIso8601Time().toLocal8Bit();
-    return m_attrIso8601.data();
-}
-
 const int &Vehicle::getFollow() { return m_follow; }
 const int &Vehicle::getFollowCursor() { return m_followCursor; }
 const QString &Vehicle::getName() {

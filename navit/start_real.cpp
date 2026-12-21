@@ -28,8 +28,6 @@
 #include "item.h"
 #include "coord.h"
 #include "main.h"
-#include "route.h"
-#include "navigation.h"
 #include "debug.h"
 #include "file.h"
 #include "start_real.h"
@@ -54,8 +52,6 @@ int navit_enter(int argc, char *const *argv) {
 
     file_init();
 
-    route_init();
-    navigation_init();
 #ifdef NAVIT_ENABLE_TRAFFIC
     traffic_init();
 #endif

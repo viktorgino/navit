@@ -62,8 +62,6 @@ extern "C" {
 #include "traffic.h"
 #include "param.h"
 #include "data_window.h"
-#include "navigation.h"
-#include "speech.h"
 #include "log.h"
 #include "file.h"
 #include "navit_nls.h"
@@ -173,6 +171,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     CoreThread::start();
     if (Router *router = m_plugins.getRoute()) CoreThread::adopt(router);
+    if (Navigation *nav = m_plugins.getNavigation()) CoreThread::adopt(nav);
 }
 
 // m_plugins.getMapset()
@@ -758,43 +757,22 @@ void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...) {
 }
 
 void Navit::say(const char *text) {
-    struct attr attr;
-    if (m_speech) {
-        if (!speech_get_attr(m_speech, attr_active, &attr, NULL)) attr.u.num = 1;
-        dbg(lvl_debug, "this_.speech->active %ld", attr.u.num);
-        if (attr.u.num) speech_say(m_speech, text);
+    if (!text) return;
+    if (SpeechService *speech = m_plugins.getSpeech()) {
+        const QString phrase = QString::fromUtf8(text);
+        QMetaObject::invokeMethod(speech, [speech, phrase] { speech->speak(phrase); }, Qt::QueuedConnection);
     }
 }
 
 void Navit::speak() {
-    struct navigation *nav = m_plugins.getNavigation();
-    struct map *map = NULL;
-    struct attr attr;
-
-    if (!speech_get_attr(m_speech, attr_active, &attr, NULL)) attr.u.num = 1;
-    dbg(lvl_debug, "this_.speech->active %ld", attr.u.num);
-    if (!attr.u.num) return;
-
-    if (nav) map = navigation_get_map(nav);
-    if (!map) return;
-    MapCursor cursor({Map(map)});
-    while (MapItem *item = cursor.next()) {
-        if (item->type() == type_nav_position || item->type() == type_nav_none) continue;
-        const QByteArray text = item->text(attr_navigation_speech).toUtf8();
-        if (!text.isEmpty()) {
-            speech_say(m_speech, text.constData());
-            add_message(text.constData());
-            textfile_debug_log("type=announcement label=\"%s\"", text.constData());
+    if (Navigation *nav = m_plugins.getNavigation()) {
+        if (const std::optional<Maneuver> next = nav->nextManeuver(); next && !next->spokenText.isEmpty()) {
+            const QByteArray utf8 = next->spokenText.toUtf8();
+            say(utf8.constData());
+            add_message(utf8.constData());
+            textfile_debug_log("type=announcement label=\"%s\"", utf8.constData());
         }
-        return;
     }
-}
-
-static QString roadbook_length(double meters, bool imperial) {
-    if (meters >= 2000)
-        return QString::asprintf(
-            "%5.1f %s", imperial ? meters * METERS_TO_MILES : meters / 1000, imperial ? _("mi") : _("km"));
-    return QString::asprintf("%7.0f %s", imperial ? meters * FEET_PER_METER : meters, imperial ? _("feet") : _("m"));
 }
 
 static QString roadbook_time(int seconds) {
@@ -803,77 +781,39 @@ static QString roadbook_time(int seconds) {
 }
 
 void Navit::window_roadbook_update() {
-    struct navigation *nav = m_plugins.getNavigation();
-    struct map *map = NULL;
-    struct attr attr;
+    Navigation *nav = m_plugins.getNavigation();
+    if (!m_roadbook_window || !nav) return;
 
-    /* Respect the Imperial attribute as we enlighten the user. */
-    bool imperial = false; /* default to using metric measures. */
-    if (get_attr(attr_imperial, &attr, NULL)) imperial = attr.u.num;
-
+    const bool imperial = m_config.imperial != 0;
     dbg(lvl_debug, "enter");
     datawindow_mode(m_roadbook_window, 1);
-    if (nav) map = navigation_get_map(nav);
-    if (map) {
-        MapCursor cursor({Map(map)});
-        while (MapItem *item = cursor.next()) {
-            const auto get_number = [&](enum attr_type type) { return item->number(type).value_or(0); };
-            QString command = QString::fromUtf8(_("Position"));
-            if (item->type() != type_nav_position) {
-                if (!item->has(attr_navigation_long)) continue;
-                command = item->text(attr_navigation_long);
-            }
-            QByteArray values[] = {
-                command.toUtf8(),
-                roadbook_length(get_number(attr_length), imperial).toUtf8(), /* to the next maneuver */
-                roadbook_time(get_number(attr_time) / 10).toUtf8(),
-                roadbook_length(get_number(attr_destination_length), imperial).toUtf8(), /* to the destination */
-                roadbook_time(get_number(attr_destination_time) / 10).toUtf8(),
-            };
-            const char *names[] = {
-                _("Command"), _("Length"), _("Time"), _("Destination Length"), _("Destination Time")};
-            struct param_list param[std::size(values)];
-            for (size_t i = 0; i < std::size(values); i++) {
-                param[i].name = const_cast<char *>(names[i]);
-                param[i].value = values[i].data();
-            }
-            datawindow_add(m_roadbook_window, param, std::size(param));
+    for (const Maneuver &m : nav->maneuvers()) {
+        QByteArray values[] = {
+            m.longText.toUtf8(),
+            Navigation::formatDistance(m.distance, imperial).toUtf8(),
+            roadbook_time(m.duration / 10).toUtf8(),
+            Navigation::formatDistance(m.segmentLength, imperial).toUtf8(),
+            roadbook_time(m.duration / 10).toUtf8(),
+        };
+        const char *names[] = {_("Command"), _("Length"), _("Time"), _("Destination Length"), _("Destination Time")};
+        struct param_list param[std::size(values)];
+        for (size_t i = 0; i < std::size(values); i++) {
+            param[i].name = const_cast<char *>(names[i]);
+            param[i].value = values[i].data();
         }
+        datawindow_add(m_roadbook_window, param, std::size(param));
     }
     datawindow_mode(m_roadbook_window, 0);
 }
 
 void Navit::window_roadbook_destroy() {
     dbg(lvl_debug, "enter");
-    navigation_unregister_callback(m_plugins.getNavigation(), attr_navigation_long, m_roadbook_callback);
-    callback_destroy(m_roadbook_callback);
     m_roadbook_window = NULL;
-    m_roadbook_callback = NULL;
-}
-
-static void navit_window_roadbook_update(void *data) {
-    if (data != nullptr) {
-        Navit *navitPtr = static_cast<Navit *>(data);
-        navitPtr->window_roadbook_update();
-    }
 }
 
 void Navit::window_roadbook_new() {
-    if (m_roadbook_callback || m_roadbook_window) {
-        return;
-    }
-
-    m_roadbook_callback = callback_new_1(callback_cast(navit_window_roadbook_update), this);
-    navigation_register_callback(m_plugins.getNavigation(), attr_navigation_long, m_roadbook_callback);
+    if (m_roadbook_window) return;
     window_roadbook_update();
-}
-
-static void navit_speak_callback(void *data) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-    navit->speak();
 }
 
 int Navit::init() {
@@ -881,18 +821,6 @@ int Navit::init() {
     m_h = 0;
 
     dbg(lvl_info, "enter graphics %p", &m_graphics);
-
-    // if (!m_gra && !(m_config.flags & 1)) {
-    //     dbg(lvl_error,"FATAL: No graphics subsystem available.");
-    //     exit(1);
-    // }
-
-    if (m_speech && m_plugins.getNavigation()) {
-        struct attr speech;
-        speech.type = attr_speech;
-        speech.u.speech = m_speech;
-        navigation_set_attr(m_plugins.getNavigation(), &speech);
-    }
     dbg(lvl_info, "Initializing graphics");
     dbg(lvl_info, "Setting Vehicle");
     set_vehicle(m_plugins.getVehicle());
@@ -901,12 +829,16 @@ int Navit::init() {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
         connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
     }
-    if (m_plugins.getNavigation()) {
-        if (m_speech) {
-            m_nav_speech_cb = callback_new_1(callback_cast(navit_speak_callback), this);
-            navigation_register_callback(m_plugins.getNavigation(), attr_navigation_speech, m_nav_speech_cb);
-        }
-        if (m_plugins.getRouteBridge()) navigation_set_route(m_plugins.getNavigation(), m_plugins.getRouteBridge());
+    if (Navigation *nav = m_plugins.getNavigation()) {
+        nav->setImperial(m_config.imperial != 0);
+        connect(
+            nav, &Navigation::announceRequested, this,
+            [this](const QString &text) {
+                const QByteArray utf8 = text.toUtf8();
+                add_message(utf8.constData());
+                textfile_debug_log("type=announcement label=\"%s\"", utf8.constData());
+            },
+            Qt::DirectConnection);
     }
     dbg(lvl_info, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
@@ -931,7 +863,6 @@ void Navit::load_dynamic_mapsets() {
         exit(1);
     }
 
-    struct map *map;
     struct mapset *mapset = m_plugins.getMapset();
     if (Router *router = m_plugins.getRoute()) {
         router->setMapSet(MapSet(mapset));
@@ -964,17 +895,6 @@ void Navit::load_dynamic_mapsets() {
     // attr_iter_destroy(iter);
     // c_free(attr_);
 
-    if (m_plugins.getNavigation()) {
-        if ((map = navigation_get_map(m_plugins.getNavigation()))) {
-            struct attr map_a, active;
-            map_a.type = attr_map;
-            map_a.u.map = map;
-            active.type = attr_active;
-            active.u.num = 0;
-            mapset_add_attr(mapset, &map_a);
-            map_set_attr(map, &active);
-        }
-    }
     resume_navigation();
 }
 
@@ -1310,12 +1230,6 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_config.recentdest_count = attr->u.num;
             m_bookmarks.setRecentsLimit(m_config.recentdest_count);
             break;
-        case attr_speech:
-            if (m_speech && m_speech != attr->u.speech) {
-                attr_updated = 1;
-                m_speech = attr->u.speech;
-            }
-            break;
         case attr_timeout:
             attr_updated = (m_config.center_timeout != attr->u.num);
             m_config.center_timeout = attr->u.num;
@@ -1350,6 +1264,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
         case attr_imperial:
             attr_updated = (m_config.imperial != attr->u.num);
             m_config.imperial = attr->u.num;
+            if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
             break;
         case attr_waypoints_flag:
             attr_updated = (m_config.waypoints_flag != !!attr->u.num);
@@ -1443,25 +1358,11 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
                 return 0;
             }
             break;
-        case attr_navigation:
-            attr->u.navigation = m_plugins.getNavigation();
-            break;
         case attr_orientation:
             attr->u.num = m_config.orientation;
             break;
         case attr_projection:
             attr->u.num = m_trans.pro();
-            break;
-        case attr_route:
-            attr->u.route = m_plugins.getRouteBridge();
-            break;
-        case attr_speech:
-            if (m_speech) {
-                attr->u.speech = m_speech;
-            }
-            else {
-                return 0;
-            }
             break;
         case attr_timeout:
             attr->u.num = m_config.center_timeout;
@@ -1612,9 +1513,6 @@ int Navit::add_attr(struct attr *attr) {
             break;
         case attr_recent_dest:
             m_config.recentdest_count = attr->u.num;
-            break;
-        case attr_speech:
-            m_speech = attr->u.speech;
             break;
         case attr_script:
         case attr_traffic:
@@ -1840,7 +1738,9 @@ struct transformation *Navit::get_trans() { return &m_trans; }
 
 Router *Navit::get_route() { return m_plugins.getRoute(); }
 
-struct navigation *Navit::get_navigation() { return m_plugins.getNavigation(); }
+Navigation *Navit::get_navigation() { return m_plugins.getNavigation(); }
+
+SpeechService *Navit::get_speech() { return m_plugins.getSpeech(); }
 
 /**
  * @brief Use the layout for the night if it is dark or the vehicle is in a tunnel, and the one for the day otherwise
@@ -2001,11 +1901,14 @@ int Navit::block(int block) {
 int Navit::get_blocked() { return m_blocked; }
 
 void Navit::shutdown() {
+    QThread *caller = QThread::currentThread();
     if (Router *router = m_plugins.getRoute()) {
         router->cancel();
         router->waitForIdle();
-        QThread *caller = QThread::currentThread();
         CoreThread::run([router, caller] { router->moveToThread(caller); }, true);
+    }
+    if (Navigation *nav = m_plugins.getNavigation()) {
+        CoreThread::run([nav, caller] { nav->moveToThread(caller); }, true);
     }
     CoreThread::stop();
 }
@@ -2039,9 +1942,6 @@ Navit::~Navit() {
     // attr_list_free(m_navit_object.attrs);
 
     m_bookmarks.setCenter(to_geo(m_trans.pro(), m_trans.center()));
-
-    callback_destroy(m_nav_speech_cb);
-    callback_destroy(m_roadbook_callback);
 
     /* the vehicles use an overlay of m_graphics, which is destroyed before m_plugins */
     m_plugins.destroyVehicles();

@@ -23,7 +23,9 @@ struct attr_iter {
 };
 
 class BookmarksStore;
+class Navigation;
 class Router;
+class SpeechService;
 class Tracking;
 
 class NavitVehicleInterface {
@@ -66,8 +68,9 @@ class NavitInterface {
     virtual Tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
     virtual int set_attr(struct attr *attr) = 0;
-    virtual struct navigation *get_navigation() = 0;
+    virtual Navigation *get_navigation() = 0;
     virtual Router *get_route() = 0;
+    virtual SpeechService *get_speech() = 0;
     virtual void zoom_level(int level, struct point *p) = 0;
     virtual void set_destination(struct pcoord *c, const char *description, int async) = 0;
     virtual int get_width() = 0;

@@ -2,8 +2,6 @@
 
 #include <QtPlugin>
 
-#include "navit_wrapper.h"
-
 struct attr;
 struct callback_list;
 struct traffic_methods;
@@ -20,7 +18,7 @@ class NavitTrafficFactory {
      * @return The private data of the source, `nullptr` on failure
      */
     virtual struct traffic_priv *create(
-        NavitHandle navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) = 0;
+        void *navit, struct traffic_methods *meth, struct attr **attrs, struct callback_list *cbl) = 0;
 };
 #define NavitTrafficFactory_iid "navit.NavitTrafficFactory"
 Q_DECLARE_INTERFACE(NavitTrafficFactory, NavitTrafficFactory_iid)

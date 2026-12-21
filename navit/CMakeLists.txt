@@ -16,6 +16,9 @@ set(NAVIT_LIBS
 if(TARGET Qt6::Quick3D)
     list(APPEND NAVIT_LIBS Qt6::Quick3D)
 endif()
+if(TARGET Qt6::TextToSpeech)
+    list(APPEND NAVIT_LIBS Qt6::TextToSpeech)
+endif()
 if(LIBLZMA_FOUND)
     list(APPEND NAVIT_LIBS ${LIBLZMA_LIBRARIES})
 endif()
@@ -25,7 +28,6 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_library(
     navit_core
     ${NAVIT_LIBRARY_TYPE}
-    announcement.c
     attr.c
     callback.c
     core/c_memory.cpp
@@ -44,13 +46,15 @@ add_library(
     core/map_search.cpp
     core/map_set.cpp
     core/map_transform.cpp
+    core/navigation.h
+    core/navigation.cpp
     core/plugin_registry.cpp
     core/indexed_heap.h
     core/router.h
     core/router.cpp
-    core/router_c_bridge.h
-    core/router_c_bridge.cpp
     core/search_service.cpp
+    core/speech.h
+    core/speech.cpp
     core/sun.cpp
     core/tracking.h
     core/tracking.cpp
@@ -69,15 +73,11 @@ add_library(
     mapset.c
     messages.c
     navit.cpp
-    navit_wrapper.cpp
     navit_object.c
-    navigation.c
     param.c
-    speech.c
     core/geo_coord.h
     util.cpp
     vehicle.cpp
-    vehicle_wrapper.cpp
     includes/NavitConfig.h
     includes/NavitSignals.h
     config_loader.cpp
@@ -107,6 +107,9 @@ if(WIN32)
 endif()
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
+if(TARGET Qt6::TextToSpeech)
+    target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_TTS=1)
+endif()
 target_link_libraries(navit_core ${NAVIT_LIBS})
 
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/

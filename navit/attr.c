@@ -34,7 +34,6 @@
 #include "item.h"
 #include "coord.h"
 #include "transform.h"
-#include "navigation.h"
 #include "attr.h"
 #include "map.h"
 #include "config.h"
@@ -476,7 +475,24 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
         return g_strdup_printf("0x%ld[%s]", attr->u.num, item_to_name(attr->u.num));
     }
     if (type == attr_nav_status) {
-        return nav_status_to_text(attr->u.num);
+        switch (attr->u.num) {
+            case -2:
+                return g_strdup("Invalid");
+            case -1:
+                return g_strdup("No Route");
+            case 0:
+                return g_strdup("No Destination");
+            case 1:
+                return g_strdup("Position Wait");
+            case 2:
+                return g_strdup("Calculating");
+            case 3:
+                return g_strdup("Recalculating");
+            case 4:
+                return g_strdup("Routing");
+            default:
+                return g_strdup("Unknown");
+        }
     }
     if (type == attr_poly_hole) {
         return g_strdup_printf("count=%d", attr->u.poly_hole->coord_count);

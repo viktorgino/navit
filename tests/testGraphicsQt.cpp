@@ -26,8 +26,6 @@
 extern "C" {
 #include "file.h"
 #include "main.h"
-#include "navigation.h"
-#include "route.h"
 }
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E */
@@ -113,8 +111,6 @@ class TestGraphicsQt : public QObject {
         QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
         main_init(program.data());
         file_init();
-        route_init();
-        navigation_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

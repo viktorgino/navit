@@ -13,7 +13,6 @@
 #include "core/coordinates.h"
 #include "core/indexed_heap.h"
 #include "core/router.h"
-#include "core/router_c_bridge.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
@@ -22,7 +21,6 @@ extern "C" {
 #include "attr.h"
 #include "item.h"
 #include "map.h"
-#include "route.h"
 }
 
 namespace {
@@ -93,7 +91,6 @@ class TestRouting : public QObject {
     void initTestCase() {
         QVERIFY(m_dir.isValid());
         QVERIFY(MapFixture::init());
-        route_init();
 
         NavitVehicleProfilesConfig config;
         QString error;
@@ -382,70 +379,6 @@ class TestRouting : public QObject {
         QVERIFY(updatedSpy.count() >= 1);
         QCOMPARE(router.result().totalDistance, 845);
         QCOMPARE(router.result().totalTime, 1404);
-    }
-
-    /** Verify C bridge adapter exposes route and graph maps cleanly for legacy navigation.c */
-    void navigationBridgeAdapter() {
-        const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");
-        QVERIFY(map != nullptr);
-        const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
-        QVERIFY(mapset != nullptr);
-
-        Router router;
-        router.setMapSet(MapSet(mapset.get()));
-        router.setProfile(profile("car"));
-        struct route bridge(&router);
-
-        router.setPosition(makePoint(48.0970, 11.4993), projection_mg, false);
-        router.setDestination(makeWaypoint(48.1030, 11.5031), false);
-
-        QCOMPARE(route_has_graph(&bridge), 1);
-        QVERIFY(route_get_profile(&bridge) != nullptr);
-
-        struct map *rmap = route_get_map(&bridge);
-        QVERIFY(rmap != nullptr);
-        struct map_rect *mr = map_rect_new(rmap, nullptr);
-        QVERIFY(mr != nullptr);
-
-        int starts = 0, streets = 0, ends = 0;
-        while (struct item *it = map_rect_get_item(mr)) {
-            if (it->type == type_route_start || it->type == type_route_start_reverse)
-                ++starts;
-            else if (it->type == type_street_route) {
-                ++streets;
-                struct attr a{};
-                QVERIFY(item_attr_get(it, attr_street_item, &a));
-                QVERIFY(item_attr_get(it, attr_length, &a));
-                QVERIFY(item_attr_get(it, attr_time, &a));
-                QVERIFY(item_attr_get(it, attr_direction, &a));
-                QVERIFY(item_attr_get(it, attr_route, &a));
-                QCOMPARE(a.u.route, &bridge);
-            }
-            else if (it->type == type_route_end)
-                ++ends;
-        }
-        map_rect_destroy(mr);
-        QCOMPARE(starts, 1);
-        QCOMPARE(streets, 3);
-        QCOMPARE(ends, 1);
-
-        // Verify graph map returns node + connected edges at the Hauptstraße/Hafenweg junction (48.1006, 11.5030)
-        struct map *gmap = route_get_graph_map(&bridge);
-        QVERIFY(gmap != nullptr);
-        const Point2i junction = router.result().segments[1].coords.back();
-        struct map_selection sel{};
-        sel.u.c_rect.lu = {junction.x, junction.y};
-        sel.u.c_rect.rl = {junction.x, junction.y};
-        struct map_rect *gmr = map_rect_new(gmap, &sel);
-        QVERIFY(gmr != nullptr);
-        struct item *first = map_rect_get_item(gmr);
-        QVERIFY(first && first->type == type_rg_point);
-        int branches = 0;
-        while (struct item *it = map_rect_get_item(gmr)) {
-            if (it->type == type_rg_segment) ++branches;
-        }
-        map_rect_destroy(gmr);
-        QCOMPARE(branches, 3);  // Hauptstraße west, Hauptstraße east, Hafenweg north
     }
 };
 

@@ -59,12 +59,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     int getLag() override;
     VehicleFix getFix();
 
-    // Owned backing-storage getters for legacy C wrapper (vehicle_get_attr)
-    double *getSpeedPtr();
-    double *getDirectionPtr();
-    coord_geo *getPositionPtr();
-    char *getIso8601TimePtr();
-
     const int &getFollow();
     const int &getFollowCursor();
 
@@ -93,12 +87,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     QString m_name;
     int m_follow = 0;
     int m_followCursor = 0;
-
-    // Owned backing storage for C wrapper attribute pointers
-    double m_attrSpeed = 0.0;
-    double m_attrDirection = 0.0;
-    coord_geo m_attrGeo{};
-    QByteArray m_attrIso8601;
 
     // cursor
     LayoutCursor *m_cursor = nullptr;

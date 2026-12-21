@@ -42,7 +42,6 @@
 #include "item.h"
 #include "navit_object.h"
 #include "coord.h"
-#include "navigation.h"
 #include "callback.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
