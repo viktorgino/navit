@@ -266,6 +266,21 @@ static int vehicleprofile_init(struct vehicleprofile *this_) {
     return 0;
 }
 
+static void vehicleprofile_destroy(struct vehicleprofile *this_) {
+    struct attr option;
+    struct attr_iter *iter = vehicleprofile_attr_iter_new(NULL);
+    /* the options can be used by others, too */
+    while (vehicleprofile_get_attr(this_, attr_profile_option, &option, iter))
+        option.u.navit_object->func->remove_attr(option.u.navit_object, &this_->active_callback);
+    vehicleprofile_attr_iter_destroy(iter);
+    callback_destroy(this_->active_callback.u.callback);
+    vehicleprofile_free_hash(this_);
+    attr_list_free(this_->attrs);
+    g_free(this_->name);
+    g_free(this_->route_depth);
+    g_free(this_);
+}
+
 struct object_func vehicleprofile_func = {
     attr_vehicleprofile,
     (object_func_new)vehicleprofile_new,
@@ -276,7 +291,7 @@ struct object_func vehicleprofile_func = {
     (object_func_add_attr)vehicleprofile_add_attr,
     (object_func_remove_attr)vehicleprofile_remove_attr,
     (object_func_init)vehicleprofile_init,
-    (object_func_destroy)NULL,
+    (object_func_destroy)vehicleprofile_destroy,
     (object_func_dup)NULL,
     (object_func_ref)navit_object_ref,
     (object_func_unref)navit_object_unref,

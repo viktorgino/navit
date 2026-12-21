@@ -145,6 +145,8 @@ struct attr *attr_new_from_text(const char *name, const char *value) {
             break;
         case attr_item_types:
             count = 0;
+            ret->u.item_types = g_new(enum item_type, 1);
+            ret->u.item_types[0] = type_none;
             type_str = g_strdup(value);
             str = type_str;
             while ((tok = strtok(str, ","))) {
@@ -603,8 +605,10 @@ struct attr **attr_generic_set_attr(struct attr **attrs, struct attr *attr) {
     dbg(lvl_debug, "enter, attrs=%p, attr=%p (%s)", attrs, attr, attr_to_name(attr->type));
     while (curr && *curr) {
         if ((*curr)->type == attr->type) {
+            /* the old attribute can have the only reference to the object of the new one */
+            struct attr *dup = attr_dup(attr);
             attr_free(*curr);
-            *curr = attr_dup(attr);
+            *curr = dup;
             return attrs;
         }
         curr++;
@@ -722,6 +726,11 @@ enum attr_type attr_type_begin(enum attr_type type) {
     return attr_none;
 }
 
+/** Whether the value is in attr->u.range, attr->u.data is no pointer then */
+static int attr_type_is_range(enum attr_type type) {
+    return type == attr_order || type == attr_sequence_range || type == attr_angle_range || type == attr_speed_range;
+}
+
 int attr_data_size(struct attr *attr) {
     if (attr->type == attr_none) return 0;
     if (attr->type >= attr_type_string_begin && attr->type <= attr_type_string_end)
@@ -733,7 +742,7 @@ int attr_data_size(struct attr *attr) {
     if (attr->type >= attr_type_object_begin && attr->type <= attr_type_object_end) return sizeof(void *);
     if (attr->type >= attr_type_item_begin && attr->type <= attr_type_item_end) return sizeof(struct item);
     if (attr->type >= attr_type_int64_begin && attr->type <= attr_type_int64_end) return sizeof(*attr->u.num64);
-    if (attr->type == attr_order) return sizeof(attr->u.range);
+    if (attr_type_is_range(attr->type)) return sizeof(attr->u.range);
     if (attr->type >= attr_type_double_begin && attr->type <= attr_type_double_end) return sizeof(*attr->u.numd);
     if (attr->type == attr_item_types) {
         int i = 0;
@@ -759,7 +768,7 @@ void *attr_data_get(struct attr *attr) {
     if ((attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) ||
         (attr->type >= attr_type_item_type_begin && attr->type <= attr_type_item_type_end))
         return &attr->u.num;
-    if (attr->type == attr_order) return &attr->u.range;
+    if (attr_type_is_range(attr->type)) return &attr->u.range;
     return attr->u.data;
 }
 
@@ -767,6 +776,8 @@ void attr_data_set(struct attr *attr, void *data) {
     if ((attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) ||
         (attr->type >= attr_type_item_type_begin && attr->type <= attr_type_item_type_end))
         attr->u.num = *((int *)data);
+    else if (attr_type_is_range(attr->type))
+        attr->u.range = *((struct range *)data);
     else
         attr->u.data = data;
 }
@@ -775,7 +786,7 @@ void attr_data_set_le(struct attr *attr, void *data) {
     if ((attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) ||
         (attr->type >= attr_type_item_type_begin && attr->type <= attr_type_item_type_end))
         attr->u.num = le32_to_cpu(*((int *)data));
-    else if (attr->type == attr_order) {
+    else if (attr_type_is_range(attr->type)) {
         attr->u.num = le32_to_cpu(*((int *)data));
         attr->u.range.min = le16_to_cpu(attr->u.range.min);
         attr->u.range.max = le16_to_cpu(attr->u.range.max);
@@ -792,7 +803,8 @@ static void attr_free_content_do(struct attr *attr) {
         if (obj && obj->func && obj->func->unref) obj->func->unref(obj);
     }
     if (!(attr->type >= attr_type_int_begin && attr->type <= attr_type_int_end) &&
-        !(attr->type >= attr_type_object_begin && attr->type <= attr_type_object_end) && attr->type != attr_item_type)
+        !(attr->type >= attr_type_object_begin && attr->type <= attr_type_object_end) && attr->type != attr_item_type &&
+        !attr_type_is_range(attr->type))
         g_free(attr->u.data);
 }
 
@@ -815,6 +827,8 @@ void attr_dup_content(struct attr *src, struct attr *dst) {
         dst->u.num = src->u.num;
     else if (src->type == attr_item_type)
         dst->u.item_type = src->u.item_type;
+    else if (attr_type_is_range(src->type))
+        dst->u.range = src->u.range;
     else if (src->type >= attr_type_object_begin && src->type <= attr_type_object_end) {
         if (HAS_OBJECT_FUNC(src->type)) {
             struct navit_object *obj = src->u.data;

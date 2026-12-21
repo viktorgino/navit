@@ -407,6 +407,9 @@ static QString format_degrees(double degrees, coord_format format, int digits, c
 
     const char direction = degrees < 0 ? negative : positive;
     degrees = std::abs(degrees);
+    const bool is_decimal =
+        format != DEGREES_MINUTES && format != DEGREES_MINUTES_SECONDS && format != DEGREES_MINUTES_SECONDS_BRIEF;
+    if (!is_decimal && !(degrees < 360)) return {}; /* also if it isn't a number */
     /* Round to the last digit first and split that, so that nothing is shown as 60 minutes or seconds */
     switch (format) {
         case DEGREES_MINUTES: {

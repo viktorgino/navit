@@ -67,7 +67,6 @@ add_library(
     navit_object.c
     navigation.c
     param.c
-    phrase.c
     profile_option.c
     roadprofile.c
     route.c

@@ -32,8 +32,12 @@ struct callback {
     void *p[0];
 };
 
+/** Callbacks may change or destroy the list that calls them */
 struct callback_list {
     GList *list;
+    int calling;   /**< Number of running callback_list_call_attr() */
+    int removed;   /**< There are elements without data, they are freed after the calls */
+    int destroyed; /**< The list is freed after the calls */
 };
 
 struct callback_list *callback_list_new(void) {
@@ -97,7 +101,18 @@ struct callback *callback_list_add_new(struct callback_list *l, void (*func)(voi
     return ret;
 }
 
-void callback_list_remove(struct callback_list *l, struct callback *cb) { l->list = g_list_remove(l->list, cb); }
+void callback_list_remove(struct callback_list *l, struct callback *cb) {
+    GList *element;
+    if (!l->calling) {
+        l->list = g_list_remove(l->list, cb);
+        return;
+    }
+    element = g_list_find(l->list, cb);
+    if (element) {
+        element->data = NULL;
+        l->removed = 1;
+    }
+}
 
 void callback_list_remove_destroy(struct callback_list *l, struct callback *cb) {
     callback_list_remove(l, cb);
@@ -174,11 +189,21 @@ void callback_list_call_attr(struct callback_list *l, enum attr_type type, int p
         return;
     }
 
+    l->calling++;
     cbi = l->list;
     while (cbi) {
         cb = cbi->data;
-        if (type == attr_any || cb->type == attr_any || cb->type == type) callback_call(cb, pcount, p);
+        if (cb && (type == attr_any || cb->type == attr_any || cb->type == type)) callback_call(cb, pcount, p);
+        if (l->destroyed) break;
         cbi = g_list_next(cbi);
+    }
+    l->calling--;
+    if (l->calling) return;
+    if (l->destroyed)
+        g_free(l);
+    else if (l->removed) {
+        l->list = g_list_remove_all(l->list, NULL);
+        l->removed = 0;
     }
 }
 
@@ -207,12 +232,9 @@ void callback_list_call_args(struct callback_list *cbl, int count, ...) {
 }
 
 void callback_list_destroy(struct callback_list *l) {
-    GList *cbi;
-    cbi = l->list;
-    while (cbi) {
-        g_free(cbi->data);
-        cbi = g_list_next(cbi);
-    }
-    g_list_free(l->list);
-    g_free(l);
+    if (!l || l->destroyed) return;
+    g_list_free_full(l->list, g_free);
+    l->list = NULL;
+    l->destroyed = 1;
+    if (!l->calling) g_free(l);
 }

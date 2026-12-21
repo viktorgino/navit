@@ -255,6 +255,13 @@ class TestCoord : public QObject {
         QCOMPARE(format_latitude(-almost, DEGREES_MINUTES_SECONDS), QStringLiteral("10°00'00.00\" S"));
         QCOMPARE(format_longitude(-almost, DEGREES_MINUTES_SECONDS_BRIEF), QStringLiteral("10°0'0\"W"));
         QCOMPARE(format_longitude(1 + 59.99999 / 60, DEGREES_MINUTES_SECONDS), QStringLiteral("002°00'00.00\" E"));
+        for (const coord_format format : {DEGREES_MINUTES, DEGREES_MINUTES_SECONDS, DEGREES_MINUTES_SECONDS_BRIEF}) {
+            QVERIFY(!format_longitude(359.9, format).isEmpty());
+            for (const double invalid : {360., -1e300, qInf(), qQNaN()}) {
+                QVERIFY(format_latitude(invalid, format).isEmpty());
+                QVERIFY(format_longitude(invalid, format).isEmpty());
+            }
+        }
     }
 
     void readsUtmZones_data() {
