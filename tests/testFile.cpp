@@ -261,23 +261,6 @@ class TestFile : public QObject {
         QCOMPARE(read(file, far_offset + 99, 2), QByteArray());
     }
 
-    void versions() {
-        const QByteArray name = write("version", "1");
-        const File file = open(name);
-        const int version = file_version(file.get(), 2);
-        QCOMPARE(file_version(file.get(), 2), version);
-        QFile changed(QString::fromUtf8(name));
-        QVERIFY(changed.open(QFile::ReadWrite | QFile::Append));
-        changed.write("2");
-        changed.flush();
-        QVERIFY(changed.setFileTime(QDateTime::currentDateTime().addSecs(100), QFileDevice::FileModificationTime));
-        changed.close();
-        QCOMPARE(file_version(file.get(), 2), version + 1);
-        QCOMPARE(file_version(file.get(), 3), version + 1);
-        QCOMPARE(file_size(file.get()), 2);
-        QCOMPARE(read(file, 0, 2), "12");
-    }
-
     void folders() {
         const QByteArray nested = path("a/b/c");
         QVERIFY(file_mkdir(nested, 0));

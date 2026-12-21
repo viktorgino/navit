@@ -10,6 +10,7 @@
 
 #include "core/geometry.h"
 #include "core/house_numbers.h"
+#include "linguistics.h"
 
 SearchResult SearchResult::fromCountry(const Country &country) {
     return {
@@ -170,8 +171,8 @@ class ItemSearch {
     }
 
     void addHouseNumbers(MapItem &item, const Map &map) {
-        const QString street = item.text(attr_street_name);
-        if (!street.isEmpty() && street.compare(m_request.parent->name, Qt::CaseInsensitive)) return;
+        const QByteArray street = item.text(attr_street_name).toUtf8();
+        if (!street.isEmpty() && !linguistics_name_match(street, m_request.parent->name.toUtf8())) return;
 
         const auto add = [&](const QString &number, const std::optional<Point2i> &position) {
             m_found({

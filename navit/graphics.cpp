@@ -1236,20 +1236,6 @@ struct graphics_font *Graphics::get_font(int size) {
     return m_fonts[size].get();
 }
 
-void Graphics::draw_text_std(int text_size, QString &text, Point2i p) {
-    struct graphics_font *font = get_font(text_size);
-    struct point bbox[4];
-    int i;
-
-    get_text_bbox(font, text, 0x10000, 0, bbox, 0);
-    for (i = 0; i < 4; i++) {
-        bbox[i].x += p.x;
-        bbox[i].y += p.y;
-    }
-    draw_rectangle(&m_gcForeground, to_point2i(bbox[1]), bbox[2].x - bbox[0].x, bbox[0].y - bbox[1].y + 5);
-    draw_text(&m_gcMiddground, &m_gcForeground, font, text, p, 0x10000, 0);
-}
-
 /**
  * @brief Get the path of a file that is part of the resources of Navit
  *

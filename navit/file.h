@@ -45,7 +45,6 @@ extern "C" {
     void file_destroy(struct file *f);
     long long file_size(struct file *file);
     int file_mmap(struct file *file);
-    int file_version(struct file *file, int mode);
 
     unsigned char *file_data_read(struct file *file, long long offset, int size);
     unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method);
@@ -54,10 +53,6 @@ extern "C" {
     void file_data_free(struct file *file, unsigned char *data);
     void file_data_remove(struct file *file, unsigned char *data);
     int file_get_contents(const char *name, unsigned char **buffer, int *size);
-
-    int file_request(struct file *f, struct attr **options);
-    char *file_http_header(struct file *f, const char *header);
-    unsigned char *file_data_read_special(struct file *file, int size, int *size_ret);
 
     int file_exists(const char *name);
     int file_is_dir(const char *name);

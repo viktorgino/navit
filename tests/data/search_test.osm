@@ -110,6 +110,49 @@
   <node id="43" version="1" lat="48.106000" lon="11.494000"/>
   <node id="44" version="1" lat="48.107000" lon="11.494000"/>
   <node id="45" version="1" lat="48.107000" lon="11.492000"/>
+  <node id="46" version="1" lat="48.097000" lon="11.505000"/>
+  <node id="47" version="1" lat="48.097000" lon="11.507000"/>
+  <node id="48" version="1" lat="48.095000" lon="11.505000"/>
+  <node id="49" version="1" lat="48.095000" lon="11.507000"/>
+  <node id="50" version="1" lat="48.097100" lon="11.505500">
+    <tag k="addr:housenumber" v="3"/>
+    <tag k="addr:street" v="Alamo Place"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="51" version="1" lat="48.097100" lon="11.506000">
+    <tag k="addr:housenumber" v="5"/>
+    <tag k="addr:street" v="East Alamo Place"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="52" version="1" lat="48.097100" lon="11.506500">
+    <tag k="addr:housenumber" v="7"/>
+    <tag k="addr:street" v="Alamo Lane"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="53" version="1" lat="48.097200" lon="11.506500">
+    <tag k="addr:housenumber" v="9"/>
+    <tag k="addr:street" v="West Alamo Place"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="54" version="1" lat="48.097200" lon="11.506000">
+    <tag k="addr:housenumber" v="11"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="55" version="1" lat="48.095100" lon="11.505500">
+    <tag k="addr:housenumber" v="4"/>
+    <tag k="addr:street" v="Mill Road"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="56" version="1" lat="48.095100" lon="11.506000">
+    <tag k="addr:housenumber" v="6"/>
+    <tag k="addr:street" v="Mill Road West"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
+  <node id="57" version="1" lat="48.100900" lon="11.502500">
+    <tag k="addr:housenumber" v="99"/>
+    <tag k="addr:street" v="Alte Hauptstraße"/>
+    <tag k="addr:city" v="Alphastadt"/>
+  </node>
   <way id="1000" version="1">
     <nd ref="6"/>
     <nd ref="7"/>
@@ -194,6 +237,18 @@
     <nd ref="44"/>
     <nd ref="45"/>
     <nd ref="42"/>
+  </way>
+  <way id="1012" version="1">
+    <nd ref="46"/>
+    <nd ref="47"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="East Alamo Place"/>
+  </way>
+  <way id="1013" version="1">
+    <nd ref="48"/>
+    <nd ref="49"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Mill Road West"/>
   </way>
   <relation id="5000" version="1">
     <member type="way" ref="1010" role="outer"/>

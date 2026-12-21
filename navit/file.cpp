@@ -52,9 +52,7 @@ struct FileImpl : file {
     QFile device;
     QByteArray path;
     int name_id = 0;
-    int version = 0;
     qint64 mapped_size = 0;
-    QDateTime modified, changed;
 };
 
 FileImpl *impl(file *f) { return static_cast<FileImpl *>(f); }
@@ -349,53 +347,6 @@ int file_get_contents(const char *name, unsigned char **buffer, int *size) {
     *buffer = reinterpret_cast<unsigned char *>(c_string({content.constData(), std::size_t(content.size())}));
     *size = content.size();
     return 1;
-}
-
-/**
- * @brief Find out whether a file has changed
- *
- * @param mode 1: check the open file, 2: check the file that has the name now, 3: check whether the file has grown
- * @return A number that is increased if the file has to be opened again
- */
-int file_version(struct file *file, int mode) {
-    FileImpl *f = impl(file);
-    std::lock_guard lock(file_lock);
-    if (mode == 3) {
-        const qint64 size = f->device.size();
-        if (f->begin && size > f->mapped_size)
-            f->version++;
-        else {
-            f->size = size;
-            if (f->begin) f->end = f->begin + size;
-        }
-        return f->version;
-    }
-    const QFileInfo info(f->device.fileName());
-    const auto get_time = [&](QFileDevice::FileTime type) {
-        return mode == 2 ? info.fileTime(type) : f->device.fileTime(type);
-    };
-    const QDateTime modified = get_time(QFileDevice::FileModificationTime);
-    const QDateTime changed = get_time(QFileDevice::FileMetadataChangeTime);
-    if (!f->version || modified != f->modified || changed != f->changed) {
-        f->modified = modified;
-        f->changed = changed;
-        f->version++;
-        qCDebug(lcCore) << f->name << "now version" << f->version;
-    }
-    return f->version;
-}
-
-/*
- * The map driver can download missing parts of a map. The code for the connection has never been part of the CMake
- * builds, a new one belongs to the port of the map driver.
- */
-int file_request(struct file *, struct attr **) { return 0; }
-
-char *file_http_header(struct file *, const char *) { return nullptr; }
-
-unsigned char *file_data_read_special(struct file *, int, int *size_ret) {
-    *size_ret = -1;
-    return nullptr;
 }
 
 int file_exists(const char *name) { return name && QFileInfo::exists(NavitPaths::decode(name)); }

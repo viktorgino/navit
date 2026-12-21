@@ -242,31 +242,6 @@ void Navit::draw_displaylist() {
     });
 }
 
-void Navit::map_progress() {
-    CoreThread::run([=, this] {
-        struct map *map;
-        struct mapset *ms;
-        struct mapset_handle *msh;
-        struct attr attr;
-        Point2i p{10, 32};
-
-        if (m_ready != 3) return;
-
-        ms = m_plugins.getMapset();
-        msh = mapset_open(ms);
-        while (msh && (map = mapset_next(msh, 0))) {
-            if (map_get_attr(map, attr_progress, &attr, NULL)) {
-                QString str = QString("%1           ").arg(attr.u.str);
-                m_graphics.draw_mode(draw_mode_begin);
-                m_graphics.draw_text_std(16, str, p);
-                p.y += 32;
-                m_graphics.draw_mode(draw_mode_end);
-            }
-        }
-        mapset_close(msh);
-    });
-}
-
 void Navit::redraw_route(struct route *route, struct attr *attr) {
     int updated;
     if (attr->type != attr_route_status) return;
@@ -868,15 +843,6 @@ void Navit::window_roadbook_new() {
     window_roadbook_update();
 }
 
-static void navit_map_progress(void *data) {
-    if (data == nullptr) {
-        return;
-    }
-    Navit *navit = static_cast<Navit *>(data);
-
-    navit->map_progress();
-}
-
 static void navit_redraw_route(void *data, struct route *route, struct attr *attr) {
     if (data == nullptr) {
         return;
@@ -955,12 +921,6 @@ void Navit::load_dynamic_mapsets() {
     if (m_plugins.getMapsets().size() == 0) {
         dbg(lvl_error, "FATAL: No mapset available. Please add a (valid) mapset to your configuration.");
         exit(1);
-    }
-
-    for (struct map *m : getMaps()) {
-        // pass new callback instance for each map in the mapset to make map callback list destruction work correctly
-        struct callback *pcb = callback_new_attr_1(callback_cast(navit_map_progress), attr_progress, this);
-        map_add_callback(m, pcb);
     }
 
     struct map *map;

@@ -18,7 +18,7 @@
 
 - **License:** CC0-1.0, all places are invented (they are around 48.1 N 11.5 E)
 - **Source:** `search_test.osm`, converted with `maptool -T 1 -t 2024-01-01T00:00:00 -i search_test.osm search_test.bin`
-- **Content:** Towns in two countries with the index of maptool, a district, streets (one with the same name in two towns), house numbers with interpolation in both directions, POIs and a lake with an island. The members are compressed.
+- **Content:** Towns in two countries with the index of maptool, a district, streets (one with the same name in two towns), house numbers with interpolation in both directions, addresses that lack the direction of their street or belong to a street that has a similar name, POIs and a lake with an island. The members are compressed.
 - **Purpose:** Searching for addresses and points of interest, reading all kinds of items.
 
 ## `*_golden.txt`

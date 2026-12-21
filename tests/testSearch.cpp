@@ -116,6 +116,36 @@ class TestSearch : public QObject {
             "Hauptstra\u00dfe 1, 80331 Alphastadt, Germany");
     }
 
+    void houseNumbersWithoutDirection_data() {
+        QTest::addColumn<QString>("street");
+        QTest::addColumn<QStringList>("numbers");
+        /* not the ones of Alamo Lane and West Alamo Place, and not the one that has no street */
+        QTest::newRow("prefix") << "East Alamo Place" << QStringList{"3", "5"};
+        QTest::newRow("suffix") << "Mill Road West" << QStringList{"4", "6"};
+        /* not the one of Alte Hauptstra\u00dfe */
+        QTest::newRow("other word") << "Hauptstra\u00dfe"
+                                    << QStringList{"1", "10", "12a", "12b", "2", "3", "4", "5", "6", "7", "8"};
+    }
+
+    /** The addresses often don't have the direction that is part of the name of the street */
+    void houseNumbersWithoutDirection() {
+        QFETCH(const QString, street);
+        QFETCH(const QStringList, numbers);
+        using enum SearchLevel;
+        SearchRecorder recorder(m_maps);
+        recorder.search(Country, "Germany", false);
+        recorder.select();
+        recorder.search(Town, "Alphastadt", false);
+        recorder.select();
+        recorder.search(Street, street.toUtf8(), false);
+        recorder.select();
+        recorder.search(HouseNumber, "", true);
+        QStringList found;
+        for (const SearchResult &result : recorder.results) found << result.name;
+        found.sort();
+        QCOMPARE(found, numbers);
+    }
+
     void countries() {
         std::set<int> ids;
         for (const Country &country : ::countries()) {

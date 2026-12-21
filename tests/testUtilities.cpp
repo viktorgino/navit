@@ -263,6 +263,30 @@ class TestUtilities : public QObject {
         QVERIFY(navit_utf8_strcasecmp("x", "") > 0);
     }
 
+    void matchesStreetNames() {
+        const auto match = [](const char *a, const char *b) {
+            const bool ret = linguistics_name_match(a, b);
+            return ret == bool(linguistics_name_match(b, a)) ? int(ret) : -1;
+        };
+        QCOMPARE(match("Alamo Place", "Alamo Place"), 1);
+        QCOMPARE(match("Alamo Place", "East Alamo Place"), 1);
+        QCOMPARE(match("Alamo Place", "E ALAMO place"), 1);
+        QCOMPARE(match("Mill Road", "Mill Road West"), 1);
+        QCOMPARE(match("Mill Road", "North Mill Road West"), 1);
+        QCOMPARE(match("West Street", "North West Street"), 1);
+        QCOMPARE(match("Hauptstraße", "HAUPTSTRASSE"), 1);
+        QCOMPARE(match("Karl-Marx-Straße", "Karl Marx Straße"), 1);
+        /* other streets */
+        QCOMPARE(match("West Alamo Place", "East Alamo Place"), 0);
+        QCOMPARE(match("Alamo Lane", "East Alamo Place"), 0);
+        QCOMPARE(match("Place", "Alamo Place"), 0);
+        QCOMPARE(match("Hauptstraße", "Alte Hauptstraße"), 0);
+        QCOMPARE(match("Mill Road", "Mill Road Bridge"), 0);
+        QCOMPARE(match("West", "North West"), 0);
+        QCOMPARE(match("", "West"), 0);
+        QCOMPARE(match(nullptr, "West"), 0);
+    }
+
     void escapes() {
         const char *in = "a \"b\" & <c>'d'</c> \\";
         QCOMPARE(text(str_escape(escape_mode_none, in)), in);

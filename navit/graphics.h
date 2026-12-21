@@ -241,7 +241,6 @@ class Graphics : public QObject {
     void draw_image_warp(GraphicsContext *gc, Point2i p, const struct graphics_image *img);
     int draw_drag(struct point *p);
     void background_gc(GraphicsContext *gc);
-    void draw_text_std(int text_size, QString &text, Point2i p);
     static QString icon_path(QString icon);
     QString texture_path(QString &texture);
     void draw_itemgra(LayoutItemGraph *itemGraph, const Transform &t, char *label);

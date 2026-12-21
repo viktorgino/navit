@@ -1,9 +1,11 @@
 #include "linguistics.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include <QString>
 
@@ -380,6 +382,37 @@ int compare_words(const char *text, const char *search, size_t search_length, in
     return ret;
 }
 
+std::vector<std::string_view> split_words(std::string_view text) {
+    std::vector<std::string_view> ret;
+    while (!text.empty()) {
+        const size_t length = std::min(text.find_first_of(LINGUISTICS_WORD_SEPARATORS_ASCII), text.size());
+        if (length) ret.push_back(text.substr(0, length));
+        text.remove_prefix(std::min(length + 1, text.size()));
+    }
+    return ret;
+}
+
+bool is_direction(std::string_view word) {
+    static constexpr std::string_view directions[] = {
+        "n",     "e",    "s",     "w",    "ne",        "nw",        "se",        "sw",
+        "north", "east", "south", "west", "northeast", "northwest", "southeast", "southwest"};
+    return std::ranges::find(directions, word) != std::end(directions);
+}
+
+/** Whether the words are the same, except for directions that one of the names has in front or at the end */
+bool same_name(std::string_view text1, std::string_view text2) {
+    std::vector<std::string_view> longer = split_words(text1), shorter = split_words(text2);
+    if (longer.size() < shorter.size()) std::swap(longer, shorter);
+    if (longer.size() == shorter.size()) return longer == shorter;
+    if (std::ranges::all_of(shorter, is_direction)) return false;
+    for (auto start = longer.begin(); longer.end() - start >= std::ssize(shorter); ++start) {
+        const auto end = start + std::ssize(shorter);
+        if (std::equal(start, end, shorter.begin()) && std::all_of(end, longer.end(), is_direction)) return true;
+        if (!is_direction(*start)) break;
+    }
+    return false;
+}
+
 }  // namespace
 
 /**
@@ -411,6 +444,27 @@ int linguistics_compare(const char *s1, const char *s2, int mode) {
     for (int i = 1; ret && i < 3; i++)
         if (expand_special(text, i, expanded)) ret = compare_words(expanded.c_str(), s2, length, mode);
     return ret;
+}
+
+/**
+ * @brief Find out whether two names mean the same street
+ *
+ * House numbers have the name of their street, but often without its direction, like "Alamo Place" for "East Alamo
+ * Place". Other additional words mean another street, like "Alte Hauptstraße" and "Hauptstraße".
+ *
+ * @return Whether the names are the same, except for directions, the case, special characters and the word separators
+ */
+int linguistics_name_match(const char *s1, const char *s2) {
+    if (!s1 || !s2) return 0;
+    if (!std::strcmp(s1, s2)) return 1;
+    const std::string text1 = casefold(s1), text2 = casefold(s2);
+    if (same_name(text1, text2)) return 1;
+    std::string expanded1, expanded2;
+    for (int i = 1; i < 3; i++) {
+        const bool found1 = expand_special(text1, i, expanded1), found2 = expand_special(text2, i, expanded2);
+        if ((found1 || found2) && same_name(expanded1, expanded2)) return 1;
+    }
+    return 0;
 }
 
 /**

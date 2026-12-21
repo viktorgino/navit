@@ -158,7 +158,6 @@ class Navit : public QObject, public NavitInterface {
     int get_blocked();
     void predraw();
     void window_roadbook_update();
-    void map_progress();
     void redraw_route(struct route *route, struct attr *attr);
 
     static char *get_user_data_directory(int create);
