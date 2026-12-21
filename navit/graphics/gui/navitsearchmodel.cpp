@@ -1,5 +1,7 @@
 #include "navitsearchmodel.h"
 
+#include "core/logging.h"
+
 #include "event.h"
 
 SearchWorker::SearchWorker(
@@ -126,9 +128,9 @@ NavitSearchModel::NavitSearchModel(QObject *parent) {
     qRegisterMetaType<SearchResult>("SearchResult");
 }
 NavitSearchModel::~NavitSearchModel() {
-    qDebug() << "Deleting NavitSearchModel";
+    qCDebug(lcSearch) << "Deleting NavitSearchModel";
     if (m_searchWorker) {
-        qDebug() << "Deleting m_searchWorker";
+        qCDebug(lcSearch) << "Deleting m_searchWorker";
         delete m_searchWorker;
     }
 }
@@ -278,7 +280,7 @@ void NavitSearchModel::search_list_set_default_country() {
         item = country_search_get_item(cs);
         if (item && item_attr_get(item, attr_country_name, &country_name)) {
             search_attr.type = attr_country_all;
-            qDebug() << "country " << country_name.u.str;
+            qCDebug(lcSearch) << "country " << country_name.u.str;
             search_attr.u.str = country_name.u.str;
             search_list_search(m_searchResultList, &search_attr, 0);
             while ((res = search_list_get_result(m_searchResultList)));
@@ -292,9 +294,9 @@ void NavitSearchModel::search_list_set_default_country() {
         country_search_destroy(cs);
     }
     else {
-        qWarning() << "warning: no default country found";
+        qCWarning(lcSearch) << "warning: no default country found";
         if (m_country_iso2) {
-            qDebug() << "attempting to use country" << m_country_iso2;
+            qCDebug(lcSearch) << "attempting to use country" << m_country_iso2;
             search_attr.type = attr_country_iso2;
             search_attr.u.str = m_country_iso2;
             search_list_search(m_searchResultList, &search_attr, 0);
@@ -351,7 +353,7 @@ void NavitSearchModel::select(int index) {
 void NavitSearchModel::setAsDestination(int index) {
     if (m_searchResults.size() > index) {
         stopSearchWorker();
-        qDebug() << "Setting destination : " << m_searchResults[index].addressString;
+        qCDebug(lcSearch) << "Setting destination : " << m_searchResults[index].addressString;
         NavitHelper::setDestination(
             m_navitInstance->getNavit(), m_searchResults[index].addressString, m_searchResults[index].coords.x,
             m_searchResults[index].coords.y);
@@ -450,7 +452,8 @@ void NavitSearchModel::searchResultsToMap(QList<SearchResult> results) {
         coords.c.y = result.coords.y;
         coords.label = strdup(result.addressString.toLocal8Bit());
         list = g_list_prepend(list, &coords);
-        qDebug() << QString("Adding %1 to the map x : %2 y : %3").arg(coords.label).arg(coords.c.x).arg(coords.c.y);
+        qCDebug(lcSearch)
+            << QString("Adding %1 to the map x : %2 y : %3").arg(coords.label).arg(coords.c.x).arg(coords.c.y);
     }
 
     results_map_population = m_navitInstance->getNavit().populate_search_results_map(list, nullptr);

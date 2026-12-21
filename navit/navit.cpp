@@ -35,6 +35,7 @@
 #include <numeric>
 
 #include "navit.h"
+#include "core/logging.h"
 #include "runtime_paths.h"
 
 extern "C" {
@@ -143,7 +144,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     QString layoutError;
     const QString layoutPath = NavitPaths::resolveConfigFile(QStringLiteral("navit_layout_car_modern.json"));
     if (!ConfigLoader::loadLayout(layoutPath, *modern_layout, &layoutError)) {
-        qWarning() << "Failed to load layout" << layoutPath << ":" << layoutError;
+        qCWarning(lcCore) << "Failed to load layout" << layoutPath << ":" << layoutError;
     }
     add_layout(modern_layout);
     update_current_layout(modern_layout);
@@ -1678,7 +1679,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
 
     switch (attr->type) {
         case attr_autozoom:
-            qWarning() << "Trying to set layout";
+            qCWarning(lcCore) << "Trying to set layout";
             break;
         case attr_autozoom_active:
             attr_updated = (m_autozoom_active != attr->u.num);
@@ -1710,10 +1711,10 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             attr_updated = 1;
             break;
         case attr_layout:
-            qWarning() << "Trying to set layout";
+            qCWarning(lcCore) << "Trying to set layout";
             break;
         case attr_layout_name:
-            qWarning() << "Trying to set layout by name!";
+            qCWarning(lcCore) << "Trying to set layout by name!";
             return 0;
         case attr_map_border:
             if (m_config.border != attr->u.num) {
@@ -1739,7 +1740,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             }
             break;
         case attr_pitch:
-            qDebug() << "Trying to set pitch";
+            qCDebug(lcCore) << "Trying to set pitch";
             break;
         case attr_projection:
             if (m_trans.pro() != attr->u.projection) {
@@ -1777,7 +1778,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_config.use_mousewheel = !!attr->u.num;
             break;
         case attr_vehicle:
-            qDebug() << "Can't set vehicle";
+            qCDebug(lcCore) << "Can't set vehicle";
             return 0;
         case attr_vehicleprofile:
             attr_updated = set_vehicleprofile(attr->u.vehicleprofile);
@@ -1816,7 +1817,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             m_config.sunrise_degrees = attr->u.num;
             break;
         default:
-            qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
+            qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
             return 1;
     }
     if (attr_updated && !init) {
@@ -1901,7 +1902,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
                 ret = 1;
             }
             else {
-                qWarning() << "No mapsets";
+                qCWarning(lcCore) << "No mapsets";
                 return 0;
             }
             break;
@@ -1974,7 +1975,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             attr->u.num = m_config.sunrise_degrees;
             break;
         default:
-            qCritical() << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
+            qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
             dbg(lvl_debug, "calling generic getter method for attribute type %s", attr_to_name(type));
             // return navit_object_get_attr(&m_navit_object, type, attr, iter);
             return 1;
@@ -2074,8 +2075,9 @@ int Navit::add_layout(Layout *layout) {
     }
 
     is_active = layout->getActive();
-    qDebug(
-        "add layout '%s' is_default %d, is_active %d", layout->getName().toLocal8Bit().data(), is_default, is_active);
+    qCDebug(
+        lcCore, "add layout '%s' is_default %d, is_active %d", layout->getName().toLocal8Bit().data(), is_default,
+        is_active);
     if (is_default || is_active || !m_layout_current) {
         m_layout_current = layout;
         return 1;
@@ -2105,11 +2107,11 @@ int Navit::add_attr(struct attr *attr) {
         case attr_traffic:
             break;
         default:
-            qCritical() << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
+            qCCritical(lcCore) << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
             return 0;
     }
     if (ret) {
-        qCritical() << "Error adding attrs";
+        qCCritical(lcCore) << "Error adding attrs";
         // m_navit_object.attrs = attr_generic_add_attr(m_navit_object.attrs, attr);
         return 1;
     }
@@ -2124,7 +2126,7 @@ int Navit::remove_attr(struct attr *attr) {
             remove_callback(attr->u.callback);
             break;
         case attr_vehicle:
-            qCritical() << "Error removing attrs";
+            qCCritical(lcCore) << "Error removing attrs";
             // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
             return 1;
         default:
@@ -2206,7 +2208,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
     char *destination_file;
     char *description;
 
-    // profile(0, NULL);
     /* also needed if the map is drawn by another renderer */
     if (m_ready & 1) layout_switch();
     if (tracking) {
@@ -2217,7 +2218,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
 
     if (vehicle != m_plugins.getVehicle()) {
         if (m_ready == 3) draw_vehicle(vehicle, NULL);
-        // profile(0, "return 3\n");
         return;
     }
     coord cursorCoord = get_vehicle_cursor_coords(vehicle);
@@ -2281,7 +2281,6 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
                 break;
         }
     }
-    // profile(0, "return 5\n");
 }
 
 /**
@@ -2503,7 +2502,7 @@ int Navit::set_vehicle_by_name(const QString &name) {
 
 int Navit::set_layout_by_name(const QString &name) {
     if (name.isEmpty()) {
-        qWarning() << "Empty layout name!";
+        qCWarning(lcCore) << "Empty layout name!";
         return -1;
     }
     for (Layout *layout : m_layouts) {

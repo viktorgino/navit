@@ -36,11 +36,12 @@ add_library(
     config_.c
     core/coord_c.cpp
     core/coordinates.cpp
+    core/crash_handler.cpp
     core/geometry.cpp
+    core/logging.cpp
     core/map_transform.cpp
     country.c
     data_window.c
-    debug.c
     event.c
     file.c
     geom.c
@@ -63,7 +64,6 @@ add_library(
     param.c
     phrase.c
     plugin.c
-    profile.c
     profile_option.c
     roadprofile.c
     route.c

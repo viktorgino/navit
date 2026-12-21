@@ -5,6 +5,7 @@
 #include <QPluginLoader>
 #include "NavitInterfaces.h"
 #include "config_loader.h"
+#include "core/logging.h"
 #include "vehicle.h"
 
 extern "C" {
@@ -22,6 +23,9 @@ class PluginLoader : public QObject {
     Q_OBJECT
    public:
     PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent = nullptr);
+
+    /** Get what should be logged, without the entries that change something else */
+    static QList<NavitLogging::Level> debugLevels(const QVector<NavitDebugConfig *> &debugConfigs);
 
     void loadModules();
 
@@ -41,7 +45,6 @@ class PluginLoader : public QObject {
     NavitConfig &m_navitConfig;
     NavitInterface *m_navit;
 
-    QVector<debug *> m_debugConfigs;
     QVector<plugin *> m_plugins;
     QVector<mapset *> m_mapsets;
 
@@ -59,7 +62,7 @@ class PluginLoader : public QObject {
 
     void loadQtPlugins(const NavitPluginConfig *plugin, const QString &resolvedPattern);
 
-    void loadDebug(QVector<NavitDebugConfig *> &debugConfigs);
+    void loadDebug(const QVector<NavitDebugConfig *> &debugConfigs);
     void loadPlugins(QVector<NavitPluginConfig *> &plugins);
     void loadVehicles(QVector<NavitVehicleConfig *> &configs);
     void loadTracking(NavitTrackingConfig &tracking);

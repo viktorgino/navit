@@ -1,5 +1,7 @@
 #include "navitpoimodel.h"
 
+#include "core/logging.h"
+
 POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, int screenX, int screenY, int distance)
     : m_navitInstance(navitInstance), m_filter(filter), m_screenX(screenX), m_screenY(screenY), m_distance(distance) {
     NavitInterface &navit = m_navitInstance->getNavit();
@@ -20,7 +22,7 @@ POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, i
     pcenter.pro = m_pro;
 
     int distanceSel = m_distance * transform_scale(abs(m_center.y) + m_distance * 1.5);
-    qDebug() << "distanceSel : " << distanceSel;
+    qCDebug(lcGui) << "distanceSel : " << distanceSel;
     m_sel = map_selection_rect_new(&(pcenter), distanceSel, 18);
 
     dbg(lvl_debug, "screenX : %d screenY : %d center is at %x, %x", m_screenX, m_screenY, m_center.x, m_center.y);
@@ -29,7 +31,7 @@ POISearchWorker::POISearchWorker(NavitInstance *navitInstance, QString filter, i
 }
 
 POISearchWorker::~POISearchWorker() {
-    qDebug() << "Deleting POISearchWorker";
+    qCDebug(lcGui) << "Deleting POISearchWorker";
     finish();
 
     //    if(m_sel){
@@ -43,7 +45,7 @@ POISearchWorker::~POISearchWorker() {
     //    }
 }
 void POISearchWorker::start() {
-    qDebug() << "Starting POISearchWorker";
+    qCDebug(lcGui) << "Starting POISearchWorker";
     this->m_idleCallback = callback_new_1(callback_cast(POISearchWorker::callbackHandler), this);
     this->m_idle = event_add_idle(100, this->m_idleCallback);
 }
@@ -51,15 +53,15 @@ void POISearchWorker::start() {
 void POISearchWorker::callbackHandler(POISearchWorker this_) { this_.proccess(); }
 void POISearchWorker::proccess() {
     if (!m_idle || !m_idleCallback) {
-        qDebug() << "  m_idle or m_idleCallbackis null returning";
+        qCDebug(lcGui) << "  m_idle or m_idleCallbackis null returning";
         return;
     }
     if (!m_mr) {
-        qDebug() << "  m_mr is null, proccessMapset";
+        qCDebug(lcGui) << "  m_mr is null, proccessMapset";
         proccessMapset();
     }
     else if (!m_item) {
-        qDebug() << "  m_item is null, proccessMapset";
+        qCDebug(lcGui) << "  m_item is null, proccessMapset";
         map_rect_destroy(m_mr);
         proccessMapset();
     }
@@ -73,17 +75,17 @@ void POISearchWorker::proccess() {
         }
     }
     else {
-        qDebug() << "  mr is null, destroying";
+        qCDebug(lcGui) << "  mr is null, destroying";
         map_selection_destroy(m_sel);
         finish();
     }
 }
 
 void POISearchWorker::proccessMapset() {
-    qDebug() << "    Processing mapset";
+    qCDebug(lcGui) << "    Processing mapset";
     m_m = mapset_next(m_h, 1);
     if (!m_m) {
-        qDebug() << "  Mapset is null";
+        qCDebug(lcGui) << "  Mapset is null";
         m_selm = nullptr;
         m_mr = nullptr;
         return;
@@ -91,11 +93,11 @@ void POISearchWorker::proccessMapset() {
     m_selm = map_selection_dup_pro(m_sel, m_pro, map_projection(m_m));
     m_mr = map_rect_new(m_m, m_sel);
 
-    dbg(lvl_debug, "mr=%p", m_mr)
+    dbg(lvl_debug, "mr=%p", m_mr);
 }
 
 void POISearchWorker::proccessMapsetItem() {
-    //    qDebug() << "      Processing mapset Item";
+    //    qCDebug(lcGui) << "      Processing mapset Item";
     if (!m_mr) {
         return;
     }
@@ -147,7 +149,7 @@ void POISearchWorker::proccessMapsetItem() {
 }
 
 void POISearchWorker::finish() {
-    qDebug() << "Finishing worker";
+    qCDebug(lcGui) << "Finishing worker";
     if (m_idle) {
         event_remove_idle(m_idle);
         m_idle = nullptr;

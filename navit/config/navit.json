@@ -16,20 +16,12 @@
     },
     "debug": [
         {
-            "name": "graphics_qt",
-            "dbg_level": "debug"
-        },
-        {
-            "name": "global",
-            "dbg_level": "error"
-        },
-        {
-            "name": "navit:do_draw",
-            "dbg_level": "error"
-        },
-        {
             "name": "navit",
             "dbg_level": "warning"
+        },
+        {
+            "name": "navit.graphics",
+            "dbg_level": "info"
         },
         {
             "name": "segv",
@@ -37,15 +29,7 @@
         },
         {
             "name": "timestamps",
-            "level": "0"
-        },
-        {
-            "name": "graphics_qt",
-            "dbg_level": "info"
-        },
-        {
-            "name": "event_qt",
-            "dbg_level": "debug"
+            "level": 0
         }
     ],
     "plugins": [

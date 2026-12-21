@@ -38,6 +38,7 @@ extern "C" {
 
 #include "event_qt.h"
 #include "graphics_qt.h"
+#include "core/logging.h"
 // #include <QDBusConnection>
 // #include <QDBusInterface>
 #include <QFile>
@@ -81,7 +82,7 @@ extern "C" {
 
 GraphicsQt::GraphicsQt(NavitInterface &navit, callback_list *cbl, QObject *parent)
     : QObject(parent), m_parent(nullptr), m_root(*this), m_callbacks(cbl), m_size(200, 200) {
-    qDebug() << "graphics_qt_new";
+    qCDebug(lcGraphics) << "graphics_qt_new";
 
     /* no event system requested by config. Default to our own */
     if (!event_request_system("qt", "graphics_qt")) {
@@ -100,7 +101,7 @@ GraphicsQt::GraphicsQt(point p, int w, int h, int wraparound, NavitGraphicsInter
       m_callbacks(m_parent->m_callbacks),
       m_size(w, h),
       m_position(p.x, p.y) {
-    qDebug() << "graphics_qt_new::overlay";
+    qCDebug(lcGraphics) << "graphics_qt_new::overlay";
     m_parent->overlay_add(*this);
 }
 
@@ -387,7 +388,7 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
                 end_draw();
             }
             else {
-                dbg(lvl_debug, "Context %p not active!", this)
+                dbg(lvl_debug, "Context %p not active!", this);
             }
 
             dbg(lvl_debug, "qt draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
@@ -417,7 +418,7 @@ void *GraphicsQt::get_data(char const *type) {
     if (strcmp(type, "engine") == 0) {
         // dbg(lvl_debug, "Hand over QQmlApplicationEngine");
         // return (m_engine);
-        qWarning("Getting QQmlApplicationEngine is not implemented");
+        qCWarning(lcGraphics, "Getting QQmlApplicationEngine is not implemented");
     }
     return NULL;
 }
@@ -492,7 +493,7 @@ void GraphicsQt::resize(int w, int h) { m_size = QSize(w, h); }
 #pragma region Unimplemented
 
 int GraphicsQt::fullscreen(int on) {
-    qWarning("Full screen setting is currently not implemented");
+    qCWarning(lcGraphics, "Full screen setting is currently not implemented");
     // if (on)
     // {
     //     m_window->setWindowState(Qt::WindowFullScreen);
@@ -613,7 +614,7 @@ static const QStringList font_families = {
 std::unique_ptr<NavitGraphicsFontInterface> GraphicsQt::font_new(const QString &family, int size, int flags) {
     static const bool have_fonts = [] {
         const bool ret = !QFontDatabase::families().isEmpty();
-        if (!ret) qWarning() << "No fonts found, labels won't be readable. Install one of" << font_families;
+        if (!ret) qCWarning(lcGraphics) << "No fonts found, labels won't be readable. Install one of" << font_families;
         return ret;
     }();
     Q_UNUSED(have_fonts);
@@ -651,7 +652,7 @@ static GraphicsFunctions *get_graphics_functions() {
 static void init_graphics_qt_resources() { Q_INIT_RESOURCE(graphics_qt); }
 
 extern "C" G_MODULE_EXPORT void plugin_init() {
-    qDebug() << "Graphics plugin init";
+    qCDebug(lcGraphics) << "Graphics plugin init";
     init_graphics_qt_resources();
     dbg(lvl_debug, "Graphics plugin init");
 

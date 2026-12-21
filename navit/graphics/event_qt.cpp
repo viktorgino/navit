@@ -26,6 +26,7 @@
 #endif
 
 #include "event_qt.h"
+#include "core/logging.h"
 #include "graphics_qt.h"
 #include <QCoreApplication>
 #include <QSocketNotifier>
@@ -65,10 +66,10 @@ void qt_event_stop() {
     qt_event_thread = nullptr;
 }
 
-static void event_qt_main_loop_run(void) { qDebug() << "Starting mainloop"; }
+static void event_qt_main_loop_run(void) { qCDebug(lcCore) << "Starting mainloop"; }
 
 static void event_qt_main_loop_quit(void) {
-    qDebug() << "Quitting mainloop";
+    qCDebug(lcCore) << "Quitting mainloop";
     QMetaObject::invokeMethod(QCoreApplication::instance(), &QCoreApplication::quit, Qt::QueuedConnection);
 }
 
@@ -130,7 +131,7 @@ static void event_qt_remove_idle(struct event_idle *ei) {
 
 static void event_qt_call_callback(struct callback_list *cb) {
     Q_UNUSED(cb);
-    qDebug() << "event_qt_call_callback";
+    qCDebug(lcCore) << "event_qt_call_callback";
 }
 
 static struct event_methods event_qt_methods = {
@@ -142,7 +143,7 @@ static struct event_priv *event_qt_new(struct event_methods *meth) {
     QThread::currentThread()->setObjectName("main");
     *meth = event_qt_methods;
 
-    qDebug() << "Starting event thread : " << QThread::currentThread();
+    qCDebug(lcCore) << "Starting event thread : " << QThread::currentThread();
 
     if (!qt_timer) {
         qt_timer = new QtGraphicsWorker();

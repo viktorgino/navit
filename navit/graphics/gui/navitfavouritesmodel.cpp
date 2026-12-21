@@ -1,5 +1,7 @@
 #include "navitfavouritesmodel.h"
 
+#include "core/logging.h"
+
 NavitFavouritesModel::NavitFavouritesModel(QObject *parent) {}
 QHash<int, QByteArray> NavitFavouritesModel::roleNames() const {
     QHash<int, QByteArray> roles;
@@ -43,7 +45,7 @@ void NavitFavouritesModel::setNavit(NavitInstance *navit) {
 void NavitFavouritesModel::update() {
     if (m_navitInstance) {
         NavitInterface &navit = m_navitInstance->getNavit();
-        qDebug() << "Getting bookmarks";
+        qCDebug(lcGui) << "Getting bookmarks";
         struct attr attr, mattr;
         struct item *item;
         struct coord c;
@@ -57,7 +59,7 @@ void NavitFavouritesModel::update() {
             bookmarks_item_rewind(mattr.u.bookmarks);
             while ((item = bookmarks_get_item(mattr.u.bookmarks))) {
                 if (!item_attr_get(item, attr_label, &attr)) continue;
-                //                qDebug() << c.x << " : " << c.y;
+                //                qCDebug(lcGui) << c.x << " : " << c.y;
 
                 if (item_coord_get(item, &c, 1)) {
                     QVariantMap coords;
@@ -74,7 +76,7 @@ void NavitFavouritesModel::update() {
                     endInsertRows();
                 }
             }
-            //            qDebug() << m_favourites;
+            //            qCDebug(lcGui) << m_favourites;
         }
     }
 }

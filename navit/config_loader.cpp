@@ -1,4 +1,6 @@
 #include "config_loader.h"
+
+#include "core/logging.h"
 #include "core/coordinates.h"
 
 using NewTypeBuilder = bool (*)(const QVariant &, QVariant &, QObject *, QString *);
@@ -6,7 +8,7 @@ using NewItemGraphItemBuilder = LayoutItemGraphElement *(*)(const QVariant &, QO
 
 static bool setError(QString *error, const QString &message) {
     if (error) *error = message;
-    qWarning() << "ConfigLoader:" << message;
+    qCWarning(lcConfig) << "ConfigLoader:" << message;
     return false;
 }
 

@@ -1,9 +1,11 @@
 #include "navitroute.h"
 
+#include "core/logging.h"
+
 NavitRoute::NavitRoute() : m_status(Invalid) {}
 void listIcons(NavitInstance *navitInstance) {
     if (!navitInstance) {
-        qWarning() << "Invalid navit instance";
+        qCWarning(lcGui) << "Invalid navit instance";
     }
 
     NavitInterface &navit = navitInstance->getNavit();
@@ -14,7 +16,8 @@ void listIcons(NavitInstance *navitInstance) {
                 for (LayoutItemGraphElement *element : itemgra->getElements()) {
                     if (element->getType() == LayoutElementType::LayoutElementIcon) {
                         LayoutIcon *icon = qobject_cast<LayoutIcon *>(element);
-                        qDebug() << "src : " << icon->getSrc() << "x : " << icon->getX() << "y : " << icon->getY();
+                        qCDebug(lcGui) << "src : " << icon->getSrc() << "x : " << icon->getX()
+                                       << "y : " << icon->getY();
                     }
                 }
             }
@@ -283,7 +286,7 @@ void NavitRoute::statusUpdate() {
         int status = (attr.u.num == status_recalculating) ? status_routing : attr.u.num;
         if (m_status != status) {
             m_status = static_cast<Status>(status);
-            qDebug() << "status : " << nav_status_to_text(status);
+            qCDebug(lcGui) << "status : " << nav_status_to_text(status);
             emit statusChanged();
         }
     }

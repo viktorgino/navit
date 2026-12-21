@@ -1,4 +1,6 @@
 #include "plugin_loader.h"
+
+#include "core/logging.h"
 #include "runtime_paths.h"
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -17,31 +19,31 @@ void PluginLoader::loadModules() {
     loadMapsets(m_navitConfig.mapsets);
 }
 
-void PluginLoader::loadDebug(QVector<NavitDebugConfig *> &debugConfigs) {
+QList<NavitLogging::Level> PluginLoader::debugLevels(const QVector<NavitDebugConfig *> &debugConfigs) {
+    static const QStringList levelNames = {"error", "warning", "info", "debug"};
+    QList<NavitLogging::Level> levels;
     for (const NavitDebugConfig *debug : debugConfigs) {
         if (!debug || debug->name.isEmpty()) continue;
-        QByteArray nameBytes = debug->name.toLocal8Bit();
-        if (!debug->dbg_level.isEmpty()) {
-            dbg_level level = lvl_error;
-            const QString lvl = debug->dbg_level.toLower();
-            if (lvl == "error")
-                level = lvl_error;
-            else if (lvl == "warning")
-                level = lvl_warning;
-            else if (lvl == "info")
-                level = lvl_info;
-            else if (lvl == "debug")
-                level = lvl_debug;
-            else {
-                qWarning() << "Unknown debug level:" << debug->dbg_level << "for" << debug->name;
-                continue;
-            }
-            debug_level_set(nameBytes.constData(), level);
+        const int level = debug->dbg_level.isEmpty() ? debug->level : levelNames.indexOf(debug->dbg_level.toLower());
+        if (debug->name == "segv" || debug->name == "timestamps") continue;
+        if (level < lvl_error || level > lvl_debug) {
+            qCWarning(lcConfig) << "Unknown debug level:" << debug->dbg_level << debug->level << "for" << debug->name;
         }
         else {
-            qDebug() << "Debug level entry deferred for:" << debug->name << "level:" << debug->level;
+            levels.append({debug->name, static_cast<dbg_level>(level)});
         }
     }
+    return levels;
+}
+
+void PluginLoader::loadDebug(const QVector<NavitDebugConfig *> &debugConfigs) {
+    for (const NavitDebugConfig *debug : debugConfigs) {
+        if (!debug) continue;
+        if (debug->name == "segv") NavitLogging::setCrashHandler(debug->level > 0);
+        if (debug->name == "timestamps") NavitLogging::setTimestamps(debug->level > 0);
+    }
+    const QList<NavitLogging::Level> levels = debugLevels(debugConfigs);
+    if (!levels.isEmpty()) NavitLogging::setLevels(levels);
 }
 
 void PluginLoader::loadPlugins(QVector<NavitPluginConfig *> &plugins) {
@@ -107,10 +109,10 @@ QObject *PluginLoader::loadPlugin(QString path) {
     QPluginLoader pluginLoader(path);
     pluginLoader.load();
     if (pluginLoader.isLoaded()) {
-        qDebug() << "loaded module " << path;
+        qCDebug(lcConfig) << "loaded module " << path;
     }
     else {
-        qWarning() << "Unable to load plugin: " << path << pluginLoader.errorString();
+        qCWarning(lcConfig) << "Unable to load plugin: " << path << pluginLoader.errorString();
         return nullptr;
     }
     QObject *plugin = pluginLoader.instance();
@@ -120,21 +122,21 @@ QObject *PluginLoader::loadPlugin(QString path) {
 void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
     for (NavitVehicleConfig *config : configs) {
         if (!config) {
-            qWarning() << "Invalid vehicle config!";
+            qCWarning(lcConfig) << "Invalid vehicle config!";
             continue;
         }
         if (!config->enabled) continue;
 
         QString name = config->name.toLower();
         if (!m_vehiclePlugins.contains(name)) {
-            qWarning() << "No plugin for:" << name;
+            qCWarning(lcConfig) << "No plugin for:" << name;
             continue;
         }
 
         const QString pluginPath = m_vehiclePlugins.value(name);
         NavitVehicleFactory *factory = qobject_cast<NavitVehicleFactory *>(loadPlugin(pluginPath));
         if (!factory) {
-            qWarning() << "Unable to load vehicle factory for:" << config->name << pluginPath;
+            qCWarning(lcConfig) << "Unable to load vehicle factory for:" << config->name << pluginPath;
             continue;
         }
         Vehicle *vehicle = new Vehicle(m_navit, config, factory, this);
@@ -147,7 +149,7 @@ void PluginLoader::loadVehicles(QVector<NavitVehicleConfig *> &configs) {
     }
 
     if (!m_current_vehicle) {
-        qWarning() << "No active vehicle found!";
+        qCWarning(lcConfig) << "No active vehicle found!";
     }
 }
 
@@ -191,7 +193,7 @@ void PluginLoader::loadNavigation(NavitNavigationConfig &navigation) {
                 navigation_set_announce(m_current_navigation, itemType, level);
             }
             else {
-                qWarning() << "Invalid type for announcement:" << type;
+                qCWarning(lcConfig) << "Invalid type for announcement:" << type;
             }
         }
     }
@@ -216,7 +218,7 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
             }
 
             if (map->type.isEmpty() || resolvedData.isEmpty()) {
-                qWarning() << "Skipping map with empty type or data path";
+                qCWarning(lcConfig) << "Skipping map with empty type or data path";
                 continue;
             }
 

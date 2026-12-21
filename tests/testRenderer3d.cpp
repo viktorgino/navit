@@ -156,7 +156,6 @@ class TestRenderer3d : public QObject {
         search_init();
         linguistics_init();
         geom_init();
-        debug_init(program.data());
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

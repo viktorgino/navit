@@ -130,9 +130,9 @@ void main_init(const char *program) {
     if (file_exists("navit.c") || file_exists("navit.o") || file_exists("navit.lo") ||
         file_exists("THIS_IS_THE_NAVIT_WORKING_DIR") || file_exists("Makefile")) {
         char buffer[PATH_MAX];
-        printf("%s", _("Running from source directory\n"));
+        dbg(lvl_info, "Running from source directory");
         if (getcwd(buffer, PATH_MAX) == NULL) { /*libc of navit returns "dummy" */
-            printf("%s", _("Error getting current path. use ./ \n"));
+            dbg(lvl_error, "Error getting current path. use ./");
             buffer[0] = '.';
             buffer[1] = '/';
             buffer[2] = 0;
@@ -150,7 +150,7 @@ void main_init(const char *program) {
             if (l > progpath_len && !strcmp(program + l - progpath_len, progpath)) {
                 s = g_strdup(program);
                 s[l - progpath_len] = '\0';
-                if (strcmp(s, PREFIX)) printf(_("setting '%s' to '%s'\n"), "NAVIT_PREFIX", s);
+                if (strcmp(s, PREFIX)) dbg(lvl_info, "setting NAVIT_PREFIX to '%s'", s);
                 g_setenv("NAVIT_PREFIX", s, 0);
                 g_free(s);
             }
@@ -160,11 +160,12 @@ void main_init(const char *program) {
         main_setup_environment(1);
     }
 
-    printf(
-        "NAVIT_LIBDIR : %s\nNAVIT_SHAREDIR : %s\nNAVIT_LOCALEDIR: %s\nNAVIT_USER_DATADIR: %s\nNAVIT_LOGFILE: "
-        "%s\nNAVIT_LIBPREFIX: %s\nNAVIT_MAPS_DIR: %s\n",
-        getenv("NAVIT_LIBDIR"), getenv("NAVIT_SHAREDIR"), getenv("NAVIT_LOCALEDIR"), getenv("NAVIT_USER_DATADIR"),
-        getenv("NAVIT_LOGFILE"), getenv("NAVIT_LIBPREFIX"), getenv("NAVIT_MAPS_DIR"));
+    static const char *const names[] = {"NAVIT_LIBDIR",  "NAVIT_SHAREDIR",  "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR",
+                                        "NAVIT_LOGFILE", "NAVIT_LIBPREFIX", "NAVIT_MAPS_DIR"};
+    for (int i = 0; i < G_N_ELEMENTS(names); i++) {
+        const char *value = getenv(names[i]);
+        dbg(lvl_info, "%s: %s", names[i], value ? value : "");
+    }
     s = getenv("NAVIT_WID");
     if (s) {
         g_setenv("SDL_WINDOWID", s, 0);

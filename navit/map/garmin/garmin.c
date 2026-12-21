@@ -77,12 +77,9 @@ int garmin_debug = 10;
 
 void logfn(char *file, int line, int level, char *fmt, ...) {
     va_list ap;
-    char fileline[256];
-    int sz;
     if (level > garmin_debug) return;
     va_start(ap, fmt);
-    sz = sprintf(fileline, "%s:%d:%d|", file, line, level);
-    debug_vprintf(0, "", strlen(""), fileline, sz, 1, fmt, ap);
+    debug_vprintf(lvl_error, __FILE__, line, file, fmt, ap);
     va_end(ap);
 }
 // need a base map and a map

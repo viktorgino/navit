@@ -1,4 +1,6 @@
 #include "navit.h"
+
+#include "core/logging.h"
 #include "navit_wrapper.h"
 
 struct mapset *navit_get_mapset(NavitHandle navit) { return ((Navit *)navit)->get_mapset(); }
@@ -23,7 +25,7 @@ void navit_zoom_in_cursor(NavitHandle navit, int factor) { return ((Navit *)navi
 void navit_zoom_out_cursor(NavitHandle navit, int factor) { return ((Navit *)navit)->zoom_out_cursor(factor); }
 NavitHandle navit_new(struct attr *parent, struct attr **attrs) {
     // return (NavitHandle) new Navit(attrs);
-    qCritical() << "Trying to construct navit through C API";
+    qCCritical(lcCore) << "Trying to construct navit through C API";
     return nullptr;
 }
 void navit_add_message(NavitHandle navit, const char *message) { return ((Navit *)navit)->add_message(message); }

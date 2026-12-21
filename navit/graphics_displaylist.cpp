@@ -1,4 +1,5 @@
 #include "graphics_displaylist.h"
+#include "core/logging.h"
 
 #include <algorithm>
 
@@ -40,6 +41,7 @@ void GraphicsDisplayList::load_mapset(
     seq++;
     m_order = order > 0 ? order : 0;
     busy = 1;
+    m_load_timer.start();
     m_layout = layout;
     if (async) {
         if (!idle_cb) idle_cb = callback_new_3(callback_cast(GraphicsDisplayList::static_do_draw), 0, flags, this);
@@ -208,6 +210,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     callback_destroy(idle_cb);
     idle_cb = NULL;
     busy = 0;
+    if (!cancel) qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
     if (!cancel && m_trans) draw(*m_trans, m_layout, flags);
     map_rect_destroy(m_map_rect);
     if (!route_selection) map_selection_destroy(m_map_selection);
@@ -222,6 +225,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
 }
 
 void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags) {
+    const ScopedTimer timer("draw the map");
     const int order = trans.order();
     set_transform(trans);
     m_display_context.gra = &m_graphics;

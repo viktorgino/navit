@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <QElapsedTimer>
 #include <QList>
 #include "graphics.h"
 #include "config_loader_layout.h"
@@ -84,6 +85,7 @@ class GraphicsDisplayList {
     Graphics &m_graphics;
     int busy = 0;
     int m_workload = 0;
+    QElapsedTimer m_load_timer;
     struct callback *cb = nullptr;
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;

@@ -1,5 +1,7 @@
 #include "navithelper.h"
 
+#include "core/logging.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -284,7 +286,7 @@ void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y
 QString NavitHelper::get_icon(NavitInterface &navit, struct item *item) {
     Layout *layout = navit.getCurrentLayout();
     if (!layout) {
-        qWarning() << "Invalid layout!";
+        qCWarning(lcGui) << "Invalid layout!";
         return "";
     }
 

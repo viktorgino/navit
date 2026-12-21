@@ -53,6 +53,7 @@
 #include <QDebug>
 
 #include "config_loader.h"
+#include "core/logging.h"
 #include "plugin_loader.h"
 #include "runtime_paths.h"
 #include "navit.h"
@@ -104,7 +105,7 @@ int load_xml_config() {
         li = g_list_next(li);
     }
 
-    qDebug() << "Loading config from: " << config_file;
+    qCDebug(lcCore) << "Loading config from: " << config_file;
     if (!config_load(config_file, &error)) {
         dbg(lvl_error, _("Error parsing config file '%s': %s"), config_file, error ? error->message : "");
     }
@@ -123,21 +124,13 @@ int load_xml_config() {
 }
 
 int navit_enter(int argc, char *const *argv) {
-    char *cp;
-
-    char program_name[] = "Navit";
     main_argc = argc;
     main_argv = argv;
 
+    NavitLogging::init();
     atom_init();
     main_init(argv[0]);
     navit_nls_main_init();
-    //    debug_init(argv[0]);
-
-    cp = getenv("NAVIT_LOGFILE");
-    if (cp) {
-        debug_set_logfile(cp);
-    }
 
     file_init();
 #ifndef USE_PLUGINS
@@ -152,7 +145,6 @@ int navit_enter(int argc, char *const *argv) {
     linguistics_init();
     geom_init();
     traffic_init();
-    debug_init(program_name);
 
     // if (load_xml_config() > 0)
     // {
@@ -180,27 +172,27 @@ void test1(Layout &layout) {
 
     LayoutCircle *circle = static_cast<LayoutCircle *>(item);
     LayoutElementType type = circle->getType();
-    qDebug() << circle->getRadius();
-    qDebug() << circle->getWidth();
-    qDebug() << circle->getColor();
+    qCDebug(lcCore) << circle->getRadius();
+    qCDebug(lcCore) << circle->getWidth();
+    qCDebug(lcCore) << circle->getColor();
 
-    if (type == LayoutElementPoint) qDebug() << "Point";
-    if (type == LayoutElementPolyline) qDebug() << "Polyline";
-    if (type == LayoutElementPolygon) qDebug() << "Polygon";
-    if (type == LayoutElementCircle) qDebug() << "Circle";
-    if (type == LayoutElementText) qDebug() << "Text";
-    if (type == LayoutElementIcon) qDebug() << "Icon";
-    if (type == LayoutElementImage) qDebug() << "Image";
-    if (type == LayoutElementArrows) qDebug() << "Arrows";
-    if (type == LayoutElementSpikes) qDebug() << "Spike";
+    if (type == LayoutElementPoint) qCDebug(lcCore) << "Point";
+    if (type == LayoutElementPolyline) qCDebug(lcCore) << "Polyline";
+    if (type == LayoutElementPolygon) qCDebug(lcCore) << "Polygon";
+    if (type == LayoutElementCircle) qCDebug(lcCore) << "Circle";
+    if (type == LayoutElementText) qCDebug(lcCore) << "Text";
+    if (type == LayoutElementIcon) qCDebug(lcCore) << "Icon";
+    if (type == LayoutElementImage) qCDebug(lcCore) << "Image";
+    if (type == LayoutElementArrows) qCDebug(lcCore) << "Arrows";
+    if (type == LayoutElementSpikes) qCDebug(lcCore) << "Spike";
 
-    qDebug() << speed_range->getMin();
-    qDebug() << speed_range->getMax();
+    qCDebug(lcCore) << speed_range->getMin();
+    qCDebug(lcCore) << speed_range->getMax();
 
     auto itemTypes = layout.getLayers()[0]->getItemgraphs()[3]->getItemTypes();
 
     for (auto itemType : itemTypes) {
-        qDebug() << "itemType: " << item_to_name(itemType);
+        qCDebug(lcCore) << "itemType: " << item_to_name(itemType);
     }
 }
 static int run_navit(QGuiApplication &app) {
@@ -208,7 +200,7 @@ static int run_navit(QGuiApplication &app) {
     QString configError;
     const QString configPath = NavitPaths::resolveConfigFile(QStringLiteral("navit.json"));
     if (!ConfigLoader::loadNavit(configPath, navitConfig, &configError)) {
-        qCritical() << "Failed to load" << configPath << ":" << configError;
+        qCCritical(lcCore) << "Failed to load" << configPath << ":" << configError;
         return -1;
     }
 
@@ -220,7 +212,7 @@ static int run_navit(QGuiApplication &app) {
         engine.addImportPath(importPath);
     }
 
-    qDebug() << "Loading QML";
+    qCDebug(lcCore) << "Loading QML";
     engine.load(QUrl(QStringLiteral("qrc:/mainWindow.qml")));
     if (engine.rootObjects().isEmpty()) return -1;
 
@@ -238,7 +230,7 @@ int main(int argc, char **argv) {
     navit_enter(argc, argv);
     const int ret = run_navit(app);
     navit_exit();
-    qDebug() << "Finished with : " << ret;
+    qCDebug(lcCore) << "Finished with : " << ret;
     return ret;
 }
 
@@ -249,5 +241,4 @@ void navit_exit() {
      */
     file_deinit();
     linguistics_free();
-    debug_finished();
 }

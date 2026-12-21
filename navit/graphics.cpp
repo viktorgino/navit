@@ -36,6 +36,7 @@
 #include <algorithm>
 
 #include "graphics.h"
+#include "core/logging.h"
 
 extern "C" {
 #include "config.h"
@@ -50,7 +51,6 @@ extern "C" {
 #include "coord.h"
 #include "transform.h"
 #include "plugin.h"
-#include "profile.h"
 #include "mapset.h"
 #include "route.h"
 #include "util.h"
@@ -133,13 +133,13 @@ struct point Graphics::dpi_unscale_point(struct point *p) {
 int Graphics::set_attr_do(struct attr *attr) {
     switch (attr->type) {
         case attr_gamma:
-            qDebug() << "Warning trying to set gamma";
+            qCDebug(lcGraphics) << "Warning trying to set gamma";
             break;
         case attr_brightness:
-            qDebug() << "Warning trying to set brightness";
+            qCDebug(lcGraphics) << "Warning trying to set brightness";
             break;
         case attr_contrast:
-            qDebug() << "Warning trying to set contrast";
+            qCDebug(lcGraphics) << "Warning trying to set contrast";
             break;
         case attr_font_size:
             m_font_size = attr->u.num;
@@ -1612,7 +1612,7 @@ void Graphics::displayitems_draw(std::span<struct displayitem> items, Layout *la
                 display_draw_spikes(dc, t_coords, width, static_cast<LayoutSpikes *>(element)->getDistance());
                 break;
             case LayoutElementType::LayoutElementPoint:
-                qWarning() << "Can't draw point";
+                qCWarning(lcGraphics) << "Can't draw point";
                 break;
         }
     }

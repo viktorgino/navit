@@ -114,6 +114,8 @@ set(HOMECONFIG_DIR
     CACHE PATH "Navit config path in home dir")
 set(LOCALEDIR "${LOCALE_DIR}")
 
+# Log messages have the name of the function in release builds, too
+add_definitions(-DQT_MESSAGELOGCONTEXT)
 add_definitions("-DBIN_DIR=\"${BIN_DIR}\"")
 add_definitions("-DSHARE_DIR=\"${SHARE_DIR}\"")
 add_definitions("-DLOCALE_DIR=\"${LOCALE_DIR}\"")

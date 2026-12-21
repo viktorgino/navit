@@ -31,6 +31,8 @@
 
 #include "vehicle.h"
 
+#include "core/logging.h"
+
 extern "C" {
 #include <stdio.h>
 #include <string.h>
@@ -139,7 +141,7 @@ int Vehicle::remove_attr(struct attr *attr) {
             callback_list_remove(m_cbl, cb);
             break;
         default:
-            qDebug() << "Trying to remove generic vehicle attribute" << attr_to_name(attr->type);
+            qCDebug(lcVehicle) << "Trying to remove generic vehicle attribute" << attr_to_name(attr->type);
             return 0;
     }
     return 1;

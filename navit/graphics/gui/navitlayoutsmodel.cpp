@@ -1,5 +1,7 @@
 #include "navitlayoutsmodel.h"
 
+#include "core/logging.h"
+
 NavitLayoutsModel::NavitLayoutsModel(QObject *parent) {}
 
 QHash<int, QByteArray> NavitLayoutsModel::roleNames() const {
@@ -57,7 +59,7 @@ void NavitLayoutsModel::update() {
         for (Layout *layout : navit.getLayouts()) {
             QVariantMap layouts;
             if (!layout) {
-                qWarning() << "Got an invalid layout";
+                qCWarning(lcGui) << "Got an invalid layout";
                 continue;
             }
 

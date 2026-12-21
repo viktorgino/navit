@@ -77,7 +77,7 @@ int plugin_load(struct plugin *pl) {
         return 0;
     }
     else {
-        printf("loaded module %s\n", pl->name);
+        dbg(lvl_info, "loaded module %s", pl->name);
         pl->mod = mod;
         pl->init = init;
     }

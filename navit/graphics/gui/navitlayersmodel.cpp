@@ -1,5 +1,7 @@
 #include "navitlayersmodel.h"
 
+#include "core/logging.h"
+
 NavitLayersModel::NavitLayersModel(QObject *parent) {}
 
 QHash<int, QByteArray> NavitLayersModel::roleNames() const {
@@ -82,7 +84,7 @@ void NavitLayersModel::toggleLayer(QString name) {
         for (LayoutLayer *layer : layout->getLayers()) {
             if (layer->getName() == name) {
                 // TODO: implement layer toggling
-                qWarning() << "Layter toggling is not implemented";
+                qCWarning(lcGui) << "Layter toggling is not implemented";
                 navit.draw();
             }
         }
