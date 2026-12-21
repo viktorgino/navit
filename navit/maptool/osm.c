@@ -33,6 +33,7 @@
 #include "file.h"
 #include "types.h"
 #include "transform.h"
+#include "core/countries_c.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -1582,23 +1583,6 @@ void osm_add_relation(osmid id) {
     boundary = 0;
     item_bin_init(tmp_item_bin, type_none);
     item_bin_add_attr_longlong(tmp_item_bin, attr_osm_relationid, osmid_attr_value);
-}
-
-static int country_id_from_iso2(char *iso) {
-    int ret = 0;
-    if (iso) {
-        struct country_search *search;
-        struct attr country_iso2, country_id;
-        struct item *item;
-        country_iso2.type = attr_country_iso2;
-        country_iso2.u.str = iso;
-        search = country_search_new(&country_iso2, 0);
-        if ((item = country_search_get_item(search)) && item_attr_get(item, attr_country_id, &country_id))
-            ret = country_id.u.num;
-
-        country_search_destroy(search);
-    }
-    return ret;
 }
 
 static struct country_table *country_from_countryid(int id) {
