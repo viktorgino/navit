@@ -6,6 +6,7 @@
 #include <QPoint>
 #include <QTime>
 #include <QUrl>
+#include <optional>
 #include "navitinstance.h"
 
 extern "C" {
@@ -91,7 +92,7 @@ class NavitRoute : public QObject {
 
     int m_destCount;
 
-    void updateNextTurn(struct map *map);
+    void setStatus(std::optional<int> navStatus);
     QStringList getDirections() { return m_directions; }
     QString getDistance() { return m_distance; }
     QString getTimeLeft() { return m_timeLeft; }

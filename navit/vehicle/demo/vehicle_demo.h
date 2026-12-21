@@ -1,9 +1,9 @@
 #pragma once
 
 #include <QObject>
-#include <QTimer>
 
 #include "NavitInterfaces.h"
+#include "core/core_thread.h"
 #include <cmath>
 
 extern "C" {
@@ -57,7 +57,8 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     double m_config_speed = 40;
     double m_speed = 0;
     double m_direction = 0;
-    QTimer *m_qtimer = nullptr;
+    /** On the core thread, because timer() reads the route, which only that thread may use */
+    CoreTimer m_timer{[this] { timer(); }};
     bool m_valid = false; /**< Whether the vehicle has valid position data **/
     double m_height = -10;
 };

@@ -32,17 +32,13 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
     m_height = -10;
     m_valid = false;
 
-    m_qtimer = new QTimer(this);
-    connect(m_qtimer, &QTimer::timeout, this, &VehicleDemo::timer);
-    m_qtimer->start(m_interval);
+    m_timer.start(m_interval, true);
 
     // No attrs, so set everything
     m_route = navit->get_route();
 }
 
-VehicleDemo::~VehicleDemo() {
-    if (m_qtimer) m_qtimer->stop();
-}
+VehicleDemo::~VehicleDemo() { m_timer.stop(); }
 
 int VehicleDemo::set_attr_do(struct attr *attr) {
     switch (attr->type) {
@@ -57,7 +53,7 @@ int VehicleDemo::set_attr_do(struct attr *attr) {
             break;
         case attr_interval:
             m_interval = attr->u.num;
-            if (m_qtimer) m_qtimer->setInterval(m_interval);
+            m_timer.start(m_interval, true);
             break;
         case attr_position_coord_geo:
             m_geo = *(attr->u.coord_geo);
