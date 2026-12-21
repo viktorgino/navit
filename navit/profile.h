@@ -21,9 +21,10 @@
 #define NAVIT_PROFILE_H
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
-#ifdef _MSC_VER
+#ifdef _WIN32
 #define __PRETTY_FUNCTION__ __FUNCTION__
 #endif
 #define profile_str2(x) #x
@@ -33,11 +34,10 @@ extern "C" {
  * Macro for logging timing information.
  * See function profile_timer for more information.
  */
-#define profile(level,...) profile_timer(level,profile_module,__PRETTY_FUNCTION__,__VA_ARGS__)
-void profile_timer(int level, const char *module, const char *function, const char *fmt, ...);
+#define profile(level, ...) profile_timer(level, profile_module, __PRETTY_FUNCTION__, __VA_ARGS__)
+    void profile_timer(int level, const char *module, const char *function, const char *fmt, ...);
 #ifdef __cplusplus
 }
 #endif
 
 #endif
-

@@ -71,7 +71,7 @@ int load_xml_config()
 
 #ifdef HAVE_GETOPT_H
     opterr = 0; // don't bomb out on errors.
-#endif          /* _MSC_VER */
+#endif          /* _WIN32 */
 
     // if config file is explicitely given only look for it, otherwise try std paths
     if (config_file)

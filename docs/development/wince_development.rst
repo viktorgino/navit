@@ -174,7 +174,7 @@ gettext
 ^^^^^^^
 
 workaround for `plural-eval.h:50: error: expected '=', ',', ';', 'asm' or '__attribute__' before 'sigfpe_exit'`
-extend gettext-tools/src/plural-eval.h line 32 to `#if defined _MSC_VER || defined __MINGW32__ || defined __CEGCC__`
+extend gettext-tools/src/plural-eval.h line 32 to `#if defined _WIN32 || defined __MINGW32__ || defined __CEGCC__`
 dito for gettext-tools/gnulib-lib/wait-process.c line 31
 
 

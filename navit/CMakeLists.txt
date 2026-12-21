@@ -24,23 +24,24 @@ find_package(Qt5 REQUIRED COMPONENTS Core Quick Svg Quick3D)
 pkg_check_modules(GMODULE REQUIRED IMPORTED_TARGET gmodule-2.0)
 pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0>=2.10)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig>=2.2.0)
-pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1>=1.4)
-pkg_check_modules(DBUSGLIB REQUIRED IMPORTED_TARGET dbus-glib-1)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 set(NAVIT_LIBS Qt5::Core Qt5::Quick Qt5::Svg Qt5::Quick3D
     PkgConfig::GMODULE PkgConfig::GLIB2
     ${GLIB_LIBRARIES}
-    PkgConfig::FONTCONFIG PkgConfig::DBUS 
-    PkgConfig::DBUSGLIB PkgConfig::ZLIB fib)
+    PkgConfig::FONTCONFIG PkgConfig::ZLIB fib)
 
-add_library (navit_core SHARED announcement.c atom.c attr.c cache.c callback.c command.c config_.c coord.c country.c data_window.c debug.c
+add_library (navit_core SHARED announcement.c atom.c attr.c cache.c callback.c command.c coord.c country.c data_window.c debug.c
 event.c file.c geom.c graphics.cpp graphics_displaylist.cpp item.c log.c main.c map.c maps.c
 linguistics.c mapset.c maptype.c messages.c bookmarks.c navit.cpp navit_wrapper.cpp navit_nls.c navigation.c param.c phrase.c plugin.c
 profile.c profile_option.c projection.c roadprofile.c route.c search.c speech.c sunriset.c transform.c track.c transform_2.cpp
 search_houseno_interpol.c traffic.c util.c vehicle.cpp vehicle_wrapper.cpp vehicleprofile.c xmlconfig.c start_real.cpp 
 includes/NavitConfig.h config_loader.cpp plugin_loader.cpp config_loader_navit.h config_loader_layout.h
 graphics_polygons.cpp)
+
+if(WIN32)
+# add_compile_definitions(navit_core PRIVATE #ifdef _WIN32=1939 HAVE_API_WIN32_BASE=1)
+endif()
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
 target_link_libraries(navit_core ${NAVIT_LIBS})

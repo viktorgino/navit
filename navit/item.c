@@ -26,21 +26,23 @@
 #include "map.h"
 #include "transform.h"
 
-struct item_name {
+struct item_name
+{
     enum item_type item;
     char *name;
 };
 
-struct item_range item_range_all = { type_none, type_last };
+struct item_range item_range_all = {type_none, type_last};
 
-struct default_flags {
+struct default_flags
+{
     enum item_type type;
     int flags;
 };
 
 struct item busy_item;
 
-struct default_flags default_flags2[]= {
+struct default_flags default_flags2[] = {
     {type_street_nopass, AF_PBH},
     {type_street_0, AF_ALL},
     {type_street_1_city, AF_ALL},
@@ -79,11 +81,9 @@ struct default_flags default_flags2[]= {
     {type_hiking_alpine_difficult, AF_PEDESTRIAN},
 };
 
-
-
-struct item_name item_names[]= {
-#define ITEM2(x,y) ITEM(y)
-#define ITEM(x) { type_##x, #x },
+struct item_name item_names[] = {
+#define ITEM2(x, y) ITEM(y)
+#define ITEM(x) {type_##x, #x},
 #include "item_def.h"
 #undef ITEM2
 #undef ITEM
@@ -93,31 +93,38 @@ static GHashTable *default_flags_hash;
 
 static GHashTable *item_hash;
 
-void item_create_hash(void) {
+void item_create_hash(void)
+{
     int i;
-    item_hash=g_hash_table_new(g_str_hash, g_str_equal);
-    for (i=0 ; i < sizeof(item_names)/sizeof(struct item_name) ; i++) {
+    item_hash = g_hash_table_new(g_str_hash, g_str_equal);
+    for (i = 0; i < sizeof(item_names) / sizeof(struct item_name); i++)
+    {
         g_hash_table_insert(item_hash, item_names[i].name, GINT_TO_POINTER(item_names[i].item));
     }
 }
 
-void item_destroy_hash(void) {
+void item_destroy_hash(void)
+{
     g_hash_table_destroy(item_hash);
-    item_hash=NULL;
+    item_hash = NULL;
 }
 
-int *item_get_default_flags(enum item_type type) {
-    if (!default_flags_hash) {
+int *item_get_default_flags(enum item_type type)
+{
+    if (!default_flags_hash)
+    {
         int i;
-        default_flags_hash=g_hash_table_new(NULL, NULL);
-        for (i = 0 ; i < sizeof(default_flags2)/sizeof(struct default_flags); i++) {
-            g_hash_table_insert(default_flags_hash, (void *)(long)default_flags2[i].type, &default_flags2[i].flags);
+        default_flags_hash = g_hash_table_new(NULL, NULL);
+        for (i = 0; i < sizeof(default_flags2) / sizeof(struct default_flags); i++)
+        {
+            g_hash_table_insert(default_flags_hash, (void *)default_flags2[i].type, &default_flags2[i].flags);
         }
     }
-    return g_hash_table_lookup(default_flags_hash, (void *)(long)type);
+    return g_hash_table_lookup(default_flags_hash, (void *)type);
 }
 
-void item_cleanup(void) {
+void item_cleanup(void)
+{
     if (default_flags_hash)
         g_hash_table_destroy(default_flags_hash);
 }
@@ -134,7 +141,8 @@ void item_cleanup(void) {
  * @param it The map item whose pointer is to be reset. This must be the active item, i.e. the last one retrieved from the
  * {@code map_rect}. There can only be one active item per {@code map_rect}.
  */
-void item_coord_rewind(struct item *it) {
+void item_coord_rewind(struct item *it)
+{
     it->meth->item_coord_rewind(it->priv_data);
 }
 
@@ -160,7 +168,8 @@ void item_coord_rewind(struct item *it) {
  *
  * @return The number of coordinates actually retrieved and stored in {@code c}
  */
-int item_coord_get(struct item *it, struct coord *c, int count) {
+int item_coord_get(struct item *it, struct coord *c, int count)
+{
     return it->meth->item_coord_get(it->priv_data, c, count);
 }
 
@@ -173,8 +182,10 @@ int item_coord_get(struct item *it, struct coord *c, int count) {
  * @param it The map item
  * @returns The number of coordinates left. -1 if not supported by the actual map.
  */
-int item_coords_left(struct item * it) {
-    if(!it->meth->item_coords_left) {
+int item_coords_left(struct item *it)
+{
+    if (!it->meth->item_coords_left)
+    {
         return (-1);
     }
     return it->meth->item_coords_left(it->priv_data);
@@ -205,7 +216,8 @@ int item_coords_left(struct item * it) {
  * @param count TODO number of coordinates to add, delete or modify?
  * @param mode The change mode, see description
  */
-int item_coord_set(struct item *it, struct coord *c, int count, enum change_mode mode) {
+int item_coord_set(struct item *it, struct coord *c, int count, enum change_mode mode)
+{
     if (!it->meth->item_coord_set)
         return 0;
     return it->meth->item_coord_set(it->priv_data, c, count, mode);
@@ -225,54 +237,59 @@ int item_coord_set(struct item *it, struct coord *c, int count, enum change_mode
  * @param sel current map selection
  * @return number of coordinates read to c, or count if out of space, or 0 if not intersecting, or <0 on read error.
  */
-int item_coord_get_within_selection(struct item *it, struct coord *c, int count, struct map_selection *sel) {
+int item_coord_get_within_selection(struct item *it, struct coord *c, int count, struct map_selection *sel)
+{
     int in_coords;
     int ret = 0;
     struct coord_rect bbox;
-    int intersects=0;
+    int intersects = 0;
 
     /* scan all coordinates. Even if buffer is too small */
-    while ((in_coords=item_coord_get(it, c, count)) > 0) {
+    while ((in_coords = item_coord_get(it, c, count)) > 0)
+    {
         int i;
         struct map_selection *curr;
         /* update ret */
-        if(ret == 0) {
-            ret=in_coords;
+        if (ret == 0)
+        {
+            ret = in_coords;
             /* init bbox */
-            bbox.lu=c[0];
-            bbox.rl=c[0];
+            bbox.lu = c[0];
+            bbox.rl = c[0];
         }
 
         /* update bbox */
-        for (i = 0 ; i < in_coords ; i++) {
+        for (i = 0; i < in_coords; i++)
+        {
             if (bbox.lu.x > c[i].x)
-                bbox.lu.x=c[i].x;
+                bbox.lu.x = c[i].x;
             if (bbox.rl.x < c[i].x)
-                bbox.rl.x=c[i].x;
+                bbox.rl.x = c[i].x;
             if (bbox.rl.y > c[i].y)
-                bbox.rl.y=c[i].y;
+                bbox.rl.y = c[i].y;
             if (bbox.lu.y < c[i].y)
-                bbox.lu.y=c[i].y;
+                bbox.lu.y = c[i].y;
         }
         /* check if bbox intersects already with selection */
-        curr=sel;
-        while ((!intersects) && (curr)) {
-            struct coord_rect *sr=&curr->u.c_rect;
+        curr = sel;
+        while ((!intersects) && (curr))
+        {
+            struct coord_rect *sr = &curr->u.c_rect;
             if (bbox.lu.x <= sr->rl.x && bbox.rl.x >= sr->lu.x &&
-                    bbox.lu.y >= sr->rl.y && bbox.rl.y <= sr->lu.y)
-                intersects=1;
-            curr=curr->next;
+                bbox.lu.y >= sr->rl.y && bbox.rl.y <= sr->lu.y)
+                intersects = 1;
+            curr = curr->next;
         }
 
         /* abort on the special case to read only one coord. */
-        if(count == 1)
+        if (count == 1)
             break;
         /* we can abort if already intersecting. */
-        if(intersects)
+        if (intersects)
             break;
     }
-    if(!intersects)
-        ret=0;
+    if (!intersects)
+        ret = 0;
     return ret;
 }
 
@@ -302,21 +319,25 @@ int item_coord_get_within_selection(struct item *it, struct coord *c, int count,
  * @return The number of coordinates stored in `c`
  */
 int item_coord_get_within_range(struct item *i, struct coord *c, int max,
-                                struct coord *start, struct coord *end) {
+                                struct coord *start, struct coord *end)
+{
     struct map_rect *mr;
     struct item *item;
     int rc = 0, p = 0;
     struct coord c1;
-    mr=map_rect_new(i->map, NULL);
+    mr = map_rect_new(i->map, NULL);
     if (!mr)
         return 0;
     item = map_rect_get_item_byid(mr, i->id_hi, i->id_lo);
-    if (item) {
+    if (item)
+    {
         rc = item_coord_get(item, &c1, 1);
-        while (rc && (c1.x != start->x || c1.y != start->y)) {
+        while (rc && (c1.x != start->x || c1.y != start->y))
+        {
             rc = item_coord_get(item, &c1, 1);
         }
-        while (rc && p < max) {
+        while (rc && p < max)
+        {
             c[p++] = c1;
             if (c1.x == end->x && c1.y == end->y)
                 break;
@@ -344,13 +365,14 @@ int item_coord_get_within_range(struct item *i, struct coord *c, int max,
  *
  * @return The number of coordinates actually retrieved and stored in {@code c}
  */
-int item_coord_get_pro(struct item *it, struct coord *c, int count, enum projection to) {
-    int ret=item_coord_get(it, c, count);
+int item_coord_get_pro(struct item *it, struct coord *c, int count, enum projection to)
+{
+    int ret = item_coord_get(it, c, count);
     int i;
-    enum projection from=map_projection(it->map);
+    enum projection from = map_projection(it->map);
     if (from != to)
-        for (i = 0 ; i < count ; i++)
-            transform_from_to(c+i, from, c+i, to);
+        for (i = 0; i < count; i++)
+            transform_from_to(c + i, from, c + i, to);
     return ret;
 }
 
@@ -366,7 +388,8 @@ int item_coord_get_pro(struct item *it, struct coord *c, int count, enum project
  *
  * @return True on success, false on failure
  */
-int item_coord_is_node(struct item *it) {
+int item_coord_is_node(struct item *it)
+{
     if (it->meth->item_coord_is_node)
         return it->meth->item_coord_is_node(it->priv_data);
     return 0;
@@ -384,7 +407,8 @@ int item_coord_is_node(struct item *it) {
  * @param it The map item whose pointer is to be reset. This must be the active item, i.e. the last one retrieved from the
  * {@code map_rect}. There can only be one active item per {@code map_rect}.
  */
-void item_attr_rewind(struct item *it) {
+void item_attr_rewind(struct item *it)
+{
     it->meth->item_attr_rewind(it->priv_data);
 }
 
@@ -411,7 +435,8 @@ void item_attr_rewind(struct item *it) {
  *
  * @return True on success, false on failure
  */
-int item_attr_get(struct item *it, enum attr_type attr_type, struct attr *attr) {
+int item_attr_get(struct item *it, enum attr_type attr_type, struct attr *attr)
+{
     return it->meth->item_attr_get(it->priv_data, attr_type, attr);
 }
 
@@ -437,7 +462,8 @@ int item_attr_get(struct item *it, enum attr_type attr_type, struct attr *attr) 
  * @param attr TODO new attr, also store for old attr (delete/modify)? Required in delete mode (type of attr to delete)?
  * @param mode The change mode, see description
  */
-int item_attr_set(struct item *it, struct attr *attr, enum change_mode mode) {
+int item_attr_set(struct item *it, struct attr *attr, enum change_mode mode)
+{
     if (!it->meth->item_attr_set)
         return 0;
     return it->meth->item_attr_set(it->priv_data, attr, mode);
@@ -451,14 +477,16 @@ int item_attr_set(struct item *it, struct attr *attr, enum change_mode mode) {
  *
  * @return Non-zero if this action is supported by the map and type is set successfully, 0 on error.
  */
-int item_type_set(struct item *it, enum item_type type) {
+int item_type_set(struct item *it, enum item_type type)
+{
     if (!it->meth->item_type_set)
         return 0;
     return it->meth->item_type_set(it->priv_data, type);
 }
 
-struct item * item_new(char *type, int zoom) {
-    struct item * it;
+struct item *item_new(char *type, int zoom)
+{
+    struct item *it;
 
     it = g_new0(struct item, 1);
 
@@ -467,55 +495,64 @@ struct item * item_new(char *type, int zoom) {
     return it;
 }
 
-enum item_type item_from_name(const char *name) {
+enum item_type item_from_name(const char *name)
+{
     int i;
 
     if (item_hash)
         return GPOINTER_TO_INT(g_hash_table_lookup(item_hash, name));
 
-    for (i=0 ; i < sizeof(item_names)/sizeof(struct item_name) ; i++) {
-        if (! strcmp(item_names[i].name, name))
+    for (i = 0; i < sizeof(item_names) / sizeof(struct item_name); i++)
+    {
+        if (!strcmp(item_names[i].name, name))
             return item_names[i].item;
     }
     return type_none;
 }
 
-char *item_to_name(enum item_type item) {
+char *item_to_name(enum item_type item)
+{
     int i;
 
-    for (i=0 ; i < sizeof(item_names)/sizeof(struct item_name) ; i++) {
+    for (i = 0; i < sizeof(item_names) / sizeof(struct item_name); i++)
+    {
         if (item_names[i].item == item)
             return item_names[i].name;
     }
     return NULL;
 }
 
-struct item_hash {
+struct item_hash
+{
     GHashTable *h;
 };
 
-static guint item_hash_hash(gconstpointer key) {
-    const struct item *itm=key;
-    gconstpointer hashkey=(gconstpointer)GINT_TO_POINTER(itm->id_hi^itm->id_lo^(GPOINTER_TO_INT(itm->map)));
+static guint item_hash_hash(gconstpointer key)
+{
+    const struct item *itm = key;
+    gconstpointer hashkey = (gconstpointer)GINT_TO_POINTER(itm->id_hi ^ itm->id_lo ^ (GPOINTER_TO_INT(itm->map)));
     return g_direct_hash(hashkey);
 }
 
-static gboolean item_hash_equal(gconstpointer a, gconstpointer b) {
-    const struct item *itm_a=a;
-    const struct item *itm_b=b;
+static gboolean item_hash_equal(gconstpointer a, gconstpointer b)
+{
+    const struct item *itm_a = a;
+    const struct item *itm_b = b;
     if (item_is_equal(*itm_a, *itm_b))
         return TRUE;
     return FALSE;
 }
 
-unsigned int item_id_hash(const void *key) {
-    const struct item_id *id=key;
-    return id->id_hi^id->id_lo;
+unsigned int item_id_hash(const void *key)
+{
+    const struct item_id *id = key;
+    return id->id_hi ^ id->id_lo;
 }
 
-int item_id_equal(const void *a, const void *b) {
-    const struct item_id *id_a=a;
-    const struct item_id *id_b=b;
+int item_id_equal(const void *a, const void *b)
+{
+    const struct item_id *id_a = a;
+    const struct item_id *id_b = b;
     return (id_a->id_hi == id_b->id_hi && id_a->id_lo == id_b->id_lo);
 }
 
@@ -526,87 +563,95 @@ int item_id_equal(const void *a, const void *b) {
  * @param id pointer to derive item id from.
  * @return  Nothing.
  */
-void item_id_from_ptr(struct item *item, void *id) {
+void item_id_from_ptr(struct item *item, void *id)
+{
 #if !defined(__LP64__) && !defined(__LLP64__) && !defined(WIN64)
-    item->id_lo=(int) id;
-    item->id_hi=0;
+    item->id_lo = (int)id;
+    item->id_hi = 0;
 #else
-#	ifndef _MSC_VER
-    item->id_lo=((long long)id)&0xFFFFFFFFll;
-#	else
-    item->id_lo=((long long)id)&0xFFFFFFFFi64;
-#	endif
-    item->id_hi=((long long)id)>>32;
+#ifndef _WIN32
+    item->id_lo = ((long long)id) & 0xFFFFFFFFll;
+#else
+    item->id_lo = ((long long)id) & 0xFFFFFFFFll;
+#endif
+    item->id_hi = ((long long)id) >> 32;
 #endif
 }
 
-
 struct item_hash *
-item_hash_new(void) {
-    struct item_hash *ret=g_new(struct item_hash, 1);
+item_hash_new(void)
+{
+    struct item_hash *ret = g_new(struct item_hash, 1);
 
-    ret->h=g_hash_table_new_full(item_hash_hash, item_hash_equal, g_free, NULL);
+    ret->h = g_hash_table_new_full(item_hash_hash, item_hash_equal, g_free, NULL);
     return ret;
 }
 
-void item_hash_insert(struct item_hash *h, struct item *item, void *val) {
-    struct item *hitem=g_new(struct item, 1);
-    *hitem=*item;
-    dbg(lvl_info,"inserting (0x%x,0x%x) into %p", item->id_hi, item->id_lo, h->h);
+void item_hash_insert(struct item_hash *h, struct item *item, void *val)
+{
+    struct item *hitem = g_new(struct item, 1);
+    *hitem = *item;
+    dbg(lvl_info, "inserting (0x%x,0x%x) into %p", item->id_hi, item->id_lo, h->h);
     g_hash_table_insert(h->h, hitem, val);
 }
 
-int item_hash_remove(struct item_hash *h, struct item *item) {
+int item_hash_remove(struct item_hash *h, struct item *item)
+{
     int ret;
 
-    dbg(lvl_info,"removing (0x%x,0x%x) from %p", item->id_hi, item->id_lo, h->h);
-    ret=g_hash_table_remove(h->h, item);
-    dbg(lvl_info,"ret=%d", ret);
+    dbg(lvl_info, "removing (0x%x,0x%x) from %p", item->id_hi, item->id_lo, h->h);
+    ret = g_hash_table_remove(h->h, item);
+    dbg(lvl_info, "ret=%d", ret);
 
     return ret;
 }
 
-void *item_hash_lookup(struct item_hash *h, struct item *item) {
+void *item_hash_lookup(struct item_hash *h, struct item *item)
+{
     return g_hash_table_lookup(h->h, item);
 }
 
-
-void item_hash_destroy(struct item_hash *h) {
+void item_hash_destroy(struct item_hash *h)
+{
     g_hash_table_destroy(h->h);
     g_free(h);
 }
 
-int item_range_intersects_range(struct item_range *range1, struct item_range *range2) {
+int item_range_intersects_range(struct item_range *range1, struct item_range *range2)
+{
     if (range1->max < range2->min)
         return 0;
     if (range1->min > range2->max)
         return 0;
     return 1;
 }
-int item_range_contains_item(struct item_range *range, enum item_type type) {
+int item_range_contains_item(struct item_range *range, enum item_type type)
+{
     if (type >= range->min && type <= range->max)
         return 1;
     return 0;
 }
 
-void item_dump_attr(struct item *item, struct map *map, FILE *out) {
+void item_dump_attr(struct item *item, struct map *map, FILE *out)
+{
     struct attr attr;
-    fprintf(out,"type=%s", item_to_name(item->type));
+    fprintf(out, "type=%s", item_to_name(item->type));
     while (item_attr_get(item, attr_any, &attr))
-        fprintf(out," %s='%s'", attr_to_name(attr.type), attr_to_text(&attr, map, 1));
+        fprintf(out, " %s='%s'", attr_to_name(attr.type), attr_to_text(&attr, map, 1));
 }
 
-void item_dump_filedesc(struct item *item, struct map *map, FILE *out) {
+void item_dump_filedesc(struct item *item, struct map *map, FILE *out)
+{
 
-    int i,count,max=16384;
-    struct coord *ca=g_alloca(sizeof(struct coord)*max);
+    int i, count, max = 16384;
+    struct coord *ca = g_alloca(sizeof(struct coord) * max);
 
-    count=item_coord_get(item, ca, item->type < type_line ? 1: max);
+    count = item_coord_get(item, ca, item->type < type_line ? 1 : max);
     if (item->type < type_line)
-        fprintf(out,"mg:0x%x 0x%x ", ca[0].x, ca[0].y);
+        fprintf(out, "mg:0x%x 0x%x ", ca[0].x, ca[0].y);
     item_dump_attr(item, map, out);
-    fprintf(out,"\n");
+    fprintf(out, "\n");
     if (item->type >= type_line)
-        for (i = 0 ; i < count ; i++)
-            fprintf(out,"mg:0x%x 0x%x\n", ca[i].x, ca[i].y);
+        for (i = 0; i < count; i++)
+            fprintf(out, "mg:0x%x 0x%x\n", ca[i].x, ca[i].y);
 }

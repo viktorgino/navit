@@ -369,9 +369,9 @@ static void vehicle_file_close(struct vehicle_priv *priv)
     {
         if (priv->file)
         {
-#ifndef _MSC_VER
+#ifndef _WIN32
             pclose(priv->file);
-#endif /* _MSC_VER */
+#endif /* _WIN32 */
         }
         else if (priv->fd >= 0)
         {

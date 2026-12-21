@@ -14,7 +14,7 @@
 /* #undef AVOID_FLOAT */
 /* #undef AVOID_UNALIGNED */
 /* #undef USE_LIBGNUINTL */
-#define HAVE_BYTESWAP_H 1
+#define HAVE_BYTESWAP_H 0
 /* Versions */
 /* #undef GIT_VERSION */
 #ifndef GIT_VERSION
@@ -48,7 +48,7 @@
 
 /* #undef DBUS_USE_SYSTEM_BUS */
 
-#define HAVE_SOCKET 1
+// #define HAVE_SOCKET 0
 #define HAVE_SNPRINTF 1
 /* #undef HAVE_DECL__SNPRINTF */
 
@@ -83,8 +83,6 @@
 
 #define HAVE_GETDELIM 1
 
-#define HAVE_GETLINE 1
-
 #define HAVE_FSYNC 1
 
 #define HAVE_ENDIAN_H 1
@@ -104,4 +102,3 @@
 /* #undef HAVE_POSTGRESQL */
 
 /* #undef ENABLE_ROLL */
-

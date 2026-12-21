@@ -49,7 +49,7 @@
 #include "callback.h"
 #include "config_.h"
 
-#if (defined __MINGW32__) || (defined _MSC_VER)
+#if (defined __MINGW32__) || (defined _WIN32)
 /* This only works if a is a string constant, i.e. "name" */
 #define unsetenv(a) putenv(a "=")
 #endif

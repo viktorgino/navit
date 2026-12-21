@@ -68,7 +68,7 @@ time_t iso8601_to_time(char *iso8601);
 char *time_to_iso8601(time_t time);
 char *current_to_iso8601(void);
 
-#if defined(_MSC_VER) || (!defined(HAVE_GETTIMEOFDAY) && defined(HAVE_API_WIN32_BASE))
+#if defined(_WIN32) || (!defined(HAVE_GETTIMEOFDAY) && defined(HAVE_API_WIN32_BASE))
 
 #include <winsock.h>
 

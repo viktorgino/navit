@@ -10,7 +10,8 @@
 #cmakedefine HAVE_GLIB 1
 #cmakedefine HAVE_GMODULE 1
 #cmakedefine HAVE_GETCWD 1
-#define CACHE_SIZE ${CACHE_SIZE}
+#define CACHE_SIZE \
+    $ { CACHE_SIZE }
 #cmakedefine AVOID_FLOAT 1
 #cmakedefine AVOID_UNALIGNED 1
 #cmakedefine USE_LIBGNUINTL 1
@@ -48,7 +49,7 @@
 
 #cmakedefine DBUS_USE_SYSTEM_BUS 1
 
-#cmakedefine HAVE_SOCKET 1
+#cmakedefine HAVE_SOCKET 0
 #cmakedefine HAVE_SNPRINTF 1
 #cmakedefine HAVE_DECL__SNPRINTF 1
 
@@ -83,8 +84,6 @@
 
 #cmakedefine HAVE_GETDELIM 1
 
-#cmakedefine HAVE_GETLINE 1
-
 #cmakedefine HAVE_FSYNC 1
 
 #cmakedefine HAVE_ENDIAN_H 1
@@ -104,4 +103,3 @@
 #cmakedefine HAVE_POSTGRESQL 1
 
 #cmakedefine ENABLE_ROLL 1
-

@@ -31,9 +31,6 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #endif
-#ifdef _MSC_VER
-typedef int ssize_t;
-#endif
 #include "util.h"
 #include "debug.h"
 #include "config.h"
@@ -597,34 +594,6 @@ int g_utf8_strlen_force_link(gchar *buffer, int max)
 #endif
 
 #if defined(_WIN32) || defined(__CEGCC__) || defined(__APPLE__) || defined(HAVE_API_ANDROID)
-char *stristr(const char *String, const char *Pattern)
-{
-    char *pptr, *sptr, *start;
-
-    for (start = (char *)String; *start != (int)NULL; start++)
-    {
-        /* find start of pattern in string */
-        for (; ((*start != (int)NULL) && (toupper(*start) != toupper(*Pattern))); start++)
-            ;
-        if ((int)NULL == *start)
-            return NULL;
-
-        pptr = (char *)Pattern;
-        sptr = (char *)start;
-
-        while (toupper(*sptr) == toupper(*pptr))
-        {
-            sptr++;
-            pptr++;
-
-            /* if end of pattern then pattern was found */
-
-            if ((int)NULL == *pptr)
-                return (start);
-        }
-    }
-    return NULL;
-}
 
 #ifndef SIZE_MAX
 #define SIZE_MAX ((size_t)-1)
@@ -733,13 +702,6 @@ unlock_return:
 }
 #endif
 
-#ifndef HAVE_GETLINE
-ssize_t getline(char **lineptr, size_t *n, FILE *stream)
-{
-    return getdelim(lineptr, n, '\n', stream);
-}
-#endif
-
 #if defined(_UNICODE)
 wchar_t *newSysString(const char *toconvert)
 {
@@ -829,7 +791,7 @@ void square_shape_str(char *s)
     dbg(lvl_debug, "square_shape_str(): output text=\"%s\"", s);
 }
 
-#if defined(_MSC_VER) || (!defined(HAVE_GETTIMEOFDAY) && defined(HAVE_API_WIN32_BASE))
+#if defined(_WIN32) || (!defined(HAVE_GETTIMEOFDAY) && defined(HAVE_API_WIN32_BASE))
 /**
  * Impements a simple incomplete version of gettimeofday. Only usefull for messuring
  * time spans, not the real time of day.
@@ -924,7 +886,7 @@ time_t mkgmtime(struct tm *pt)
 
     ret = mktime(pti);
 
-    dbg(lvl_debug, "time %ld (%02d-%02d-%02d %02d:%02d:%02d)\n", ret, pti->tm_year, pti->tm_mon, pti->tm_mday,
+    dbg(lvl_debug, "time %lld (%02d-%02d-%02d %02d:%02d:%02d)\n", ret, pti->tm_year, pti->tm_mon, pti->tm_mday,
         pti->tm_hour, pti->tm_min, pti->tm_sec);
 
     g_free(pti);

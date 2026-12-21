@@ -39,18 +39,18 @@
 #include "util.h"
 
 /* FIXME: Move this to support directory */
-#ifdef _MSC_VER
-#include <windows.h>
-static int ftruncate(int fd, __int64 length)
-{
-    HANDLE fh = (HANDLE)_get_osfhandle(fd);
-    if (!fh || _lseeki64(fd, length, SEEK_SET))
-    {
-        return -1;
-    }
-    return SetEndOfFile(fh) ? 0 : -1;
-}
-#endif /* _MSC_VER */
+// #ifdef _WIN32
+// #include <windows.h>
+// static int ftruncate(int fd, __int64 length)
+// {
+//     HANDLE fh = (HANDLE)_get_osfhandle(fd);
+//     if (!fh || _lseeki64(fd, length, SEEK_SET))
+//     {
+//         return -1;
+//     }
+//     return SetEndOfFile(fh) ? 0 : -1;
+// }
+// #endif /* _WIN32 */
 
 struct bookmarks
 {
@@ -463,24 +463,27 @@ char *bookmarks_get_center_file(gboolean create)
 void bookmarks_set_center_from_file(struct bookmarks *this_, char *file)
 {
     FILE *f;
-    char *line = NULL;
+    char line[256];
+    char *ret;
 
-    size_t line_size = 0;
     enum projection pro;
     struct coord *center;
 
     f = fopen(file, "r");
     if (!f)
         return;
-    if (getline(&line, &line_size, f) < 0)
-        dbg(lvl_error, "Error on getline (%s)", strerror(errno));
+    ret = fgets(line, 256, f);
     fclose(f);
-    if (line)
+
+    if (ret)
     {
         center = transform_center(this_->trans);
         pro = transform_get_projection(this_->trans);
         coord_parse(g_strchomp(line), pro, center);
-        free(line);
+    }
+    else
+    {
+        dbg(lvl_error, "Error on getline (%s)", strerror(errno));
     }
     return;
 }
