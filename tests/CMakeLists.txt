@@ -36,6 +36,7 @@ navit_add_test(test_objects testObjects.cpp)
 navit_add_test(test_plugins testPlugins.cpp)
 navit_add_test(test_transform testTransform.cpp)
 navit_add_test(test_tracking testTracking.cpp)
+navit_add_test(test_routing testRouting.cpp)
 navit_add_test(test_utilities testUtilities.cpp)
 navit_add_test(test_vehicle_profiles testVehicleProfiles.cpp)
 

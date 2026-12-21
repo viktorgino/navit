@@ -1,0 +1,5 @@
+car_ringallee_to_hafenweg status=17 len=850 time=1404 segs=5
+car_hafenweg_to_ringallee status=17 len=850 time=1404 segs=5
+ped_to_footway status=17 len=604 time=4347 segs=3
+car_multi_waypoint status=17 len=1205 time=2286 segs=8
+car_unreachable status=3 len=-1 time=-1 segs=0
