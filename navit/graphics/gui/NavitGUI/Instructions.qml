@@ -17,7 +17,7 @@ Item {
     Rectangle {
         id: rectangle
 
-        color: "#ffffff"
+        color: Theme.surface
         radius: parent.height / 2
         anchors.bottom: parent.bottom
         anchors.top: parent.top

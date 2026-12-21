@@ -9,30 +9,34 @@ set(CMAKE_AUTORCC ON)
 set(QML 0)
 set(QWIDGET 0)
 
-qt_add_resources(QT_QRC "graphics_qt.qrc")
 qt_add_resources(GUI_QT_QML_QRC "gui/gui_qt_qml.qrc")
 
 navit_add_plugin(
     graphics_qt
     GraphicsQtPlugin
     graphics_qt.cpp
-    navitinstance.h
-    gui/gui_qt_qml.cpp
-    gui/navitpoimodel.cpp
-    gui/navitplacesmodel.cpp
-    gui/navitplacesmodel.h
-    gui/navitrecentsmodel.h
+    navitcontroller.h
+    navitcontroller.cpp
+    gui/navigationstate.h
+    gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
-    gui/navitsearchmodel.cpp
     gui/navithelper.cpp
-    gui/navitroute.cpp
-    gui/navitlayoutsmodel.cpp
-    gui/navitlayersmodel.cpp
-    gui/navitvehiclesmodel.cpp
-    gui/navitmapsmodel.cpp
+    gui/navitoptionsmodel.h
+    gui/navitoptionsmodel.cpp
+    gui/navitplacesmodel.h
+    gui/navitplacesmodel.cpp
+    gui/navitpoimodel.h
+    gui/navitpoimodel.cpp
+    gui/navitrecentsmodel.h
+    gui/navitsearchmodel.h
+    gui/navitsearchmodel.cpp
+    gui/routecontroller.h
+    gui/routecontroller.cpp
+    gui/searchcontroller.h
+    gui/windowinsets.h
+    QNavitQuick_2.h
     QNavitQuick_2.cpp
-    ${GUI_QT_QML_QRC}
-    ${QT_QRC})
+    ${GUI_QT_QML_QRC})
 
 # The map drawn with Qt Quick 3D, NavitMap is used if it isn't available
 set(NAVIT_RENDERER3D_QML_FILES "")
@@ -41,16 +45,21 @@ if(TARGET Qt6::Quick3D)
     target_sources(
         graphics_qt
         PRIVATE ../renderer3d/label_overlay_controller.cpp
+                ../renderer3d/label_overlay_controller.h
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
+                ../renderer3d/map_camera_controller.h
                 ../renderer3d/map_style.cpp
                 ../renderer3d/map_tile_manager.cpp
+                ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
                 ../renderer3d/mesh_geometry.cpp
                 ../renderer3d/route_geometry.cpp
+                ../renderer3d/route_geometry.h
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_selection.cpp
-                ../renderer3d/vehicle_marker_geometry.cpp)
+                ../renderer3d/vehicle_marker_geometry.cpp
+                ../renderer3d/vehicle_marker_geometry.h)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(graphics_qt PUBLIC HAVE_QUICK3D=1)
     set(NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapView3D.qml)
@@ -67,6 +76,9 @@ if(TARGET Qt6::Quick3D)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
+# The generated code that registers the types for QML includes their headers without a path
+target_include_directories(graphics_qt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/gui
+                                               ${CMAKE_SOURCE_DIR}/navit/renderer3d)
 target_compile_definitions(graphics_qt PRIVATE MODULE=graphics_qt)
 if(MINGW)
     # plugin_init is marked for export, which would hide everything else from the tests
@@ -81,6 +93,7 @@ set(NAVIT_GUI_QML_FILES
     MapControls.qml
     MapNavigationBar.qml
     MapPinpointPopup.qml
+    MapView2D.qml
     MenuDrawer.qml
     POIs.qml
     SearchDrawer.qml
@@ -91,6 +104,7 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerRecentsList.qml
     SearchDrawerSearchResults.qml
     SpeedGauge.qml
+    Theme.qml
     icons.js
     ${NAVIT_RENDERER3D_QML_FILES})
 
@@ -100,6 +114,7 @@ foreach(QML_FILE ${NAVIT_GUI_QML_FILES})
     set_source_files_properties("${QML_PATH}" PROPERTIES QT_RESOURCE_ALIAS "${QML_FILE}")
     list(APPEND NAVIT_GUI_QML_PATHS "${QML_PATH}")
 endforeach()
+set_source_files_properties(gui/NavitGUI/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(
     graphics_qt

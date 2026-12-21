@@ -43,12 +43,12 @@ static const GeoCoord map_center{.lat = 51.5, .lng = 0};
 static const char *const window_qml = R"(
 import QtQuick
 import QtQuick.Window
-import Navit 1.0
+import NavitGUI
 Window {
     width: 400; height: 300; visible: true
     Loader {
         objectName: "loader"; anchors.fill: parent; source: "qrc:/NavitGUI/MapView3D.qml"
-        onLoaded: item.navit = Navit
+        onLoaded: item.navit = NavitController
     }
 }
 )";
@@ -528,7 +528,7 @@ class TestRenderer3d : public QObject {
     }
 
     void followsChangesOfNavit() {
-        auto *navit = m_engine->singletonInstance<NavitInstance *>("Navit", "Navit");
+        auto *navit = m_engine->singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(navit);
         MapCameraController controller;
         controller.setNavit(navit);

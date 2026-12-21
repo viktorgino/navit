@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtQml/qqmlregistration.h>
 #include <atomic>
 #include <list>
 #include <memory>
@@ -23,7 +24,8 @@
  */
 class MapTileManager : public QAbstractListModel {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
     /** Tiles to keep in memory */
     Q_PROPERTY(int maxTiles MEMBER m_max_tiles NOTIFY limitsChanged)
@@ -47,8 +49,8 @@ class MapTileManager : public QAbstractListModel {
     explicit MapTileManager(QObject *parent = nullptr);
     ~MapTileManager() override;
 
-    NavitInstance *navit() const { return m_navit; }
-    void setNavit(NavitInstance *navit);
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
     MapCameraController *camera() const { return m_camera; }
     void setCamera(MapCameraController *camera);
 
@@ -94,7 +96,7 @@ class MapTileManager : public QAbstractListModel {
         std::unique_ptr<TileMeshData> result; /**< Waits for the upload once it is set */
     };
 
-    QPointer<NavitInstance> m_navit;
+    QPointer<NavitController> m_navit;
     QPointer<MapCameraController> m_camera;
     std::shared_ptr<TileBuilder> m_builder;
     std::shared_ptr<const MapStyle> m_style;
@@ -126,4 +128,6 @@ class MapTileManager : public QAbstractListModel {
     void evict();
     void clear();
     void loadStyle();
+    void loadMaps();
+    void reloadMaps();
 };

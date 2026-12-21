@@ -17,7 +17,7 @@ Item {
     Rectangle {
         id: rectangle
 
-        color: "#ffffff"
+        color: Theme.surface
         anchors.fill: parent
         radius: boxRadius
     }
@@ -36,14 +36,14 @@ Item {
         delegate: Item {
             id: element
 
-            height: 80
+            height: Theme.rowHeight * 2
             width: listView.width
 
             Text {
                 id: element1
 
                 text: name
-                font.pointSize: 12
+                font.pixelSize: Theme.textSize
                 anchors.left: distanceText.right
                 font.bold: true
                 anchors.verticalCenter: parent.verticalCenter
@@ -59,6 +59,7 @@ Item {
                 anchors.top: element1.bottom
                 anchors.left: distanceText.right
                 font.bold: false
+                font.pixelSize: Theme.smallTextSize
             }
 
             Text {
@@ -85,7 +86,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 anchors.top: distanceText.bottom
                 anchors.bottom: parent.bottom
-                font.pixelSize: 12
+                font.pixelSize: Theme.smallTextSize
             }
 
             MouseArea {
@@ -93,7 +94,7 @@ Item {
 
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: {
+                onClicked: (mouse) => {
                     if (mouse.button === Qt.LeftButton)
                         __root.itemClicked(index);
 

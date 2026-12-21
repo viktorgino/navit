@@ -1,0 +1,119 @@
+#ifndef NAVITOPTIONSMODEL_H
+#define NAVITOPTIONSMODEL_H
+
+#include <QAbstractListModel>
+#include <QPointer>
+#include <QtQml/qqmlregistration.h>
+
+#include "navitcontroller.h"
+
+struct map;
+
+/**
+ * @brief The base of the models for menus with options that can be active
+ *
+ * They always show the current state of the core. "action" is what MenuDrawer.qml does with an entry, like in its other
+ * menus.
+ */
+class NavitOptionsModel : public QAbstractListModel {
+    Q_OBJECT
+    QML_ANONYMOUS
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    /** Whether exactly one of the options is active */
+    Q_PROPERTY(bool exclusive READ isExclusive CONSTANT)
+
+   public:
+    enum OptionRoles { NameRole = Qt::UserRole + 1, ActionRole, ImageUrlRole, ActiveRole };
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
+    bool isExclusive() const { return m_exclusive; }
+
+    /** Use this option, or change whether it is active if they aren't exclusive */
+    Q_INVOKABLE void select(int row);
+
+   signals:
+    void navitChanged();
+
+   protected:
+    struct Option {
+        QString name;
+        bool active = false;
+        bool operator==(const Option &) const = default;
+    };
+
+    NavitOptionsModel(bool exclusive, QObject *parent) : QAbstractListModel(parent), m_exclusive(exclusive) {}
+
+    /** Call update() each time the options change */
+    virtual void connectSignals(const NavitSignals &signal) = 0;
+    virtual QList<Option> read(NavitInterface &navit) = 0;
+    virtual void apply(NavitInterface &navit, int row, const Option &option) = 0;
+    void update();
+
+   private:
+    const bool m_exclusive;
+    QPointer<NavitController> m_navit;
+    QList<Option> m_options;
+};
+
+class NavitLayoutsModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitLayoutsModel(QObject *parent = nullptr) : NavitOptionsModel(true, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+};
+
+/** @brief The layers of the current layout */
+class NavitLayersModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitLayersModel(QObject *parent = nullptr) : NavitOptionsModel(false, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+};
+
+class NavitMapsModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitMapsModel(QObject *parent = nullptr) : NavitOptionsModel(false, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+
+   private:
+    QList<struct map *> m_maps; /**< They exist as long as Navit */
+};
+
+class NavitVehicleProfilesModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitVehicleProfilesModel(QObject *parent = nullptr) : NavitOptionsModel(true, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+};
+
+#endif  // NAVITOPTIONSMODEL_H

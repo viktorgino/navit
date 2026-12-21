@@ -2,15 +2,17 @@
 #define NAVITPOIMODEL_H
 
 #include <QAbstractListModel>
+#include <QtQml/qqmlregistration.h>
 
 #include "core/search_service.h"
 #include "navithelper.h"
-#include "navitinstance.h"
+#include "navitcontroller.h"
 
 /** @brief Points of interest around a position, the closest one is the first */
 class NavitPOIModel : public QAbstractListModel {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit MEMBER m_navit WRITE setNavit NOTIFY navitChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1,
@@ -38,16 +40,19 @@ class NavitPOIModel : public QAbstractListModel {
     void setAsPosition(int index);
     void addAsBookmark(int index);
     void addStop(int index, int position);
-    void setNavit(NavitInstance *navit);
+    void setNavit(NavitController *navit);
     void reset();
 
+   signals:
+    void navitChanged();
+
    private:
-    NavitInstance *m_navitInstance = nullptr;
+    NavitController *m_navit = nullptr;
     QList<PoiResult> m_pois;
     SearchService m_service;
 
     void addResults(const QList<PoiResult> &results);
-    bool isValid(int index) const { return m_navitInstance && index >= 0 && index < m_pois.size(); }
+    bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
     static QString label(const PoiResult &poi);
 };
 

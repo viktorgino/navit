@@ -6,6 +6,7 @@
 /** @brief The destinations of the user, the last one is the first */
 class NavitRecentsModel : public NavitPlacesModel {
     Q_OBJECT
+    QML_ELEMENT
    public:
     using NavitPlacesModel::NavitPlacesModel;
 

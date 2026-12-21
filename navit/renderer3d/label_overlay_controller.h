@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtQml/qqmlregistration.h>
 #include <vector>
 
 #include <QAbstractListModel>
@@ -18,6 +19,7 @@
  */
 class LabelOverlayController : public QAbstractListModel {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
     Q_PROPERTY(MapTileManager *tiles READ tiles WRITE setTiles NOTIFY tilesChanged)
     Q_PROPERTY(int maxLabels MEMBER m_max_labels NOTIFY maxLabelsChanged)

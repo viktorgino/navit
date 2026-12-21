@@ -80,7 +80,7 @@ Item {
 
         width: height
         height: parent.height
-        color: "#ffffff"
+        color: Theme.surface
         radius: height / 2
         anchors.verticalCenter: parent.verticalCenter
         clip: true
@@ -177,7 +177,7 @@ Item {
 
         width: height
         height: parent.height
-        color: "#ffffff"
+        color: Theme.surface
         radius: height / 2
         anchors.verticalCenter: parent.verticalCenter
         clip: true

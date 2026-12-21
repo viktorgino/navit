@@ -6,6 +6,7 @@
 /** @brief The bookmarks of the user */
 class NavitFavouritesModel : public NavitPlacesModel {
     Q_OBJECT
+    QML_ELEMENT
    public:
     using NavitPlacesModel::NavitPlacesModel;
 

@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/core_thread.h"
+#include "core/map_transform.h"
 
 extern "C" {
 #include "transform.h"
@@ -23,7 +24,7 @@ static double normalize_angle(double angle) {
 /** Part of the way that is covered in a frame, independent of the frame rate */
 static double ease(double seconds, double duration) { return 1 - std::exp(-seconds * 4 / duration); }
 
-void MapCameraController::setNavit(NavitInstance *navit) {
+void MapCameraController::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;

@@ -897,6 +897,17 @@ const QVector<map *> Navit::getMaps() {
     return ret;
 }
 
+void Navit::setMapActive(struct map *map, bool active) {
+    CoreThread::run([this, map, active] {
+        struct attr attr{};
+        attr.type = attr_active;
+        attr.u.num = active;
+        map_set_attr(map, &attr);
+        emit m_signals.mapsChanged();
+        requestDraw();
+    });
+}
+
 void Navit::zoom_to_rect(struct coord_rect *r) {
     int scale = 16;
     const int w = m_trans.width(), h = m_trans.height();
@@ -1103,6 +1114,33 @@ void Navit::drag_map(struct point *origin, struct point *destination) {
     m_graphics.overlay_disable(0);
     set_timeout();
     requestDraw();
+}
+
+void Navit::transformView(Point2i from, Point2i to, double zoom, int rotation) {
+    if (!(zoom > 0)) return;
+    CoreThread::run([=, this] {
+        const std::optional<Point2i> place = m_trans.toMap(from);
+        if (zoom != 1) {
+            if (m_autozoom_active) m_autozoom_paused = 10;
+            m_trans.setScale(
+                std::clamp(std::lround(m_trans.scale() / zoom), long(m_config.zoom_min), long(m_config.zoom_max)));
+        }
+        if (rotation) {
+            const int yaw = ((m_trans.yaw() - rotation) % 360 + 360) % 360;
+            m_trans.setYaw(yaw);
+            m_config.orientation = yaw;
+            emit m_signals.orientationChanged(yaw);
+        }
+        const std::optional<Point2i> now = m_trans.toMap(to);
+        if (place && now) {
+            const Point2i center = m_trans.center();
+            m_trans.setCenter(
+                restrict_map_center_to_world_boundingbox({center.x + place->x - now->x, center.y + place->y - now->y}));
+        }
+        m_trans_cursor = m_trans;
+        set_timeout();
+        requestDraw();
+    });
 }
 
 /**
@@ -1399,7 +1437,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
 Layout *Navit::get_layout_by_name(const QString &name) {
     Layout *result = nullptr;
 
-    if (!name.isEmpty()) return nullptr;
+    if (name.isEmpty()) return nullptr;
 
     for (Layout *layout : m_layouts) {
         if (layout->getName() == name) {
@@ -1412,6 +1450,17 @@ Layout *Navit::get_layout_by_name(const QString &name) {
 Layout *Navit::getCurrentLayout() { return m_layout_current; }
 
 const QVector<Layout *> &Navit::getLayouts() { return m_layouts; }
+
+void Navit::setLayerActive(const QString &name, bool active) {
+    CoreThread::run([this, name, active] {
+        if (!m_layout_current) return;
+        for (LayoutLayer *layer : m_layout_current->getLayers()) {
+            if (layer->getName() == name) layer->setActive(active);
+        }
+        emit m_signals.layersChanged();
+        requestDraw();
+    });
+}
 
 /**
  * @brief Set the current layout

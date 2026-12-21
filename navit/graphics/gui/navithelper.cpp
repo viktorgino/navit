@@ -7,17 +7,6 @@
 
 #include "core/core_thread.h"
 
-NavitHelper::NavitHelper() {}
-
-QString NavitHelper::formatDist(int dist) {
-    double distance = dist / 1000;
-    if (dist > 10000)
-        return QString::number(distance, 'f', 0);
-    else if (dist > 0)
-        return QString("%1.%2").arg(distance).arg((dist % 1000) / 100);
-    return QString();
-}
-
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
     std::vector<Map> maps;
     CoreThread::run([&] { maps = MapSet(navit.get_mapset()).files(use); }, true);

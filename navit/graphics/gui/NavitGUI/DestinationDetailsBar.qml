@@ -35,7 +35,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             Layout.fillHeight: true
             Layout.fillWidth: true
-            font.pointSize: 18
+            font.pixelSize: Theme.largeTextSize
         }
 
     }
@@ -51,7 +51,7 @@ Item {
         spacing: 0
 
         Rectangle {
-            color: "#ffffff"
+            color: Theme.surface
             radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
@@ -59,7 +59,7 @@ Item {
 
             Text {
                 text: qsTr("Route Overview")
-                font.pointSize: 16
+                font.pixelSize: Theme.largeTextSize
                 fontSizeMode: Text.HorizontalFit
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
@@ -75,7 +75,7 @@ Item {
         Rectangle {
             id: rectangle1
 
-            color: "#ffffff"
+            color: Theme.surface
             radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
@@ -84,7 +84,7 @@ Item {
             Text {
                 text: qsTr("POIs")
                 anchors.verticalCenter: parent.verticalCenter
-                font.pointSize: 16
+                font.pixelSize: Theme.largeTextSize
                 anchors.horizontalCenter: parent.horizontalCenter
                 fontSizeMode: Text.HorizontalFit
             }
@@ -99,7 +99,7 @@ Item {
         Rectangle {
             id: rectangle
 
-            color: "#ffffff"
+            color: Theme.surface
             radius: height / 2
             Layout.fillHeight: true
             Layout.fillWidth: true
@@ -109,7 +109,7 @@ Item {
                 text: qsTr("Add as Bookmark")
                 fontSizeMode: Text.HorizontalFit
                 anchors.horizontalCenter: parent.horizontalCenter
-                font.pointSize: 16
+                font.pixelSize: Theme.largeTextSize
                 anchors.verticalCenter: parent.verticalCenter
             }
 

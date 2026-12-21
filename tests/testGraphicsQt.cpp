@@ -1,3 +1,4 @@
+#include <QAbstractItemModelTester>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -10,17 +11,22 @@
 #include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QPointingDevice>
 #include <memory>
 
 #include "config_loader.h"
 #include "core/core_thread.h"
 #include "graphics/graphics_qt.h"
+#include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitfavouritesmodel.h"
 #include "graphics/gui/navithelper.h"
 #include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/navitrecentsmodel.h"
 #include "graphics/gui/navitsearchmodel.h"
-#include "graphics/gui/navitvehiclesmodel.h"
+#include "graphics/gui/navitoptionsmodel.h"
+#include "graphics/gui/routecontroller.h"
+#include "graphics/gui/searchcontroller.h"
+#include "graphics/gui/windowinsets.h"
 #include "navit.h"
 
 extern "C" {
@@ -41,11 +47,10 @@ static const char *const map_data =
 static const char *const window_qml = R"(
 import QtQuick
 import QtQuick.Window
-import Navit 1.0
-import Navit.Graphics 2.0
+import NavitGUI
 Window {
     width: 400; height: 300; visible: true
-    NavitMap { objectName: "map"; anchors.fill: parent; navit: Navit }
+    MapView2D { objectName: "map"; anchors.fill: parent; navit: NavitController }
 }
 )";
 
@@ -103,6 +108,44 @@ class TestGraphicsQt : public QObject {
         return false;
     }
 
+    static QStringList activeOptions(const NavitOptionsModel &model) {
+        QStringList ret;
+        for (int i = 0; i < model.rowCount(); i++) {
+            const QModelIndex index = model.index(i);
+            const bool active = model.data(index, NavitOptionsModel::ActiveRole).toBool();
+            if (active == model.data(index, NavitOptionsModel::ImageUrlRole).toString().isEmpty())
+                return {"wrong icon"};
+            if (active) ret << model.data(index, NavitOptionsModel::NameRole).toString();
+        }
+        return ret;
+    }
+
+    static void selectOption(NavitOptionsModel &model, const QString &name) {
+        const QModelIndexList found = model.match(model.index(0), NavitOptionsModel::NameRole, name);
+        QCOMPARE(found.size(), 1);
+        model.select(found[0].row());
+    }
+
+    /** Where a coordinate of the map is in the window */
+    QPoint toScreen(Point2i coordinate) {
+        std::optional<Point2i> p;
+        CoreThread::run([&] { p = m_navit->get_trans()->toScreen(projection_mg, coordinate); }, true);
+        return p ? QPoint(p->x, p->y) : QPoint(-1, -1);
+    }
+
+    Point2i toMap(QPoint position) {
+        std::optional<Point2i> p;
+        CoreThread::run([&] { p = m_navit->get_trans()->toMap({position.x(), position.y()}); }, true);
+        return p.value_or(Point2i{});
+    }
+
+    static bool isClose(QPoint a, QPoint b) { return (a - b).manhattanLength() <= 4; }
+
+    static struct pcoord place(double lat, double lng) {
+        const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
+        return {projection_mg, c->x, c->y};
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid());
@@ -132,7 +175,7 @@ class TestGraphicsQt : public QObject {
         QVERIFY(m_window);
         m_map = m_window->findChild<QQuickItem *>("map");
         QVERIFY(m_map);
-        auto *instance = m_map->property("navit").value<NavitInstance *>();
+        auto *instance = m_map->property("navit").value<NavitController *>();
         QVERIFY(instance);
         m_graphics = static_cast<GraphicsQt *>(&instance->getGraphics());
     }
@@ -202,7 +245,7 @@ class TestGraphicsQt : public QObject {
     }
 
     void modelsFollowTheBookmarks() {
-        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        auto *navit = m_map->property("navit").value<NavitController *>();
         BookmarksStore &store = navit->getNavit().getBookmarks();
         const auto labels = [](const NavitPlacesModel &model) {
             QStringList ret;
@@ -239,7 +282,7 @@ class TestGraphicsQt : public QObject {
     }
 
     void findsAddressStepByStep() {
-        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        auto *navit = m_map->property("navit").value<NavitController *>();
         NavitSearchModel model;
         model.setNavit(navit);
         QSignalSpy place(&model, SIGNAL(placeRequested(QPoint, QString)));
@@ -271,7 +314,7 @@ class TestGraphicsQt : public QObject {
     }
 
     void findsPointsOfInterest() {
-        auto *navit = m_map->property("navit").value<NavitInstance *>();
+        auto *navit = m_map->property("navit").value<NavitController *>();
         NavitPOIModel model;
         model.setNavit(navit);
         const auto names = [&] {
@@ -299,6 +342,175 @@ class TestGraphicsQt : public QObject {
         QTest::qWait(20);
         QCOMPARE(names(), QStringList());
         model.search("", -1, -1, 2000); /* destroyed while searching */
+    }
+
+    /** The tester checks all signals of the models, also the ones of the changes below */
+    void modelsAreConsistent() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        SearchController search;
+        NavitLayoutsModel layouts;
+        NavitLayersModel layers;
+        NavitMapsModel maps;
+        NavitVehicleProfilesModel profiles;
+        const auto mode = QAbstractItemModelTester::FailureReportingMode::QtTest;
+        std::vector<std::unique_ptr<QAbstractItemModelTester>> testers;
+        for (QAbstractItemModel *model : std::initializer_list<QAbstractItemModel *>{
+                 search.addresses(), search.pois(), search.recents(), search.favourites(), &layouts, &layers, &maps,
+                 &profiles}) {
+            testers.push_back(std::make_unique<QAbstractItemModelTester>(model, mode));
+            QCOMPARE(model->rowCount(), 0);
+            QCOMPARE(model->columnCount(), 1);
+            QVERIFY(!model->roleNames().isEmpty());
+        }
+        search.setNavit(navit);
+        for (NavitOptionsModel *model :
+             std::initializer_list<NavitOptionsModel *>{&layouts, &layers, &maps, &profiles}) {
+            model->setNavit(navit);
+            QVERIFY(model->rowCount() > 0);
+            model->select(-1);
+            model->select(model->rowCount());
+        }
+        search.pois()->search("", -1, -1, 2000);
+        QTRY_COMPARE(search.pois()->rowCount(), 3);
+        search.addresses()->setSearchType(NavitSearchModel::SearchCountry);
+        search.addresses()->setSearchQuery("Fr");
+        QTRY_VERIFY(search.addresses()->rowCount() > 0);
+        search.reset();
+        QCOMPARE(search.addresses()->rowCount(), 0);
+        QCOMPARE(search.pois()->rowCount(), 0);
+        BookmarksStore &store = navit->getNavit().getBookmarks();
+        const int count = search.favourites()->rowCount();
+        store.addFavourite({"Tested", {48.2, 11.6}});
+        QTRY_COMPARE(search.favourites()->rowCount(), count + 1);
+        search.favourites()->remove(count);
+        QTRY_COMPARE(search.favourites()->rowCount(), count);
+        search.setNavit(nullptr);
+        layers.setNavit(nullptr);
+        QCOMPARE(layers.rowCount(), 0);
+        QCOMPARE(search.favourites()->rowCount(), 0);
+    }
+
+    void switchesLayersAndMaps() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        NavitLayersModel layers;
+        layers.setNavit(navit);
+        QVERIFY(!layers.isExclusive());
+        const QStringList before = activeOptions(layers);
+        QVERIFY(before.contains("streets"));
+        QTRY_VERIFY(hasContent(m_graphics->frame().map));
+        const QImage map = m_graphics->frame().map.copy();
+        QSignalSpy reset(&layers, &QAbstractItemModel::modelReset);
+        QSignalSpy changed(&layers, &QAbstractItemModel::dataChanged);
+        selectOption(layers, "streets");
+        QTRY_VERIFY(!activeOptions(layers).contains("streets"));
+        QCOMPARE(changed.size(), 1);
+        QTRY_VERIFY(m_graphics->frame().map != map);
+        selectOption(layers, "streets");
+        QTRY_COMPARE(activeOptions(layers), before);
+        QTRY_VERIFY(m_graphics->frame().map == map);
+        QCOMPARE(reset.size(), 0); /* the list stays where it is */
+
+        NavitMapsModel maps;
+        maps.setNavit(navit);
+        QCOMPARE(maps.rowCount(), 1);
+        QCOMPARE(activeOptions(maps), QStringList{"textfile:map.txt"});
+        maps.select(0);
+        QTRY_COMPARE(activeOptions(maps), QStringList());
+        QTRY_VERIFY(!hasContent(m_graphics->frame().map));
+        maps.select(0);
+        QTRY_COMPARE(activeOptions(maps).size(), 1);
+        QTRY_VERIFY(m_graphics->frame().map == map);
+    }
+
+    void movesMapWithMouse() {
+        m_map->setProperty("followVehicle", true);
+        QTRY_COMPARE(m_map->property("followVehicle").toBool(), true);
+        const Point2i place = toMap({200, 150});
+        QSignalSpy clicked(m_map, SIGNAL(leftButtonClicked(QPointF)));
+        QSignalSpy menu(m_map, SIGNAL(rightButtonClicked(QPointF)));
+        QVERIFY(clicked.isValid() && menu.isValid());
+
+        QTest::mousePress(m_window, Qt::LeftButton, {}, {200, 150});
+        for (int i = 1; i <= 6; i++) QTest::mouseMove(m_window, {200 + i * 10, 150 - i * 5});
+        QVERIFY(isClose(toScreen(place), {200, 150})); /* it isn't drawn again until the button is released */
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, {260, 120});
+        QTRY_VERIFY(isClose(toScreen(place), {260, 120}));
+        QTRY_COMPARE(m_map->property("followVehicle").toBool(), false);
+        QCOMPARE(clicked.size(), 0);
+
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, {100, 100});
+        QTRY_COMPARE(clicked.size(), 1);
+        QTest::mouseClick(m_window, Qt::RightButton, {}, {100, 100});
+        QCOMPARE(menu.size(), 1);
+        QVERIFY(isClose(toScreen(place), {260, 120}));
+
+        /* the place below the pointer stays there */
+        const long scale = m_navit->get_trans()->scale();
+        const auto wheel = [&](int delta) {
+            QWheelEvent event(
+                {260, 120}, m_window->mapToGlobal(QPointF(260, 120)), {}, {0, delta}, Qt::NoButton, {},
+                Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(m_window, &event);
+        };
+        wheel(60);
+        wheel(60);
+        QTRY_COMPARE(m_navit->get_trans()->scale(), scale / 2);
+        QVERIFY(isClose(toScreen(place), {260, 120}));
+        wheel(-120);
+        QTRY_COMPARE(m_navit->get_trans()->scale(), scale);
+    }
+
+    void zoomsAndRotatesWithTwoFingers() {
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
+        const long scale = m_navit->get_trans()->scale();
+        const int yaw = m_navit->get_trans()->yaw();
+        const Point2i place = toMap({200, 150});
+        const auto pinch = [&](double from, double to, double degrees) {
+            const auto finger = [&](int i, double part) {
+                const double distance = from + (to - from) * part, angle = qDegreesToRadians(degrees * part);
+                const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
+                return (QPointF(200, 150) + (i ? offset : -offset)).toPoint();
+            };
+            QTest::touchEvent(m_window, screen.get()).press(0, finger(0, 0)).press(1, finger(1, 0));
+            for (int i = 1; i <= 20; i++)
+                QTest::touchEvent(m_window, screen.get()).move(0, finger(0, i / 20.0)).move(1, finger(1, i / 20.0));
+            QTest::touchEvent(m_window, screen.get()).release(0, finger(0, 1)).release(1, finger(1, 1));
+        };
+        pinch(50, 100, 3); /* too little to rotate it */
+        QTRY_VERIFY(m_navit->get_trans()->scale() < scale * 0.65);
+        QVERIFY(m_navit->get_trans()->scale() > scale * 0.45);
+        QCOMPARE(m_navit->get_trans()->yaw(), yaw);
+        QVERIFY(isClose(toScreen(place), {200, 150}));
+
+        QSignalSpy orientation(&m_navit->getSignals(), &NavitSignals::orientationChanged);
+        pinch(100, 100, 90);
+        QTRY_VERIFY(orientation.size() > 0);
+        /* the gesture is recognized a bit later than it starts */
+        const int turned = (yaw - m_navit->get_trans()->yaw() + 360) % 360;
+        QVERIFY2(turned > 60 && turned <= 91, qPrintable(QString::number(turned)));
+        QVERIFY(isClose(toScreen(place), {200, 150}));
+
+        m_navit->transformView({200, 150}, {200, 150}, 0, 0); /* ignored */
+        m_navit->transformView({200, 150}, {200, 150}, double(m_navit->get_trans()->scale()) / scale, -turned);
+        QTRY_COMPARE(m_navit->get_trans()->yaw(), yaw);
+        QCOMPARE(m_navit->get_trans()->scale(), scale);
+        m_map->setProperty("orientation", 0);
+        QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
+    }
+
+    void insetsAreConfigurable() {
+        WindowInsets insets;
+        QCOMPARE(insets.left(), 0);
+        m_config.screen_insets = {5, 6, 7, 8};
+        insets.setWindow(m_window);
+        QCOMPARE(insets.left(), 5);
+        QCOMPARE(insets.top(), 6);
+        QCOMPARE(insets.right(), 7);
+        QCOMPARE(insets.bottom(), 8);
+        m_config.screen_insets = {5};
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("screen_insets"));
+        QCOMPARE(insets.left(), 0);
+        m_config.screen_insets = {};
     }
 
     void overlayIsShownWhenFinished() {
@@ -334,7 +546,7 @@ class TestGraphicsQt : public QObject {
 
     void itemWithoutNavitDrawsNothing() {
         QQmlComponent component(m_engine.get());
-        component.setData("import Navit.Graphics 2.0\nNavitMap { width: 50; height: 50 }", QUrl());
+        component.setData("import NavitGUI\nNavitMap { width: 50; height: 50 }", QUrl());
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *item = qobject_cast<QQuickItem *>(object.get());
@@ -362,28 +574,16 @@ class TestGraphicsQt : public QObject {
 
     /** The list in the menu, and the route that is calculated again */
     void switchesVehicleProfile() {
-        auto *navit = m_map->property("navit").value<NavitInstance *>();
-        NavitVehiclesModel model;
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        NavitVehicleProfilesModel model;
         model.setNavit(navit);
-        const auto active = [&] {
-            QStringList ret;
-            for (int i = 0; i < model.rowCount(); i++) {
-                const QModelIndex index = model.index(i, 0);
-                if (!model.data(index, NavitVehiclesModel::ImageUrlRole).toString().isEmpty())
-                    ret << model.data(index, NavitVehiclesModel::NameRole).toString();
-            }
-            return ret;
-        };
+        const auto active = [&] { return activeOptions(model); };
         QCOMPARE(model.rowCount(), int(m_navit->getVehicleProfiles().size()));
         QCOMPARE(active(), QStringList{"car"});
 
         const auto route_time = [&] {
             const RouteResult res = m_navit->get_route()->result();
             return res.segments.empty() ? -1L : long(res.totalTime);
-        };
-        const auto place = [](double lat, double lng) {
-            const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
-            return pcoord{projection_mg, c->x, c->y};
         };
         struct pcoord start = place(51.4960, 0), end = place(51.5040, 0);
         m_navit->set_position(&start);
@@ -392,7 +592,7 @@ class TestGraphicsQt : public QObject {
         const long car_time = route_time(); /* 40 km/h */
 
         QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleProfileChanged);
-        model.setVehicle("pedestrian"); /* 5 km/h */
+        selectOption(model, "pedestrian"); /* 5 km/h */
         QTRY_COMPARE(active(), QStringList{"pedestrian"});
         QTRY_VERIFY(std::abs(route_time() - 8 * car_time) < 50);
         QCOMPARE(m_navit->getVehicleProfile()->name, "pedestrian");
@@ -408,13 +608,60 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route_time(), -1);
     }
 
+    void showsRouteAndProgress() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        RouteController route;
+        route.setNavit(navit);
+        NavigationState state;
+        state.setNavit(navit);
+        QSignalSpy added(&route, SIGNAL(destinationAdded(QString))), removed(&route, SIGNAL(destinationRemoved())),
+            finished(&route, SIGNAL(navigationFinished())), progress(&state, SIGNAL(progressChanged()));
+        QTRY_COMPARE(state.status(), NavigationState::Idle);
+        QCOMPARE(state.distance(), QString());
+        QCOMPARE(state.timeLeft(), QString());
+        QCOMPARE(state.arrivalTime(), QString());
+
+        const auto point = [](const struct pcoord &c) { return QPoint(c.x, c.y); };
+        route.setPosition(point(place(51.4960, 0)));
+        route.setDestination("End", point(place(51.5040, 0)));
+        QTRY_COMPARE(route.destinations(), QStringList{"End"});
+        QCOMPARE(added.size(), 1);
+        QCOMPARE(added[0][0].toString(), "End");
+        QTRY_COMPARE(state.status(), NavigationState::Navigating);
+        QTRY_COMPARE(state.distance(), "900 meters");
+        QVERIFY(!state.timeLeft().isEmpty());
+        QCOMPARE(state.arrivalTime().size(), 5);
+        QVERIFY(!state.directions().isEmpty());
+        QVERIFY(!state.nextTurn().isEmpty());
+        QVERIFY(progress.size() > 0);
+
+        route.addStop("Stop", point(place(51.5000, 0)), 0);
+        QTRY_COMPARE(route.destinations().size(), 2);
+        QCOMPARE(added.size(), 2);
+        QCOMPARE(removed.size(), 0);
+        RouteController late; /* what exists already isn't new */
+        QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString)));
+        late.setNavit(navit);
+        QTRY_COMPARE(late.destinations(), route.destinations());
+        QCOMPARE(late_added.size(), 0);
+
+        route.cancelNavigation();
+        QTRY_COMPARE(state.status(), NavigationState::Idle);
+        QTRY_COMPARE(state.distance(), QString());
+        QTRY_COMPARE(route.destinations(), QStringList());
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(route.getAddress(point(place(51.4960, 0))).contains("First Street"), true);
+
+        QCOMPARE(NavigationState::formatDuration(42), "42 seconds");
+        QCOMPARE(NavigationState::formatDuration(60), "1 min");
+        QCOMPARE(NavigationState::formatDuration(3 * 3600 + 125), "3 h 2 min");
+        QCOMPARE(NavigationState::formatDuration(86400 * 2 + 3600 + 60), "2 day 1 h 1 min");
+    }
+
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.
      */
     void usesTrafficInformation() {
-        const auto place = [](double lat, double lng) {
-            const std::optional<Point2i> c = from_geo(projection_mg, {lat, lng});
-            return pcoord{projection_mg, c->x, c->y};
-        };
         struct pcoord start = place(51.5, -0.009), end = place(51.5, 0.009);
         m_navit->set_position(&start);
         m_navit->set_destination(&end, "End", 1);
@@ -446,6 +693,7 @@ class TestGraphicsQt : public QObject {
 int main(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
+    qputenv("QML_NO_TOUCH_COMPRESSION", "1"); /* a slow computer would get only a part of a gesture */
     QGuiApplication app(argc, argv);
     TestGraphicsQt test;
     return QTest::qExec(&test, argc, argv);

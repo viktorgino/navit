@@ -24,7 +24,8 @@
 #include <QColor>
 #include <QtQuick/QQuickPaintedItem>
 #include <QVariant>
-#include <QVariantMap>
+#include <QTransform>
+#include <QtQml/qqmlregistration.h>
 #include <QPointer>
 #include <QtMath>
 #include <functional>
@@ -35,18 +36,24 @@ extern "C" {
 }
 
 #include "graphics_qt.h"
-#include "navitinstance.h"
+#include "navitcontroller.h"
 #include "gui/navithelper.h"
 
+/**
+ * @brief Shows the map that is drawn by the core
+ *
+ * What the user does with it is handled by MapView2D.qml.
+ */
 class QNavitQuick_2 : public QQuickPaintedItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(NavitMap)
     Q_PROPERTY(int pitch MEMBER m_pitch WRITE setPitch NOTIFY propertiesChanged)
     Q_PROPERTY(bool autoZoom MEMBER m_autoZoom WRITE setAutozoom NOTIFY propertiesChanged)
     Q_PROPERTY(bool followVehicle MEMBER m_followVehicle WRITE setFollowVehicle NOTIFY propertiesChanged)
     Q_PROPERTY(bool tracking MEMBER m_tracking WRITE setTracking NOTIFY propertiesChanged)
     Q_PROPERTY(int orientation MEMBER m_orientation WRITE setOrientation NOTIFY propertiesChanged)
     Q_PROPERTY(int zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
-    Q_PROPERTY(NavitInstance *navit READ navitInstance WRITE setNavitInstance)
+    Q_PROPERTY(NavitController *navit READ navitController WRITE setNavitController NOTIFY navitChanged)
 
    public:
     void paint(QPainter *painter);
@@ -60,6 +67,17 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void mapMove(int originX, int originY, int destinationX, int destinationY);
     /**
+     * @brief Move, zoom and rotate the picture of the map while the user is still touching it
+     *
+     * @param from Where the gesture was started
+     * @param to The place that was at `from` is shown there
+     * @param zoom More than 1 to show more details
+     * @param rotation Clockwise in degrees
+     */
+    Q_INVOKABLE void previewGesture(QPointF from, QPointF to, double zoom, double rotation);
+    /** Draw the map with the result of a gesture. The preview is shown until that is finished. */
+    Q_INVOKABLE void applyGesture(QPointF from, QPointF to, double zoom, double rotation);
+    /**
      * @brief Get the map coordinate that is shown at a position of the item
      */
     Q_INVOKABLE QPoint coordinateAt(int x, int y);
@@ -72,30 +90,23 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void setFollowVehicle(bool followVehicle);
     void setTracking(bool tracking);
     void setOrientation(int orientation);
-    NavitInstance *navitInstance();
-    void setNavitInstance(NavitInstance *navit);
+    NavitController *navitController();
+    void setNavitController(NavitController *navit);
     int getZoomLevel() const { return m_zoomLevel; }
 
    protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseReleaseEvent(QMouseEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
 
    private:
     QPointer<GraphicsQt> m_graphics;
-    QPointer<NavitInstance> m_navitInstance;
+    QPointer<NavitController> m_navit;
     int m_pitch = 0;
     bool m_autoZoom = false;
     bool m_followVehicle = false;
     bool m_tracking = false;
     int m_orientation = 0;
     int m_zoomLevel = 0;
-    int m_moveX = 0;
-    int m_moveY = 0;
-    int m_originX = 0;
-    int m_originY = 0;
+    QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
 
     void setNavitNumProperty(enum attr_type type, int value);
     int getNavitNumProperty(enum attr_type type);
@@ -104,10 +115,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
    private slots:
     void onMapUpdated(qlonglong scale);
    signals:
-    void leftButtonClicked(QPoint position);
-    void rightButtonClicked(QPoint position);
-    void positionChanged(QMouseEvent *mouse);
-    void pressAndHold(QMouseEvent *mouse);
+    void navitChanged();
     void propertiesChanged();
     void zoomLevelChanged();
 };

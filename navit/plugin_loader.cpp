@@ -5,12 +5,29 @@
 #include <QStandardPaths>
 #include <algorithm>
 
+extern "C" {
+#include "navit_object.h"
+}
+
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent)
     : QObject(parent), m_navitConfig(navitConfig), m_navit(navit) {
     assert(m_navit);
     loadDebug(m_navitConfig.debug);
     loadPlugins(m_navitConfig.plugins);
 }
+
+PluginLoader::~PluginLoader() {
+    destroyVehicles();
+    /* everything that reads the maps has to be gone before they are closed */
+#ifdef NAVIT_ENABLE_TRAFFIC
+    m_current_traffic.reset();
+#endif
+    m_current_navigation.reset();
+    m_current_route.reset();
+    delete m_current_tracking;
+    for (mapset *ms : std::as_const(m_mapsets)) navit_object_unref(reinterpret_cast<navit_object *>(ms));
+}
+
 void PluginLoader::loadModules() {
     loadVehicles(m_navitConfig.vehicle);
     loadTracking(m_navitConfig.tracking);
@@ -169,7 +186,10 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
 
             map_attr.type = attr_map;
             map_attr.u.map = map_new(NULL, map_attrs);
-            if (map_attr.u.map) mapset_add_attr(ms, &map_attr);
+            if (map_attr.u.map) {
+                mapset_add_attr(ms, &map_attr);
+                navit_object_unref(reinterpret_cast<navit_object *>(map_attr.u.map)); /* it belongs to the mapset */
+            }
         }
         m_mapsets.append(ms);
         m_current_mapset = ms;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtQml/qqmlregistration.h>
 #include <vector>
 
 #include <QPointF>
@@ -40,7 +41,8 @@ class RouteReader : public QObject {
  */
 class RouteGeometry : public QQuick3DGeometry {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
     Q_PROPERTY(bool empty READ isEmpty NOTIFY routeChanged)
     /** Position in the scene, relative to the origin of the camera */
@@ -52,8 +54,8 @@ class RouteGeometry : public QQuick3DGeometry {
     using QQuick3DGeometry::QQuick3DGeometry;
     ~RouteGeometry() override;
 
-    NavitInstance *navit() const { return m_navit; }
-    void setNavit(NavitInstance *navit);
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
     MapCameraController *camera() const { return m_camera; }
     void setCamera(MapCameraController *camera);
 
@@ -76,7 +78,7 @@ class RouteGeometry : public QQuick3DGeometry {
     void positionChanged();
 
    private:
-    QPointer<NavitInstance> m_navit;
+    QPointer<NavitController> m_navit;
     QPointer<MapCameraController> m_camera;
     std::vector<Path> m_paths;
     QPointF m_origin;

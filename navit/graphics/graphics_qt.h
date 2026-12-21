@@ -34,7 +34,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QDebug>
-#include "navitinstance.h"
+#include "navitcontroller.h"
 #include "NavitInterfaces.h"
 
 class GraphicsImageQt : public NavitGraphicsImageInterface {
@@ -141,8 +141,8 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
    private:
     GraphicsQt *const m_parent; /**< The graphics this is an overlay of, `nullptr` for the root graphics */
     GraphicsQt &m_root;
-    std::function<void(int, int)> m_resized;        /**< Only set for the root graphics */
-    std::unique_ptr<NavitInstance> m_navitInstance; /**< Only set for the root graphics */
+    std::function<void(int, int)> m_resized;  /**< Only set for the root graphics */
+    std::unique_ptr<NavitController> m_navit; /**< Only set for the root graphics */
 
     /* Drawing state, only to be used by the core thread */
     QElapsedTimer m_elapsedTimer;
@@ -174,7 +174,7 @@ class GraphicsQtPlugin : public QObject, public NavitGraphicsFactory {
     Q_INTERFACES(NavitGraphicsFactory)
 
    public:
-    /** Registers the types for QML */
+    /** Makes the types for QML available */
     GraphicsQtPlugin();
 
     std::unique_ptr<NavitGraphicsInterface> new_graphics(

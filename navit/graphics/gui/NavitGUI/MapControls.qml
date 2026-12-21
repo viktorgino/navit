@@ -41,11 +41,11 @@ ColumnLayout {
             id: zoomMode
 
             height: width
-            color: "#ffffff"
+            color: Theme.surface
             radius: width / 2
             anchors.verticalCenterOffset: -height * 0.6
             anchors.verticalCenter: parent.verticalCenter
-            border.color: "#a6a6a6"
+            border.color: Theme.border
             border.width: 1
             anchors.left: parent.left
             anchors.leftMargin: 0
@@ -80,14 +80,14 @@ ColumnLayout {
             id: dimension
 
             height: width
-            color: "#ffffff"
+            color: Theme.surface
             radius: width / 2
             anchors.verticalCenterOffset: width * 0.6
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 0
-            border.color: "#a6a6a6"
+            border.color: Theme.border
             border.width: 1
 
             Item {
@@ -127,12 +127,12 @@ ColumnLayout {
             id: rectangle
 
             height: width * 2
-            color: "#ffffff"
+            color: Theme.surface
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             border.width: 1
-            border.color: "#a6a6a6"
+            border.color: Theme.border
 
             Item {
                 id: element

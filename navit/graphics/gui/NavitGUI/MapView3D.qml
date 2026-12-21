@@ -1,4 +1,4 @@
-import Navit.Map3D 1.0
+import NavitGUI
 import QtQuick
 import QtQuick3D
 

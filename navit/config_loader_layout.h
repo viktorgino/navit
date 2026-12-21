@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <QObject>
 #include <QVector>
 #include <QString>
@@ -264,7 +265,7 @@ class LayoutLayer : public QObject {
     Q_PROPERTY(QString details MEMBER m_details)
     Q_PROPERTY(LayoutRange *order READ getOrder)
     Q_PROPERTY(QString ref MEMBER m_ref)
-    Q_PROPERTY(int active MEMBER m_active)
+    Q_PROPERTY(int active READ getActive WRITE setActive)
     Q_PROPERTY(QVector<LayoutItemGraph *> itemgraphs MEMBER m_itemgraphs)
 
    public:
@@ -272,13 +273,15 @@ class LayoutLayer : public QObject {
     /** Layers that aren't enabled are loaded, but not drawn */
     void setEnabled(const QString &enabled) {
         m_enabled = enabled;
-        m_active = enabled != "no" && enabled != "0" && enabled != "false";
+        setActive(enabled != "no" && enabled != "0" && enabled != "false");
     }
     QString &getName() { return m_name; }
     QString &getDetails() { return m_details; }
     LayoutRange *getOrder() { return &m_order; }
     QString &getRef() { return m_ref; }
-    int &getActive() { return m_active; }
+    /** Can be used from any thread */
+    int getActive() const { return m_active; }
+    void setActive(int active) { m_active = active; }
     QVector<LayoutItemGraph *> getItemgraphs() { return m_itemgraphs; }
 
    private:
@@ -287,7 +290,7 @@ class LayoutLayer : public QObject {
     QString m_details;
     LayoutRange m_order;
     QString m_ref;
-    int m_active = 1;
+    std::atomic<int> m_active = 1;
     QVector<LayoutItemGraph *> m_itemgraphs;
 };
 

@@ -1,13 +1,4 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:480;width:640}D{i:37;anchors_height:200;anchors_width:200}
-}
- ##^##*/
-
-import Navit 1.0
-import Navit.Layers 1.0
-import Navit.Layouts 1.0
-import Navit.Maps 1.0
-import Navit.Vehicles 1.0
+import NavitGUI
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -23,7 +14,8 @@ Item {
         while (menuStack.depth > 1)menuStack.pop()
     }
 
-    function menuItemClicked(name, action) {
+    //* @param model the list that has the item at `index`
+    function menuItemClicked(name, action, model, index) {
         switch (action) {
         case "":
             break;
@@ -61,9 +53,11 @@ Item {
                 "model": layoutsModel
             });
             break;
-        case "setLayout":
-            layoutsModel.setLayout(name);
-            menuStack.pop();
+        case "select":
+            model.select(index);
+            if (model.exclusive)
+                menuStack.pop();
+
             break;
         case "layers":
             menuStack.push(menuListView, {
@@ -71,40 +65,22 @@ Item {
                 "model": layersModel
             });
             break;
-        case "toggleLayer":
-            layersModel.toggleLayer(name);
-            break;
-        case "vehicles":
-            vehiclesModel.update();
+        case "vehicleProfiles":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": vehiclesModel
+                "model": vehicleProfilesModel
             });
             break;
-        case "setVehicle":
-            vehiclesModel.setVehicle(name);
-            menuStack.pop();
-            break;
         case "maps":
-            mapsModel.update();
             menuStack.push(menuListView, {
                 "menuName": name,
                 "model": mapsModel
             });
             break;
-        case "toggleMap":
-            mapsModel.toggleMap(name);
-            break;
         }
     }
 
     clip: true
-    onStateChanged: {
-        if (state == "searchOpen")
-            stackView.push(searchResultsComponents);
-        else
-            stackView.pop();
-    }
     onCloseMenu: {
         close();
     }
@@ -151,7 +127,7 @@ Item {
                     anchors.rightMargin: closeButton.width / 2
                     anchors.right: closeButton.left
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.textSize
                 }
 
                 Image {
@@ -186,13 +162,14 @@ Item {
                 delegate: Item {
                     id: item1
 
-                    width: 80
-                    height: 40
+                    width: listView.width
+                    height: Theme.rowHeight
 
                     Text {
                         y: 0
-                        color: "#ffffff"
+                        color: Theme.foreground
                         text: name
+                        font.pixelSize: Theme.textSize
                         anchors.leftMargin: itemImage.width / 2
                         anchors.left: itemImage.right
                         font.bold: true
@@ -215,7 +192,7 @@ Item {
                         id: mouseArea
 
                         anchors.fill: parent
-                        onClicked: __root.menuItemClicked(name, action)
+                        onClicked: __root.menuItemClicked(name, action, listView.model, index)
                     }
 
                 }
@@ -296,28 +273,28 @@ Item {
 
     }
 
-    NavitLayouts {
+    NavitLayoutsModel {
         id: layoutsModel
 
-        navit: Navit
+        navit: NavitController
     }
 
-    NavitLayers {
+    NavitLayersModel {
         id: layersModel
 
-        layout: layoutsModel
+        navit: NavitController
     }
 
-    NavitVehicles {
-        id: vehiclesModel
+    NavitVehicleProfilesModel {
+        id: vehicleProfilesModel
 
-        navit: Navit
+        navit: NavitController
     }
 
-    NavitMaps {
+    NavitMapsModel {
         id: mapsModel
 
-        navit: Navit
+        navit: NavitController
     }
 
     ListModel {
@@ -331,7 +308,7 @@ Item {
 
         ListElement {
             name: "Vehicle"
-            action: "vehicles"
+            action: "vehicleProfiles"
             imageUrl: ""
         }
 
@@ -363,7 +340,7 @@ Item {
     Rectangle {
         id: rectangle
 
-        color: "#ffffff"
+        color: Theme.surface
         radius: 20
         anchors.fill: parent
     }
@@ -371,7 +348,7 @@ Item {
     Rectangle {
         id: contentRect
 
-        color: "#a4a4a4"
+        color: Theme.panel
         radius: 15
         clip: true
         anchors.topMargin: parent.height * 0.02

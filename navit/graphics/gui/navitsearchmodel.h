@@ -7,10 +7,11 @@
 #include <QAbstractListModel>
 #include <QPoint>
 #include <QTimer>
+#include <QtQml/qqmlregistration.h>
 
 #include "core/search_service.h"
 #include "navithelper.h"
-#include "navitinstance.h"
+#include "navitcontroller.h"
 
 /**
  * @brief Searches for an address step by step
@@ -20,7 +21,8 @@
  */
 class NavitSearchModel : public QAbstractListModel {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit MEMBER m_navitInstance WRITE setNavit)
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit MEMBER m_navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(SearchType currentSearchType READ getSearchType WRITE setSearchType NOTIFY searchTypeChanged)
     Q_PROPERTY(QString searchQuery READ getSearchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
     Q_PROPERTY(QString country READ getCountry NOTIFY addressChanged)
@@ -44,7 +46,7 @@ class NavitSearchModel : public QAbstractListModel {
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
 
-    void setNavit(NavitInstance *navitInstance);
+    void setNavit(NavitController *navitController);
     SearchType getSearchType() const { return m_type; }
     /** Go back to a step, to select something else */
     void setSearchType(SearchType type);
@@ -69,6 +71,7 @@ class NavitSearchModel : public QAbstractListModel {
     void reset();
 
    signals:
+    void navitChanged();
     void searchTypeChanged();
     void searchQueryChanged();
     void addressChanged();
@@ -82,7 +85,7 @@ class NavitSearchModel : public QAbstractListModel {
         QString label;
     };
 
-    NavitInstance *m_navitInstance = nullptr;
+    NavitController *m_navit = nullptr;
     SearchType m_type = SearchCountry;
     std::array<QString, 4> m_queries;
     std::array<std::optional<SearchResult>, 4> m_selected;

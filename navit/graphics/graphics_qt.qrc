@@ -1,6 +1,0 @@
-<RCC>
-    <qresource prefix="/">
-        <file>loader.qml</file>
-        <file>graphics_qt.qml</file>
-    </qresource>
-</RCC>

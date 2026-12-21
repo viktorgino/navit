@@ -119,7 +119,7 @@ Item {
 
                     height: parent.width > parent.height ? parent.height : parent.width
                     width: parent.width > parent.height ? parent.height : parent.width
-                    color: "#ffffff"
+                    color: Theme.surface
                     radius: width / 2
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter

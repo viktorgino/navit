@@ -27,7 +27,7 @@ QHash<int, QByteArray> NavitSearchModel::roleNames() const {
 }
 
 QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
-    if (index.row() < 0 || index.row() >= m_results.size()) return {};
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
     const SearchResult &result = m_results[index.row()];
     switch (role) {
         case LabelRole:
@@ -50,13 +50,16 @@ QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
 
 int NavitSearchModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_results.size(); }
 
-void NavitSearchModel::setNavit(NavitInstance *navitInstance) {
+void NavitSearchModel::setNavit(NavitController *navitController) {
+    if (m_navit == navitController) return;
     m_service.cancel();
-    m_navitInstance = navitInstance;
-    if (navitInstance) reset();
+    m_navit = navitController;
+    if (navitController) reset();
+    emit navitChanged();
 }
 
 void NavitSearchModel::addResults(const QList<SearchResult> &results) {
+    if (results.isEmpty()) return;
     beginInsertRows(QModelIndex(), m_results.size(), m_results.size() + results.size() - 1);
     m_results << results;
     endInsertRows();
@@ -72,12 +75,12 @@ void NavitSearchModel::clearResults() {
 
 void NavitSearchModel::search() {
     clearResults();
-    if (!m_navitInstance) return;
+    if (!m_navit) return;
     const QString &query = m_queries[m_type];
     /* all house numbers of a street can be shown, but not all towns */
     if (query.isEmpty() && m_type != SearchHouse) return;
 
-    NavitInterface &navit = m_navitInstance->getNavit();
+    NavitInterface &navit = m_navit->getNavit();
     m_center = {navit.get_trans()->center(), navit.get_trans()->pro()};
     SearchRequest request{.level = static_cast<SearchLevel>(m_type), .text = query};
     if (m_type != SearchCountry) request.parent = m_selected[m_type - 1];
@@ -121,7 +124,7 @@ void NavitSearchModel::selectDefaultCountry() {
     int id = 0;
     CoreThread::run(
         [&] {
-            if (Tracking *tracking = m_navitInstance->getNavit().get_tracking()) id = tracking->current().countryId;
+            if (Tracking *tracking = m_navit->getNavit().get_tracking()) id = tracking->current().countryId;
         },
         true);
     const Country *country = find_country(id);
@@ -136,7 +139,7 @@ void NavitSearchModel::selectDefaultCountry() {
 void NavitSearchModel::reset() {
     m_queries = {};
     m_selected = {};
-    if (m_navitInstance) selectDefaultCountry();
+    if (m_navit) selectDefaultCountry();
     setSearchType(SearchTown);
 }
 
@@ -172,24 +175,21 @@ std::optional<NavitSearchModel::Place> NavitSearchModel::selectedPlace() const {
 
 void NavitSearchModel::setDestination(const std::optional<Place> &place) {
     if (place)
-        NavitHelper::setDestination(
-            m_navitInstance->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
+        NavitHelper::setDestination(m_navit->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
 }
 
 void NavitSearchModel::setPosition(const std::optional<Place> &place) {
-    if (place) NavitHelper::setPosition(m_navitInstance->getNavit(), place->coordinate.x(), place->coordinate.y());
+    if (place) NavitHelper::setPosition(m_navit->getNavit(), place->coordinate.x(), place->coordinate.y());
 }
 
 void NavitSearchModel::addBookmark(const std::optional<Place> &place) {
     if (place)
-        NavitHelper::addBookmark(
-            m_navitInstance->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
+        NavitHelper::addBookmark(m_navit->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
 }
 
 void NavitSearchModel::addStop(const std::optional<Place> &place, int position) {
     if (place)
-        NavitHelper::addStop(
-            m_navitInstance->getNavit(), position, place->label, place->coordinate.x(), place->coordinate.y());
+        NavitHelper::addStop(m_navit->getNavit(), position, place->label, place->coordinate.x(), place->coordinate.y());
 }
 
 void NavitSearchModel::view(const std::optional<Place> &place) {

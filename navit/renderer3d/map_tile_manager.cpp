@@ -26,7 +26,7 @@ void MapTileManager::cancelJobs() {
     m_pool.clear();
 }
 
-void MapTileManager::setNavit(NavitInstance *navit) {
+void MapTileManager::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     cancelJobs();
@@ -35,11 +35,12 @@ void MapTileManager::setNavit(NavitInstance *navit) {
     m_builder.reset();
     m_navit = navit;
     if (navit) {
-        std::vector<Map> maps;
-        CoreThread::run([&] { maps = MapSet(navit->getNavit().get_mapset()).files(); }, true);
-        m_builder = std::make_shared<TileBuilder>(std::move(maps));
+        loadMaps();
         loadStyle();
-        connect(&navit->getNavit().getSignals(), &NavitSignals::layoutChanged, this, &MapTileManager::reloadStyle);
+        const NavitSignals *signal = &navit->getNavit().getSignals();
+        connect(signal, &NavitSignals::layoutChanged, this, &MapTileManager::reloadStyle);
+        connect(signal, &NavitSignals::layersChanged, this, &MapTileManager::reloadStyle);
+        connect(signal, &NavitSignals::mapsChanged, this, &MapTileManager::reloadMaps);
         scheduleUpdate();
     }
     emit navitChanged();
@@ -52,6 +53,21 @@ void MapTileManager::setSource(std::shared_ptr<TileBuilder> builder, std::shared
     m_builder = std::move(builder);
     m_style = std::move(style);
     emit styleChanged();
+    scheduleUpdate();
+}
+
+void MapTileManager::loadMaps() {
+    std::vector<Map> maps;
+    CoreThread::run([&] { maps = MapSet(m_navit->getNavit().get_mapset()).files(); }, true);
+    m_builder = std::make_shared<TileBuilder>(std::move(maps));
+}
+
+void MapTileManager::reloadMaps() {
+    if (!m_navit) return;
+    cancelJobs();
+    m_pool.waitForDone();
+    clear();
+    loadMaps();
     scheduleUpdate();
 }
 

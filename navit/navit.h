@@ -100,6 +100,7 @@ class Navit : public QObject, public NavitInterface {
     void add_destination_description(struct pcoord *c, const char *description) override;
     void set_destinations(struct pcoord *c, int count, const char *description, int async) override;
     void drag_map(struct point *origin, struct point *destination) override;
+    void transformView(Point2i from, Point2i to, double zoom, int rotation) override;
     void zoom_in(int factor, struct point *p) override;
     void zoom_out(int factor, struct point *p) override;
     void zoom_to_route(int orientation) override;
@@ -109,11 +110,14 @@ class Navit : public QObject, public NavitInterface {
     void setAutozoom(const int &autozoom, const int &min, const int &max) override;
     int getPitch() override;
     QString getRenderer() const override { return m_config.getRenderer(); }
+    QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;
     const QVector<Layout *> &getLayouts() override;
+    void setLayerActive(const QString &name, bool active) override;
     const QVector<map *> getMaps() override;
+    void setMapActive(struct map *map, bool active) override;
 
     NavitVehicleInterface *getVehicle() override;
     NavitVehicleState getVehicleState() const override;

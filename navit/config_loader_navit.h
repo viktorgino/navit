@@ -1,5 +1,6 @@
 #pragma once
 #include <QDebug>
+#include <QMargins>
 #include <QObject>
 #include <QVector>
 #include <QMetaType>
@@ -175,6 +176,7 @@ class NavitConfig : public QObject {
     Q_PROPERTY(bool drag_bitmap MEMBER drag_bitmap)
     Q_PROPERTY(QString default_layout MEMBER default_layout)
     Q_PROPERTY(QString renderer MEMBER renderer)
+    Q_PROPERTY(QVector<int> screen_insets MEMBER screen_insets)
     Q_PROPERTY(bool tunnel_nightlayout MEMBER tunnel_nightlayout)
     Q_PROPERTY(int sunrise_degrees MEMBER sunrise_degrees)
     Q_PROPERTY(NavitLogConfig *log READ getLog CONSTANT)
@@ -197,6 +199,7 @@ class NavitConfig : public QObject {
     bool drag_bitmap = false;
     QString default_layout;
     QString renderer = "cpu";        /**< How to draw the map: "cpu" or "quick3d", see getRenderer() */
+    QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
     NavitLogConfig log;
@@ -239,6 +242,16 @@ class NavitConfig : public QObject {
             if (!name.isEmpty()) qWarning() << "Unknown renderer" << name;
         }
         return "cpu";
+    }
+
+    /** The part of the screen that can't be used by the user interface, the map is drawn there nevertheless */
+    QMargins getScreenInsets() const {
+        if (screen_insets.isEmpty()) return {};
+        if (screen_insets.size() != 4) {
+            qWarning() << "screen_insets needs 4 values: left,top,right,bottom";
+            return {};
+        }
+        return {screen_insets[0], screen_insets[1], screen_insets[2], screen_insets[3]};
     }
 
    private:

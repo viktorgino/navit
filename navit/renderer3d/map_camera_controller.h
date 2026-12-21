@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtQml/qqmlregistration.h>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
@@ -7,7 +8,7 @@
 #include <QVector3D>
 
 #include "map_camera.h"
-#include "navitinstance.h"
+#include "navitcontroller.h"
 
 /**
  * @brief Controls the view of the 3D map
@@ -20,7 +21,8 @@
  */
 class MapCameraController : public QObject {
     Q_OBJECT
-    Q_PROPERTY(NavitInstance *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(QSizeF viewport READ viewport WRITE setViewport NOTIFY cameraChanged)
 
     Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
@@ -52,8 +54,8 @@ class MapCameraController : public QObject {
    public:
     explicit MapCameraController(QObject *parent = nullptr) : QObject(parent) {}
 
-    NavitInstance *navit() const { return m_navit; }
-    void setNavit(NavitInstance *navit);
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
     QSizeF viewport() const { return m_camera.viewport; }
     void setViewport(QSizeF viewport);
 
@@ -137,7 +139,7 @@ class MapCameraController : public QObject {
     void routeAreaRequested();
 
    private:
-    QPointer<NavitInstance> m_navit;
+    QPointer<NavitController> m_navit;
     MapCamera m_camera;
     QPointF m_origin;
 

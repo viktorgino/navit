@@ -26,6 +26,7 @@ class PluginLoader : public QObject {
     Q_OBJECT
    public:
     PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent = nullptr);
+    ~PluginLoader() override;
 
     /** Get what should be logged, without the entries that change something else */
     static QList<NavitLogging::Level> debugLevels(const QVector<NavitDebugConfig *> &debugConfigs);

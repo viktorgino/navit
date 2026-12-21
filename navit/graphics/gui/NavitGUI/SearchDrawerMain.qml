@@ -1,11 +1,4 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:480;width:640}
-}
- ##^##*/
-
-import Navit 1.0
-import Navit.Favourites 1.0
-import Navit.Recents 1.0
+import NavitGUI
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,6 +7,7 @@ Item {
     id: __root
 
     property int boxRadius: 10
+    required property SearchController controller
 
     signal menuItemClicked(var index)
 
@@ -31,7 +25,7 @@ Item {
             id: tabButton
 
             text: qsTr("Recent")
-            font.pointSize: 12
+            font.pixelSize: Theme.textSize
             anchors.top: parent.top
             anchors.topMargin: 0
             anchors.bottom: parent.bottom
@@ -44,7 +38,7 @@ Item {
             }
 
             background: Rectangle {
-                color: tabBar.currentIndex === 0 ? "#ffffff" : "#a4a4a4"
+                color: tabBar.currentIndex === 0 ? Theme.surface : Theme.panel
                 implicitWidth: 100
                 implicitHeight: 40
                 radius: __root.boxRadius
@@ -59,7 +53,7 @@ Item {
             id: tabButton1
 
             text: qsTr("Favourites")
-            font.pointSize: 12
+            font.pixelSize: Theme.textSize
             anchors.top: parent.top
             anchors.topMargin: 0
             anchors.bottom: parent.bottom
@@ -72,7 +66,7 @@ Item {
             }
 
             background: Rectangle {
-                color: tabBar.currentIndex === 1 ? "#ffffff" : "#a4a4a4"
+                color: tabBar.currentIndex === 1 ? Theme.surface : Theme.panel
                 implicitWidth: 100
                 implicitHeight: 40
                 radius: __root.boxRadius
@@ -100,14 +94,14 @@ Item {
         anchors.bottomMargin: 0
 
         Rectangle {
-            color: "#ffffff"
+            color: Theme.surface
             radius: __root.boxRadius
             anchors.fill: parent
 
             Rectangle {
                 x: tabBar.currentIndex === 1 ? width : 0
                 width: parent.width / 2
-                color: "#ffffff"
+                color: Theme.surface
                 anchors.bottomMargin: parent.radius
                 anchors.bottom: parent.bottom
                 anchors.top: parent.top
@@ -133,6 +127,7 @@ Item {
         id: recentsList
 
         SearchDrawerRecentsList {
+            model: __root.controller.recents
         }
 
     }
@@ -141,6 +136,7 @@ Item {
         id: favouritesList
 
         SearchDrawerFavouritesList {
+            model: __root.controller.favourites
         }
 
     }

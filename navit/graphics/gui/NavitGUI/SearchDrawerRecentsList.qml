@@ -1,5 +1,3 @@
-import Navit 1.0
-import Navit.Recents 1.0
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,21 +8,16 @@ ListView {
     clip: true
     anchors.fill: parent
 
-    model: NavitRecentsModel {
-        id: navitRecentsModel
-
-        navit: Navit
-    }
-
     delegate: Item {
         id: element
 
-        height: 40
+        height: Theme.rowHeight
         width: __root.width
 
         Text {
             y: 0
             text: model.label
+            font.pixelSize: Theme.textSize
             anchors.left: parent.left
             font.bold: true
             anchors.verticalCenter: parent.verticalCenter
@@ -35,13 +28,13 @@ ListView {
 
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: {
+            onClicked: (mouse) => {
                 if (mouse.button === Qt.LeftButton)
-                    navitRecentsModel.setAsDestination(index);
+                    __root.model.setAsDestination(index);
                 else if (mouse.button === Qt.RightButton)
                     contextMenu.popup();
             }
-            onPressAndHold: {
+            onPressAndHold: (mouse) => {
                 if (mouse.source === Qt.MouseEventNotSynthesized)
                     contextMenu.popup();
 
@@ -50,28 +43,28 @@ ListView {
             SearchDrawerContextMenu {
                 id: contextMenu
 
-                onItemClicked: {
+                onItemClicked: (action) => {
                     switch (action) {
                     case "addBookmark":
-                        navitRecentsModel.addAsBookmark(index);
+                        __root.model.addAsBookmark(index);
                         break;
                     case "pois":
                         break;
                     case "setPosition":
-                        navitRecentsModel.setAsPosition(index);
+                        __root.model.setAsPosition(index);
                         break;
                     case "addStop":
-                        navitRecentsModel.addStop(index, 0);
+                        __root.model.addStop(index, 0);
                         break;
                     case "setDestination":
-                        navitRecentsModel.setAsDestination(index);
+                        __root.model.setAsDestination(index);
                         break;
                     }
                 }
 
                 MenuItem {
-                    text: "Delete"
-                    onTriggered: navitRecentsModel.remove(index)
+                    text: qsTr("Delete")
+                    onTriggered: __root.model.remove(index)
                 }
 
             }

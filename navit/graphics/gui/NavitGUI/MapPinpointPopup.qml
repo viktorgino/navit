@@ -152,13 +152,13 @@ Popup {
             id: backgroundRectangle
 
             visible: false
-            color: "#ffffff"
+            color: Theme.surface
             radius: width * 0.025
             border.width: 0
             anchors.fill: parent
 
             Rectangle {
-                color: "#ffffff"
+                color: Theme.surface
                 border.width: 0
                 width: parent.width / 2
                 height: parent.height / 2

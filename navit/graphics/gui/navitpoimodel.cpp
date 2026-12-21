@@ -4,9 +4,11 @@ NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
     connect(&m_service, &SearchService::poisFound, this, &NavitPOIModel::addResults);
 }
 
-void NavitPOIModel::setNavit(NavitInstance *navit) {
+void NavitPOIModel::setNavit(NavitController *navit) {
+    if (m_navit == navit) return;
     reset();
-    m_navitInstance = navit;
+    m_navit = navit;
+    emit navitChanged();
 }
 
 QHash<int, QByteArray> NavitPOIModel::roleNames() const {
@@ -25,11 +27,11 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         case DistanceRole:
             return poi.distance;
         case IconRole: {
-            Layout *layout = m_navitInstance->getNavit().getCurrentLayout();
+            Layout *layout = m_navit->getNavit().getCurrentLayout();
             return layout ? NavitHelper::get_icon(*layout, poi.type, poi.icon) : QString();
         }
         case CoordinatesRole:
-            return QVariantMap{{"x", poi.position.point.x}, {"y", poi.position.point.y}, {"pro", poi.position.pro}};
+            return QPoint(poi.position.point.x, poi.position.point.y);
         case AddressRole:
             return poi.address.toString();
         case LabelRole:
@@ -48,8 +50,8 @@ QString NavitPOIModel::label(const PoiResult &poi) {
 
 void NavitPOIModel::search(QString filter, int screenX, int screenY, int distance) {
     reset();
-    if (!m_navitInstance) return;
-    NavitInterface &navit = m_navitInstance->getNavit();
+    if (!m_navit) return;
+    NavitInterface &navit = m_navit->getNavit();
     if (screenX < 0) {
         screenX = navit.get_width() / 2;
         screenY = navit.get_height() / 2;
@@ -63,6 +65,7 @@ void NavitPOIModel::search(QString filter, int screenX, int screenY, int distanc
 }
 
 void NavitPOIModel::addResults(const QList<PoiResult> &results) {
+    if (results.isEmpty()) return;
     beginInsertRows(QModelIndex(), m_pois.size(), m_pois.size() + results.size() - 1);
     m_pois << results;
     endInsertRows();
@@ -71,33 +74,34 @@ void NavitPOIModel::addResults(const QList<PoiResult> &results) {
 void NavitPOIModel::setAsDestination(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    NavitHelper::setDestination(m_navitInstance->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
+    NavitHelper::setDestination(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
     reset();
 }
 
 void NavitPOIModel::setAsPosition(int index) {
     if (!isValid(index)) return;
     const Point2i position = m_pois[index].position.point;
-    NavitHelper::setPosition(m_navitInstance->getNavit(), position.x, position.y);
+    NavitHelper::setPosition(m_navit->getNavit(), position.x, position.y);
     reset();
 }
 
 void NavitPOIModel::addAsBookmark(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    NavitHelper::addBookmark(m_navitInstance->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
+    NavitHelper::addBookmark(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
     reset();
 }
 
 void NavitPOIModel::addStop(int index, int position) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    NavitHelper::addStop(m_navitInstance->getNavit(), position, label(poi), poi.position.point.x, poi.position.point.y);
+    NavitHelper::addStop(m_navit->getNavit(), position, label(poi), poi.position.point.x, poi.position.point.y);
     reset();
 }
 
 void NavitPOIModel::reset() {
     m_service.cancel();
+    if (m_pois.isEmpty()) return;
     beginResetModel();
     m_pois.clear();
     endResetModel();

@@ -59,6 +59,13 @@ if(TARGET graphics_qt)
     target_link_libraries(test_graphics_qt PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
 endif()
 
+if(TARGET graphics_qt)
+    # The whole program, with the main window
+    navit_add_test(test_gui testGui.cpp ../navit/navit.qrc)
+    set_target_properties(test_gui PROPERTIES AUTORCC ON)
+    target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+endif()
+
 if(TARGET graphics_qt AND TARGET Qt6::Quick3D)
     navit_add_test(test_renderer3d testRenderer3d.cpp)
     target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Quick3D Qt6::Svg)

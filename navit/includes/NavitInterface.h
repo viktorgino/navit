@@ -5,12 +5,14 @@
 #include <vector>
 
 #include <QList>
+#include <QMargins>
 #include <QObject>
 #include <QString>
 
 #include "coord.h"
 #include "item.h"
 #include "point.h"
+#include "point2i.h"
 #include "attr.h"
 #include "includes/common.h"
 #include "config_loader_layout.h"
@@ -83,6 +85,15 @@ class NavitInterface {
     virtual void add_destination_description(struct pcoord *c, const char *description) = 0;
     virtual void set_destinations(struct pcoord *c, int count, const char *description, int async) = 0;
     virtual void drag_map(struct point *origin, struct point *destination) = 0;
+    /**
+     * @brief Move, zoom and rotate the map in one step, like with two fingers
+     *
+     * @param from A point on the screen
+     * @param to Where the place that is shown at `from` should be afterwards
+     * @param zoom More than 1 to show more details
+     * @param rotation Clockwise in degrees. The direction of the vehicle isn't up any more if this isn't 0.
+     */
+    virtual void transformView(Point2i from, Point2i to, double zoom, int rotation) = 0;
     virtual void zoom_in(int factor, struct point *p) = 0;
     virtual void zoom_out(int factor, struct point *p) = 0;
     virtual void zoom_to_route(int orientation) = 0;
@@ -92,6 +103,8 @@ class NavitInterface {
     virtual void setAutozoom(const int &autozoom, const int &min, const int &max) = 0;
     virtual int getPitch() = 0;
     virtual QString getRenderer() const = 0;
+    /** See NavitConfig::getScreenInsets() */
+    virtual QMargins getScreenInsets() const = 0;
 
     virtual NavitVehicleInterface *getVehicle() = 0;
     /** The state at the last update of the position, can be called from any thread */
@@ -103,7 +116,11 @@ class NavitInterface {
 
     virtual Layout *getCurrentLayout() = 0;
     virtual const QVector<Layout *> &getLayouts() = 0;
+    /** Show or hide a layer of the current layout, NavitSignals::layersChanged() is emitted afterwards */
+    virtual void setLayerActive(const QString &name, bool active) = 0;
     virtual const QVector<map *> getMaps() = 0;
+    /** Use a map or not, NavitSignals::mapsChanged() is emitted afterwards */
+    virtual void setMapActive(struct map *map, bool active) = 0;
 
     static struct attr_iter *attr_iter_new() { return new struct attr_iter; }
 

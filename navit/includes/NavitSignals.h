@@ -24,6 +24,10 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void trackingChanged(bool enabled);
     void autozoomChanged(bool enabled);
     void layoutChanged();
+    /** A layer of the current layout is shown or hidden, see NavitInterface::setLayerActive() */
+    void layersChanged();
+    /** A map is used or not used any more, see NavitInterface::setMapActive() */
+    void mapsChanged();
     /** See NavitInterface::getVehicleProfile() */
     void vehicleProfileChanged();
     /** The active vehicle has moved, see NavitInterface::getVehicleState() */

@@ -1,24 +1,4 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:720;width:1000}D{i:55;anchors_height:200;anchors_width:200}
-D{i:56;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}D{i:57;anchors_height:200;anchors_width:200;anchors_x:"-591";anchors_y:"-25"}
-D{i:58;anchors_height:200;anchors_width:200;anchors_x:"-591";anchors_y:"-25"}D{i:59;anchors_height:200;anchors_width:200}
-D{i:60;anchors_height:200;anchors_width:200}D{i:61;anchors_height:100;anchors_width:100;anchors_x:"-591";anchors_y:"-25"}
-D{i:62;anchors_height:200;anchors_width:200}D{i:54;anchors_height:100;anchors_width:100;anchors_x:"-591";anchors_y:"-25"}
-D{i:65;anchors_height:100;anchors_width:100;anchors_x:"-591";anchors_y:"-25"}D{i:66;anchors_height:200;anchors_width:200;anchors_x:"-591";anchors_y:"-25"}
-D{i:67;anchors_height:200;anchors_width:200}D{i:38;anchors_height:100;anchors_width:100;anchors_x:"-591";anchors_y:"-25"}
-D{i:41;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}D{i:40;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}
-D{i:43;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}D{i:42;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}
-D{i:39;anchors_height:"-13.224000000000004";anchors_width:100;anchors_x:"-591";anchors_y:"-25"}
-D{i:15;anchors_height:132.24}D{i:2;anchors_height:200;anchors_width:200}D{i:49;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}
-D{i:51;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}D{i:50;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}
-D{i:53;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}D{i:52;anchors_height:200;anchors_width:200;anchors_x:"-205";anchors_y:0}
-}
- ##^##*/
-
-import Navit 1.0
-import Navit.POI 1.0
-import Navit.Recents 1.0
-import Navit.Search 1.0
+import NavitGUI
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -34,15 +14,14 @@ Item {
     function close() {
         stackView.clear();
         stackView.push(mainComponent);
-        searchModel.reset();
-        navitPoiModel.reset();
+        searchController.reset();
         __root.state = "";
     }
 
     function searchPOIs(filter) {
-        navitPoiModel.search(filter);
+        searchController.pois.search(filter);
         stackView.push(searchResultsComponents, {
-            "results": navitPoiModel
+            "results": searchController.pois
         });
         __root.state = "poiView";
     }
@@ -166,19 +145,24 @@ Item {
         }
     ]
 
-    NavitSearchModel {
-        id: searchModel
+    SearchController {
+        id: searchController
 
-        navit: Navit
-        onPlaceRequested: (coordinate, label) => {
-            return __root.placeRequested(coordinate, label);
+        navit: NavitController
+    }
+
+    Connections {
+        function onPlaceRequested(coordinate, label) {
+            __root.placeRequested(coordinate, label);
         }
+
+        target: searchController.addresses
     }
 
     Rectangle {
         id: contentRect
 
-        color: "#a4a4a4"
+        color: Theme.panel
         radius: 15
         clip: true
         anchors.topMargin: parent.height * 0.02
@@ -214,7 +198,7 @@ Item {
                     anchors.right: parent.right
                     anchors.left: parent.left
                     anchors.leftMargin: 0
-                    onPoiClicked: {
+                    onPoiClicked: (action) => {
                         if (action === "others")
                             return ;
 
@@ -298,7 +282,7 @@ Item {
 
                         width: height
                         height: 0
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: height / 2
                         anchors.verticalCenter: searchBar.verticalCenter
 
@@ -329,7 +313,7 @@ Item {
                         id: searchBar
 
                         height: parent.height
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: parent.height / 2
                         anchors.rightMargin: 0
                         anchors.leftMargin: 0
@@ -344,24 +328,24 @@ Item {
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
                             placeholderText: "Enter destination"
-                            font.pointSize: 12
+                            font.pixelSize: Theme.textSize
                             anchors.top: parent.top
                             anchors.topMargin: 0
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 0
                             anchors.leftMargin: parent.height / 4
                             anchors.left: parent.left
-                            text: searchModel.searchQuery
+                            text: searchController.addresses.searchQuery
                             onPressed: {
                                 __root.state = "searchOpen";
                                 __root.openSearch();
                                 stackView.push(searchResultsComponents, {
-                                    "results": searchModel
+                                    "results": searchController.addresses
                                 });
                             }
 
                             Binding {
-                                target: searchModel
+                                target: searchController.addresses
                                 property: "searchQuery"
                                 value: search.text
                             }
@@ -392,7 +376,7 @@ Item {
 
                         width: height
                         height: 0
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: height / 2
                         anchors.verticalCenter: searchBar.verticalCenter
                         anchors.right: parent.right
@@ -433,7 +417,7 @@ Item {
                     Rectangle {
                         id: rectangle
 
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: height / 2
                         anchors.fill: parent
 
@@ -452,7 +436,7 @@ Item {
                         id: backButton1
 
                         width: height
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: height / 2
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -485,7 +469,7 @@ Item {
                         id: closeButton1
 
                         width: height
-                        color: "#ffffff"
+                        color: Theme.surface
                         radius: height / 2
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -533,18 +517,18 @@ Item {
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        country: searchModel.country
-                        town: searchModel.town
-                        street: searchModel.street
-                        house: searchModel.house
+                        country: searchController.addresses.country
+                        town: searchController.addresses.town
+                        street: searchController.addresses.street
+                        house: searchController.addresses.house
                         onCountryClicked: {
-                            searchModel.currentSearchType = NavitSearchModel.SearchCountry;
+                            searchController.addresses.currentSearchType = NavitSearchModel.SearchCountry;
                         }
                         onTownClicked: {
-                            searchModel.currentSearchType = NavitSearchModel.SearchTown;
+                            searchController.addresses.currentSearchType = NavitSearchModel.SearchTown;
                         }
                         onStreetClicked: {
-                            searchModel.currentSearchType = NavitSearchModel.SearchStreet;
+                            searchController.addresses.currentSearchType = NavitSearchModel.SearchStreet;
                         }
                         onHouseClicked: {
                         }
@@ -560,10 +544,10 @@ Item {
                         anchors.right: addressMenu.left
                         anchors.leftMargin: 0
                         anchors.topMargin: 0
-                        visible: searchModel.town
+                        visible: searchController.addresses.town
 
                         Rectangle {
-                            color: "#ffffff"
+                            color: Theme.surface
                             radius: height / 2
                             anchors.fill: parent
 
@@ -583,7 +567,7 @@ Item {
                             anchors.fill: parent
                             onClicked: {
                                 __root.closeDrawer();
-                                searchModel.setAddressAsDestination();
+                                searchController.addresses.setAddressAsDestination();
                             }
                         }
 
@@ -602,7 +586,7 @@ Item {
                         Rectangle {
                             id: rectangle1
 
-                            color: "#ffffff"
+                            color: Theme.surface
                             radius: height / 2
                             anchors.fill: parent
 
@@ -622,50 +606,48 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: {
+                            onClicked: (mouse) => {
                                 if (mouse.button === Qt.LeftButton)
                                     contextMenu.popup();
 
                             }
-                            onPressAndHold: {
+                            onPressAndHold: (mouse) => {
                                 if (mouse.source === Qt.MouseEventNotSynthesized)
                                     contextMenu.popup();
 
                             }
 
                             SearchDrawerContextMenu {
-                                //                                        navitPoiModel.search(filter)
-
                                 id: contextMenu
 
-                                onItemClicked: {
+                                onItemClicked: (action) => {
                                     switch (action) {
                                     case "addBookmark":
-                                        searchModel.addAddressAsBookmark();
+                                        searchController.addresses.addAddressAsBookmark();
                                         //                                        __root.closeDrawer()
                                         break;
                                     case "pois":
-                                        //                                        stackView.push(searchResultsComponents,{results:navitPoiModel})
+                                        //                                        stackView.push(searchResultsComponents,{results:searchController.pois})
                                         //                                        __root.state = "poiView"
                                         return ;
                                     case "setPosition":
-                                        searchModel.setAddressAsPosition();
+                                        searchController.addresses.setAddressAsPosition();
                                         __root.closeDrawer();
                                         break;
                                     case "addStop":
-                                        searchModel.addAddressStop(0);
+                                        searchController.addresses.addAddressStop(0);
                                         __root.closeDrawer();
                                         break;
                                     case "setDestination":
-                                        searchModel.setAddressAsDestination();
+                                        searchController.addresses.setAddressAsDestination();
                                         __root.closeDrawer();
                                         break;
                                     case "view":
-                                        searchModel.viewAddressOnMap();
+                                        searchController.addresses.viewAddressOnMap();
                                         __root.closeDrawer();
                                         break;
                                     case "showResults":
-                                        searchModel.viewAddressOnMap();
+                                        searchController.addresses.viewAddressOnMap();
                                         break;
                                     }
                                     __root.closeDrawer();
@@ -684,12 +666,6 @@ Item {
 
     }
 
-    NavitPOIModel {
-        id: navitPoiModel
-
-        navit: Navit
-    }
-
     Component {
         id: mainComponent
 
@@ -697,6 +673,7 @@ Item {
             width: stackView.width
             height: stackView.height
             boxRadius: contentRect.radius / 2
+            controller: searchController
         }
 
     }
@@ -705,14 +682,14 @@ Item {
         id: searchResultsComponents
 
         SearchDrawerSearchResults {
-            onItemClicked: {
+            onItemClicked: (index) => {
                 if (__root.state == "poiView")
-                    navitPoiModel.setAsDestination(index);
+                    searchController.pois.setAsDestination(index);
                 else if (__root.state == "searchOpen")
-                    searchModel.select(index);
+                    searchController.addresses.select(index);
             }
-            onItemRightClicked: {
-                searchModel.viewResultOnMap(index);
+            onItemRightClicked: (index) => {
+                searchController.addresses.viewResultOnMap(index);
             }
         }
 

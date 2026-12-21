@@ -42,16 +42,14 @@
 #include "core/core_thread.h"
 #include <QPainter>
 
-QNavitQuick_2::QNavitQuick_2(QQuickItem *parent) : QQuickPaintedItem(parent) {
-    setAcceptedMouseButtons(Qt::AllButtons);
-}
+QNavitQuick_2::QNavitQuick_2(QQuickItem *parent) : QQuickPaintedItem(parent) {}
 
 QNavitQuick_2::~QNavitQuick_2() = default;
 
 /** @brief Change something on the core thread, does nothing if there is no Navit */
 void QNavitQuick_2::postToNavit(std::function<void(NavitInterface &navit)> task) {
-    if (!m_navitInstance) return;
-    CoreThread::post([navit = m_navitInstance, task = std::move(task)] {
+    if (!m_navit) return;
+    CoreThread::post([navit = m_navit, task = std::move(task)] {
         if (navit) task(navit->getNavit());
     });
 }
@@ -63,8 +61,17 @@ void QNavitQuick_2::paint(QPainter *painter) {
     /* color background if any */
     if (frame.background.isValid()) painter->fillRect(boundingRect(), frame.background);
 
-    painter->drawImage(m_moveX, m_moveY, frame.map);
-    for (const GraphicsFrame::Overlay &overlay : frame.overlays) painter->drawImage(overlay.position, overlay.image);
+    painter->save();
+    painter->setTransform(m_gesture, true);
+    /* a map that is only moved stays sharp */
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, m_gesture.type() > QTransform::TxTranslate);
+    painter->drawImage(0, 0, frame.map);
+    painter->restore();
+    /* the vehicle keeps its size */
+    for (const GraphicsFrame::Overlay &overlay : frame.overlays) {
+        const QPointF center = QRectF(overlay.position, overlay.image.size()).center();
+        painter->drawImage(overlay.position + (m_gesture.map(center) - center).toPoint(), overlay.image);
+    }
 }
 
 void QNavitQuick_2::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
@@ -83,68 +90,21 @@ void QNavitQuick_2::requestResize() {
     });
 }
 
-void QNavitQuick_2::mousePressEvent(QMouseEvent *event) {
-    const int posX = qRound(event->position().x());
-    const int posY = qRound(event->position().y());
-    QPoint loc(posX, posY);
-    if (event->button() == Qt::LeftButton) {
-        m_originX = posX;
-        m_originY = posY;
-        emit leftButtonClicked(loc);
-    }
-    else if (event->button() == Qt::RightButton) {
-        emit rightButtonClicked(loc);
-    }
+void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double rotation) {
+    m_gesture =
+        QTransform::fromTranslate(to.x(), to.y()).rotate(rotation).scale(zoom, zoom).translate(-from.x(), -from.y());
+    update();
 }
 
-void QNavitQuick_2::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
-        mapMove(m_originX, m_originY, qRound(event->position().x()), qRound(event->position().y()));
-    }
-}
-
-void QNavitQuick_2::mouseMoveEvent(QMouseEvent *event) {
-    if (event->buttons() == Qt::LeftButton) {
-        const int posX = qRound(event->position().x());
-        const int posY = qRound(event->position().y());
-        setFollowVehicle(false);
-        if (event->modifiers() & Qt::ShiftModifier) {
-            int pitch = qFloor((m_originY - posY) / 10);
-            int orientation = m_orientation + (qFloor((posX - m_originX)) / 10);
-
-            if (m_pitch + pitch < 0) {
-                setPitch(0);
-            }
-            else if (m_pitch + pitch > 60) {
-                setPitch(60);
-            }
-            else {
-                setPitch(m_pitch + pitch);
-            }
-
-            setOrientation(orientation % 360);
-        }
-        else {
-            m_moveX = posX - m_originX;
-            m_moveY = posY - m_originY;
-            update();
-        }
-        emit positionChanged(event);
-    }
-}
-
-void QNavitQuick_2::wheelEvent(QWheelEvent *event) {
-    if (event->angleDelta().y() > 0) {
-        zoomInToPoint(2, event->position().x(), event->position().y());
-    }
-    else {
-        zoomOutFromPoint(2, event->position().x(), event->position().y());
-    }
+void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double rotation) {
+    const QPoint start = from.toPoint(), end = to.toPoint();
+    postToNavit([=, degrees = qRound(rotation)](NavitInterface &navit) {
+        navit.transformView({start.x(), start.y()}, {end.x(), end.y()}, zoom, degrees);
+    });
 }
 
 void QNavitQuick_2::onMapUpdated(qlonglong scale) {
-    m_moveX = 0;
-    m_moveY = 0;
+    m_gesture.reset();
     update();
 
     int bits = 0;
@@ -193,14 +153,14 @@ void QNavitQuick_2::setNavitNumProperty(enum attr_type type, int value) {
 
 int QNavitQuick_2::getNavitNumProperty(enum attr_type type) {
     struct attr attr{};
-    if (m_navitInstance) {
-        m_navitInstance->getNavit().get_attr(type, &attr, nullptr);
+    if (m_navit) {
+        m_navit->getNavit().get_attr(type, &attr, nullptr);
     }
     return attr.u.num;
 }
 
 void QNavitQuick_2::setPitch(int pitch) {
-    if (m_navitInstance) {
+    if (m_navit) {
         postToNavit([pitch](NavitInterface &navit) { navit.setPitch(pitch); });
         m_pitch = pitch;
         emit propertiesChanged();
@@ -218,23 +178,23 @@ void QNavitQuick_2::setAutozoom(bool autoZoom) { setNavitNumProperty(attr_autozo
 
 void QNavitQuick_2::setOrientation(int orientation) { setNavitNumProperty(attr_orientation, orientation); }
 
-NavitInstance *QNavitQuick_2::navitInstance() { return m_navitInstance; }
+NavitController *QNavitQuick_2::navitController() { return m_navit; }
 
-void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
-    if (m_navitInstance == navit) return;
-    if (m_navitInstance) {
-        disconnect(m_navitInstance, nullptr, this, nullptr);
-        disconnect(&m_navitInstance->getNavit().getSignals(), nullptr, this, nullptr);
+void QNavitQuick_2::setNavitController(NavitController *navit) {
+    if (m_navit == navit) return;
+    if (m_navit) {
+        disconnect(m_navit, nullptr, this, nullptr);
+        disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     }
 
-    m_navitInstance = navit;
+    m_navit = navit;
     m_graphics = navit ? static_cast<GraphicsQt *>(&navit->getGraphics()) : nullptr;
-    if (m_navitInstance) {
-        NavitInterface &navit_interface = m_navitInstance->getNavit();
+    if (m_navit) {
+        NavitInterface &navit_interface = m_navit->getNavit();
 
         /* both are emitted from the core thread */
-        connect(navit, &NavitInstance::mapUpdated, this, &QNavitQuick_2::onMapUpdated, Qt::QueuedConnection);
-        connect(navit, &NavitInstance::overlayUpdated, this, [this] { update(); }, Qt::QueuedConnection);
+        connect(navit, &NavitController::mapUpdated, this, &QNavitQuick_2::onMapUpdated, Qt::QueuedConnection);
+        connect(navit, &NavitController::overlayUpdated, this, [this] { update(); }, Qt::QueuedConnection);
 
         const NavitSignals *signal = &navit_interface.getSignals();
         connect(signal, &NavitSignals::orientationChanged, this, [this](int degrees) {
@@ -267,11 +227,12 @@ void QNavitQuick_2::setNavitInstance(NavitInstance *navit) {
         update();
         emit propertiesChanged();
     }
+    emit navitChanged();
 }
 
 QPoint QNavitQuick_2::coordinateAt(int x, int y) {
-    if (!m_navitInstance) return {};
-    const coord c = NavitHelper::positionToCoord(m_navitInstance->getNavit(), x, y);
+    if (!m_navit) return {};
+    const coord c = NavitHelper::positionToCoord(m_navit->getNavit(), x, y);
     return {c.x, c.y};
 }
 

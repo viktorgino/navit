@@ -26,7 +26,7 @@ Item {
         id: leftBlob
 
         width: height
-        color: "#ffffff"
+        color: Theme.surface
         radius: height / 2
         anchors.top: parent.top
         anchors.topMargin: 0
@@ -37,7 +37,7 @@ Item {
         id: rightBlob
 
         width: height
-        color: "#ffffff"
+        color: Theme.surface
         radius: height / 2
         anchors.top: parent.top
         anchors.topMargin: 0
@@ -49,7 +49,7 @@ Item {
         Rectangle {
             width: parent.width / 2
             height: parent.height
-            color: "#ffffff"
+            color: Theme.surface
         }
 
     }
@@ -74,7 +74,7 @@ Item {
             Rectangle {
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
                 transformOrigin: Item.Center
@@ -91,7 +91,7 @@ Item {
                     text: __root.country
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.smallTextSize
                 }
 
                 MouseArea {
@@ -116,7 +116,7 @@ Item {
                 y: -height
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 transformOrigin: Item.BottomLeft
                 rotation: 45
             }
@@ -124,7 +124,7 @@ Item {
             Rectangle {
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 transformOrigin: Item.BottomLeft
                 rotation: 45
             }
@@ -132,7 +132,7 @@ Item {
             Rectangle {
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
                 transformOrigin: Item.Center
@@ -141,7 +141,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#ffffff"
+                color: Theme.surface
                 anchors.leftMargin: height / 2
                 anchors.rightMargin: height / 2
 
@@ -151,7 +151,7 @@ Item {
                     text: __root.town
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.smallTextSize
                 }
 
                 MouseArea {
@@ -176,7 +176,7 @@ Item {
                 y: -height
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 transformOrigin: Item.BottomLeft
                 rotation: 45
             }
@@ -184,14 +184,14 @@ Item {
             Rectangle {
                 width: height
                 height: parent.height
-                color: "#ffffff"
+                color: Theme.surface
                 transformOrigin: Item.BottomLeft
                 rotation: 45
             }
 
             Rectangle {
                 anchors.fill: parent
-                color: "#ffffff"
+                color: Theme.surface
                 anchors.leftMargin: height / 2
 
                 Text {
@@ -200,7 +200,7 @@ Item {
                     text: __root.street
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.smallTextSize
                 }
 
                 MouseArea {
@@ -223,7 +223,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#ffffff"
+                color: Theme.surface
 
                 Text {
                     id: element6
@@ -231,7 +231,7 @@ Item {
                     text: qsTr("House")
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.smallTextSize
                 }
 
             }

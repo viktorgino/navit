@@ -49,7 +49,7 @@ Item {
         id: rectangle
 
         width: height
-        color: "#ffffff"
+        color: Theme.surface
         radius: height
         border.width: 1
         anchors.top: parent.top
@@ -88,7 +88,7 @@ Item {
 
             width: height
             height: parent.height / 2
-            color: "#ffffff"
+            color: Theme.surface
             radius: height / 2
             visible: speedLimit > 0
             border.width: height * 0.1

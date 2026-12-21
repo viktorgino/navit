@@ -9,7 +9,7 @@
 #include "core/bookmarks_store.h"
 #include "core/map_set.h"
 #include "navit.h"
-#include "navitinstance.h"
+#include "navitcontroller.h"
 
 extern "C" {
 #include "config.h"
@@ -28,12 +28,9 @@ extern "C" {
 
 class NavitHelper {
    public:
-    NavitHelper();
-
     /** The maps that can be read by the thread of the user interface, or another one */
     static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use = MapUse::Display);
     static QString getAddress(NavitInterface &navit, struct coord center);
-    static QString formatDist(int dist);
     static pcoord positionToPcoord(NavitInterface &navit, int x, int y);
     static coord positionToCoord(NavitInterface &navit, int x, int y);
     static pcoord coordToPcoord(NavitInterface &navit, int x, int y);

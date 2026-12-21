@@ -37,7 +37,7 @@ void RouteGeometry::stopReader() {
     m_reader = nullptr;
 }
 
-void RouteGeometry::setNavit(NavitInstance *navit) {
+void RouteGeometry::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     stopReader();
     m_navit = navit;
