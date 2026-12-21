@@ -39,11 +39,6 @@
 
 #include "core/c_memory.h"
 
-void strtolower(char *dest, const char *src) {
-    while (*src) *dest++ = std::tolower(static_cast<unsigned char>(*src++));
-    *dest = '\0';
-}
-
 unsigned int uint_sqrt(unsigned int n) { return static_cast<unsigned int>(std::sqrt(double(n))); }
 
 /** Compare two strings, upper and lower case letters of all languages are equal */

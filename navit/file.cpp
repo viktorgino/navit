@@ -303,12 +303,6 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
     return file_cache->insert(key, std::move(data), size_uncomp);
 }
 
-/** Remove data from the cache, so that it is read from the file again */
-void file_data_flush(struct file *file, long long offset, int size) {
-    std::lock_guard lock(file_lock);
-    if (file->cache) file_cache->remove({offset, size, impl(file)->name_id, false});
-}
-
 int file_data_write(struct file *file, long long offset, int size, const void *data) {
     FileImpl *f = impl(file);
     std::lock_guard lock(file_lock);

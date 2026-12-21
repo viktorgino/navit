@@ -482,11 +482,3 @@ char *linguistics_expand_special(const char *str, int mode) {
     std::string expanded;
     return expand_special(str, mode, expanded) ? c_string(expanded) : nullptr;
 }
-
-char *linguistics_next_word(char *str) { return const_cast<char *>(next_word(str)); }
-
-int linguistics_search(const char *str) {
-    for (const char *ignored : {"str", "str.", "strasse", "weg"})
-        if (!qstricmp(str, ignored)) return 0;
-    return 1;
-}

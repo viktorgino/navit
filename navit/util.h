@@ -52,7 +52,6 @@ extern "C" {
     };
 
     /* The strings that the functions return have to be freed with g_free() */
-    void strtolower(char *dest, const char *src);
     unsigned int uint_sqrt(unsigned int n);
     int navit_utf8_strcasecmp(const char *s1, const char *s2);
     char *str_escape(int mode, const char *in);

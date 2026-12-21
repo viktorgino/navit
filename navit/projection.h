@@ -30,13 +30,4 @@ enum projection {
 
 enum map_datum { map_datum_none, map_datum_wgs84, map_datum_dhdn };
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-    /** The other functions are in core/coordinates.h */
-    const char *projection_to_name(enum projection pro);
-#ifdef __cplusplus
-}
-#endif
-
 #endif

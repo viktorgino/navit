@@ -104,14 +104,6 @@ extern "C" {
         DEGREES_MINUTES_SECONDS_BRIEF
     };
 
-    struct attr;
-
-    struct coord *coord_get(unsigned char **p);
-    struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs);
-    /** For hash tables of GLib, like coord_equal() */
-    unsigned int coord_hash(const void *key);
-    int coord_equal(const void *a, const void *b);
-
     /**
      * @brief Read a coordinate at the beginning of a text, see parse_coordinate() for the formats
      *

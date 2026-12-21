@@ -49,7 +49,6 @@ extern "C" {
     unsigned char *file_data_read(struct file *file, long long offset, int size);
     unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method);
     int file_data_write(struct file *file, long long offset, int size, const void *data);
-    void file_data_flush(struct file *file, long long offset, int size);
     void file_data_free(struct file *file, unsigned char *data);
     void file_data_remove(struct file *file, unsigned char *data);
     int file_get_contents(const char *name, unsigned char **buffer, int *size);

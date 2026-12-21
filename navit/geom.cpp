@@ -24,16 +24,6 @@
 
 #include "core/c_memory.h"
 
-void geom_coord_copy(struct coord *from, struct coord *to, int count, int reverse) {
-    int i;
-    if (!reverse) {
-        memcpy(to, from, count * sizeof(struct coord));
-        return;
-    }
-    from += count;
-    for (i = 0; i < count; i++) *to++ = *--from;
-}
-
 /**
  * Get coordinates of polyline middle point.
  * @param in *p array of poly vertex coordinates
@@ -184,34 +174,6 @@ int geom_poly_point_inside(struct coord *cp, int count, struct coord *c) {
 void geom_poly_segment_destroy(struct geom_poly_segment *seg, void *unused) {
     c_free(seg->first);
     c_free(seg);
-}
-
-int geom_poly_segment_compatible(struct geom_poly_segment *s1, struct geom_poly_segment *s2, int dir) {
-    int same = 0, opposite = 0;
-    if (s1->type == geom_poly_segment_type_none || s2->type == geom_poly_segment_type_none) return 0;
-    if (s1->type == s2->type) {
-        same = 1;
-        if (s1->type == geom_poly_segment_type_way_inner || s1->type == geom_poly_segment_type_way_outer) {
-            opposite = 1;
-        }
-    }
-    if (s1->type == geom_poly_segment_type_way_left_side && s2->type == geom_poly_segment_type_way_right_side)
-        opposite = 1;
-    if (s1->type == geom_poly_segment_type_way_right_side && s2->type == geom_poly_segment_type_way_left_side)
-        opposite = 1;
-    if (s1->type == geom_poly_segment_type_way_unknown || s2->type == geom_poly_segment_type_way_unknown) {
-        same = 1;
-        opposite = 1;
-    }
-    if (dir < 0) {
-        if ((opposite && coord_is_equal(*s1->first, *s2->first)) || (same && coord_is_equal(*s1->first, *s2->last)))
-            return 1;
-    }
-    else {
-        if ((opposite && coord_is_equal(*s1->last, *s2->last)) || (same && coord_is_equal(*s1->last, *s2->first)))
-            return 1;
-    }
-    return 0;
 }
 
 static int clipcode(struct coord *p, struct rect *r) {
