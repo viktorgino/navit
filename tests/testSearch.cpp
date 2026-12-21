@@ -56,9 +56,9 @@ class SearchRecorder {
             case SearchLevel::Country: {
                 const Country *country = find_country(result.item.id_lo);
                 add("country", result.name);
-                add("iso2", country->iso2);
-                add("iso3", country->iso3);
-                add("car", country->car);
+                add("iso2", QString::fromLatin1(country->iso2));
+                add("iso3", QString::fromLatin1(country->iso3));
+                add("car", QString::fromLatin1(country->car));
                 break;
             }
         }
@@ -150,9 +150,9 @@ class TestSearch : public QObject {
     void countries() {
         std::set<int> ids;
         for (const Country &country : ::countries()) {
-            QVERIFY2(ids.insert(country.id).second, country.name);
-            QVERIFY2(find_country(country.id) == &country, country.name);
-            QVERIFY2(find_country(country.iso2) == &country, country.name);
+            QVERIFY2(ids.insert(country.id).second, country.name.data());
+            QVERIFY2(find_country(country.id) == &country, country.name.data());
+            QVERIFY2(find_country(country.iso2) == &country, country.name.data());
         }
         QVERIFY(ids.size() > 240);
         QVERIFY(!find_country(0));

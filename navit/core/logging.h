@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include <QElapsedTimer>
 #include <QList>
 #include <QLoggingCategory>
@@ -75,14 +77,19 @@ const QLoggingCategory &categoryOfFile(const char *path);
 class ScopedTimer {
     Q_DISABLE_COPY_MOVE(ScopedTimer)
 
-    const char *m_name;
+    std::string_view m_name;
     QElapsedTimer m_timer;
 
    public:
-    explicit ScopedTimer(const char *name) : m_name(name) {
+    /** @param name What is measured, has to exist until the end of the block */
+    explicit ScopedTimer(std::string_view name) : m_name(name) {
         if (lcProfile().isDebugEnabled()) m_timer.start();
     }
     ~ScopedTimer() {
-        if (m_timer.isValid()) qCDebug(lcProfile, "%s: %.3f ms", m_name, m_timer.nsecsElapsed() / 1e6);
+        if (m_timer.isValid()) {
+            qCDebug(
+                lcProfile, "%.*s: %.3f ms", static_cast<int>(m_name.size()), m_name.data(),
+                m_timer.nsecsElapsed() / 1e6);
+        }
     }
 };

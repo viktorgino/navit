@@ -30,6 +30,8 @@ class NullSpeechBackend : public NavitSpeechBackend {
  * memory leaks, or infinite loops on destroy.
  */
 class CmdlineSpeechBackend : public NavitSpeechBackend {
+    Q_DISABLE_COPY_MOVE(CmdlineSpeechBackend)
+
    public:
     explicit CmdlineSpeechBackend(QString cmdlineTemplate) : m_template(std::move(cmdlineTemplate)) {
         // Parse command and arguments once (respecting simple quotes)
@@ -90,6 +92,8 @@ class CmdlineSpeechBackend : public NavitSpeechBackend {
 #ifdef NAVIT_HAVE_QT_TTS
 /** Primary cross-platform backend powered by Qt6::TextToSpeech */
 class QtSpeechBackend : public NavitSpeechBackend {
+    Q_DISABLE_COPY_MOVE(QtSpeechBackend)
+
    public:
     QtSpeechBackend() : m_tts(std::make_unique<QTextToSpeech>()) {}
     ~QtSpeechBackend() override { stop(); }

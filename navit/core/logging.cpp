@@ -114,6 +114,8 @@ QString category_pattern(const QString &name) {
 class UniqueFd {
    public:
     explicit UniqueFd(int fd = -1) : m_fd(fd) {}
+    UniqueFd(const UniqueFd &) = delete;
+    UniqueFd &operator=(const UniqueFd &) = delete;
     UniqueFd(UniqueFd &&other) noexcept : m_fd(other.release()) {}
     UniqueFd &operator=(UniqueFd &&other) noexcept {
         std::swap(m_fd, other.m_fd);

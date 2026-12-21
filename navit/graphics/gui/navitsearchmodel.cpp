@@ -35,7 +35,7 @@ QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
             return result.displayName();
         case IconRole:
             if (result.level == SearchLevel::Country)
-                return QString("country_%1").arg(find_country(result.item.id_lo)->iso2);
+                return QString("country_%1").arg(QString::fromLatin1(find_country(result.item.id_lo)->iso2));
             return result.level == SearchLevel::Town ? "icons/bigcity.png" : "icons/smallcity.png";
         case AddressRole:
             return format_address(pathTo(result));

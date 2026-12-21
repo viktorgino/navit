@@ -266,7 +266,7 @@ static constexpr Country country_table[] = {
     {999, "*", "*", "*", _n("* Unknown, add is_in tags to those cities")},
 };
 
-QString Country::localName() const { return QString::fromUtf8(navit_nls_gettext(name)); }
+QString Country::localName() const { return QString::fromUtf8(navit_nls_gettext(name.data())); }
 
 std::span<const Country> countries() { return country_table; }
 
@@ -288,11 +288,14 @@ int country_id_from_iso2(const char *code) {
 std::vector<const Country *> search_countries(const QString &text, bool partial) {
     const CString query(linguistics_casefold(text.toUtf8().constData()));
     const int mode = linguistics_cmp_expand | linguistics_cmp_words | (partial ? linguistics_cmp_partial : 0);
-    const auto matches = [&](const char *name) { return *name && !linguistics_compare(name, query.get(), mode); };
+    /* all of them end with a 0: they are either literals or come from gettext */
+    const auto matches = [&](std::string_view name) {
+        return !name.empty() && !linguistics_compare(name.data(), query.get(), mode);
+    };
     std::vector<const Country *> ret;
     for (const Country &country : country_table) {
         if (matches(country.iso3) || matches(country.iso2) || matches(country.car) ||
-            matches(navit_nls_gettext(country.name)))
+            matches(navit_nls_gettext(country.name.data())))
             ret.push_back(&country);
     }
     return ret;

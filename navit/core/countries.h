@@ -6,13 +6,17 @@
 
 #include <QString>
 
-/** @brief A country with its codes, an empty text means that there is none */
+/**
+ * @brief A country with its codes, an empty text means that there is none
+ *
+ * The texts are literals: they exist as long as the program, and `data()` ends with a 0 for the C interface.
+ */
 struct Country {
-    int id;           /**< ISO 3166-1 numeric, which is used by the maps */
-    const char *car;  /**< International vehicle registration code */
-    const char *iso2; /**< ISO 3166-1 alpha 2 */
-    const char *iso3; /**< ISO 3166-1 alpha 3 */
-    const char *name; /**< In English */
+    int id;                /**< ISO 3166-1 numeric, which is used by the maps */
+    std::string_view car;  /**< International vehicle registration code */
+    std::string_view iso2; /**< ISO 3166-1 alpha 2 */
+    std::string_view iso3; /**< ISO 3166-1 alpha 3 */
+    std::string_view name; /**< In English */
 
     /** In the language of the user */
     QString localName() const;
