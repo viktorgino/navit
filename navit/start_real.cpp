@@ -19,7 +19,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <glib.h>
 #include "config.h"
 #ifdef HAVE_GETOPT_H
 #include <getopt.h>
@@ -36,10 +35,7 @@
 #include "file.h"
 #include "search.h"
 #include "start_real.h"
-#include "linguistics.h"
 #include "navit_nls.h"
-#include "atom.h"
-#include "geom.h"
 #include "traffic.h"
 
 #include <QGuiApplication>
@@ -53,7 +49,6 @@
 
 int navit_enter(int argc, char *const *argv) {
     NavitLogging::init();
-    atom_init();
     main_init(argv[0]);
     navit_nls_main_init();
 
@@ -63,8 +58,6 @@ int navit_enter(int argc, char *const *argv) {
     navigation_init();
     tracking_init();
     search_init();
-    linguistics_init();
-    geom_init();
     traffic_init();
 
     return 0;
@@ -115,5 +108,4 @@ void navit_exit() {
      * above.
      */
     file_deinit();
-    linguistics_free();
 }

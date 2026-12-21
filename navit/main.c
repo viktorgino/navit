@@ -45,8 +45,6 @@
 #include "route.h"
 #include "navigation.h"
 #include "callback.h"
-#include "navit_nls.h"
-#include "util.h"
 #ifdef HAVE_API_WIN32_BASE
 #include <windows.h>
 #include <winbase.h>
@@ -119,8 +117,6 @@ static void main_setup_environment(int mode) {
 
 void main_init(const char *program) {
     char *s;
-
-    spawn_process_init();
 
     cbl = callback_list_new();
     g_setenv("LC_NUMERIC", "C", 1);

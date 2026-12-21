@@ -4,8 +4,6 @@
 #include <QAbstractItemModel>
 #include <QDebug>
 
-#include <glib.h>
-
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 #include "navit.h"

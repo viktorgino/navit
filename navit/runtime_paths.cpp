@@ -33,16 +33,50 @@ const QStringList &librarySuffixes() {
     return suffixes;
 }
 
-/** Replace a leading "~" and variables. @return Empty if a variable isn't set */
-QString expandVariables(QString path) {
+/**
+ * Replace a leading "~" and variables
+ *
+ * @param[out] missing Whether a variable isn't set, nothing is inserted for it
+ */
+QString expandVariables(const QString &path, bool *missing = nullptr) {
     static const QRegularExpression variable(QStringLiteral("\\$(?:\\{(\\w+)\\}|(\\w+))"));
-    if (path == QLatin1String("~") || path.startsWith(QLatin1String("~/"))) path.replace(0, 1, QDir::homePath());
-    for (QRegularExpressionMatch match = variable.match(path); match.hasMatch(); match = variable.match(path)) {
-        const QString value = qEnvironmentVariable((match.captured(1) + match.captured(2)).toLatin1().constData());
-        if (value.isEmpty()) return QString();
-        path.replace(match.capturedStart(), match.capturedLength(), value);
+    QString ret;
+    qsizetype position = 0;
+    if (path == QLatin1String("~") || path.startsWith(QLatin1String("~/"))) {
+        ret = QDir::homePath();
+        position = 1;
     }
-    return path;
+    for (auto matches = variable.globalMatch(path); matches.hasNext();) {
+        const QRegularExpressionMatch match = matches.next();
+        const QString value = qEnvironmentVariable((match.captured(1) + match.captured(2)).toLatin1().constData());
+        if (value.isEmpty() && missing) *missing = true;
+        ret += QStringView(path).mid(position, match.capturedStart() - position);
+        ret += value;
+        position = match.capturedEnd();
+    }
+    return ret + QStringView(path).mid(position);
+}
+
+bool hasWildcard(const QString &path) { return path.contains(QLatin1Char('*')) || path.contains(QLatin1Char('?')); }
+
+/** Get the files and folders that match a path, each part of it can contain wildcards */
+void appendMatchingFiles(QStringList &out, const QString &parent, const QStringList &path) {
+    const QString &part = path.first();
+    if (path.size() > 1) {
+        const QStringList rest = path.mid(1);
+        if (!hasWildcard(part)) return appendMatchingFiles(out, parent + part + QLatin1Char('/'), rest);
+        for (const QString &name :
+             QDir(parent.isEmpty() ? QStringLiteral(".") : parent).entryList({part}, QDir::Dirs | QDir::NoDotAndDotDot))
+            appendMatchingFiles(out, parent + name + QLatin1Char('/'), rest);
+        return;
+    }
+    if (!hasWildcard(part)) {
+        if (QFileInfo::exists(parent + part)) out.append(parent + part);
+        return;
+    }
+    for (const QString &name : QDir(parent.isEmpty() ? QStringLiteral(".") : parent)
+                                   .entryList({part}, QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot))
+        out.append(parent + name);
 }
 
 /** Get the libraries in a folder that match a relative path, each part of it can contain wildcards */
@@ -148,9 +182,28 @@ QStringList qmlImportPaths() {
     return paths;
 }
 
+QString decode(const char *path) {
+    const QByteArrayView bytes(path);
+    return bytes.isValidUtf8() ? QString::fromUtf8(bytes) : QString::fromLocal8Bit(bytes);
+}
+
+QByteArray encode(const QString &path) {
+    QByteArray local = path.toLocal8Bit();
+    return QString::fromLocal8Bit(local) == path ? local : path.toUtf8();
+}
+
+QStringList expand(const QString &path) {
+    const QString expanded = expandVariables(path);
+    if (!hasWildcard(expanded)) return {expanded};
+    QStringList ret;
+    appendMatchingFiles(ret, QString(), QDir::fromNativeSeparators(expanded).split(QLatin1Char('/')));
+    return ret.isEmpty() ? QStringList{expanded} : ret;
+}
+
 QStringList findPlugins(const QString &path) {
-    const QString expanded = QDir::fromNativeSeparators(expandVariables(path));
-    if (expanded.isEmpty()) return {};
+    bool missing_variable = false;
+    const QString expanded = QDir::fromNativeSeparators(expandVariables(path, &missing_variable));
+    if (expanded.isEmpty() || missing_variable) return {};
 
     const QStringList roots = pluginSearchRoots();
     static const QRegularExpression plugin_name(QStringLiteral("^([a-z]+)_(\\w+)$"));

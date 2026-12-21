@@ -48,7 +48,7 @@ extern "C" {
         int axle_weight;             /**< Axle Weight of the vehicle in kg */
         int dangerous_goods;         /**< Flags of dangerous goods present */
         int through_traffic_penalty; /**< Penalty when driving on a through traffic limited road */
-        GHashTable *roadprofile_hash;
+        struct _GHashTable *roadprofile_hash;
         struct attr active_callback;
         int turn_around_penalty;  /**< Penalty when turning around */
         int turn_around_penalty2; /**< Penalty when turning around, for planned turn arounds */

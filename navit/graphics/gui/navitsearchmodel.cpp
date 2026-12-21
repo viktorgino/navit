@@ -282,21 +282,16 @@ void NavitSearchModel::search_list_set_default_country() {
             search_attr.u.str = country_name.u.str;
             search_list_search(m_searchResultList, &search_attr, 0);
             while ((res = search_list_get_result(m_searchResultList)));
-            if (m_country_iso2) {
-                g_free(m_country_iso2);
-                this->m_country_iso2 = nullptr;
-            }
-            if (item_attr_get(item, attr_country_iso2, &country_iso2))
-                this->m_country_iso2 = g_strdup(country_iso2.u.str);
+            m_country_iso2 = item_attr_get(item, attr_country_iso2, &country_iso2) ? country_iso2.u.str : "";
         }
         country_search_destroy(cs);
     }
     else {
         qCWarning(lcSearch) << "warning: no default country found";
-        if (m_country_iso2) {
+        if (!m_country_iso2.isEmpty()) {
             qCDebug(lcSearch) << "attempting to use country" << m_country_iso2;
             search_attr.type = attr_country_iso2;
-            search_attr.u.str = m_country_iso2;
+            search_attr.u.str = m_country_iso2.data();
             search_list_search(m_searchResultList, &search_attr, 0);
             while ((res = search_list_get_result(m_searchResultList)));
         }
@@ -437,32 +432,14 @@ void NavitSearchModel::viewOnMap(SearchResult pointMap) {
 }
 
 void NavitSearchModel::searchResultsToMap(QList<SearchResult> results) {
-    GList *list = nullptr;
-    GList *p = nullptr;
-    int results_map_population = 0;
+    QList<MapLabel> labels;
     struct attr a;
 
-    for (int i = 0; i < results.size(); ++i) {
-        SearchResult result = results.at(i);
-
-        struct lcoord coords;
-        coords.c.x = result.coords.x;
-        coords.c.y = result.coords.y;
-        coords.label = strdup(result.addressString.toLocal8Bit());
-        list = g_list_prepend(list, &coords);
-        qCDebug(lcSearch)
-            << QString("Adding %1 to the map x : %2 y : %3").arg(coords.label).arg(coords.c.x).arg(coords.c.y);
+    for (const SearchResult &result : results) {
+        labels.append({{int(result.coords.x), int(result.coords.y)}, result.addressString});
+        qCDebug(lcSearch) << "Adding" << result.addressString << "to the map" << result.coords.x << result.coords.y;
     }
-
-    results_map_population = m_navitInstance->getNavit().populate_search_results_map(list, nullptr);
-
-    if (list) {
-        for (p = list; p; p = g_list_next(p)) {
-            if (((struct lcoord *)(p->data))->label) g_free(((struct lcoord *)(p->data))->label);
-        }
-    }
-    g_list_free(list);
-    if (!results_map_population) return;
+    if (!m_navitInstance->getNavit().populate_search_results_map(labels, nullptr)) return;
 
     a.type = attr_orientation;
     a.u.num = 0;

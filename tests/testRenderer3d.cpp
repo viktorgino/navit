@@ -25,11 +25,8 @@
 #include "renderer3d/tile_selection.h"
 
 extern "C" {
-#include "atom.h"
 #include "debug.h"
 #include "file.h"
-#include "geom.h"
-#include "linguistics.h"
 #include "main.h"
 #include "navigation.h"
 #include "route.h"
@@ -149,15 +146,12 @@ class TestRenderer3d : public QObject {
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
         QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
-        atom_init();
         main_init(program.data());
         file_init();
         route_init();
         navigation_init();
         tracking_init();
         search_init();
-        linguistics_init();
-        geom_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

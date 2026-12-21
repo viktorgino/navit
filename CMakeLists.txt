@@ -61,9 +61,6 @@ if(WIN32)
     set(SHARE_DIR
         ./
         CACHE PATH "Navit share path")
-    set(LOCALE_DIR
-        locale
-        CACHE PATH "Navit locale path")
     set(IMAGE_DIR
         icons
         CACHE PATH "Navit image path")
@@ -80,9 +77,6 @@ else()
     set(SHARE_DIR
         share/navit
         CACHE PATH "Navit share path")
-    set(LOCALE_DIR
-        share/locale
-        CACHE PATH "Navit locale path")
     set(IMAGE_DIR
         share/navit/icons
         CACHE PATH "Navit image path")
@@ -112,13 +106,11 @@ set(MAN_DIR
 set(HOMECONFIG_DIR
     .navit
     CACHE PATH "Navit config path in home dir")
-set(LOCALEDIR "${LOCALE_DIR}")
 
 # Log messages have the name of the function in release builds, too
 add_definitions(-DQT_MESSAGELOGCONTEXT)
 add_definitions("-DBIN_DIR=\"${BIN_DIR}\"")
 add_definitions("-DSHARE_DIR=\"${SHARE_DIR}\"")
-add_definitions("-DLOCALE_DIR=\"${LOCALE_DIR}\"")
 add_definitions("-DIMAGE_DIR=\"${IMAGE_DIR}\"")
 add_definitions("-DTEXTURE_DIR=\"${TEXTURE_DIR}\"")
 add_definitions("-DMAN_DIR=\"${MAN_DIR}\"")
@@ -184,18 +176,13 @@ endif()
 
 find_package(Freetype)
 find_package(Threads)
-find_package(Gettext)
-if(GETTEXT_FOUND)
-    set(USE_NATIVE_LANGUAGE_SUPPORT 1)
-endif()
 
 # Qt 6 detection
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Svg)
-find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning Quick3D TextToSpeech Test)
+find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning Quick3D TextToSpeech LinguistTools Test)
 qt_standard_project_setup()
 
 # Platform checks required by config.h.in
-check_include_files(wordexp.h HAVE_WORDEXP)
 check_include_files(endian.h HAVE_ENDIAN_H)
 check_include_files(stdint.h HAVE_STDINT_H)
 if(NOT WIN32)
@@ -203,7 +190,6 @@ if(NOT WIN32)
 endif()
 check_include_files(sys/shm.h HAVE_SHMEM)
 check_include_files(locale.h HAVE_LC_MESSAGES)
-check_include_files(libintl.h HAVE_LIBINTL)
 check_include_files(sys/time.h HAVE_SYS_TIME_H)
 check_include_files(getopt.h HAVE_GETOPT_H)
 check_include_files(string.h HAVE_STRING_H)
@@ -223,21 +209,12 @@ check_symbol_exists(system stdlib.h HAVE_SYSTEM)
 check_symbol_exists(stpcpy string.h HAVE_STPCPY)
 check_function_exists(sbrk HAVE_SBRK)
 check_function_exists(getdelim HAVE_GETDELIM)
-check_function_exists(fsync HAVE_FSYNC)
 check_function_exists(getcwd HAVE_GETCWD)
 check_function_exists(memalign HAVE_MEMALIGN)
 check_function_exists(valloc HAVE_VALLOC)
 check_function_exists(posix_memalign HAVE_POSIX_MEMALIGN)
 check_function_exists(popen HAVE_POPEN)
 check_function_exists(_atoi64 HAVE__ATOI64)
-
-if(HAVE_LIBINTL)
-    check_library_exists(intl libintl_fprintf "" NEEDS_LIBINTL)
-    if(NEEDS_LIBINTL)
-        list(APPEND NAVIT_LIBS intl)
-        set(INTL_LIBS intl)
-    endif()
-endif()
 
 if(CMAKE_USE_PTHREADS_INIT AND NOT ANDROID)
     list(APPEND NAVIT_LIBS pthread)
@@ -250,7 +227,6 @@ if(WIN32)
     set(HAVE_STDINT_H 1)
     set(HAVE_PRAGMA_PACK 1)
     set(EZXML_NOMMAP 1)
-    set(USE_NATIVE_LANGUAGE_SUPPORT 1)
 
     check_library_exists(ws2_32 WSAStartup "" HAVE_WINSOCK)
     if(HAVE_WINSOCK)
@@ -284,4 +260,5 @@ include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
 
 enable_testing()
 add_subdirectory(navit)
+add_subdirectory(po)
 add_subdirectory(tests)

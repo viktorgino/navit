@@ -44,8 +44,6 @@
 
 // #include <geos.h>
 
-#include <glib.h>
-
 extern "C" {
 #include "coord.h"
 #include "item.h"

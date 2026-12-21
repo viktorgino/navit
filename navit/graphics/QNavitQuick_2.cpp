@@ -18,7 +18,6 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <glib.h>
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif

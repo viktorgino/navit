@@ -402,11 +402,11 @@ static struct attr country_default_attr;
 static char iso2[3];
 
 struct attr *country_default(void) {
-    char *lang;
+    const char *country;
     if (country_default_attr.u.str) return &country_default_attr;
-    lang = getenv("LANG");
-    if (!lang || strlen(lang) < 5) return NULL;
-    strncpy(iso2, lang + 3, 2);
+    country = navit_nls_country();
+    if (!country) return NULL;
+    g_strlcpy(iso2, country, sizeof(iso2));
     country_default_attr.type = attr_country_iso2;
     country_default_attr.u.str = iso2;
     return &country_default_attr;

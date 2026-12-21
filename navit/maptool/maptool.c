@@ -889,7 +889,6 @@ int main(int argc, char **argv) {
 #ifndef HAVE_GLIB
     // _g_slice_thread_init_nomessage();
 #endif
-    linguistics_init();
 
     memset(&p, 0, sizeof(p));
     p.zip64 = 1; /* default to 64 bit zip */

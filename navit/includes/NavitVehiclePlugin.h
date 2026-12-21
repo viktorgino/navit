@@ -9,7 +9,6 @@
 
 class NavitVehiclePlugin {
    public:
-    virtual int position_attr_get(enum attr_type type, struct attr *attr) = 0;
     virtual int set_attr(struct attr *attr) = 0;
 
     virtual bool isPositionValid() = 0;

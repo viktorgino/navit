@@ -29,7 +29,6 @@
 #include "core/core_thread.h"
 #include "graphics.h"
 
-#include <glib.h>
 #include <memory>
 
 extern "C" {
@@ -49,10 +48,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     void destroy();
     void set_cursor(LayoutCursor *cursor, int overwrite);
     void draw(Graphics *gra, struct point *pnt, int angle, int speed);
-
-    static attr_iter *attr_iter_new(void *unused);
-    static void attr_iter_destroy(struct attr_iter *iter);
-    static void log_gpx_add_tag(char *tag, char **logstr);
 
     void draw_do();
 
@@ -92,9 +87,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     NavitVehicleConfig *m_config = nullptr;
     NavitVehiclePlugin *m_plugin = nullptr;
 
-    struct log *m_nmea_log = nullptr, *m_gpx_log = nullptr;
-    char *m_gpx_desc = nullptr;
-
     QString m_name;
     int m_follow = 0;
     int m_followCursor = 0;
@@ -120,11 +112,6 @@ class Vehicle : public QObject, public NavitVehicleInterface {
     int m_speed = 0;
     int m_sequence = 0;
     CoreTimer m_animation{[this] { draw_do(); }};
-
-    void log_nmea(struct log *log);
-    void log_gpx(struct log *log);
-    void log_textfile(struct log *log);
-    void log_binfile(struct log *log);
 };
 
 #endif

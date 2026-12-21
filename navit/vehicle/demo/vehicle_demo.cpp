@@ -19,6 +19,8 @@
 
 #include "vehicle_demo.h"
 
+#include <QDateTime>
+
 NavitVehiclePlugin *VehicleDemoFactory::instantiate(NavitInterface *navit) { return new VehicleDemo(navit); }
 
 VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(parent), m_navit(navit) {
@@ -40,88 +42,6 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
 
 VehicleDemo::~VehicleDemo() {
     if (m_qtimer) m_qtimer->stop();
-    g_free(m_timep);
-    g_free(m_nmea);
-}
-
-void VehicleDemo::nmea_chksum(char *nmea) {
-    if (nmea && strlen(nmea) > 3) {
-        unsigned char csum = 0;
-        for (size_t i = 1; i < strlen(nmea) - 4; i++) csum ^= (unsigned char)(nmea[i]);
-        sprintf(nmea + strlen(nmea) - 3, "%02X\n", csum);
-    }
-}
-
-int VehicleDemo::position_attr_get(enum attr_type type, struct attr *attr) {
-    char ns = 'N', ew = 'E', *timep, *rmc, *gga;
-    int hr, min, sec, year, mon, day;
-    double lat, lng;
-    int *flags;
-    switch (type) {
-        case attr_position_speed:
-            attr->u.numd = &m_speed;
-            break;
-        case attr_position_direction:
-            attr->u.numd = &m_direction;
-            break;
-        case attr_position_coord_geo:
-            attr->u.coord_geo = &m_geo;
-            break;
-        case attr_position_time_iso8601:
-            g_free(m_timep);
-            m_timep = current_to_iso8601();
-            attr->u.str = m_timep;
-            break;
-        case attr_position_fix_type:
-            if ((flags = tracking_get_current_flags(m_navit->get_tracking()))) {
-                if (*flags & AF_UNDERGROUND) attr->u.num = 0;
-            }
-            else
-                attr->u.num = 2;
-            break;
-        case attr_position_sats_used:
-            attr->u.num = 3 + ((rand() % 2 + 1) * (rand() % 2 == 0 ? -1 : 1));
-            break;
-        case attr_position_height:
-            attr->u.numd = &m_height;
-            break;
-        case attr_position_nmea:
-            lat = m_geo.lat;
-            if (lat < 0) {
-                lat = -lat;
-                ns = 'S';
-            }
-            lng = m_geo.lng;
-            if (lng < 0) {
-                lng = -lng;
-                ew = 'W';
-            }
-            timep = current_to_iso8601();
-            sscanf(timep, "%d-%d-%dT%d:%d:%d", &year, &mon, &day, &hr, &min, &sec);
-            g_free(timep);
-            gga = g_strdup_printf(
-                "$GPGGA,%02d%02d%02d,%02.0f%07.4f,%c,%03.0f%07.4f,%c,1,08,2.5,0,M,,,,0000*  \n", hr, min, sec,
-                floor(lat), (lat - floor(lat)) * 60.0, ns, floor(lng), (lng - floor(lng)) * 60, ew);
-            nmea_chksum(gga);
-            rmc = g_strdup_printf(
-                "$GPRMC,%02d%02d%02d,A,%02.0f%07.4f,%c,%03.0f%07.4f,%c,%3.1f,%3.1f,%02d%02d%02d,,*  \n", hr, min, sec,
-                floor(lat), (lat - floor(lat)) * 60.0, ns, floor(lng), (lng - floor(lng)) * 60, ew, m_speed / 1.852,
-                (double)m_direction, day, mon, year % 100);
-            nmea_chksum(rmc);
-            g_free(m_nmea);
-            m_nmea = g_strdup_printf("%s%s", gga, rmc);
-            g_free(gga);
-            g_free(rmc);
-            attr->u.str = m_nmea;
-            break;
-        case attr_position_valid:
-            attr->u.num = m_valid ? attr_position_valid_valid : attr_position_valid_invalid;
-            break;
-        default:
-            return 0;
-    }
-    attr->type = type;
-    return 1;
 }
 
 int VehicleDemo::set_attr_do(struct attr *attr) {
@@ -253,7 +173,7 @@ void VehicleDemo::timer() {
 
 bool VehicleDemo::isPositionValid() { return m_valid; }
 coord_geo VehicleDemo::getPosition() { return m_geo; }
-QString VehicleDemo::getIso8601Time() { return m_currentIso; }
+QString VehicleDemo::getIso8601Time() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODate); }
 double VehicleDemo::getSpeed() { return m_speed; }
 double VehicleDemo::getDirection() { return m_direction; }
 int VehicleDemo::getFixType() {

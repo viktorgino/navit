@@ -49,10 +49,10 @@ extern "C" {
     void bookmarks_item_rewind(struct bookmarks *this_);
     const char *bookmarks_item_cwd(struct bookmarks *this_);
 
-    char *bookmarks_get_user_data_directory(gboolean create);
-    char *bookmarks_get_destination_file(gboolean create);
+    char *bookmarks_get_user_data_directory(int create);
+    char *bookmarks_get_destination_file(int create);
     void bookmarks_set_center_from_file(struct bookmarks *this_, char *file);
-    char *bookmarks_get_center_file(gboolean create);
+    char *bookmarks_get_center_file(int create);
     void bookmarks_write_center_to_file(struct bookmarks *this_, char *file);
     void bookmarks_append_destinations(
         struct map *former_destination_map, char *file, struct pcoord *c, int count, enum item_type type,

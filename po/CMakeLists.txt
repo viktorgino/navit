@@ -1,62 +1,47 @@
-FIND_PROGRAM(XGETTEXT xgettext)
+# The gettext catalogues <language>.po.in are converted to files that Qt can load, see navit/core/translations.h
 
-set(POTFILES
-	${PROJECT_SOURCE_DIR}/navit/main.c
-	${PROJECT_SOURCE_DIR}/navit/navigation.c
-	${PROJECT_SOURCE_DIR}/navit/navit.c
-	${PROJECT_SOURCE_DIR}/navit/popup.c
-	${PROJECT_SOURCE_DIR}/navit/country.c
-	${PROJECT_SOURCE_DIR}/navit/start_real.c
-	${PROJECT_SOURCE_DIR}/navit/route.c
-	${PROJECT_SOURCE_DIR}/navit/vehicle.c
-	${PROJECT_SOURCE_DIR}/navit/bookmarks.c
-	${CMAKE_CURRENT_BINARY_DIR}/navit_shipped.c
-	${CMAKE_CURRENT_BINARY_DIR}/strings_xml.c
-	)
+if(NOT TARGET Qt6::lconvert)
+    message(STATUS "Translations: disabled, Qt's LinguistTools are missing")
+    return()
+endif()
 
-# Trick gettext to get translateable strings out of navit_shipped.xml
+file(GLOB CATALOGUES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.po.in)
+set(TRANSLATIONS "")
+foreach(CATALOGUE ${CATALOGUES})
+    get_filename_component(LANGUAGE ${CATALOGUE} NAME)
+    string(REPLACE ".po.in" "" LANGUAGE ${LANGUAGE})
+    set(TRANSLATION ${CMAKE_BINARY_DIR}/locale/navit_${LANGUAGE}.qm)
+    add_custom_command(
+        OUTPUT ${TRANSLATION}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/locale
+        COMMAND Qt6::lconvert -input-format po -input-file ${CATALOGUE} -target-language ${LANGUAGE} -no-untranslated
+                -output-file ${TRANSLATION}
+        DEPENDS ${CATALOGUE}
+        COMMENT "Converting translation ${LANGUAGE}"
+        VERBATIM)
+    list(APPEND TRANSLATIONS ${TRANSLATION})
+endforeach()
+add_custom_target(translations ALL DEPENDS ${TRANSLATIONS})
+cmake_path(SET TRANSLATION_DIR NORMALIZE ${SHARE_DIR}/locale)
+install(FILES ${TRANSLATIONS} DESTINATION ${TRANSLATION_DIR})
+list(LENGTH TRANSLATIONS TRANSLATION_COUNT)
+message(STATUS "Translations: ${TRANSLATION_COUNT} languages")
 
-ADD_CUSTOM_COMMAND(
-	OUTPUT  ${CMAKE_CURRENT_BINARY_DIR}/navit_shipped.c
-	DEPENDS ${PROJECT_SOURCE_DIR}/navit/navit_shipped.xml
-	COMMAND ${CMAKE_COMMAND} -D SRC=${PROJECT_SOURCE_DIR}/navit/navit_shipped.xml -D DST=${CMAKE_CURRENT_BINARY_DIR}/navit_shipped.c
-	-P ${PROJECT_SOURCE_DIR}/cmake/navit_xml_parser.cmake
-	)
-
-
-ADD_CUSTOM_COMMAND(
-	OUTPUT  ${CMAKE_CURRENT_BINARY_DIR}/navit.pot
-	DEPENDS ${POTFILES}
-	COMMAND ${XGETTEXT} --no-location --default-domain=navit_tmp --add-comments --keyword=_ --keyword=_n --keyword=navit_nls_gettext --keyword=navit_nls_ngettext:1,2 ${POTFILES}
-	COMMAND ${CMAKE_COMMAND} -DMATCHES="CHARSET" -DREPLACE="utf-8"
-	-DSRC=${CMAKE_CURRENT_BINARY_DIR}/navit_tmp.po -DDST=${CMAKE_CURRENT_BINARY_DIR}/navit.pot
-	-P ${PROJECT_SOURCE_DIR}/cmake/replace.cmake
-	)
-
-FILE(GLOB POIN_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "*.po.in")
-
-string(REPLACE ".po.in" "" LANGUAGES "${POIN_FILES}")
-
-foreach (LANG ${LANGUAGES})
-	ADD_CUSTOM_COMMAND(
-		OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po
-		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/navit.pot ${CMAKE_CURRENT_SOURCE_DIR}/${LANG}.po.in
-		COMMAND ${CMAKE_COMMAND} -D SRC=${CMAKE_CURRENT_SOURCE_DIR}/${LANG}.po.in -D DST=${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po.tmp -DPACKAGE_STRING=${PACKAGE_STRING} -P ${PROJECT_SOURCE_DIR}/cmake/navit_po_version.cmake
-		COMMAND ${GETTEXT_MSGMERGE_EXECUTABLE} --no-fuzzy-matching --verbose --quiet -o "${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po" "${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po.tmp" ${CMAKE_CURRENT_BINARY_DIR}/navit.pot
-		COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po.tmp"
-		)
-endforeach(LANG ${LANGUAGES})
-
-foreach (LANG ${LANGUAGES})
-	ADD_CUSTOM_COMMAND(
-		OUTPUT  ${CMAKE_CURRENT_BINARY_DIR}/${LANG}.mo
-		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po
-		COMMAND ${GETTEXT_MSGFMT_EXECUTABLE} --check --verbose --statistics --output-file="${CMAKE_CURRENT_BINARY_DIR}/${LANG}.mo" "${CMAKE_CURRENT_BINARY_DIR}/${LANG}.po"
-		COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_BINARY_DIR}/locale/${LANG}/LC_MESSAGES"
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/${LANG}.mo" "${PROJECT_BINARY_DIR}/locale/${LANG}/LC_MESSAGES/navit.mo"
-		)
-	SET(MOFILES ${CMAKE_CURRENT_BINARY_DIR}/${LANG}.mo ${MOFILES})
-	INSTALL(FILES ${CMAKE_CURRENT_BINARY_DIR}/${LANG}.mo DESTINATION ${LOCALE_DIR}/${LANG}/LC_MESSAGES RENAME ${PACKAGE}.mo)
-endforeach(LANG ${LANGUAGES})
-
-add_custom_target(locales ALL DEPENDS  ${MOFILES})
+# "cmake --build . --target navit.pot" collects the texts for new translations
+find_program(XGETTEXT xgettext)
+if(XGETTEXT)
+    file(GLOB C_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/navit/*.c
+         ${PROJECT_SOURCE_DIR}/navit/*.cpp)
+    file(GLOB_RECURSE QML_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS
+         ${PROJECT_SOURCE_DIR}/navit/graphics/gui/*.qml)
+    set(TEMPLATE ${CMAKE_CURRENT_BINARY_DIR}/navit.pot)
+    add_custom_target(
+        navit.pot
+        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --add-comments --keyword=_ --keyword=_n
+                --keyword=navit_nls_gettext --keyword=navit_nls_ngettext:1,2 --output ${TEMPLATE} ${C_SOURCES}
+        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --language=JavaScript --keyword=qsTr --join-existing
+                --output ${TEMPLATE} ${QML_SOURCES}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMENT "Collecting texts in ${TEMPLATE}"
+        VERBATIM)
+endif()

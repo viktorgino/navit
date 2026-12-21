@@ -37,7 +37,6 @@ extern "C" {
     int main_add_attr(struct attr *attr);
     int main_remove_attr(struct attr *attr);
     void main_init(const char *program);
-    void main_init_nls(void);
     int main(int argc, char **argv);
     /* end of prototypes */
 

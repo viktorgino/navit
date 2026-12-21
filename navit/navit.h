@@ -23,6 +23,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include <QObject>
 
@@ -38,12 +39,6 @@ extern "C" {
 #include "attr.h"
 #include "graphics_displaylist.h"
 }
-
-// defined in glib.h.
-#ifndef __G_LIST_H__
-struct _GList;
-typedef struct _GList GList;
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -92,7 +87,7 @@ class Navit : public QObject, public NavitInterface {
     struct mapset *get_mapset() override;
     struct tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
-    int populate_search_results_map(GList *search_results, struct coord_rect *r) override;
+    int populate_search_results_map(const QList<MapLabel> &search_results, struct coord_rect *r) override;
     int set_attr(struct attr *attr) override;
     struct navigation *get_navigation() override;
     struct route *get_route() override;
@@ -137,7 +132,6 @@ class Navit : public QObject, public NavitInterface {
     void zoom_out_cursor(int factor);
     void add_message(const char *message);
     struct message *get_messages();
-    GList *get_vehicleprofiles();
     char *get_destination_description(int n);
     void remove_nth_waypoint(int n);
     void remove_waypoint();
@@ -205,8 +199,7 @@ class Navit : public QObject, public NavitInterface {
     struct messagelist *m_messages = nullptr;
     struct vehicleprofile *m_vehicleprofile = nullptr;
     struct bookmarks *m_bookmarks = nullptr;
-    GList *m_vehicleprofiles = nullptr;
-    GList *m_windows_items = nullptr;
+    std::vector<struct vehicleprofile *> m_vehicleprofiles;
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
@@ -219,7 +212,7 @@ class Navit : public QObject, public NavitInterface {
                       1: draw operations are blocked
                       2: draw operations are pending, requiring a redraw once draw operations are unblocked */
     int m_w = 0, m_h = 0;
-    int m_prevTs = 0;
+    qint64 m_layout_switch_time = 0; /**< When layout_switch() has checked the position of the sun, in seconds */
     int m_graphics_flags = 0;
 
     int m_autozoom_active = 0;
@@ -229,7 +222,7 @@ class Navit : public QObject, public NavitInterface {
     NavitVehicleState m_vehicle_state;
 
     struct coord_geo m_center{};
-    QString m_layout_before_tunnel;
+    QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
     void updateVehiclePosition(Vehicle *vehicle);

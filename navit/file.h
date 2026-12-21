@@ -24,82 +24,54 @@
 extern "C" {
 #endif
 
-#ifndef PATH_MAX
-#define PATH_MAX 4096
-#endif
-#ifndef __CEGCC__
-#include <time.h>
-#endif
-#include "param.h"
-#include <stdint.h>
-#include <stdio.h>
-#include <glib.h>
-
+    /**
+     * A file that is read by offset. The functions can be called from several threads.
+     *
+     * Data that is read is either a part of the mapped file, in the cache or allocated. That's why it always has to be
+     * freed with file_data_free().
+     */
     struct file {
-        struct file *next;
-        unsigned char *begin;
+        unsigned char *begin; /**< The mapped file, NULL if it isn't mapped */
         unsigned char *end;
-        unsigned char *mmap_end;
         long long size;
-        int name_id;
-        int fd;
-#ifndef __CEGCC__
-        time_t mtime;
-        time_t ctime;
-        int version;
-#endif
-#if defined(_WIN32) || defined(__CEGCC__)
-        intptr_t map_handle;
-        intptr_t map_file;
-#endif
         char *name;
-        int special;
-        int cache;
-        int requests;
-        unsigned char *buffer;
-        int buffer_len;
-        GHashTable *headers;
+        int cache; /**< Whether data is kept in the cache */
     };
 
     struct attr;
 
     /* prototypes */
+    struct file *file_create(const char *name, struct attr **options);
+    void file_destroy(struct file *f);
+    long long file_size(struct file *file);
+    int file_mmap(struct file *file);
+    int file_version(struct file *file, int mode);
+
+    unsigned char *file_data_read(struct file *file, long long offset, int size);
+    unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method);
+    int file_data_write(struct file *file, long long offset, int size, const void *data);
+    void file_data_flush(struct file *file, long long offset, int size);
+    void file_data_free(struct file *file, unsigned char *data);
+    void file_data_remove(struct file *file, unsigned char *data);
+    int file_get_contents(const char *name, unsigned char **buffer, int *size);
+
     int file_request(struct file *f, struct attr **options);
-    char *file_http_header(struct file *f, char *header);
-    struct file *file_create(char *name, struct attr **options);
+    char *file_http_header(struct file *f, const char *header);
+    unsigned char *file_data_read_special(struct file *file, int size, int *size_ret);
+
+    int file_exists(const char *name);
     int file_is_dir(const char *name);
     int file_is_reg(const char *name);
-    long long file_size(struct file *file);
-    int file_mkdir(char *name, int pflag);
-    int file_mmap(struct file *file);
-    unsigned char *file_data_read(struct file *file, long long offset, int size);
-    unsigned char *file_data_read_special(struct file *file, int size, int *size_ret);
-    unsigned char *file_data_read_all(struct file *file);
-    void file_data_flush(struct file *file, long long offset, int size);
-    int file_data_write(struct file *file, long long offset, int size, const void *data);
-    int file_get_contents(char *name, unsigned char **buffer, int *size);
-    unsigned char *file_data_read_method(struct file *file, long long offset, int size, int size_uncomp, int method);
-    void file_data_free(struct file *file, unsigned char *data);
-    int file_exists(char const *name);
-    void file_remap_readonly(struct file *f);
-    void file_unmap(struct file *f);
-    void *file_opendir(char *dir);
-    char *file_readdir(void *hnd);
-    void file_closedir(void *hnd);
-    struct file *file_create_caseinsensitive(char *name, struct attr **options);
-    void file_fsync(struct file *f);
-    void file_destroy(struct file *f);
+    int file_mkdir(const char *name, int pflag);
+
     struct file_wordexp *file_wordexp_new(const char *pattern);
     int file_wordexp_get_count(struct file_wordexp *wexp);
     char **file_wordexp_get_array(struct file_wordexp *wexp);
     void file_wordexp_destroy(struct file_wordexp *wexp);
-    int file_get_param(struct file *file, struct param_list *param, int count);
-    int file_version(struct file *file, int byname);
-    void *file_get_os_handle(struct file *file);
+
     int file_set_cache_size(int cache_size);
     void file_init(void);
     void file_deinit(void);
-    void file_data_remove(struct file *file, unsigned char *data);
     /* end of prototypes */
 
 #ifdef __cplusplus

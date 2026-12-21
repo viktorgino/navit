@@ -24,7 +24,7 @@
 #include <climits>
 #include <cstdlib>
 
-#include <glib.h>
+#include "core/c_memory.h"
 
 #include "core/coordinates.h"
 #include "core/geometry.h"
@@ -51,9 +51,14 @@ struct coord *coord_get(unsigned char **p) {
 struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs) {
     const struct attr *x = attr_search(attrs, attr_x), *y = attr_search(attrs, attr_y);
     if (!x || !y) return nullptr;
-    struct coord *c = g_new(struct coord, 1);
+    auto *c = static_cast<struct coord *>(c_alloc(sizeof(struct coord)));
     *c = {static_cast<int>(x->u.num), static_cast<int>(y->u.num)};
     return c;
+}
+
+unsigned int coord_hash(const void *key) {
+    const auto *c = static_cast<const struct coord *>(key);
+    return static_cast<unsigned int>(c->x ^ c->y);
 }
 
 int coord_equal(const void *a, const void *b) {

@@ -8,7 +8,6 @@
 
 extern "C" {
 #include "debug.h"
-#include "util.h"
 #include "track.h"
 #include "map.h"
 #include "route.h"
@@ -30,7 +29,6 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     explicit VehicleDemo(NavitInterface *navit, QObject *parent = nullptr);
     ~VehicleDemo();
 
-    int position_attr_get(enum attr_type type, struct attr *attr) override;
     int set_attr(struct attr *attr) override;
 
     bool isPositionValid() override;
@@ -51,7 +49,6 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     NavitInterface *m_navit = nullptr;
 
     int set_attr_do(struct attr *attr);
-    void nmea_chksum(char *nmea);
     int m_interval = 1000;
     int m_position_set = 0;
     struct route *m_route = nullptr;
@@ -61,9 +58,6 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     double m_speed = 0;
     double m_direction = 0;
     QTimer *m_qtimer = nullptr;
-    char *m_timep = nullptr;
-    char *m_nmea = nullptr;
     bool m_valid = false; /**< Whether the vehicle has valid position data **/
     double m_height = -10;
-    QString m_currentIso;
 };

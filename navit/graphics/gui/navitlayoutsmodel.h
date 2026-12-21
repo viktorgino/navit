@@ -7,7 +7,6 @@
 #include "navit.h"
 #include "navitinstance.h"
 
-#include <glib.h>
 extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */

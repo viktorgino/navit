@@ -28,16 +28,22 @@
 #include <signal.h>
 #include <string.h>
 #include <fcntl.h>
-#include <glib.h>
 #include <math.h>
 #include <time.h>
 
+#include <cstdlib>
 #include <numeric>
+#include <string>
+#include <vector>
+
+#include <QDateTime>
 
 #include "navit.h"
+#include "core/c_memory.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
+#include "core/sun.h"
 #include "runtime_paths.h"
 
 extern "C" {
@@ -66,7 +72,6 @@ extern "C" {
 #include "util.h"
 #include "messages.h"
 #include "vehicleprofile.h"
-#include "sunriset.h"
 #include "bookmarks.h"
 #include "attr.h"
 #ifdef HAVE_API_WIN32_BASE
@@ -130,7 +135,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     m_bookmarks = bookmarks_new(&m_self, NULL, &m_trans);
 
-    m_prevTs = 0;
+    m_layout_switch_time = 0;
 
     Layout *modern_layout = new Layout();
     QString layoutError;
@@ -198,40 +203,24 @@ struct map *Navit::get_search_results_map() {
 
     map = mapset_get_map_by_name(ms, "search_results");
     if (!map) {
-        struct attr *attrs[10], attrmap;
         enum attr_type types[] = {attr_position_longitude, attr_position_latitude, attr_label, attr_none};
-        int i;
-
-        char csv_str[] = "csv";
-        char search_results_str[] = "search_results";
-        char utf_8_str[] = "utf-8";
-
-        attrs[0] = g_new0(struct attr, 1);
-        attrs[0]->type = attr_type;
-        attrs[0]->u.str = csv_str;
-
-        attrs[1] = g_new0(struct attr, 1);
-        attrs[1]->type = attr_name;
-        attrs[1]->u.str = search_results_str;
-
-        attrs[2] = g_new0(struct attr, 1);
-        attrs[2]->type = attr_charset;
-        attrs[2]->u.str = utf_8_str;
-
-        attrs[3] = g_new0(struct attr, 1);
-        attrs[3]->type = attr_item_type;
-        attrs[3]->u.num = type_found_item;
-
-        attrs[4] = g_new0(struct attr, 1);
-        attrs[4]->type = attr_attr_types;
-        attrs[4]->u.attr_types = types;
-        attrs[5] = NULL;
+        char type_value[] = "csv", name_value[] = "search_results", charset_value[] = "utf-8";
+        struct attr type, name, charset, item_type, attr_types, attrmap;
+        type.type = attr_type;
+        type.u.str = type_value;
+        name.type = attr_name;
+        name.u.str = name_value;
+        charset.type = attr_charset;
+        charset.u.str = charset_value;
+        item_type.type = attr_item_type;
+        item_type.u.num = type_found_item;
+        attr_types.type = attr_attr_types;
+        attr_types.u.attr_types = types;
+        struct attr *attrs[] = {&type, &name, &charset, &item_type, &attr_types, NULL};
 
         attrmap.type = attr_map;
         map = attrmap.u.map = map_new(NULL, attrs);
         if (map) mapset_add_attr(ms, &attrmap);
-
-        for (i = 0; attrs[i]; i++) g_free(attrs[i]);
     }
     return map;
 }
@@ -244,25 +233,17 @@ struct map *Navit::get_search_results_map() {
  * @warning Each call to this function will replace currently displayed results, it will not add to them
  *
  * @param this_ The navit instance
- * @param search_results A GList storing {@code struct lcoord} elements to display on the result map
- *                       If this argument in NULL, all existing results will be removed from the map
+ * @param search_results The points to display on the result map. If it is empty, all existing results will be removed
+ *                       from the map
  * @param[in,out] coord_rect An optional rectangular zone that will be extended to contain all result points
  *                           or NULL if no zone needs to be computed
  * @return The number of results actually added to the map
  */
-int Navit::populate_search_results_map(GList *search_results, struct coord_rect *r) {
-    struct map *map;
-    struct map_rect *mr;
+int Navit::populate_search_results_map(const QList<MapLabel> &search_results, struct coord_rect *r) {
     struct item *item;
-    GList *curr_result = search_results;
-    int count;
-    char *name_label;
-
-    map = get_search_results_map();
-    if (!map) return 0;
-
-    mr = map_rect_new(map, NULL);
-
+    int count = 0;
+    struct map *map = get_search_results_map();
+    struct map_rect *mr = map ? map_rect_new(map, NULL) : NULL;
     if (!mr) return 0;
 
     /* Clean the map */
@@ -270,34 +251,26 @@ int Navit::populate_search_results_map(GList *search_results, struct coord_rect 
         item_type_set(item, type_none);
     }
 
-    if (!search_results) {
-        map_rect_destroy(mr);
-        dbg(lvl_warning, "NULL result table - only map clean up is done.");
-        return 0;
-    }
-
     /* Populate the map with search results*/
-    for (curr_result = search_results, count = 0; curr_result; curr_result = g_list_next(curr_result)) {
-        struct lcoord *point = (struct lcoord *)curr_result->data;
-        struct item *it;
-        if (point->label == NULL) continue;
-        dbg(lvl_info, "%s", point->label);
-        it = map_rect_create_item(mr, type_found_item);
-        if (it) {
-            struct attr a;
-            item_coord_set(it, &(point->c), 1, change_mode_modify);
-            a.type = attr_label;
-            name_label = g_strdup(point->label);
-            square_shape_str(name_label);
-            a.u.str = name_label;
-            item_attr_set(it, &a, change_mode_modify);
-            if (r) {
-                if (!count++)
-                    r->lu = r->rl = point->c;
-                else
-                    coord_rect_extend(r, &(point->c));
-            }
+    for (const MapLabel &result : search_results) {
+        struct coord position = result.position;
+        qCInfo(lcCore) << result.text;
+        item = map_rect_create_item(mr, type_found_item);
+        if (!item) continue;
+        item_coord_set(item, &position, 1, change_mode_modify);
+        QByteArray text = result.text.toUtf8();
+        square_shape_str(text.data());
+        struct attr label;
+        label.type = attr_label;
+        label.u.str = text.data();
+        item_attr_set(item, &label, change_mode_modify);
+        if (r) {
+            if (!count)
+                r->lu = r->rl = position;
+            else
+                coord_rect_extend(r, &position);
         }
+        count++;
     }
     map_rect_destroy(mr);
     return count;
@@ -636,9 +609,14 @@ void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
 int Navit::getPitch() {
     return round(m_trans.pitch() * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
 }
-void Navit::add_message(const char *message) { message_new(m_messages, message); }
+void Navit::add_message(const char *message) {
+    if (m_messages)
+        message_new(m_messages, message);
+    else
+        qCWarning(lcCore) << message;
+}
 
-struct message *Navit::get_messages() { return message_get(m_messages); }
+struct message *Navit::get_messages() { return m_messages ? message_get(m_messages) : nullptr; }
 
 void Navit::predraw() {
     m_trans_cursor = m_trans;
@@ -648,8 +626,6 @@ void Navit::predraw() {
 }
 
 struct vehicleprofile *Navit::get_vehicleprofile() { return m_vehicleprofile; }
-
-GList *Navit::get_vehicleprofiles() { return m_vehicleprofiles; }
 
 void Navit::projection_set(enum projection pro, int draw_) {
     m_trans.setProjection(pro);
@@ -701,12 +677,11 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
                 m_config.recentdest_count);
             mark_navigation_stopped(destination_file);
         }
-        g_free(destination_file);
+        c_free(destination_file);
 
         if (m_plugins.getRoute()) {
             struct attr attr;
             int dstcount;
-            struct pcoord *pc;
 
             get_attr(attr_waypoints_flag, &attr, NULL);
             if (m_config.waypoints_flag == 0 || route_get_destination_count(m_plugins.getRoute()) == 0) {
@@ -719,13 +694,12 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
             dstcount = route_get_destination_count(m_plugins.getRoute());
             if (dstcount > 0) {
                 destination_file = bookmarks_get_destination_file(TRUE);
-                pc = g_new(struct pcoord, dstcount);
-                route_get_destinations(m_plugins.getRoute(), pc, dstcount);
+                std::vector<struct pcoord> destinations(dstcount);
+                route_get_destinations(m_plugins.getRoute(), destinations.data(), dstcount);
                 bookmarks_append_destinations(
-                    m_former_destination, destination_file, pc, dstcount, type_former_itinerary, description,
-                    m_config.recentdest_count);
-                g_free(pc);
-                g_free(destination_file);
+                    m_former_destination, destination_file, destinations.data(), dstcount, type_former_itinerary,
+                    description, m_config.recentdest_count);
+                c_free(destination_file);
             }
         }
 
@@ -755,7 +729,7 @@ void Navit::add_destination_description(struct pcoord *c, const char *descriptio
                 bookmarks_append_destinations(
                     m_former_destination, destination_file, c, 1, type_former_destination, description,
                     m_config.recentdest_count);
-                g_free(destination_file);
+                c_free(destination_file);
             }
         });
 }
@@ -786,7 +760,7 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
             bookmarks_append_destinations(
                 m_former_destination, destination_file, c, count, type_former_itinerary, description,
                 m_config.recentdest_count);
-            g_free(destination_file);
+            c_free(destination_file);
         }
         else
             m_destination_valid = 0;
@@ -889,7 +863,7 @@ int Navit::former_destinations_active() {
             active = 1;
         }
     }
-    g_free(destination_file_name);
+    c_free(destination_file_name);
     return active;
 }
 
@@ -918,76 +892,58 @@ struct map *Navit::read_former_destinations_from_file() {
     attrs[4] = NULL;
 
     m = map_new(NULL, attrs);
-    g_free(destination_file);
+    c_free(destination_file);
     return m;
 }
 
 void Navit::add_former_destinations_from_file() {
     struct item *item;
-    int i, valid = 0, count = 0, maxcount = 1;
-    struct coord *c = g_new(struct coord, maxcount);
-    struct pcoord *pc;
     struct map_rect *mr;
 
     m_former_destination = read_former_destinations_from_file();
     if (!m_plugins.getRoute() || !former_destinations_active() || !m_plugins.getVehicle()) return;
     mr = map_rect_new(m_former_destination, NULL);
+    if (!mr) return;
+    std::vector<struct pcoord> destinations; /* of the last item */
+    const enum projection pro = map_projection(m_former_destination);
     while ((item = map_rect_get_item(mr))) {
         if (item->type == type_former_itinerary || item->type == type_former_itinerary_part) {
-            count = item_coord_get(item, c, maxcount);
-            while (count == maxcount) {
-                maxcount *= 2;
-                c = (struct coord *)g_realloc(c, sizeof(struct coord) * maxcount);
-                count += item_coord_get(item, &c[count], maxcount - count);
-            }
-            if (count) valid = 1;
+            struct coord c;
+            destinations.clear();
+            while (item_coord_get(item, &c, 1)) destinations.push_back({pro, c.x, c.y});
         }
     }
     map_rect_destroy(mr);
-    if (valid && count > 0) {
-        pc = g_new(struct pcoord, count);
-        for (i = 0; i < count; i++) {
-            pc[i].pro = map_projection(m_former_destination);
-            pc[i].x = c[i].x;
-            pc[i].y = c[i].y;
-        }
-        if (count == 1)
-            route_set_destination(m_plugins.getRoute(), &pc[0], 1);
-        else
-            route_set_destinations(m_plugins.getRoute(), pc, count, 1);
-        m_destination = pc[count - 1];
-        m_destination_valid = 1;
-        g_free(pc);
-    }
-    g_free(c);
+    if (destinations.empty()) return;
+    if (destinations.size() == 1)
+        route_set_destination(m_plugins.getRoute(), destinations.data(), 1);
+    else
+        route_set_destinations(m_plugins.getRoute(), destinations.data(), int(destinations.size()), 1);
+    m_destination = destinations.back();
+    m_destination_valid = 1;
+}
+
+/** Write a line that starts with a coordinate */
+static void write_debug_log(struct log *log, int x, int y, const char *fmt, va_list ap) {
+    const QString text = QString::vasprintf(fmt, ap);
+    QByteArray line = QString::asprintf("0x%x 0x%x%s", x, y, text.isEmpty() ? "" : " ").toUtf8() + text.toUtf8() + '\n';
+    log_write(log, line.data(), line.size(), (log_flags)0);
 }
 
 void Navit::textfile_debug_log(const char *fmt, ...) {
     va_list ap;
-    char *str1, *str2;
     va_start(ap, fmt);
     if (m_textfile_debug_log && m_plugins.getVehicle()) {
-        coord position = get_vehicle_cursor_coords(m_plugins.getVehicle());
-        str1 = g_strdup_vprintf(fmt, ap);
-        str2 = g_strdup_printf("0x%x 0x%x%s%s\n", position.x, position.y, strlen(str1) ? " " : "", str1);
-        log_write(m_textfile_debug_log, str2, strlen(str2), (log_flags)0);
-        g_free(str2);
-        g_free(str1);
+        const coord position = get_vehicle_cursor_coords(m_plugins.getVehicle());
+        write_debug_log(m_textfile_debug_log, position.x, position.y, fmt, ap);
     }
     va_end(ap);
 }
 
 void Navit::textfile_debug_log_at(struct pcoord *pc, const char *fmt, ...) {
     va_list ap;
-    char *str1, *str2;
     va_start(ap, fmt);
-    if (m_textfile_debug_log && m_plugins.getVehicle()) {
-        str1 = g_strdup_vprintf(fmt, ap);
-        str2 = g_strdup_printf("0x%x 0x%x%s%s\n", pc->x, pc->y, strlen(str1) ? " " : "", str1);
-        log_write(m_textfile_debug_log, str2, strlen(str2), (log_flags)0);
-        g_free(str2);
-        g_free(str1);
-    }
+    if (m_textfile_debug_log && m_plugins.getVehicle()) write_debug_log(m_textfile_debug_log, pc->x, pc->y, fmt, ap);
     va_end(ap);
 }
 
@@ -1026,17 +982,27 @@ void Navit::speak() {
     }
 }
 
+static QString roadbook_length(double meters, bool imperial) {
+    if (meters >= 2000)
+        return QString::asprintf(
+            "%5.1f %s", imperial ? meters * METERS_TO_MILES : meters / 1000, imperial ? _("mi") : _("km"));
+    return QString::asprintf("%7.0f %s", imperial ? meters * FEET_PER_METER : meters, imperial ? _("feet") : _("m"));
+}
+
+static QString roadbook_time(int seconds) {
+    if (seconds >= 3600) return QString::asprintf("%d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    return QString::asprintf("%d:%02d", seconds / 60, seconds % 60);
+}
+
 void Navit::window_roadbook_update() {
     struct navigation *nav = m_plugins.getNavigation();
     struct map *map = NULL;
     struct map_rect *mr = NULL;
     struct item *item;
     struct attr attr;
-    struct param_list param[5];
-    int secs;
 
     /* Respect the Imperial attribute as we enlighten the user. */
-    int imperial = FALSE; /* default to using metric measures. */
+    bool imperial = false; /* default to using metric measures. */
     if (get_attr(attr_imperial, &attr, NULL)) imperial = attr.u.num;
 
     dbg(lvl_debug, "enter");
@@ -1045,77 +1011,31 @@ void Navit::window_roadbook_update() {
     if (map) mr = map_rect_new(map, NULL);
     dbg(lvl_debug, "nav=%p map=%p mr=%p", nav, map, mr);
     if (mr) {
-        dbg(lvl_debug, "while loop");
         while ((item = map_rect_get_item(mr))) {
-            dbg(lvl_debug, "item=%p", item);
-            attr.u.str = NULL;
+            const auto get_number = [&](enum attr_type type) {
+                struct attr number;
+                return item_attr_get(item, type, &number) ? number.u.num : 0;
+            };
+            QString command = QString::fromUtf8(_("Position"));
             if (item->type != type_nav_position) {
-                item_attr_get(item, attr_navigation_long, &attr);
-                if (attr.u.str == NULL) {
-                    continue;
-                }
-                dbg(lvl_info, "Command='%s'", attr.u.str);
-                param[0].value = g_strdup(attr.u.str);
+                if (!item_attr_get(item, attr_navigation_long, &attr) || !attr.u.str) continue;
+                command = QString::fromUtf8(attr.u.str);
             }
-            else
-                param[0].value = _("Position");
-            param[0].name = _("Command");
-
-            /* Distance to the next maneuver. */
-            item_attr_get(item, attr_length, &attr);
-            dbg(lvl_info, "Length=%ld in meters", attr.u.num);
-            param[1].name = _("Length");
-
-            if (attr.u.num >= 2000) {
-                param[1].value = g_strdup_printf(
-                    "%5.1f %s", imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
-                    imperial == TRUE ? _("mi") : _("km"));
+            QByteArray values[] = {
+                command.toUtf8(),
+                roadbook_length(get_number(attr_length), imperial).toUtf8(), /* to the next maneuver */
+                roadbook_time(get_number(attr_time) / 10).toUtf8(),
+                roadbook_length(get_number(attr_destination_length), imperial).toUtf8(), /* to the destination */
+                roadbook_time(get_number(attr_destination_time) / 10).toUtf8(),
+            };
+            const char *names[] = {
+                _("Command"), _("Length"), _("Time"), _("Destination Length"), _("Destination Time")};
+            struct param_list param[std::size(values)];
+            for (size_t i = 0; i < std::size(values); i++) {
+                param[i].name = const_cast<char *>(names[i]);
+                param[i].value = values[i].data();
             }
-            else {
-                param[1].value = g_strdup_printf(
-                    "%7.0f %s", imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
-                    imperial == TRUE ? _("feet") : _("m"));
-            }
-
-            /* Time to next maneuver. */
-            item_attr_get(item, attr_time, &attr);
-            dbg(lvl_info, "Time=%ld", attr.u.num);
-            secs = attr.u.num / 10;
-            param[2].name = _("Time");
-            if (secs >= 3600) {
-                param[2].value = g_strdup_printf("%d:%02d:%02d", secs / 60, (secs / 60) % 60, secs % 60);
-            }
-            else {
-                param[2].value = g_strdup_printf("%d:%02d", secs / 60, secs % 60);
-            }
-
-            /* Distance from next maneuver to destination. */
-            item_attr_get(item, attr_destination_length, &attr);
-            dbg(lvl_info, "Destlength=%ld in meters.", attr.u.num);
-            param[3].name = _("Destination Length");
-            if (attr.u.num >= 2000) {
-                param[3].value = g_strdup_printf(
-                    "%5.1f %s", imperial == TRUE ? (float)attr.u.num * METERS_TO_MILES : (float)attr.u.num / 1000,
-                    imperial == TRUE ? _("mi") : _("km"));
-            }
-            else {
-                param[3].value = g_strdup_printf(
-                    "%7.0f %s", imperial == TRUE ? (attr.u.num * FEET_PER_METER) : attr.u.num,
-                    imperial == TRUE ? _("feet") : _("m"));
-            }
-
-            /* Time from next maneuver to destination. */
-            item_attr_get(item, attr_destination_time, &attr);
-            dbg(lvl_info, "Desttime=%ld", attr.u.num);
-            secs = attr.u.num / 10;
-            param[4].name = _("Destination Time");
-            if (secs >= 3600) {
-                param[4].value = g_strdup_printf("%d:%02d:%02d", secs / 3600, (secs / 60) % 60, secs % 60);
-            }
-            else {
-                param[4].value = g_strdup_printf("%d:%02d", secs / 60, secs % 60);
-            }
-            datawindow_add(m_roadbook_window, param, 5);
+            datawindow_add(m_roadbook_window, param, std::size(param));
         }
         map_rect_destroy(mr);
     }
@@ -1218,7 +1138,7 @@ int Navit::init() {
     dbg(lvl_info, "Setting Center");
     center_file = bookmarks_get_center_file(FALSE);
     bookmarks_set_center_from_file(m_bookmarks, center_file);
-    g_free(center_file);
+    c_free(center_file);
 
     // TODO: maybe fix
     // messagelist_init(m_messages);
@@ -1290,7 +1210,7 @@ void Navit::load_dynamic_mapsets() {
     //     }
     // }
     // attr_iter_destroy(iter);
-    // g_free(attr_);
+    // c_free(attr_);
 
     if (m_plugins.getNavigation()) {
         if ((map = navigation_get_map(m_plugins.getNavigation()))) {
@@ -1752,7 +1672,6 @@ int Navit::set_attr(struct attr *attr) { return set_attr_do(attr, 0); }
 int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
     struct message *msg;
     struct coord c;
-    int len, offset;
     int ret = 1;
 
     switch (type) {
@@ -1763,25 +1682,11 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
                 return 0;
             }
 
-            len = 0;
-            while (msg) {
-                len += strlen(msg->text) + 1;
-                msg = msg->next;
+            {
+                std::string text;
+                for (; msg; msg = msg->next) text += std::string(msg->text) + '\n';
+                attr->u.str = c_string(text);
             }
-            attr->u.str = (char *)g_malloc(len + 1);
-
-            msg = get_messages();
-            offset = 0;
-            while (msg) {
-                g_stpcpy((attr->u.str + offset), msg->text);
-                offset += strlen(msg->text);
-                attr->u.str[offset] = '\n';
-                offset++;
-
-                msg = msg->next;
-            }
-
-            attr->u.str[len] = '\0';
             break;
         case attr_imperial:
             attr->u.num = m_config.imperial;
@@ -1856,14 +1761,8 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             break;
         case attr_vehicleprofile:
             if (iter) {
-                if (iter->u.list) {
-                    iter->u.list = g_list_next(iter->u.list);
-                }
-                else {
-                    iter->u.list = m_vehicleprofiles;
-                }
-                if (!iter->u.list) return 0;
-                attr->u.vehicleprofile = (struct vehicleprofile *)iter->u.list->data;
+                if (iter->index >= m_vehicleprofiles.size()) return 0;
+                attr->u.vehicleprofile = m_vehicleprofiles[iter->index++];
             }
             else {
                 attr->u.vehicleprofile = m_vehicleprofile;
@@ -2014,7 +1913,7 @@ int Navit::add_attr(struct attr *attr) {
             m_speech = attr->u.speech;
             break;
         case attr_vehicleprofile:
-            m_vehicleprofiles = g_list_append(m_vehicleprofiles, attr->u.vehicleprofile);
+            m_vehicleprofiles.push_back(attr->u.vehicleprofile);
             break;
         case attr_script:
         case attr_traffic:
@@ -2101,7 +2000,7 @@ void Navit::onVehiclePositionUpdated() {
 void Navit::updateVehiclePosition(Vehicle *vehicle) {
     struct pcoord cursor_pc;
     struct tracking *tracking = getActiveTracking(vehicle);
-    struct pcoord *pc;
+    std::vector<struct pcoord> destinations;
 
     enum projection pro = m_trans_cursor.pro();
     int count;
@@ -2163,14 +2062,14 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
                 description = route_get_destination_description(m_plugins.getRoute(), 0);
                 route_remove_waypoint(m_plugins.getRoute());
                 count = route_get_destination_count(m_plugins.getRoute());
-                pc = (struct pcoord *)g_alloca(sizeof(*pc) * count);
-                route_get_destinations(m_plugins.getRoute(), pc, count);
+                destinations.resize(count);
+                route_get_destinations(m_plugins.getRoute(), destinations.data(), count);
                 destination_file = bookmarks_get_destination_file(TRUE);
                 bookmarks_append_destinations(
-                    m_former_destination, destination_file, pc, count, type_former_itinerary_part, description,
-                    m_config.recentdest_count);
-                g_free(destination_file);
-                g_free(description);
+                    m_former_destination, destination_file, destinations.data(), count, type_former_itinerary_part,
+                    description, m_config.recentdest_count);
+                c_free(destination_file);
+                c_free(description);
                 break;
             case 2:
                 destination_file = bookmarks_get_destination_file(TRUE);
@@ -2178,7 +2077,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle) {
                     m_former_destination, destination_file, NULL, 0, type_former_itinerary_part, NULL,
                     m_config.recentdest_count);
                 set_destination(NULL, NULL, 0);
-                g_free(destination_file);
+                c_free(destination_file);
                 break;
         }
     }
@@ -2209,17 +2108,12 @@ int Navit::set_vehicleprofile(struct vehicleprofile *vp) {
 }
 
 int Navit::set_vehicleprofile_name(const QString &name) {
-    struct attr attr;
-    GList *l;
-    l = m_vehicleprofiles;
-    while (l) {
-        if (vehicleprofile_get_attr((vehicleprofile *)l->data, attr_name, &attr, NULL)) {
-            if (attr.u.str != name) {
-                set_vehicleprofile((vehicleprofile *)l->data);
-                return 1;
-            }
+    for (struct vehicleprofile *profile : m_vehicleprofiles) {
+        struct attr attr;
+        if (vehicleprofile_get_attr(profile, attr_name, &attr, NULL) && name == QString::fromUtf8(attr.u.str)) {
+            set_vehicleprofile(profile);
+            return 1;
         }
-        l = g_list_next(l);
     }
     return 0;
 }
@@ -2234,10 +2128,8 @@ void Navit::set_vehicle(Vehicle *vehicle) {
         if (!set_vehicleprofile_name("car")) {
             /* We do not have a fallback "car" profile
              * so lets set any profile */
-            GList *l;
-            l = m_vehicleprofiles;
-            if (l) {
-                m_vehicleprofile = (vehicleprofile *)l->data;
+            if (!m_vehicleprofiles.empty()) {
+                m_vehicleprofile = m_vehicleprofiles.front();
                 if (m_plugins.getRoute()) route_set_profile(m_plugins.getRoute(), m_vehicleprofile);
             }
         }
@@ -2275,121 +2167,49 @@ struct route *Navit::get_route() { return m_plugins.getRoute(); }
 
 struct navigation *Navit::get_navigation() { return m_plugins.getNavigation(); }
 
+/**
+ * @brief Use the layout for the night if it is dark or the vehicle is in a tunnel, and the one for the day otherwise
+ *
+ * The position of the sun is only checked once per minute.
+ */
 void Navit::layout_switch() {
-    int currTs = 0;
-    double trise, tset;
-    int year, month, day;
-    int after_sunrise = FALSE;
-    int after_sunset = FALSE;
-    int tunnel = tracking_get_current_tunnel(m_plugins.getTracking());
+    Vehicle *vehicle = m_plugins.getVehicle();
+    if (!m_config.auto_switch || !vehicle) return;
+    const QString day_layout = m_layout_current->getDaylayout(), night_layout = m_layout_current->getNightlayout();
 
-    if (!m_plugins.getVehicle()) return;
-
-    if ((!m_layout_current->getDaylayout().isEmpty()) || (!m_layout_current->getNightlayout().isEmpty())) {
-        // Ok, we know that we have profile to switch
-
-        // Check that we aren't calculating too fast
-        currTs = iso8601_to_secs(m_plugins.getVehicle()->getIso8601Time().toLocal8Bit().data());
-        dbg(lvl_debug, "currTs: %02u:%02u", currTs % 86400 / 3600, ((currTs % 86400) % 3600) / 60);
-        dbg(lvl_debug, "prevTs: %02u:%02u", m_prevTs % 86400 / 3600, ((m_prevTs % 86400) % 3600) / 60);
-
-        if (m_config.auto_switch == FALSE) return;
-
-        if (m_config.tunnel_nightlayout) {
-            if (tunnel) {
-                // store the current layout name
-                if (m_layout_before_tunnel != "") m_layout_before_tunnel = m_layout_current->getName();
-
-                // We are in a tunnel and if we have a nightlayout -> switch to nightlayout
-
-                set_layout_by_name(m_layout_current->getNightlayout());
-                dbg(lvl_debug, "tunnel -> nightlayout");
-                return;
+    if (m_config.tunnel_nightlayout) {
+        if (tracking_get_current_tunnel(m_plugins.getTracking())) {
+            if (m_layout_before_tunnel.isEmpty() && !night_layout.isEmpty()) {
+                const QString current = m_layout_current->getName();
+                if (!set_layout_by_name(night_layout)) m_layout_before_tunnel = current;
             }
-            else {
-                if (m_layout_current->getDaylayout() != m_layout_before_tunnel) {
-                    // restore previous layout
-                    set_layout_by_name(m_layout_current->getDaylayout());
-                    dbg(lvl_debug, "tunnel end -> daylayout");
-                }
-
-                // We were in nightlayout before the tunnel, keep it
-                m_layout_before_tunnel = "";
-            }
-        }
-
-        if (currTs - (m_prevTs) < 60) {
-            // We've have to wait a little
             return;
         }
-
-        if (sscanf(
-                m_plugins.getVehicle()->getIso8601Time().toLocal8Bit().data(), "%d-%02d-%02dT", &year, &month, &day) !=
-            3)
-            return;
-        if (!isPositionValid(m_plugins.getVehicle())) {
-            return;  // No valid fix yet
-        }
-
-        // if (vehicle_get_attr(m_plugins.getVehicle()->vehicle, attr_position_coord_geo, &geo_attr, NULL) != 1)
-        // {
-        //     // No position - no sun
-        //     return;
-        // }
-        coord_geo position = m_plugins.getVehicle()->getPosition();
-
-        // We calculate sunrise anyway, cause it is needed both for day and for night
-        if (__sunriset__(year, month, day, position.lng, position.lat, m_config.sunrise_degrees, 1, &trise, &tset) !=
-            0) {
-            dbg(lvl_debug, "near the pole sun never rises/sets, so we should never switch profiles");
-            dbg(lvl_debug, "trise: %02u:%02u", HOURS(trise), MINUTES(trise));
-            dbg(lvl_debug, "tset: %02u:%02u", HOURS(tset), MINUTES(tset));
-            m_prevTs = currTs;
+        if (!m_layout_before_tunnel.isEmpty()) {
+            set_layout_by_name(m_layout_before_tunnel);
+            m_layout_before_tunnel.clear();
             return;
         }
-
-        dbg(lvl_debug, "trise: %02u:%02u", HOURS(trise), MINUTES(trise));
-        dbg(lvl_debug, "tset: %02u:%02u", HOURS(tset), MINUTES(tset));
-
-        // We want any times to be in [0;1439].
-        if (trise < 0) trise += 24;
-        if (tset >= 24) tset -= 24;
-
-        int trmin = HOURS(trise) * 60 + MINUTES(trise);  // rise time in minutes
-        int tsmin = HOURS(tset) * 60 + MINUTES(tset);    // set time in minutes
-        int tcur = (currTs % 86400) / 60;                // minutes elapsed today
-
-        if (trmin <= tcur) {  // use <= to have defined values for after_sunrise for any value of tcur
-            after_sunrise = TRUE;
-        }
-
-        if (tsmin > trmin) {  // set > rise
-            if (trmin <= tcur) {
-                after_sunrise = TRUE;
-            }
-            if (tsmin <= tcur || trmin > tcur) {
-                after_sunset = TRUE;
-            }
-        }
-        else {  // rise > set
-            if ((tcur <= tsmin) || (tcur >= trmin)) {
-                after_sunrise = TRUE;
-            }
-            if (tcur > tsmin && tcur < trmin) {
-                after_sunset = TRUE;
-            }
-        }
-
-        if (after_sunrise && !after_sunset && (!m_layout_current->getDaylayout().isEmpty())) {
-            set_layout_by_name(m_layout_current->getDaylayout());
-            dbg(lvl_debug, "layout set to day");
-        }
-        else if (after_sunset && (!m_layout_current->getNightlayout().isEmpty())) {
-            set_layout_by_name(m_layout_current->getNightlayout());
-            dbg(lvl_debug, "layout set to night");
-        }
-        m_prevTs = currTs;
     }
+    if (day_layout.isEmpty() && night_layout.isEmpty()) return;
+
+    const QDateTime time = QDateTime::fromString(vehicle->getIso8601Time(), Qt::ISODate).toUTC();
+    if (!time.isValid() || !isPositionValid(vehicle)) return;
+    const qint64 seconds = time.toSecsSinceEpoch();
+    if (std::abs(seconds - m_layout_switch_time) < 60) return;
+    m_layout_switch_time = seconds;
+
+    const QDate date = time.date();
+    const coord_geo position = vehicle->getPosition();
+    const SunTimes sun =
+        sun_times(date.year(), date.month(), date.day(), position.lng, position.lat, m_config.sunrise_degrees);
+    if (sun.kind != SunTimes::Kind::normal) {
+        dbg(lvl_debug, "near the pole sun never rises/sets, so we should never switch profiles");
+        return;
+    }
+    const bool is_day = sun.is_up(time.time().msecsSinceStartOfDay() / 3600000.0);
+    dbg(lvl_debug, "sunrise %.2f, sunset %.2f, day %d", sun.rise, sun.set, is_day);
+    if (const QString &layout = is_day ? day_layout : night_layout; !layout.isEmpty()) set_layout_by_name(layout);
 }
 
 int Navit::set_vehicle_by_name(const QString &name) {
@@ -2537,24 +2357,22 @@ Navit::~Navit() {
     m_displaylist.draw_cancel();
 
     for (mapset *mapset : m_plugins.getMapsets()) {
-        GList *maps = NULL;
+        std::vector<struct map *> traffic_maps;
         struct mapset_handle *msh;
         msh = mapset_open(mapset);
         while (msh && (map = mapset_next(msh, 0))) {
             /* Add traffic map (identified by the `attr_traffic` attribute) to list of maps to remove */
-            if (map_get_attr(map, attr_traffic, &attr, NULL)) maps = g_list_append(maps, map);
+            if (map_get_attr(map, attr_traffic, &attr, NULL)) traffic_maps.push_back(map);
         }
         mapset_close(msh);
 
         /* Remove traffic maps, if any */
-        while (maps) {
+        for (struct map *traffic_map : traffic_maps) {
             attr.type = attr_map;
-            attr.u.map = (struct map *)maps->data;
+            attr.u.map = traffic_map;
             mapset_remove_attr(mapset, &attr);
             attr_free_content(&attr);
-            maps = g_list_next(maps);
         }
-        if (maps) g_list_free(maps);
     }
 
     // attr_list_free(m_navit_object.attrs);
@@ -2562,7 +2380,7 @@ Navit::~Navit() {
     if (m_bookmarks) {
         char *center_file = bookmarks_get_center_file(TRUE);
         bookmarks_write_center_to_file(m_bookmarks, center_file);
-        g_free(center_file);
+        c_free(center_file);
         bookmarks_destroy(m_bookmarks);
     }
 

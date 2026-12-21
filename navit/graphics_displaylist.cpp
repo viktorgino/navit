@@ -1,4 +1,5 @@
 #include "graphics_displaylist.h"
+#include "core/c_memory.h"
 #include "core/logging.h"
 
 #include <algorithm>
@@ -293,7 +294,8 @@ void GraphicsDisplayList::display_add(
 struct map_selection *GraphicsDisplayList::get_selection() {
     if (!m_trans) return nullptr;
     const CoordRect area = m_trans->visibleArea();
-    struct map_selection *selection = g_new0(struct map_selection, 1);
+    /* map_selection_destroy() frees it */
+    auto *selection = new (c_alloc(sizeof(struct map_selection))) map_selection{};
     selection->u.c_rect = convert_area(area, m_trans->pro(), m_map_projection).toMap();
     selection->order = m_order;
     selection->range = item_range_all;

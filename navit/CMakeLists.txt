@@ -28,10 +28,9 @@ add_library(
     navit_core
     ${NAVIT_LIBRARY_TYPE}
     announcement.c
-    atom.c
     attr.c
-    cache.c
     callback.c
+    core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp
     core/core_thread.cpp
@@ -41,10 +40,12 @@ add_library(
     core/logging.cpp
     core/map_transform.cpp
     core/plugin_registry.cpp
+    core/sun.cpp
+    core/translations.cpp
     country.c
     data_window.c
-    file.c
-    geom.c
+    file.cpp
+    geom.cpp
     graphics.cpp
     graphics_displaylist.cpp
     item.c
@@ -52,14 +53,13 @@ add_library(
     main.c
     map.c
     maps.c
-    linguistics.c
+    linguistics.cpp
     mapset.c
     maptype.c
     messages.c
     bookmarks.c
     navit.cpp
     navit_wrapper.cpp
-    navit_nls.c
     navit_object.c
     navigation.c
     param.c
@@ -69,12 +69,11 @@ add_library(
     route.c
     search.c
     speech.c
-    sunriset.c
     track.c
     core/geo_coord.h
     search_houseno_interpol.c
     traffic.c
-    util.c
+    util.cpp
     vehicle.cpp
     vehicle_wrapper.cpp
     vehicleprofile.c
@@ -98,7 +97,6 @@ else()
 endif()
 
 if(WIN32)
-    target_sources(navit_core PRIVATE support/win32/mmap.c)
     target_compile_definitions(navit_core PUBLIC HAVE_API_WIN32_BASE=1 HAVE_API_WIN32=1)
     if(MINGW)
         target_link_options(navit_core PRIVATE -Wl,--export-all-symbols)

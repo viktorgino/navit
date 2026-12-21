@@ -88,25 +88,17 @@ void NavitFavouritesModel::showFavourites() {
         struct attr attr;
         struct item *item;
         struct coord c;
-        struct pcoord *pc;
-        enum projection pro = bookmarks_get_projection(mattr.u.bookmarks);
-        int i, bm_count;
+        const enum projection pro = bookmarks_get_projection(mattr.u.bookmarks);
 
         navit.set_destination(nullptr, nullptr, 0);
 
-        bm_count = bookmarks_get_bookmark_count(mattr.u.bookmarks);
-        pc = (pcoord *)g_alloca(bm_count * sizeof(struct pcoord));
         bookmarks_item_rewind(mattr.u.bookmarks);
-        i = 0;
         while ((item = bookmarks_get_item(mattr.u.bookmarks))) {
             if (!item_attr_get(item, attr_label, &attr)) continue;
             if (item->type == type_bookmark) {
                 if (item_coord_get(item, &c, 1)) {
-                    pc[i].x = c.x;
-                    pc[i].y = c.y;
-                    pc[i].pro = pro;
-                    navit.add_destination_description(&pc[i], attr.u.str);
-                    i++;
+                    struct pcoord position = {pro, c.x, c.y};
+                    navit.add_destination_description(&position, attr.u.str);
                 }
             }
         }

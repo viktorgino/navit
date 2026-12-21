@@ -977,7 +977,7 @@ static int download_request(struct map_download *download) {
     map_binfile_http_request(download->m, attrs);
     g_free(url.u.str);
     download->http = download->m->http;
-    return 1;
+    return download->http != NULL;
 }
 
 static int download_start(struct map_download *download) {

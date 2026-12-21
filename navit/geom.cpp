@@ -16,9 +16,13 @@
  * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
  * Boston, MA  02110-1301, USA.
  */
-#include <string.h>
-#include <math.h>
 #include "geom.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "core/c_memory.h"
 
 void geom_coord_copy(struct coord *from, struct coord *to, int count, int reverse) {
     int i;
@@ -70,16 +74,7 @@ int geom_line_middle(struct coord *p, int count, struct coord *c) {
     return i;
 }
 
-void geom_coord_revert(struct coord *c, int count) {
-    struct coord tmp;
-    int i;
-
-    for (i = 0; i < count / 2; i++) {
-        tmp = c[i];
-        c[i] = c[count - 1 - i];
-        c[count - 1 - i] = tmp;
-    }
-}
+void geom_coord_revert(struct coord *c, int count) { std::reverse(c, c + count); }
 
 long long geom_poly_area(struct coord *c, int count) {
     long long area = 0;
@@ -186,51 +181,10 @@ int geom_poly_point_inside(struct coord *cp, int count, struct coord *c) {
     return ret;
 }
 
-GList *geom_poly_segments_insert(
-    GList *list, struct geom_poly_segment *first, struct geom_poly_segment *second, struct geom_poly_segment *third) {
-    int count;
-    struct geom_poly_segment *ret;
-    struct coord *pos;
-
-    if (!second) return NULL;
-    ret = g_new(struct geom_poly_segment, 1);
-    ret->type = second->type;
-    count = (second->last - second->first) + 1;
-    if (first) count += (first->last - first->first);
-    if (third) count += (third->last - third->first);
-    ret->first = g_new(struct coord, count);
-    pos = ret->first;
-    if (first) {
-        count = (first->last - first->first) + 1;
-        geom_coord_copy(first->first, pos, count, coord_is_equal(*first->first, *second->first));
-        pos += count - 1;
-    }
-    count = (second->last - second->first) + 1;
-    geom_coord_copy(second->first, pos, count, 0);
-    pos += count;
-    if (third) {
-        pos--;
-        count = (third->last - third->first) + 1;
-        geom_coord_copy(third->first, pos, count, coord_is_equal(*third->last, *second->last));
-        pos += count;
-    }
-    ret->last = pos - 1;
-    list = g_list_prepend(list, ret);
-    return list;
-}
-
-/* unused id for GFunc compatibiliy */
+/* The second parameter is only there so that it can be used as a GFunc */
 void geom_poly_segment_destroy(struct geom_poly_segment *seg, void *unused) {
-    g_free(seg->first);
-    g_free(seg);
-}
-
-GList *geom_poly_segments_remove(GList *list, struct geom_poly_segment *seg) {
-    if (seg) {
-        list = g_list_remove(list, seg);
-        geom_poly_segment_destroy(seg, NULL);
-    }
-    return list;
+    c_free(seg->first);
+    c_free(seg);
 }
 
 int geom_poly_segment_compatible(struct geom_poly_segment *s1, struct geom_poly_segment *s2, int dir) {
@@ -257,67 +211,6 @@ int geom_poly_segment_compatible(struct geom_poly_segment *s1, struct geom_poly_
     else {
         if ((opposite && coord_is_equal(*s1->last, *s2->last)) || (same && coord_is_equal(*s1->last, *s2->first)))
             return 1;
-    }
-    return 0;
-}
-
-GList *geom_poly_segments_sort(GList *in, enum geom_poly_segment_type type) {
-    GList *ret = NULL;
-    while (in) {
-        struct geom_poly_segment *seg = in->data;
-        GList *tmp = ret;
-        struct geom_poly_segment *merge_first = NULL, *merge_last = NULL;
-        while (tmp) {
-            struct geom_poly_segment *cseg = tmp->data;
-            if (geom_poly_segment_compatible(seg, cseg, -1)) merge_first = cseg;
-            if (geom_poly_segment_compatible(seg, cseg, 1)) merge_last = cseg;
-            tmp = g_list_next(tmp);
-        }
-        if (merge_first == merge_last) merge_last = NULL;
-        ret = geom_poly_segments_insert(ret, merge_first, seg, merge_last);
-        ret = geom_poly_segments_remove(ret, merge_first);
-        ret = geom_poly_segments_remove(ret, merge_last);
-        in = g_list_next(in);
-    }
-    in = ret;
-    while (in) {
-        struct geom_poly_segment *seg = in->data;
-        if (coord_is_equal(*seg->first, *seg->last)) {
-            long long area = geom_poly_area(seg->first, seg->last - seg->first + 1);
-            if (type == geom_poly_segment_type_way_right_side && seg->type == geom_poly_segment_type_way_right_side) {
-                seg->type = area > 0 ? geom_poly_segment_type_way_outer : geom_poly_segment_type_way_inner;
-            }
-        }
-        in = g_list_next(in);
-    }
-    return ret;
-}
-
-int geom_poly_segments_point_inside(GList *in, struct coord *c) {
-    int open_matches = 0, closed_matches = 0;
-    while (in) {
-        struct geom_poly_segment *seg = in->data;
-        if (geom_poly_point_inside(seg->first, seg->last - seg->first + 1, c)) {
-            if (coord_is_equal(*seg->first, *seg->last))
-                closed_matches++;
-            else
-                open_matches++;
-        }
-        else {
-        }
-        in = g_list_next(in);
-    }
-    if (closed_matches) {
-        if (closed_matches & 1)
-            return 1;
-        else
-            return 0;
-    }
-    if (open_matches) {
-        if (open_matches & 1)
-            return -1;
-        else
-            return 0;
     }
     return 0;
 }
@@ -398,8 +291,8 @@ int geom_is_inside(struct coord *p, struct rect *r, int edge) {
 }
 
 void geom_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, int edge, struct coord *ret) {
-    int dx = p2->x - p1->x;
-    int dy = p2->y - p1->y;
+    const long long dx = p2->x - p1->x;
+    const long long dy = p2->y - p1->y;
     switch (edge) {
         case 0:
             ret->y = p1->y + (r->l.x - p1->x) * dy / dx;
@@ -419,5 +312,3 @@ void geom_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, 
             break;
     }
 }
-
-void geom_init() {}

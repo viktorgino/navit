@@ -21,10 +21,6 @@
 #define NAVIT_NAVITWRAPPER_H
 
 // defined in glib.h.
-#ifndef __G_LIST_H__
-struct _GList;
-typedef struct _GList GList;
-#endif
 
 #include "attr.h"
 #include "coord.h"
@@ -41,7 +37,6 @@ extern "C" {
 
     struct mapset *navit_get_mapset(NavitHandle navit);
     struct map *navit_get_search_results_map(NavitHandle navit);
-    int navit_populate_search_results_map(NavitHandle navit, GList *search_results, struct coord_rect *r);
     struct tracking *navit_get_tracking(NavitHandle navit);
     char *navit_get_user_data_directory(int create);
     void navit_draw_async(NavitHandle navit, int async);
@@ -60,7 +55,6 @@ extern "C" {
     void navit_add_message(NavitHandle navit, const char *message);
     struct message *navit_get_messages(NavitHandle navit);
     struct vehicleprofile *navit_get_vehicleprofile(NavitHandle navit);
-    GList *navit_get_vehicleprofiles(NavitHandle navit);
     void navit_set_destination(NavitHandle navit, struct pcoord *c, const char *description, int async);
     void navit_set_destinations(NavitHandle navit, struct pcoord *c, int count, const char *description, int async);
     void navit_add_destination_description(NavitHandle navit, struct pcoord *c, const char *description);

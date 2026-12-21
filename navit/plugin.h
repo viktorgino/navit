@@ -21,7 +21,6 @@
 #define PLUGIN_H
 
 #include <string.h>
-#include <glib.h>
 #include "config.h"
 
 #include "item.h"

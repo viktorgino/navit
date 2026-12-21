@@ -1,13 +1,18 @@
-#include <string.h>
-#include <stdio.h>
-#include <glib.h>
-#include "debug.h"
 #include "linguistics.h"
+
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include <QString>
+
+#include "core/c_memory.h"
 
 /* To have linguistics_casefold(linguistics_expand_special(s,i)) equal to
  * linguistics_expand_special(linguistics_casefold(s),i), please always specify here lower case expansions for special
  * letters not having case variants (like german ß).*/
-static const char *special[][3] = {
+static const char *const special[][3] = {
     /* Capital Diacritics */
     /* ¨ Diaresis */
     {"Ä", "A", "AE"},
@@ -265,67 +270,124 @@ static const char *special[][3] = {
 /* Array of strings for case conversion
  * Even elements of array are strings of upper-case letters
  * Odd elements of array are strings of lower-case letters, in the order corresponding to directly preceeding even
- * element. Last element of array should be NULL.
+ * element.
+ *
+ * The search index of the maps is sorted by strings that were converted with these characters. That's why Unicode's
+ * complete case conversion can't be used.
  */
-static const char *upperlower[] = {
+static const std::string_view upperlower[] = {
     /*Latin diacritics*/
     "ÄËÏÖÜŸŐŰÁĆÉÍĹŃÓŔŚÚÝŹĄĘĮŲĊĖĠİĿŻĐĦŁŦÅŮČĎĚĽŇŘŠŤŽØĀĒĪŌŪĂĔĞĬŎŬÂĈÊĜĤÎĴÔŜÛŴŶÇĢĶĻŅŖŞŢÃĨÑÕŨÀÈÌÒÙÆĲŒÐŊÞ",
     "äëïöüÿőűáćéíĺńóŕśúýźąęįųċėġıŀżđħłŧåůčďěľňřšťžøāēīōūăĕğĭŏŭâĉêĝĥîĵôŝûŵŷçģķļņŗşţãĩõñũàèìòùæĳœðŋþ",
     /*Cyrillic*/
-    "АБВГҐЃДЂЕЄЁЖЗИЙКЌЛЉМНЊОПРСТУФХЦЏЧШЩЪЫЬЭЮЯІЇЎ", "абвгґѓдђеєёжзийкќлљмнњопрстуфхцџчшщъыьэюяіїў",
+    "АБВГҐЃДЂЕЄЁЖЗИЙКЌЛЉМНЊОПРСТУФХЦЏЧШЩЪЫЬЭЮЯІЇЎ", "абвгґѓдђеєёжзийкќлљмнњопрстуфхцџчшщъыьэюяіїў"};
 
-    NULL};
+namespace {
 
-static GHashTable *casefold_hash, *special_hash;
+/** Get the first character of a string that isn't empty */
+std::string_view first_character(std::string_view text) {
+    size_t length = 1;
+    while (length < text.size() && (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80) length++;
+    return text.substr(0, length);
+}
 
-/*
+bool is_ascii(char character) { return !(character & 0x80); }
+
+const std::unordered_map<std::string_view, std::string_view> &lower_case() {
+    static const auto characters = [] {
+        std::unordered_map<std::string_view, std::string_view> ret;
+        for (size_t i = 0; i < std::size(upperlower); i += 2) {
+            std::string_view upper = upperlower[i], lower = upperlower[i + 1];
+            while (!upper.empty() && !lower.empty()) {
+                const std::string_view from = first_character(upper), to = first_character(lower);
+                ret.emplace(from, to);
+                upper.remove_prefix(from.size());
+                lower.remove_prefix(to.size());
+            }
+        }
+        return ret;
+    }();
+    return characters;
+}
+
+/** Get the replacements for a character: itself, one letter, several letters. The last two can be NULL */
+const char *const *find_special(std::string_view character) {
+    static const auto characters = [] {
+        std::unordered_map<std::string_view, const char *const *> ret;
+        for (const auto &replacements : special) ret.insert_or_assign(replacements[0], replacements);
+        return ret;
+    }();
+    const auto found = characters.find(character);
+    return found == characters.end() ? nullptr : found->second;
+}
+
+/** Whether there are combining diacritical marks (U+0300 to U+036F), like in the names that macOS uses */
+bool has_combining_marks(std::string_view text) { return text.find_first_of("\xcc\xcd") != text.npos; }
+
+std::string casefold(std::string_view text) {
+    QByteArray composed;
+    if (has_combining_marks(text)) {
+        composed = QString::fromUtf8(text.data(), text.size()).normalized(QString::NormalizationForm_C).toUtf8();
+        text = {composed.constData(), size_t(composed.size())};
+    }
+    std::string ret;
+    ret.reserve(text.size());
+    while (!text.empty()) {
+        if (is_ascii(text.front())) {
+            const char character = text.front();
+            ret += character >= 'A' && character <= 'Z' ? char(character - 'A' + 'a') : character;
+            text.remove_prefix(1);
+            continue;
+        }
+        const std::string_view character = first_character(text);
+        const auto lower = lower_case().find(character);
+        ret += lower == lower_case().end() ? character : lower->second;
+        text.remove_prefix(character.size());
+    }
+    return ret;
+}
+
+/** @return Whether something has been replaced */
+bool expand_special(std::string_view text, int mode, std::string &expanded) {
+    bool found = false;
+    expanded.clear();
+    while (!text.empty()) {
+        const std::string_view character = first_character(text);
+        const char *const *replacements = character.size() > 1 ? find_special(character) : nullptr;
+        if (replacements && replacements[mode]) {
+            expanded += replacements[mode];
+            found = true;
+        }
+        else
+            expanded += character;
+        text.remove_prefix(character.size());
+    }
+    return found;
+}
+
+const char *next_word(const char *text) {
+    text += std::strcspn(text, LINGUISTICS_WORD_SEPARATORS_ASCII);
+    return text[0] && text[1] ? text + 1 : nullptr;
+}
+
+/** @return 0 if a word matches, otherwise the result for the last one */
+int compare_words(const char *text, const char *search, size_t search_length, int mode) {
+    int ret = 0;
+    for (const char *word = text; word; word = next_word(word)) {
+        ret = mode & linguistics_cmp_partial ? std::strncmp(word, search, search_length) : std::strcmp(word, search);
+        if (!ret || !(mode & linguistics_cmp_words)) break;
+    }
+    return ret;
+}
+
+}  // namespace
+
+/**
  * @brief Prepare an utf-8 string for case insensitive comparison.
  * @param in String to prepeare.
  * @return String prepared for case insensitive search. Result shoud be g_free()d after use.
  */
-char *linguistics_casefold(const char *in) {
-    int len = strlen(in);
-    const char *src = in;
-    char *ret = g_new(char, len + 1);
-    char *dest = ret;
-    char buf[10];
-    while (*src && dest - ret < len) {
-        if (*src >= 'A' && *src <= 'Z') {
-            *dest++ = *src++ - 'A' + 'a';
-        }
-        else if (!(*src & 128)) {
-            *dest++ = *src++;
-        }
-        else {
-            int charlen;
-            char *tmp, *folded;
-            tmp = g_utf8_find_next_char(src, NULL);
-            charlen = tmp - src + 1;
-            g_strlcpy(buf, src, charlen > 10 ? 10 : charlen);
-            folded = g_hash_table_lookup(casefold_hash, buf);
-            if (folded) {
-                while (*folded && dest - ret < len) *dest++ = *folded++;
-                src = tmp;
-            }
-            else {
-                while (src < tmp && dest - ret < len) *dest++ = *src++;
-            }
-        }
-    }
-    *dest = 0;
-    if (*src) dbg(lvl_error, "Casefolded string for '%s' needs extra space, result is truncated to '%s'.", in, ret);
-    return ret;
-}
-
-static char **linguistics_get_special(const char *str, const char *end) {
-    char *buf;
-    int len;
-    if (!end) end = g_utf8_find_next_char(str, NULL);
-    len = end - str + 1;
-    buf = g_alloca(len);
-    g_strlcpy(buf, str, len);
-    return g_hash_table_lookup(special_hash, buf);
-}
+char *linguistics_casefold(const char *in) { return c_string(casefold(in)); }
 
 /**
  * @brief Compare two strings, trying to replace special characters (e.g. umlauts) in first string with plain letters.
@@ -339,33 +401,15 @@ static char **linguistics_get_special(const char *str, const char *end) {
  * @param let matches start from any word boundary within s1
  * @returns 0 when strings are equal
  */
-int linguistics_compare(const char *s1, const char *s2, enum linguistics_cmp_mode mode) {
-    int ret = 0;
-    int i;
-    int s2len = strlen(s2);
-    char *s1f;
-    /* Calling linguistics_casefold() before linguistics_expand_special() requires that result is independent of calling
-       order. This seems to be true at the time of writing this comment. */
-    s1f = linguistics_casefold(s1);
-    for (i = 0; i < 3; i++) {
-        char *s, *word;
-        if (i > 0)
-            s = linguistics_expand_special(s1f, i);
-        else
-            s = s1f;
-        word = s;
-        while (word) {
-            if (mode & linguistics_cmp_partial)
-                ret = strncmp(word, s2, s2len);
-            else
-                ret = strcmp(word, s2);
-            if (!ret || !(mode & linguistics_cmp_words)) break;
-            word = linguistics_next_word(word);
-        }
-        if (i > 0) g_free(s);
-        if (!ret || !(mode & linguistics_cmp_expand)) break;
-    }
-    g_free(s1f);
+int linguistics_compare(const char *s1, const char *s2, int mode) {
+    /* The order of casefold() and expand_special() doesn't matter, see the table */
+    const std::string text = casefold(s1);
+    const size_t length = std::strlen(s2);
+    int ret = compare_words(text.c_str(), s2, length, mode);
+    if (!(mode & linguistics_cmp_expand)) return ret;
+    std::string expanded;
+    for (int i = 1; ret && i < 3; i++)
+        if (expand_special(text, i, expanded)) ret = compare_words(expanded.c_str(), s2, length, mode);
     return ret;
 }
 
@@ -377,116 +421,18 @@ int linguistics_compare(const char *s1, const char *s2, enum linguistics_cmp_mod
  * @param mode Replacement mode. 0=do nothing, 1=replace with single
  * UTF character, 2=replace with multiple letters if the commonly used
  * replacement has multitple letter (e.g. a-umlaut -> ae)
- * @returns copy of string, with characters replaced
+ * @returns copy of string, with characters replaced. NULL if there was nothing to replace and the mode isn't 0
  */
 char *linguistics_expand_special(const char *str, int mode) {
-    const char *in = str;
-    char *out, *ret;
-    int found = 0;
-    int ret_len = strlen(str);
-    int in_rest = ret_len;
-    out = ret = g_strdup(str);
-    if (!mode) return ret;
-    while (*in) {
-        char *next = g_utf8_find_next_char(in, NULL);
-        int len;
-        int match = 0;
-
-        if (next)
-            len = next - in;
-        else
-            len = strlen(in);
-
-        in_rest -= len;
-
-        if (len > 1) {
-            char **spc = linguistics_get_special(in, next);
-            if (spc) {
-                const char *replace = spc[mode];
-                if (replace) {
-                    int replace_len = strlen(replace);
-                    if (out - ret + replace_len + in_rest > ret_len) {
-                        char *new_ret;
-                        ret_len += (replace_len - len) * 10;
-                        new_ret = g_realloc(ret, ret_len + 1);
-                        out = new_ret + (out - ret);
-                        ret = new_ret;
-                    }
-                    dbg(lvl_debug, "found %s %s %d %s %d", in, spc[0], len, replace, replace_len);
-                    strcpy(out, replace);
-                    out += replace_len;
-                    match = 1;
-                }
-            }
-        }
-        if (match) {
-            found = 1;
-            in += len;
-        }
-        else {
-            while (len-- > 0) *out++ = *in++;
-        }
-    }
-    *out++ = '\0';
-    if (!found) {
-        g_free(ret);
-        ret = NULL;
-    }
-    return ret;
+    if (!mode) return c_string(str);
+    std::string expanded;
+    return expand_special(str, mode, expanded) ? c_string(expanded) : nullptr;
 }
 
-char *linguistics_next_word(char *str) {
-    int len = strcspn(str, LINGUISTICS_WORD_SEPARATORS_ASCII);
-    if (!str[len] || !str[len + 1]) return NULL;
-    return str + len + 1;
-}
+char *linguistics_next_word(char *str) { return const_cast<char *>(next_word(str)); }
 
 int linguistics_search(const char *str) {
-    if (!g_ascii_strcasecmp(str, "str")) return 0;
-    if (!g_ascii_strcasecmp(str, "str.")) return 0;
-    if (!g_ascii_strcasecmp(str, "strasse")) return 0;
-    if (!g_ascii_strcasecmp(str, "weg")) return 0;
+    for (const char *ignored : {"str", "str.", "strasse", "weg"})
+        if (!qstricmp(str, ignored)) return 0;
     return 1;
-}
-
-/**
- * @brief Copy one utf8 encoded char to newly allocated buffer.
- *
- * @param s pointer to the beginning of the char.
- * @return  newly allocated nul-terminated string containing one utf8 encoded character.
- */
-static char *linguistics_dup_utf8_char(const char *s) {
-    char *ret, *next;
-    next = g_utf8_find_next_char(s, NULL);
-    ret = g_new(char, next - s + 1);
-    g_strlcpy(ret, s, next - s + 1);
-    return ret;
-}
-
-void linguistics_init(void) {
-    int i;
-
-    casefold_hash = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-
-    for (i = 0; upperlower[i]; i += 2) {
-        int j, k;
-        for (j = 0, k = 0; upperlower[i][j] && upperlower[i + 1][k];) {
-            char *s1 = linguistics_dup_utf8_char(upperlower[i] + j);
-            char *s2 = linguistics_dup_utf8_char(upperlower[i + 1] + k);
-            g_hash_table_insert(casefold_hash, s1, s2);
-            j += strlen(s1);
-            k += strlen(s2);
-        }
-    }
-
-    special_hash = g_hash_table_new(g_str_hash, g_str_equal);
-    for (i = 0; i < sizeof(special) / sizeof(special[0]); i++)
-        g_hash_table_insert(special_hash, (gpointer)special[i][0], special[i]);
-}
-
-void linguistics_free(void) {
-    g_hash_table_destroy(casefold_hash);
-    g_hash_table_destroy(special_hash);
-    casefold_hash = NULL;
-    special_hash = NULL;
 }

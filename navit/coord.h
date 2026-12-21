@@ -35,18 +35,6 @@ extern "C" {
         int y; /*!< Y-Value */
     };
 
-    /**
-     * @brief An integer mercator coordinate packed with a text label
-     *
-     * This structure holds information about an item (coordinates & label) on a map. This can be
-     * used in a list as group of points to display as search results on a map.
-     * It is used to structure input data for function navit_populate_search_results_map()
-     */
-    struct lcoord {
-        struct coord c; /*!< The coordinates for this item */
-        char *label;    /*!< A label to associate to this item */
-    };
-
     /*! A integer mercator coordinate carrying its projection */
     struct pcoord {
         enum projection pro;
@@ -120,6 +108,8 @@ extern "C" {
 
     struct coord *coord_get(unsigned char **p);
     struct coord *coord_new_from_attrs(struct attr *parent, struct attr **attrs);
+    /** For hash tables of GLib, like coord_equal() */
+    unsigned int coord_hash(const void *key);
     int coord_equal(const void *a, const void *b);
 
     /**

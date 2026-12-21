@@ -3,7 +3,6 @@
 #include <span>
 #include <vector>
 
-#include <glib.h>
 #include "point2i.h"
 extern "C" {
 #include "util.h"

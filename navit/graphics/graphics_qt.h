@@ -29,7 +29,6 @@
 #include <QList>
 #include <QMutex>
 #include <QPen>
-#include <glib.h>
 #include <QObject>
 #include <memory>
 #include <QQmlApplicationEngine>

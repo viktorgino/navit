@@ -3,23 +3,27 @@
 #include <string>
 #include <functional>
 
+#include <QList>
 #include <QObject>
+#include <QString>
 
 #include "coord.h"
 #include "item.h"
 #include "point.h"
 #include "attr.h"
 #include "includes/common.h"
-#include <glib.h>
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
 
+/** The position in the attributes that exist more than once, see NavitInterface::get_attr() */
 struct attr_iter {
-    void *iter;
-    union {
-        GList *list;
-        struct mapset_handle *mapset_handle;
-    } u;
+    size_t index = 0;
+};
+
+/** A point to display on the map with a text */
+struct MapLabel {
+    struct coord position;
+    QString text;
 };
 
 class NavitVehicleInterface {
@@ -51,7 +55,7 @@ class NavitInterface {
     virtual struct mapset *get_mapset() = 0;
     virtual struct tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
-    virtual int populate_search_results_map(GList *search_results, struct coord_rect *r) = 0;
+    virtual int populate_search_results_map(const QList<MapLabel> &search_results, struct coord_rect *r) = 0;
     virtual int set_attr(struct attr *attr) = 0;
     virtual struct navigation *get_navigation() = 0;
     virtual struct route *get_route() = 0;
@@ -87,7 +91,7 @@ class NavitInterface {
     virtual const QVector<Layout *> &getLayouts() = 0;
     virtual const QVector<map *> getMaps() = 0;
 
-    static struct attr_iter *attr_iter_new() { return g_new0(struct attr_iter, 1); }
+    static struct attr_iter *attr_iter_new() { return new struct attr_iter; }
 
-    static void attr_iter_destroy(struct attr_iter *iter) { g_free(iter); }
+    static void attr_iter_destroy(struct attr_iter *iter) { delete iter; }
 };

@@ -12,7 +12,6 @@
 #include "navitinstance.h"
 #include "navithelper.h"
 
-#include <glib.h>
 extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
@@ -133,7 +132,7 @@ class NavitSearchModel : public QAbstractItemModel {
 
     struct search_list *m_searchResultList = nullptr;
 
-    char *m_country_iso2 = nullptr;
+    QByteArray m_country_iso2;
 
     enum SearchType m_search_type;
 

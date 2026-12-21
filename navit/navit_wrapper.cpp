@@ -1,13 +1,11 @@
 #include "navit.h"
 
+#include "core/c_memory.h"
 #include "core/logging.h"
 #include "navit_wrapper.h"
 
 struct mapset *navit_get_mapset(NavitHandle navit) { return ((Navit *)navit)->get_mapset(); }
 struct map *navit_get_search_results_map(NavitHandle navit) { return ((Navit *)navit)->get_search_results_map(); }
-int navit_populate_search_results_map(NavitHandle navit, GList *search_results, struct coord_rect *r) {
-    return ((Navit *)navit)->populate_search_results_map(search_results, r);
-}
 struct tracking *navit_get_tracking(NavitHandle navit) { return ((Navit *)navit)->get_tracking(); }
 char *navit_get_user_data_directory(int create) { return Navit::get_user_data_directory(create); }
 void navit_draw_async(NavitHandle navit, int async) { return ((Navit *)navit)->draw_async(async); }
@@ -30,7 +28,6 @@ NavitHandle navit_new(struct attr *parent, struct attr **attrs) {
 void navit_add_message(NavitHandle navit, const char *message) { return ((Navit *)navit)->add_message(message); }
 struct message *navit_get_messages(NavitHandle navit) { return ((Navit *)navit)->get_messages(); }
 struct vehicleprofile *navit_get_vehicleprofile(NavitHandle navit) { return ((Navit *)navit)->get_vehicleprofile(); }
-GList *navit_get_vehicleprofiles(NavitHandle navit) { return ((Navit *)navit)->get_vehicleprofiles(); }
 void navit_set_destination(NavitHandle navit, struct pcoord *c, const char *description, int async) {
     return ((Navit *)navit)->set_destination(c, description, async);
 }
@@ -123,5 +120,5 @@ char *graphics_icon_path(const char *icon) {
     QString path = Graphics::icon_path(QString::fromLocal8Bit(icon));
     if (path.isEmpty()) return nullptr;
     QByteArray bytes = path.toLocal8Bit();
-    return g_strdup(bytes.constData());
+    return c_string({bytes.constData(), size_t(bytes.size())});
 }

@@ -14,6 +14,7 @@ if(BUILD_MAPTOOL)
         buffer.c
         ch.c
         coastline.c
+        geom_segments.c
         itembin.c
         itembin_buffer.c
         itembin_slicer.c

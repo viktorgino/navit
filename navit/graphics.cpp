@@ -29,7 +29,6 @@
 #include <algorithm>
 #include <ranges>
 #include <stdlib.h>
-#include <glib.h>
 #include <stdio.h>
 #include <math.h>
 
@@ -506,7 +505,7 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
         int i, k;
         int newwidth = IMAGE_W_H_UNSET, newheight = IMAGE_W_H_UNSET;
 
-        ext = g_utf8_strrchr(pathi, -1, '.');
+        ext = strrchr(pathi, '.');
         i = pathi - ext + len;
 
         /* Dont allow too long or too short file name extensions*/
@@ -519,7 +518,7 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
             s = pathi + len;
 
         k = 1;
-        while (s > pathi && g_ascii_isdigit(*s)) {
+        while (s > pathi && isdigit(static_cast<unsigned char>(*s))) {
             if (newheight < 0) newheight = 0;
             newheight += (*s - '0') * k;
             k *= 10;
@@ -529,7 +528,7 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
         if (k > 1 && s > pathi && *s == '_') {
             k = 1;
             s--;
-            while (s > pathi && g_ascii_isdigit(*s)) {
+            while (s > pathi && isdigit(static_cast<unsigned char>(*s))) {
                 if (newwidth < 0) newwidth = 0;
                 newwidth += (*s - '0') * k;
                 ;
@@ -1661,12 +1660,12 @@ void GraphicsContext::set_linewidth(int width) { m_contextInterface->set_linewid
  */
 void GraphicsContext::set_dashes(int width, int offset, QVector<int> &dashes) {
     int a;
-    unsigned char *scaled_dashes = (unsigned char *)g_alloca(sizeof(unsigned char) * dashes.size());
+    std::vector<unsigned char> scaled_dashes(dashes.size());
     for (a = 0; a < dashes.size(); a++) {
         scaled_dashes[a] = m_graphics.dpi_scale(dashes[a]);
     }
     m_contextInterface->set_dashes(
-        m_graphics.dpi_scale(width), m_graphics.dpi_scale(offset), scaled_dashes, dashes.size());
+        m_graphics.dpi_scale(width), m_graphics.dpi_scale(offset), scaled_dashes.data(), dashes.size());
 }
 
 NavitGraphicsContextInterface &GraphicsContext::get_context_interface() { return *m_contextInterface; }

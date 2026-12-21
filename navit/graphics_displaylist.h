@@ -13,8 +13,6 @@
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 
-#include <glib.h>
-
 extern "C" {
 #include "coord.h"
 #include "item.h"

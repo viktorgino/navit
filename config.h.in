@@ -1,4 +1,3 @@
-#cmakedefine USE_NATIVE_LANGUAGE_SUPPORT 1
 #cmakedefine HAVE_MALLOC_H 1
 #cmakedefine HAVE_SYS_MOUNT_H 1
 #cmakedefine HAVE_STDINT_H 1
@@ -14,7 +13,6 @@
 #cmakedefine AVOID_UNALIGNED 1
 #cmakedefine USE_LIBGNUINTL 1
 #cmakedefine HAVE_BYTESWAP_H 1
-#cmakedefine HAVE_WORDEXP 1
 /* Versions */
 #cmakedefine GIT_VERSION "@GIT_VERSION@"
 #ifndef GIT_VERSION
@@ -25,7 +23,6 @@
 #cmakedefine PACKAGE_VERSION "@PACKAGE_VERSION@"
 #cmakedefine PACKAGE_NAME "@PACKAGE_NAME@"
 #cmakedefine PACKAGE "@PACKAGE@"
-#cmakedefine LOCALEDIR "@LOCALEDIR@"
 #define NAVIT_VERSION PACKAGE_VERSION "+git:" GIT_VERSION NAVIT_VARIANT
 
 #cmakedefine HAVE_ZLIB 1
@@ -48,7 +45,6 @@
 
 #cmakedefine DBUS_USE_SYSTEM_BUS 1
 
-#cmakedefine HAVE_SOCKET 0
 #cmakedefine HAVE_SNPRINTF 1
 #cmakedefine HAVE_DECL__SNPRINTF 1
 
@@ -83,7 +79,6 @@
 
 #cmakedefine HAVE_GETDELIM 1
 
-#cmakedefine HAVE_FSYNC 1
 
 #cmakedefine HAVE_ENDIAN_H 1
 

@@ -31,6 +31,16 @@ navit_add_test(test_core_thread testCoreThread.cpp)
 navit_add_test(test_logging testLogging.cpp)
 navit_add_test(test_plugins testPlugins.cpp)
 navit_add_test(test_transform testTransform.cpp)
+navit_add_test(test_utilities testUtilities.cpp)
+
+navit_add_test(test_file testFile.cpp)
+target_link_libraries(test_file PRIVATE PkgConfig::ZLIB)
+
+if(TARGET translations)
+    navit_add_test(test_translations testTranslations.cpp)
+    target_compile_definitions(test_translations PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
+    add_dependencies(test_translations translations)
+endif()
 
 if(TARGET graphics_qt)
     navit_add_test(test_graphics_qt testGraphicsQt.cpp)

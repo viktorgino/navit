@@ -17,7 +17,6 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#include <glib.h>
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif
@@ -381,7 +380,7 @@ void *GraphicsQt::get_data(char const *type) {
     if (strcmp(type, "window") == 0) {
         struct window *win;
         //                dbg(lvl_debug,"window detected");
-        win = g_new0(struct window, 1);
+        win = new ::window{};
         win->priv = this;
         win->fullscreen = static_fullscreen;
         m_resized(m_size.width(), m_size.height());
