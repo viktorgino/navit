@@ -21,6 +21,15 @@ static double normalize_angle(double angle) {
     return ret < 0 ? ret + 360 : ret;
 }
 
+/** Time in seconds that the speed for the automatic zoom needs to follow the one of the vehicle */
+static constexpr double zoom_speed_time = 3;
+
+/** The automatic zoom only changes if the speed asks for a zoom that is this far away, in levels */
+static constexpr double auto_zoom_step = 0.2;
+
+/** Time for a change of the automatic zoom in seconds. It is slow, the view must not jump while driving. */
+static constexpr double auto_zoom_duration = 3;
+
 /** Part of the way that is covered in a frame, independent of the frame rate */
 static double ease(double seconds, double duration) { return 1 - std::exp(-seconds * 4 / duration); }
 
@@ -207,7 +216,8 @@ void MapCameraController::tick(double seconds) {
     }
     if (const double difference = m_target_zoom - camera.zoom; difference != 0) {
         const std::optional<QPointF> fixed = m_zoom_at_position ? camera.screenToGround(m_zoom_position) : std::nullopt;
-        camera.zoom = std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, 0.5);
+        camera.zoom =
+            std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, m_zoom_duration);
         if (fixed) camera.moveTo(*fixed, m_zoom_position);
         active = true;
     }
@@ -270,8 +280,9 @@ void MapCameraController::changePitch(double degrees) {
 
 void MapCameraController::changeYaw(double degrees) { setYaw(m_camera.yaw + degrees); }
 
-void MapCameraController::setTargetZoom(double zoom) {
+void MapCameraController::setTargetZoom(double zoom, double duration) {
     m_target_zoom = std::clamp(zoom, MapCamera::min_zoom, MapCamera::max_zoom);
+    m_zoom_duration = duration;
     m_zoom_at_position = false;
     if (m_target_zoom != m_camera.zoom) setAnimating(true);
 }
@@ -314,10 +325,10 @@ void MapCameraController::centerOnPosition() {
     if (m_auto_zoom) setTargetZoom(zoomForSpeed(m_vehicle_speed));
 }
 
-void MapCameraController::updateVehicle(const GeoCoord &position, double heading, double speed) {
+void MapCameraController::updateVehicle(const GeoCoord &position, double heading, double speed, double interval) {
     const QPointF coordinate = mercator_from_geo(position);
-    if (m_vehicle_valid && m_vehicle_timer.isValid())
-        m_vehicle_interval = std::clamp(m_vehicle_timer.elapsed() / 1000.0, 0.05, 1.5);
+    if (interval < 0 && m_vehicle_timer.isValid()) interval = m_vehicle_timer.elapsed() / 1000.0;
+    if (m_vehicle_valid && interval >= 0) m_vehicle_interval = std::clamp(interval, 0.05, 1.5);
     m_vehicle_timer.start();
 
     const QPointF jump = coordinate - m_vehicle;
@@ -325,18 +336,20 @@ void MapCameraController::updateVehicle(const GeoCoord &position, double heading
         /* it didn't drive there */
         m_vehicle = coordinate;
         m_vehicle_heading = normalize_angle(heading);
+        m_vehicle_speed = speed;
     }
     m_vehicle_valid = true;
     m_vehicle_from = m_vehicle;
     m_vehicle_to = coordinate;
     m_heading_from = m_vehicle_heading;
     m_heading_to = normalize_angle(heading);
-    m_vehicle_speed = speed;
+    /* The speed of a position isn't exact, the one of the demo vehicle changes by up to 10 km/h from one position to
+     * the next. The zoom would go back and forth if it followed that. */
+    m_vehicle_speed += (speed - m_vehicle_speed) * (1 - std::exp(-m_vehicle_interval / zoom_speed_time));
     m_vehicle_time = 0;
     if (m_auto_zoom && m_follow_vehicle) {
-        /* don't react to every small change */
-        const double zoom = zoomForSpeed(speed);
-        if (std::abs(zoom - m_target_zoom) > 0.25) setTargetZoom(zoom);
+        const double zoom = zoomForSpeed(m_vehicle_speed);
+        if (std::abs(zoom - m_target_zoom) > auto_zoom_step) setTargetZoom(zoom, auto_zoom_duration);
     }
     emit vehicleChanged();
     setAnimating(true);

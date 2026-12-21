@@ -544,6 +544,48 @@ class TestRenderer3d : public QObject {
         QVERIFY(MapCameraController::zoomForSpeed(20) > MapCameraController::zoomForSpeed(120));
     }
 
+    void automaticZoomIgnoresTheNoiseOfTheSpeed() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(17);
+        GeoCoord place = map_center;
+        controller.updateVehicle(place, 90, 0);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        /* a position per second, like the demo vehicle: its speed is another one each time */
+        double lowest = 0, highest = 0, fastest = 0;
+        const auto drive = [&](double speed, int seconds) {
+            for (int i = 0; i < seconds; i++) {
+                place.lng += 0.0001;
+                controller.updateVehicle(place, 90, speed + (i % 2 ? 5 : -5), 1);
+                if (i == seconds / 2) lowest = highest = controller.zoomLevel();
+                for (int frame = 0; frame < 60; frame++) {
+                    const double before = controller.zoomLevel();
+                    controller.tick(1 / 60.0);
+                    fastest = std::max(fastest, std::abs(controller.zoomLevel() - before) * 60);
+                    lowest = std::min(lowest, controller.zoomLevel());
+                    highest = std::max(highest, controller.zoomLevel());
+                }
+            }
+        };
+        drive(40, 40);
+        /* the second half of the time, it had to get there first */
+        QVERIFY2(highest - lowest < 0.01, qPrintable(QString("%1 to %2").arg(lowest).arg(highest)));
+        QVERIFY(fuzzy(controller.zoomLevel(), MapCameraController::zoomForSpeed(40), 0.25));
+
+        /* it does follow the speed, without a jump of the view */
+        drive(100, 40);
+        QVERIFY2(highest - lowest < 0.01, qPrintable(QString("%1 to %2").arg(lowest).arg(highest)));
+        QVERIFY(fuzzy(controller.zoomLevel(), MapCameraController::zoomForSpeed(100), 0.25));
+        QVERIFY2(fastest < 1, qPrintable(QString::number(fastest)));
+
+        /* what the user asks for is done at once */
+        const double before = controller.zoomLevel();
+        controller.zoomIn(2);
+        for (int frame = 0; frame < 30; frame++) controller.tick(1 / 60.0);
+        QVERIFY2(controller.zoomLevel() > before + 0.9, qPrintable(QString::number(controller.zoomLevel() - before)));
+    }
+
     void routeIsShown() {
         MapCameraController controller;
         controller.setViewport({800, 600});

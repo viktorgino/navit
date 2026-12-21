@@ -122,8 +122,13 @@ class MapCameraController : public QObject {
     /** Show an area, with some space around it */
     void zoomToArea(const QRectF &area);
 
-    /** Set the position of the vehicle that is approached within the time between two updates */
-    void updateVehicle(const GeoCoord &position, double heading, double speed);
+    /**
+     * @brief Set the position of the vehicle that is approached within the time between two updates
+     *
+     * @param speed In km/h
+     * @param interval Seconds since the last position, it is measured if this is negative
+     */
+    void updateVehicle(const GeoCoord &position, double heading, double speed, double interval = -1);
 
     /** The zoom to use while driving with a speed in km/h */
     static double zoomForSpeed(double speed);
@@ -159,14 +164,15 @@ class MapCameraController : public QObject {
     bool m_vehicle_valid = false;
     QPointF m_vehicle, m_vehicle_from, m_vehicle_to;
     double m_vehicle_heading = 0, m_heading_from = 0, m_heading_to = 0;
-    double m_vehicle_speed = 0;
+    double m_vehicle_speed = 0;    /**< In km/h, without its fast changes. The automatic zoom follows it. */
+    double m_zoom_duration = 0.5;  /**< Time for the zoom to get to m_target_zoom in seconds */
     double m_vehicle_time = 0;     /**< Since the last update in seconds */
     double m_vehicle_interval = 1; /**< Expected time between two updates in seconds */
     QElapsedTimer m_vehicle_timer;
 
     void setCamera(MapCamera camera);
     void setAnimating(bool animating);
-    void setTargetZoom(double zoom);
+    void setTargetZoom(double zoom, double duration = 0.5);
     void rotateTo(double yaw);
     void followPosition(MapCamera &camera) const;
     void readVehicle();
