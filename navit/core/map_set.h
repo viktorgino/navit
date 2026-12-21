@@ -49,6 +49,14 @@ class Map {
 /** What the maps are needed for, each of them can be disabled separately */
 enum class MapUse { Any = 0, Display = 1, Route = 2, Search = 3 };
 
+/** Gives up a reference to a mapset. The mapset is destroyed, and its maps are closed, with the last reference. */
+struct MapSetUnref {
+    void operator()(struct mapset *mapset) const;
+};
+
+/** @brief Keeps a mapset of the C interface alive, the counterpart of `mapset_new()` */
+using MapSetPtr = std::unique_ptr<struct mapset, MapSetUnref>;
+
 /** @brief The maps that are used together. It doesn't own them, and can only be used on the thread of the core. */
 class MapSet {
    public:

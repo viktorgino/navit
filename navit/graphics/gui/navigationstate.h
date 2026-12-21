@@ -13,13 +13,6 @@
 #include "core/navigation.h"
 #include "navitcontroller.h"
 
-/** @brief Destroys an object that belongs to the core thread. That thread may be using it. */
-struct CoreObjectDeleter {
-    void operator()(QObject *object) const {
-        CoreThread::run([object] { delete object; });
-    }
-};
-
 /** @brief What NavigationState shows. It doesn't point to anything of the core. */
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;

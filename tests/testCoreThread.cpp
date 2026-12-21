@@ -9,24 +9,6 @@
 #include "NavitSignals.h"
 #include "core/core_thread.h"
 
-extern "C" {
-#include "callback.h"
-#include "event.h"
-}
-
-struct TimeoutTest {
-    struct event_timeout *timeout = nullptr;
-    int calls = 0;
-};
-
-static void count_call(TimeoutTest *test) { test->calls++; }
-
-static void count_and_remove(TimeoutTest *test) {
-    test->calls++;
-    event_remove_timeout(test->timeout);
-    test->timeout = nullptr;
-}
-
 class TestCoreThread : public QObject {
     Q_OBJECT
 
@@ -203,49 +185,42 @@ class TestCoreThread : public QObject {
         CoreThread::run([there] { delete there; }, true);
     }
 
-    void timeoutForC() {
-        TimeoutTest once, repeated, removed;
-        struct callback *callbacks[] = {
-            callback_new_1(callback_cast(count_call), &once),
-            callback_new_1(callback_cast(count_call), &repeated),
-            callback_new_1(callback_cast(count_and_remove), &removed),
-        };
-        CoreThread::run(
-            [&] {
-                once.timeout = event_add_timeout(1, 0, callbacks[0]);
-                repeated.timeout = event_add_timeout(1, 1, callbacks[1]);
-                removed.timeout = event_add_timeout(1, 0, callbacks[2]);
-            },
-            true);
-        const auto calls = [](const TimeoutTest &test) {
-            int ret;
-            CoreThread::run([&] { ret = test.calls; }, true);
+    void adoptedObjectIsDestroyedByItsThread() {
+        std::atomic<QThread *> thread = nullptr;
+        const auto create = [&] {
+            std::unique_ptr<QObject, CoreObjectDeleter> ret(new QObject);
+            connect(ret.get(), &QObject::destroyed, [&] { thread = QThread::currentThread(); });
+            CoreThread::adopt(ret.get());
             return ret;
         };
-        QTRY_VERIFY(calls(repeated) > 3);
-        QTRY_COMPARE(calls(once), 1);
-        QTRY_COMPARE(calls(removed), 1);
-        CoreThread::run([&] { event_remove_timeout(repeated.timeout); }, true);
-        const int count = calls(repeated);
-        QTest::qWait(20);
-        QCOMPARE(calls(repeated), count);
-        QCOMPARE(calls(once), 1);
-        QCOMPARE(calls(removed), 1);
-        for (struct callback *callback : callbacks) callback_destroy(callback);
-    }
+        QThread *const core = coreThread();
 
-    void idleForC() {
-        TimeoutTest test;
-        struct callback *callback = callback_new_1(callback_cast(count_call), &test);
-        struct event_idle *idle = nullptr;
-        CoreThread::run([&] { idle = event_add_idle(50, callback); }, true);
-        QTest::qWait(20);
-        CoreThread::run([&] { event_remove_idle(idle); }, true);
-        const int count = test.calls;
-        QVERIFY(count > 1);
-        QTest::qWait(20);
-        QCOMPARE(test.calls, count);
-        callback_destroy(callback);
+        auto object = create();
+        object.reset();
+        flush();
+        QCOMPARE(thread.load(), core);
+
+        /* stop() waits for what is queued before it, instead of dropping it */
+        thread = nullptr;
+        object = create();
+        std::atomic<bool> started = false, proceed = false;
+        CoreThread::post([&] {
+            started = true;
+            while (!proceed) QThread::yieldCurrentThread();
+        });
+        while (!started) QThread::yieldCurrentThread();
+        object.reset();
+        const bool queued = !thread;
+        proceed = true;
+        QVERIFY(queued);
+        CoreThread::stop();
+        QCOMPARE(thread.load(), core);
+
+        /* there is nothing to wait for without the thread */
+        thread = nullptr;
+        object = create();
+        object.reset();
+        QCOMPARE(thread.load(), QThread::currentThread());
     }
 
    public:

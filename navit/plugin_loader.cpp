@@ -9,23 +9,10 @@ extern "C" {
 #include "navit_object.h"
 }
 
-PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface *navit, QObject *parent)
+PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface &navit, QObject *parent)
     : QObject(parent), m_navitConfig(navitConfig), m_navit(navit) {
-    assert(m_navit);
     loadDebug(m_navitConfig.debug);
     loadPlugins(m_navitConfig.plugins);
-}
-
-PluginLoader::~PluginLoader() {
-    destroyVehicle();
-    /* everything that reads the maps has to be gone before they are closed */
-#ifdef NAVIT_ENABLE_TRAFFIC
-    m_current_traffic.reset();
-#endif
-    m_current_navigation.reset();
-    m_current_route.reset();
-    delete m_current_tracking;
-    for (mapset *ms : std::as_const(m_mapsets)) navit_object_unref(reinterpret_cast<navit_object *>(ms));
 }
 
 void PluginLoader::loadModules() {
@@ -103,13 +90,13 @@ NavitVehicleFactory *PluginLoader::findVehicle(const NavitVehicleConfig &config)
 void PluginLoader::setVehicle(NavitVehicleConfig &config, NavitVehicleFactory &factory) {
     /* the previous one has to close its connection first, both could use the same device */
     m_vehicle.reset();
-    m_vehicle = std::make_unique<Vehicle>(m_navit, &config, &factory);
+    m_vehicle = std::make_unique<Vehicle>(&m_navit, &config, &factory);
 }
 
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
     TrackingConfig cfg;
     cfg.cdfHistSize = tracking.cdf_histsize;
-    m_current_tracking = new Tracking(cfg, this);
+    m_current_tracking = std::make_unique<Tracking>(cfg);
 }
 
 void PluginLoader::loadRoute(NavitRouteConfig &route) {
@@ -159,7 +146,7 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
         if (!mapset) continue;
 
         struct attr *empty_attrs[] = {nullptr};
-        struct mapset *ms = mapset_new(NULL, empty_attrs);
+        MapSetPtr ms(mapset_new(nullptr, empty_attrs));
         if (!ms) continue;
 
         for (const NavitMap *map : mapset->getMaps()) {
@@ -191,18 +178,18 @@ void PluginLoader::loadMapsets(QVector<NavitMapset *> &mapsets) {
             struct attr *map_attrs[] = {&type_at, &data_at, nullptr};
 
             map_attr.type = attr_map;
-            map_attr.u.map = map_new(NULL, map_attrs);
+            map_attr.u.map = map_new(nullptr, map_attrs);
             if (map_attr.u.map) {
-                mapset_add_attr(ms, &map_attr);
+                mapset_add_attr(ms.get(), &map_attr);
                 navit_object_unref(reinterpret_cast<navit_object *>(map_attr.u.map)); /* it belongs to the mapset */
             }
         }
-        m_mapsets.append(ms);
-        m_current_mapset = ms;
+        m_current_mapset = ms.get();
+        m_mapsets.push_back(std::move(ms));
     }
 }
 
-Tracking *PluginLoader::getTracking() { return m_current_tracking; }
+Tracking *PluginLoader::getTracking() { return m_current_tracking.get(); }
 
 Router *PluginLoader::getRoute() { return m_current_route.get(); }
 
@@ -216,7 +203,7 @@ TrafficService *PluginLoader::getTraffic() { return m_current_traffic.get(); }
 
 Vehicle *PluginLoader::getVehicle() { return m_vehicle.get(); }
 
-QVector<mapset *> &PluginLoader::getMapsets() { return m_mapsets; }
+const std::vector<MapSetPtr> &PluginLoader::getMapsets() const { return m_mapsets; }
 
 mapset *PluginLoader::getMapset() { return m_current_mapset; }
 

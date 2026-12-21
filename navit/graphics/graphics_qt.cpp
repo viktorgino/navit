@@ -28,8 +28,6 @@ extern "C" {
 
 #include "point.h" /* needs to be before graphics.h */
 #include "transform.h"
-
-#include "window.h"
 }
 
 #include "graphics_qt.h"
@@ -356,25 +354,6 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
     }
 }
 
-void *GraphicsQt::get_data(char const *type) {
-    //        dbg(lvl_debug,"enter: %s", type);
-    if (strcmp(type, "window") == 0) {
-        struct window *win;
-        //                dbg(lvl_debug,"window detected");
-        win = new ::window{};
-        win->priv = this;
-        win->fullscreen = static_fullscreen;
-        m_resized(m_size.width(), m_size.height());
-        return win;
-    }
-    if (strcmp(type, "engine") == 0) {
-        // dbg(lvl_debug, "Hand over QQmlApplicationEngine");
-        // return (m_engine);
-        qCWarning(lcGraphics, "Getting QQmlApplicationEngine is not implemented");
-    }
-    return NULL;
-}
-
 /**
  * @brief	Calculate pixel space required for font display.
  * @param	gr	own private context
@@ -446,27 +425,6 @@ void GraphicsQt::resize(int w, int h) {
 }
 
 #pragma region Unimplemented
-
-int GraphicsQt::fullscreen(int on) {
-    qCWarning(lcGraphics, "Full screen setting is currently not implemented");
-    // if (on)
-    // {
-    //     m_window->setWindowState(Qt::WindowFullScreen);
-    // }
-    // else
-    // {
-    //     m_window->setWindowState(Qt::WindowMaximized);
-    // }
-    return 1;
-}
-
-int GraphicsQt::static_fullscreen(struct window *w, int on) {
-    if (w && w->priv) {
-        auto this_ = static_cast<GraphicsQt *>(w->priv);
-        return this_->fullscreen(on);
-    }
-    return 0;
-}
 
 /**
  * @brief Return number of dots per inch

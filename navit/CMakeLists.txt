@@ -38,7 +38,6 @@ add_library(
     core/countries.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
-    core/event_c.cpp
     core/geometry.cpp
     core/house_numbers.cpp
     core/address.cpp

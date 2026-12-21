@@ -51,6 +51,17 @@ void adopt(QObject *object);
 }  // namespace CoreThread
 
 /**
+ * @brief Destroys an object that belongs to the core thread, see CoreThread::adopt(). That thread may be using it.
+ *
+ * For `std::unique_ptr`. The object is destroyed by the core thread after what it is doing, or right away if the
+ * thread isn't running. It is never dropped by CoreThread::stop() if the owner lives on the thread that calls stop():
+ * either the destruction was queued earlier, and stop() waits for it, or it is done directly afterwards.
+ */
+struct CoreObjectDeleter {
+    void operator()(QObject *object) const;
+};
+
+/**
  * @brief A timer that calls a function on the core thread
  *
  * It can be used from any thread, and also from within the function.
@@ -72,5 +83,6 @@ class CoreTimer {
     void stop();
 
    private:
+    /** Owned, but it can only be destroyed with `deleteLater()` on the core thread, see ~CoreTimer() */
     QTimer *m_timer;
 };

@@ -78,7 +78,6 @@ class NavitGraphicsInterface {
      */
     virtual std::unique_ptr<NavitGraphicsImageInterface> image_new(
         const QString &path, int *w, int *h, struct point *hot, int rotation) = 0;
-    virtual void *get_data(const char *type) = 0;
     virtual void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret, int estimate) = 0;
     virtual int set_attr(struct attr *attr) = 0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtQml/qqmlregistration.h>
+#include <memory>
 #include <vector>
 
 #include <QPointF>
@@ -8,6 +9,7 @@
 #include <QQuick3DGeometry>
 #include <QRectF>
 
+#include "core/core_thread.h"
 #include "map_camera_controller.h"
 
 class Router;
@@ -52,7 +54,6 @@ class RouteGeometry : public QQuick3DGeometry {
     using Path = RoutePath;
 
     using QQuick3DGeometry::QQuick3DGeometry;
-    ~RouteGeometry() override;
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
@@ -82,8 +83,7 @@ class RouteGeometry : public QQuick3DGeometry {
     QPointer<MapCameraController> m_camera;
     std::vector<Path> m_paths;
     QPointF m_origin;
-    RouteReader *m_reader = nullptr;
+    std::unique_ptr<RouteReader, CoreObjectDeleter> m_reader;
 
-    void stopReader();
     void showRoute();
 };

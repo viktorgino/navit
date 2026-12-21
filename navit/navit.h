@@ -50,8 +50,6 @@ extern "C" {
     struct attr_iter;
     struct callback;
     struct coord_rect;
-    struct gui;
-    struct layout;
     struct mapset;
     struct transformation;
     struct item;
@@ -147,7 +145,6 @@ class Navit : public QObject, public NavitInterface {
     LayoutCursor *get_layout_cursor(const QString &name);
     int add_attr(struct attr *attr);
     int remove_attr(struct attr *attr);
-    struct gui *get_gui();
     void layout_switch();
     int block(int block);
     int get_blocked();
@@ -170,11 +167,8 @@ class Navit : public QObject, public NavitInterface {
 
     struct attr m_self;
 
-    struct action *m_action = nullptr;
     struct transformation m_trans;        /**< The view on the map */
     struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
-    struct compass *m_compass = nullptr;
-    struct window *m_win = nullptr;
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */

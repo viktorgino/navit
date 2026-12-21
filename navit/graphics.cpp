@@ -332,14 +332,6 @@ void Graphics::init() {
  * @returns <>
  * @author Martin Schaller (04/2008)
  */
-void *Graphics::get_data(const char *type) { return (m_graphicsInterface->get_data(type)); }
-
-/**
- * FIXME
- * @param <>
- * @returns <>
- * @author Martin Schaller (04/2008)
- */
 std::unique_ptr<graphics_font> Graphics::font_new(int size, int flags) {
     return named_font_new(m_default_font, size, flags);
 }

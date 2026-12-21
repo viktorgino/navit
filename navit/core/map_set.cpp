@@ -4,6 +4,11 @@
 
 extern "C" {
 #include "mapset.h"
+#include "navit_object.h"
+}
+
+void MapSetUnref::operator()(struct mapset *mapset) const {
+    navit_object_unref(reinterpret_cast<struct navit_object *>(mapset));
 }
 
 QString map_text(struct map *map, const char *text) {

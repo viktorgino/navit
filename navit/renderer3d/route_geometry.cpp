@@ -27,27 +27,19 @@ void RouteReader::read() {
     emit pathsRead(router ? RouteGeometry::readRoute(*router) : std::vector<RoutePath>());
 }
 
-RouteGeometry::~RouteGeometry() { stopReader(); }
-
-void RouteGeometry::stopReader() {
-    if (!m_reader) return;
-    disconnect(m_reader, nullptr, this, nullptr);
-    /* it may be reading the route */
-    CoreThread::run([reader = m_reader] { delete reader; });
-    m_reader = nullptr;
-}
-
 void RouteGeometry::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
-    stopReader();
+    /* it may be reading the route, and what it has already sent is not for the new one */
+    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
+    m_reader.reset();
     m_navit = navit;
     if (navit) {
-        m_reader = new RouteReader(navit->getNavit());
-        connect(m_reader, &RouteReader::pathsRead, this, [this](const std::vector<Path> &paths) {
+        m_reader.reset(new RouteReader(navit->getNavit()));
+        connect(m_reader.get(), &RouteReader::pathsRead, this, [this](const std::vector<Path> &paths) {
             if (paths != m_paths) setPaths(paths);
         });
-        CoreThread::adopt(m_reader);
-        CoreThread::run([reader = m_reader] { reader->read(); });
+        CoreThread::adopt(m_reader.get());
+        CoreThread::run([reader = m_reader.get()] { reader->read(); });
     }
     emit navitChanged();
 }

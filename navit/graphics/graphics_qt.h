@@ -115,7 +115,6 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void background_gc(NavitGraphicsContextInterface *gc) override;
     std::unique_ptr<NavitGraphicsImageInterface> image_new(
         const QString &path, int *w, int *h, struct point *hot, int rotation) override;
-    void *get_data(const char *type) override;
     void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret,
         int estimate) override;
@@ -125,9 +124,6 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     navit_float get_dpi() override;
 
     std::unique_ptr<NavitGraphicsFontInterface> font_new(const QString &family, int size, int flags) override;
-
-    int fullscreen(int on);
-    static int static_fullscreen(struct window *w, int on);
 
     void overlay_disable(int disable) override;
     void overlay_resize(struct point *p, int w, int h, int wraparound) override;

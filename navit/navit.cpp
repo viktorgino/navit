@@ -114,7 +114,7 @@ static std::vector<VehicleProfile> load_vehicle_profiles() {
 Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     : QObject(parent),
       m_config(navitConfig),
-      m_plugins(m_config, this, this),
+      m_plugins(m_config, *this, this),
       m_graphics(*this, graphics_factory(), this),
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
@@ -874,10 +874,6 @@ void Navit::set_cursor() {
 /**
  * @brief Calculates the position of the cursor on the screen.
  *
- * This method considers padding if supported by the graphics plugin. In that case, the inner rectangle
- * (i.e. screen size minus padding) will be used to center the cursor and to determine cursor offset (as
- * specified in `m_radius`).
- *
  * @param this_ The navit object
  * @param p Receives the screen coordinates for the cursor
  * @param keep_orientation Whether to maintain the current map orientation. If false, the map will be
@@ -890,19 +886,10 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
     assert(m_plugins.getVehicle());
 
     int width = m_trans.width(), height = m_trans.height();
-    struct padding *padding = NULL;
 
     float offset = m_config.radius;  // Cursor offset from the center of the screen (percent).
 
-    padding = (struct padding *)m_graphics.get_data("padding");
-
     dbg(lvl_debug, "width=%d height=%d", width, height);
-
-    if (padding) {
-        width -= (padding->left + padding->right);
-        height -= (padding->top + padding->bottom);
-        dbg(lvl_debug, "corrected for padding: width=%d height=%d", width, height);
-    }
 
     if (m_config.orientation == -1 || keep_orientation) {
         p->x = 50 * width / 100;
@@ -921,11 +908,6 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
         p->x = (50 - offset * sin(M_PI * mdir / 180.)) * width / 100;
         p->y = (50 + offset * cos(M_PI * mdir / 180.)) * height / 100;
         if (dir) *dir = m_config.orientation;
-    }
-
-    if (padding) {
-        p->x += padding->left;
-        p->y += padding->top;
     }
 
     dbg(lvl_debug, "x=%d y=%d, offset=%f", p->x, p->y, offset);
@@ -1324,8 +1306,9 @@ void Navit::load_layouts() {
     }
     if (m_layouts.isEmpty()) {
         qCWarning(lcCore) << "There is no layout (navit_layout_*.json), the map will be empty";
-        m_layouts.append(new Layout);
-        m_layouts.first()->setParent(this);
+        auto empty = std::make_unique<Layout>();
+        empty->setParent(this);
+        m_layouts.append(empty.release());
     }
 
     m_layout_current = get_layout_by_name(m_config.default_layout);
@@ -1585,8 +1568,6 @@ QStringList Navit::getVehicleNames() const {
     return ret;
 }
 
-struct gui *Navit::get_gui() { return NULL; }
-
 struct transformation *Navit::get_trans() { return &m_trans; }
 
 Router *Navit::get_route() { return m_plugins.getRoute(); }
@@ -1768,7 +1749,8 @@ Navit::~Navit() {
     shutdown();
     m_displaylist.draw_cancel();
 
-    for (mapset *mapset : m_plugins.getMapsets()) {
+    for (const MapSetPtr &owned : m_plugins.getMapsets()) {
+        struct mapset *mapset = owned.get();
         std::vector<struct map *> traffic_maps;
         struct mapset_handle *msh;
         msh = mapset_open(mapset);

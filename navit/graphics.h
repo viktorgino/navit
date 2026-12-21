@@ -93,20 +93,6 @@ struct graphics_keyboard {
  * @see graphics_android#plugin_init()
  */
 
-/**
- * Describes areas at each edge of the application window which may be obstructed by the system UI.
- *
- * This allows the map to use all available space, including areas which may be obscured by system UI
- * elements, while constraining other elements such as OSDs or UI controls to an area that is guaranteed
- * to be visible as long as Navit is in the foreground.
- */
-struct padding {
-    int left;
-    int top;
-    int right;
-    int bottom;
-};
-
 struct graphics_font {
     std::unique_ptr<NavitGraphicsFontInterface> priv;
 };
@@ -216,7 +202,6 @@ class Graphics : public QObject {
     void gc_init();
     void init();
 
-    void *get_data(const char *type);
     std::unique_ptr<graphics_font> font_new(int size, int flags);
     std::unique_ptr<graphics_font> named_font_new(const QString &font, int size, int flags);
     /* Images are owned by a cache that is shared with the overlays */
