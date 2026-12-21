@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -116,6 +117,7 @@ class TestRenderer3d : public QObject {
         QVERIFY(file.open(QIODevice::ReadOnly));
         QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
         QVERIFY(!config.isEmpty());
+        config["speech"] = QJsonObject{{"enabled", false}, {"type", "null"}}; /* is slow without an audio device */
         config["center"] = "5130 N 0000 E";
         config["plugins"] = QJsonArray{
             QJsonObject{{"path", "graphics_qt"}, {"active", true}},
@@ -586,7 +588,9 @@ class TestRenderer3d : public QObject {
         controller->setYaw(25);
         QTRY_VERIFY(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0);
         for (QAbstractItemModel *model : models) QTRY_VERIFY(model->rowCount() > 0);
-        if (QQuickWindow::graphicsApi() == QSGRendererInterface::Software || window->grabWindow().isNull())
+        /* without graphics hardware Qt changes to its software renderer with the first image */
+        if (window->grabWindow().isNull() ||
+            !QSGRendererInterface::isApiRhiBased(window->rendererInterface()->graphicsApi()))
             QSKIP("There is no graphics hardware");
         /* the first images can be empty, the tiles are sent to the graphics card with one of the next ones */
         const auto count_colors = [window] {

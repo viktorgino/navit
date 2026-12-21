@@ -428,8 +428,8 @@ static int binfile_attr_get(void *priv_data, enum attr_type attr_type, struct at
         if (type == attr_house_number) mr->label_attr[0] = t->pos_attr;
         if (type == attr_street_name) mr->label_attr[1] = t->pos_attr;
         if (type == attr_street_name_systematic) mr->label_attr[2] = t->pos_attr;
-        if (type == attr_district_name && mr->item.type < type_line) mr->label_attr[3] = t->pos_attr;
-        if (type == attr_town_name && mr->item.type < type_line) mr->label_attr[4] = t->pos_attr;
+        if (type == attr_district_name && item_is_point(mr->item)) mr->label_attr[3] = t->pos_attr;
+        if (type == attr_town_name && item_is_point(mr->item)) mr->label_attr[4] = t->pos_attr;
         if (type == attr_type || attr_type == attr_any) {
             if (attr_type == attr_any) {
                 dbg(lvl_debug, "pos %p attr %s size %d", t->pos_attr - 1, attr_to_name(type), size);

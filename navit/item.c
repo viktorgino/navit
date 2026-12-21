@@ -554,12 +554,12 @@ void item_hash_destroy(struct item_hash *h) {
 }
 
 int item_range_intersects_range(struct item_range *range1, struct item_range *range2) {
-    if (range1->max < range2->min) return 0;
-    if (range1->min > range2->max) return 0;
+    if ((unsigned int)range1->max < (unsigned int)range2->min) return 0;
+    if ((unsigned int)range1->min > (unsigned int)range2->max) return 0;
     return 1;
 }
 int item_range_contains_item(struct item_range *range, enum item_type type) {
-    if (type >= range->min && type <= range->max) return 1;
+    if ((unsigned int)type >= (unsigned int)range->min && (unsigned int)type <= (unsigned int)range->max) return 1;
     return 0;
 }
 
@@ -574,10 +574,10 @@ void item_dump_filedesc(struct item *item, struct map *map, FILE *out) {
     int i, count, max = 16384;
     struct coord *ca = c_alloca(sizeof(struct coord) * max);
 
-    count = item_coord_get(item, ca, item->type < type_line ? 1 : max);
-    if (item->type < type_line) fprintf(out, "mg:0x%x 0x%x ", ca[0].x, ca[0].y);
+    count = item_coord_get(item, ca, item_is_point(*item) ? 1 : max);
+    if (item_is_point(*item)) fprintf(out, "mg:0x%x 0x%x ", ca[0].x, ca[0].y);
     item_dump_attr(item, map, out);
     fprintf(out, "\n");
-    if (item->type >= type_line)
+    if (!item_is_point(*item))
         for (i = 0; i < count; i++) fprintf(out, "mg:0x%x 0x%x\n", ca[i].x, ca[i].y);
 }

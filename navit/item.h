@@ -39,12 +39,14 @@ extern "C" {
       there are many "suburbs" that users will consider towns (not districts/counties);
       we want navit's town search to find them
 */
-#define item_type_is_area(type) ((type) >= type_area)
+/* The order of points, lines and areas is only right for unsigned numbers, see item_type_def.h */
+#define item_type_is_point(type) ((unsigned int)(type) < (unsigned int)type_line)
+#define item_type_is_area(type) ((unsigned int)(type) >= (unsigned int)type_area)
 #define item_is_town(item) ((item).type >= type_town_label && (item).type <= type_district_label_1e7)
 #define item_is_district(item) ((item).type >= type_district_label && (item).type <= type_district_label_1e7)
 #define item_is_poly_place(item) ((item).type >= type_poly_place1 && (item).type <= type_poly_place6)
-#define item_is_point(item) ((item).type < type_line)
-#define item_is_custom_poi(item) ((item).type >= type_poi_customg && (item).type < type_line)
+#define item_is_point(item) item_type_is_point((item).type)
+#define item_is_custom_poi(item) ((item).type >= type_poi_customg && item_is_point(item))
 #define item_is_street(item)                                                                                        \
     (((item).type >= type_street_nopass && (item).type <= type_roundabout) || (item).type == type_street_service || \
      ((item).type >= type_street_pedestrian && (item).type <= type_track_grass) ||                                  \
@@ -147,7 +149,6 @@ extern "C" {
     /* prototypes */
     enum attr_type;
     enum change_mode;
-    enum item_type;
     enum projection;
     struct attr;
     struct coord;

@@ -82,6 +82,7 @@ class TestGraphicsQt : public QObject {
         QVERIFY(file.open(QIODevice::ReadOnly));
         QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
         QVERIFY(!config.isEmpty());
+        config["speech"] = QJsonObject{{"enabled", false}, {"type", "null"}}; /* is slow without an audio device */
         config["center"] = "5130 N 0000 E";
         config["plugins"] = QJsonArray{
             QJsonObject{{"path", "graphics_qt"}, {"active", true}},

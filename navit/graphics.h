@@ -140,7 +140,6 @@ struct displayitem {
 
 /* prototypes */
 enum attr_type;
-enum item_type;
 struct attr;
 struct attr_iter;
 struct displaylist;

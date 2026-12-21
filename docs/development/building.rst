@@ -27,8 +27,11 @@ Optional, CMake uses them if they are installed:
 
    Navit itself doesn't need GLib, protobuf-c, fontconfig or Freetype. Only maptool needs GLib and protobuf-c.
 
-On Debian 13 (trixie), the script of the job ``embedded-linux`` in ``.github/workflows/ci.yml`` lists the packages. On
-Windows, MSYS2 has all of them for its UCRT64 environment.
+On Debian 13 (trixie), the script of the job ``embedded-linux`` in ``.github/workflows/ci.yml`` lists the packages.
+Packages of Navit have to depend on ``qt6-svg-plugins`` and on the ``qml6-module-…`` packages of that list, otherwise
+the icons are missing or the window doesn't open.
+
+On Windows, MSYS2 has all of them for its UCRT64 environment.
 
 Building and testing
 ====================

@@ -425,15 +425,15 @@ char *attr_to_text_ext(struct attr *attr, char *sep, enum attr_format fmt, enum 
         }
     }
     if (type >= attr_type_int_begin && type <= attr_type_int_end) return c_strdup_printf("%ld", attr->u.num);
-    /* the ones of maps are only aligned to 4 bytes */
+    /* the ones of maps are only aligned to 4 bytes, so don't use the pointers to their types */
     if (type >= attr_type_int64_begin && type <= attr_type_int64_end) {
         long long number;
-        memcpy(&number, attr->u.num64, sizeof(number));
+        memcpy(&number, attr->u.data, sizeof(number));
         return c_strdup_printf(LONGLONG_FMT, number);
     }
     if (type >= attr_type_double_begin && type <= attr_type_double_end) {
         double number;
-        memcpy(&number, attr->u.numd, sizeof(number));
+        memcpy(&number, attr->u.data, sizeof(number));
         return c_strdup_printf("%f", number);
     }
     if (type >= attr_type_object_begin && type <= attr_type_object_end)
