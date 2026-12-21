@@ -1,0 +1,426 @@
+#include "core/tracking.h"
+
+#include <algorithm>
+#include <climits>
+#include <cmath>
+#include <cstring>
+#include <numbers>
+
+#include "core/geometry.h"
+#include "core/logging.h"
+
+extern "C" {
+#include "attr.h"
+#include "config.h"
+#include "item.h"
+#include "map.h"
+#include "route.h"
+}
+
+namespace {
+
+int angleDiff(int a1, int a2, int full) {
+    int ret = (a1 - a2) % full;
+    if (ret > full / 2) ret -= full;
+    if (ret < -full / 2) ret += full;
+    return ret;
+}
+
+int angleAbsDiff(int a1, int a2, int full) {
+    const int ret = angleDiff(a1, a2, full);
+    return ret < 0 ? -ret : ret;
+}
+
+bool segmentsConnected(const Point2i prev[2], Point2i a, Point2i b) {
+    return prev[0] == a || prev[0] == b || prev[1] == a || prev[1] == b;
+}
+
+int closestOnSegmentSq(Point2i a, Point2i b, Point2i to, Point2i &out) {
+    const long long vx = static_cast<long long>(b.x) - a.x;
+    const long long vy = static_cast<long long>(b.y) - a.y;
+    const long long wx = static_cast<long long>(to.x) - a.x;
+    const long long wy = static_cast<long long>(to.y) - a.y;
+    auto isSmall = [](long long v) { return v >= -32767 && v <= 32767; };
+    if (!isSmall(vx) || !isSmall(vy) || !isSmall(wx) || !isSmall(wy)) return INT_MAX;
+
+    const long long part = vx * wx + vy * wy;
+    const long long all = vx * vx + vy * vy;
+    if (part <= 0)
+        out = a;
+    else if (part >= all)
+        out = b;
+    else
+        out = {static_cast<int>(a.x + vx * part / all), static_cast<int>(a.y + vy * part / all)};
+    return distance_squared(out, to);
+}
+
+}  // namespace
+
+Tracking::Tracking(const TrackingConfig &config, QObject *parent) : QObject(parent), m_config(config) {
+    m_config.cdfHistSize = std::clamp(m_config.cdfHistSize, 0, TrackingConfig::kMaxCdfHistSize);
+    m_streets.reserve(256);
+    m_coordPool.reserve(2048);
+    m_anglePool.reserve(2048);
+    m_streetDataBuf.reserve(sizeof(struct street_data) + 64 * sizeof(struct coord));
+}
+
+void Tracking::setConfig(const TrackingConfig &config) {
+    m_config = config;
+    m_config.cdfHistSize = std::clamp(m_config.cdfHistSize, 0, TrackingConfig::kMaxCdfHistSize);
+    if (m_dirHistCount > m_config.cdfHistSize) {
+        m_dirHistCount = 0;
+        m_dirHistHead = 0;
+    }
+}
+
+void Tracking::setMapSet(MapSet mapset) {
+    m_mapset = mapset;
+    flush();
+}
+
+void Tracking::setProfile(const VehicleProfile *profile) { m_profile = profile; }
+
+void Tracking::setRoute(struct route *route) { m_route = route; }
+
+void Tracking::setProjection(projection pro) {
+    if (m_pro != pro) {
+        m_pro = pro;
+        flush();
+    }
+}
+
+void Tracking::flush() {
+    m_streets.clear();
+    m_coordPool.clear();
+    m_anglePool.clear();
+    m_linesLoaded = false;
+    m_currStreetIndex.reset();
+    m_cachedMetaItem.reset();
+    m_cachedStreetName.clear();
+    m_cachedStreetNameSystematic.clear();
+    m_cachedSpeedLimit = -1;
+    m_cachedCountryId = 0;
+}
+
+std::span<const Point2i> Tracking::currentStreetCoords() const {
+    if (!m_currStreetIndex || *m_currStreetIndex >= m_streets.size()) return {};
+    const CandidateStreet &st = m_streets[*m_currStreetIndex];
+    return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
+}
+
+const struct street_data *Tracking::currentStreetData() const {
+    if (!m_currStreetIndex || *m_currStreetIndex >= m_streets.size()) return nullptr;
+    const CandidateStreet &st = m_streets[*m_currStreetIndex];
+    const std::size_t needed = sizeof(struct street_data) + st.coordCount * sizeof(struct coord);
+    if (m_streetDataBuf.size() < needed) m_streetDataBuf.resize(needed);
+
+    auto *sd = reinterpret_cast<struct street_data *>(m_streetDataBuf.data());
+    sd->item = {};
+    sd->item.type = st.ref.type;
+    sd->item.id_hi = st.ref.id_hi;
+    sd->item.id_lo = st.ref.id_lo;
+    sd->item.map = st.ref.map;
+    sd->count = static_cast<int>(st.coordCount);
+    sd->flags = st.flags;
+    sd->maxspeed = st.maxspeed;
+    for (std::size_t i = 0; i < st.coordCount; ++i) {
+        const Point2i pt = m_coordPool[st.coordOffset + i];
+        sd->c[i] = {pt.x, pt.y};
+    }
+    return sd;
+}
+
+void Tracking::reloadLines(Point2i center) {
+    m_streets.clear();
+    m_coordPool.clear();
+    m_anglePool.clear();
+    m_currStreetIndex.reset();
+    m_linesLoaded = true;
+    m_lastUpdated = center;
+
+    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
+    if (maps.empty()) return;
+
+    constexpr int kSearchRadius = 1000;
+    const CoordRect area{
+        center.x - kSearchRadius, center.y - kSearchRadius, center.x + kSearchRadius, center.y + kSearchRadius};
+
+    MapCursor cursor(maps, {.area = area, .pro = m_pro, .order = 18});
+    while (MapItem *item = cursor.next()) {
+        const int *defaultFlags = item_get_default_flags(item->type());
+        if (!defaultFlags) continue;
+
+        const std::span<const Point2i> coords = item->coordsInArea();
+        if (coords.size() < 2) continue;
+
+        int flags = *defaultFlags;
+        if (const std::optional<int> explicitFlags = item->number(attr_flags)) flags = *explicitFlags;
+
+        int maxspeed = -1;
+        if (flags & AF_SPEED_LIMIT) {
+            if (const std::optional<int> ms = item->number(attr_maxspeed)) maxspeed = *ms;
+        }
+
+        CandidateStreet st;
+        st.ref = item->ref();
+        st.flags = flags;
+        st.maxspeed = maxspeed;
+        st.coordOffset = m_coordPool.size();
+        st.coordCount = coords.size();
+        st.angleOffset = m_anglePool.size();
+
+        m_coordPool.insert(m_coordPool.end(), coords.begin(), coords.end());
+        for (std::size_t i = 0; i + 1 < coords.size(); ++i) m_anglePool.push_back(bearing(coords[i], coords[i + 1]));
+
+        m_streets.push_back(st);
+    }
+}
+
+void Tracking::refreshStreetMetadata(const std::optional<ItemRef> &ref) {
+    if (ref == m_cachedMetaItem) return;
+    m_cachedMetaItem = ref;
+    m_cachedStreetName.clear();
+    m_cachedStreetNameSystematic.clear();
+    m_cachedSpeedLimit = -1;
+    m_cachedCountryId = 0;
+
+    if (!ref || !ref->map) return;
+
+    struct map_rect *mr = map_rect_new(ref->map, nullptr);
+    if (!mr) return;
+    if (struct item *item = map_rect_get_item_byid(mr, ref->id_hi, ref->id_lo)) {
+        MapItem mi(item, m_pro);
+        m_cachedStreetName = mi.text(attr_street_name);
+        m_cachedStreetNameSystematic = mi.text(attr_street_name_systematic);
+        if (const std::optional<int> ms = mi.number(attr_maxspeed)) m_cachedSpeedLimit = *ms;
+        if (const std::optional<int> cid = mi.number(attr_country_id)) m_cachedCountryId = *cid;
+    }
+    map_rect_destroy(mr);
+}
+
+int Tracking::angleDelta(int vehicleAngle, int streetAngle, int streetFlags) const {
+    int full = 180;
+    int ret = 360;
+    bool fwd = false;
+    bool rev = false;
+    if (m_profile) {
+        fwd = m_profile->allows(streetFlags, true);
+        rev = m_profile->allows(streetFlags, false);
+    }
+    if (fwd || rev) {
+        if (!fwd || !rev) {
+            full = 360;
+            if (rev) streetAngle = (streetAngle + 180) % 360;
+        }
+        ret = angleAbsDiff(vehicleAngle, streetAngle, full);
+    }
+    return ret * ret;
+}
+
+int Tracking::scoreSegment(const CandidateStreet &street, int segIdx, Point2i &closestOut, int bestScore) const {
+    const Point2i c1 = m_coordPool[street.coordOffset + segIdx];
+    const Point2i c2 = m_coordPool[street.coordOffset + segIdx + 1];
+    int value = closestOnSegmentSq(c1, c2, m_currIn, closestOut);
+    if (value >= bestScore) return value;
+
+    const int segAngle = m_anglePool[street.angleOffset + segIdx];
+    value += (angleDelta(m_currAngle, segAngle, street.flags) * m_config.anglePref) >> 4;
+    if (value >= bestScore) return value;
+
+    if (m_config.connectedPref && !segmentsConnected(m_lastSeg, c1, c2)) value += m_config.connectedPref;
+    if (m_config.nostopPref && closestOut == m_lastOut) value += m_config.nostopPref;
+    if (value >= bestScore) return value;
+
+#ifdef USE_ROUTING
+    if (m_config.routePref && m_route) {
+        struct item item{};
+        item.type = street.ref.type;
+        item.id_hi = street.ref.id_hi;
+        item.id_lo = street.ref.id_lo;
+        item.map = street.ref.map;
+        if (!route_contains(m_route, &item)) value += m_config.routePref;
+    }
+#endif
+    if (m_config.overspeedPercentPref && m_config.overspeedPref && m_profile) {
+        if (const RoadProfile *rp = m_profile->road(street.ref.type)) {
+            if (m_current.speed > rp->speed * m_config.overspeedPercentPref / 100.0) value += m_config.overspeedPref;
+        }
+    }
+    if (static_cast<bool>(street.flags & AF_UNDERGROUND) != m_noGps) value += 200;
+    return value;
+}
+
+double Tracking::smoothDirection(double rawDirection, double speed) {
+    if (m_config.cdfHistSize <= 0) return rawDirection;
+    // Only push into the bounded circular history when moving
+    if (speed > 0.5) {
+        m_dirHist[m_dirHistHead] = rawDirection;
+        m_dirHistHead = (m_dirHistHead + 1) % m_config.cdfHistSize;
+        if (m_dirHistCount < m_config.cdfHistSize) ++m_dirHistCount;
+    }
+    if (m_dirHistCount == 0) return rawDirection;
+
+    // Circular mean over bounded history (handles 359° / 1° wraparound cleanly)
+    double sinSum = 0.0;
+    double cosSum = 0.0;
+    for (int i = 0; i < m_dirHistCount; ++i) {
+        const double rad = m_dirHist[i] * std::numbers::pi / 180.0;
+        sinSum += std::sin(rad);
+        cosSum += std::cos(rad);
+    }
+    if (std::hypot(sinSum, cosSum) < 1e-6) return rawDirection;
+    double deg = std::atan2(sinSum, cosSum) * 180.0 / std::numbers::pi;
+    if (deg < 0.0) deg += 360.0;
+    return deg;
+}
+
+void Tracking::update(const VehicleFix &fix) {
+    m_current.rawFix = fix;
+
+    if (!m_profile) return;
+
+    if (!fix.valid) {
+        m_current.validity = TrackingValidity::Invalid;
+        emit updated(m_current);
+        return;
+    }
+
+    if (fix.fixType > 0) {
+        m_noGps = false;
+        m_extrapolatingTunnel = false;
+    }
+    else {
+        m_noGps = true;
+    }
+
+    double speed = fix.speed;
+    double direction = smoothDirection(fix.direction, speed);
+
+    const std::optional<Point2i> projected = from_geo(m_pro, fix.coord);
+    if (!projected) {
+        m_current.validity = TrackingValidity::Invalid;
+        emit updated(m_current);
+        return;
+    }
+    m_currIn = *projected;
+
+    // Static vehicle check (mirrors track.c)
+    if (speed < m_profile->static_speed && map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
+        m_current.validity = TrackingValidity::Static;
+        m_current.speed = 0.0;
+        emit updated(m_current);
+        return;
+    }
+
+    if (m_extrapolatingTunnel && m_config.tunnelExtrapolation > 0 && m_currStreetIndex) {
+        const CandidateStreet &st = m_streets[*m_currStreetIndex];
+        m_currIn = m_currOut;
+        speed = m_current.speed;
+        direction = m_anglePool[st.angleOffset + m_current.segmentIndex];
+        m_currIn =
+            point_in_direction(m_currIn, m_current.speed * m_config.tunnelExtrapolation / 36.0, m_current.direction);
+    }
+    else if (fix.lag > 0) {
+        double espeed = speed;
+        double edirection = direction;
+        if (fix.timestampSecs > 0 && m_lastTimeSecs > 0 && (fix.timestampSecs - m_lastTimeSecs) == 1) {
+            espeed = speed + (speed - m_current.speed) * fix.lag / 10.0;
+            edirection =
+                direction +
+                angleDiff(static_cast<int>(direction), static_cast<int>(m_current.direction), 360) * fix.lag / 10.0;
+        }
+        m_currIn = point_in_direction(m_currIn, espeed * fix.lag / 36.0, edirection);
+        m_lastTimeSecs = fix.timestampSecs;
+    }
+
+    m_current.pro = m_pro;
+    m_current.validity = TrackingValidity::Valid;
+    m_currAngle = static_cast<int>(direction);
+    m_current.direction = direction;
+    m_current.speed = speed;
+    m_lastIn = m_currIn;
+    m_lastOut = m_currOut;
+    m_lastSeg[0] = m_currSeg[0];
+    m_lastSeg[1] = m_currSeg[1];
+
+    if (!m_linesLoaded || map_distance(m_pro, m_lastUpdated, m_currIn) > 500.0) {
+        reloadLines(m_currIn);
+    }
+
+    int minScore = INT_MAX / 2;
+    std::optional<std::size_t> bestStreet;
+    int bestSeg = 0;
+    Point2i bestPoint{};
+    int bestStreetDir = 0;
+
+    for (std::size_t s = 0; s < m_streets.size(); ++s) {
+        const CandidateStreet &st = m_streets[s];
+        const int segCount = static_cast<int>(st.coordCount) - 1;
+        for (int i = 0; i < segCount; ++i) {
+            Point2i lpnt{};
+            const int value = scoreSegment(st, i, lpnt, minScore);
+            if (value < minScore) {
+                minScore = value;
+                bestStreet = s;
+                bestSeg = i;
+                bestPoint = lpnt;
+
+                const int segAngle = m_anglePool[st.angleOffset + i];
+                const int aDelta = angleAbsDiff(m_currAngle, segAngle, 360);
+                if (aDelta < 70)
+                    bestStreetDir = 1;
+                else if (aDelta > 110)
+                    bestStreetDir = -1;
+                else
+                    bestStreetDir = 0;
+            }
+        }
+    }
+
+    if (!bestStreet || minScore > m_config.offroadLimitPref) {
+        m_currStreetIndex.reset();
+        m_currOut = m_currIn;
+        m_current.matchedItem.reset();
+        m_current.streetFlags = 0;
+        m_current.streetDirection = 0;
+        m_current.segmentIndex = 0;
+        m_current.offRouteDistance = bestStreet ? map_distance(m_pro, m_currIn, bestPoint) : 0.0;
+        if (m_extrapolatingTunnel) m_current.speed = 0.0;
+        m_current.inTunnel = m_extrapolatingTunnel;
+        refreshStreetMetadata(std::nullopt);
+    }
+    else {
+        const CandidateStreet &st = m_streets[*bestStreet];
+        m_currStreetIndex = bestStreet;
+        m_currSeg[0] = m_coordPool[st.coordOffset + bestSeg];
+        m_currSeg[1] = m_coordPool[st.coordOffset + bestSeg + 1];
+        m_currOut = bestPoint;
+
+        m_current.matchedItem = st.ref;
+        m_current.streetFlags = st.flags;
+        m_current.streetDirection = bestStreetDir;
+        m_current.segmentIndex = bestSeg;
+        m_current.matchedDirection = m_anglePool[st.angleOffset + bestSeg];
+        m_current.offRouteDistance = map_distance(m_pro, m_currIn, m_currOut);
+
+        const bool underground = (st.flags & AF_UNDERGROUND) != 0;
+        if (underground) {
+            if (m_noGps && m_config.tunnelExtrapolation > 0) m_extrapolatingTunnel = true;
+        }
+        else if (m_extrapolatingTunnel) {
+            m_current.speed = 0.0;
+        }
+        m_current.inTunnel = underground || m_extrapolatingTunnel;
+
+        refreshStreetMetadata(st.ref);
+    }
+
+    m_current.snappedMapCoord = m_currOut;
+    m_current.snappedCoord = to_geo(m_pro, m_currOut);
+    m_current.streetName = m_cachedStreetName;
+    m_current.streetNameSystematic = m_cachedStreetNameSystematic;
+    m_current.speedLimit = m_cachedSpeedLimit;
+    m_current.countryId = m_cachedCountryId;
+
+    emit updated(m_current);
+}

@@ -49,6 +49,8 @@ add_library(
     core/plugin_registry.cpp
     core/search_service.cpp
     core/sun.cpp
+    core/tracking.h
+    core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
     data_window.c
