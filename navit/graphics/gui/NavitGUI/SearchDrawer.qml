@@ -20,7 +20,7 @@ import Navit.POI 1.0
 import Navit.Recents 1.0
 import Navit.Search 1.0
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Item {

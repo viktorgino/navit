@@ -41,7 +41,6 @@ Item {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
 
-        console.log(state);
     }
     states: [
         State {
@@ -354,16 +353,13 @@ Item {
             destinationDetailsBar.address = destination;
         }
         onNavigationFinished: {
-            console.log("onNavigationFinished");
             mapNavigationBar.setNormalState();
         }
         onStatusChanged: {
-            console.log(status);
             NavitRoute.Navigating;
-            if (status === NavitRoute.Recalculating || status === NavitRoute.Navigating) {
-                console.log("showing navigation state");
+            if (status === NavitRoute.Recalculating || status === NavitRoute.Navigating)
                 mapNavigationBar.setNavigationState();
-            }
+
         }
     }
 

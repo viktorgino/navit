@@ -10,9 +10,6 @@ ListView {
     id: __root
 
     clip: true
-    Component.onCompleted: {
-        console.log("Favourites loaded");
-    }
     anchors.fill: parent
 
     model: NavitFavouritesModel {
