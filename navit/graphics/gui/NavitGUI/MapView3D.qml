@@ -114,6 +114,7 @@ Item {
                 required property var buildings
                 required property vector3d tilePosition
                 required property bool tileVisible
+                required property int tileLod
 
                 position: tilePosition
                 visible: tileVisible
@@ -121,6 +122,9 @@ Item {
                 Model {
                     geometry: tile.ground
                     materials: groundMaterial
+                    // While a tile is loaded, one with less details is shown below its neighbours. The ground doesn't
+                    // use the depth buffer, so the tile with more details has to be drawn later.
+                    depthBias: tile.tileLod * 1e+12
                     castsShadows: false
                     receivesShadows: false
                 }

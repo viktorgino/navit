@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -49,6 +50,7 @@ struct MeshData {
 struct TileMeshData {
     TileKey key;
     std::shared_ptr<const MapStyle> style; /**< The style it was built with */
+    int detail = 0;                        /**< The order of the layout it shows, see TileBuilder::build() */
     MeshData ground;
     MeshData buildings;
     std::vector<TileLabel> labels;
@@ -66,6 +68,8 @@ class TileBuilder {
    public:
     /** Level of detail to show buildings with their height */
     static constexpr int min_building_lod = 15;
+    /** How many levels a tile may load more than it is made for. Further away the smallest items can't be seen. */
+    static constexpr int max_extra_detail = 2;
 
     /** @param maps They are used by other threads, see MapSet::files() */
     explicit TileBuilder(std::vector<Map> maps) : m_maps(std::move(maps)) {}
@@ -73,11 +77,21 @@ class TileBuilder {
     /**
      * @brief Build a tile
      *
+     * @param detail The order of the layout to draw the tile with, which is the one of the zoom of the camera and not
+     * the level of the tile. It decides what is drawn, with which colours, and how wide lines are in the map: a layout
+     * gives widths in pixels for an order, so a road of 21 pixels at order 14 is 21 units wide, and one of 156 pixels
+     * at order 18 is 9.75 units wide. All tiles that are on the screen at once need the same order, otherwise a road
+     * would end or change its width at the border between two tiles. Only the items that are loaded and the labels
+     * depend on the level of the tile, see itemDetail(). A negative value is the level of the tile.
      * @param canceled Stops building as soon as this is set
      * @return The tile, or `nullptr` if it was canceled
      */
     std::unique_ptr<TileMeshData> build(
-        const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled) const;
+        const TileKey &key, std::shared_ptr<const MapStyle> style, const std::atomic<bool> &canceled,
+        int detail = -1) const;
+
+    /** The order that the items and labels of a tile are chosen with if it is drawn with the order `detail` */
+    static int itemDetail(const TileKey &key, int detail) { return std::min(detail, key.lod + max_extra_detail); }
 
    private:
     std::vector<Map> m_maps;

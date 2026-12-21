@@ -1,6 +1,8 @@
 #include "map_tile_manager.h"
 
 #include <algorithm>
+#include <cmath>
+#include <iterator>
 #include <unordered_set>
 
 #include "core/core_thread.h"
@@ -121,37 +123,77 @@ void MapTileManager::updateTiles() {
     if (!m_camera || !m_builder || !m_style || m_camera->viewport().width() <= 1) return;
 
     std::vector<TileKey> wanted = select_tiles(m_camera->camera());
-    if (wanted == m_wanted && !m_jobs.empty()) return;
+    std::vector<TileKey> ahead = tilesAhead(m_camera->camera(), wanted);
+    const int detail = detailForZoom(m_camera->camera().zoom, m_detail);
+    if (wanted == m_wanted && ahead == m_ahead && detail == m_detail && !m_jobs.empty()) return;
     m_wanted = std::move(wanted);
+    m_ahead = std::move(ahead);
+    m_detail = detail;
     m_update_count++;
 
     /* the ones that aren't needed any more */
-    const std::unordered_set<TileKey> wanted_set(m_wanted.begin(), m_wanted.end());
+    std::unordered_set<TileKey> needed(m_wanted.begin(), m_wanted.end());
+    needed.insert(m_ahead.begin(), m_ahead.end());
     std::erase_if(m_jobs, [&](auto &entry) {
-        if (wanted_set.contains(entry.first)) return false;
+        if (needed.contains(entry.first)) return false;
         *entry.second.canceled = true;
         return true;
     });
 
+    std::vector<TileKey> keys = m_wanted;
+    keys.insert(keys.end(), m_ahead.begin(), m_ahead.end());
     int priority = 0;
-    for (const TileKey &key : m_wanted) {
+    for (const TileKey &key : keys) {
         priority--;
         if (const auto it = m_rows.find(key); it != m_rows.end()) {
             m_tiles[it->second].last_used = m_update_count;
-            if (m_tiles[it->second].data->style == m_style) continue;
+            /* an old one is shown until the new one is there */
+            if (m_tiles[it->second].data->style == m_style && m_tiles[it->second].data->detail == m_detail) continue;
         }
-        if (!m_jobs.contains(key)) startJob(key, priority);
+        if (const auto job = m_jobs.find(key); job != m_jobs.end()) {
+            if (job->second.detail == m_detail) continue;
+            *job->second.canceled = true;
+            m_jobs.erase(job);
+        }
+        startJob(key, priority);
     }
     updateVisibility();
+}
+
+/** The tiles that come into view next, see select_tiles_ahead(). Has to be called once for each move of the camera. */
+std::vector<TileKey> MapTileManager::tilesAhead(const MapCamera &camera, const std::vector<TileKey> &wanted) {
+    const double seconds = m_move_timer.isValid() ? m_move_timer.restart() / 1000.0 : 0;
+    if (!m_move_timer.isValid()) m_move_timer.start();
+    const QPointF moved = camera.center - m_last_center;
+    m_last_center = camera.center;
+    if (seconds <= 0) return m_ahead;
+
+    /* it stood still or jumped to another place */
+    const double view = camera.resolution() * std::max(camera.viewport.width(), camera.viewport.height());
+    if (seconds > 0.5 || std::hypot(moved.x(), moved.y()) > view) {
+        m_velocity = {};
+        return {};
+    }
+    /* the time between two frames isn't exact */
+    m_velocity += (moved / seconds - m_velocity) * 0.3;
+    return select_tiles_ahead(camera, m_velocity, wanted);
+}
+
+int MapTileManager::detailForZoom(double zoom, int current) {
+    constexpr double hysteresis = 0.1;
+    const int detail = std::clamp(static_cast<int>(std::floor(zoom + 0.5)), 0, TileKey::max_lod);
+    if (current < 0 || current > TileKey::max_lod || std::abs(zoom - current) > 0.5 + hysteresis) return detail;
+    return current;
 }
 
 void MapTileManager::startJob(const TileKey &key, int priority) {
     Job &job = m_jobs[key];
     job.style = m_style;
+    job.detail = m_detail;
     m_pool.start(
-        [this, key, builder = m_builder, style = m_style, canceled = job.canceled] {
+        [this, key, builder = m_builder, style = m_style, canceled = job.canceled, detail = job.detail] {
             if (*canceled) return;
-            std::shared_ptr<TileMeshData> data = builder->build(key, style, *canceled);
+            std::shared_ptr<TileMeshData> data = builder->build(key, style, *canceled, detail);
             if (!data) return;
             /* the destructor waits for this thread, so that this still exists */
             QMetaObject::invokeMethod(
@@ -175,7 +217,9 @@ void MapTileManager::finishJob(
 /** Uploading many tiles at once would delay a frame */
 void MapTileManager::upload() {
     int count = 0;
-    for (const TileKey &key : m_wanted) {
+    std::vector<TileKey> keys = m_wanted;
+    keys.insert(keys.end(), m_ahead.begin(), m_ahead.end());
+    for (const TileKey &key : keys) {
         const auto it = m_jobs.find(key);
         if (it == m_jobs.end() || !it->second.result) continue;
         if (count++ == m_uploads_per_frame) return;
@@ -236,6 +280,7 @@ void MapTileManager::removeRow(int row) {
 void MapTileManager::clear() {
     while (!m_tiles.empty()) removeRow(rowCount() - 1);
     m_wanted.clear();
+    m_ahead.clear();
     m_visible_count = 0;
     emit tilesChanged();
 }
@@ -252,7 +297,7 @@ void MapTileManager::updateVisibility() {
         tile.visible = is_visible;
         emit dataChanged(index(row), index(row), {VisibleRole});
     }
-    m_visible_count = shown.size();
+    m_visible_count = std::ranges::count_if(m_tiles, &Tile::visible);
     emit tilesChanged();
 }
 
@@ -276,11 +321,35 @@ int MapTileManager::visibleMeshes() const {
 
 std::vector<const TileLabel *> MapTileManager::visibleLabels() const {
     std::vector<const TileLabel *> ret;
+    const std::vector<TileKey> keys = visibleKeys();
     for (const Tile &tile : m_tiles) {
         if (!tile.visible) continue;
-        for (const TileLabel &label : tile.data->labels) ret.push_back(&label);
+        /* a tile that replaces a missing one is below the tiles next to that one, and so are its labels */
+        std::vector<TileKey> above;
+        std::ranges::copy_if(keys, std::back_inserter(above), [&](const TileKey &key) {
+            return key != tile.data->key && tile.data->key.contains(key);
+        });
+        for (const TileLabel &label : tile.data->labels) {
+            const bool hidden = std::ranges::any_of(above, [&](const TileKey &key) {
+                return key.contains(TileKey::at(label.coordinate, TileKey::max_lod));
+            });
+            if (!hidden) ret.push_back(&label);
+        }
     }
     return ret;
+}
+
+std::vector<TileKey> MapTileManager::visibleKeys() const {
+    std::vector<TileKey> ret;
+    for (const Tile &tile : m_tiles) {
+        if (tile.visible) ret.push_back(tile.data->key);
+    }
+    return ret;
+}
+
+int MapTileManager::tileDetail(const TileKey &key) const {
+    const auto it = m_rows.find(key);
+    return it == m_rows.end() ? -1 : m_tiles[it->second].data->detail;
 }
 
 int MapTileManager::rowCount(const QModelIndex &parent) const {
@@ -299,6 +368,8 @@ QVariant MapTileManager::data(const QModelIndex &index, int role) const {
             return m_camera ? m_camera->toScene(tile.data->key.origin()) : QVector3D();
         case VisibleRole:
             return tile.visible;
+        case LodRole:
+            return tile.data->key.lod;
         default:
             return {};
     }
@@ -309,5 +380,6 @@ QHash<int, QByteArray> MapTileManager::roleNames() const {
         {GroundRole, "ground"},
         {BuildingsRole, "buildings"},
         {PositionRole, "tilePosition"},
-        {VisibleRole, "tileVisible"}};
+        {VisibleRole, "tileVisible"},
+        {LodRole, "tileLod"}};
 }

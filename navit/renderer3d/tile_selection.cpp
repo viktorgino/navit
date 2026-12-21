@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <unordered_set>
 
 /** End of the world in the Mercator projection */
@@ -78,45 +79,56 @@ std::vector<TileKey> select_tiles(const MapCamera &camera) {
     return result;
 }
 
+std::vector<TileKey> select_tiles_ahead(const MapCamera &camera, QPointF velocity, const std::vector<TileKey> &wanted) {
+    constexpr double seconds = 0.5; /* building a tile takes less */
+    QPointF offset = velocity * seconds;
+    const double length = std::hypot(offset.x(), offset.y());
+    const double view = camera.resolution() * std::max(camera.viewport.width(), camera.viewport.height());
+    if (length < 8 * camera.resolution()) return {};
+    /* not more than what is needed if it stops */
+    if (length > view / 2) offset *= view / 2 / length;
+
+    MapCamera next = camera;
+    next.center += offset;
+    std::vector<TileKey> result = select_tiles(next);
+    const std::unordered_set<TileKey> in_view(wanted.begin(), wanted.end());
+    std::erase_if(result, [&](const TileKey &key) { return in_view.contains(key); });
+    return result;
+}
+
 std::vector<TileKey> replace_missing_tiles(
     const std::vector<TileKey> &wanted, const std::function<bool(const TileKey &)> &available) {
     std::unordered_set<TileKey> shown;
 
-    const std::function<void(const TileKey &, int)> add_children = [&](const TileKey &key, int levels) {
-        if (!levels || key.lod >= TileKey::max_lod) return;
+    /* returns whether they cover all of the tile */
+    const std::function<bool(const TileKey &, int)> add_children = [&](const TileKey &key, int levels) {
+        if (!levels || key.lod >= TileKey::max_lod) return false;
+        bool complete = true;
         for (int i = 0; i < 4; i++) {
             const TileKey child = key.child(i);
             if (available(child))
                 shown.insert(child);
-            else
-                add_children(child, levels - 1);
+            else if (!add_children(child, levels - 1))
+                complete = false;
         }
+        return complete;
     };
     for (const TileKey &key : wanted) {
         if (available(key)) {
             shown.insert(key);
             continue;
         }
-        TileKey parent = key;
-        bool found = false;
-        while (!found && parent.lod > 0) {
+        /* they were made for a view that is closer to the current one than the one of a tile with less details */
+        if (add_children(key, 3)) continue;
+        for (TileKey parent = key; parent.lod > 0;) {
             parent = parent.parent();
-            found = available(parent);
-        }
-        if (found)
+            if (!available(parent)) continue;
             shown.insert(parent);
-        else
-            add_children(key, 3);
+            break;
+        }
     }
 
-    std::vector<TileKey> result;
-    for (const TileKey &key : shown) {
-        bool covered = false;
-        for (TileKey parent = key; !covered && parent.lod > 0;) {
-            parent = parent.parent();
-            covered = shown.contains(parent);
-        }
-        if (!covered) result.push_back(key);
-    }
+    std::vector<TileKey> result(shown.begin(), shown.end());
+    std::ranges::sort(result, {}, [](const TileKey &key) { return std::tuple(key.lod, key.x, key.y); });
     return result;
 }
