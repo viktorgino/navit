@@ -103,14 +103,14 @@ extern "C"
     int navit_get_blocked(NavitHandle navit);
 
     GraphicsGCHandle graphics_gc_new(GraphicsHandle graphics);
-    void graphics_gc_set_foreground(GraphicsGCHandle *gc, struct NavitColor *c);
-    void graphics_gc_destroy(GraphicsGCHandle *gc);
+    void graphics_gc_set_foreground(GraphicsGCHandle gc, struct NavitColor *c);
+    void graphics_gc_destroy(GraphicsGCHandle gc);
 
     GraphicsHandle graphics_overlay_new(GraphicsHandle parent, struct point *p, int w, int h, int wraparound);
     void graphics_free(GraphicsHandle graphics);
     void graphics_overlay_disable(GraphicsHandle graphics, int disable);
     void graphics_init(GraphicsHandle graphics);
-    void graphics_background_gc(GraphicsHandle graphics, GraphicsGCHandle *gc);
+    void graphics_background_gc(GraphicsHandle graphics, GraphicsGCHandle gc);
     void graphics_overlay_resize(GraphicsHandle graphics, struct point *p, int w, int h, int wraparound);
     void graphics_draw_mode(GraphicsHandle graphics, enum draw_mode_num mode);
     int graphics_draw_drag(GraphicsHandle graphics, struct point *p);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 
 #include "NavitInterfaces.h"
 #include <cmath>
@@ -31,7 +32,7 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin
 {
     Q_OBJECT
 public:
-    explicit VehicleDemo(NavitInterface *navit, QObject *parent = 0);
+    explicit VehicleDemo(NavitInterface *navit, QObject *parent = nullptr);
     ~VehicleDemo();
 
     int position_attr_get(enum attr_type type, struct attr *attr) override;
@@ -52,23 +53,22 @@ signals:
     void positionChanged(const coord_geo &position);
 
 private:
-    NavitInterface *m_navit;
+    NavitInterface *m_navit = nullptr;
 
     int set_attr_do(struct attr *attr);
     void nmea_chksum(char *nmea);
-    int m_interval;
-    int m_position_set;
-    struct route *m_route;
-    struct coord_geo m_geo;
-    struct coord m_last;
-    double m_config_speed;
-    double m_speed;
-    double m_direction;
-    struct callback *m_timer_callback;
-    struct event_timeout *m_timer;
-    char *m_timep;
-    char *m_nmea;
-    bool m_valid; /**< Whether the vehicle has valid position data **/
-    double m_height;
+    int m_interval = 1000;
+    int m_position_set = 0;
+    struct route *m_route = nullptr;
+    struct coord_geo m_geo{};
+    struct coord m_last{};
+    double m_config_speed = 40;
+    double m_speed = 0;
+    double m_direction = 0;
+    QTimer *m_qtimer = nullptr;
+    char *m_timep = nullptr;
+    char *m_nmea = nullptr;
+    bool m_valid = false; /**< Whether the vehicle has valid position data **/
+    double m_height = -10;
     QString m_currentIso;
 };

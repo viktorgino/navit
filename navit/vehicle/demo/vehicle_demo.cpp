@@ -24,15 +24,6 @@ NavitVehiclePlugin *VehicleDemoFactory::instantiate(NavitInterface *navit)
     return new VehicleDemo(navit);
 }
 
-static void timer_callback(void *data)
-{
-    if (data != nullptr)
-    {
-        VehicleDemo *vehiclePointer = static_cast<VehicleDemo *>(data);
-        vehiclePointer->timer();
-    }
-}
-
 VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(parent), m_navit(navit)
 {
     assert(navit);
@@ -41,11 +32,11 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
     m_interval = 1000;
     m_config_speed = 40;
     m_height = -10;
-    m_timer_callback = callback_new_1(callback_cast(timer_callback), this);
     m_valid = false;
 
-    if (!m_timer)
-        m_timer = event_add_timeout(m_interval, 1, m_timer_callback);
+    m_qtimer = new QTimer(this);
+    connect(m_qtimer, &QTimer::timeout, this, &VehicleDemo::timer);
+    m_qtimer->start(m_interval);
 
     // No attrs, so set everything
     m_route = navit->get_route();
@@ -53,10 +44,10 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
 
 VehicleDemo::~VehicleDemo()
 {
-    if (m_timer)
-        event_remove_timeout(m_timer);
-    callback_destroy(m_timer_callback);
+    if (m_qtimer)
+        m_qtimer->stop();
     g_free(m_timep);
+    g_free(m_nmea);
 }
 
 void VehicleDemo::nmea_chksum(char *nmea)
@@ -162,9 +153,8 @@ int VehicleDemo::set_attr_do(struct attr *attr)
         break;
     case attr_interval:
         m_interval = attr->u.num;
-        if (m_timer)
-            event_remove_timeout(m_timer);
-        m_timer = event_add_timeout(m_interval, 1, m_timer_callback);
+        if (m_qtimer)
+            m_qtimer->setInterval(m_interval);
         break;
     case attr_position_coord_geo:
         m_geo = *(attr->u.coord_geo);
@@ -303,7 +293,7 @@ void VehicleDemo::timer()
         map_rect_destroy(mr);
 }
 
-bool VehicleDemo::isPositionValid() { return m_speed; }
+bool VehicleDemo::isPositionValid() { return m_valid; }
 coord_geo VehicleDemo::getPosition() { return m_geo; }
 QString VehicleDemo::getIso8601Time()
 {

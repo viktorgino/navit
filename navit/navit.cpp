@@ -97,6 +97,10 @@ extern "C"
 GraphicsFunctions &getGraphicsFunctions()
 {
     auto ret = reinterpret_cast<GraphicsFunctions *(*)()>(plugin_get_category(plugin_category_graphics, "qt5"));
+    if (!ret)
+    {
+        qFatal("Graphics plugin 'qt5' not loaded! Ensure graphics_qt5 plugin is in the configured plugin path.");
+    }
     return *static_cast<GraphicsFunctions *>(ret());
 }
 
@@ -117,7 +121,10 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
 
     m_plugins.loadModules();
 
-    add_vehicle(m_plugins.getVehicle());
+    if (Vehicle *vehicle = m_plugins.getVehicle())
+    {
+        add_vehicle(vehicle);
+    }
 
     m_attr_cbl = callback_list_new();
 
@@ -134,7 +141,11 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
     m_prevTs = 0;
 
     Layout *modern_layout = new Layout();
-    ConfigLoader::loadLayout("navit_layout_car_modern.json", *modern_layout);
+    QString layoutError;
+    if (!ConfigLoader::loadLayout("navit_layout_car_modern.json", *modern_layout, &layoutError))
+    {
+        qWarning() << "Failed to load layout 'navit_layout_car_modern.json':" << layoutError;
+    }
     add_layout(modern_layout);
     update_current_layout(modern_layout);
 
@@ -148,7 +159,11 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent) : QObject(parent),
 
     // Init graphics callbacks
     set_graphics();
-    m_plugins.getVehicle()->set_cursor(modern_layout->getCursors().first(), 1);
+    if (Vehicle *vehicle = m_plugins.getVehicle())
+    {
+        if (!modern_layout->getCursors().isEmpty())
+            vehicle->set_cursor(modern_layout->getCursors().first(), 1);
+    }
     dbg(lvl_debug, "return %p", this);
 
     init();
@@ -395,7 +410,7 @@ void Navit::map_progress()
     {
         if (map_get_attr(map, attr_progress, &attr, NULL))
         {
-            QString str = QString("%s           ").arg(attr.u.str);
+            QString str = QString("%1           ").arg(attr.u.str);
             m_graphics.draw_mode(draw_mode_begin);
             m_graphics.draw_text_std(16, str, &p);
             p.set(p.getX(), p.getY() + 32);
@@ -2729,7 +2744,11 @@ void Navit::set_vehicle(Vehicle *vehicle)
  */
 int Navit::add_vehicle(Vehicle *vehicle)
 {
-    m_plugins.getVehicles().append(vehicle);
+    if (!vehicle)
+        return 0;
+
+    if (!m_plugins.getVehicles().contains(vehicle))
+        m_plugins.getVehicles().append(vehicle);
 
     vehicle->connect(vehicle, &Vehicle::positionValidChanged, this, &Navit::positionValidChanged);
     vehicle->connect(vehicle, &Vehicle::positionChanged, this, &Navit::onVehiclePositionUpdated);
@@ -2933,7 +2952,7 @@ int Navit::set_layout_by_name(const QString &name)
 }
 bool Navit::isPositionValid(Vehicle *vehicle)
 {
-    struct tracking *tracking;
+    struct tracking *tracking = nullptr;
     if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
         tracking = m_plugins.getTracking();
     if (tracking)
@@ -2949,7 +2968,7 @@ bool Navit::isPositionValid(Vehicle *vehicle)
 }
 coord_geo Navit::getPosition(Vehicle *vehicle)
 {
-    struct tracking *tracking;
+    struct tracking *tracking = nullptr;
     if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
         tracking = m_plugins.getTracking();
     if (tracking)
@@ -2966,7 +2985,7 @@ coord_geo Navit::getPosition(Vehicle *vehicle)
 }
 double Navit::getSpeed(Vehicle *vehicle)
 {
-    struct tracking *tracking;
+    struct tracking *tracking = nullptr;
     if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
         tracking = m_plugins.getTracking();
     if (tracking)
@@ -2983,7 +3002,7 @@ double Navit::getSpeed(Vehicle *vehicle)
 }
 double Navit::getDirection(Vehicle *vehicle)
 {
-    struct tracking *tracking;
+    struct tracking *tracking = nullptr;
     if (m_plugins.getVehicle() == vehicle && m_config.tracking_flag)
         tracking = m_plugins.getTracking();
     if (tracking)

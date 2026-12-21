@@ -240,10 +240,14 @@ int main(int argc, char **argv)
 
     QQmlApplicationEngine engine;
     NavitConfig navitConfig;
-    Layout layout;
 
-    ConfigLoader::loadNavit("navit.json", navitConfig);
-    ConfigLoader::loadLayout("navit_layout_car_modern.json", layout);
+    QString configError;
+    if (!ConfigLoader::loadNavit("navit.json", navitConfig, &configError))
+    {
+        qCritical() << "Failed to load navit.json:" << configError;
+        navit_exit();
+        return -1;
+    }
 
     Navit navit(navitConfig, &engine);
 

@@ -254,10 +254,15 @@ GraphicsGCHandle graphics_gc_new(GraphicsHandle graphics)
 
     return (GraphicsGCHandle) new GraphicsContext(*graphics_functions.new_graphics_context(), (Graphics *)graphics);
 }
-void graphics_gc_set_foreground(GraphicsGCHandle *gc, struct NavitColor *c) {}
-void graphics_gc_destroy(GraphicsGCHandle *gc)
+void graphics_gc_set_foreground(GraphicsGCHandle gc, struct NavitColor *c)
 {
-    delete gc;
+    if (!gc || !c)
+        return;
+    static_cast<GraphicsContext *>(gc)->set_foreground(QColor(c->r, c->g, c->b, c->a));
+}
+void graphics_gc_destroy(GraphicsGCHandle gc)
+{
+    delete static_cast<GraphicsContext *>(gc);
 }
 GraphicsHandle graphics_overlay_new(GraphicsHandle parent, struct point *p, int w, int h, int wraparound)
 {
@@ -277,9 +282,9 @@ void graphics_init(GraphicsHandle graphics)
 {
     ((Graphics *)graphics)->init();
 }
-void graphics_background_gc(GraphicsHandle graphics, GraphicsGCHandle *gc)
+void graphics_background_gc(GraphicsHandle graphics, GraphicsGCHandle gc)
 {
-    ((Graphics *)graphics)->background_gc((GraphicsContext *)gc);
+    ((Graphics *)graphics)->background_gc(static_cast<GraphicsContext *>(gc));
 }
 void graphics_overlay_resize(GraphicsHandle graphics, struct point *p, int w, int h, int wraparound)
 {
@@ -295,5 +300,11 @@ int graphics_draw_drag(GraphicsHandle graphics, struct point *p)
 }
 char *graphics_icon_path(const char *icon)
 {
-    return Graphics::icon_path(icon).toLocal8Bit().data();
+    if (!icon)
+        return nullptr;
+    QString path = Graphics::icon_path(QString::fromLocal8Bit(icon));
+    if (path.isEmpty())
+        return nullptr;
+    QByteArray bytes = path.toLocal8Bit();
+    return g_strdup(bytes.constData());
 }

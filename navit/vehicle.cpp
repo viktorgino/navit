@@ -72,6 +72,20 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
 {
     assert(m_plugin);
 
+    m_cbl = callback_list_new();
+    if (m_config)
+    {
+        m_follow = m_config->follow ? 1 : 0;
+        m_followCursor = m_follow;
+    }
+
+    if (QObject *pluginObj = dynamic_cast<QObject *>(m_plugin))
+    {
+        pluginObj->setParent(this);
+        connect(pluginObj, SIGNAL(positionValidChanged(bool)), this, SIGNAL(positionValidChanged(bool)));
+        connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SIGNAL(positionChanged(coord_geo)));
+    }
+
     struct pcoord center;
 
     center.pro = projection_screen;
@@ -89,14 +103,35 @@ Vehicle::Vehicle(NavitInterface *navit, NavitVehicleConfig *config, NavitVehicle
 Vehicle::~Vehicle()
 {
     dbg(lvl_debug, "enter");
+    if (m_animate_timer)
+    {
+        event_remove_timeout(m_animate_timer);
+        m_animate_timer = nullptr;
+    }
     if (m_animate_callback)
     {
         callback_destroy(m_animate_callback);
-        event_remove_timeout(m_animate_timer);
+        m_animate_callback = nullptr;
     }
-    transform_destroy(m_trans);
-    // m_plugin->destroy();
-    callback_list_destroy(m_cbl);
+    delete m_bg;
+    m_bg = nullptr;
+    delete m_gra;
+    m_gra = nullptr;
+    if (m_trans)
+    {
+        transform_destroy(m_trans);
+        m_trans = nullptr;
+    }
+    if (m_log_to_cb)
+    {
+        g_hash_table_destroy(m_log_to_cb);
+        m_log_to_cb = nullptr;
+    }
+    if (m_cbl)
+    {
+        callback_list_destroy(m_cbl);
+        m_cbl = nullptr;
+    }
 }
 
 /**
@@ -265,23 +300,16 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed)
 
 void Vehicle::draw_do()
 {
-    LayoutCoord p;
+    LayoutCoord p(0, 0);
     int speed = m_speed;
     int angle = m_angle;
     int sequence = m_sequence;
-    struct attr **attr;
-    char *label = NULL;
+    char *label = nullptr;
     int match = 0;
 
     if (!m_cursor || !m_gra)
         return;
 
-    while (attr && *attr)
-    {
-        if ((*attr)->type == attr_name)
-            label = (*attr)->u.str;
-        attr++;
-    }
     transform_set_yaw(m_trans, -m_angle);
     m_gra->draw_mode(draw_mode_begin);
 
@@ -290,12 +318,13 @@ void Vehicle::draw_do()
     for (LayoutItemGraph *itemGraph : m_cursor->getItemgra())
     {
         LayoutRange *speed_range = itemGraph->getSpeedRange();
-        LayoutRange *angle_range = itemGraph->getSpeedRange();
-        LayoutRange *sequence_range = itemGraph->getSpeedRange();
+        LayoutRange *angle_range = itemGraph->getAngleRange();
+        LayoutRange *sequence_range = itemGraph->getSequenceRange();
         if (speed >= speed_range->getMin() && speed <= speed_range->getMax() &&
             angle >= angle_range->getMin() && angle <= angle_range->getMax() &&
             sequence >= sequence_range->getMin() && sequence <= sequence_range->getMax())
         {
+            match = 1;
             m_gra->draw_itemgra(itemGraph, m_trans, label);
         }
     }
@@ -325,6 +354,30 @@ double Vehicle::getDirection() { return m_plugin->getDirection(); }
 int Vehicle::getFixType() { return m_plugin->getFixType(); }
 int Vehicle::getLag() { return m_plugin->getLag(); }
 
+double *Vehicle::getSpeedPtr()
+{
+    m_attrSpeed = getSpeed();
+    return &m_attrSpeed;
+}
+
+double *Vehicle::getDirectionPtr()
+{
+    m_attrDirection = getDirection();
+    return &m_attrDirection;
+}
+
+coord_geo *Vehicle::getPositionPtr()
+{
+    m_attrGeo = getPosition();
+    return &m_attrGeo;
+}
+
+char *Vehicle::getIso8601TimePtr()
+{
+    m_attrIso8601 = getIso8601Time().toLocal8Bit();
+    return m_attrIso8601.data();
+}
+
 const int &Vehicle::getFollow()
 {
     return m_follow;
@@ -335,15 +388,18 @@ const int &Vehicle::getFollowCursor()
 }
 const QString &Vehicle::getName()
 {
-    return m_config->name;
+    static const QString empty;
+    return m_config ? m_config->name : empty;
 }
 const QString &Vehicle::getCursorName()
 {
-    return m_cursor->getName();
+    static const QString empty;
+    return m_cursor ? m_cursor->getName() : empty;
 }
 const QString &Vehicle::getProfileName()
 {
-    return m_config->profilename;
+    static const QString empty;
+    return m_config ? m_config->profilename : empty;
 }
 
 void Vehicle::setFollowCursor(const int &followCursor)

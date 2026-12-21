@@ -193,41 +193,41 @@ private:
     struct attr m_self;
 
     struct action *m_action = nullptr;
-    struct transformation *m_trans, *m_trans_cursor = nullptr;
+    struct transformation *m_trans = nullptr, *m_trans_cursor = nullptr;
     struct compass *m_compass = nullptr;
     struct speech *m_speech = nullptr;
     struct callback_list *m_attr_cbl = nullptr;
     struct window *m_win = nullptr;
-    struct callback *m_nav_speech_cb, *m_roadbook_callback, *m_route_cb = nullptr;
+    struct callback *m_nav_speech_cb = nullptr, *m_roadbook_callback = nullptr, *m_route_cb = nullptr;
     struct datawindow *m_roadbook_window = nullptr;
     struct messagelist *m_messages = nullptr;
-    struct callback *m_resize_callback, *m_motion_callback, *m_predraw_callback = nullptr;
+    struct callback *m_resize_callback = nullptr, *m_motion_callback = nullptr, *m_predraw_callback = nullptr;
     struct vehicleprofile *m_vehicleprofile = nullptr;
     struct bookmarks *m_bookmarks = nullptr;
     GList *m_vehicleprofiles = nullptr;
     GList *m_windows_items = nullptr;
 
-    int m_ready;
-    struct map *m_former_destination;
-    struct point m_pressed, m_last, m_current;
+    int m_ready = 0;
+    struct map *m_former_destination = nullptr;
+    struct point m_pressed{}, m_last{}, m_current{};
 
-    struct event_timeout *m_button_timeout, *m_motion_timeout;
-    struct callback *m_motion_timeout_callback;
-    struct log *m_textfile_debug_log;
-    struct pcoord m_destination;
-    int m_destination_valid;
-    int m_blocked; /**< Whether draw operations are currently blocked. This can be a combination of the
+    struct event_timeout *m_button_timeout = nullptr, *m_motion_timeout = nullptr;
+    struct callback *m_motion_timeout_callback = nullptr;
+    struct log *m_textfile_debug_log = nullptr;
+    struct pcoord m_destination{};
+    int m_destination_valid = 0;
+    int m_blocked = 0; /**< Whether draw operations are currently blocked. This can be a combination of the
                       following flags:
                       1: draw operations are blocked
                       2: draw operations are pending, requiring a redraw once draw operations are unblocked */
-    int m_w, m_h;
-    int m_prevTs;
-    int m_graphics_flags;
+    int m_w = 0, m_h = 0;
+    int m_prevTs = 0;
+    int m_graphics_flags = 0;
 
-    int m_autozoom_active;
-    int m_autozoom_paused;
+    int m_autozoom_active = 0;
+    int m_autozoom_paused = 0;
 
-    struct coord_geo m_center;
+    struct coord_geo m_center{};
     QString m_layout_before_tunnel;
 
     int add_layout(Layout *layout);

@@ -28,11 +28,12 @@
 
 #include "graphics.h"
 
+#include <glib.h>
+
 extern "C"
 {
 #include "attr.h"
 #include "point.h"
-#include "glib.h"
 }
 
 typedef void *GraphicsHandle;
@@ -65,6 +66,12 @@ public:
     int getFixType() override;
     int getLag() override;
 
+    // Owned backing-storage getters for legacy C wrapper (vehicle_get_attr)
+    double *getSpeedPtr();
+    double *getDirectionPtr();
+    coord_geo *getPositionPtr();
+    char *getIso8601TimePtr();
+
     const int &getFollow();
     const int &getFollowCursor();
 
@@ -83,16 +90,22 @@ signals:
     void satellitesChanged(int satellites);
 
 private:
-    NavitVehicleConfig *m_config;
-    NavitVehiclePlugin *m_plugin;
+    NavitVehicleConfig *m_config = nullptr;
+    NavitVehiclePlugin *m_plugin = nullptr;
 
-    struct callback_list *m_cbl;
-    struct log *m_nmea_log, *m_gpx_log;
-    char *m_gpx_desc;
+    struct callback_list *m_cbl = nullptr;
+    struct log *m_nmea_log = nullptr, *m_gpx_log = nullptr;
+    char *m_gpx_desc = nullptr;
 
     QString m_name;
-    int m_follow;
-    int m_followCursor;
+    int m_follow = 0;
+    int m_followCursor = 0;
+
+    // Owned backing storage for C wrapper attribute pointers
+    double m_attrSpeed = 0.0;
+    double m_attrDirection = 0.0;
+    coord_geo m_attrGeo{};
+    QByteArray m_attrIso8601;
 
     // cursor
     LayoutCursor *m_cursor = nullptr;
@@ -103,14 +116,14 @@ private:
     struct transformation *m_trans = nullptr;
     GHashTable *m_log_to_cb = nullptr;
 
-    int m_cursor_fixed;
-    struct point m_cursor_pnt;
-    int m_need_resize;
-    int m_real_w;
-    int m_real_h;
-    int m_angle;
-    int m_speed;
-    int m_sequence;
+    int m_cursor_fixed = 0;
+    struct point m_cursor_pnt{};
+    int m_need_resize = 0;
+    int m_real_w = 0;
+    int m_real_h = 0;
+    int m_angle = 0;
+    int m_speed = 0;
+    int m_sequence = 0;
 
     void log_nmea(struct log *log);
     void log_gpx(struct log *log);
