@@ -6,6 +6,22 @@
 namespace NavitPaths {
 
 /**
+ * Prepare the environment of the program, before anything else of Navit is used.
+ *
+ * - The locale is the one of the user, but numbers are always read and written like in the locale "C".
+ * - NAVIT_PREFIX is where Navit is: the current folder if that is one of a build (it has a file "Makefile" or
+ *   "THIS_IS_THE_NAVIT_WORKING_DIR"), otherwise the folder above the "bin" of the program, or the one that the build
+ *   was configured for.
+ * - NAVIT_LIBDIR, NAVIT_SHAREDIR, NAVIT_LOCALEDIR, NAVIT_USER_DATADIR, NAVIT_LIBPREFIX and NAVIT_MAPS_DIR get their
+ *   default values, which depend on NAVIT_PREFIX and on HOME.
+ *
+ * A variable that is set already is never changed. Only LC_NUMERIC is always set to "C".
+ *
+ * @param program The path of the program as it was started, the first argument of main()
+ */
+void initEnvironment(const QString &program);
+
+/**
  * Resolve a configuration/layout file across CWD, NAVIT_* env vars,
  * applicationDirPath() (and parent share/navit), and QStandardPaths.
  */

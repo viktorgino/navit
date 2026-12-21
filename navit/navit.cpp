@@ -54,7 +54,6 @@ extern "C" {
 #include "projection.h"
 #include "map.h"
 #include "mapset.h"
-#include "main.h"
 #include "coord.h"
 #include "point.h"
 #include "transform.h"

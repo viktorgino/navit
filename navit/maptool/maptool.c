@@ -28,6 +28,7 @@
 #include <math.h>
 #include <errno.h>
 #include <getopt.h>
+#include <locale.h>
 #include <unistd.h>
 #include <sys/time.h>
 #include <fcntl.h>
@@ -36,7 +37,6 @@
 #include "file.h"
 #include "item.h"
 #include "map.h"
-#include "main.h"
 #include "zipfile.h"
 #include "linguistics.h"
 #include "plugin.h"
@@ -880,7 +880,10 @@ int main(int argc, char **argv) {
     int i;
     int suffix_start = 0;
     int option_index = 0;
-    main_init(argv[0]);
+    /* numbers are read and written with a point, whatever the language of the user is */
+    g_setenv("LC_NUMERIC", "C", TRUE);
+    setlocale(LC_ALL, "");
+    setlocale(LC_NUMERIC, "C");
 #ifndef HAVE_GLIB
     // _g_slice_thread_init_nomessage();
 #endif

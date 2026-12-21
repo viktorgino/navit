@@ -7,7 +7,16 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <clocale>
+
+#include "core/logging.h"
+
 namespace {
+
+/** Set an environment variable, unless it is set already */
+void setDefault(const char *name, const QString &value) {
+    if (!qEnvironmentVariableIsSet(name)) qputenv(name, value.toLocal8Bit());
+}
 
 void appendUniqueExistingDir(QStringList &out, const QString &path) {
     if (path.isEmpty()) return;
@@ -125,6 +134,53 @@ void appendMatchingLibraries(QStringList &out, const QDir &dir, const QStringLis
 }  // namespace
 
 namespace NavitPaths {
+
+void initEnvironment(const QString &program) {
+    qputenv("LC_NUMERIC", "C");
+    std::setlocale(LC_ALL, "");
+    std::setlocale(LC_NUMERIC, "C");
+
+    const bool build_folder = QFileInfo::exists(QStringLiteral("THIS_IS_THE_NAVIT_WORKING_DIR")) ||
+                              QFileInfo::exists(QStringLiteral("Makefile"));
+    if (build_folder) {
+        qCInfo(lcCore, "Running from source directory");
+        setDefault("NAVIT_PREFIX", QDir::toNativeSeparators(QDir::currentPath()));
+    }
+    else if (!qEnvironmentVariableIsSet("NAVIT_PREFIX")) {
+        /* the program is installed as <prefix>/bin/navit, the prefix can be another one than at the build */
+        const QLatin1StringView installed("/bin/navit");
+        QString prefix = QStringLiteral(PREFIX);
+        if (program.size() > installed.size() && program.endsWith(installed)) {
+            prefix = program.chopped(installed.size());
+            if (prefix != QStringLiteral(PREFIX))
+                qCInfo(lcCore, "setting NAVIT_PREFIX to '%s'", qUtf8Printable(prefix));
+        }
+        setDefault("NAVIT_PREFIX", prefix);
+    }
+
+    const QString prefix = qEnvironmentVariable("NAVIT_PREFIX");
+    /* Not QDir::homePath(): without HOME, which is usual on Windows, the data of the user is in the current folder */
+    const QString home = qEnvironmentVariable("HOME", QStringLiteral("./"));
+    if (build_folder) {
+        setDefault("NAVIT_LIBDIR", prefix);
+        setDefault("NAVIT_SHAREDIR", prefix);
+        setDefault("NAVIT_LOCALEDIR", prefix + QStringLiteral("/../locale"));
+        setDefault("NAVIT_USER_DATADIR", prefix);
+        setDefault("NAVIT_LIBPREFIX", QStringLiteral("*/.libs/"));
+    }
+    else {
+        setDefault("NAVIT_LIBDIR", prefix + QStringLiteral("/navit/"));
+        setDefault("NAVIT_SHAREDIR", prefix + QStringLiteral("/"));
+        setDefault("NAVIT_LOCALEDIR", prefix + QStringLiteral("/"));
+        setDefault("NAVIT_USER_DATADIR", home + QStringLiteral("/.navit"));
+    }
+    setDefault("NAVIT_MAPS_DIR", home + QStringLiteral("/.navit/maps"));
+
+    for (const char *name :
+         {"NAVIT_LIBDIR", "NAVIT_SHAREDIR", "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR", "NAVIT_LOGFILE", "NAVIT_LIBPREFIX",
+          "NAVIT_MAPS_DIR"})
+        qCInfo(lcCore, "%s: %s", name, qUtf8Printable(qEnvironmentVariable(name)));
+}
 
 QString resolveConfigFile(const QString &fileName) {
     if (fileName.isEmpty()) return fileName;

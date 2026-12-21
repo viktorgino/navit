@@ -73,7 +73,6 @@ add_library(
     graphics.cpp
     graphics_displaylist.cpp
     item.c
-    main.c
     map.c
     linguistics.cpp
     mapset.c
@@ -125,8 +124,7 @@ target_link_libraries(navit_core ${NAVIT_LIBS})
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
                                              ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})
 
-target_compile_definitions(navit_core PRIVATE MODULE=navit "LIBDIR=\"${CMAKE_INSTALL_PREFIX}/${LIB_DIR}\""
-                                              "PREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
+target_compile_definitions(navit_core PRIVATE MODULE=navit "PREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
 if(NAVIT_STATIC_PLUGINS)
     target_compile_definitions(navit_core PUBLIC NAVIT_CORE_STATIC_DEFINE)
 endif()

@@ -1,9 +1,11 @@
 #include <QDir>
+#include <QHash>
 #include <QPointF>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <climits>
+#include <clocale>
 #include <memory>
 
 #include "core/lru_cache.h"
@@ -389,6 +391,99 @@ class TestUtilities : public QObject {
         QCOMPARE(NavitPaths::resolveConfigFile("test_b.json"), files[0]);
         QCOMPARE(NavitPaths::resolveConfigFile("test_a.json"), files[1]);
         QCOMPARE(NavitPaths::resolveConfigFile("test_d.json"), "test_d.json");
+    }
+
+    /** The values are the ones that main_init() of the C code has set */
+    void setsDefaultsOfEnvironment() {
+        static const char *const names[] = {
+            "NAVIT_PREFIX",    "NAVIT_LIBDIR",   "NAVIT_SHAREDIR", "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR",
+            "NAVIT_LIBPREFIX", "NAVIT_MAPS_DIR", "HOME",           "LC_NUMERIC"};
+        QHash<QByteArray, QByteArray> previous;
+        for (const char *name : names)
+            if (qEnvironmentVariableIsSet(name)) previous[name] = qgetenv(name);
+        const QByteArray locale = std::setlocale(LC_ALL, nullptr);
+        const QString folder = QDir::currentPath();
+        QTemporaryDir dir; /* is removed after the guard has left it */
+        const auto cleanup = qScopeGuard([&] {
+            for (const char *name : names) previous.contains(name) ? qputenv(name, previous[name]) : qunsetenv(name);
+            std::setlocale(LC_ALL, locale.constData());
+            QDir::setCurrent(folder);
+        });
+        const auto reset = [] {
+            for (const char *name : names) qunsetenv(name);
+            qputenv("HOME", "/home/test");
+        };
+        const auto value = [](const char *name) { return qEnvironmentVariable(name); };
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir::setCurrent(dir.path()));
+
+        /* installed, the prefix is the folder above the one of the program */
+        reset();
+        NavitPaths::initEnvironment("/test/navit/bin/navit");
+        QCOMPARE(value("NAVIT_PREFIX"), "/test/navit");
+        QCOMPARE(value("NAVIT_LIBDIR"), "/test/navit/navit/");
+        QCOMPARE(value("NAVIT_SHAREDIR"), "/test/navit/");
+        QCOMPARE(value("NAVIT_LOCALEDIR"), "/test/navit/");
+        QCOMPARE(value("NAVIT_USER_DATADIR"), "/home/test/.navit");
+        QVERIFY(!qEnvironmentVariableIsSet("NAVIT_LIBPREFIX"));
+        QCOMPARE(value("NAVIT_MAPS_DIR"), "/home/test/.navit/maps");
+        QCOMPARE(value("LC_NUMERIC"), "C");
+        QCOMPARE(std::setlocale(LC_NUMERIC, nullptr), "C");
+
+        /* another name or folder of the program: the prefix of the build, which the test doesn't know */
+        for (const char *program : {"/test/navit/bin/navit.exe", "/test/navit/navit", "/bin/navit", ""}) {
+            reset();
+            NavitPaths::initEnvironment(program);
+            const QString prefix = value("NAVIT_PREFIX");
+            QVERIFY2(!prefix.isEmpty() && prefix != "/test/navit", program);
+            QCOMPARE(value("NAVIT_LIBDIR"), prefix + "/navit/");
+            QCOMPARE(value("NAVIT_SHAREDIR"), prefix + "/");
+        }
+
+        /* what is set is kept */
+        reset();
+        qputenv("NAVIT_PREFIX", "/custom");
+        qputenv("NAVIT_SHAREDIR", "/my/share");
+        NavitPaths::initEnvironment("/test/navit/bin/navit");
+        QCOMPARE(value("NAVIT_PREFIX"), "/custom");
+        QCOMPARE(value("NAVIT_LIBDIR"), "/custom/navit/");
+        QCOMPARE(value("NAVIT_SHAREDIR"), "/my/share");
+        QCOMPARE(value("NAVIT_LOCALEDIR"), "/custom/");
+        QCOMPARE(value("NAVIT_MAPS_DIR"), "/home/test/.navit/maps");
+
+        /* without HOME the data of the user is in the current folder */
+        reset();
+        qunsetenv("HOME");
+        NavitPaths::initEnvironment("/test/navit/bin/navit");
+        QCOMPARE(value("NAVIT_USER_DATADIR"), ".//.navit");
+        QCOMPARE(value("NAVIT_MAPS_DIR"), ".//.navit/maps");
+
+        /* in the folder of a build everything is there, whatever the program is */
+        const QString current = QDir::toNativeSeparators(QDir::currentPath());
+        for (const char *marker : {"Makefile", "THIS_IS_THE_NAVIT_WORKING_DIR"}) {
+            QFile file(dir.filePath(marker));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.close();
+            reset();
+            NavitPaths::initEnvironment("/test/navit/bin/navit");
+            QCOMPARE(value("NAVIT_PREFIX"), current);
+            QCOMPARE(value("NAVIT_LIBDIR"), current);
+            QCOMPARE(value("NAVIT_SHAREDIR"), current);
+            QCOMPARE(value("NAVIT_LOCALEDIR"), current + "/../locale");
+            QCOMPARE(value("NAVIT_USER_DATADIR"), current);
+            QCOMPARE(value("NAVIT_LIBPREFIX"), "*/.libs/");
+            QCOMPARE(value("NAVIT_MAPS_DIR"), "/home/test/.navit/maps");
+            QVERIFY(file.remove());
+        }
+        reset();
+        QVERIFY(QFile(dir.filePath("Makefile")).open(QIODevice::WriteOnly));
+        qputenv("NAVIT_PREFIX", "/custom");
+        qputenv("NAVIT_USER_DATADIR", "/my/data");
+        NavitPaths::initEnvironment("/test/navit/bin/navit");
+        QCOMPARE(value("NAVIT_PREFIX"), "/custom");
+        QCOMPARE(value("NAVIT_LIBDIR"), "/custom");
+        QCOMPARE(value("NAVIT_LOCALEDIR"), "/custom/../locale");
+        QCOMPARE(value("NAVIT_USER_DATADIR"), "/my/data");
     }
 
     // ---- what the C code uses

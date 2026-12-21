@@ -22,7 +22,6 @@
 
 extern "C" {
 #include "file.h"
-#include "main.h"
 }
 
 /** Runs the whole program without a screen, like start_real.cpp does it */
@@ -122,8 +121,7 @@ class TestGui : public QObject {
         file.close();
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
-        QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
-        main_init(program.data());
+        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
         file_init();
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

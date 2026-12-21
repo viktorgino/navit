@@ -75,7 +75,7 @@ bool SavedPlace::isAt(const GeoCoord &other) const {
 BookmarksStore::BookmarksStore(const QString &file, QObject *parent) : QObject(parent), m_file(file) { load(); }
 
 QString BookmarksStore::defaultFile() {
-    /* main_init() sets it to ~/.navit if the user hasn't changed it */
+    /* NavitPaths::initEnvironment() sets it to ~/.navit if the user hasn't changed it */
     QString folder = qEnvironmentVariable("NAVIT_USER_DATADIR");
     const QString old_default = qEnvironmentVariable("HOME", QDir::homePath()) + "/.navit";
     if (folder.isEmpty() || QDir::cleanPath(folder) == QDir::cleanPath(old_default))

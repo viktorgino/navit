@@ -22,7 +22,6 @@
 #include "config.h"
 #include "item.h"
 #include "coord.h"
-#include "main.h"
 #include "debug.h"
 #include "file.h"
 #include "start_real.h"
@@ -39,7 +38,7 @@
 
 int navit_enter(int argc, char *const *argv) {
     NavitLogging::init();
-    main_init(argv[0]);
+    NavitPaths::initEnvironment(QString::fromLocal8Bit(argv[0]));
     navit_nls_main_init();
 
     file_init();

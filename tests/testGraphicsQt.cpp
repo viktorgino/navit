@@ -32,7 +32,6 @@
 
 extern "C" {
 #include "file.h"
-#include "main.h"
 }
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E */
@@ -163,8 +162,7 @@ class TestGraphicsQt : public QObject {
         writeConfig();
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
-        QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
-        main_init(program.data());
+        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
         file_init();
 
         QString error;

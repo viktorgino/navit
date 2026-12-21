@@ -30,7 +30,6 @@
 extern "C" {
 #include "debug.h"
 #include "file.h"
-#include "main.h"
 }
 
 /** Two streets, a wood and a building around 51.5 N 0 E */
@@ -145,8 +144,7 @@ class TestRenderer3d : public QObject {
         writeConfig();
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
-        QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit();
-        main_init(program.data());
+        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
         file_init();
 
         QString error;
