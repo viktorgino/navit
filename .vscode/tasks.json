@@ -1,27 +1,117 @@
 {
-	"version": "2.0.0",
-	"tasks": [
-		{
-			"type": "cmake",
-			"label": "CMake: build",
-			"command": "build",
-			"targets": [
-				"all"
-			],
-			"group": "build",
-			"problemMatcher": [],
-			"detail": "CMake template build task"
-		},
-		{
-			"type": "cmake",
-			"label": "CMake: build tests",
-			"command": "build",
-			"targets": [
-				"test_graphics_polygons"
-			],
-			"group": "build",
-			"problemMatcher": [],
-			"detail": "CMake template build task"
-		}
-	]
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "UCRT64: configure",
+            "type": "shell",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": [
+                        "-NoProfile",
+                        "-Command"
+                    ]
+                },
+                "env": {
+                    "PATH": "C:\\msys64\\ucrt64\\bin;${env:PATH}"
+                }
+            },
+            "command": "cmake -S . -B build-ucrt64 -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe",
+            "problemMatcher": [],
+            "detail": "Configure CMake build in build-ucrt64 using MSYS2 UCRT64 GCC + Ninja"
+        },
+        {
+            "label": "UCRT64: build",
+            "type": "shell",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": [
+                        "-NoProfile",
+                        "-Command"
+                    ]
+                },
+                "env": {
+                    "PATH": "C:\\msys64\\ucrt64\\bin;${env:PATH}"
+                }
+            },
+            "command": "cmake --build build-ucrt64",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "detail": "Build all targets in build-ucrt64"
+        },
+        {
+            "label": "UCRT64: build tests",
+            "type": "shell",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": [
+                        "-NoProfile",
+                        "-Command"
+                    ]
+                },
+                "env": {
+                    "PATH": "C:\\msys64\\ucrt64\\bin;${env:PATH}"
+                }
+            },
+            "command": "cmake --build build-ucrt64 --target test_graphics_polygons",
+            "group": "build",
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "detail": "Build test_graphics_polygons in build-ucrt64"
+        },
+        {
+            "label": "UCRT64: ctest",
+            "type": "shell",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": [
+                        "-NoProfile",
+                        "-Command"
+                    ]
+                },
+                "env": {
+                    "PATH": "C:\\msys64\\ucrt64\\bin;${workspaceFolder}\\build-ucrt64\\navit;${env:PATH}"
+                }
+            },
+            "command": "ctest --test-dir build-ucrt64 --output-on-failure",
+            "dependsOn": "UCRT64: build tests",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": [],
+            "detail": "Run CTest suite in build-ucrt64"
+        },
+        {
+            "type": "cmake",
+            "label": "CMake: build",
+            "command": "build",
+            "targets": [
+                "all"
+            ],
+            "group": "build",
+            "problemMatcher": [],
+            "detail": "CMake Tools build task (Linux / active kit)"
+        },
+        {
+            "type": "cmake",
+            "label": "CMake: build tests",
+            "command": "build",
+            "targets": [
+                "test_graphics_polygons"
+            ],
+            "group": "build",
+            "problemMatcher": [],
+            "detail": "CMake Tools test build task (Linux / active kit)"
+        }
+    ]
 }
