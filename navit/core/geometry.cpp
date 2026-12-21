@@ -24,9 +24,7 @@
 #include <cmath>
 #include <numbers>
 
-extern "C" {
-#include "debug.h"
-}
+#include "core/logging.h"
 
 double map_distance(projection pro, Point2i a, Point2i b) {
     const double distance = std::hypot(static_cast<double>(a.x) - b.x, static_cast<double>(a.y) - b.y);
@@ -36,7 +34,7 @@ double map_distance(projection pro, Point2i a, Point2i b) {
         case projection_garmin:
             return distance * 2.38875;
         default:
-            dbg(lvl_error, "Unknown projection: %d", pro);
+            qCCritical(lcCore, "Unknown projection: %d", pro);
             return 0;
     }
 }

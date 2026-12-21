@@ -118,7 +118,6 @@ extern "C" {
      * @return The length of the coordinate, or 0 if there is none. The result isn't changed then.
      */
     int coord_parse(const char *text, enum projection pro, struct coord *result);
-    void coord_print(enum projection pro, struct coord *c, FILE *out);
     int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2);
     int coord_rect_contains(struct coord_rect *r, struct coord *c);
     void coord_rect_extend(struct coord_rect *r, struct coord *c);

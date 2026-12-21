@@ -329,6 +329,7 @@ class TestUtilities : public QObject {
         QCOMPARE(iso8601_to_time("2024-06-20T03:43:10+02:00"), 1718847790);
         QCOMPARE(iso8601_to_time("2024-06-20T03:43:10-0330"), 1718867590);
         QCOMPARE(iso8601_to_time("2024-06-20T03:43:10+05"), 1718836990);
+        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10"), 1718854990); /* UTC, not the time zone of the computer */
         /* new: incomplete times used uninitialized memory */
         QCOMPARE(iso8601_to_time("garbage"), 0);
         QCOMPARE(iso8601_to_time(""), 0);

@@ -24,8 +24,6 @@ extern "C" {
 #include "config.h"
 #include "item.h" /* needs to be first, as attr.h depends on it */
 
-#include "debug.h"
-
 #include "point.h" /* needs to be before graphics.h */
 #include "transform.h"
 }
@@ -124,7 +122,7 @@ static QImage load_image(const QString &path, QSize size) {
 std::unique_ptr<NavitGraphicsImageInterface> GraphicsQt::image_new(
     const QString &path, int *w, int *h, struct point *hot, int rotation) {
     if (path.isEmpty()) {
-        dbg(lvl_debug, "Refuse to load image without path");
+        qCDebug(lcGraphics, "Refuse to load image without path");
         return nullptr;
     }
     QString file = path;
@@ -138,7 +136,7 @@ std::unique_ptr<NavitGraphicsImageInterface> GraphicsQt::image_new(
     const QSize size(*w, *h);
     QImage image = load_image(file, size);
     if (image.isNull()) {
-        dbg(lvl_warning, "can't load image %s", file.toLocal8Bit().data());
+        qCWarning(lcGraphics, "can't load image %s", file.toLocal8Bit().data());
         return nullptr;
     }
     if (!size.isEmpty() && image.size() != size) image = image.scaled(size);
@@ -198,14 +196,12 @@ void GraphicsQt::draw_polygon_with_holes(
 }
 
 void GraphicsQt::draw_rectangle(NavitGraphicsContextInterface *gc, struct point *p, int w, int h) {
-    //	dbg(lvl_debug,"gr=%p gc=%p %d,%d,%d,%d", gr, gc, p->x, p->y, w, h);
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
     if (!m_painter) return;
     m_painter->fillRect(p->x, p->y, w, h, context->brush());
 }
 
 void GraphicsQt::draw_circle(NavitGraphicsContextInterface *gc, struct point *p, int r) {
-    //        dbg(lvl_debug,"enter gr=%p, gc=%p, (%d,%d) r=%d", gr, gc, p->x, p->y, r);
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
     if (!m_painter) return;
     m_painter->setPen(context->pen());
@@ -248,11 +244,10 @@ void GraphicsQt::draw_text(
 
 void GraphicsQt::draw_image(
     NavitGraphicsContextInterface *fg, struct point *p, const NavitGraphicsImageInterface *img) {
-    //        dbg(lvl_debug,"enter");
     if (m_painter != nullptr)
         m_painter->drawImage(p->x, p->y, static_cast<const GraphicsImageQt *>(img)->image());
     else
-        dbg(lvl_debug, "Try to draw image, but no painter");
+        qCDebug(lcGraphics, "Try to draw image, but no painter");
 }
 
 /**
@@ -267,7 +262,6 @@ void GraphicsQt::draw_drag(struct point *p) {
 }
 
 void GraphicsQt::background_gc(NavitGraphicsContextInterface *gc) {
-    //        dbg(lvl_debug,"register context %p on %p", gc, gr);
     m_background_gc = static_cast<GraphicsContextQt *>(gc);
     assert(m_background_gc);
 }
@@ -325,31 +319,31 @@ void GraphicsQt::draw_mode(enum draw_mode_num mode) {
         case draw_mode_begin:
         case draw_mode_begin_clear:
             m_elapsedTimer.restart();
-            dbg(lvl_debug, "Begin drawing on context %p (use == %d)", this, m_use_count);
+            qCDebug(lcGraphics, "Begin drawing on context %p (use == %d)", this, m_use_count);
             m_use_count++;
             if (!m_painter)
                 begin_draw(!m_parent && mode == draw_mode_begin);
             else
-                dbg(lvl_debug, "drawing on %p already active", this);
+                qCDebug(lcGraphics, "drawing on %p already active", this);
             break;
         case draw_mode_end:
-            dbg(lvl_debug, "End drawing on context %p (use == %d)", this, m_use_count);
+            qCDebug(lcGraphics, "End drawing on context %p (use == %d)", this, m_use_count);
             m_use_count--;
             if (m_use_count < 0) m_use_count = 0;
             if (m_use_count > 0) {
-                dbg(lvl_debug, "drawing on %p still in use", this);
+                qCDebug(lcGraphics, "drawing on %p still in use", this);
             }
             else if (m_painter) {
                 end_draw();
             }
             else {
-                dbg(lvl_debug, "Context %p not active!", this);
+                qCDebug(lcGraphics, "Context %p not active!", this);
             }
 
-            dbg(lvl_debug, "qt draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
+            qCDebug(lcGraphics, "qt draw took : %lld milliseconds to complete", m_elapsedTimer.elapsed());
             break;
         default:
-            dbg(lvl_debug, "Unknown drawing %d on context %p", mode, this);
+            qCDebug(lcGraphics, "Unknown drawing %d on context %p", mode, this);
             break;
     }
 }
@@ -371,7 +365,6 @@ void GraphicsQt::get_text_bbox(
     int i;
     struct point pt;
     QRect r;
-    //        dbg(lvl_debug,"enter %s %d %d", text, dx, dy);
 
     /* use QFontMetrix for bbox calculation as we do not always have a painter */
     QFontMetrics fm(static_cast<const GraphicsFontQt *>(font)->font());
@@ -452,14 +445,11 @@ void GraphicsQt::hide_native_keyboard(struct graphics_keyboard *kbd) {}
 #pragma region end
 #pragma region GraphicsContext
 
-void GraphicsContextQt::set_linewidth(int w) {
-    //        dbg(lvl_debug,"enter gc=%p, %d", gc, w);
-    m_pen.setWidth(w);
-}
+void GraphicsContextQt::set_linewidth(int w) { m_pen.setWidth(w); }
 
 void GraphicsContextQt::set_dashes(int w, int offset, unsigned char *dash_list, int n) {
     if (n <= 0) {
-        dbg(lvl_error, "Refuse to set dashes without dash pattern");
+        qCCritical(lcGraphics, "Refuse to set dashes without dash pattern");
     }
     /* use Qt dash feature */
     QVector<qreal> dashes;

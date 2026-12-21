@@ -175,6 +175,37 @@ class TestGraphicsPolygons : public QObject {
         }
         QCOMPARE(result, expected);
     }
+
+    void imagePathsCanHaveSize_data() {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<int>("width");
+        QTest::addColumn<int>("height");
+
+        const int unset = IMAGE_W_H_UNSET;
+        QTest::newRow("no size") << "icons/town.png" << "icons/town" << unset << unset;
+        QTest::newRow("size") << "icons/town_48_32.png" << "icons/town" << 48 << 32;
+        QTest::newRow("several numbers") << "a_1_22_333.svg" << "a_1" << 22 << 333;
+        QTest::newRow("only height") << "town_48.png" << "town_48" << unset << unset;
+        QTest::newRow("no number") << "town__48.png" << "town__48" << unset << unset;
+        QTest::newRow("no separator") << "town48_32.png" << "town48_32" << unset << unset;
+        QTest::newRow("nothing before") << "_48_32.png" << "_48_32" << unset << unset;
+        QTest::newRow("only numbers") << "1_2_3.png" << "1" << 2 << 3;
+        QTest::newRow("no extension") << "town_48_32" << "town_48_32" << unset << unset;
+        QTest::newRow("long extension") << "town_48_32.backup" << "town_48_32.backup" << unset << unset;
+        QTest::newRow("extension of four") << "town_48_32.jpeg" << "town" << 48 << 32;
+        QTest::newRow("empty extension") << "town_48_32." << "town" << 48 << 32;
+        QTest::newRow("dot in directory") << "v1.2-beta/town" << "v1.2-beta/town" << unset << unset;
+        QTest::newRow("empty") << "" << "" << unset << unset;
+    }
+
+    void imagePathsCanHaveSize() {
+        QFETCH(QString, path);
+        const ImagePath parts = ImagePath::parse(path);
+        QTEST(parts.name, "name");
+        QTEST(parts.width, "width");
+        QTEST(parts.height, "height");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGraphicsPolygons)

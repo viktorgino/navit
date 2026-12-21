@@ -34,12 +34,13 @@
 
 #include <algorithm>
 
+#include <QRegularExpression>
+
 #include "graphics.h"
 #include "core/logging.h"
 
 extern "C" {
 #include "config.h"
-#include "debug.h"
 #include "string.h"
 #include "draw_info.h"
 #include "point.h"
@@ -174,7 +175,7 @@ int Graphics::set_attr(struct attr *attr) {
     int ret = 1;
     /* FIXME if m_graphicsInterface->doesn't have a setter, we don't even try the generic attrs - is that what we want?
      */
-    dbg(lvl_debug, "enter");
+    qCDebug(lcGraphics, "enter");
     ret = m_graphicsInterface->set_attr(attr);
     if (!ret) ret = set_attr_do(attr);
     return ret != 0;
@@ -456,7 +457,6 @@ void Graphics::image_new_helper(
 
         image->width = width;
         image->height = height;
-        // dbg(lvl_debug, "Trying to load image '%s' for '%s' at %dx%d", new_name, path, width, height);
 
         if (image->width != IMAGE_W_H_UNSET) image->width = dpi_scale(image->width);
         if (image->height != IMAGE_W_H_UNSET) image->height = dpi_scale(image->height);
@@ -466,10 +466,27 @@ void Graphics::image_new_helper(
         if (image->height != IMAGE_W_H_UNSET) image->height = dpi_unscale(image->height);
 
         if (image->priv) {
-            // dbg(lvl_info, "Using image '%s' for '%s' at %dx%d", new_name, path, width, height);
             break;
         }
     }
+}
+
+ImagePath ImagePath::parse(const QString &path) {
+    ImagePath ret;
+    ret.name = path;
+    /* only up to four characters after the last dot are an extension, and only a name with an extension has a size */
+    const qsizetype dot = path.lastIndexOf('.');
+    if (dot < 0 || path.size() - dot > 5) return ret;
+    ret.name = path.left(dot);
+
+    static const QRegularExpression sized(
+        QStringLiteral(R"(\A(.+)_([0-9]+)_([0-9]+)\z)"), QRegularExpression::DotMatchesEverythingOption);
+    if (const QRegularExpressionMatch match = sized.match(ret.name); match.hasMatch()) {
+        ret.name = match.captured(1);
+        ret.width = match.captured(2).toInt();
+        ret.height = match.captured(3).toInt();
+    }
+    return ret;
 }
 
 /**
@@ -484,8 +501,6 @@ void Graphics::image_new_helper(
  * @author Martin Schaller (04/2008)
  */
 const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, int h, int rotate) {
-    int i;
-    char **paths;
     const QString key = QString("%1*%2*%3*%4").arg(path).arg(w).arg(h).arg(rotate);
     if (const auto cached = m_image_cache->find(key); cached != m_image_cache->end()) return cached->second.get();
 
@@ -494,69 +509,21 @@ const struct graphics_image *Graphics::image_new_scaled_rotated(QString &path, i
     image->width = w;
 
     const WordexpPtr we(file_wordexp_new(path.toLocal8Bit().data()));
-    paths = file_wordexp_get_array(we.get());
+    char **paths = file_wordexp_get_array(we.get());
 
-    for (i = 0; i < file_wordexp_get_count(we.get()) && !image->priv; i++) {
-        char *ext;
-        char *s;
-        char *pathi = paths[i];
-        int len = strlen(pathi);
-        int i, k;
-        int newwidth = IMAGE_W_H_UNSET, newheight = IMAGE_W_H_UNSET;
-
-        ext = strrchr(pathi, '.');
-        i = pathi - ext + len;
-
-        /* Dont allow too long or too short file name extensions*/
-        if (ext && ((i > 5) || (i < 1))) ext = nullptr;
-
-        /* Search for _w_h name part, begin from char before extension if it exists */
-        if (ext)
-            s = ext - 1;
-        else
-            s = pathi + len;
-
-        k = 1;
-        while (s > pathi && isdigit(static_cast<unsigned char>(*s))) {
-            if (newheight < 0) newheight = 0;
-            newheight += (*s - '0') * k;
-            k *= 10;
-            s--;
-        }
-
-        if (k > 1 && s > pathi && *s == '_') {
-            k = 1;
-            s--;
-            while (s > pathi && isdigit(static_cast<unsigned char>(*s))) {
-                if (newwidth < 0) newwidth = 0;
-                newwidth += (*s - '0') * k;
-                ;
-                k *= 10;
-                s--;
-            }
-        }
-
-        if (k == 1 || s <= pathi || *s != '_') {
-            newwidth = IMAGE_W_H_UNSET;
-            newheight = IMAGE_W_H_UNSET;
-            if (ext)
-                s = ext;
-            else
-                s = pathi + len;
-        }
-
+    for (int i = 0; i < file_wordexp_get_count(we.get()) && !image->priv; i++) {
+        const QString file = QString::fromLocal8Bit(paths[i]);
+        ImagePath parts = ImagePath::parse(file);
         /* If exact h and w values were given as function parameters, they take precedence over values guessed from the
          * image name */
-        if (w != IMAGE_W_H_UNSET) newwidth = w;
-        if (h != IMAGE_W_H_UNSET) newheight = h;
+        if (w != IMAGE_W_H_UNSET) parts.width = w;
+        if (h != IMAGE_W_H_UNSET) parts.height = h;
 
-        image_new_helper(
-            image.get(), QString::fromLocal8Bit(pathi), QString::fromLocal8Bit(pathi, s - pathi), newwidth, newheight,
-            rotate);
+        image_new_helper(image.get(), file, parts.name, parts.width, parts.height, rotate);
     }
 
     if (!image->priv) {
-        dbg(lvl_warning, "No image for %s", path.toLocal8Bit().data());
+        qCWarning(lcGraphics, "No image for %s", path.toLocal8Bit().data());
         image.reset();
     }
     return (*m_image_cache->insert_or_assign(key, std::move(image)).first).second.get();
@@ -796,7 +763,7 @@ void Graphics::set_z_order(int z_order) { m_current_z_order = z_order; }
  */
 int Graphics::show_native_keyboard(struct graphics_keyboard *kbd) {
     int ret = m_graphicsInterface->show_native_keyboard(kbd);
-    dbg(lvl_debug, "return %d", ret);
+    qCDebug(lcGraphics, "return %d", ret);
     return ret;
 }
 
@@ -1277,7 +1244,8 @@ void Graphics::multiline_label_draw(
     const int max_lines = 10;
     QStringList label_lines = label.split("\n");
     if (label_lines.size() > max_lines) { /* Does label_nblines overflows the number of entries in array label_lines? */
-        dbg(lvl_warning, "Too many lines (%d) in label, truncating to %d", static_cast<int>(label_lines.size()),
+        qCWarning(
+            lcGraphics, "Too many lines (%d) in label, truncating to %d", static_cast<int>(label_lines.size()),
             max_lines);
         label_lines.resize(max_lines);
     }
@@ -1361,7 +1329,7 @@ void Graphics::displayitem_draw_circle(
             multiline_label_draw(dc->gc.get(), gc_background, font, p, di->label, element->getTextSize() + 1);
         }
         else
-            dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
+            qCCritical(lcGraphics, "Failed to get font with size %d", element->getTextSize());
     }
 }
 
@@ -1378,7 +1346,7 @@ void Graphics::displayitem_draw_text(
         }
     }
     else
-        dbg(lvl_error, "Failed to get font with size %d", element->getTextSize());
+        qCCritical(lcGraphics, "Failed to get font with size %d", element->getTextSize());
 }
 
 void Graphics::displayitem_draw_icon(

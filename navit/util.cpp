@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -141,7 +142,9 @@ std::vector<NamePart> split_name(std::string_view name) {
         size_t length = 0;
         if (is_digit(name.front())) {
             while (length < name.size() && is_digit(name[length])) length++;
-            parts.emplace_back(std::atoi(std::string(name.substr(0, length)).c_str()));
+            int number = 0; /* which it stays if it is too big */
+            std::from_chars(name.data(), name.data() + length, number);
+            parts.emplace_back(number);
         }
         else {
             while (length < name.size() && !is_digit(name[length])) length++;
@@ -187,20 +190,15 @@ int compare_names(std::string_view name1, std::string_view name2) {
     return (elements - matches) * MAX_MISMATCH / elements;
 }
 
-/** Get the numbers of a time like "2024-06-20T03:43:10" or "2024-06-20T03:43:10+02:00" */
+/**
+ * @brief Read a time of ISO 8601 like "2024-06-20T03:43:10Z" or "2024-06-20T03:43:10.5+02:00"
+ *
+ * @return It is UTC if it doesn't say otherwise. Not valid if the text is something else.
+ */
 QDateTime parse_time(const char *text) {
-    int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, length = 0;
-    if (!text || std::sscanf(text, "%d-%d-%dT%d:%d:%d%n", &year, &month, &day, &hour, &minute, &second, &length) < 6)
-        return {};
-    const QDateTime time(QDate(year, month, day), QTime(hour, minute, std::min(second, 59)), QTimeZone::UTC);
-    const char *zone = text + length;
-    while (*zone == '.' || (*zone >= '0' && *zone <= '9')) zone++; /* fractions of a second */
-    if (*zone != '+' && *zone != '-') return time;
-    int offset_hour = 0, offset_minute = 0;
-    if (std::sscanf(zone + 1, "%2d:%2d", &offset_hour, &offset_minute) < 2)
-        std::sscanf(zone + 1, "%2d%2d", &offset_hour, &offset_minute);
-    const int offset = (offset_hour * 60 + offset_minute) * 60;
-    return time.addSecs(*zone == '+' ? -offset : offset);
+    QDateTime time = QDateTime::fromString(QString::fromUtf8(text), Qt::ISODate);
+    if (time.isValid() && time.timeSpec() == Qt::LocalTime) time.setTimeZone(QTimeZone::UTC);
+    return time;
 }
 
 }  // namespace

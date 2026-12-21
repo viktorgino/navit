@@ -41,7 +41,6 @@ extern "C" {
 #include <time.h>
 #include <math.h> /* for sqrt from coord.h */
 #include "config.h"
-#include "debug.h"
 #include "coord.h"
 #include "item.h"
 #include "plugin.h"
@@ -67,7 +66,7 @@ Vehicle::Vehicle(NavitInterface &navit, const NavitVehicleConfig &config, NavitV
         connect(pluginObj, SIGNAL(positionChanged(coord_geo)), this, SLOT(onPluginPositionChanged()));
     }
 
-    dbg(lvl_debug, "leave");
+    qCDebug(lcVehicle, "leave");
 }
 Vehicle::~Vehicle() = default;
 
@@ -109,7 +108,7 @@ void Vehicle::set_cursor(LayoutCursor *cursor, int overwrite) {
  */
 void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
     if (angle < 0) angle += 360;
-    dbg(lvl_debug, "point %d,%d", pnt->x, pnt->y);
+    qCDebug(lcVehicle, "point %d,%d", pnt->x, pnt->y);
     m_cursor_pnt = *pnt;
     m_angle = angle;
     m_speed = speed;
@@ -134,7 +133,7 @@ void Vehicle::draw(Graphics *gra, struct point *pnt, int angle, int speed) {
     /* move the cursor point from te center to the top left*/
     m_cursor_pnt.x -= (m_real_w / 2);
     m_cursor_pnt.y -= (m_real_h / 2);
-    dbg(lvl_debug, "real point %d,%d real size %d,%d", m_cursor_pnt.x, m_cursor_pnt.y, m_real_w, m_real_h);
+    qCDebug(lcVehicle, "real point %d,%d real size %d,%d", m_cursor_pnt.x, m_cursor_pnt.y, m_real_w, m_real_h);
 
     if (!m_gra) {
         QColor c;

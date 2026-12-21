@@ -49,7 +49,6 @@
 #include "runtime_paths.h"
 
 extern "C" {
-#include "debug.h"
 #include "callback.h"
 #include "item.h"
 #include "projection.h"
@@ -139,7 +138,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     /* both are emitted from the core thread */
     connect(&m_graphics, &Graphics::resized, this, &Navit::handle_resize, Qt::DirectConnection);
     connect(&m_graphics, &Graphics::predraw, this, &Navit::predraw, Qt::DirectConnection);
-    dbg(lvl_debug, "return %p", this);
+    qCDebug(lcCore, "return %p", this);
 
     init();
 
@@ -166,7 +165,7 @@ struct mapset *Navit::get_mapset() {
         return m_plugins.getMapset();
     }
     else {
-        dbg(lvl_error, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
+        qCCritical(lcCore, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
     }
     return nullptr;
 }
@@ -187,9 +186,9 @@ char *Navit::get_user_data_directory(int create) {
     char *dir;
     dir = getenv("NAVIT_USER_DATADIR");
     if (create && !file_exists(dir)) {
-        dbg(lvl_debug, "creating dir %s", dir);
+        qCDebug(lcCore, "creating dir %s", dir);
         if (file_mkdir(dir, 1)) {
-            dbg(lvl_error, "failed creating dir %s", dir);
+            qCCritical(lcCore, "failed creating dir %s", dir);
             return nullptr;
         }
     }
@@ -719,9 +718,9 @@ int Navit::init() {
     m_w = 0;
     m_h = 0;
 
-    dbg(lvl_info, "enter graphics %p", &m_graphics);
-    dbg(lvl_info, "Initializing graphics");
-    dbg(lvl_info, "Setting Vehicle");
+    qCInfo(lcCore, "enter graphics %p", &m_graphics);
+    qCInfo(lcCore, "Initializing graphics");
+    qCInfo(lcCore, "Setting Vehicle");
     use_vehicle();
     load_dynamic_mapsets();
     if (Router *router = m_plugins.getRoute()) {
@@ -729,7 +728,7 @@ int Navit::init() {
         connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
     }
     if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
-    dbg(lvl_info, "Setting Center");
+    qCInfo(lcCore, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
         if (const std::optional<Point2i> position = from_geo(m_trans.pro(), *center)) m_trans.setCenter(*position);
     }
@@ -737,15 +736,15 @@ int Navit::init() {
     set_cursor();
 
     m_ready |= 1;
-    dbg(lvl_info, "ready=%d", m_ready);
+    qCInfo(lcCore, "ready=%d", m_ready);
     if (m_ready == 3) draw_async(1);
     return 0;
 }
 
 void Navit::load_dynamic_mapsets() {
-    dbg(lvl_info, "Adding dynamic maps to mapset");
+    qCInfo(lcCore, "Adding dynamic maps to mapset");
     if (m_plugins.getMapsets().size() == 0) {
-        dbg(lvl_error, "FATAL: No mapset available. Please add a (valid) mapset to your configuration.");
+        qCCritical(lcCore, "FATAL: No mapset available. Please add a (valid) mapset to your configuration.");
         exit(1);
     }
 
@@ -788,7 +787,7 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
     const int w = m_trans.width(), h = m_trans.height();
 
     m_trans.setCenter({std::midpoint(r->rl.x, r->lu.x), std::midpoint(r->rl.y, r->lu.y)});
-    dbg(lvl_debug, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
+    qCDebug(lcCore, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
     while (scale < 1 << 20) {
         m_trans.setScale(scale);
         const std::optional<Point2i> p1 = m_trans.toScreen(m_trans.pro(), to_point2i(r->lu));
@@ -799,7 +798,7 @@ void Navit::zoom_to_rect(struct coord_rect *r) {
         if (visible(p1) && visible(p2)) break;
         scale *= 2;
     }
-    dbg(lvl_debug, "scale=%d (0x%x) of %d (0x%x)", scale, scale, 1 << 20, 1 << 20);
+    qCDebug(lcCore, "scale=%d (0x%x) of %d (0x%x)", scale, scale, 1 << 20, 1 << 20);
     if (m_ready == 3) draw_async(0);
 }
 
@@ -880,7 +879,7 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
 
     float offset = m_config.radius;  // Cursor offset from the center of the screen (percent).
 
-    dbg(lvl_debug, "width=%d height=%d", width, height);
+    qCDebug(lcCore, "width=%d height=%d", width, height);
 
     if (m_config.orientation == -1 || keep_orientation) {
         p->x = 50 * width / 100;
@@ -901,7 +900,7 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
         if (dir) *dir = m_config.orientation;
     }
 
-    dbg(lvl_debug, "x=%d y=%d, offset=%f", p->x, p->y, offset);
+    qCDebug(lcCore, "x=%d y=%d, offset=%f", p->x, p->y, offset);
 
     return 1;
 }
@@ -1017,7 +1016,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
     struct coord co = to_coord(m_trans.center());
     long zoom;
 
-    dbg(lvl_debug, "enter, this_=%p, attr=%p (%s), init=%d", this, attr, attr_to_name(attr->type), init);
+    qCDebug(lcCore, "enter, this_=%p, attr=%p (%s), init=%d", this, attr, attr_to_name(attr->type), init);
 
     switch (attr->type) {
         case attr_autozoom:
@@ -1029,7 +1028,7 @@ int Navit::set_attr_do(struct attr *attr, int init) {
             break;
         case attr_center:
             transform_from_geo(m_trans.pro(), attr->u.coord_geo, &co);
-            dbg(lvl_debug, "0x%x,0x%x", co.x, co.y);
+            qCDebug(lcCore, "0x%x,0x%x", co.x, co.y);
             m_trans.setCenter(to_point2i(co));
             break;
         case attr_drag_bitmap:
@@ -1248,7 +1247,7 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             break;
         default:
             qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-            dbg(lvl_debug, "calling generic getter method for attribute type %s", attr_to_name(type));
+            qCDebug(lcCore, "calling generic getter method for attribute type %s", attr_to_name(type));
             // return navit_object_get_attr(&m_navit_object, type, attr, iter);
             return 1;
     }
@@ -1605,11 +1604,11 @@ void Navit::layout_switch() {
     const SunTimes sun =
         sun_times(date.year(), date.month(), date.day(), position.lng, position.lat, m_config.sunrise_degrees);
     if (sun.kind != SunTimes::Kind::normal) {
-        dbg(lvl_debug, "near the pole sun never rises/sets, so we should never switch profiles");
+        qCDebug(lcCore, "near the pole sun never rises/sets, so we should never switch profiles");
         return;
     }
     const bool is_day = sun.is_up(time.time().msecsSinceStartOfDay() / 3600000.0);
-    dbg(lvl_debug, "sunrise %.2f, sunset %.2f, day %d", sun.rise, sun.set, is_day);
+    qCDebug(lcCore, "sunrise %.2f, sunset %.2f, day %d", sun.rise, sun.set, is_day);
     if (const QString &layout = is_day ? day_layout : night_layout; !layout.isEmpty()) set_layout_by_name(layout);
 }
 
@@ -1735,7 +1734,7 @@ void Navit::shutdown() {
 }
 
 Navit::~Navit() {
-    dbg(lvl_debug, "enter %p", this);
+    qCDebug(lcCore, "enter %p", this);
     shutdown();
     m_displaylist.draw_cancel();
 

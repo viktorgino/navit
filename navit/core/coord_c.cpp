@@ -28,11 +28,11 @@
 
 #include "core/coordinates.h"
 #include "core/geometry.h"
+#include "core/logging.h"
 #include "core/map_transform.h"
 
 extern "C" {
 #include "attr.h"
-#include "debug.h"
 #include "transform.h"
 }
 
@@ -70,13 +70,6 @@ int coord_parse(const char *text, enum projection pro, struct coord *result) {
     if (!parsed) return 0;
     *result = to_coord(parsed->toMap(pro));
     return parsed->length;
-}
-
-void coord_print(enum projection pro, struct coord *c, FILE *out) {
-    const auto sign = [](int value) { return value < 0 ? "-" : ""; };
-    const auto absolute = [](int value) { return value < 0 ? 0u - static_cast<unsigned>(value) : value; };
-    fprintf(
-        out, "%s: %s0x%x %s0x%x\n", projection_to_name(pro), sign(c->x), absolute(c->x), sign(c->y), absolute(c->y));
 }
 
 int coord_rect_overlap(struct coord_rect *a, struct coord_rect *b) {
@@ -121,7 +114,7 @@ double transform_polyline_length(enum projection pro, struct coord *c, int count
 
 void transform_project(enum projection pro, struct coord *c, int distance, int angle, struct coord *res) {
     if (pro != projection_mg) {
-        dbg(lvl_error, "Unsupported projection: %d", pro);
+        qCCritical(lcCore, "Unsupported projection: %d", pro);
         return;
     }
     *res = to_coord(point_in_direction(to_point2i(*c), distance, angle));

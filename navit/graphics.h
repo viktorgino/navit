@@ -33,6 +33,7 @@
 
 #include <QObject>
 #include <QDebug>
+#include <QString>
 
 #include "NavitInterfaces.h"
 #include "config_loader_layout.h"
@@ -83,6 +84,15 @@ struct graphics_keyboard {
 
 /** Magic value for unset/unspecified width/height. */
 inline constexpr int IMAGE_W_H_UNSET = -1;
+
+/** @brief What the path of an image says about it, see Graphics::image_new_scaled_rotated() */
+struct ImagePath {
+    QString name;                /**< The path without the size and the extension */
+    int width = IMAGE_W_H_UNSET; /**< Of a name that ends with the size, like `name_48_32.png` */
+    int height = IMAGE_W_H_UNSET;
+
+    static ImagePath parse(const QString &path);
+};
 
 /** @brief The functions to be implemented by graphics plugins.
  *

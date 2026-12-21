@@ -21,6 +21,8 @@
 
 #include <QDateTime>
 
+#include "core/logging.h"
+
 std::unique_ptr<NavitVehiclePlugin> VehicleDemoFactory::instantiate(NavitInterface *navit, const NavitVehicleConfig &) {
     return std::make_unique<VehicleDemo>(navit);
 }
@@ -28,7 +30,7 @@ std::unique_ptr<NavitVehiclePlugin> VehicleDemoFactory::instantiate(NavitInterfa
 VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(parent), m_navit(navit) {
     assert(navit);
 
-    dbg(lvl_debug, "enter");
+    qCDebug(lcVehicle, "enter");
     m_interval = 1000;
     m_config_speed = 40;
     m_height = -10;
@@ -63,7 +65,7 @@ int VehicleDemo::set_attr_do(struct attr *attr) {
                 emit positionValidChanged(m_valid);
             }
             m_position_set = 1;
-            dbg(lvl_debug, "position_set %f %f", m_geo.lat, m_geo.lng);
+            qCDebug(lcVehicle, "position_set %f %f", m_geo.lat, m_geo.lng);
             break;
         case attr_profilename:
         case attr_source:
@@ -73,7 +75,7 @@ int VehicleDemo::set_attr_do(struct attr *attr) {
             // Ignore; used by Navit's infrastructure, but not relevant for this vehicle.
             break;
         default:
-            dbg(lvl_error, "unsupported attribute %s", attr_to_name(attr->type));
+            qCCritical(lcVehicle, "unsupported attribute %s", attr_to_name(attr->type));
             return 0;
     }
     return 1;
@@ -83,7 +85,7 @@ int VehicleDemo::set_attr(struct attr *attr) { return set_attr_do(attr); }
 
 void VehicleDemo::timer() {
     int len = static_cast<int>((m_config_speed * m_interval / 1000.0) / 3.6);
-    dbg(lvl_debug, "###### Entering simulation loop");
+    qCDebug(lcVehicle, "###### Entering simulation loop");
     if (!m_config_speed) return;
     Router *router = m_router ? m_router.data() : (m_navit ? m_navit->get_route() : nullptr);
     const RouteResult res = router ? router->result() : RouteResult{};
@@ -98,7 +100,7 @@ void VehicleDemo::timer() {
 
     if (points.size() < 2) {
         if (m_speed != 0) {
-            dbg(lvl_warning, "Routing finished setting speed to 0");
+            qCWarning(lcVehicle, "Routing finished setting speed to 0");
             m_speed = 0;
             emit positionChanged(m_geo);
         }
@@ -111,7 +113,7 @@ void VehicleDemo::timer() {
     m_position_set = 0;
     struct coord pos{points[0].x, points[0].y};
     if (m_last.x == pos.x && m_last.y == pos.y && m_speed != 0) {
-        dbg(lvl_warning, "endless loop");
+        qCWarning(lcVehicle, "endless loop");
         m_speed = 0;
         emit positionChanged(m_geo);
     }
@@ -145,7 +147,7 @@ void VehicleDemo::timer() {
             else {
                 ci = c;
                 m_speed = 0;
-                dbg(lvl_debug, "destination reached");
+                qCDebug(lcVehicle, "destination reached");
             }
             transform_to_geo(projection_mg, &ci, &m_geo);
             if (!m_valid) {

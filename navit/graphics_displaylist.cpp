@@ -18,13 +18,13 @@ void GraphicsDisplayList::load_mapset(
     struct mapset *mapset, const Transform &trans, Layout *layout, int async, int flags) {
     const int order = trans.order();
 
-    dbg(lvl_debug, "enter");
+    qCDebug(lcGraphics, "enter");
     if (busy) {
         if (async == 1) return;
         do_draw(1, flags);
     }
     xdisplay_free();
-    dbg(lvl_debug, "order=%d", order);
+    qCDebug(lcGraphics, "order=%d", order);
 
     m_display_context.gra = &m_graphics;
     m_mapset = mapset;

@@ -25,9 +25,7 @@
 #include <cmath>
 #include <numbers>
 
-extern "C" {
-#include "debug.h"
-}
+#include "core/logging.h"
 
 using std::numbers::pi;
 
@@ -296,7 +294,7 @@ std::optional<MapCoord> projection_from_text(std::string_view name) {
 
     const std::optional<char> column = scanner.letter(), row = scanner.letter();
     if (band < first_band || band > last_band) {
-        dbg(lvl_error, "invalid zone field '%c'", *band_letter);
+        qCCritical(lcCore, "invalid zone field '%c'", *band_letter);
         return std::nullopt;
     }
     if (!column || !row || utm_letter(*column) < 0 || utm_letter(*row) < 0) return std::nullopt;
@@ -325,7 +323,7 @@ std::optional<ParsedCoordinate> parse_coordinate(std::string_view text) {
         if (name != "geo") {
             const std::optional<MapCoord> pro = projection_from_text(name);
             if (!pro) {
-                dbg(lvl_error, "Unknown projection: %.*s", static_cast<int>(name.size()), name.data());
+                qCCritical(lcCore, "Unknown projection: %.*s", static_cast<int>(name.size()), name.data());
                 return std::nullopt;
             }
             offset = *pro;
