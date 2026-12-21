@@ -56,6 +56,8 @@ struct RouteTrafficPenalty {
     int maxspeed = 0;    /**< Capped speed in km/h (0 = no speed cap) */
     bool closed = false; /**< True if the segment is impassable */
     int direction = 0;   /**< +1 = forward only, -1 = reverse only, 0 = both directions */
+
+    bool operator==(const RouteTrafficPenalty &) const = default;
 };
 
 /**
@@ -190,7 +192,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     int destinationDistance() const { return m_destinationDistance; }
     projection routeProjection() const { return m_pro; }
 
-    /** Set or replace traffic penalties (triggers async reroute if a destination is active) */
+    /** Set or replace traffic penalties (triggers async reroute if they changed and a destination is active) */
     void setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async = true);
     void clearTrafficPenalties(bool async = true);
 
@@ -259,15 +261,6 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void routeUpdated(const RouteResult &result);
 
    private:
-    struct ItemRefHash {
-        std::size_t operator()(const ItemRef &r) const noexcept {
-            const std::size_t h1 = std::hash<int>{}(r.id_hi);
-            const std::size_t h2 = std::hash<int>{}(r.id_lo);
-            const std::size_t h3 = std::hash<void *>{}(r.map);
-            return h1 ^ (h2 << 1) ^ (h3 << 2);
-        }
-    };
-
     struct StartState {
         bool valid = false;
         Point2i pos{};
@@ -286,6 +279,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     StartState m_start;
     std::vector<RouteWaypoint> m_waypoints;
     std::vector<RouteTrafficPenalty> m_penalties;
+    bool m_graphOutdated = false; /**< A new graph was requested, but the calculation hasn't finished yet */
 
     mutable std::mutex m_mutex;
     std::shared_ptr<const RouteGraph> m_graph;

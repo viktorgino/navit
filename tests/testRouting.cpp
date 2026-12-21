@@ -288,6 +288,42 @@ class TestRouting : public QObject {
         QVERIFY(router.contains(directItem));
     }
 
+    /** Traffic information that arrives while the graph is being built must not bring back the graph of the old route
+     */
+    void trafficDuringGraphBuild() {
+        const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map != nullptr);
+        const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
+        QVERIFY(mapset != nullptr);
+
+        Router router;
+        router.setMapSet(MapSet(mapset.get()));
+        router.setProfile(profile("car"));
+        router.setPosition(makePoint(48.0970, 11.4993), projection_mg, false);
+        router.setDestination(makeWaypoint(48.1030, 11.5031), false);
+        QCOMPARE(router.result().status, RouteStatus::DoneNew);
+        const std::shared_ptr<const RouteGraph> old_graph = router.graph();
+        const ItemRef first = router.result().segments.front().item;
+
+        /* the old graph only has the streets around the old route. That can't be seen here, because the map is so small
+         * that the graph always has all of it. */
+        router.setDestination(makeWaypoint(48.1011, 11.5055), true);
+        router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 100}}, true);
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(router.result().status, RouteStatus::DoneNew);
+        QVERIFY(router.graph() != old_graph);
+
+        /* the graph is kept if only the traffic changes */
+        const std::shared_ptr<const RouteGraph> new_graph = router.graph();
+        router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 200}}, true);
+        QTRY_VERIFY(!router.isRunning());
+        QVERIFY(router.graph() == new_graph);
+
+        /* nothing to do if nothing has changed */
+        router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 200}}, true);
+        QVERIFY(!router.isRunning());
+    }
+
     /** Multi-waypoint removal, incremental tracking updates, off-route reroute, and destinationReached */
     void multiWaypointTrackingAndOffRoute() {
         const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <functional>
+
 extern "C" {
 #include "item.h"
 }
@@ -45,4 +48,13 @@ struct ItemRef {
     struct map *map = nullptr;
 
     bool operator==(const ItemRef &) const = default;
+};
+
+struct ItemRefHash {
+    std::size_t operator()(const ItemRef &r) const noexcept {
+        const std::size_t h1 = std::hash<int>{}(r.id_hi);
+        const std::size_t h2 = std::hash<int>{}(r.id_lo);
+        const std::size_t h3 = std::hash<void *>{}(r.map);
+        return h1 ^ (h2 << 1) ^ (h3 << 2);
+    }
 };

@@ -4,6 +4,7 @@
 #include <climits>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <QMetaObject>
@@ -107,13 +108,32 @@ struct SnappedEndpoint {
     double snapDist = 0;  /**< Distance in meters from raw point to projected */
 };
 
-const RouteTrafficPenalty *findPenalty(
-    const std::vector<RouteTrafficPenalty> &penalties, const ItemRef &item, int dir) {
-    for (const RouteTrafficPenalty &p : penalties) {
-        if (p.item == item && (p.direction == 0 || p.direction == dir)) return &p;
+/** Finds the penalty of a street without going through all of them. It refers to the list it was made from. */
+class PenaltyIndex {
+   public:
+    explicit PenaltyIndex(const std::vector<RouteTrafficPenalty> &penalties) {
+        m_streets.reserve(penalties.size());
+        for (const RouteTrafficPenalty &p : penalties) {
+            Directions &directions = m_streets[p.item];
+            if (p.direction >= 0 && !directions.forward) directions.forward = &p;
+            if (p.direction <= 0 && !directions.reverse) directions.reverse = &p;
+        }
     }
-    return nullptr;
-}
+
+    const RouteTrafficPenalty *find(const ItemRef &item, int dir) const {
+        if (m_streets.empty()) return nullptr;
+        const auto it = m_streets.find(item);
+        if (it == m_streets.end()) return nullptr;
+        return dir > 0 ? it->second.forward : it->second.reverse;
+    }
+
+   private:
+    struct Directions {
+        const RouteTrafficPenalty *forward = nullptr;
+        const RouteTrafficPenalty *reverse = nullptr;
+    };
+    std::unordered_map<ItemRef, Directions, ItemRefHash> m_streets;
+};
 
 bool checkAccessRestrictions(const VehicleProfile &profile, const RouteGraph::EdgeData &edge) {
     if ((edge.flags & AF_DANGEROUS_GOODS) && (profile.dangerous_goods & edge.dangerousGoods)) return false;
@@ -136,9 +156,9 @@ int computeSegmentTime(int lenMeters, int speedKmh, int delayTenths) {
 
 int computeEdgeCost(
     const VehicleProfile &profile, const RouteGraph::EdgeData &edge, int lenMeters, int dir,
-    const std::vector<RouteTrafficPenalty> &penalties) {
+    const PenaltyIndex &penalties) {
     if (!profile.allows(edge.flags, dir > 0)) return kInf;
-    const RouteTrafficPenalty *pen = findPenalty(penalties, edge.item, dir);
+    const RouteTrafficPenalty *pen = penalties.find(edge.item, dir);
     const int speed = Router::segmentWeightSpeed(profile, edge, pen);
     if (speed <= 0) return kInf;
     int cost = computeSegmentTime(lenMeters, speed, pen ? pen->delay : 0);
@@ -148,25 +168,25 @@ int computeEdgeCost(
 
 int computeEdgeEta(
     const VehicleProfile &profile, const RouteGraph::EdgeData &edge, int lenMeters, int dir,
-    const std::vector<RouteTrafficPenalty> &penalties) {
-    const RouteTrafficPenalty *pen = findPenalty(penalties, edge.item, dir);
+    const PenaltyIndex &penalties) {
+    const RouteTrafficPenalty *pen = penalties.find(edge.item, dir);
     const int speed = Router::segmentEtaSpeed(profile, edge, pen);
     if (speed <= 0) return kInf;
     return computeSegmentTime(lenMeters, speed, pen ? pen->delay : 0);
 }
 
 std::optional<SnappedEndpoint> snapPointToGraph(
-    const RouteGraph &graph, Point2i target, const VehicleProfile &profile,
-    const std::vector<RouteTrafficPenalty> &penalties, const std::optional<ItemRef> &preferredItem = std::nullopt) {
+    const RouteGraph &graph, Point2i target, const VehicleProfile &profile, const PenaltyIndex &penalties,
+    const std::optional<ItemRef> &preferredItem = std::nullopt) {
     std::optional<SnappedEndpoint> best;
     int bestDistSq = std::numeric_limits<int>::max();
 
     const auto considerEdge = [&](uint32_t eIdx) {
         const RouteGraph::EdgeData &edge = graph.edges[eIdx];
         const bool canFwd = profile.allows(edge.flags, true) &&
-                            Router::segmentWeightSpeed(profile, edge, findPenalty(penalties, edge.item, 1)) > 0;
+                            Router::segmentWeightSpeed(profile, edge, penalties.find(edge.item, 1)) > 0;
         const bool canRev = profile.allows(edge.flags, false) &&
-                            Router::segmentWeightSpeed(profile, edge, findPenalty(penalties, edge.item, -1)) > 0;
+                            Router::segmentWeightSpeed(profile, edge, penalties.find(edge.item, -1)) > 0;
         if (!canFwd && !canRev) return;
 
         const std::span<const Point2i> coords(graph.coordPool.data() + edge.coordOffset, edge.coordCount);
@@ -307,7 +327,7 @@ struct LegSolution {
 
 LegSolution solveLeg(
     const RouteGraph &graph, const SnappedEndpoint &startEp, int startStreetDir, const SnappedEndpoint &dstEp,
-    int legIndex, const VehicleProfile &profile, const std::vector<RouteTrafficPenalty> &penalties, int maxWeightSpeed,
+    int legIndex, const VehicleProfile &profile, const PenaltyIndex &penalties, int maxWeightSpeed,
     const std::atomic<bool> *canceled) {
     LegSolution sol;
     const RouteGraph::EdgeData &startEdge = graph.edges[startEp.edgeIdx];
@@ -873,10 +893,11 @@ RouteResult Router::solve(
         return res;
     }
 
+    const PenaltyIndex penaltyIndex(penalties);
     int maxWeightSpeed = 0;
     for (const auto &[type, rp] : profile.roads) maxWeightSpeed = std::max(maxWeightSpeed, rp.route_weight);
 
-    std::optional<SnappedEndpoint> curEp = snapPointToGraph(graph, startPos, profile, penalties, startItem);
+    std::optional<SnappedEndpoint> curEp = snapPointToGraph(graph, startPos, profile, penaltyIndex, startItem);
     if (!curEp) {
         res.status = RouteStatus::NotFound;
         return res;
@@ -889,7 +910,7 @@ RouteResult Router::solve(
         const Point2i dstPt = waypoints[legIdx].pro == graph.pro
                                   ? waypoints[legIdx].point
                                   : convert_projection(waypoints[legIdx].point, waypoints[legIdx].pro, graph.pro);
-        const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, dstPt, profile, penalties);
+        const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, dstPt, profile, penaltyIndex);
         if (!dstEp) {
             res.segments.clear();
             res.totalDistance = 0;
@@ -899,7 +920,7 @@ RouteResult Router::solve(
         }
 
         LegSolution leg = solveLeg(
-            graph, *curEp, curDir, *dstEp, static_cast<int>(legIdx), profile, penalties, maxWeightSpeed, canceled);
+            graph, *curEp, curDir, *dstEp, static_cast<int>(legIdx), profile, penaltyIndex, maxWeightSpeed, canceled);
         if (canceled && canceled->load(std::memory_order_relaxed)) return res;
         if (!leg.found) {
             res.segments.clear();
@@ -967,6 +988,7 @@ void Router::setProfile(const VehicleProfile *profile) {
 }
 
 void Router::setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async) {
+    if (penalties == m_penalties) return;
     m_penalties = std::move(penalties);
     if (!m_waypoints.empty() && m_start.valid && m_profile) triggerUpdate(false, async);
 }
@@ -1093,8 +1115,9 @@ bool Router::tryIncrementalUpdate() {
     const int newLen = static_cast<int>(polyline_length(m_pro, trimmed));
     if (g && first.edgeIdx < g->edges.size() && m_profile) {
         const RouteGraph::EdgeData &ed = g->edges[first.edgeIdx];
-        first.duration = computeEdgeEta(*m_profile, ed, newLen, first.direction, m_penalties);
-        first.routeCost = computeEdgeCost(*m_profile, ed, newLen, first.direction, m_penalties);
+        const PenaltyIndex penalties(m_penalties);
+        first.duration = computeEdgeEta(*m_profile, ed, newLen, first.direction, penalties);
+        first.routeCost = computeEdgeCost(*m_profile, ed, newLen, first.direction, penalties);
     }
     else if (first.length > 0) {
         first.duration = std::max(1, static_cast<int>((static_cast<int64_t>(first.duration) * newLen) / first.length));
@@ -1168,6 +1191,10 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
         return;
     }
 
+    /* this may replace a calculation that would have made a new graph, the old one is for other destinations then */
+    rebuildGraph |= m_graphOutdated;
+    m_graphOutdated = rebuildGraph;
+
     cancel();
     auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
@@ -1234,6 +1261,7 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
 
 void Router::applyResult(RouteResult res, std::shared_ptr<const RouteGraph> newGraph) {
     const RouteStatus status = res.status;
+    m_graphOutdated = false;
     {
         std::lock_guard lock(m_mutex);
         m_graph = std::move(newGraph);
