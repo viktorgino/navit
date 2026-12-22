@@ -1,5 +1,5 @@
 set(CMAKE_AUTOMOC ON)
-navit_add_plugin(map_textfile TextfileMapPlugin textfile.c textfile_plugin.cpp)
+navit_add_plugin(map_textfile TextfileMapPlugin textfile.cpp)
 target_link_libraries(map_textfile PRIVATE Qt6::Core)
 target_include_directories(map_textfile PRIVATE "../" "../../" "../../includes")
 target_compile_definitions(map_textfile PRIVATE MODULE=map_textfile)

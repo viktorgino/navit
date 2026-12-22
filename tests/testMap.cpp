@@ -1,3 +1,4 @@
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -213,6 +214,50 @@ class TestMap : public QObject {
         QVERIFY(read(map, MapSelection{{5000000, 5000000, 5001000, 5001000}, 14}).empty());
         /* the corner of the tile */
         QCOMPARE(read(map, MapSelection{{1300000, 6140000, 1400000, 6200000}, 14}).size(), size_t(2));
+    }
+
+    void textfileHasTypedValues() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("map.txt");
+        /* the file may be created after the map is opened */
+        const Map map = MapFixture::open("textfile", path);
+        QVERIFY(map);
+        QVERIFY(read(map).empty());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(
+            "type=street_0 label=\"a \\\"b\\\" \\\\\" street_name=c maxspeed=-5 order=3-17 speed_range=-9 "
+            "angle_range=7 "
+            "sequence_range=4- item_type=poi_fuel position_coord_geo=\"11.5 48.25\"\n"
+            "11.5 48.25\n");
+        file.close();
+
+        const std::unique_ptr<ItemReader> reader = map.driver().read({});
+        QVERIFY(reader->next() == ItemReader::Step::Item);
+        QVERIFY(reader->item().type == type_street_0);
+        const auto value = [&](enum attr_type type) {
+            Attribute ret;
+            size_t position = 0;
+            return reader->attribute(type, position, ret) ? ret.value : AttributeValue();
+        };
+        const auto is = [&](enum attr_type type, const auto &expected) {
+            const AttributeValue actual = value(type);
+            const auto *typed = std::get_if<std::decay_t<decltype(expected)>>(&actual);
+            return typed && *typed == expected;
+        };
+        QVERIFY(is(attr_label, std::string_view("a \"b\" \\")));
+        QVERIFY(is(attr_street_name, std::string_view("c")));
+        QVERIFY(is(attr_maxspeed, -5));
+        QVERIFY(is(attr_order, AttributeRange{3, 17}));
+        QVERIFY(is(attr_speed_range, AttributeRange{0, 9}));
+        QVERIFY(is(attr_angle_range, AttributeRange{7, 7}));
+        QVERIFY(is(attr_sequence_range, AttributeRange{4, 32767}));
+        QVERIFY(is(attr_item_type, ItemType(type_poi_fuel)));
+        const AttributeValue position = value(attr_position_coord_geo);
+        const auto *geo = std::get_if<GeoCoord>(&position);
+        QVERIFY(geo && geo->lat == 48.25 && geo->lng == 11.5);
+        QVERIFY(value(attr_town_name).index() == 0);
+        QVERIFY(reader->next() == ItemReader::Step::End);
     }
 
     void readsItemById() {

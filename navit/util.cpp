@@ -88,35 +88,6 @@ char *str_escape(int mode, const char *in) {
     return c_string(out);
 }
 
-/**
- * @brief Copy a string from @p src to @p dest, unescaping characters
- *
- * @note Escaped characters are "\\\\" (double backslash) resulting in '\\' (single backslash)
- *       and "\\\"" (backslash followed by double quote), resulting in '"' (double quote)
- *       but we will escape any other character, for example "\\ " will result in ' ' (space)
- *       This is the reverse of function str_escape, except that we assume (and only support) unescaping mode
- * escape_mode_quote here
- *
- * @param[out] dest The location where to store the unescaped string
- * @param[in] src The source string to copy (and to unescape)
- * @param n The maximum amount of bytes copied into dest. Warning: If there is no null byte among the n bytes written to
- * dest, the string placed in dest will not be null-terminated.
- *
- * @return A pointer to the destination string @p dest
- */
-char *strncpy_unescape(char *dest, const char *src, size_t n) {
-    size_t length = 0;
-    for (; length < n && *src; src++) {
-        if (*src == '\\') src++;
-        dest[length] = *src;
-        /* A backslash at the end isn't really sane, but we will silently accept this case */
-        if (!*src) return dest;
-        length++;
-    }
-    if (length < n) dest[length] = '\0'; /* Add a trailing '\0' if any room is remaining */
-    return dest;
-}
-
 namespace {
 
 /** A part of the name of a road, either a number or lower case text */

@@ -84,8 +84,8 @@ class TestLogging : public QObject {
         };
         add("/home/me/navit/navit/route.c", "navit.route");
         add("/home/me/navit/map/navit/navit/track.c", "navit.track");
-        add("/home/me/navit/navit/map/binfile/binfile.c", "navit.map");
-        add("C:\\src\\navit\\navit\\map\\binfile\\binfile.c", "navit.map");
+        add("/home/me/navit/navit/map/binfile/binfile.cpp", "navit.map");
+        add("C:\\src\\navit\\navit\\map\\binfile\\binfile.cpp", "navit.map");
         add("C:\\src\\navit\\navit\\graphics\\gui\\navithelper.cpp", "navit.gui");
         add("C:/src/navit/navit/graphics/graphics_qt.cpp", "navit.graphics");
         add("/src/navit/graphics_displaylist.cpp", "navit.graphics");

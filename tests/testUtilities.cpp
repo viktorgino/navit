@@ -296,10 +296,6 @@ class TestUtilities : public QObject {
         QCOMPARE(text(str_escape(escape_mode_string, in)), "\"a \\\"b\\\" & <c>'d'</c> \\\\\"");
         QCOMPARE(text(str_escape(escape_mode_quote, in)), "a \\\"b\\\" & <c>'d'</c> \\\\");
         QCOMPARE(text(str_escape(escape_mode_html, in)), "a &quot;b&quot; &amp; &lt;c&gt;&apos;d&apos;&lt;/c&gt; \\");
-        char out[8] = "xxxxxxx";
-        QCOMPARE(strncpy_unescape(out, "a\\\"b\\\\", sizeof(out)), "a\"b\\");
-        strncpy_unescape(out, "123456789", 4);
-        QCOMPARE(QByteArray(out, 4), "1234");
     }
 
     void comparesRoadNumbers() {

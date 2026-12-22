@@ -120,31 +120,15 @@ class TestObjects : public QObject {
     /** They are part of the attribute, not in a memory block of their own */
     void ranges() {
         QFETCH(const QString, name);
-        struct attr *attr = attr_new_from_text(name.toUtf8(), "3-17");
-        QVERIFY(attr);
-        struct attr *copy = attr_dup(attr);
-        attr_free(attr);
+        struct attr attr{};
+        attr.type = attr_from_name(name.toUtf8());
+        attr.u.range = {3, 17};
+        struct attr *copy = attr_dup(&attr);
         QCOMPARE(copy->u.range.min, 3);
         QCOMPARE(copy->u.range.max, 17);
         QCOMPARE(attr_data_size(copy), int(sizeof(struct range)));
         QCOMPARE(attr_data_get(copy), static_cast<void *>(&copy->u.range));
         attr_free(copy);
-    }
-
-    void emptyItemTypes() {
-        for (const char *text : {"", ",", "no_such_type"}) {
-            struct attr *attr = attr_new_from_text("item_types", text);
-            QVERIFY(attr);
-            QVERIFY(attr->u.item_types);
-            QCOMPARE(attr->u.item_types[0], type_none);
-            QCOMPARE(attr_data_size(attr), int(sizeof(enum item_type)));
-            attr_free(attr);
-        }
-        struct attr *attr = attr_new_from_text("item_types", "poi_fuel,town_label");
-        QCOMPARE(attr->u.item_types[0], type_poi_fuel);
-        QCOMPARE(attr->u.item_types[1], type_town_label);
-        QCOMPARE(attr->u.item_types[2], type_none);
-        attr_free(attr);
     }
 
     void setsTheSameObjectAgain() {

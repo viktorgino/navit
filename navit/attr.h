@@ -211,7 +211,6 @@ extern "C" {
     /* prototypes */
     enum attr_type attr_from_name(const char *name);
     char *attr_to_name(enum attr_type attr);
-    struct attr *attr_new_from_text(const char *name, const char *value);
     char *attr_to_text_ext(
         struct attr *attr, char *sep, enum attr_format fmt, enum attr_format def_fmt, struct map *map);
     char *attr_to_text(struct attr *attr, struct map *map, int pretty);
@@ -231,7 +230,6 @@ extern "C" {
     void attr_list_free(struct attr **attrs);
     struct attr **attr_list_dup(struct attr **attrs);
     struct attr **attr_list_append(struct attr **attrs, struct attr *attr);
-    int attr_from_line(const char *line, const char *name, int *pos, char *val_ret, char *name_ret);
 /* end of prototypes */
 #ifdef __cplusplus
 }

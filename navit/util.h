@@ -55,7 +55,6 @@ extern "C" {
     unsigned int uint_sqrt(unsigned int n);
     int navit_utf8_strcasecmp(const char *s1, const char *s2);
     char *str_escape(int mode, const char *in);
-    char *strncpy_unescape(char *dest, const char *src, size_t n);
     int compare_name_systematic(const char *s1, const char *s2);
     char *g_strconcat_printf(char *buffer, const char *fmt, ...);
     void square_shape_str(char *s);
