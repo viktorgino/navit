@@ -34,29 +34,8 @@ Tile data format
 
 A tile itself is a dynamic data structure.
 
-As declared in `navit/map/binfile/binfile.c`__, a tile is represented in memory by a struct :
-
-.. code-block:: c
-
- struct tile {
-   int *start;           /* Memory address of the whole data structure */
-   int *end;             /* Memory address of first memory address not belonging to tile
-                          * thus tile->end - tile->start represents the size of the tile
-                          * in multiples of 4 Bytes */
-   int *pos;             /* current position inside the tile */
-   int *pos_coord_start; /* pointer to the first element inside the tile that is a
-                          * coordinate. That is the first position after the header of a
-                          * tile. The header holds 3 entries each 32bit wide integers.
-                          * header[0] holds the size of the whole data-structure.
-                          * header[1] holds the type of the item
-                          * header[2] holds the size of the coordinates in the tile */
-   int *pos_coord;       /* current position inside the coordinates region within the tile */
-   int *pos_attr_start;  /* pointer to the first attr //TODO explain attr format// data
-                          * structure inside the tile's memory region */
-   int *pos_attr;        /* current position inside the attr region */
-   int *pos_next;        /* link to the next tile */
-   int zipfile_num;
- }
+The classes that read it are in `navit/map/binfile`: `TileArchive` finds a tile in the file, and `BinfileReader` reads the
+items of a tile.
 
 
 Content
@@ -118,5 +97,4 @@ Some important objects are placed into upper level tiles despite of their length
 
 BTW, "order" (zoom level) values used to query map and referred in <itemgra> and route_depth are equal to (tile_name_length-4).
 
-.. __: https://github.com/navit-gps/navit/blob/trunk/navit/map/binfile/binfile.c
 .. __: https://github.com/navit-gps/navit/blob/trunk/navit/maptool/misc.c

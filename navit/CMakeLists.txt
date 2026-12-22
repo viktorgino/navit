@@ -32,7 +32,6 @@ add_library(
     attr.c
     callback.c
     core/c_collections.cpp
-    core/c_map_driver.cpp
     core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp

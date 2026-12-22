@@ -46,32 +46,8 @@ With `NAVIT_MAP_DUMP_ITEMS=<folder>` all items of each map are written to a file
 
 ## `map_broken_golden.txt`
 
-What the binfile driver does with 33 broken copies of `sample_test.bin` and `search_test.bin`, which `test_map_dump` makes. Each one is read by a process of its own.
+What the binfile driver does with 33 broken copies of `sample_test.bin` and `search_test.bin`, which `test_map_dump` makes. Each one is read by a process of its own, so that the test goes on if the driver crashes or never comes to an end.
 
-Only 12 of them are compared with the file. With the other ones the driver reads memory behind the data of the file, or calculates with a pointer that is `NULL`. What happens then depends on the system and on the build, and a sanitizer stops the process. The test logs it, and this is what the C driver did on Windows (MSYS2 UCRT64, debug build) on 2026-12-22:
+The driver checks what it reads. A map without a directory of its tiles or without an index is not opened. In other maps the damaged parts are left out: a tile that can't be read, the rest of a tile after an item with a wrong size, and the rest of the attributes of an item after one with a wrong size. A text without an end has no value, which is written as `?`.
 
-| Broken map | Result |
-| --- | --- |
-| wrong magic number (the file is read as a single tile then) | crashes |
-| end record: central directory behind the end | crashes |
-| end record: central directory larger than the file | crashes |
-| central directory: tile behind the end | crashes |
-| central directory: index behind the end | crashes |
-| local header: wrong signature | crashes |
-| local header: size behind the end | no items |
-| local header: larger without compression | 1003 items, 1001 of them are empty |
-| local header: smaller without compression | no items |
-| local header: unknown compression | no items |
-| local header: name longer than the file | crashes |
-| item: behind the end of the tile | 1 item with attributes from other memory |
-| item: negative size | the same item again and again |
-| item: coordinates behind the end of the item | 2 items, one with 2048 coordinates, most of them from other memory |
-| item: attribute behind the end of the item | the same as the intact map |
-| item: attribute of size 0 | 2 items, one with an attribute more |
-| item: negative size of an attribute | never comes to an end |
-| item: text without an end | 2 items, a text goes on in other memory |
-| index: negative tile number | crashes |
-| index: refers to itself | crashes (an assertion fails at 8 tiles) |
-| compressed tile: damaged | no items |
-
-A driver that checks what it reads opens none of these maps, or its items come to an end. Then all of them can be compared.
+The C driver, which was replaced in Phase 9, read memory behind the data of the file for 21 of these maps. It crashed with 10 of them.

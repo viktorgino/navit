@@ -1,5 +1,6 @@
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 
 #include <algorithm>
 #include <atomic>
@@ -258,6 +259,43 @@ class TestMap : public QObject {
         QVERIFY(geo && geo->lat == 48.25 && geo->lng == 11.5);
         QVERIFY(value(attr_town_name).index() == 0);
         QVERIFY(reader->next() == ItemReader::Step::End);
+    }
+
+    void readsSplitMap() {
+        QFile sample(NAVIT_TEST_DATA_DIR "/sample_test.bin");
+        QVERIFY(sample.open(QIODevice::ReadOnly));
+        const QByteArray content = sample.readAll();
+        QTemporaryDir dir;
+        const auto write = [&](const char *name, const QByteArray &data) {
+            QFile file(dir.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        };
+        /* the first file has the tile, the second one the index. The other one of each is damaged. */
+        const qsizetype end = content.size() - 22;
+        const auto directory = qFromLittleEndian<quint32>(content.constData() + end + 16);
+        const auto name_size = qFromLittleEndian<quint16>(content.constData() + directory + 28);
+        const auto extra_size = qFromLittleEndian<quint16>(content.constData() + directory + 30);
+        const qsizetype index_entry = directory + 46 + name_size + extra_size;
+        const auto index = qFromLittleEndian<quint32>(content.constData() + index_entry + 42);
+        QByteArray first = content.left(index), second = content;
+        second.replace(4, index - 4, QByteArray(index - 4, 'X'));
+        second[end + 4] = second[end + 6] = 2;
+        second[index_entry + 34] = 1;
+        QVERIFY(write("map.b01", first));
+        QVERIFY(write("map.bin", second));
+
+        const Map map = MapFixture::open("binfile", dir.filePath("map.bin"));
+        QVERIFY(map);
+        const std::vector<ItemContent> items = read(map),
+                                       expected = read(MapFixture::open("binfile", "sample_test.bin"));
+        QCOMPARE(items.size(), expected.size());
+        for (size_t i = 0; i < items.size(); i++) {
+            QVERIFY(items[i].coords == expected[i].coords);
+            QCOMPARE(items[i].label, expected[i].label);
+        }
+
+        QVERIFY(write("incomplete.bin", second));
+        QVERIFY(!MapFixture::open("binfile", dir.filePath("incomplete.bin")));
     }
 
     void readsItemById() {

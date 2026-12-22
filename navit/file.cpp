@@ -156,7 +156,7 @@ bool inflate_data(unsigned char *dest, int dest_size, const unsigned char *sourc
     if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) return false;
     const int result = inflate(&stream, Z_FINISH);
     inflateEnd(&stream);
-    return result == Z_STREAM_END;
+    return result == Z_STREAM_END && !stream.avail_out;
 }
 
 bool uncompress(unsigned char *dest, int dest_size, const unsigned char *source, int size, int method) {
@@ -281,11 +281,12 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
     if (size < 0 || size_uncomp < 0) return nullptr;
     FileImpl *f = impl(file);
     const CacheKey key{offset, size, f->name_id, true};
-    std::vector<unsigned char> compressed(size);
+    std::vector<unsigned char> compressed;
     {
         std::lock_guard lock(file_lock);
         if (f->cache)
             if (unsigned char *data = file_cache->find(key)) return data;
+        compressed.resize(size);
         if (!read_at(f, offset, compressed.data(), size)) return nullptr;
     }
 

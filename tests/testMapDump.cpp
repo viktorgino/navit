@@ -67,13 +67,8 @@ constexpr size_t searched_other_towns = 3;
 constexpr size_t searched_streets = 8;
 /** A broken map can have the same item again and again, so it is not read further than this */
 constexpr quint64 broken_map_items = 100000;
-/**
- * After so many milliseconds a process that reads a broken map is stopped. The second one is for the maps where it is
- * not defined what the driver does, and starts when the other processes have come to an end: every run of the test
- * waits that long for the ones that never do.
- */
+/** After so many milliseconds a process that reads a broken map is stopped */
 constexpr int broken_map_time = 60000;
-constexpr int undefined_map_time = 2000;
 const char broken_map_argument[] = "--read-broken-map";
 
 /**
@@ -666,11 +661,6 @@ int read_broken_map(const QString &path) {
 struct BrokenMap {
     QByteArray name;
     QByteArray content;
-    /**
-     * Whether the driver does the same with it on every system. Otherwise it reads memory that is not its own, or does
-     * something else that a sanitizer stops the program for.
-     */
-    bool defined;
 };
 
 quint16 number16(const QByteArray &data, qsizetype offset) {
@@ -740,57 +730,55 @@ std::vector<BrokenMap> broken_maps(const QByteArray &sample, const QByteArray &c
     const qsizetype tile_number = index_attributes + 4 * (1 + number32(sample, index_attributes)) + 8;
 
     std::vector<BrokenMap> ret;
-    const auto add = [&](const char *name, const QByteArray &content, bool defined) {
-        ret.push_back({name, content, defined});
-    };
-    add("intact", sample, true);
+    const auto add = [&](const char *name, const QByteArray &content) { ret.push_back({name, content}); };
+    add("intact", sample);
 
-    add("empty", {}, true);
-    add("only 3 bytes", sample.left(3), true);
-    add("cut inside the tile", sample.left(tile.data + 20), true);
-    add("cut inside the central directory", sample.left(index.entry + 10), true);
-    add("cut inside the end record", sample.left(end_record + 10), true);
+    add("empty", {});
+    add("only 3 bytes", sample.left(3));
+    add("cut inside the tile", sample.left(tile.data + 20));
+    add("cut inside the central directory", sample.left(index.entry + 10));
+    add("cut inside the end record", sample.left(end_record + 10));
 
-    add("wrong magic number", "XXXX" + sample.mid(4), false);
-    add("magic number of the other byte order", with32(sample, 0, 0x504b0304), true);
+    add("wrong magic number", "XXXX" + sample.mid(4));
+    add("magic number of the other byte order", with32(sample, 0, 0x504b0304));
 
-    add("end record: wrong signature", with32(sample, end_record, 0), true);
-    add("end record: central directory behind the end", with32(sample, end_record + 16, 0x10000), false);
-    add("end record: central directory larger than the file", with32(sample, end_record + 12, 0x10000), false);
-    add("end record: central directory of size 0", with32(sample, end_record + 12, 0), true);
+    add("end record: wrong signature", with32(sample, end_record, 0));
+    add("end record: central directory behind the end", with32(sample, end_record + 16, 0x10000));
+    add("end record: central directory larger than the file", with32(sample, end_record + 12, 0x10000));
+    add("end record: central directory of size 0", with32(sample, end_record + 12, 0));
 
-    add("central directory: wrong signature", with32(sample, tile.entry, 0), true);
-    add("central directory: name longer than the file", with16(sample, tile.entry + 28, 0xffff), true);
-    add("central directory: tile behind the end", with32(sample, tile.entry + 42, 0x10000), false);
-    add("central directory: index behind the end", with32(sample, index.entry + 42, 0x10000), false);
+    add("central directory: wrong signature", with32(sample, tile.entry, 0));
+    add("central directory: name longer than the file", with16(sample, tile.entry + 28, 0xffff));
+    add("central directory: tile behind the end", with32(sample, tile.entry + 42, 0x10000));
+    add("central directory: index behind the end", with32(sample, index.entry + 42, 0x10000));
 
-    add("local header: wrong signature", with32(sample, tile.header, 0), false);
+    add("local header: wrong signature", with32(sample, tile.header, 0));
     add("local header: size behind the end",
-        with32(with32(sample, tile.header + 18, 0x10000), tile.header + 22, 0x10000), false);
-    add("local header: larger without compression", with32(sample, tile.header + 22, 0x1000), false);
-    add("local header: smaller without compression", with32(sample, tile.header + 22, 40), false);
-    add("local header: unknown compression", with16(sample, tile.header + 8, 99), false);
-    add("local header: name longer than the file", with16(sample, tile.header + 26, 0xffff), false);
+        with32(with32(sample, tile.header + 18, 0x10000), tile.header + 22, 0x10000));
+    add("local header: larger without compression", with32(sample, tile.header + 22, 0x1000));
+    add("local header: smaller without compression", with32(sample, tile.header + 22, 40));
+    add("local header: unknown compression", with16(sample, tile.header + 8, 99));
+    add("local header: name longer than the file", with16(sample, tile.header + 26, 0xffff));
 
-    add("item: behind the end of the tile", with32(sample, tile.data, 0x1000), false);
-    add("item: negative size", with32(sample, tile.data, 0xffffffff), false);
-    add("item: coordinates behind the end of the item", with32(sample, tile.data + 8, 0x1000), false);
-    add("item: attribute behind the end of the item", with32(sample, attribute, 0x1000), false);
-    add("item: attribute of size 0", with32(sample, attribute, 0), false);
-    add("item: negative size of an attribute", with32(sample, attribute, 0xffffffff), false);
+    add("item: behind the end of the tile", with32(sample, tile.data, 0x1000));
+    add("item: negative size", with32(sample, tile.data, 0xffffffff));
+    add("item: coordinates behind the end of the item", with32(sample, tile.data + 8, 0x1000));
+    add("item: attribute behind the end of the item", with32(sample, attribute, 0x1000));
+    add("item: attribute of size 0", with32(sample, attribute, 0));
+    add("item: negative size of an attribute", with32(sample, attribute, 0xffffffff));
     QByteArray endless = sample;
     endless[tile.data + tile.size - 1] = 'X';
-    add("item: text without an end", endless, false);
+    add("item: text without an end", endless);
 
-    add("index: tile number behind the end", with32(sample, tile_number, 100), true);
-    add("index: negative tile number", with32(sample, tile_number, 0xffffffff), false);
-    add("index: refers to itself", with32(sample, tile_number, 1), false);
+    add("index: tile number behind the end", with32(sample, tile_number, 100));
+    add("index: negative tile number", with32(sample, tile_number, 0xffffffff));
+    add("index: refers to itself", with32(sample, tile_number, 1));
 
     const std::vector<ZipMember> compressed_members = ZipMember::read(compressed);
     const ZipMember &largest = *std::ranges::max_element(compressed_members, {}, &ZipMember::size);
     QByteArray damaged = compressed;
     for (int i = 0; i < 8; i++) damaged[largest.data + largest.size / 2 + i] = '\xff';
-    add("compressed tile: damaged", damaged, false);
+    add("compressed tile: damaged", damaged);
     return ret;
 }
 
@@ -950,8 +938,8 @@ class TestMapDump : public QObject {
     /**
      * What the driver does with maps that are cut or have wrong values
      *
-     * Most of them make it read memory behind the data of the file. What happens then is not the same on every
-     * system, so it is only logged, data/README.md has what it was when this test was written.
+     * The driver has to check everything that it reads, so that it doesn't read memory behind the data of the file.
+     * What is damaged is left out.
      */
     void brokenMaps() {
         const auto read_file = [](const char *name) {
@@ -975,36 +963,29 @@ class TestMapDump : public QObject {
             process.start(QCoreApplication::applicationFilePath(), {broken_map_argument, path});
         }
 
-        /* the processes run at the same time, first wait for the ones that are known to come to an end */
-        std::vector<QByteArray> results(maps.size());
-        for (const bool defined : {true, false}) {
-            const QDeadlineTimer deadline(defined ? broken_map_time : undefined_map_time);
-            for (size_t i = 0; i < maps.size(); i++) {
-                if (maps[i].defined != defined) continue;
-                QProcess &process = *processes[i];
-                QVERIFY2(process.waitForStarted(), qPrintable(process.errorString()));
-                if (process.state() != QProcess::NotRunning &&
-                    !process.waitForFinished(std::max<qint64>(deadline.remainingTime(), 1))) {
-                    process.kill();
-                    process.waitForFinished();
-                    results[i] = "never comes to an end";
-                    continue;
-                }
-                results[i] = process.readAllStandardOutput().trimmed();
-                if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-                    results[i] += results[i].isEmpty() ? "crashes" : ", then crashes";
-            }
-        }
-
+        /* the processes run at the same time */
         QList<QByteArray> lines;
+        const QDeadlineTimer deadline(broken_map_time);
         for (size_t i = 0; i < maps.size(); i++) {
-            if (!maps[i].defined) qInfo("%s: %s", maps[i].name.constData(), results[i].constData());
-            lines << maps[i].name + ": " + (maps[i].defined ? results[i] : QByteArray("not defined"));
+            QProcess &process = *processes[i];
+            QVERIFY2(process.waitForStarted(), qPrintable(process.errorString()));
+            QByteArray result;
+            if (process.state() != QProcess::NotRunning &&
+                !process.waitForFinished(std::max<qint64>(deadline.remainingTime(), 1))) {
+                process.kill();
+                process.waitForFinished();
+                result = "never comes to an end";
+            }
+            else {
+                result = process.readAllStandardOutput().trimmed();
+                if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                    result += result.isEmpty() ? "crashes" : ", then crashes";
+            }
+            lines << maps[i].name + ": " + result;
             /* what the process has logged tells why */
             QFile log(m_dir.filePath(QString("broken_%1.bin.log").arg(i)));
-            if (maps[i].defined && !results[i].startsWith("is not opened") && !results[i].startsWith("items=") &&
-                log.open(QIODevice::ReadOnly))
-                qInfo("%s: %s\n%s", maps[i].name.constData(), results[i].constData(), log.readAll().constData());
+            if (!result.startsWith("is not opened") && !result.startsWith("items=") && log.open(QIODevice::ReadOnly))
+                qInfo("%s: %s\n%s", maps[i].name.constData(), result.constData(), log.readAll().constData());
         }
         MapFixture::compareWithGolden(lines, "map_broken_golden.txt");
     }
