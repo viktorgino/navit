@@ -48,6 +48,20 @@ Building and testing
 The tests don't need a screen, a GPS receiver or a network connection. ``cmake --build build --target all_qmllint``
 checks the QML files.
 
+Measuring
+=========
+
+The program ``navit_benchmark``, which is built together with the tests, measures how long some parts of Navit take and
+how much memory they allocate. Use a build of the type ``Release`` or ``RelWithDebInfo``:
+
+.. code-block:: bash
+
+    build/navit_benchmark --output before.json
+    build/navit_benchmark --filter gps_fix/router
+
+It writes JSON, so that the results of two versions or of two computers can be compared. ``--list`` shows what can be
+measured. The test ``benchmark`` only checks that the program works.
+
 Options
 =======
 

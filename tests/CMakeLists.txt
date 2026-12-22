@@ -79,3 +79,20 @@ if(TARGET graphics_qt AND TARGET Qt6::Quick3D)
     navit_add_test(test_renderer3d testRenderer3d.cpp)
     target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Quick3D Qt6::Svg)
 endif()
+
+if(TARGET graphics_qt)
+    # Measures how long something takes, see docs/development/building.rst. The test only checks that it works.
+    add_executable(navit_benchmark benchmark/main.cpp benchmark/allocations.cpp benchmark/gps_fix.cpp)
+    target_link_libraries(navit_benchmark PRIVATE navit_plugins navit_core graphics_qt Qt6::Gui Qt6::Quick)
+    if(TARGET Qt6::Quick3D)
+        target_link_libraries(navit_benchmark PRIVATE Qt6::Quick3D)
+    endif()
+    target_include_directories(navit_benchmark PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
+    target_compile_definitions(navit_benchmark PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config"
+                                                       NAVIT_BENCHMARK_BUILD_TYPE="$<CONFIG>")
+    add_test(NAME benchmark COMMAND navit_benchmark --quick --filter "/100$")
+    if(WIN32)
+        set_tests_properties(benchmark PROPERTIES ENVIRONMENT_MODIFICATION
+                                                  "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
+    endif()
+endif()
