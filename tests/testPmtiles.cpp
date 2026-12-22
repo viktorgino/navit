@@ -191,11 +191,14 @@ class TestPmtiles : public QObject {
         QVERIFY(std::abs(streets[0].coords.back().y - streets[1].coords.front().y) <= 12);
         QVERIFY(streets[0].coords.back() == toMap(left, {4096, 1000}));
 
-        /* both parts have the overlap, but no line where they were cut */
+        /* the parts touch each other, without a line where they were cut */
         const std::vector<ReadItem> woods = find(type_poly_wood);
         QCOMPARE(woods.size(), 2u);
         for (const ReadItem &wood : woods) {
             QCOMPARE(wood.coords.size(), 5u);
+            const bool is_left = &wood == &woods[0];
+            for (const Point2i &p : wood.coords)
+                QVERIFY(is_left ? p.x <= toMap(right, {0, 0}).x : p.x >= toMap(right, {0, 0}).x);
             QVERIFY(wood.border);
             for (const PointList &line : *wood.border) {
                 for (std::size_t i = 1; i < line.size(); i++) {

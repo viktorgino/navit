@@ -17,11 +17,9 @@
  * See https://github.com/mapbox/vector-tile-spec/tree/master/2.1. A feature has the attribute `type` with the name of
  * an ItemType, other features are left out. A feature with several lines or areas becomes several items.
  *
- * All coordinates are in the units of the tile, y grows to the south. Tiles overlap a bit, this is how each part of the
- * map gets into one of them:
- *  - Points belong to the tile that they are in.
- *  - Lines end at the border of the tile, where the next tile continues them.
- *  - Areas may reach over the border, so that there is no gap. See VectorTile::isCut().
+ * All coordinates are in the units of the tile, y grows to the south. Tiles overlap a bit, what is outside of the
+ * border is left out: points belong to the tile that they are in, and the next tile continues the lines and areas. See
+ * VectorTile::isCut() for the borders of the areas.
  *
  * It never changes, so that several threads can read it at the same time.
  */

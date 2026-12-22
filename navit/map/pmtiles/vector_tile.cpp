@@ -405,24 +405,49 @@ class VectorTileDecoder {
             size += std::int64_t(p.x) * q.y - std::int64_t(q.x) * p.y;
         }
         if (!size) return;
-        /* like the areas of other maps */
-        if (m_line.front() != m_line.back()) m_line.push_back(m_line.front());
         const int direction = size < 0 ? -1 : 1;
         if (!m_direction) m_direction = direction;
-        if (direction != m_direction) {
-            if (m_ring_of_area) addPart();
-            return;
+        const bool hole = direction != m_direction;
+        if (hole && !m_ring_of_area) return;
+        if (!hole) m_ring_of_area = false;
+        cutRing();
+        if (m_line.size() < 3) return;
+        /* like the areas of other maps */
+        if (m_line.front() != m_line.back()) m_line.push_back(m_line.front());
+        if (!hole) {
+            m_ring_of_area = true;
+            m_tile->m_items.push_back(nextItem(type));
         }
-        m_ring_of_area = false;
-        const auto outside = [this](auto coordinate) {
-            const auto [min, max] = std::ranges::minmax(m_line, {}, coordinate);
-            return coordinate(max) <= 0 || coordinate(min) >= m_extent;
-        };
-        /* it is in the tiles beside this one, too */
-        if (outside([](Point p) { return p.x; }) || outside([](Point p) { return p.y; })) return;
-        m_ring_of_area = true;
-        m_tile->m_items.push_back(nextItem(type));
         addPart();
+    }
+
+    /**
+     * Cut off what is outside of the tile. The tiles beside this one have it, too: what is a bit transparent would be
+     * darker there. Two parts of the area can be connected by a line along the border, which can't be seen.
+     */
+    void cutRing() {
+        const auto cut = [this](std::int16_t Point::*axis, int border, int sign) {
+            const auto inside = [&](Point p) { return (p.*axis - border) * sign >= 0; };
+            if (std::ranges::all_of(m_line, inside)) return;
+            std::vector<Point> ring;
+            for (std::size_t i = 0; i < m_line.size(); i++) {
+                const Point p = m_line[i], q = m_line[(i + 1) % m_line.size()];
+                if (inside(p)) ring.push_back(p);
+                if (inside(p) == inside(q)) continue;
+                const double part = static_cast<double>(border - p.*axis) / (q.*axis - p.*axis);
+                Point crossing{
+                    static_cast<std::int16_t>(std::lround(p.x + part * (q.x - p.x))),
+                    static_cast<std::int16_t>(std::lround(p.y + part * (q.y - p.y)))};
+                if (ring.empty() || ring.back() != crossing) ring.push_back(crossing);
+            }
+            /* only its border touches the tile */
+            if (std::ranges::all_of(ring, [&](Point p) { return p.*axis == border; })) ring.clear();
+            m_line = std::move(ring);
+        };
+        cut(&Point::x, 0, 1);
+        cut(&Point::y, 0, 1);
+        cut(&Point::x, m_extent, -1);
+        cut(&Point::y, m_extent, -1);
     }
 
     /** Add the parts of a line that are in the tile */
