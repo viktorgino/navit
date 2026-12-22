@@ -73,8 +73,7 @@ class Navit : public QObject, public NavitInterface {
     void set_position(struct pcoord *c) override;
     int get_destination_count() override;
     int get_destinations(struct pcoord *pc, int count) override;
-    void add_destination_description(struct pcoord *c, const char *description) override;
-    void set_destinations(struct pcoord *c, int count, const char *description, int async) override;
+    void add_stop(const MapCoord &place, const QString &name, std::optional<int> position) override;
     void drag_map(struct point *origin, struct point *destination) override;
     void transformView(Point2i from, Point2i to, double zoom, int rotation) override;
     void zoom_in(int factor, struct point *p) override;
@@ -96,6 +95,8 @@ class Navit : public QObject, public NavitInterface {
     void setCenterTimeout(int updates) override { m_config.center_timeout = updates; }
     QString getRenderer() const override { return m_config.getRenderer(); }
     QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
+    bool isDeveloper() const override { return m_config.developer; }
+    NavitSpeedWarningConfig getSpeedWarning() const override { return m_config.getSpeedWarning(); }
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;
@@ -186,7 +187,7 @@ class Navit : public QObject, public NavitInterface {
 
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
-    void save_destinations(const QString &label);
+    void save_destinations();
     void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
 

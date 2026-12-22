@@ -6,7 +6,9 @@
     "recent_dest": 250,
     "drag_bitmap": 0,
     "default_layout": "Car-Modern",
+    "imperial": 0,
     "renderer": "gpu",
+    "developer": false,
     "debug": [
         {
             "name": "navit",
@@ -163,6 +165,11 @@
     "speech": {
         "enabled": true,
         "type": "qt"
+    },
+    "speed_warning": {
+        "tolerance": 5,
+        "minimum": 3,
+        "sound": false
     },
     "mapsets": [
         {

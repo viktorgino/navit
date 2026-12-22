@@ -34,6 +34,7 @@
 #include "core/logging.h"
 #include "core/map_set.h"
 #include "core/plugin_registry.h"
+#include "core/stop_position.h"
 #include "core/sun.h"
 #include "runtime_paths.h"
 
@@ -447,7 +448,7 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
                 router->appendDestination({{c->x, c->y}, c->pro, text}, async != 0);
             }
         }
-        save_destinations(text);
+        save_destinations();
 
         emit m_signals.destinationChanged();
 
@@ -455,46 +456,20 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
     });
 }
 
-/**
- * Add destination description to the recent dest file. Doesn't start routing.
- *
- * @param navit The navit instance
- * @param c The coordinate to start routing to
- * @param description A label which allows the user to later identify this destination in the former destinations
- * selection
- * @returns nothing
- */
-void Navit::add_destination_description(struct pcoord *c, const char *description) {
-    if (c) m_bookmarks.addRecent({QString::fromUtf8(description), to_geo(c->pro, {c->x, c->y})});
-}
-
-/**
- * Start the route computing to a given set of coordinates including waypoints
- *
- * @param this_ The navit instance
- * @param c The coordinate to start routing to
- * @param count Number of items in {@code dst}
- * @param description A label which allows the user to later identify this destination in the former destinations
- * selection
- * @param async If routing should be done asynchronously
- * @returns nothing
- */
-void Navit::set_destinations(struct pcoord *c, int count, const char *description, int async) {
-    CoreThread::run([this, destinations = std::vector<struct pcoord>(c, c ? c + count : c),
-                     label = QByteArray(description), async]() mutable {
-        struct pcoord *c = destinations.data();
-        const int count = destinations.size();
-        if (Router *router = m_plugins.getRoute()) {
-            const QString text = QString::fromUtf8(label);
-            std::vector<RouteWaypoint> wps;
-            wps.reserve(count);
-            for (int i = 0; i < count; ++i) wps.push_back({{c[i].x, c[i].y}, c[i].pro, text});
-            router->setDestinations(std::move(wps), async != 0);
-        }
-        save_destinations(QString::fromUtf8(label));
+void Navit::add_stop(const MapCoord &place, const QString &name, std::optional<int> position) {
+    CoreThread::run([=, this] {
+        Router *router = m_plugins.getRoute();
+        if (!router) return;
+        std::vector<RouteWaypoint> stops = router->destinations();
+        const int index = position ? *position : best_stop_position(getVehicleState().knownPosition(), stops, place);
+        stops.insert(
+            stops.begin() + std::clamp(index, 0, static_cast<int>(stops.size())), {place.point, place.pro, name});
+        m_bookmarks.addRecent({name, to_geo(place.pro, place.point)});
+        router->setDestinations(std::move(stops));
+        save_destinations();
 
         emit m_signals.destinationChanged();
-        if (m_plugins.getRoute() && m_ready == 3) requestDraw();
+        if (m_ready == 3) requestDraw();
     });
 }
 
@@ -539,7 +514,8 @@ void Navit::remove_nth_waypoint(int n) {
         if (!m_plugins.getRoute()) return;
         if (m_plugins.getRoute()->destinationCount() > 1) {
             m_plugins.getRoute()->removeNthWaypoint(n);
-            save_destinations({});
+            save_destinations();
+            emit m_signals.destinationChanged();
         }
         else {
             set_destination(nullptr, nullptr, 0);
@@ -552,7 +528,8 @@ void Navit::remove_waypoint() {
         if (!m_plugins.getRoute()) return;
         if (m_plugins.getRoute()->destinationCount() > 1) {
             m_plugins.getRoute()->removeWaypoint();
-            save_destinations({});
+            save_destinations();
+            emit m_signals.destinationChanged();
         }
         else {
             set_destination(nullptr, nullptr, 0);
@@ -576,18 +553,12 @@ int Navit::check_route() {
     return 0;
 }
 
-/**
- * @brief Remember where the route goes to, for resuming the navigation
- *
- * @param label Name of the destination. The one before is kept if this is empty.
- */
-void Navit::save_destinations(const QString &label) {
-    std::vector<struct pcoord> destinations(get_destination_count());
-    destinations.resize(get_destinations(destinations.data(), destinations.size()));
-    SavedDestination saved{.label = label};
-    for (const struct pcoord &c : destinations) saved.waypoints << to_geo(c.pro, {c.x, c.y});
-    if (label.isEmpty()) {
-        if (const std::optional<SavedDestination> previous = m_bookmarks.destination()) saved.label = previous->label;
+/** Remember where the route goes to, for resuming the navigation */
+void Navit::save_destinations() {
+    SavedDestination saved;
+    if (const Router *router = m_plugins.getRoute()) {
+        for (const RouteWaypoint &stop : router->destinations())
+            saved.waypoints << SavedPlace{stop.description, to_geo(stop.pro, stop.point)};
     }
     m_bookmarks.setDestination(saved);
 }
@@ -597,16 +568,13 @@ void Navit::resume_navigation() {
     if (!m_plugins.getRoute() || !m_plugins.getVehicle()) return;
     const std::optional<SavedDestination> saved = m_bookmarks.destination();
     if (!saved) return;
-    std::vector<struct pcoord> destinations;
-    for (const GeoCoord &waypoint : saved->waypoints) {
-        if (const std::optional<Point2i> c = from_geo(m_trans.pro(), waypoint))
-            destinations.push_back({m_trans.pro(), c->x, c->y});
-    }
-    if (destinations.empty()) return;
-    qCInfo(lcCore) << "Resuming the navigation to" << saved->label;
     std::vector<RouteWaypoint> wps;
-    wps.reserve(destinations.size());
-    for (const struct pcoord &d : destinations) wps.push_back({{d.x, d.y}, d.pro, saved->label});
+    for (const SavedPlace &waypoint : saved->waypoints) {
+        if (const std::optional<Point2i> c = from_geo(m_trans.pro(), waypoint.geo))
+            wps.push_back({*c, m_trans.pro(), waypoint.label});
+    }
+    if (wps.empty()) return;
+    qCInfo(lcCore) << "Resuming the navigation to" << wps.back().description;
     m_plugins.getRoute()->setDestinations(std::move(wps), true);
 }
 
@@ -643,7 +611,7 @@ int Navit::init() {
             Qt::DirectConnection);
         connect(router, &Router::progressChanged, this, &Navit::onRouteProgressChanged, Qt::DirectConnection);
     }
-    if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
+    if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial);
     qCInfo(lcCore, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
         if (const std::optional<Point2i> position = from_geo(m_trans.pro(), *center)) m_trans.setCenter(*position);
@@ -1130,12 +1098,9 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     /* Finally, if we reached our destination, stop navigation. */
     if (Router *router = m_plugins.getRoute()) {
         switch (router->destinationReached()) {
-            case 1: {
-                const QString desc = router->destinationDescription(0);
-                router->removeWaypoint();
-                save_destinations(desc);
+            case 1:
+                remove_waypoint();
                 break;
-            }
             case 2:
                 set_destination(nullptr, nullptr, 0);
                 break;

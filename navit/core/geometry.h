@@ -14,6 +14,9 @@ double polyline_length(projection pro, std::span<const Point2i> line);
 /** Get the point in the middle of a line. Nothing if it is empty. */
 std::optional<Point2i> line_middle(std::span<const Point2i> line);
 
+/** Whether a point is inside of an area. Its last point is connected with the first one if they are different. */
+bool is_inside(std::span<const Point2i> area, Point2i p);
+
 /** Direction from one point to another in degrees, 0 is north and 90 is east */
 int bearing(Point2i from, Point2i to);
 

@@ -172,6 +172,21 @@ struct NavitSpeechConfig {
     }
 };
 
+/** When the driver is warned that the vehicle is too fast, see SpeedMonitor */
+struct NavitSpeedWarningConfig {
+    double tolerance = 5; /**< Percent of the limit that the vehicle may be faster */
+    double minimum = 3;   /**< The vehicle may be at least this much faster, in km/h */
+    bool sound = false;
+
+    static constexpr const char *configName = "NavitSpeedWarningConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("tolerance", tolerance);
+        f.optional("minimum", minimum);
+        f.optional("sound", sound);
+    }
+};
+
 /** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
 struct NavitTrafficConfig {
     QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
@@ -221,6 +236,7 @@ struct NavitConfig {
     QString default_layout;
     QString renderer = "gpu";        /**< How to draw the map: "cpu", "quick3d" or "gpu", see getRenderer() */
     QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
+    bool developer = false;          /**< Show what only helps to develop Navit, like the state of the map */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
     std::vector<NavitPluginConfig> plugins;
@@ -230,6 +246,7 @@ struct NavitConfig {
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
+    NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
     std::vector<NavitTrafficConfig> traffic;
     std::vector<NavitMapset> mapsets;
 
@@ -249,7 +266,7 @@ struct NavitConfig {
     /* 1=No graphics ok */
     /* 2=No gui ok */
     int border = 16;
-    int imperial = 0;
+    bool imperial = false; /**< Miles and miles per hour instead of kilometers and km/h */
     int waypoints_flag = 0;
     bool auto_switch = true; /*auto switching between day/night layout enabled ?*/
 
@@ -276,6 +293,21 @@ struct NavitConfig {
         return {screen_insets[0], screen_insets[1], screen_insets[2], screen_insets[3]};
     }
 
+    /** The default is used instead of a tolerance that makes no sense */
+    NavitSpeedWarningConfig getSpeedWarning() const {
+        const NavitSpeedWarningConfig defaults;
+        NavitSpeedWarningConfig ret = speed_warning;
+        if (!(ret.tolerance >= 0 && ret.tolerance <= 100)) {
+            qWarning() << "The tolerance of the speed warning has to be from 0 to 100 percent, not" << ret.tolerance;
+            ret.tolerance = defaults.tolerance;
+        }
+        if (!(ret.minimum >= 0 && ret.minimum <= 50)) {
+            qWarning() << "The minimum of the speed warning has to be from 0 to 50 km/h, not" << ret.minimum;
+            ret.minimum = defaults.minimum;
+        }
+        return ret;
+    }
+
     static constexpr const char *configName = "NavitConfig";
     template <class Fields>
     void describe(Fields &f) {
@@ -286,8 +318,10 @@ struct NavitConfig {
         f.optional("recent_dest", recent_dest);
         f.optional("drag_bitmap", drag_bitmap);
         f.optional("default_layout", default_layout);
+        f.optional("imperial", imperial);
         f.optional("renderer", renderer);
         f.optional("screen_insets", screen_insets);
+        f.optional("developer", developer);
         f.optional("tunnel_nightlayout", tunnel_nightlayout);
         f.optional("sunrise_degrees", sunrise_degrees);
         f.optional("plugins", plugins);
@@ -297,6 +331,7 @@ struct NavitConfig {
         f.optional("route", route);
         f.optional("navigation", navigation);
         f.optional("speech", speech);
+        f.optional("speed_warning", speed_warning);
         f.optional("traffic", traffic);
         f.optional("mapsets", mapsets);
     }

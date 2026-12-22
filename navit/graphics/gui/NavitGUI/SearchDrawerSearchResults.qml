@@ -1,7 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
-import "icons.js" as Icons
 
 Item {
     id: __root
@@ -15,11 +12,9 @@ Item {
     clip: true
 
     Rectangle {
-        id: rectangle
-
         color: Theme.surface
         anchors.fill: parent
-        radius: boxRadius
+        radius: __root.boxRadius
     }
 
     ListView {
@@ -27,71 +22,73 @@ Item {
 
         clip: true
         anchors.fill: parent
-        anchors.topMargin: parent.height * 0.05
-        anchors.bottomMargin: parent.height * 0.05
-        anchors.leftMargin: parent.width * 0.05
-        anchors.rightMargin: parent.width * 0.05
+        anchors.margins: Theme.spacing
         currentIndex: -1
 
         delegate: Item {
             id: element
 
-            height: Theme.rowHeight * 2
+            height: Theme.touchSize
             width: listView.width
 
-            Text {
-                id: element1
+            Item {
+                id: distanceItem
 
-                text: name
-                font.pixelSize: Theme.textSize
-                anchors.left: distanceText.right
-                font.bold: true
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Text {
-                id: element2
-
-                text: address
-                wrapMode: Text.NoWrap
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.top: element1.bottom
-                anchors.left: distanceText.right
-                font.bold: false
-                font.pixelSize: Theme.smallTextSize
-            }
-
-            Text {
-                id: distanceText
-
-                width: height * 2
-                height: parent.height * 0.8
-                text: distance >= 0 ? (distance / 1000).toFixed(1) : ""
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                anchors.left: parent.left
-                font.pixelSize: height * 0.8
-                anchors.top: parent.top
-                anchors.topMargin: 0
-            }
-
-            Text {
-                id: awayText
-
-                text: qsTr("kilometers away")
                 visible: distance >= 0
-                anchors.horizontalCenter: distanceText.horizontalCenter
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                anchors.top: distanceText.bottom
-                anchors.bottom: parent.bottom
-                font.pixelSize: Theme.smallTextSize
+                width: awayText.implicitWidth
+                height: distanceText.height + awayText.height
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacing
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    id: distanceText
+
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: distance >= 0 ? (distance / 1000).toFixed(1) : ""
+                    color: Theme.foreground
+                    font.pixelSize: Theme.largeTextSize
+                }
+
+                Text {
+                    id: awayText
+
+                    anchors.top: distanceText.bottom
+                    text: qsTr("kilometers away")
+                    color: Theme.secondary
+                    font.pixelSize: Theme.smallTextSize
+                }
+
+            }
+
+            Column {
+                anchors.left: distanceItem.right
+                anchors.leftMargin: Theme.spacing * 2
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.spacing
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: name
+                    color: Theme.foreground
+                    font.pixelSize: Theme.textSize
+                    font.bold: true
+                }
+
+                Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: address
+                    color: Theme.secondary
+                    font.pixelSize: Theme.smallTextSize
+                }
+
             }
 
             MouseArea {
-                id: mouseArea
-
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onClicked: (mouse) => {
@@ -116,7 +113,7 @@ Item {
         }
 
         highlight: Rectangle {
-            color: "lightsteelblue"
+            color: Theme.highlight
         }
 
     }

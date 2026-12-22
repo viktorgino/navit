@@ -203,12 +203,12 @@ void search_maps(
 
 void search_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
-    const SearchProgress &progress) {
+    const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
     const Point2i center = request.center.point;
     std::vector<PoiResult> results;
 
-    MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro});
+    MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro}, canceled);
     while (MapItem *item = cursor.next()) {
         if (!progress()) return;
         const ItemType type = item->type();
@@ -229,19 +229,25 @@ void search_pois(
         result.distance = static_cast<int>(distance);
         result.address.street = item->text(attr_street_name);
         result.address.house_number = item->text(attr_house_number);
+        result.address.postal = item->text(attr_postal);
     }
 
     std::ranges::stable_sort(results, {}, &PoiResult::distance);
     if (results.size() > request.limit) results.resize(request.limit);
+    AddressFinder finder(maps, canceled);
     for (PoiResult &result : results) {
         if (!progress()) return;
-        const Address address = find_address(maps, result.position.point, pro);
-        if (result.address.street.isEmpty())
-            result.address = address;
-        else {
-            result.address.district = address.district;
-            result.address.town = address.town;
+        Address address = finder.find(result.position.point, pro);
+        Address &own = result.address;
+        if (!own.street.isEmpty()) {
+            /* the postal code belongs to the house that is the closest one */
+            if (address.street != own.street || address.house_number != own.house_number) address.postal.clear();
+            address.street = own.street;
+            address.house_number = own.house_number;
+            address.near_street = false;
         }
+        if (!own.postal.isEmpty()) address.postal = own.postal;
+        own = std::move(address);
         found(std::move(result));
     }
 }

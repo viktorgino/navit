@@ -1,10 +1,12 @@
 import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 Item {
     id: __root
+
+    //* Where the instructions come from
+    required property NavigationState route
 
     signal closeMenu()
     signal routeOverview()
@@ -26,6 +28,10 @@ Item {
             __root.routeOverview();
             break;
         case "routeDetails":
+            // the page stays as it is while somebody reads it
+            menuStack.push(routeDetailsView, {
+                "directions": __root.route.directions()
+            });
             break;
         case "heightProfile":
             break;
@@ -100,98 +106,57 @@ Item {
             property alias model: listView.model
             property string menuName: ""
 
-            Item {
+            PageHeader {
                 id: header
 
-                height: parent.height * 0.15
-                anchors.left: parent.left
-                anchors.leftMargin: 0
-                anchors.right: parent.right
-
-                Image {
-                    id: backButton
-
-                    visible: menuListViewComponent.StackView.index
-                    width: height
-                    height: parent.height * 0.8
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    source: "qrc:/NavitGUI/assets/ionicons/md-arrow-back.svg"
-                    mipmap: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: menuStack.pop()
-                    }
-
-                }
-
-                Text {
-                    text: qsTr(menuListViewComponent.menuName)
-                    anchors.leftMargin: backButton.width / 2
-                    anchors.left: backButton.right
-                    anchors.rightMargin: closeButton.width / 2
-                    anchors.right: closeButton.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.textSize
-                }
-
-                Image {
-                    id: closeButton
-
-                    width: height
-                    height: parent.height * 0.8
-                    anchors.right: parent.right
-                    source: "qrc:/NavitGUI/assets/ionicons/md-close.svg"
-                    anchors.verticalCenter: parent.verticalCenter
-                    mipmap: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: __root.closeMenu()
-                    }
-
-                }
-
+                title: menuListViewComponent.menuName
+                hasBack: menuListViewComponent.StackView.index > 0
             }
 
             ListView {
                 id: listView
 
-                anchors.topMargin: 1
+                clip: true
+                anchors.topMargin: Theme.spacing
                 anchors.top: header.bottom
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 model: menuModel
 
-                delegate: Item {
+                delegate: Rectangle {
                     id: item1
 
                     width: listView.width
-                    height: Theme.rowHeight
+                    height: Theme.touchSize
+                    radius: Theme.radius / 2
+                    color: mouseArea.pressed ? Theme.highlight : Theme.panel
+                    // there is nothing behind some entries yet, and there are only details if there is a route
+                    enabled: action !== "" && (action !== "routeDetails" || __root.route.distance !== "")
 
-                    Text {
-                        y: 0
-                        color: Theme.foreground
-                        text: name
-                        font.pixelSize: Theme.textSize
-                        anchors.leftMargin: itemImage.width / 2
-                        anchors.left: itemImage.right
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Image {
+                    Icon {
                         id: itemImage
 
                         width: height
-                        height: parent.height * 0.6
+                        height: parent.height * 0.5
                         anchors.left: parent.left
-                        anchors.leftMargin: 0
+                        anchors.leftMargin: (parent.height - height) / 2
                         anchors.verticalCenter: parent.verticalCenter
                         source: imageUrl
-                        mipmap: true
+                        color: item1.enabled ? Theme.foreground : Theme.disabled
+                    }
+
+                    Text {
+                        text: name
+                        color: item1.enabled ? Theme.foreground : Theme.disabled
+                        font.pixelSize: Theme.textSize
+                        font.bold: true
+                        elide: Text.ElideRight
+                        anchors.left: itemImage.right
+                        anchors.leftMargin: Theme.spacing * 2
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spacing
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
                     MouseArea {
@@ -199,6 +164,61 @@ Item {
 
                         anchors.fill: parent
                         onClicked: __root.menuItemClicked(name, action, listView.model, index)
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+    Component {
+        id: routeDetailsView
+
+        Item {
+            id: routeDetails
+
+            property var directions: []
+
+            PageHeader {
+                id: routeHeader
+
+                title: qsTr("Route Details")
+                hasBack: true
+            }
+
+            ListView {
+                id: directionsList
+
+                clip: true
+                anchors.topMargin: Theme.spacing
+                anchors.top: routeHeader.bottom
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                spacing: 1
+                model: routeDetails.directions
+
+                delegate: Rectangle {
+                    required property string modelData
+
+                    width: directionsList.width
+                    height: direction.height + Theme.spacing * 2
+                    color: Theme.surface
+
+                    Text {
+                        id: direction
+
+                        text: parent.modelData
+                        wrapMode: Text.Wrap
+                        color: Theme.foreground
+                        font.pixelSize: Theme.textSize
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: Theme.spacing
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
                 }
@@ -219,37 +239,37 @@ Item {
         id: menuModel
 
         ListElement {
-            name: "Cancel Route"
+            name: qsTr("Cancel Route")
             action: "cancelRoute"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-close-circle-outline.svg"
         }
 
         ListElement {
-            name: "Show Route"
+            name: qsTr("Show Route")
             action: "routeOverview"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Route Details"
+            name: qsTr("Route Details")
             action: "routeDetails"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Map Rules"
+            name: qsTr("Map Rules")
             action: "mapRules"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
         }
 
         ListElement {
-            name: "Display Settings"
+            name: qsTr("Display Settings")
             action: "display"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
         }
 
         ListElement {
-            name: "Settings"
+            name: qsTr("Settings")
             action: "settings"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-settings.svg"
         }
@@ -260,19 +280,19 @@ Item {
         id: mapRules
 
         ListElement {
-            name: "Lock on Road"
+            name: qsTr("Lock on Road")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Map follows Vehicle"
+            name: qsTr("Map follows Vehicle")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Plan with Waypoints"
+            name: qsTr("Plan with Waypoints")
             action: ""
             imageUrl: ""
         }
@@ -313,19 +333,19 @@ Item {
         id: menuSettingsModel
 
         ListElement {
-            name: "Maps"
+            name: qsTr("Maps")
             action: "maps"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Vehicle"
+            name: qsTr("Vehicle")
             action: "vehicleProfiles"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Position Source"
+            name: qsTr("Position Source")
             action: "vehicles"
             imageUrl: ""
         }
@@ -336,19 +356,19 @@ Item {
         id: menuDisplaySettingsModel
 
         ListElement {
-            name: "Layout"
+            name: qsTr("Layout")
             action: "layouts"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Fullscreen"
+            name: qsTr("Fullscreen")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Layers"
+            name: qsTr("Layers")
             action: "layers"
             imageUrl: ""
         }
@@ -359,7 +379,7 @@ Item {
         id: rectangle
 
         color: Theme.surface
-        radius: 20
+        radius: Theme.radius
         anchors.fill: parent
     }
 
@@ -367,7 +387,7 @@ Item {
         id: contentRect
 
         color: Theme.panel
-        radius: 15
+        radius: Theme.radius
         clip: true
         anchors.topMargin: parent.height * 0.02
         anchors.bottomMargin: parent.height * 0.02
@@ -392,6 +412,45 @@ Item {
                 initialItem: menuListView
             }
 
+        }
+
+    }
+
+    component PageHeader: Item {
+        property alias title: titleText.text
+        property alias hasBack: backButton.visible
+
+        height: Theme.touchSize
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        ThemeButton {
+            id: backButton
+
+            anchors.left: parent.left
+            icon: "assets/ionicons/md-arrow-back.svg"
+            onClicked: menuStack.pop()
+        }
+
+        Text {
+            id: titleText
+
+            color: Theme.foreground
+            font.pixelSize: Theme.largeTextSize
+            elide: Text.ElideRight
+            anchors.leftMargin: Theme.spacing * 2
+            anchors.left: backButton.right
+            anchors.rightMargin: Theme.spacing
+            anchors.right: closeButton.left
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        ThemeButton {
+            id: closeButton
+
+            anchors.right: parent.right
+            icon: "assets/ionicons/md-close.svg"
+            onClicked: __root.closeMenu()
         }
 
     }

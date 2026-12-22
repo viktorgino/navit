@@ -78,8 +78,10 @@ class QNavitQuick_2 : public QQuickPaintedItem {
      */
     Q_INVOKABLE QPoint coordinateAt(int x, int y);
     Q_INVOKABLE void centerOnPosition();
-    /** Show a map coordinate instead of the vehicle */
-    Q_INVOKABLE void centerOn(QPoint coordinate);
+    /** Show a map coordinate at a position of the item, instead of the vehicle */
+    Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
+    /** Get the position of the item that shows a map coordinate now, undefined if there is none. See viewChanged(). */
+    Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
 
     void setPitch(int pitch);
     void setAutozoom(bool autoZoom);
@@ -109,6 +111,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
    private slots:
     void onMapUpdated(qlonglong scale);
    signals:
+    /** The places of the map are shown somewhere else */
+    void viewChanged();
     void navitChanged();
     void propertiesChanged();
     void zoomLevelChanged();

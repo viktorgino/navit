@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/icon.h
+    gui/icon.cpp
     gui/navigationstate.h
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
@@ -30,13 +32,33 @@ navit_add_plugin(
     gui/navitrecentsmodel.h
     gui/navitsearchmodel.h
     gui/navitsearchmodel.cpp
+    gui/placecontroller.h
+    gui/placecontroller.cpp
     gui/routecontroller.h
     gui/routecontroller.cpp
     gui/searchcontroller.h
+    gui/speedstate.h
+    gui/speedstate.cpp
     gui/windowinsets.h
     QNavitQuick_2.h
     QNavitQuick_2.cpp
     ${GUI_QT_QML_QRC})
+
+# The sound of the speed warning, see "speed_warning" in navit.json
+if(TARGET Qt6::Multimedia)
+    target_sources(graphics_qt PRIVATE gui/warningsound.h gui/warningsound.cpp)
+    qt_add_resources(
+        graphics_qt
+        warning_sound
+        PREFIX
+        /sounds
+        BASE
+        gui
+        FILES
+        gui/warning.wav)
+    target_link_libraries(graphics_qt PRIVATE Qt6::Multimedia)
+    target_compile_definitions(graphics_qt PRIVATE NAVIT_HAVE_QT_MULTIMEDIA=1)
+endif()
 
 # The map drawn by the graphics hardware, NavitMap is used if it isn't available. There are two ways to draw the same
 # tiles
@@ -119,15 +141,17 @@ if(MINGW)
 endif()
 
 set(NAVIT_GUI_QML_FILES
+    DebugTexts.qml
     DestinationBar.qml
     DestinationDetailsBar.qml
     Instructions.qml
     MainLayout.qml
     MapControls.qml
     MapNavigationBar.qml
-    MapPinpointPopup.qml
+    MapPin.qml
     MapView2D.qml
     MenuDrawer.qml
+    PlaceSheet.qml
     POIs.qml
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml
@@ -137,7 +161,9 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerRecentsList.qml
     SearchDrawerSearchResults.qml
     SpeedGauge.qml
+    StreetLabel.qml
     Theme.qml
+    ThemeButton.qml
     icons.js
     ${NAVIT_RENDERER3D_QML_FILES})
 

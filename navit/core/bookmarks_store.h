@@ -22,8 +22,7 @@ struct SavedPlace {
 
 /** @brief Where the user is navigating to */
 struct SavedDestination {
-    QList<GeoCoord> waypoints; /**< The last one is the destination */
-    QString label;
+    QList<SavedPlace> waypoints; /**< The last one is the destination */
 };
 
 /**

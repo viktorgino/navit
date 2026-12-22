@@ -169,7 +169,7 @@ find_package(Threads)
 
 # Qt 6 detection
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Quick Svg)
-find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning TextToSpeech LinguistTools Test)
+find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning TextToSpeech Multimedia LinguistTools Test)
 # Only graphics_qt links Qt Quick 3D. MapRenderer has replaced it, it is still there to compare them
 set(NAVIT_USE_QUICK3D OFF)
 if(NAVIT_ENABLE_QUICK3D)

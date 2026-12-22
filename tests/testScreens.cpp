@@ -1,0 +1,787 @@
+#include <QAnimationDriver>
+#include <QDir>
+#include <QQmlProperty>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QStyleHints>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <tuple>
+
+#include "core/bookmarks_store.h"
+#include "core/core_thread.h"
+#include "core/router.h"
+#include "graphics/gui/navigationstate.h"
+#include "graphics/gui/placecontroller.h"
+#include "graphics/gui/routecontroller.h"
+#include "graphics/navitcontroller.h"
+#include "gui_fixture.h"
+
+/** Animations only move when the test wants it, so that nobody has to wait for them */
+class ManualAnimations : public QAnimationDriver {
+    qint64 m_time = 0;
+
+   public:
+    void advance() override {
+        m_time += 100;
+        advanceAnimation();
+    }
+    qint64 elapsed() const override { return m_time; }
+};
+
+/**
+ * Shows all screens of the user interface in several sizes, by day and night
+ *
+ * Set NAVIT_TEST_SCREENSHOTS to a folder to save pictures of them. They are always the same: there is one position, and
+ * what depends on the clock is replaced.
+ */
+class TestScreens : public QObject {
+    Q_OBJECT
+
+    /** A screen of a vehicle */
+    struct Display {
+        QSize size;
+        double density; /**< Pixels per millimetre */
+    };
+    static constexpr Display displays[] = {
+        {{800, 480}, 5.2},   /* 7 inches */
+        {{1024, 600}, 6.7},  /* 7 inches */
+        {{1280, 720}, 5.7},  /* 10 inches */
+        {{1920, 1080}, 7.1}, /* 12 inches */
+    };
+
+    GuiFixture m_gui;
+    ManualAnimations m_animations;
+    QQuickItem *m_layout = nullptr;
+    QObject *m_theme = nullptr;
+    QString m_pictures; /**< The folder for them, empty to save none */
+
+    QQuickItem *item(const QByteArray &type) const { return m_gui.findItem(type); }
+
+    /** Has the popups and menus */
+    QQuickItem *overlay() const { return GuiFixture::findItems(m_gui.window->contentItem(), "QQuickOverlay").value(0); }
+
+    void finishAnimations() {
+        CoreThread::run([] {}, true); /* it tells the interface what has changed */
+        for (int i = 0; i < 10; i++) {
+            QCoreApplication::processEvents();
+            m_animations.advance();
+        }
+        QCoreApplication::processEvents();
+    }
+
+    void setSize(const Display &display) {
+        m_theme->setProperty("density", display.density);
+        m_gui.window->resize(display.size);
+        /* The core thread has the size once it has done what was requested until now. Nothing else has to be waited
+         * for: QTRY_COMPARE() alone would sleep each time, and there are hundreds of changes. */
+        QCoreApplication::processEvents();
+        CoreThread::run([] {}, true);
+        QTRY_COMPARE(QSize(m_gui.navit->get_width(), m_gui.navit->get_height()), display.size);
+    }
+
+    /** Show the same part of the map each time, whatever happened before */
+    void setMap() {
+        struct pcoord center = GuiFixture::place(48.0995, 11.5005);
+        m_gui.navit->setAutozoomActive(false);
+        m_gui.navit->zoom_level(3, nullptr);
+        m_gui.navit->set_center(&center, 0);
+    }
+
+    /** The ratio of WCAG 2: 1 for the same colour, 21 for black on white */
+    static double contrast(const QColor &a, const QColor &b) {
+        const auto luminance = [](const QColor &color) {
+            const auto linear = [](double c) { return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+            return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+        };
+        const auto [low, high] = std::minmax({luminance(a), luminance(b)});
+        return (high + 0.05) / (low + 0.05);
+    }
+
+    /** The colour that most of this part of a picture has */
+    static QColor background(const QImage &picture, const QRect &area, const QColor &foreground) {
+        QHash<QRgb, int> count;
+        for (int y = area.top(); y <= area.bottom(); y++) {
+            for (int x = area.left(); x <= area.right(); x++) count[picture.pixel(x, y)]++;
+        }
+        count.remove(foreground.rgb());
+        const auto most = std::max_element(count.cbegin(), count.cend());
+        return most == count.cend() ? foreground : QColor(most.key());
+    }
+
+    /** The highest contrast that something in this part of a picture has */
+    static double bestContrast(const QImage &picture, const QRect &area, const QColor &behind) {
+        double ret = 1;
+        for (int y = area.top(); y <= area.bottom(); y++) {
+            for (int x = area.left(); x <= area.right(); x++)
+                ret = std::max(ret, contrast(picture.pixelColor(x, y), behind));
+        }
+        return ret;
+    }
+
+    /** The part of an item that isn't outside of an item that cuts it, also if it is outside of the window */
+    static QRectF clippedPart(const QQuickItem *item) {
+        QRectF rect = item->mapRectToScene(QRectF(QPointF(), item->size()));
+        for (const QQuickItem *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip()) rect &= parent->mapRectToScene(parent->boundingRect());
+        }
+        return rect;
+    }
+
+    /** The part of an item that can be seen if nothing is above it, empty if there is none */
+    static QRectF visiblePart(const QQuickItem *item) {
+        return clippedPart(item) & QRectF(QPointF(), item->window()->size());
+    }
+
+    static bool isInList(const QQuickItem *item) {
+        for (; item; item = item->parentItem()) {
+            if (item->inherits("QQuickFlickable")) return true;
+        }
+        return false;
+    }
+
+    static QByteArray describe(const QQuickItem *item) {
+        QString ret = item->metaObject()->className();
+        for (const QQuickItem *i = item; i; i = i->parentItem()) {
+            const QVariant text = i->property("text"), icon = i->property("icon");
+            if (text.isValid()) return (ret + " \"" + text.toString() + "\" " + icon.toString()).toLocal8Bit();
+        }
+        return ret.toLocal8Bit();
+    }
+
+    /**
+     * Check that everything can be read and touched
+     *
+     * @param picture of the window, a null one to skip the check of the colours
+     */
+    void check(QQuickItem *item, const QImage &picture) {
+        /* the texts of the map and the ones for developers are something else */
+        if (!item->isVisible() || item->opacity() == 0 || item->objectName() == "debugTexts") return;
+        if (QByteArray(item->metaObject()->className()).startsWith("MapView")) return;
+
+        const QRectF shown = visiblePart(item);
+        if (item->inherits("QQuickMouseArea") || item->inherits("QQuickTextField") ||
+            item->inherits("QQuickAbstractButton")) {
+            const double needed = 12 * m_theme->property("density").toDouble() - 1;
+            const QSizeF size = isInList(item) ? item->size() : shown.size();
+            if (!shown.isEmpty())
+                QVERIFY2(
+                    size.width() >= needed && size.height() >= needed,
+                    qPrintable(QString("%1 has a size of %2 x %3, not %4")
+                                   .arg(describe(item))
+                                   .arg(size.width())
+                                   .arg(size.height())
+                                   .arg(needed)));
+        }
+
+        /* what isn't completely outside has to be completely inside */
+        const QRectF clipped = clippedPart(item);
+        if (!shown.isEmpty() && (item->inherits("QQuickRectangle") || item->inherits("QQuickText"))) {
+            const double outside = std::max(clipped.width() - shown.width(), clipped.height() - shown.height());
+            QVERIFY2(outside < 0.5, qPrintable(QString("%1: %2 pixels are outside").arg(describe(item)).arg(outside)));
+        }
+
+        const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
+        const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
+        if (is_text && !shown.isEmpty()) {
+            const QFont font = item->property("font").value<QFont>();
+            QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
+            /* what is in a list can have any length */
+            if (!isInList(item)) QVERIFY2(!item->property("truncated").toBool(), describe(item));
+        }
+        if (is_text || is_icon) {
+            const QColor color = item->property("color").value<QColor>();
+            const QRect area = shown.toRect() & QRect(QPoint(), item->window()->size());
+            if (!picture.isNull() && !area.isEmpty()) {
+                /* an icon without a colour has the ones of its file */
+                const QColor behind = background(picture, area, color);
+                const double ratio = color.alpha() > 0 ? contrast(color, behind) : bestContrast(picture, area, behind);
+                QVERIFY2(
+                    ratio >= (is_text ? 4.5 : 3),
+                    qPrintable(QString("%1: %2 on %3").arg(describe(item), color.name(), behind.name())));
+            }
+        }
+        for (QQuickItem *child : item->childItems()) {
+            check(child, picture);
+            if (QTest::currentTestFailed()) return;
+        }
+    }
+
+    /**
+     * Check the screen as it is now in all sizes, and save pictures of it
+     *
+     * @param top what can be used now, everything else is behind it. The whole window if it is null.
+     */
+    void show(const char *name, QQuickItem *top = nullptr) {
+        m_gui.window->grabWindow(); /* some animations start with the next picture */
+        finishAnimations();
+        const QString current = m_gui.navit->getCurrentLayout()->getName();
+        std::array layouts{"Car", "Car-dark"};
+        for (const Display &display : displays) {
+            const bool needs_picture = display.size == displays[0].size || !m_pictures.isEmpty();
+            /* Nearly all of the time is needed to draw: each size is only set once, and there is only a map if somebody
+             * looks at it */
+            m_gui.navit->block(needs_picture ? 0 : 1);
+            setSize(display);
+            if (QTest::currentTestFailed()) return;
+            setMap();
+            for (const char *layout : layouts) {
+                m_gui.navit->set_layout_by_name(layout);
+                finishAnimations();
+                const QImage picture = display.size == displays[0].size ? m_gui.window->grabWindow() : QImage();
+                check(top ? top : m_gui.window->contentItem(), picture);
+                if (QTest::currentTestFailed()) {
+                    qInfo() << name << display.size << layout;
+                    return;
+                }
+                if (!m_pictures.isEmpty()) savePicture(name);
+            }
+            std::ranges::reverse(layouts); /* begin with the one that is used already */
+        }
+        m_gui.navit->set_layout_by_name(current);
+        setSize(displays[0]);
+        m_gui.navit->block(0);
+        finishAnimations();
+    }
+
+    void savePicture(const QString &name) {
+        /* the map is drawn by another thread */
+        QSignalSpy updated(NavitController::create(nullptr, nullptr), SIGNAL(mapUpdated(qlonglong)));
+        while (updated.wait(150)) {
+        }
+        const QImage picture = m_gui.window->grabWindow();
+        const QString file = QString("%1/%2-%3x%4-%5.png")
+                                 .arg(m_pictures, name)
+                                 .arg(picture.width())
+                                 .arg(picture.height())
+                                 .arg(m_theme->property("dark").toBool() ? "night" : "day");
+        QVERIFY2(picture.save(file), qPrintable(file));
+    }
+
+    /** Close everything that is above the map */
+    void reset() {
+        for (QObject *popup : m_layout->findChildren<QObject *>()) {
+            if (popup->inherits("QQuickPopup")) QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "close"));
+        QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "close"));
+        m_layout->setState("");
+        finishAnimations();
+    }
+
+    QQuickItem *findText(const QString &text) const {
+        for (QQuickItem *item : GuiFixture::findItems(m_layout, "QQuickText")) {
+            if (item->property("text").toString() == text) return item;
+        }
+        return nullptr;
+    }
+
+    QObject *searchController() const {
+        for (QObject *object : item("SearchDrawer")->findChildren<QObject *>()) {
+            if (object->inherits("SearchController")) return object;
+        }
+        return nullptr;
+    }
+
+    /** Set a property and remove its binding */
+    void replace(const QByteArray &type, const QString &property, const QVariant &value) {
+        QVERIFY(QQmlProperty::write(item(type), property, value));
+    }
+
+    void click(QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
+        m_gui.click(item, button);
+        finishAnimations();
+    }
+
+    /** The menu of an entry in the list of recent places or favourites */
+    void showPlaceMenu(const char *name, const QString &place) {
+        QQuickItem *text = findText(place);
+        QVERIFY(text);
+        click(text, Qt::RightButton);
+        show(name, overlay());
+        for (QObject *menu : text->parentItem()->findChildren<QObject *>()) {
+            if (!menu->inherits("QQuickMenu")) continue;
+            QVERIFY(menu->property("opened").toBool());
+            QVERIFY2(!menu->property("setPosition").toBool(), "This is only for developers");
+            QVERIFY2(
+                menu->property("height").toReal() >= menu->property("implicitHeight").toReal(),
+                "The last entries can't be seen");
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            finishAnimations();
+            return;
+        }
+        QFAIL("There is no menu");
+    }
+
+   private slots:
+    void initTestCase() {
+        m_pictures = qEnvironmentVariable("NAVIT_TEST_SCREENSHOTS");
+        if (!m_pictures.isEmpty()) {
+            QVERIFY(QDir().mkpath(m_pictures));
+            m_pictures = QDir(m_pictures).absolutePath();
+        }
+        m_animations.install();
+
+        /* noon in summer, the layout for the night would be used otherwise */
+        PositionRecord record;
+        record.fix = {
+            .coord = {48.0970, 11.4993}, .speed = 47, .direction = 20, .valid = true, .timestampSecs = 1718966400};
+        m_gui.writeTrack("parked.nmea", {record});
+        m_gui.start([this](QJsonObject &config) {
+            config["default_layout"] = "Car";
+            config["vehicle"] = QJsonArray{
+                QJsonObject{
+                    {"name", "Local GPS"},
+                    {"enabled", true},
+                    {"active", 1},
+                    {"follow", 1},
+                    {"profilename", "car"},
+                    {"source", "file:" + m_gui.dir.filePath("parked.nmea")},
+                    /* again and again, because the position is forgotten after 10 seconds */
+                    {"interval", 1000}},
+                QJsonObject{
+                    {"name", "Demo"}, {"enabled", true}, {"profilename", "car"}, {"source", "demo://"}, {"follow", 1}},
+            };
+        });
+        if (QTest::currentTestFailed()) return;
+        m_layout = m_gui.layout;
+        m_theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
+        QVERIFY(m_theme);
+        QGuiApplication::styleHints()->setCursorFlashTime(0);
+        setSize(displays[0]);
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
+        replace("MapNavigationBar", "arrivalTime", "10:42");
+        replace("DestinationBar", "arrivalTime", "10:42");
+        replace("SpeedGauge", "speed", 47);
+
+        BookmarksStore &places = m_gui.navit->getBookmarks();
+        places.addFavourite({"Home, Ringallee 7, 80331 Alphastadt", {48.1000, 11.5000}});
+        places.addFavourite({"Work", {48.1010, 11.5010}});
+        places.addRecent({"Hafenweg 3, 80331 Alphastadt", {48.1020, 11.5020}});
+    }
+
+    void init() { reset(); }
+
+    /** All colours that are used together */
+    void hasContrast() {
+        const auto color = [this](const char *name) { return m_theme->property(name).value<QColor>(); };
+        const std::pair<const char *, QList<const char *>> pairs[] = {
+            {"surface", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
+            {"panel", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
+            {"highlight", {"foreground", "secondary", "focus"}},
+            {"buttonText", {"positiveButton", "negativeButton"}},
+        };
+        for (const char *layout : {"Car", "Car-dark"}) {
+            QCOMPARE(m_gui.navit->set_layout_by_name(layout), 0);
+            QTRY_COMPARE(m_theme->property("dark").toBool(), qstrcmp(layout, "Car-dark") == 0);
+            for (const auto &[behind, names] : pairs) {
+                for (const char *name : names) {
+                    const double needed = qstrcmp(name, "focus") == 0 ? 3 : 4.5;
+                    const double ratio = contrast(color(behind), color(name));
+                    QVERIFY2(ratio >= needed, qPrintable(QString("%1 on %2: %3").arg(name, behind).arg(ratio)));
+                }
+            }
+        }
+        QCOMPARE(m_gui.navit->set_layout_by_name("Car"), 0);
+    }
+
+    /** Sizes of the screen that make no sense don't make the interface unusable */
+    void hasLimits() {
+        const double density = m_theme->property("density").toDouble();
+        m_theme->setProperty("density", 0);
+        QCOMPARE(m_theme->property("textSize").toInt(), 14);
+        QCOMPARE(m_theme->property("touchSize").toInt(), 48);
+        m_theme->setProperty("density", 1000);
+        QCOMPARE(m_theme->property("textSize").toInt(), 34);
+        QCOMPARE(m_theme->property("touchSize").toInt(), 130);
+        m_theme->setProperty("density", density);
+    }
+
+    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. */
+    void usesTheTheme() {
+        const QStringList of_map = {"Theme.qml", "MapViewBase.qml", "MapView3D.qml", "LabelOverlay.qml"};
+        const QRegularExpression fixed(
+            "\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|Qt\\.(rgba|hsla|hsva)|pointSize|"
+            "pixelSize: (?!Theme\\.)");
+        const QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
+        QVERIFY(files.contains("MainLayout.qml"));
+        for (const QString &name : files) {
+            if (of_map.contains(name)) continue;
+            QFile file(":/NavitGUI/" + name);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QRegularExpressionMatch match = fixed.match(QString::fromUtf8(file.readAll()));
+            QVERIFY2(!match.hasMatch(), qPrintable(name + ": " + match.captured()));
+        }
+    }
+
+    void map() { show("map"); }
+
+    /** What is only for developers isn't there otherwise */
+    void developerTexts() {
+        QVERIFY(!item("DebugTexts"));
+        QQuickItem *loader = m_layout->findChild<QQuickItem *>("debugTexts");
+        QVERIFY(loader);
+        loader->setProperty("active", true);
+        QVERIFY(item("DebugTexts"));
+        show("map-developer");
+        loader->setProperty("active", false);
+    }
+
+    void mapControls() {
+        QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
+        show("map-controls");
+    }
+
+    void menu() {
+        QQuickItem *menu = item("MenuDrawer");
+        m_layout->setState("menuDrawerOpen");
+        show("menu", menu);
+        const std::pair<const char *, const char *> pages[] = {
+            {"mapRules", "Map Rules"},      {"display", "Display Settings"}, {"layouts", "Layout"},
+            {"layers", "Layers"},           {"settings", "Settings"},        {"maps", "Maps"},
+            {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"},
+        };
+        for (const auto &[action, title] : pages) {
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "menuItemClicked", QVariant(title), QVariant(action), QVariant(), QVariant(0)));
+            show(qPrintable(QString("menu-%1").arg(action)), menu);
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            finishAnimations();
+        }
+    }
+
+    void openPlace(double lat, double lng, const QString &label) {
+        const struct pcoord c = GuiFixture::place(lat, lng);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(label)));
+        finishAnimations();
+    }
+
+    void clickButton(const QString &name) {
+        const QQuickItem *button = m_gui.findButton(name);
+        QVERIFY2(button, qPrintable(name));
+        m_gui.click(button);
+        finishAnimations();
+    }
+
+    /** The sheet of a place in all of its states */
+    void place() {
+        QQuickItem *sheet = item("PlaceSheet");
+        openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show("place", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Save");
+        clickButton("Copy coordinates");
+        show("place-saved", sheet);
+        if (QTest::currentTestFailed()) return;
+
+        /* there is no address at this place */
+        openPlace(0, 0, "");
+        QTRY_VERIFY(!m_layout->findChild<PlaceController *>()->isSearching());
+        QQuickItem *developer = findText("Set as position")->parentItem();
+        QVERIFY(!developer->isVisible());
+        const auto texts = GuiFixture::findItems(sheet, "QQuickText");
+        QCOMPARE(
+            std::ranges::count_if(
+                texts,
+                [](const QQuickItem *text) {
+                    return text->isVisible() && text->property("text").toString() == "0.00000, 0.00000";
+                }),
+            1);
+        show("place-position", sheet);
+        if (QTest::currentTestFailed()) return;
+        developer->setVisible(true);
+        show("place-developer", sheet);
+        developer->setVisible(false);
+        if (QTest::currentTestFailed()) return;
+
+        /* a route with a stop */
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031), stop = GuiFixture::place(48.1006, 11.503);
+        m_gui.navit->set_destination(&end, "Hafenweg 3, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        m_gui.navit->add_stop({{stop.x, stop.y}, stop.pro}, "Petrol station", 0);
+        QTRY_COMPARE(m_layout->findChild<RouteController *>()->destinations().size(), 2);
+        finishAnimations();
+        openPlace(48.1022, 11.5033, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show("place-route");
+        if (QTest::currentTestFailed()) return;
+        clickButton("Add stop");
+        QCOMPARE(sheet->property("stopPosition").toInt(), 1);
+        show("place-stop", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Earlier");
+        show("place-stop-first", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Later");
+        clickButton("Later");
+        show("place-stop-last", sheet);
+        if (QTest::currentTestFailed()) return;
+
+        /* there is less space next to the instructions */
+        QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
+        QTRY_VERIFY(item("Instructions")->property("visible").toBool());
+        QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
+        openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show("place-navigation");
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+    }
+
+    /** Wherever the place is, its pin can be seen next to the sheet */
+    void pinIsVisible() {
+        QQuickItem *sheet = item("PlaceSheet"), *pin = item("MapPin"), *gauge = item("SpeedGauge");
+        std::vector<Display> sizes(std::begin(displays), std::end(displays));
+        sizes.push_back({{800, 480}, 6.2});
+        sizes.push_back({{480, 800}, 5.2});
+        for (const Display &display : sizes) {
+            setSize(display);
+            for (const QPointF &part : {QPointF(0.05, 0.95), {0.2, 0.5}, {0.5, 0.02}, {0.95, 0.7}, {0.6, 0.4}}) {
+                setMap();
+                finishAnimations();
+                QPoint coordinate;
+                QVERIFY(QMetaObject::invokeMethod(
+                    item("MapView2D"), "coordinateAt", Q_RETURN_ARG(QPoint, coordinate),
+                    int(part.x() * display.size.width()), int(part.y() * display.size.height())));
+                QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(coordinate), QVariant("Hafenweg 3")));
+                const QRectF window(QPointF(), display.size);
+                const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+                /* it is only drawn at its new place some time later */
+                const auto is_visible = [&] {
+                    return window.contains(rect(pin)) && !rect(pin).intersects(rect(sheet)) &&
+                           !rect(pin).intersects(rect(gauge));
+                };
+                QTRY_VERIFY2(
+                    is_visible(), qPrintable(QString("%1x%2: %3,%4")
+                                                 .arg(display.size.width())
+                                                 .arg(display.size.height())
+                                                 .arg(rect(pin).x())
+                                                 .arg(rect(pin).y())));
+                /* the screen is turned */
+                const QSize turned = display.size.transposed();
+                setSize({turned, display.density});
+                finishAnimations();
+                const auto is_visible_turned = [&] {
+                    return QRectF(QPointF(), turned).contains(rect(pin)) && !rect(pin).intersects(rect(sheet)) &&
+                           !rect(pin).intersects(rect(gauge));
+                };
+                QTRY_VERIFY2(
+                    is_visible_turned(), qPrintable(QString("%1x%2").arg(turned.width()).arg(turned.height())));
+                QTest::qWait(50); /* also with the last picture */
+                QVERIFY(is_visible_turned());
+                setSize(display);
+                finishAnimations();
+                QVERIFY(window.contains(rect(sheet)));
+                QVERIFY(!rect(sheet).intersects(rect(item("MapNavigationBar"))));
+                QVERIFY(!rect(sheet).intersects(rect(gauge)));
+                QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+            }
+        }
+        setSize(displays[0]);
+    }
+
+    void search() {
+        QQuickItem *drawer = item("SearchDrawer");
+        QObject *controller = searchController();
+        QVERIFY(controller);
+        auto *addresses = controller->property("addresses").value<QAbstractItemModel *>();
+        QVERIFY(addresses);
+        m_layout->setState("searchDrawerOpen");
+        show("search", drawer);
+
+        QQuickItem *tabs = item("TabBar");
+        QVERIFY(tabs);
+        showPlaceMenu("recents-menu", "Hafenweg 3, 80331 Alphastadt");
+        if (QTest::currentTestFailed()) return;
+        tabs->setProperty("currentIndex", 1);
+        show("search-favourites", drawer);
+        showPlaceMenu("favourites-menu", "Work");
+        if (QTest::currentTestFailed()) return;
+        tabs->setProperty("currentIndex", 0);
+
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        const std::pair<const char *, const char *> steps[] = {
+            {"country", "Ger"}, {"town", "Al"}, {"street", "Ha"}, {"house", "1"}};
+        addresses->setProperty("currentSearchType", 0);
+        for (const auto &[step, text] : steps) {
+            addresses->setProperty("searchQuery", text);
+            const int name = addresses->roleNames().key("name");
+            QTRY_VERIFY(
+                addresses->rowCount() > 0 && addresses->data(addresses->index(0, 0), name).toString().startsWith(text));
+            show(qPrintable(QString("search-%1").arg(step)), drawer);
+            if (QTest::currentTestFailed()) return;
+            if (qstrcmp(step, "house") != 0) QVERIFY(QMetaObject::invokeMethod(addresses, "select", Q_ARG(int, 0)));
+        }
+        for (QObject *object : drawer->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) {
+                QVERIFY(QMetaObject::invokeMethod(object, "popup", Q_ARG(QPointF, QPointF(0, 0))));
+                break;
+            }
+        }
+        show("search-menu", overlay());
+    }
+
+    void pointsOfInterest() {
+        QAbstractItemModel *pois = searchController()->property("pois").value<QAbstractItemModel *>();
+        m_layout->setState("searchDrawerSearchActive");
+        QVERIFY(QMetaObject::invokeMethod(
+            item("SearchDrawer"), "searchPOIs", QVariant(""), QVariant("Points of Interest")));
+        QTRY_VERIFY(pois->rowCount() > 0);
+        show("pois", item("SearchDrawer"));
+    }
+
+    void route() {
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031);
+        m_gui.navit->set_destination(&end, "Hauptstraße 12a, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(!item("DestinationBar")->property("distanceLeft").toString().isEmpty());
+        show("route");
+        if (QTest::currentTestFailed()) return;
+        clickButton("Add as Bookmark");
+        show("route-saved");
+        if (QTest::currentTestFailed()) return;
+
+        QQuickItem *menu = item("MenuDrawer");
+        QTRY_VERIFY(!m_layout->findChild<NavigationState *>()->directions().isEmpty());
+        m_layout->setState("menuDrawerOpen");
+        show("menu-route", menu);
+        if (QTest::currentTestFailed()) return;
+        click(findText("Route Details"));
+        show("menu-route-details", menu);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+
+        m_layout->setState("routeOverview");
+        finishAnimations();
+        clickButton("POIs");
+        QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+        show("route-pois", item("SearchDrawer"));
+        QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "close"));
+
+        m_layout->setState("routeOverview");
+        QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
+        QTRY_VERIFY(item("Instructions")->property("visible").toBool());
+        QTRY_COMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
+        QCOMPARE(item("Instructions")->property("street").toString(), "Hafenweg");
+        replace("SpeedGauge", "speedLimit", 50);
+        show("navigation");
+        replace("SpeedGauge", "speed", 63);
+        replace("SpeedGauge", "tooFast", true);
+        QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
+        show("navigation-controls");
+
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+    }
+
+    /** The sign with the limit is only there if it is known */
+    void speed() {
+        struct State {
+            const char *name, *unit;
+            int speed, limit;
+            bool too_fast;
+        };
+        const State states[] = {
+            {"speed-allowed", "km/h", 53, 50, false},
+            {"speed-too-fast", "km/h", 137, 130, true},
+            {"speed-mph", "mph", 74, 70, true},
+            {"speed-unknown-limit", "km/h", 137, -1, false},
+        };
+        for (const State &state : states) {
+            replace("SpeedGauge", "speed", state.speed);
+            replace("SpeedGauge", "speedUnit", state.unit);
+            replace("SpeedGauge", "speedLimit", state.limit);
+            replace("SpeedGauge", "tooFast", state.too_fast);
+            show(state.name, item("SpeedGauge"));
+            if (QTest::currentTestFailed()) return;
+            const QQuickItem *sign = findText(QString::number(state.limit));
+            QCOMPARE(sign && sign->isVisible(), state.limit > 0);
+        }
+        replace("SpeedGauge", "speed", 47);
+    }
+
+    /** The street of the vehicle and the next one of the route */
+    void streets() {
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("MapNavigationBar", "timeLeft", "1 h 22 min");
+        replace("MapNavigationBar", "distanceLeft", "105 km");
+        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "icon", QUrl());
+        const std::tuple<const char *, const char *, const char *> streets[] = {
+            {"street-long", "Bürgermeister-Reuter-Straße", "Donaudampfschifffahrtsweg (B 1)"},
+            {"street-unknown", "", "Turn left"},
+        };
+        for (const auto &[name, current, next] : streets) {
+            replace("StreetLabel", "street", current);
+            replace("Instructions", "street", next);
+            show(name);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(item("StreetLabel")->isVisible(), *current != 0);
+        }
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
+    void calculatingRoute() {
+        QQuickItem *text = findText("Calculating Route...");
+        QVERIFY(text);
+        text->parentItem()->setProperty("visible", true);
+        show("calculating");
+    }
+
+    /** Texts that are longer than usual only cut what is less important */
+    void longTexts() {
+        QQuickItem *street = findText("Ringallee (B 1)");
+        QVERIFY(street);
+        for (int i = 40; i <= 90; i++) {
+            m_theme->setProperty("density", i / 10.0);
+            finishAnimations();
+            QVERIFY(street->isVisible());
+            QVERIFY2(!street->property("truncated").toBool(), qPrintable(QString::number(i / 10.0)));
+        }
+
+        /* there is less space for the street during the navigation, it isn't shown if only the dots would be left */
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        int shown = 0, hidden = 0;
+        for (const char *time : {"2 min", "1 h 22 min", "1 day 22 h 35 min"}) {
+            replace("MapNavigationBar", "timeLeft", time);
+            for (int i = 40; i <= 90; i += 2) {
+                m_theme->setProperty("density", i / 10.0);
+                finishAnimations();
+                (street->isVisible() ? shown : hidden)++;
+                QVERIFY2(
+                    !street->isVisible() || !street->property("truncated").toBool() ||
+                        street->width() > 2 * street->height(),
+                    qPrintable(QString("%1, %2").arg(time).arg(i / 10.0)));
+            }
+        }
+        QVERIFY(shown > 0 && hidden > 0);
+
+        /* the distance to the next turn is always complete */
+        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "street", "Donaudampfschifffahrtsgesellschaftsweg");
+        setSize({{480, 800}, 5.2});
+        finishAnimations();
+        QVERIFY(findText("Donaudampfschifffahrtsgesellschaftsweg")->property("truncated").toBool());
+        QVERIFY(!findText("600 meters")->property("truncated").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        setSize(displays[0]);
+        finishAnimations();
+    }
+
+    void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
+
+    void cleanupTestCase() { m_gui.stop(); }
+};
+
+int main(int argc, char **argv) {
+    GuiFixture::prepareEnvironment();
+    QGuiApplication app(argc, argv);
+    GuiFixture::prepareApplication(app);
+    TestScreens test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "testScreens.moc"

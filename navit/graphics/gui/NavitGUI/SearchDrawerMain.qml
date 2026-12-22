@@ -1,7 +1,6 @@
 import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 Item {
     id: __root
@@ -14,71 +13,20 @@ Item {
     TabBar {
         id: tabBar
 
-        height: parent.height * 0.1
+        height: Theme.touchSize
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.leftMargin: 0
         anchors.right: parent.right
-        anchors.rightMargin: 0
 
-        TabButton {
-            id: tabButton
-
+        Tab {
             text: qsTr("Recent")
-            font.pixelSize: Theme.textSize
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.bottom: parent.bottom
-            onCheckedChanged: {
-                if (checked) {
-                    if (locationListLoader !== null)
-                        locationListLoader.sourceComponent = recentsList;
-
-                }
-            }
-
-            background: Rectangle {
-                color: tabBar.currentIndex === 0 ? Theme.surface : Theme.panel
-                implicitWidth: 100
-                implicitHeight: 40
-                radius: __root.boxRadius
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: parent.height + radius
-            }
-
         }
 
-        TabButton {
-            id: tabButton1
-
+        Tab {
             text: qsTr("Favourites")
-            font.pixelSize: Theme.textSize
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.bottom: parent.bottom
-            onCheckedChanged: {
-                if (checked) {
-                    if (typeof (locationListLoader.status) != "null")
-                        locationListLoader.sourceComponent = favouritesList;
-
-                }
-            }
-
-            background: Rectangle {
-                color: tabBar.currentIndex === 1 ? Theme.surface : Theme.panel
-                implicitWidth: 100
-                implicitHeight: 40
-                radius: __root.boxRadius
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: parent.height + radius
-            }
-
         }
 
-        background: Rectangle {
-            color: "#00ffffff"
+        background: Item {
         }
 
     }
@@ -87,11 +35,8 @@ Item {
         clip: true
         anchors.top: tabBar.bottom
         anchors.right: parent.right
-        anchors.rightMargin: 0
         anchors.left: parent.left
-        anchors.leftMargin: 0
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 0
 
         Rectangle {
             color: Theme.surface
@@ -105,20 +50,14 @@ Item {
                 anchors.bottomMargin: parent.radius
                 anchors.bottom: parent.bottom
                 anchors.top: parent.top
-                anchors.topMargin: 0
             }
 
         }
 
         Loader {
-            id: locationListLoader
-
             anchors.fill: parent
-            anchors.topMargin: parent.height * 0.05
-            anchors.bottomMargin: parent.height * 0.05
-            anchors.leftMargin: parent.width * 0.05
-            anchors.rightMargin: parent.width * 0.05
-            sourceComponent: recentsList
+            anchors.margins: Theme.spacing
+            sourceComponent: tabBar.currentIndex === 1 ? favouritesList : recentsList
         }
 
     }
@@ -137,6 +76,33 @@ Item {
 
         SearchDrawerFavouritesList {
             model: __root.controller.favourites
+        }
+
+    }
+
+    component Tab: TabButton {
+        id: tab
+
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+
+        contentItem: Text {
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            text: tab.text
+            color: tab.checked ? Theme.accent : Theme.foreground
+            font.pixelSize: Theme.textSize
+            font.bold: tab.checked
+        }
+
+        // the lower corners are behind the list
+        background: Rectangle {
+            color: tab.checked ? Theme.surface : Theme.panel
+            radius: __root.boxRadius
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: parent.height + radius
         }
 
     }

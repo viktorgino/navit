@@ -22,6 +22,7 @@ Optional, CMake uses them if they are installed:
 * Qt Quick 3D: another way to draw the same 3D view, only to compare them. See ``NAVIT_ENABLE_QUICK3D``.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
+* Qt Multimedia: the sound of the speed warning
 * Qt Linguist Tools: the translations
 * Qt Test: the automated tests
 * liblzma
@@ -50,6 +51,13 @@ Building and testing
 
 The tests don't need a screen, a GPS receiver or a network connection. ``cmake --build build --target all_qmllint``
 checks the QML files.
+
+``test_screens`` shows all screens of the user interface in several sizes, by day and night. It saves them as pictures if
+``NAVIT_TEST_SCREENSHOTS`` is set to a folder. Compare them before and after a change of the interface:
+
+.. code-block:: sh
+
+    NAVIT_TEST_SCREENSHOTS=before build/test_screens
 
 Measuring
 =========

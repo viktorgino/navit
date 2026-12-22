@@ -68,7 +68,7 @@ class TestBookmarks : public QObject {
             store.setHome(harbour);
             store.setWork(zoo);
             store.addRecent(harbour);
-            store.setDestination(SavedDestination{{zoo.geo, park.geo}, "Tour"});
+            store.setDestination(SavedDestination{{zoo, park}});
             store.setCenter({1.25, -2.5});
         }
         const BookmarksStore store(m_file);
@@ -78,8 +78,9 @@ class TestBookmarks : public QObject {
         QCOMPARE(store.home()->label, harbour.label);
         QCOMPARE(store.work()->label, zoo.label);
         QCOMPARE(labels(store.recents()), QStringList{harbour.label});
-        QCOMPARE(store.destination()->label, "Tour");
-        QCOMPARE(store.destination()->waypoints, (QList<GeoCoord>{zoo.geo, park.geo}));
+        QCOMPARE(labels(store.destination()->waypoints), (QStringList{zoo.label, park.label}));
+        QVERIFY(store.destination()->waypoints[0].geo == zoo.geo);
+        QVERIFY(store.destination()->waypoints[1].geo == park.geo);
         QVERIFY(store.center() == (GeoCoord{1.25, -2.5}));
     }
 
@@ -143,10 +144,18 @@ class TestBookmarks : public QObject {
         BookmarksStore store(m_file);
         store.setDestination(std::nullopt);
         QVERIFY(!QFile::exists(m_file));
-        store.setDestination(SavedDestination{{zoo.geo}, "Zoo"});
+        store.setDestination(SavedDestination{{zoo}});
         QVERIFY(BookmarksStore(m_file).destination());
-        store.setDestination(SavedDestination{{}, "nowhere"});
+        store.setDestination(SavedDestination{});
         QVERIFY(!BookmarksStore(m_file).destination());
+    }
+
+    /** A file of an older version has only one name for all stops */
+    void readsDestinationWithOneName() {
+        QVERIFY(QDir().mkpath(QFileInfo(m_file).path()));
+        write(
+            m_file, R"({"destination": {"waypoints": [{"lat": 1, "lng": 2}, {"lat": 3, "lng": 4}], "label": "Zoo"}})");
+        QCOMPARE(labels(BookmarksStore(m_file).destination()->waypoints), (QStringList{"Zoo", "Zoo"}));
     }
 
     void brokenFileIsKept_data() {
@@ -242,8 +251,7 @@ class TestBookmarks : public QObject {
         QVERIFY(from_geo(projection_mg, store.favourites()[0].geo) == (Point2i{0x13835e, 0x5d5576}));
         QCOMPARE(labels(store.recents()), (QStringList{"Second", "First"}));
         QVERIFY(store.destination());
-        QCOMPARE(store.destination()->label, "Second");
-        QCOMPARE(store.destination()->waypoints.size(), 2);
+        QCOMPARE(labels(store.destination()->waypoints), (QStringList{"Second", "Second"}));
         QVERIFY(from_geo(projection_mg, *store.center()) == (Point2i{0x13835e, 0x5d5576}));
         /* the old files are still there */
         QCOMPARE(read(m_dir->filePath("bookmark.txt")), bookmarks);

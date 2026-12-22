@@ -2,7 +2,6 @@
 
 #include "core/logging.h"
 
-#include <algorithm>
 #include <vector>
 
 #include "core/core_thread.h"
@@ -11,10 +10,6 @@ std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
     std::vector<Map> maps;
     CoreThread::run([&] { maps = navit.get_mapset().maps(use); }, true);
     return maps;
-}
-
-QString NavitHelper::getAddress(NavitInterface &navit, struct coord center) {
-    return find_address(mapFiles(navit), to_point2i(center), navit.get_trans()->pro()).toString();
 }
 
 coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
@@ -57,17 +52,8 @@ void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {
     navit.set_position(&c);
 }
 
-void NavitHelper::addStop(NavitInterface &navit, int position, QString label, int x, int y) {
-    CoreThread::run(
-        [&navit, position, label = label.toUtf8(), c = coordToPcoord(navit, x, y)]() mutable {
-            std::vector<struct pcoord> destinations(navit.get_destination_count());
-            destinations.resize(navit.get_destinations(destinations.data(), destinations.size()));
-            destinations.insert(destinations.begin() + std::clamp<int>(position, 0, destinations.size()), c);
-
-            navit.add_destination_description(&c, label.constData());
-            navit.set_destinations(destinations.data(), destinations.size(), label.constData(), 1);
-        },
-        false);
+void NavitHelper::addStop(NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position) {
+    navit.add_stop({{coordinate.x(), coordinate.y()}, navit.get_trans()->pro()}, label, position);
 }
 
 GeoCoord NavitHelper::toGeo(NavitInterface &navit, int x, int y) { return to_geo(navit.get_trans()->pro(), {x, y}); }

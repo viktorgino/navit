@@ -203,6 +203,13 @@ class TestMap : public QObject {
         QCOMPARE((Address{"5", "Main Street", "West", "Town"}).toString(), "Main Street 5, West, Town");
         QCOMPARE((Address{"", "Main Street", "", "Town"}).toString(), "Main Street, Town");
         QCOMPARE((Address{"", "Main Street", "", "", true}).toString(), "Near Main Street");
+        const Address address{
+            .house_number = "5", .street = "Main Street", .town = "Town", .postal = "123", .country = "Germany"};
+        QCOMPARE(address.toString(), "Main Street 5, 123 Town, Germany");
+        QCOMPARE((Address{.district = "Town", .town = "Town"}).toString(), "Town");
+        QCOMPARE((Address{.town = "Town", .near_town = true, .country = "Germany"}).toString(), "Near Town, Germany");
+        /* the name of the street is enough */
+        QCOMPARE((Address{.street = "A 1", .town = "Town", .near_town = true}).toString(), "A 1, Town");
         QCOMPARE(Address{}.toString(), "");
     }
 

@@ -1,6 +1,5 @@
 #include "navigationstate.h"
 
-#include <cmath>
 #include <tuple>
 
 #include <QDateTime>
@@ -17,6 +16,7 @@ static QString street_label(const QString &name, const QString &number) {
 
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     const NavitSignals *signal = &navit.getSignals();
+    connect(signal, &NavitSignals::trackingChanged, this, &NavigationReader::read);
     connect(signal, &NavitSignals::vehicleMoved, this, &NavigationReader::read);
     connect(signal, &NavitSignals::destinationChanged, this, &NavigationReader::read);
     connect(signal, &NavitSignals::routeChanged, this, &NavigationReader::read);
@@ -33,8 +33,7 @@ void NavigationReader::read() {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
         if (const std::optional<Maneuver> next = navigation->nextManeuver()) {
-            if (!next->iconId.isEmpty())
-                ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(next->iconId)));
+            if (!next->iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next->iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
             ret.nextTurn = street_label(next->streetName, next->streetNameSystematic);
             if (ret.nextTurn.isEmpty()) ret.nextTurn = next->shortText;
@@ -47,12 +46,12 @@ void NavigationReader::read() {
             ret.seconds = state.progress.remainingTime / 10;
         }
     }
-    if (const Tracking *tracking = m_navit.get_tracking()) {
+    /* the tracking keeps its last street if it isn't used or if there is no position any more */
+    if (const Tracking *tracking = m_navit.get_tracking();
+        tracking && m_navit.isTracking() && m_navit.getVehicleState().valid) {
         const TrackingUpdate &update = tracking->current();
-        ret.speedLimit = update.speedLimit;
         ret.street = street_label(update.streetName, update.streetNameSystematic);
     }
-    ret.speed = std::lround(m_navit.getVehicleState().speed);
     emit snapshotRead(ret);
 }
 
@@ -60,8 +59,10 @@ void NavigationState::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
+    if (m_navit) disconnect(m_navit, nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
+        connect(navit, &NavitController::layoutChanged, this, &NavigationState::nextTurnChanged);
         m_reader.reset(new NavigationReader(navit->getNavit()));
         connect(m_reader.get(), &NavigationReader::snapshotRead, this, &NavigationState::show);
         CoreThread::adopt(m_reader.get());
@@ -82,11 +83,10 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
         return std::tie(s.nextTurn, s.nextTurnDistance, s.nextTurnIcon);
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
-    const auto vehicle = [](const NavigationSnapshot &s) { return std::tie(s.street, s.speed, s.speedLimit); };
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
-    if (vehicle(old) != vehicle(m_state)) emit vehicleChanged();
+    if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();
@@ -101,6 +101,11 @@ QStringList NavigationState::directions() const {
         }
     }
     return ret;
+}
+
+QUrl NavigationState::nextTurnIcon() const {
+    if (m_state.nextTurnIcon.isEmpty()) return {};
+    return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_navit && m_navit->isDark() ? "_wh.svg" : "_bk.svg"));
 }
 
 QString NavigationState::distance() const {

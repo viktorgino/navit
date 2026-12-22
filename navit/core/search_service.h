@@ -30,6 +30,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** @param maps See MapSet::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
     void searchPois(std::vector<Map> maps, PoiRequest request);
+    /** Get the address of a place, see find_address() */
+    void findAddress(std::vector<Map> maps, MapCoord place);
     void cancel();
     bool isRunning() const { return m_canceled != nullptr; }
 
@@ -37,6 +39,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** Some more results, they are collected for a short time */
     void resultsFound(const QList<SearchResult> &results);
     void poisFound(const QList<PoiResult> &results);
+    /** The only result of findAddress(), everything is empty if nothing is known about the place */
+    void addressFound(const Address &address);
     void finished();
 
    private:
@@ -45,6 +49,6 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     QThreadPool m_pool;
     Canceled m_canceled; /**< Of the current search, `nullptr` if there is none */
 
-    template <class Result, class Search>
-    void start(Search search, void (SearchService::*found)(const QList<Result> &));
+    template <class Result, class Search, class Found>
+    void start(Search search, Found found);
 };

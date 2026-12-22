@@ -44,8 +44,9 @@ void import_old_bookmarks(BookmarksStore &store, const QString &folder) {
             }
             else if (type == type_former_itinerary || type == type_former_itinerary_part) {
                 SavedDestination current;
-                for (const Point2i &c : item->coords()) current.waypoints << to_geo(projection_mg, c);
-                current.label = item->text(attr_label);
+                const QString label = item->text(attr_label);
+                for (const Point2i &c : item->coords())
+                    current.waypoints << SavedPlace{label, to_geo(projection_mg, c)};
                 destination = current;
             }
         }

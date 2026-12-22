@@ -92,11 +92,17 @@ void NavitPOIModel::addAsBookmark(int index) {
     reset();
 }
 
-void NavitPOIModel::addStop(int index, int position) {
+void NavitPOIModel::addStop(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    NavitHelper::addStop(m_navit->getNavit(), position, label(poi), poi.position.point.x, poi.position.point.y);
+    NavitHelper::addStop(m_navit->getNavit(), label(poi), {poi.position.point.x, poi.position.point.y});
     reset();
+}
+
+void NavitPOIModel::viewOnMap(int index) {
+    if (!isValid(index)) return;
+    const PoiResult &poi = m_pois[index];
+    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi));
 }
 
 void NavitPOIModel::reset() {

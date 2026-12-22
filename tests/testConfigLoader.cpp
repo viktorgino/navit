@@ -280,6 +280,62 @@ class TestConfigLoader : public QObject {
         QVERIFY(!load(R"([{"data":"a.json"}])", invalid, error));
     }
 
+    void parsesSpeedWarning_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("message"); /**< Of the value that can't be used */
+        QTest::addColumn<double>("tolerance");
+        QTest::addColumn<double>("minimum");
+        QTest::addColumn<bool>("sound");
+        QTest::addColumn<bool>("imperial");
+
+        QTest::newRow("default") << QByteArray() << "" << 5.0 << 3.0 << false << false;
+        QTest::newRow("empty") << QByteArray(R"(,"speed_warning":{})") << "" << 5.0 << 3.0 << false << false;
+        QTest::newRow("all") << QByteArray(
+                                    R"(,"imperial":1,"speed_warning":{"tolerance":7.5,"minimum":0,"sound":true})")
+                             << "" << 7.5 << 0.0 << true << true;
+        QTest::newRow("negative tolerance") << QByteArray(R"(,"speed_warning":{"tolerance":-1,"minimum":8})")
+                                            << "tolerance" << 5.0 << 8.0 << false << false;
+        QTest::newRow("too much") << QByteArray(R"(,"speed_warning":{"tolerance":10,"minimum":51})") << "minimum"
+                                  << 10.0 << 3.0 << false << false;
+    }
+
+    void parsesSpeedWarning() {
+        QFETCH(QByteArray, json);
+        QFETCH(QString, message);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!message.isEmpty())
+            QTest::ignoreMessage(
+                QtWarningMsg, QRegularExpression("The " + message + " of the speed warning has to be from 0"));
+        const NavitSpeedWarningConfig warning = config.getSpeedWarning();
+        QTEST(warning.tolerance, "tolerance");
+        QTEST(warning.minimum, "minimum");
+        QTEST(warning.sound, "sound");
+        QTEST(config.imperial, "imperial");
+    }
+
+    /** Nobody but a developer sees what is only for them */
+    void parsesDeveloper() {
+        NavitConfig config;
+        QString error;
+        QVERIFY2(
+            ConfigLoader::loadNavit(QStringLiteral(NAVIT_TEST_CONFIG_DIR "/navit.json"), config, &error),
+            qPrintable(error));
+        QVERIFY(!config.developer);
+
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(R"({"zoom":256,"vehicle_tracking":1,"orientation":-1,"developer":true})");
+        file.flush();
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        QVERIFY(config.developer);
+    }
+
     void parsesCoordGeo() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

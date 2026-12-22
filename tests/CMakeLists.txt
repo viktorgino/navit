@@ -41,6 +41,8 @@ navit_add_test(test_tracking testTracking.cpp)
 navit_add_test(test_routing testRouting.cpp)
 navit_add_test(test_route_following testRouteFollowing.cpp)
 navit_add_test(test_navigation testNavigation.cpp benchmark/allocations.cpp)
+navit_add_test(test_speed_monitor testSpeedMonitor.cpp)
+navit_add_test(test_stop_position testStopPosition.cpp)
 navit_add_test(test_utilities testUtilities.cpp)
 navit_add_test(test_vehicles testVehicles.cpp)
 target_link_libraries(test_vehicles PRIVATE Qt6::Network)
@@ -71,9 +73,13 @@ endif()
 
 if(TARGET graphics_qt)
     # The whole program, with the main window
-    navit_add_test(test_gui testGui.cpp ../navit/navit.qrc)
+    navit_add_test(test_gui testGui.cpp testMapPlugin.h ../navit/navit.qrc)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
+    navit_add_test(test_screens testScreens.cpp ../navit/navit.qrc)
+    set_target_properties(test_screens PROPERTIES AUTORCC ON)
+    target_link_libraries(test_screens PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
 endif()
 
 if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)

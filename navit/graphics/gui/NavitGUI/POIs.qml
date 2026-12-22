@@ -1,150 +1,58 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:40;width:640}
-}
- ##^##*/
-
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 Item {
-    //    ListView {
-    //        id:pois
-    //        height: parent.height
-    //        anchors.verticalCenter: parent.verticalCenter
-    //        anchors.rightMargin: 1
-    //        anchors.leftMargin: 1
-    //        spacing: 10
-    //        clip: true
-    //        orientation: ListView.Horizontal
-    //        anchors.left: parent.left
-    //        anchors.right: parent.right
-    //        ScrollBar.horizontal: ScrollBar {
-    //            id:poisScrollBar
-    //            parent: pois.parent
-    //            anchors.left: pois.left
-    //            anchors.right: pois.right
-    //            anchors.bottom: pois.bottom
-    //            height: pois.height * 0.15
-    //            active: true
-    //            contentItem: Rectangle {
-    //                radius: height / 2
-    //                border.width: 1
-    //            }
-    //            background:Rectangle {
-    //                height: 1
-    //                color: "#000000"
-    //                anchors.verticalCenter: parent.verticalCenter
-    //                anchors.horizontalCenter: parent.horizontalCenter
-    //                width: parent.width * 0.98
-    //            }
-    //        }
-    //        delegate: Rectangle {
-    //            id: poiDelegate
-    //            width: pois.height * 0.7
-    //            height: width
-    //            color: "#ffffff"
-    //            radius: width / 2
-    //            Layout.fillHeight: true
-    //            Layout.fillWidth: true
-    //            border.width: 1
-    //            Image {
-    //                id: image
-    //                width: parent.width * 0.4
-    //                height: parent.height * 0.4
-    //                anchors.horizontalCenter: parent.horizontalCenter
-    //                anchors.verticalCenter: parent.verticalCenter
-    //                fillMode: Image.PreserveAspectFit
-    //                source: modelData.icon
-    //                sourceSize.width: width
-    //                sourceSize.height: height
-    //            }
-    //        }
-    //        model:navitPOIs.poiTypeList
-    //    }
-
     id: __root
 
-    signal poiClicked(var action)
+    //* @param type name of the item type, empty for all points of interest
+    signal poiClicked(string type, string name)
 
     QtObject {
         id: navitPOIs
 
         property var poiTypeList: [{
-            "name": "Petrol Station",
+            "name": qsTr("Petrol Station"),
             "icon": "qrc:/NavitGUI/assets/osmic/transport/fuel-14.svg",
             "action": "poi_fuel"
         }, {
-            "name": "Car Park",
+            "name": qsTr("Car Park"),
             "icon": "qrc:/NavitGUI/assets/osmic/transport/parking-car-14.svg",
             "action": "poi_car_parking"
         }, {
-            "name": "Hotel",
+            "name": qsTr("Hotel"),
             "icon": "qrc:/NavitGUI/assets/osmic/accommodation/hotel-14.svg",
             "action": "poi_hotel"
         }, {
-            "name": "Restaurant",
+            "name": qsTr("Restaurant"),
             "icon": "qrc:/NavitGUI/assets/osmic/eat-drink/restaurant-14.svg",
             "action": "poi_restaurant"
         }, {
-            "name": "Others",
+            "name": qsTr("Points of Interest"),
             "icon": "qrc:/NavitGUI/assets/ionicons/md-more.svg",
-            "action": "others"
+            "action": ""
         }]
     }
 
     RowLayout {
         id: pois
 
-        height: parent.height
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.rightMargin: 1
-        anchors.leftMargin: 1
-        spacing: width * 0.02
+        anchors.fill: parent
+        spacing: 0
         clip: true
-        anchors.left: parent.left
-        anchors.right: parent.right
 
         Repeater {
             model: navitPOIs.poiTypeList
 
             Item {
-                id: element
-
                 Layout.fillHeight: true
                 Layout.fillWidth: true
 
-                Rectangle {
-                    id: poiDelegate
-
-                    height: parent.width > parent.height ? parent.height : parent.width
-                    width: parent.width > parent.height ? parent.height : parent.width
-                    color: Theme.surface
-                    radius: width / 2
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    border.width: 1
-
-                    Image {
-                        id: image
-
-                        width: parent.width * 0.4
-                        height: parent.height * 0.4
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        fillMode: Image.PreserveAspectFit
-                        source: modelData.icon
-                        sourceSize.width: width
-                        sourceSize.height: height
-                    }
-
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        __root.poiClicked(modelData.action);
-                    }
+                ThemeButton {
+                    anchors.centerIn: parent
+                    width: Math.max(Theme.touchSize, Math.min(parent.width - Theme.spacing, parent.height))
+                    height: width
+                    icon: modelData.icon
+                    onClicked: __root.poiClicked(modelData.action, modelData.name)
                 }
 
             }

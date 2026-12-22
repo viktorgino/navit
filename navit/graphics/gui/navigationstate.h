@@ -16,13 +16,11 @@
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
     QString nextTurn, nextTurnDistance;
-    QUrl nextTurnIcon;
-    int distance = -1; /**< To the destination in meters, negative if there is no route */
-    int seconds = -1;  /**< Remaining time, negative if there is no route */
+    QString nextTurnIcon; /**< The file without the end of its name, which depends on the colours of the interface */
+    int distance = -1;    /**< To the destination in meters, negative if there is no route */
+    int seconds = -1;     /**< Remaining time, negative if there is no route */
     bool imperial = false;
     QString street;
-    int speed = 0;
-    int speedLimit = -1;
 };
 
 /**
@@ -53,16 +51,13 @@ class NavigationState : public QObject {
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString nextTurn READ nextTurn NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ nextTurnDistance NOTIFY nextTurnChanged)
+    /** Can be seen on the background of the interface, by day and night */
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
     /* These are empty if there is no route */
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
     Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY progressChanged)
     Q_PROPERTY(QString arrivalTime READ arrivalTime NOTIFY progressChanged)
-    Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY vehicleChanged)
-    /** In km/h */
-    Q_PROPERTY(int speed READ speed NOTIFY vehicleChanged)
-    /** In km/h, negative if it isn't known */
-    Q_PROPERTY(int speedLimit READ speedLimit NOTIFY vehicleChanged)
+    Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
 
    public:
     enum Status {
@@ -84,13 +79,11 @@ class NavigationState : public QObject {
     Status status() const { return static_cast<Status>(m_state.status); }
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
-    QUrl nextTurnIcon() const { return m_state.nextTurnIcon; }
+    QUrl nextTurnIcon() const;
     QString distance() const;
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;
     QString currentStreet() const { return m_state.street; }
-    int speed() const { return m_state.speed; }
-    int speedLimit() const { return m_state.speedLimit; }
 
     /** All instructions up to the destination, with the distances from the current position. This isn't a property,
      * because the whole list would have to be made again each time the vehicle moves. */
@@ -103,7 +96,7 @@ class NavigationState : public QObject {
     void statusChanged();
     void nextTurnChanged();
     void progressChanged();
-    void vehicleChanged();
+    void currentStreetChanged();
 
    private:
     QPointer<NavitController> m_navit;

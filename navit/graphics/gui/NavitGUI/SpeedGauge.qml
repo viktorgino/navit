@@ -1,9 +1,3 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:480;width:640}D{i:2;anchors_height:200;anchors_width:200}
-D{i:1;anchors_height:200;anchors_y:267}
-}
- ##^##*/
-
 import QtQuick
 
 Item {
@@ -11,35 +5,27 @@ Item {
 
     property int speed: 0
     property string speedUnit: "km/h"
+    //* 0 or less if it isn't known, there is no sign then
     property int speedLimit: 0
+    property bool tooFast: false
+    //* The sign for the limit is so far outside of the upper right corner
+    readonly property real overhang: width / 4
 
-    onSpeedChanged: {
-        if (speed > speedLimit && speedLimit > 0)
-            __root.state = "over_limit";
-        else
-            __root.state = "";
-    }
-    onSpeedLimitChanged: {
-        if (speed > speedLimit && speedLimit > 0)
-            __root.state = "over_limit";
-        else
-            __root.state = "";
-    }
+    implicitWidth: Theme.hugeTextSize * 2.3
+    implicitHeight: implicitWidth
     states: [
         State {
-            name: "over_limit"
+            name: "too_fast"
+            when: __root.tooFast
 
             PropertyChanges {
                 target: speedText
-                color: "#ee0808"
+                color: Theme.danger
             }
 
             PropertyChanges {
                 target: rectangle1
-                anchors.rightMargin: -width * 0.4
-                anchors.topMargin: -height * 0.4
-                visible: true
-                border.color: "#ee0808"
+                border.color: Theme.danger
             }
 
         }
@@ -50,35 +36,31 @@ Item {
 
         width: height
         color: Theme.surface
-        radius: height
+        radius: height / 2
+        border.color: Theme.border
         border.width: 1
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
 
-        Item {
-            id: element2
-
-            anchors.fill: parent
+        Column {
+            anchors.centerIn: parent
 
             Text {
                 id: speedText
 
-                text: speed
-                anchors.verticalCenterOffset: -height * 0.1
-                font.pixelSize: parent.height * 0.4
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
+                text: __root.speed
+                color: Theme.foreground
+                font.pixelSize: Theme.hugeTextSize
+                lineHeight: 0.9
             }
 
             Text {
-                id: speedUnitText
-
-                text: speedUnit
-                font.pixelSize: parent.height * 0.1
-                anchors.verticalCenterOffset: height * 2
-                anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
+                text: __root.speedUnit
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
             }
 
         }
@@ -90,21 +72,20 @@ Item {
             height: parent.height / 2
             color: Theme.surface
             radius: height / 2
-            visible: speedLimit > 0
+            visible: __root.speedLimit > 0
             border.width: height * 0.1
-            border.color: "#000000"
-            anchors.topMargin: -height / 2
-            anchors.rightMargin: -width / 2
+            border.color: Theme.foreground
+            anchors.topMargin: -__root.overhang
+            anchors.rightMargin: -__root.overhang
             anchors.right: parent.right
             anchors.top: parent.top
 
             Text {
-                id: speedLimitText
-
-                text: speedLimit
-                font.pixelSize: parent.height * 0.4
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: parent
+                text: __root.speedLimit
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+                font.bold: true
             }
 
         }

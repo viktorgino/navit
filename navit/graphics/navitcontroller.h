@@ -22,6 +22,8 @@ class NavitController : public QObject {
      * that Navit was built with and that works on this device, whatever is configured.
      */
     Q_PROPERTY(QString renderer READ renderer CONSTANT)
+    /** Whether to show what only helps to develop Navit */
+    Q_PROPERTY(bool developer READ isDeveloper CONSTANT)
     /** Name of the layout of the map */
     Q_PROPERTY(QString layout READ layout WRITE setLayout NOTIFY layoutChanged)
     /** Whether the map has the colours for the night, so that the user interface can use the same */
@@ -41,6 +43,7 @@ class NavitController : public QObject {
     NavitGraphicsInterface &getGraphics() { return m_graphics; }
 
     QString renderer() const;
+    bool isDeveloper() const { return m_navit.isDeveloper(); }
     QMargins screenInsets() const { return m_navit.getScreenInsets(); }
     QString layout() const;
     void setLayout(const QString &name);

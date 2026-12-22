@@ -1,5 +1,5 @@
+import NavitGUI
 import QtQuick
-import QtQuick.Layouts
 
 Item {
     id: __root
@@ -7,6 +7,8 @@ Item {
     property alias timeLeft: timeLeft.text
     property alias distanceLeft: distanceLeft.text
     property alias arrivalTime: arrivingTime.text
+    //* Space around the center that isn't used by the buttons
+    readonly property real freeWidth: width - 2 * Math.max(leftButton.width, rightButton.width)
 
     signal searchButtonClicked()
     signal menuButtonClicked()
@@ -25,26 +27,23 @@ Item {
 
             PropertyChanges {
                 target: leftButton
-                width: parent.height > parent.width / 5 ? parent.width * 0.45 : parent.height * 2.5
-                height: parent.height > parent.width / 5 ? parent.width / 6 : parent.height
+                width: Math.min(__root.width * 0.45, leftDivider.x + leftWrapper.implicitWidth + height / 2)
             }
 
             PropertyChanges {
                 target: rightButton
-                width: parent.height > parent.width / 5 ? parent.width * 0.45 : parent.height * 2.5
-                height: parent.height > parent.width / 5 ? parent.width / 6 : parent.height
+                width: Math.min(__root.width * 0.45, height + rightWrapper.implicitWidth + height / 2)
             }
 
             PropertyChanges {
                 target: rightDivider
-                height: parent.height
+                height: __root.height
                 visible: true
             }
 
             PropertyChanges {
                 target: leftDivider
-                height: parent.height
-                anchors.leftMargin: parent.height
+                height: __root.height
                 visible: true
             }
 
@@ -80,23 +79,32 @@ Item {
 
         width: height
         height: parent.height
-        color: Theme.surface
+        color: leftMouseArea.pressed ? Theme.highlight : Theme.surface
         radius: height / 2
-        anchors.verticalCenter: parent.verticalCenter
         clip: true
+        border.color: Theme.border
         border.width: 1
         anchors.left: parent.left
-        anchors.leftMargin: 0
+
+        Icon {
+            anchors.left: parent.left
+            anchors.leftMargin: (parent.height - width) / 2
+            anchors.verticalCenter: parent.verticalCenter
+            width: height
+            height: parent.height * 0.5
+            source: "assets/ionicons/md-search.svg"
+            color: Theme.foreground
+        }
 
         Rectangle {
             id: leftDivider
 
+            x: parent.height
             width: 1
-            color: "#000000"
-            anchors.verticalCenter: parent.verticalCenter
+            height: 0
+            color: Theme.border
             visible: false
-            anchors.leftMargin: parent.height + 1
-            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
 
             Behavior on height {
                 NumberAnimation {
@@ -110,52 +118,38 @@ Item {
         Item {
             id: leftWrapper
 
-            anchors.verticalCenter: parent.verticalCenter
+            visible: false
+            implicitWidth: Math.max(timeLeft.implicitWidth, distanceLeft.implicitWidth) + 2 * Theme.spacing
             height: timeLeft.height + distanceLeft.height
-            clip: true
-            anchors.leftMargin: parent.height * 0.1
-            anchors.right: parent.right
-            anchors.rightMargin: 0
+            anchors.verticalCenter: parent.verticalCenter
             anchors.left: leftDivider.right
+            anchors.leftMargin: Theme.spacing
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spacing
 
             Text {
                 id: timeLeft
 
-                text: qsTr("15 mins")
-                font.pixelSize: __root.height / 4
-                anchors.verticalCenterOffset: -height / 2
-                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.pixelSize: Theme.largeTextSize
             }
 
             Text {
                 id: distanceLeft
 
-                text: qsTr("5 km")
-                font.pixelSize: __root.height / 5
-                anchors.verticalCenterOffset: height / 2
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: timeLeft.left
+                width: parent.width
+                anchors.top: timeLeft.bottom
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
             }
 
         }
 
-        Image {
-            id: image
-
-            width: height
-            height: parent.height * 0.5
-            anchors.leftMargin: (parent.height - width) / 2
-            anchors.left: parent.left
-            anchors.rightMargin: (parent.height - width) / 2
-            anchors.verticalCenter: parent.verticalCenter
-            fillMode: Image.PreserveAspectFit
-            source: "assets/ionicons/md-search.svg"
-            sourceSize.width: width
-            sourceSize.height: height
-        }
-
         MouseArea {
-            id: mouseArea
+            id: leftMouseArea
 
             anchors.fill: parent
             onClicked: {
@@ -177,23 +171,59 @@ Item {
 
         width: height
         height: parent.height
-        color: Theme.surface
+        color: rightMouseArea.pressed ? Theme.highlight : Theme.surface
         radius: height / 2
-        anchors.verticalCenter: parent.verticalCenter
         clip: true
+        border.color: Theme.border
         border.width: 1
         anchors.right: parent.right
+
+        Item {
+            id: rightWrapper
+
+            visible: false
+            implicitWidth: Math.max(arrivingTimeLabel.implicitWidth, arrivingTime.implicitWidth) + 2 * Theme.spacing
+            height: arrivingTimeLabel.height + arrivingTime.height
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacing
+            anchors.right: rightDivider.left
+            anchors.rightMargin: Theme.spacing
+
+            Text {
+                id: arrivingTimeLabel
+
+                width: parent.width
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                text: qsTr("Arriving:")
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+            }
+
+            Text {
+                id: arrivingTime
+
+                width: parent.width
+                anchors.top: arrivingTimeLabel.bottom
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.pixelSize: Theme.largeTextSize
+            }
+
+        }
 
         Rectangle {
             id: rightDivider
 
             width: 1
             height: 0
-            color: "#000000"
-            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.border
             visible: false
-            anchors.rightMargin: parent.height
+            anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
+            anchors.rightMargin: parent.height
 
             Behavior on height {
                 NumberAnimation {
@@ -204,53 +234,18 @@ Item {
 
         }
 
-        Item {
-            id: rightWrapper
-
-            height: arrivingTimeLabel.height + arrivingTime.height
-            clip: true
-            anchors.right: rightDivider.left
-            anchors.left: parent.left
-            anchors.leftMargin: 0
+        Icon {
+            anchors.right: parent.right
+            anchors.rightMargin: (parent.height - width) / 2
             anchors.verticalCenter: parent.verticalCenter
-
-            Text {
-                id: arrivingTimeLabel
-
-                text: qsTr("Arriving:")
-                font.pixelSize: __root.height / 5
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.top
-            }
-
-            Text {
-                id: arrivingTime
-
-                text: qsTr("16:29")
-                font.pixelSize: __root.height / 3
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                verticalAlignment: Text.AlignVCenter
-            }
-
-        }
-
-        Image {
-            id: image1
-
             width: height
             height: parent.height * 0.5
-            anchors.rightMargin: (parent.height - width) / 2
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            fillMode: Image.PreserveAspectFit
-            source: "qrc:/NavitGUI/assets/ionicons/md-menu.svg"
-            sourceSize.width: width
-            sourceSize.height: height
+            source: "assets/ionicons/md-menu.svg"
+            color: Theme.foreground
         }
 
         MouseArea {
-            id: mouseArea1
+            id: rightMouseArea
 
             anchors.fill: parent
             onClicked: {

@@ -19,5 +19,6 @@ These options are at the top of ``navit.json``:
 * **vehicle_tracking**: whether the position is matched to the streets of the map.
 * **recent_dest**: how many of the last destinations are remembered.
 * **default_layout**: the name of the layout that is used when Navit is started.
+* **imperial**: ``true`` for miles, feet and miles per hour instead of kilometers, meters and km/h. The default is ``false``.
 * **sunrise_degrees**: how far the sun has to be above the horizon for the day layout, the default is ``-5`` (during dawn).
 * **tunnel_nightlayout**: whether the night layout is used in tunnels.

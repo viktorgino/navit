@@ -7,10 +7,12 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QPointingDevice>
 #include <memory>
 
@@ -24,6 +26,7 @@
 #include "graphics/gui/navitrecentsmodel.h"
 #include "graphics/gui/navitsearchmodel.h"
 #include "graphics/gui/navitoptionsmodel.h"
+#include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/gui/windowinsets.h"
@@ -611,8 +614,9 @@ class TestGraphicsQt : public QObject {
         route.setNavit(navit);
         NavigationState state;
         state.setNavit(navit);
-        QSignalSpy added(&route, SIGNAL(destinationAdded(QString))), removed(&route, SIGNAL(destinationRemoved())),
-            finished(&route, SIGNAL(navigationFinished())), progress(&state, SIGNAL(progressChanged()));
+        QSignalSpy added(&route, SIGNAL(destinationAdded(QString, QPoint))),
+            removed(&route, SIGNAL(destinationRemoved())), finished(&route, SIGNAL(navigationFinished())),
+            progress(&state, SIGNAL(progressChanged()));
         QTRY_COMPARE(state.status(), NavigationState::Idle);
         QCOMPARE(state.distance(), QString());
         QCOMPARE(state.timeLeft(), QString());
@@ -624,6 +628,7 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route.destinations(), QStringList{"End"});
         QCOMPARE(added.size(), 1);
         QCOMPARE(added[0][0].toString(), "End");
+        QVERIFY(QLineF(added[0][1].toPoint(), point(place(51.5040, 0))).length() < 2);
         QTRY_COMPARE(state.status(), NavigationState::Navigating);
         QTRY_COMPARE(state.distance(), "900 meters");
         QVERIFY(!state.timeLeft().isEmpty());
@@ -633,11 +638,20 @@ class TestGraphicsQt : public QObject {
         QVERIFY(progress.size() > 0);
 
         route.addStop("Stop", point(place(51.5000, 0)), 0);
-        QTRY_COMPARE(route.destinations().size(), 2);
+        QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "End"}));
         QCOMPARE(added.size(), 2);
+        QCOMPARE(added[1][0].toString(), "Stop");
+        const std::optional<SavedDestination> saved = m_navit->getBookmarks().destination();
+        QCOMPARE(saved->waypoints.size(), 2);
+        QCOMPARE(saved->waypoints[0].label, "Stop");
+        QCOMPARE(saved->waypoints[1].label, "End");
+        const struct pcoord between = place(51.5020, 0);
+        QCOMPARE(route.bestStopPosition(point(between)), 1);
+        m_navit->add_stop({{between.x, between.y}, between.pro}, "Shortest", std::nullopt);
+        QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "Shortest", "End"}));
         QCOMPARE(removed.size(), 0);
         RouteController late; /* what exists already isn't new */
-        QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString)));
+        QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString, QPoint)));
         late.setNavit(navit);
         QTRY_COMPARE(late.destinations(), route.destinations());
         QCOMPARE(late_added.size(), 0);
@@ -648,7 +662,28 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route.destinations(), QStringList());
         QCOMPARE(removed.size(), 1);
         QCOMPARE(finished.size(), 1);
-        QCOMPARE(route.getAddress(point(place(51.4960, 0))).contains("First Street"), true);
+
+        /* another destination instead of the one before, and one without a name */
+        added.clear();
+        const struct pcoord first = place(51.5040, 0), other = place(51.5010, 0);
+        route.setDestination("First", point(first));
+        QTRY_COMPARE(route.destinations(), QStringList{"First"});
+        route.setDestination("", point(other));
+        QTRY_COMPARE(route.destinations(), QStringList{"Map Point"});
+        QCOMPARE(added.size(), 2);
+        QCOMPARE(added[1][0].toString(), "Map Point");
+        QVERIFY(QLineF(added[1][1].toPoint(), point(other)).length() < 2);
+
+        /* everybody knows at once that a stop was passed, the new route can take some time */
+        m_navit->add_stop({{first.x, first.y}, first.pro}, "Next", 1);
+        QTRY_COMPARE(route.destinations().size(), 2);
+        QSignalSpy changed(&m_navit->getSignals(), SIGNAL(destinationChanged()));
+        CoreThread::run([this] { m_navit->remove_waypoint(); }, true);
+        QCOMPARE(changed.size(), 1);
+        QTRY_COMPARE(route.destinations(), QStringList{"Next"});
+        QCOMPARE(added.size(), 3);
+        route.cancelNavigation();
+        QTRY_COMPARE(route.destinations(), QStringList());
 
         QCOMPARE(NavigationState::formatDuration(42), "42 seconds");
         QCOMPARE(NavigationState::formatDuration(60), "1 min");
@@ -681,6 +716,59 @@ class TestGraphicsQt : public QObject {
         QVERIFY(state.progress.remainingDistance < route->totalDistance * 0.6);
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+    }
+
+    void findsTheAddressOfAPlace() {
+        const struct pcoord c = place(51.4960, 0);
+        PlaceController controller;
+        controller.select({c.x, c.y}); /* without maps nothing is known */
+        QCOMPARE(controller.label(), "");
+        controller.setNavit(m_map->property("navit").value<NavitController *>());
+        controller.select({c.x, c.y});
+        QCOMPARE(controller.coordinate(), QPoint(c.x, c.y));
+        QCOMPARE(controller.position(), "51.49600, 0.00000");
+        QCOMPARE(controller.label(), controller.position());
+        QVERIFY(controller.isSearching());
+        QTRY_COMPARE(controller.address(), "First Street");
+        QCOMPARE(controller.label(), "First Street");
+        QVERIFY(!controller.isSearching());
+        controller.clear();
+        QCOMPARE(controller.label(), "");
+        QCOMPARE(controller.address(), "");
+
+        /* somebody waits for the label, only for the place that is selected now */
+        QSignalSpy ready(&controller, SIGNAL(labelReady()));
+        auto *timer = controller.findChild<QTimer *>();
+        QVERIFY(timer);
+        timer->setInterval(60000);
+        controller.requestLabel();
+        QCOMPARE(ready.size(), 0);
+        controller.select({c.x, c.y}, "Home");
+        controller.requestLabel();
+        QCOMPARE(ready.size(), 1);
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        controller.select({c.x, c.y});
+        QCOMPARE(ready.size(), 1);
+        QTRY_COMPARE(controller.address(), "First Street");
+        QCOMPARE(ready.size(), 1);
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        controller.requestLabel();
+        QTRY_COMPARE(ready.size(), 2);
+        QCOMPARE(controller.label(), "First Street");
+
+        /* but not forever */
+        timer->setInterval(1);
+        QSemaphore finish;
+        CoreThread::run([&] { finish.acquire(); });
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        QTRY_COMPARE(ready.size(), 3);
+        QCOMPARE(controller.label(), controller.position());
+        finish.release();
+        QTRY_COMPARE(controller.label(), "First Street");
+        QCOMPARE(ready.size(), 3);
     }
 
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.

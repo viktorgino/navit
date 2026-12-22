@@ -33,6 +33,7 @@ Item {
     signal rightButtonClicked(point position)
     signal poiClicked(string label, point coordinate, point position)
     signal positionChanged()
+    signal viewChanged()
 
     function zoomIn(factor) {
         cameraController.zoomIn(factor);
@@ -50,8 +51,12 @@ Item {
         cameraController.centerOnPosition();
     }
 
-    function centerOn(coordinate) {
-        cameraController.centerOn(coordinate);
+    function showAt(coordinate, position) {
+        cameraController.showAt(coordinate, position);
+    }
+
+    function positionOf(coordinate) {
+        return cameraController.positionOf(coordinate);
     }
 
     function coordinateAt(x, y) {
@@ -70,6 +75,7 @@ Item {
         id: cameraController
 
         viewport: Qt.size(root.width, root.height)
+        onCameraChanged: root.viewChanged()
     }
 
     MapTileManager {

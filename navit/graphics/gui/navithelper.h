@@ -4,7 +4,6 @@
 #include <QDebug>
 #include <QVariant>
 
-#include "core/address.h"
 #include "core/bookmarks_store.h"
 #include "core/map_set.h"
 #include "navit.h"
@@ -18,7 +17,6 @@ class NavitHelper {
    public:
     /** The maps that can be read by the thread of the user interface, or another one */
     static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use = MapUse::Display);
-    static QString getAddress(NavitInterface &navit, struct coord center);
     static pcoord positionToPcoord(NavitInterface &navit, int x, int y);
     static coord positionToCoord(NavitInterface &navit, int x, int y);
     static pcoord coordToPcoord(NavitInterface &navit, int x, int y);
@@ -26,7 +24,9 @@ class NavitHelper {
     static void setPosition(NavitInterface &navit, int x, int y);
     static GeoCoord toGeo(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
-    static void addStop(NavitInterface &navit, int position, QString label, int x, int y);
+    /** @param position See NavitInterface::add_stop() */
+    static void addStop(
+        NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
     /**
      * @brief Get the file of the icon that a layout has for an item
      *

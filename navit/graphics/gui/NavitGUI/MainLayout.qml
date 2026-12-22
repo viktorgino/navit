@@ -1,7 +1,5 @@
 import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 
 Item {
     id: __root
@@ -9,20 +7,69 @@ Item {
     property string prevState: ""
     //* The map, its type depends on the renderer
     readonly property var navit1: mapLoader.item
+    //* Of the bars at the bottom
+    readonly property int barHeight: Math.max(Theme.touchSize, Math.min(Theme.touchSize * 1.3, width > height ? height * 0.15 : width * 0.2))
+    //* The map stays where it is while a place is selected, and follows the vehicle again afterwards
+    property bool followAfterPlace: false
+    //* The user has moved the map while a place was selected
+    property bool movedFromPlace: false
+    //* How often the map was moved to show the place
+    property int placeMoves: 0
+    //* The part of the map that isn't covered by the sheet of a place
+    readonly property rect freeArea: {
+        const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
+        const right = placeSheet.beside ? speedGauge.x : controls.width;
+        const top = instructions.visible ? instructions.y + instructions.height : 0;
+        const bottom = placeSheet.beside ? mapNavigationBar.y : placeSheet.y;
+        return Qt.rect(controls.x + left, controls.y + top, right - left, bottom - top);
+    }
 
     /**
      * Show what can be done with a place on the map
      *
-     * @param position where the place is on the screen
      * @param coordinate map coordinate of the place
-     * @param label name of the place, its address is used if this is empty
+     * @param label name of the place, its address is searched if this is empty
      */
-    function openPinpoint(position, coordinate, label) {
-        pinpointPopup.mouseY = position.y - insets.top;
-        pinpointPopup.mouseX = position.x - insets.left;
-        pinpointPopup.coordinate = coordinate;
-        pinpointPopup.address = label !== "" ? label : routeController.getAddress(coordinate);
-        pinpointPopup.open();
+    function openPlace(coordinate, label) {
+        if (state === "mapControlsVisible")
+            state = prevState;
+
+        if (!placeSheet.visible)
+            followAfterPlace = navit1.followVehicle;
+
+        movedFromPlace = false;
+        placeMoves = 0;
+        navit1.followVehicle = false;
+        placeController.select(coordinate, label);
+        showPlace();
+    }
+
+    /**
+     * Move the map if the pin would be covered
+     *
+     * The position on the screen is the one of the last picture of the map, which can be older than the size of the
+     * window. That is why this is done again with the next pictures, but not forever if there is no space.
+     */
+    function showPlace() {
+        if (!placeSheet.visible || movedFromPlace || placeMoves >= 5)
+            return ;
+
+        const area = freeArea;
+        const position = navit1.positionOf(placeController.coordinate);
+        if (!position || position.x < area.left + mapPin.width / 2 || position.x > area.right - mapPin.width / 2 || position.y < area.top + mapPin.height || position.y > area.bottom) {
+            placeMoves++;
+            navit1.showAt(placeController.coordinate, Qt.point(area.x + area.width / 2, area.y + (area.height + mapPin.height) / 2));
+        }
+    }
+
+    function closePlace() {
+        if (!placeSheet.visible)
+            return ;
+
+        placeController.clear();
+        if (followAfterPlace)
+            navit1.followVehicle = true;
+
     }
 
     height: parent.height
@@ -30,6 +77,12 @@ Item {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
 
+        closePlace();
+    }
+    // the size of the window or the instructions
+    onFreeAreaChanged: {
+        placeMoves = 0;
+        showPlace();
     }
     states: [
         State {
@@ -52,7 +105,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -69,7 +122,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -79,7 +132,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#00000000"
+                color: "transparent"
                 visible: false
             }
 
@@ -118,7 +171,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -128,7 +181,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#00000000"
+                color: "transparent"
                 visible: true
             }
 
@@ -344,15 +397,29 @@ Item {
         }
     }
 
+    SpeedState {
+        id: speedState
+
+        navit: NavitController
+    }
+
     RouteController {
         id: routeController
 
         navit: NavitController
-        onDestinationAdded: (destination) => {
+        onDestinationAdded: (destination, coordinate) => {
             navigation.routeOverview();
             destinationDetailsBar.address = destination;
+            destinationDetailsBar.coordinate = coordinate;
+            destinationDetailsBar.saved = false;
         }
         onNavigationFinished: mapNavigationBar.setNormalState()
+    }
+
+    PlaceController {
+        id: placeController
+
+        navit: NavitController
     }
 
     WindowInsets {
@@ -380,27 +447,42 @@ Item {
 
     Connections {
         function onLeftButtonClicked(position) {
-            if (__root.state == "")
+            if (placeSheet.visible)
+                __root.closePlace();
+            else if (__root.state == "")
                 mapControls.showControls();
-
         }
 
         function onRightButtonClicked(position) {
-            navit1.followVehicle = false;
-            __root.openPinpoint(position, navit1.coordinateAt(position.x, position.y), "");
+            __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
         }
 
         function onPositionChanged() {
             mapControls.restartTimer();
+            __root.followAfterPlace = false;
+            __root.movedFromPlace = true;
+        }
+
+        function onViewChanged() {
+            // after onPositionChanged()
+            Qt.callLater(__root.showPlace);
         }
 
         // only the 3D map knows what is selected
         function onPoiClicked(label, coordinate, position) {
-            __root.openPinpoint(position, coordinate, label);
+            __root.openPlace(coordinate, label);
         }
 
         target: navit1
         ignoreUnknownSignals: true
+    }
+
+    MapPin {
+        id: mapPin
+
+        map: __root.navit1
+        coordinate: placeController.coordinate
+        active: placeSheet.visible
     }
 
     // Everything but the map keeps away from the edges that can't be used
@@ -413,67 +495,12 @@ Item {
         anchors.rightMargin: insets.right
         anchors.bottomMargin: insets.bottom
 
-        Text {
-            id: zoomLevel
+        Loader {
+            objectName: "debugTexts"
+            active: NavitController.developer
 
-            text: "Zoom Level : " + (navit1 ? navit1.zoomLevel : "")
-        }
-
-        Text {
-            id: pitch
-
-            text: "Pitch : " + (navit1 ? navit1.pitch : "")
-            anchors.top: zoomLevel.bottom
-        }
-
-        Text {
-            id: orientation
-
-            text: "Orientation : " + (navit1 ? navit1.orientation : "")
-            anchors.top: pitch.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.orientation = navit1.orientation === -1 ? 0 : -1
-            }
-
-        }
-
-        Text {
-            id: followVehcile
-
-            text: "Follow Vehicle : " + (navit1 ? navit1.followVehicle : "")
-            anchors.top: orientation.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.followVehicle = !navit1.followVehicle
-            }
-
-        }
-
-        Text {
-            id: tracking
-
-            text: "Tracking : " + (navit1 ? navit1.tracking : "")
-            anchors.top: followVehcile.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.tracking = !navit1.tracking
-            }
-
-        }
-
-        Text {
-            id: autozoom
-
-            text: "Auto Zoom : " + (navit1 ? navit1.autoZoom : "")
-            anchors.top: tracking.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.autoZoom = !navit1.autoZoom
+            sourceComponent: DebugTexts {
+                map: __root.navit1
             }
 
         }
@@ -501,18 +528,22 @@ Item {
             }
 
             function restartTimer() {
-                mapControlsTimer.restart();
+                // they stay in the overview of the route
+                if (mapControlsTimer.running)
+                    mapControlsTimer.restart();
+
             }
 
             x: -width
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
             anchors.topMargin: parent.height * 0.05
-            spacing: height * 0.02
             anchors.top: parent.top
             anchors.bottom: mapNavigationBar.top
             pitch: navit1 ? navit1.pitch : 0
             orientation: navit1 ? navit1.orientation : 0
             autoZoom: navit1 ? navit1.autoZoom : false
+            // the sheet needs the space
+            opacity: placeSheet.visible ? 0 : 1
+            enabled: !placeSheet.visible
             onDimensionClicked: {
                 restartTimer();
                 if (navit1.pitch != 0)
@@ -540,8 +571,8 @@ Item {
         MapNavigationBar {
             id: mapNavigationBar
 
-            width: parent.width * 0.95 //parent.width > parent.height ? parent.width * 0.9 : parent.width
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
+            width: parent.width * 0.95
+            height: __root.barHeight
             clip: true
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: parent.height * 0.05
@@ -558,38 +589,22 @@ Item {
             }
         }
 
-        Rectangle {
+        StreetLabel {
             id: currentStreet
 
-            width: currenStreetText.width * 1.3
-            visible: navigationState.currentStreet !== ""
-            height: Math.max(parent.height * 0.05, currenStreetText.height * 1.2)
-            color: Theme.surface
-            radius: height / 2
+            maximumWidth: mapNavigationBar.freeWidth - Theme.spacing * 2
             anchors.verticalCenter: destinationBar.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            border.width: 1
-
-            Text {
-                id: currenStreetText
-
-                text: navigationState.currentStreet
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: Theme.largeTextSize
-            }
-
+            street: navigationState.currentStreet
         }
 
         Instructions {
             id: instructions
 
-            height: parent.height * 0.15
-            visible: mapNavigationBar.state == "navigationState"
+            maximumWidth: parent.width * 0.6
+            visible: mapNavigationBar.state == "navigationState" && !destinationDetailsBar.visible
             anchors.rightMargin: parent.width * 0.025
             anchors.right: parent.right
-            transformOrigin: Item.Right
             anchors.topMargin: parent.height * 0.025
             anchors.top: parent.top
             icon: navigationState.nextTurnIcon
@@ -600,7 +615,7 @@ Item {
         DestinationBar {
             id: destinationBar
 
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
+            height: __root.barHeight
             visible: false
             clip: true
             anchors.bottomMargin: parent.height * 0.05
@@ -612,8 +627,6 @@ Item {
             onCancelButtonClicked: {
                 navigation.cancelNavigation();
             }
-            onRouteDetailsClicked: {
-            }
             onStartButtonClicked: {
                 navigation.startNavigation();
             }
@@ -622,16 +635,24 @@ Item {
         DestinationDetailsBar {
             id: destinationDetailsBar
 
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.25
+            height: implicitHeight
             anchors.topMargin: parent.height * 0.05
             clip: true
-            anchors.top: routeCalculating.bottom
+            anchors.top: routeCalculating.visible ? routeCalculating.bottom : parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             width: 0
             visible: false
+            // the sheet needs the space
+            opacity: placeSheet.visible ? 0 : 1
+            enabled: !placeSheet.visible
+            onRouteOverviewClicked: navigation.routeOverview()
             onPoisClicked: {
                 __root.state = "routeOverviewPOIs";
-                searchDrawer.searchPOIs("");
+                searchDrawer.searchPOIs("", qsTr("Points of Interest"));
+            }
+            onAddBookmarkClicked: {
+                routeController.addBookmark(address, coordinate);
+                saved = true;
             }
         }
 
@@ -646,12 +667,14 @@ Item {
             visible: navigationState.status === NavigationState.Calculating
             color: Theme.surface
             radius: height / 2
+            border.color: Theme.border
             border.width: 1
 
             Text {
                 id: calculatingText
 
                 text: qsTr("Calculating Route...")
+                color: Theme.foreground
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
@@ -660,46 +683,18 @@ Item {
 
         }
 
-        Item {
+        ThemeButton {
             id: recenterButton
 
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
-            height: width
-            x: navit1 && navit1.followVehicle ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            // closing the sheet of a place does the same
+            x: placeSheet.visible || (navit1 && navit1.followVehicle) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                id: rectangle1
-
-                color: Theme.surface
-                radius: width / 2
-                border.width: 1
-                anchors.fill: parent
-            }
-
-            Image {
-                id: image
-
-                width: parent.width * 0.8
-                height: width
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-                source: "qrc:/NavitGUI/assets/ionicons/md-locate.svg"
-                fillMode: Image.PreserveAspectFit
-                mipmap: true
-            }
-
-            MouseArea {
-                id: mouseArea1
-
-                width: 71
-                anchors.fill: parent
-                onClicked: {
-                    navit1.followVehicle = true;
-                    navit1.autoZoom = true;
-                    navit1.orientation = -1;
-                    navit1.centerOnPosition();
-                }
+            icon: "assets/ionicons/md-locate.svg"
+            onClicked: {
+                navit1.followVehicle = true;
+                navit1.autoZoom = true;
+                navit1.orientation = -1;
+                navit1.centerOnPosition();
             }
 
             Behavior on x {
@@ -714,20 +709,43 @@ Item {
         SpeedGauge {
             id: speedGauge
 
-            x: parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
-            anchors.verticalCenterOffset: parent.height / 4 - height / 2
-            anchors.verticalCenter: parent.verticalCenter
-            speed: navigationState.speed
-            speedLimit: navigationState.speedLimit
-            speedUnit: "km/h"
+            readonly property real normalY: parent.height * 3 / 4 - height
+
+            x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
+            y: placeSheet.visible && !placeSheet.beside ? Math.min(normalY, placeSheet.y - height - Theme.spacing) : normalY
+            speed: speedState.speed
+            speedLimit: speedState.limit
+            speedUnit: speedState.unit
+            tooFast: speedState.tooFast
+        }
+
+        // Next to the place if the screen is wide, otherwise below it
+        PlaceSheet {
+            id: placeSheet
+
+            readonly property bool beside: parent.width > parent.height
+            readonly property real margin: parent.width * 0.025
+
+            x: margin
+            y: mapNavigationBar.y - height - Theme.spacing
+            width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
+            height: implicitHeight
+            visible: placeController.position !== ""
+            place: placeController
+            route: routeController
+            onClosed: __root.closePlace()
+            onNavigated: {
+                // the route is shown now
+                __root.followAfterPlace = false;
+                __root.closePlace();
+            }
         }
 
         Rectangle {
             id: overlay
 
-            color: "#00000000"
+            objectName: "overlay"
+            color: "transparent"
             visible: false
             anchors.fill: parent
 
@@ -743,54 +761,6 @@ Item {
                 }
             }
 
-        }
-
-        MapPinpointPopup {
-            id: pinpointPopup
-
-            property real mouseX: 0
-            property real mouseY: 0
-            property point coordinate
-
-            height: parent.height > parent.width ? parent.width * 0.6 : parent.height * 0.4
-            width: parent.height > parent.width ? parent.width * 0.5 : parent.height * 0.4
-            x: {
-                if (mouseX + width > parent.width) {
-                    horizontalPosition = "right";
-                    return mouseX - width;
-                } else {
-                    horizontalPosition = "left";
-                    return mouseX;
-                }
-            }
-            y: {
-                if (mouseY + height > parent.height) {
-                    verticalPosition = "bottom";
-                    return mouseY - height;
-                } else {
-                    verticalPosition = "top";
-                    return mouseY;
-                }
-            }
-            onMenuItemClicked: (action) => {
-                switch (action) {
-                case "setDestination":
-                    routeController.setDestination(pinpointPopup.address, pinpointPopup.coordinate);
-                    break;
-                case "addStop":
-                    routeController.addStop(pinpointPopup.address, pinpointPopup.coordinate, 0);
-                    break;
-                case "setPosition":
-                    routeController.setPosition(pinpointPopup.coordinate);
-                    break;
-                case "bookmark":
-                    routeController.addBookmark(pinpointPopup.address, pinpointPopup.coordinate);
-                    break;
-                case "pois":
-                    break;
-                }
-                pinpointPopup.close();
-            }
         }
 
         SearchDrawer {
@@ -812,8 +782,8 @@ Item {
                 __root.prevState = "";
             }
             onPlaceRequested: (coordinate, label) => {
-                navit1.centerOn(coordinate);
-                __root.openPinpoint(Qt.point(__root.width / 2, __root.height / 2), coordinate, label);
+                closeDrawer();
+                __root.openPlace(coordinate, label);
             }
         }
 
@@ -825,6 +795,7 @@ Item {
             width: parent.width < parent.height ? parent.width * 0.9 : parent.width / 2
             height: parent.height
             visible: false
+            route: navigationState
             onCloseMenu: {
                 navigation.cancelNavigation();
             }

@@ -1,8 +1,3 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:120;width:1200}
-}
- ##^##*/
-
 import QtQuick
 import QtQuick.Layouts
 
@@ -14,210 +9,121 @@ Item {
     property alias arrivalTime: arrivingTime.text
 
     signal startButtonClicked()
-    signal routeDetailsClicked()
     signal cancelButtonClicked()
 
     Rectangle {
         id: buttonsBackground
 
-        height: parent.height
-        anchors.right: parent.right
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.fill: parent
+        color: Theme.surface
+        border.color: Theme.border
         border.width: 1
         radius: height / 2
-        visible: true
 
-        Item {
-            id: buttonsWrapper
-
-            anchors.rightMargin: buttonsBackground.radius
-            anchors.leftMargin: buttonsBackground.radius
-            anchors.bottomMargin: 1
-            anchors.topMargin: 1
+        RowLayout {
             anchors.fill: parent
+            anchors.leftMargin: buttonsBackground.radius / 2
+            anchors.rightMargin: buttonsBackground.radius / 2
+            anchors.topMargin: 1
+            anchors.bottomMargin: 1
+            spacing: 0
 
-            Item {
-                id: journeyLeftWrapper
-
-                width: parent.width / 5
-                anchors.left: parent.left
-                anchors.leftMargin: 0
-                anchors.top: parent.top
-                anchors.topMargin: 0
-                anchors.bottom: parent.bottom
-                visible: true
-                Layout.fillHeight: true
+            Column {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignVCenter
 
-                Item {
-                    id: leftWrapper
+                Text {
+                    id: timeLeft
 
-                    width: timeLeft.width + distanceLeft.width
-                    anchors.verticalCenter: parent.verticalCenter
-                    clip: false
-                    height: timeLeft.height + distanceLeft.height
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.foreground
+                    font.pixelSize: Theme.largeTextSize
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: Theme.smallTextSize
+                }
 
-                    Text {
-                        id: timeLeft
+                Text {
+                    id: distanceLeft
 
-                        text: qsTr("15 mins")
-                        font.pixelSize: __root.height / 4
-                        anchors.verticalCenterOffset: -height / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        id: distanceLeft
-
-                        text: qsTr("5 km")
-                        font.pixelSize: __root.height / 5
-                        anchors.verticalCenterOffset: height / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: timeLeft.left
-                    }
-
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    color: Theme.foreground
+                    font.pixelSize: Theme.smallTextSize
                 }
 
             }
 
-            RowLayout {
-                id: rowLayout
-
-                anchors.left: journeyLeftWrapper.right
-                anchors.right: journeyRightWrapper.left
-                anchors.bottom: parent.bottom
-                anchors.top: parent.top
-                spacing: 0
-
-                Item {
-                    id: cancelButtonWrapper
-
-                    Layout.fillHeight: true
-                    Layout.fillWidth: true
-
-                    Rectangle {
-                        color: "#b70d0d"
-                        anchors.fill: parent
-                    }
-
-                    Rectangle {
-                        width: 1
-                        color: "#000000"
-                        anchors.left: parent.left
-                        anchors.leftMargin: 0
-                        anchors.top: parent.top
-                        anchors.topMargin: 0
-                        anchors.bottom: parent.bottom
-                    }
-
-                    Text {
-                        color: "#ffffff"
-                        text: qsTr("Cancel")
-                        anchors.leftMargin: parent.width * 0.05
-                        anchors.rightMargin: parent.width * 0.05
-                        font.pixelSize: __root.height / 4
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        verticalAlignment: Text.AlignVCenter
-                        horizontalAlignment: Text.AlignHCenter
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: __root.cancelButtonClicked()
-                    }
-
-                }
-
-                Item {
-                    id: startButtonWrapper
-
-                    Layout.fillHeight: true
-                    Layout.fillWidth: true
-
-                    Rectangle {
-                        color: "#126828"
-                        anchors.fill: parent
-                    }
-
-                    Rectangle {
-                        width: 1
-                        color: "#000000"
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.topMargin: 0
-                        anchors.bottom: parent.bottom
-                    }
-
-                    Text {
-                        color: "#ffffff"
-                        text: qsTr("Start")
-                        font.pixelSize: __root.height / 4
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        verticalAlignment: Text.AlignVCenter
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: __root.startButtonClicked()
-                    }
-
-                }
-
+            BarButton {
+                color: Theme.negativeButton
+                text: qsTr("Cancel")
+                onClicked: __root.cancelButtonClicked()
             }
 
-            Item {
-                id: journeyRightWrapper
+            BarButton {
+                color: Theme.positiveButton
+                text: qsTr("Start")
+                onClicked: __root.startButtonClicked()
+            }
 
-                x: 810
-                width: parent.width / 5
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.topMargin: 0
-                anchors.bottom: parent.bottom
-                Layout.fillHeight: true
+            Column {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignVCenter
 
-                Item {
-                    id: rightWrapper
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: qsTr("Arriving:")
+                    color: Theme.foreground
+                    font.pixelSize: Theme.smallTextSize
+                }
 
-                    height: arrivingTimeLabel.height + arrivingTime.height
-                    anchors.right: parent.right
-                    anchors.left: parent.left
-                    anchors.leftMargin: 0
-                    anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    id: arrivingTime
 
-                    Text {
-                        id: arrivingTimeLabel
-
-                        text: qsTr("Arriving:")
-                        font.pixelSize: __root.height / 5
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: parent.top
-                    }
-
-                    Text {
-                        id: arrivingTime
-
-                        text: qsTr("16:29")
-                        font.pixelSize: __root.height / 3
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.foreground
+                    font.pixelSize: Theme.largeTextSize
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: Theme.smallTextSize
                 }
 
             }
 
+        }
+
+    }
+
+    component BarButton: Rectangle {
+        property alias text: buttonLabel.text
+
+        signal clicked()
+
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.preferredWidth: 1
+
+        Text {
+            id: buttonLabel
+
+            anchors.fill: parent
+            anchors.margins: Theme.spacing / 2
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            color: Theme.buttonText
+            font.pixelSize: Theme.textSize
+            font.bold: true
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: parent.clicked()
         }
 
     }

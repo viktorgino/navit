@@ -82,6 +82,7 @@ void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double
     m_gesture =
         QTransform::fromTranslate(to.x(), to.y()).rotate(rotation).scale(zoom, zoom).translate(-from.x(), -from.y());
     update();
+    emit viewChanged();
 }
 
 void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double rotation) {
@@ -94,6 +95,7 @@ void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double r
 void QNavitQuick_2::onMapUpdated(qlonglong scale) {
     m_gesture.reset();
     update();
+    emit viewChanged();
 
     int bits = 0;
     while (scale >> bits) bits++;
@@ -139,7 +141,12 @@ void QNavitQuick_2::setPitch(int pitch) {
 }
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
+    if (!m_navit) return;
     postToNavit([=](NavitInterface &navit) { navit.setFollowVehicle(followVehicle); });
+    /* the core can be busy, and it is read again before that */
+    if (m_followVehicle == followVehicle) return;
+    m_followVehicle = followVehicle;
+    emit propertiesChanged();
 }
 
 void QNavitQuick_2::setTracking(bool tracking) {
@@ -212,12 +219,22 @@ QPoint QNavitQuick_2::coordinateAt(int x, int y) {
     return {c.x, c.y};
 }
 
-void QNavitQuick_2::centerOn(QPoint coordinate) {
+void QNavitQuick_2::showAt(QPoint coordinate, QPointF position) {
     setFollowVehicle(false);
-    postToNavit([coordinate](NavitInterface &navit) {
-        struct pcoord center = {navit.get_trans()->pro(), coordinate.x(), coordinate.y()};
+    postToNavit([coordinate, to = position.toPoint()](NavitInterface &navit) {
+        const Transform &view = *navit.get_trans();
+        struct pcoord center = {view.pro(), coordinate.x(), coordinate.y()};
         navit.set_center(&center, 1);
+        if (const std::optional<Point2i> from = view.toScreen(center.pro, {center.x, center.y}))
+            navit.transformView(*from, {to.x(), to.y()}, 1, 0);
     });
+}
+
+QVariant QNavitQuick_2::positionOf(QPoint coordinate) const {
+    const std::optional<Transform> view = m_graphics ? m_graphics->frame().view : std::nullopt;
+    if (!view) return {};
+    const std::optional<Point2i> position = view->toScreen(view->pro(), {coordinate.x(), coordinate.y()});
+    return position ? m_gesture.map(QPointF(position->x, position->y)) : QVariant();
 }
 
 void QNavitQuick_2::centerOnPosition() {

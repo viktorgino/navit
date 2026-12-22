@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QRectF>
 #include <QTimer>
+#include <QVariant>
 #include <QVector3D>
 
 #include "map_camera.h"
@@ -119,8 +120,10 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void centerOnPosition();
-    /** Show a map coordinate instead of the vehicle */
-    Q_INVOKABLE void centerOn(QPoint coordinate);
+    /** Show a map coordinate at a position of the item, instead of the vehicle */
+    Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
+    /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera */
+    Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
     /** Show an area, with some space around it */
     void zoomToArea(const QRectF &area);
 
