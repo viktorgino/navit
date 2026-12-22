@@ -26,7 +26,7 @@ defaults:
 
 jobs:
   linux:
-    name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
+    name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}${{ matrix.quick3d == 'OFF' && ' without Qt Quick 3D' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -34,6 +34,7 @@ jobs:
       matrix:
         compiler: [gcc, clang]
         build_type: [Debug, Release]
+        quick3d: ['ON']
         include:
           - compiler: gcc
             cxx: g++
@@ -41,6 +42,11 @@ jobs:
             cxx: clang++
           - build_type: Debug
             options: -DNAVIT_ENABLE_SANITIZERS=ON -DNAVIT_ENABLE_TRAFFIC=ON
+          # As releases are built. Qt Quick 3D is installed, so that the option has to keep it out
+          - compiler: gcc
+            cxx: g++
+            build_type: Release
+            quick3d: 'OFF'
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.cxx }}
@@ -58,7 +64,9 @@ jobs:
           modules: ${{ env.QT_MODULES }}
           cache: true
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} ${{ matrix.options }}
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DNAVIT_ENABLE_QUICK3D=${{ matrix.quick3d }} ${{ matrix.options }}
       - name: Build
         run: cmake --build build 2>&1 | tee build.log
       - name: Test
@@ -70,6 +78,9 @@ jobs:
       - name: Check QML
         if: matrix.compiler == 'gcc' && matrix.build_type == 'Release'
         run: cmake --build build --target all_qmllint
+      - name: Check that nothing needs Qt Quick 3D
+        if: matrix.quick3d == 'OFF'
+        run: scripts/check_no_quick3d.sh build
       # The logs are only shown to people who are signed in, these lines to everybody
       - name: Show the errors
         if: failure()
