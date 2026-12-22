@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -21,8 +22,12 @@
 #include "navit.h"
 #include "road_map.h"
 #include "runtime_paths.h"
-#ifdef HAVE_QUICK3D
-#include "renderer3d/route_geometry.h"
+#if defined(HAVE_GPU_RENDERER) || defined(HAVE_QUICK3D)
+#include "renderer3d/map_route.h"
+#endif
+#ifdef HAVE_GPU_RENDERER
+#include "gpu_fixture.h"
+#include "renderer3d/map_rhi_item.h"
 #endif
 
 namespace {
@@ -46,7 +51,7 @@ const VehicleProfile *car_profile() {
 struct Fix {
     bool tracking = true; /**< The street is known */
     /** What else than the router uses the position, after the router has got it */
-    std::function<void()> after = [] {};
+    std::function<void(const TrackingUpdate &)> after = [](const TrackingUpdate &) {};
 };
 
 /**
@@ -97,7 +102,7 @@ QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
             router.setPositionFromTracking(position);
         else
             router.setPosition(position.snappedMapCoord, position.pro);
-        fix.after();
+        fix.after(position);
         router.destinationReached();
     });
     /* otherwise a new route is being calculated, because the vehicle has left this one */
@@ -110,6 +115,59 @@ QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
     router.setMapSet({});
     return followed ? ret : QJsonObject();
 }
+
+#ifdef HAVE_GPU_RENDERER
+/**
+ * @brief The view of the map while driving, without its tiles
+ *
+ * Does everything that is needed to draw it, also the copies for the buffers, but there is no graphics hardware.
+ */
+class DrivingView : public QObject {
+   public:
+    /** @return `nullptr` if it isn't possible */
+    static std::unique_ptr<DrivingView> create(NavitController *navit) {
+        auto ret = std::make_unique<DrivingView>();
+        ret->m_gpu = Gpu::create("null");
+        if (!navit || !ret->m_gpu) return nullptr;
+        ret->m_target = TextureTarget::create(ret->m_gpu->rhi(), {1280, 720});
+        if (!ret->m_target) return nullptr;
+        ret->m_camera.setViewport({1280, 720});
+        ret->m_camera.setZoomLevel(16.4);
+        ret->m_camera.changePitch(55);
+        ret->m_camera.setFollowVehicle(true);
+        ret->m_route.setCamera(&ret->m_camera);
+        ret->m_route.setNavit(navit);
+        ret->m_item.setCamera(&ret->m_camera);
+        ret->m_item.setRoute(&ret->m_route);
+        return ret;
+    }
+
+    /** Use the next position and draw the first frame after it */
+    void moveTo(Point2i position) {
+        m_camera.updateVehicle(geo_from_mercator(QPointF(position.x, position.y)), 0, 50, 1);
+        m_camera.tick(1 / 60.0);
+        m_renderer.setFrame(m_item.frame());
+        QRhi *rhi = m_gpu->rhi();
+        QRhiCommandBuffer *commands = nullptr;
+        if (rhi->beginOffscreenFrame(&commands) != QRhi::FrameOpSuccess) return;
+        m_renderer.render(rhi, commands, m_target->target());
+        if (rhi->endOffscreenFrame() == QRhi::FrameOpSuccess && !m_route.isEmpty()) m_frames++;
+    }
+
+    /** The number of frames that show a route */
+    int frames() const { return m_frames; }
+
+   private:
+    /* released in the opposite order */
+    std::unique_ptr<Gpu> m_gpu;
+    std::unique_ptr<TextureTarget> m_target;
+    MapRenderer m_renderer;
+    MapCameraController m_camera;
+    MapRoute m_route;
+    MapRhiItem m_item;
+    int m_frames = 0;
+};
+#endif
 
 /** @brief All of Navit with the readers of the user interface, but without a window. The map isn't drawn. */
 class Program {
@@ -148,10 +206,35 @@ class Program {
         const auto readers = std::make_tuple(std::unique_ptr<Readers, CoreObjectDeleter>(new Readers(*m_navit))...);
         std::apply([](const auto &...reader) { (CoreThread::adopt(reader.get()), ...); }, readers);
         QJsonObject ret;
-        const Fix fix{.after = [this] { emit m_navit->getSignals().vehicleMoved(); }};
+        const Fix fix{.after = [this](const TrackingUpdate &) { emit m_navit->getSignals().vehicleMoved(); }};
         CoreThread::run([&] { ret = ::drive(*m_navit->get_route(), segments, quick, fix); }, true);
         return ret;
     }
+
+#ifdef HAVE_GPU_RENDERER
+    /** A position isn't done before the view has drawn a frame with it, that happens on this thread */
+    QJsonObject driveWithView(int segments, bool quick) {
+        if (!m_navit || !m_navit->get_route()) return {};
+        const std::unique_ptr<DrivingView> view = DrivingView::create(NavitController::create(nullptr, nullptr));
+        if (!view) return {};
+        const std::unique_ptr<NavigationReader, CoreObjectDeleter> reader(new NavigationReader(*m_navit));
+        CoreThread::adopt(reader.get());
+        const Fix fix{.after = [&](const TrackingUpdate &update) {
+            emit m_navit->getSignals().vehicleMoved();
+            /* after what the core has sent to the view before */
+            QMetaObject::invokeMethod(
+                view.get(), [&] { view->moveTo(update.snappedMapCoord); }, Qt::BlockingQueuedConnection);
+        }};
+        QJsonObject ret;
+        QEventLoop loop;
+        CoreThread::run([&] {
+            ret = ::drive(*m_navit->get_route(), segments, quick, fix);
+            QMetaObject::invokeMethod(&loop, &QEventLoop::quit, Qt::QueuedConnection);
+        });
+        loop.exec();
+        return view->frames() == ret["count"].toInt() ? ret : QJsonObject();
+    }
+#endif
 
    private:
     QTemporaryDir m_dir;
@@ -187,10 +270,14 @@ std::vector<Benchmark::Case> Benchmark::gps_fix_cases() {
             return drive(router, segments, quick, {});
         });
         add("program", [segments, program](bool quick) { return program().drive<NavigationReader>(segments, quick); });
-#ifdef HAVE_QUICK3D
+#if defined(HAVE_GPU_RENDERER) || defined(HAVE_QUICK3D)
+        /* only the part of the core */
         add("program_3d", [segments, program](bool quick) {
             return program().drive<NavigationReader, RouteReader>(segments, quick);
         });
+#endif
+#ifdef HAVE_GPU_RENDERER
+        add("program_with_view", [segments, program](bool quick) { return program().driveWithView(segments, quick); });
 #endif
     }
     return ret;

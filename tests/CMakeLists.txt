@@ -123,8 +123,8 @@ if(TARGET graphics_qt)
     add_executable(navit_benchmark benchmark/main.cpp benchmark/allocations.cpp benchmark/gps_fix.cpp
                                    benchmark/route.cpp)
     target_link_libraries(navit_benchmark PRIVATE navit_plugins navit_core graphics_qt Qt6::Gui Qt6::Quick)
-    if(TARGET Qt6::Quick3D)
-        target_link_libraries(navit_benchmark PRIVATE Qt6::Quick3D)
+    if(NAVIT_USE_GPU_RENDERER)
+        target_link_libraries(navit_benchmark PRIVATE Qt6::GuiPrivate Qt6::Test)
     endif()
     target_include_directories(navit_benchmark PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit
                                                        ${CMAKE_SOURCE_DIR}/navit/includes)
