@@ -28,6 +28,7 @@ class MapRenderer {
         std::shared_ptr<const RouteRibbon> ribbon; /**< It keeps its buffers for as long as it is in each frame */
         QColor color;
         QColor borderColor;
+        RouteRibbon::Start start{}; /**< What is before it is hidden. It can be another one in each frame. */
     };
     struct Vehicle {
         QPointF coordinate;
@@ -95,9 +96,11 @@ class MapRenderer {
     /** Values of a mesh for the shaders, with the layout std140 */
     struct DrawValues {
         float matrix[16];
-        float color[4];   /**< Of a route */
-        float flatGround; /**< 1 if the height is the part of a dash pattern, see MeshBuffer::Vertex */
-        float halfWidth;  /**< Of a route */
+        float color[4];     /**< Of a route */
+        float flatGround;   /**< 1 if the height is the part of a dash pattern, see MeshBuffer::Vertex */
+        float halfWidth;    /**< Of a route */
+        float start[2];     /**< Of a route, a vertex that is behind it is moved to it */
+        float direction[2]; /**< Of the route at the start, 0 if nothing has to be moved */
         float padding[2];
     };
     struct Draw {

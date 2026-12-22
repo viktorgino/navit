@@ -14,12 +14,15 @@ layout(std140, binding = 0) uniform Draw
     vec4 color;
     float flatGround;
     float halfWidth;
+    vec2 start;
+    vec2 direction; // 0 if the line isn't shortened
 };
 
 void main()
 {
     vColor = color.rgb;
-    vec2 side = position + normal * halfWidth;
+    vec2 middle = position + direction * max(0.0, dot(start - position, direction));
+    vec2 side = middle + normal * halfWidth;
     gl_Position = matrix * vec4(side.x, 0.0, side.y, 1.0);
     vDepth = gl_Position.w;
 }

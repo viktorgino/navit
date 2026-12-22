@@ -332,6 +332,65 @@ class TestMapRenderer : public QObject {
         }
     }
 
+    void drivenPartIsHidden_data() { Gpu::addApis(); }
+    /** The same image as with a ribbon of the part that is still ahead, but without building or uploading one */
+    void drivenPartIsHidden() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        /* around a block, and on over the place where it began. The start is far away, in another part. */
+        const RoutePath path = {map_center - QPointF(100000, 100), map_center + QPointF(-200, -100),
+                                map_center + QPointF(-200, 100),   map_center + QPointF(200, 100),
+                                map_center + QPointF(200, 0),      map_center + QPointF(-300, 0)};
+        const std::shared_ptr<const RouteRibbon> all = make_ribbon(path);
+        QVERIFY(all->parts.size() > 1);
+        /* an alternative has its own start */
+        const std::shared_ptr<const RouteRibbon> other = make_ribbon({map_center, map_center + QPointF(0, 300)});
+        const RouteRibbon::Start other_start = other->startAt({0, 0, map_center + QPointF(0, 150)});
+        MapRenderer renderer, expected_renderer;
+        for (const double pitch : {0., 60.}) {
+            QImage last;
+            const auto draw = [&](MapRenderer &r, const MapRenderer::Route &route, const MapRenderer::Route &below) {
+                r.setFrame({.camera = make_camera(14.5, 10, pitch), .background = Qt::white, .routes = {below, route}});
+                return gpu->draw(r);
+            };
+            for (size_t point = 0; point + 1 < path.size(); point++) {
+                for (const double part : {0., 0.31, 0.9985}) {
+                    const QPointF position = path[point] + (path[point + 1] - path[point]) * part;
+                    RoutePath ahead(path.begin() + point, path.end());
+                    ahead.front() = position;
+                    const QImage expected = draw(
+                        expected_renderer, {make_ribbon(ahead), Qt::blue, Qt::red},
+                        {make_ribbon({map_center + QPointF(0, 150), map_center + QPointF(0, 300)}), Qt::green,
+                         Qt::gray});
+                    const QImage image = draw(
+                        renderer, {all, Qt::blue, Qt::red, all->startAt({0, point, position})},
+                        {other, Qt::green, Qt::gray, other_start});
+                    int different = 0;
+                    for (int y = 0; y < image.height(); y++) {
+                        for (int x = 0; x < image.width(); x++) different += image.pixel(x, y) != expected.pixel(x, y);
+                    }
+                    /* the positions are rounded in another way, they are relative to another origin */
+                    QVERIFY2(
+                        different <= 30,
+                        qPrintable(QString("%1 %2 %3: %4").arg(pitch).arg(point).arg(part).arg(different)));
+                    if (point > 0 && part > 0)
+                        QVERIFY2(image != last, qPrintable(QString("%1 %2 %3").arg(pitch).arg(point).arg(part)));
+                    last = image;
+                }
+            }
+        }
+        QCOMPARE(renderer.uploadCount(), quint64(4));
+        /* there is nothing left at the end */
+        renderer.setFrame(
+            {.camera = make_camera(14.5),
+             .background = Qt::white,
+             .routes = {{all, Qt::blue, Qt::red, all->startAt({0, path.size() - 1, path.back()})}}});
+        MapRenderer empty;
+        empty.setFrame({.camera = make_camera(14.5), .background = Qt::white});
+        QCOMPARE(gpu->draw(renderer), gpu->draw(empty));
+    }
+
     void routesAreBetweenTheGroundAndTheBuildings_data() { Gpu::addApis(); }
     void routesAreBetweenTheGroundAndTheBuildings() {
         QFETCH(QByteArray, api);

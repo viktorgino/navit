@@ -232,12 +232,28 @@ void MapRenderer::addRoutes(Draws &draws) const {
         /* all of the border first, a route can cross itself */
         for (const auto &[color, half_width] :
              {std::pair(route.borderColor, route_border_half_width), {route.color, route_half_width}}) {
+            const RouteRibbon::Start &start = route.start;
             for (const RouteRibbon::Part &part : route.ribbon->parts) {
+                const quint32 end = part.firstIndex + part.indexCount;
+                if (end <= start.firstIndex) continue;
                 const QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(part.origin);
-                Draw draw{.mesh = &mesh, .firstIndex = part.firstIndex, .indexCount = part.indexCount};
+                Draw draw{.mesh = &mesh, .firstIndex = std::max(part.firstIndex, start.firstIndex)};
                 copy_matrix(matrix, draw.values.matrix);
                 copy_color(color, draw.values.color);
                 draw.values.halfWidth = static_cast<float>(half_width * resolution);
+                if (part.firstIndex <= start.firstIndex && !start.direction.isNull()) {
+                    /* only this line is shortened, others may also lead to what is behind the start */
+                    Draw line = draw;
+                    line.indexCount = RouteRibbon::line_size;
+                    const QPointF position = start.coordinate - part.origin;
+                    line.values.start[0] = static_cast<float>(position.x());
+                    line.values.start[1] = static_cast<float>(-position.y());
+                    line.values.direction[0] = static_cast<float>(start.direction.x());
+                    line.values.direction[1] = static_cast<float>(-start.direction.y());
+                    draws.routes.push_back(line);
+                    draw.firstIndex += line.indexCount;
+                }
+                draw.indexCount = end - draw.firstIndex;
                 draws.routes.push_back(draw);
             }
         }

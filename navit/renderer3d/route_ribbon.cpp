@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 template <typename T>
 static QByteArray to_bytes(const std::vector<T> &data) {
     return QByteArray(reinterpret_cast<const char *>(data.data()), data.size() * sizeof(T));
 }
+
+/** For a point without a line, until the next one is known */
+static constexpr quint32 no_line = std::numeric_limits<quint32>::max();
 
 RouteRibbon::RouteRibbon(const std::vector<RoutePath> &paths) {
     std::vector<Vertex> vertex_data;
@@ -21,6 +25,9 @@ RouteRibbon::RouteRibbon(const std::vector<RoutePath> &paths) {
     const auto add_triangle = [&](quint32 a, quint32 b, quint32 c) { index_data.insert(index_data.end(), {a, b, c}); };
 
     for (const RoutePath &path : paths) {
+        const size_t first_point = m_lines.size();
+        m_paths.push_back(first_point);
+        m_lines.resize(first_point + path.size(), no_line);
         QPointF previous_normal;
         for (size_t i = 0; i + 1 < path.size(); i++) {
             const QPointF p = path[i], q = path[i + 1];
@@ -49,6 +56,7 @@ RouteRibbon::RouteRibbon(const std::vector<RoutePath> &paths) {
             }
             previous_normal = normal;
 
+            m_lines[first_point + i] = static_cast<quint32>(index_data.size());
             const quint32 a = add_vertex(p, normal), b = add_vertex(p, -normal);
             const quint32 c = add_vertex(q, normal), d = add_vertex(q, -normal);
             add_triangle(a, b, d);
@@ -56,6 +64,23 @@ RouteRibbon::RouteRibbon(const std::vector<RoutePath> &paths) {
             parts.back().indexCount = static_cast<quint32>(index_data.size()) - parts.back().firstIndex;
         }
     }
+    quint32 next_line = static_cast<quint32>(index_data.size());
+    for (auto line = m_lines.rbegin(); line != m_lines.rend(); ++line) {
+        if (*line == no_line) *line = next_line;
+        next_line = *line;
+    }
     vertices = to_bytes(vertex_data);
     indices = to_bytes(index_data);
+}
+
+RouteRibbon::Start RouteRibbon::startAt(const RoutePlace &place) const {
+    const quint32 end = static_cast<quint32>(indices.size() / sizeof(quint32));
+    if (place.path >= m_paths.size()) return {.firstIndex = end};
+    const size_t point = m_paths[place.path] + place.point;
+    if (point >= m_lines.size() || m_lines[point] >= end) return {.firstIndex = end};
+    const quint32 first = m_lines[point];
+    const quint32 vertex = reinterpret_cast<const quint32 *>(indices.constData())[first];
+    const Vertex &v = reinterpret_cast<const Vertex *>(vertices.constData())[vertex];
+    /* the normal points to the left */
+    return {.firstIndex = first, .coordinate = place.coordinate, .direction = QPointF(-v.nz, -v.nx)};
 }

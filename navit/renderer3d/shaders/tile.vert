@@ -15,6 +15,8 @@ layout(std140, binding = 0) uniform Draw
     vec4 color;
     float flatGround; // 1 for the ground, 0 for buildings
     float halfWidth;
+    vec2 start;
+    vec2 direction;
 };
 
 void main()
