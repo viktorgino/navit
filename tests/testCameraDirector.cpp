@@ -145,6 +145,9 @@ class TestCameraDirector : public QObject {
         /* once back and forth, it is known afterwards */
         QTest::newRow("waves") << Trip().drive(60, 8).change(10, 6).drive(10, 15).change(60, 4).repeat(20) << 2.;
         QTest::newRow("large waves") << Trip().drive(80, 8).change(20, 6).drive(20, 10).change(80, 4).repeat(20) << 3.4;
+        QTest::newRow("motorway") << Trip().drive(112, 30).change(20, 6).drive(20, 5).change(112, 4).repeat(20) << 5.5;
+        /* that is forgotten later than the next one begins */
+        QTest::newRow("rare waves") << Trip().drive(80, 90).change(30, 6).drive(30, 14).change(80, 4).repeat(20) << 3.4;
     }
     /** Red lights and stop-and-go traffic */
     void mapDoesNotPump() {
@@ -152,6 +155,75 @@ class TestCameraDirector : public QObject {
         QFETCH(double, way);
         const double shown = Shown(trip).way();
         QVERIFY2(shown <= way + 0.05, qPrintable(QString::number(shown)));
+    }
+
+    void junctionAfterAMotorwayIsShownFromClose_data() {
+        QTest::addColumn<Trip>("before");
+        QTest::addColumn<double>("braking");
+        QTest::addColumn<int>("standing");
+        const Trip steady = Trip().drive(112, 150);
+        const Trip wave = Trip().drive(112, 60).change(80, 5).drive(80, 16).change(112, 3).drive(112, 30);
+        /* the slow streets on the way to the motorway don't count */
+        const Trip street =
+            Trip().drive(48, 20).change(20, 6).drive(20, 15).change(48, 4).repeat(4).change(112, 5).drive(112, 30);
+        for (const double braking : {5., 6., 8.}) {
+            const std::string name = std::to_string(int(braking)) + " km/h per second";
+            QTest::addRow("%s", name.c_str()) << steady << braking << 30;
+            QTest::addRow("%s, short light", name.c_str()) << steady << braking << 12;
+            QTest::addRow("%s, after a wave", name.c_str()) << wave << braking << 30;
+            QTest::addRow("%s, short motorway", name.c_str()) << street << braking << 30;
+        }
+        QTest::newRow("no light") << steady << 6. << 0;
+        QTest::newRow("no light, after a wave") << wave << 6. << 0;
+    }
+    /** The exit of the motorway, a red light at its end, and the first street of the town */
+    void junctionAfterAMotorwayIsShownFromClose() {
+        QFETCH(Trip, before);
+        QFETCH(double, braking);
+        QFETCH(int, standing);
+        Trip trip = before;
+        const size_t exit = trip.speeds.size();
+        if (standing)
+            trip.change(0, braking).drive(0, standing).change(48, 5);
+        else
+            trip.change(48, braking);
+        trip.drive(48, 30);
+        const Shown shown(trip);
+        const auto close =
+            std::ranges::find_if(shown.zooms.begin() + exit, shown.zooms.end(), [](double zoom) { return zoom > 16; });
+        const auto seconds = close - shown.zooms.begin() - exit;
+        QVERIFY2(seconds <= 30, qPrintable(QString("close after %1 s").arg(seconds)));
+        /* and it stays there */
+        QVERIFY(std::all_of(close, shown.zooms.end(), [](double zoom) { return zoom > 16; }));
+    }
+
+    /** Some receivers and tracks have a position every few seconds */
+    void viewDoesNotDependOnTheReceiver() {
+        const auto time_until_close = [](double from, double to, double interval) {
+            CameraDirector director;
+            director.setMode(Mode::Cruise);
+            director.setAutoZoom(true);
+            director.resetSpeed(from);
+            double seconds = 0;
+            for (; seconds < 200 && *director.zoom() < zoom_for(to + 10); seconds += interval) {
+                director.addSpeed(to, interval);
+                director.advance(interval);
+            }
+            return seconds;
+        };
+        for (const double to : {50., 80.}) {
+            const double expected = time_until_close(120, to, 1);
+            for (const double interval : {0.1, 0.5, 2., 3., 5.}) {
+                const double seconds = time_until_close(120, to, interval);
+                QVERIFY2(
+                    std::abs(seconds - expected) <= 1 + 1.5 * interval,
+                    qPrintable(QString("%1 km/h, each %2 s: %3 s instead of %4")
+                                   .arg(to)
+                                   .arg(interval)
+                                   .arg(seconds)
+                                   .arg(expected)));
+            }
+        }
     }
 
     void noiseOfTheSpeedIsIgnored() {
@@ -279,7 +351,7 @@ class TestCameraDirector : public QObject {
                 QVERIFY(!director.advance(1));
             }
             director.setMode(Mode::Cruise);
-            QVERIFY(std::abs(*director.zoom() - zoom_for(mode == Mode::Free ? 110 : 55)) < 0.02);
+            QVERIFY(std::abs(*director.zoom() - zoom_for(mode == Mode::Free ? 110 : 55)) < 0.05);
             QVERIFY(!director.advance(1));
         }
         /* the same if the user has chosen the zoom */

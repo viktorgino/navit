@@ -10,13 +10,23 @@ static constexpr double standing_speed = 3;
 static constexpr double speed_time = 2;
 /** In km/h. The view stays as it is if the vehicle is only this much slower. */
 static constexpr double tolerance = 5;
-/** In seconds, how long the vehicle has to be slower until the view comes closer. Braking for a red light or a bend
- * takes less, and the time until the vehicle has got faster again doesn't count. */
+/** In seconds, how long the vehicle has to be slower until the view comes closer. Only the time at a steady speed
+ * counts, nobody knows how fast the vehicle will be after braking or accelerating. */
 static constexpr double slower_time = 12;
-/** The same if the vehicle has just been slower without staying so, like in stop-and-go traffic. */
-static constexpr double wave_time = 30;
-/** In seconds, how long it takes to forget that */
+/** In km/h. The vehicle is much slower than what is shown, like on the way out of a motorway. */
+static constexpr double much_slower = 50;
+/** The same as #slower_time for that. The time while braking counts as well, so that the junction at the end of the
+ * exit is shown from close. Braking for a red light on other streets takes less. */
+static constexpr double much_slower_time = 5;
+/** The same two if the vehicle was that slow shortly before without staying so, like in stop-and-go traffic */
+static constexpr double slower_time_in_wave = 30;
+static constexpr double much_slower_time_in_wave = 15;
+/** In seconds of driving, how long it takes to forget that */
 static constexpr double calm_time = 120;
+/** In km/h. A wave that began at another speed than now by more than this was on another road, or before the exit. */
+static constexpr double wave_tolerance = 40;
+/** In seconds. Nothing is known about the time without positions if they are further apart than this. */
+static constexpr double max_interval = 5;
 /** Time in seconds in which the view comes closer. It is slower than what can happen while accelerating. */
 static constexpr double closer_time = 6;
 /** Per second, how fast the shown speed follows. There is a new speed only once per second, that can't be seen. */
@@ -58,38 +68,51 @@ void CameraDirector::setAutoZoom(bool auto_zoom) {
 }
 
 void CameraDirector::resetSpeed(double speed) {
-    m_speed = m_view_speed = speed;
-    m_slower = 0;
+    m_speed = m_view_speed = m_lowest = m_highest = speed;
+    m_slower = m_much_slower = 0;
+    m_closer = false;
     showAtOnce();
 }
 
 void CameraDirector::addSpeed(double speed, double seconds) {
-    /* nothing is known about the time without positions */
-    seconds = std::clamp(seconds, 0.0, 1.5);
+    seconds = std::clamp(seconds, 0.0, max_interval);
     m_speed += (speed - m_speed) * ease(seconds, speed_time);
+    /* this goes on while the vehicle stands, it would stop half way at a red light otherwise */
+    const bool accelerating = speed > m_speed + tolerance;
+    if (m_closer && !accelerating && m_speed < m_view_speed - tolerance)
+        m_view_speed += (m_speed + tolerance - m_view_speed) * ease(seconds, closer_time);
     /* it will most likely be as fast as before when it goes on */
     if (speed < standing_speed) return;
-    m_since_wave += seconds;
-    m_since_closer += seconds;
-    const bool was_slower = m_slower > slower_time;
-    if (m_speed >= m_view_speed) {
-        if (was_slower || m_since_closer < calm_time) m_since_wave = 0;
-        m_view_speed = m_speed;
-        m_slower = 0;
-    }
-    else if (m_speed >= m_view_speed - tolerance) {
-        /* either the view has just come closer to this, or it has waited long enough */
-        if (was_slower && m_since_closer > slower_time) m_since_wave = 0;
-        m_slower = 0;
-    }
-    else if (speed <= m_speed + tolerance) {
-        /* and it isn't accelerating */
-        m_slower += seconds;
-        if (m_slower > (m_since_wave < calm_time ? wave_time : slower_time)) {
-            m_view_speed += (m_speed + tolerance - m_view_speed) * ease(seconds, closer_time);
-            m_since_closer = 0;
+
+    const bool knows_wave = m_since_wave < calm_time && std::abs(m_highest - m_wave_start) < wave_tolerance;
+    m_since_wave = knows_wave && m_speed <= m_wave_speed + tolerance ? 0 : m_since_wave + seconds;
+    m_lowest = std::min(m_lowest, m_speed);
+    /* the view only gets closer and closer to the speed, it doesn't have to get there exactly */
+    if (m_speed >= m_view_speed - tolerance - (m_closer ? 1 : 0)) {
+        /* it has been slower for a while, it may be the first of several times */
+        if (m_closer || m_slower > slower_time / 2) {
+            m_wave_speed = knows_wave ? std::min(m_wave_speed, m_lowest) : m_lowest;
+            m_wave_start = knows_wave ? std::max(m_wave_start, m_highest) : m_highest;
+            m_since_wave = 0;
         }
+        m_view_speed = std::max(m_view_speed, m_speed);
+        m_lowest = m_speed;
+        m_highest = m_view_speed;
+        m_slower = m_much_slower = 0;
+        m_closer = false;
+        return;
     }
+    const bool braking = speed < m_speed - tolerance;
+    if (!accelerating && !braking) m_slower += seconds;
+    if (m_speed > m_view_speed - much_slower)
+        m_much_slower = 0;
+    else if (!accelerating)
+        m_much_slower += seconds;
+    /* a speed that is even lower than the one of the wave is something else */
+    const bool in_wave = knows_wave && m_speed > m_wave_speed - tolerance;
+    if (m_slower > (in_wave ? slower_time_in_wave : slower_time) ||
+        m_much_slower > (in_wave ? much_slower_time_in_wave : much_slower_time))
+        m_closer = true;
 }
 
 bool CameraDirector::advance(double seconds) {

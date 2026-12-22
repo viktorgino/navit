@@ -12,8 +12,9 @@
  * it is further away and flatter, so that more of the road ahead is visible.
  *
  * The view gets further away together with the speed. It only comes closer again after the vehicle has been slower for
- * a while, otherwise the map would go back and forth at each red light and in a traffic jam. Nothing changes while the
- * vehicle stands.
+ * a while, otherwise the map would go back and forth at each red light and in a traffic jam. This doesn't take long if
+ * the vehicle gets much slower: after a motorway, the junction at the end of the exit has to be visible. Nothing begins
+ * to change while the vehicle stands.
  *
  * What the user has chosen stays as it is: without the automatic zoom nothing depends on the speed, and a flat map or a
  * pitch that was set by hand is kept.
@@ -73,11 +74,18 @@ class CameraDirector {
     bool m_auto_zoom = false;
     bool m_auto_pitch = false;
 
-    double m_speed = 0;      /**< Without its fast changes. All speeds are in km/h. */
-    double m_view_speed = 0; /**< The one to show the map for, see addSpeed() */
-    double m_slower = 0;     /**< How many seconds the vehicle has been slower than that */
-    /* seconds of driving since the view has come closer, and since the vehicle was only slower for a while */
-    double m_since_closer = std::numeric_limits<double>::infinity();
+    double m_speed = 0;       /**< Without its fast changes. All speeds are in km/h. */
+    double m_view_speed = 0;  /**< The one to show the map for, see addSpeed() */
+    bool m_closer = false;    /**< The view is coming closer, until it fits to the speed */
+    double m_slower = 0;      /**< How many seconds the vehicle has been slower than the view, at a steady speed */
+    double m_much_slower = 0; /**< The same if it is much slower, also while braking */
+    /* since the view did fit to the speed */
+    double m_lowest = 0;  /**< The speed */
+    double m_highest = 0; /**< The one of the view */
+    /* the last time that the vehicle was slower for a while */
+    double m_wave_start = 0; /**< The speed before it */
+    double m_wave_speed = 0; /**< The lowest one */
+    /** In seconds of driving */
     double m_since_wave = std::numeric_limits<double>::infinity();
 
     double m_shown_speed = 0;  /**< Follows m_view_speed smoothly */
