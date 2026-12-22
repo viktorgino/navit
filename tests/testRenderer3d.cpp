@@ -598,6 +598,12 @@ class TestRenderer3d : public QObject {
                 }) < view);
         QVERIFY(moved([&] { controller.transformAt({400, 100}, -1, 10); }) < view);
 
+        /* a place that should be shown in the sky comes as close to it as possible */
+        const QPointF place = controller.camera().center + QPointF(500, 200);
+        controller.showAt(place.toPoint(), {400, 200});
+        const std::optional<QPointF> shown = controller.camera().groundToScreen(place.toPoint());
+        QVERIFY(shown && fuzzy(shown->x(), 400, 0.5) && shown->y() > 300 && shown->y() < 400);
+
         /* the vehicle can still be seen */
         controller.updateVehicle(map_center, 0, 50);
         controller.setFollowVehicle(true);

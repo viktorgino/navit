@@ -338,7 +338,7 @@ void MapCameraController::zoomToArea(const QRectF &area) {
 void MapCameraController::showAt(QPoint coordinate, QPointF position) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
-    camera.moveTo(coordinate, position);
+    camera.moveTo(coordinate, camera.movablePosition(position));
     setCamera(camera);
 }
 
