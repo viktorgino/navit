@@ -54,6 +54,8 @@ add_library(
     core/position_vehicle.h
     core/position_vehicle.cpp
     core/indexed_heap.h
+    core/route.h
+    core/route.cpp
     core/router.h
     core/router.cpp
     core/search_service.cpp

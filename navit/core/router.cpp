@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -144,12 +145,6 @@ bool checkAccessRestrictions(const VehicleProfile &profile, const RouteGraph::Ed
     return true;
 }
 
-int computeSegmentTime(int lenMeters, int speedKmh, int delayTenths) {
-    if (speedKmh <= 0) return kInf;
-    const int t = static_cast<int>((static_cast<int64_t>(lenMeters) * 36) / speedKmh) + delayTenths;
-    return t > 0 ? t : 1;
-}
-
 int computeEdgeCost(
     const VehicleProfile &profile, const RouteGraph::EdgeData &edge, int lenMeters, int dir,
     const PenaltyIndex &penalties) {
@@ -157,18 +152,9 @@ int computeEdgeCost(
     const RouteTrafficPenalty *pen = penalties.find(edge.item, dir);
     const int speed = Router::segmentWeightSpeed(profile, edge, pen);
     if (speed <= 0) return kInf;
-    int cost = computeSegmentTime(lenMeters, speed, pen ? pen->delay : 0);
+    int cost = travel_time(lenMeters, speed, pen ? pen->delay : 0);
     if (edge.flags & AF_THROUGH_TRAFFIC_LIMIT) cost += profile.through_traffic_penalty;
     return cost;
-}
-
-int computeEdgeEta(
-    const VehicleProfile &profile, const RouteGraph::EdgeData &edge, int lenMeters, int dir,
-    const PenaltyIndex &penalties) {
-    const RouteTrafficPenalty *pen = penalties.find(edge.item, dir);
-    const int speed = Router::segmentEtaSpeed(profile, edge, pen);
-    if (speed <= 0) return kInf;
-    return computeSegmentTime(lenMeters, speed, pen ? pen->delay : 0);
 }
 
 std::optional<SnappedEndpoint> snapPointToGraph(
@@ -286,19 +272,6 @@ PointList extractSameEdgeSlice(
     if (out.back() != to.projected) out.push_back(to.projected);
     if (out.size() == 1) out.push_back(to.projected);
     return out;
-}
-
-std::vector<PointList> buildGeometryFromSegments(const std::vector<RouteSegment> &segments) {
-    std::vector<PointList> geom;
-    for (const RouteSegment &seg : segments) {
-        if (seg.coords.empty()) continue;
-        if (geom.empty() || geom.back().back() != seg.coords.front()) geom.push_back({seg.coords.front()});
-        for (const Point2i &p : seg.coords) {
-            if (geom.back().back() != p) geom.back().push_back(p);
-        }
-    }
-    std::erase_if(geom, [](const PointList &p) { return p.size() < 2; });
-    return geom;
 }
 
 /** Find the state ID when entering node `toNode` via undirected edge `edgeIdx` from `fromNode` */
@@ -479,12 +452,14 @@ LegSolution solveLeg(
         seg.coords = std::move(coords);
         seg.length = len;
         seg.routeCost = computeEdgeCost(profile, edge, len, dir, penalties);
-        seg.duration = computeEdgeEta(profile, edge, len, dir, penalties);
+        const RouteTrafficPenalty *penalty = penalties.find(edge.item, dir);
+        seg.speed = Router::segmentEtaSpeed(profile, edge, penalty);
+        seg.delay = penalty ? penalty->delay : 0;
+        seg.duration = travel_time(len, seg.speed, seg.delay);
         seg.speedLimit = edge.maxspeed;
         seg.flags = edge.flags;
         seg.direction = dir;
         seg.legIndex = legIndex;
-        seg.edgeIdx = edgeIdx;
         return seg;
     };
 
@@ -784,20 +759,18 @@ RouteResult Router::solve(
                                     ? waypoints[i].point
                                     : convert_projection(waypoints[i].point, waypoints[i].pro, graph.pro);
             const int len = static_cast<int>(map_distance(graph.pro, cur, dst));
-            const int dur = computeSegmentTime(len, speed, 0);
             RouteSegment seg;
             seg.coords = {cur, dst};
             seg.length = len;
-            seg.duration = dur;
-            seg.routeCost = dur;
+            seg.speed = speed;
+            seg.duration = travel_time(len, speed, 0);
+            seg.routeCost = seg.duration;
             seg.legIndex = static_cast<int>(i);
-            res.totalDistance += len;
-            res.totalTime += dur;
             res.segments.push_back(std::move(seg));
             cur = dst;
         }
-        res.geometry = buildGeometryFromSegments(res.segments);
-        res.status = RouteStatus::DoneNew;
+        res.finalize();
+        res.status = RouteStatus::Done;
         return res;
     }
 
@@ -826,8 +799,6 @@ RouteResult Router::solve(
         const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, dstPt, profile, penaltyIndex);
         if (!dstEp) {
             res.segments.clear();
-            res.totalDistance = 0;
-            res.totalTime = 0;
             res.status = RouteStatus::NotFound;
             return res;
         }
@@ -837,30 +808,27 @@ RouteResult Router::solve(
         if (canceled && canceled->load(std::memory_order_relaxed)) return res;
         if (!leg.found) {
             res.segments.clear();
-            res.totalDistance = 0;
-            res.totalTime = 0;
             res.status = RouteStatus::NotFound;
             return res;
         }
         if (legIdx == 0) res.startReverse = leg.startReverse;
 
-        for (RouteSegment &seg : leg.segments) {
-            res.totalDistance += seg.length;
-            res.totalTime += seg.duration;
-            res.segments.push_back(std::move(seg));
-        }
+        for (RouteSegment &seg : leg.segments) res.segments.push_back(std::move(seg));
         curEp = dstEp;
         curDir = leg.endStreetDirection;
     }
 
-    res.geometry = buildGeometryFromSegments(res.segments);
-    res.status = RouteStatus::DoneNew;
+    res.finalize();
+    res.status = RouteStatus::Done;
     return res;
 }
 
 // ---- Router instance methods
 
-Router::Router(int destinationDistance, QObject *parent) : QObject(parent), m_destinationDistance(destinationDistance) {
+Router::Router(int destinationDistance, QObject *parent)
+    : QObject(parent),
+      m_destinationDistance(destinationDistance),
+      m_locator(std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>())) {
     m_pool.setMaxThreadCount(1);
 }
 
@@ -935,18 +903,11 @@ void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
     m_waypoints = std::move(waypoints);
     cancel();
     if (m_waypoints.empty()) {
-        RouteResult empty;
-        empty.pro = m_pro;
-        empty.status = RouteStatus::NoDestination;
-        applyResult(std::move(empty), nullptr);
+        applyEmptyRoute(RouteStatus::NoDestination);
         return;
     }
     if (!m_start.valid || !m_profile) {
-        RouteResult waiting;
-        waiting.pro = m_pro;
-        waiting.waypoints = m_waypoints;
-        waiting.status = RouteStatus::DestinationSet;
-        applyResult(std::move(waiting), nullptr);
+        applyEmptyRoute(RouteStatus::DestinationSet);
         return;
     }
     triggerUpdate(true, async);
@@ -982,97 +943,38 @@ void Router::cancel() {
 void Router::waitForIdle() { m_pool.waitForDone(); }
 
 bool Router::tryIncrementalUpdate() {
-    std::shared_ptr<const RouteGraph> g;
-    RouteResult prev;
+    std::shared_ptr<const RouteLocator> locator;
+    RouteProgress last;
     {
         std::lock_guard lock(m_mutex);
-        if (m_result.segments.empty() ||
-            (m_result.status != RouteStatus::DoneNew && m_result.status != RouteStatus::DoneIncremental))
-            return false;
-        g = m_graph;
-        prev = m_result;
+        if (m_status != RouteStatus::Done) return false;
+        locator = m_locator;
+        last = m_progress;
     }
 
-    // Find which segment of the current route best matches the new vehicle position
-    std::optional<std::size_t> matchedSeg;
-    ClosestPoint matchedCp{};
-    double bestDist = kOffRouteThresholdMeters;
-
-    for (std::size_t i = 0; i < prev.segments.size(); ++i) {
-        const RouteSegment &seg = prev.segments[i];
-        if (m_start.item && seg.item != *m_start.item) continue;
-        const std::optional<ClosestPoint> cp = closest_point(seg.coords, m_start.pos);
-        if (!cp) continue;
-        const double d = map_distance(m_pro, m_start.pos, cp->point);
-        if (d < bestDist) {
-            bestDist = d;
-            matchedSeg = i;
-            matchedCp = *cp;
-        }
-    }
-
-    if (!matchedSeg) return false;
-
-    // Trim traversed prefix from the matched segment onward
-    RouteSegment first = prev.segments[*matchedSeg];
+    const std::optional<RouteProgress> next = locator->find(last, m_start.pos, m_start.item, kOffRouteThresholdMeters);
+    if (!next) return false;
     // If vehicle is moving opposite to this segment and turn-around is needed, re-solve instead
-    if (m_start.streetDirection != 0 && m_start.streetDirection != first.direction) return false;
+    if (m_start.streetDirection != 0 && m_start.streetDirection != locator->route()->segments[next->segment].direction)
+        return false;
 
-    PointList trimmed;
-    trimmed.push_back(matchedCp.point);
-    for (std::size_t i = static_cast<std::size_t>(matchedCp.segment) + 1; i < first.coords.size(); ++i) {
-        if (trimmed.back() != first.coords[i]) trimmed.push_back(first.coords[i]);
+    {
+        std::lock_guard lock(m_mutex);
+        m_progress = *next;
     }
-    if (trimmed.size() == 1) trimmed.push_back(matchedCp.point);
-
-    const int newLen = static_cast<int>(polyline_length(m_pro, trimmed));
-    if (g && first.edgeIdx < g->edges.size() && m_profile) {
-        const RouteGraph::EdgeData &ed = g->edges[first.edgeIdx];
-        const PenaltyIndex penalties(m_penalties);
-        first.duration = computeEdgeEta(*m_profile, ed, newLen, first.direction, penalties);
-        first.routeCost = computeEdgeCost(*m_profile, ed, newLen, first.direction, penalties);
-    }
-    else if (first.length > 0) {
-        first.duration = std::max(1, static_cast<int>((static_cast<int64_t>(first.duration) * newLen) / first.length));
-    }
-    first.length = newLen;
-    first.coords = std::move(trimmed);
-
-    RouteResult updated;
-    updated.pro = prev.pro;
-    updated.startPos = m_start.pos;
-    updated.startReverse = false;
-    updated.waypoints = prev.waypoints;
-    updated.status = RouteStatus::DoneIncremental;
-    updated.segments.reserve(prev.segments.size() - *matchedSeg);
-    updated.segments.push_back(std::move(first));
-    for (std::size_t i = *matchedSeg + 1; i < prev.segments.size(); ++i) updated.segments.push_back(prev.segments[i]);
-    for (const RouteSegment &s : updated.segments) {
-        updated.totalDistance += s.length;
-        updated.totalTime += s.duration;
-    }
-    updated.geometry = buildGeometryFromSegments(updated.segments);
-
-    applyResult(std::move(updated), g);
+    emit progressChanged(*next);
     return true;
 }
 
-RouteResult Router::computeSync() {
+void Router::computeSync() {
     cancel();
     if (m_waypoints.empty()) {
-        RouteResult empty;
-        empty.pro = m_pro;
-        empty.status = RouteStatus::NoDestination;
-        applyResult(empty, nullptr);
-        return empty;
+        applyEmptyRoute(RouteStatus::NoDestination);
+        return;
     }
     if (!m_start.valid || !m_profile) {
-        RouteResult waiting;
-        waiting.pro = m_pro;
-        waiting.waypoints = m_waypoints;
-        waiting.status = RouteStatus::DestinationSet;
-        applyResult(waiting, nullptr);
-        return waiting;
+        applyEmptyRoute(RouteStatus::DestinationSet);
+        return;
     }
 
     std::vector<Point2i> queryPts;
@@ -1083,19 +985,14 @@ RouteResult Router::computeSync() {
     }
 
     const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
-    std::shared_ptr<RouteGraph> g = RouteGraph::build(maps, queryPts, m_pro, *m_profile, nullptr);
-    RouteResult res;
-    if (g) {
-        res = solve(
-            *g, m_start.pos, m_start.item, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
+    const std::shared_ptr<const RouteGraph> g = RouteGraph::build(maps, queryPts, m_pro, *m_profile, nullptr);
+    if (!g) {
+        applyEmptyRoute(RouteStatus::NotFound);
+        return;
     }
-    else {
-        res.status = RouteStatus::NotFound;
-        res.pro = m_pro;
-        res.waypoints = m_waypoints;
-    }
-    applyResult(res, g);
-    return res;
+    RouteResult res =
+        solve(*g, m_start.pos, m_start.item, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
+    applyRoute(prepare(std::move(res)), g);
 }
 
 void Router::triggerUpdate(bool rebuildGraph, bool async) {
@@ -1120,12 +1017,12 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
     const std::vector<RouteTrafficPenalty> penalties = m_penalties;
     std::shared_ptr<const RouteGraph> existingGraph = rebuildGraph ? nullptr : graph();
 
+    const RouteStatus status = rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath;
     {
         std::lock_guard lock(m_mutex);
-        m_result.status = rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath;
-        m_result.waypoints = waypoints;
+        m_status = status;
     }
-    emit statusChanged(rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
+    emit statusChanged(status);
 
     m_pool.start([this, canceled, maps, profile, pro, start, waypoints, penalties, existingGraph] {
         if (canceled->load(std::memory_order_relaxed)) return;
@@ -1163,38 +1060,53 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
 
         QMetaObject::invokeMethod(
             this,
-            [this, canceled, res = std::move(res), g = std::move(g)]() mutable {
+            [this, canceled, route = prepare(std::move(res)), g = std::move(g)]() mutable {
                 if (canceled->load(std::memory_order_relaxed)) return;
                 if (m_canceled == canceled) m_canceled.reset();
-                applyResult(std::move(res), std::move(g));
+                applyRoute(std::move(route), std::move(g));
             },
             Qt::QueuedConnection);
     });
 }
 
-void Router::applyResult(RouteResult res, std::shared_ptr<const RouteGraph> newGraph) {
-    const RouteStatus status = res.status;
+std::shared_ptr<const RouteLocator> Router::prepare(RouteResult route) {
+    route.number = ++m_lastNumber;
+    return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
+}
+
+void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph) {
+    const std::shared_ptr<const RouteResult> route = locator->route();
+    const RouteProgress progress = route->start();
     m_graphOutdated = false;
     {
         std::lock_guard lock(m_mutex);
-        m_graph = std::move(newGraph);
-        m_result = std::move(res);
-        rebuildItemSetLocked();
+        /* the old ones are destroyed later, without the lock */
+        m_graph.swap(newGraph);
+        m_locator.swap(locator);
+        m_progress = progress;
+        m_status = route->status;
     }
-    emit statusChanged(status);
-    emit routeUpdated(result());
+    emit statusChanged(route->status);
+    emit routeChanged(route);
+    if (!route->segments.empty()) emit progressChanged(progress);
 }
 
-void Router::rebuildItemSetLocked() {
-    m_routeItems.clear();
-    for (const RouteSegment &seg : m_result.segments) {
-        if (seg.item.map) m_routeItems.insert(seg.item);
-    }
+void Router::applyEmptyRoute(RouteStatus status) {
+    RouteResult empty;
+    empty.pro = m_pro;
+    empty.status = status;
+    empty.waypoints = m_waypoints;
+    applyRoute(prepare(std::move(empty)), nullptr);
 }
 
-RouteResult Router::result() const {
+std::shared_ptr<const RouteResult> Router::result() const {
     std::lock_guard lock(m_mutex);
-    return m_result;
+    return m_locator->route();
+}
+
+RouteState Router::state() const {
+    std::lock_guard lock(m_mutex);
+    return {m_locator->route(), m_progress, m_status};
 }
 
 std::shared_ptr<const RouteGraph> Router::graph() const {
@@ -1204,26 +1116,25 @@ std::shared_ptr<const RouteGraph> Router::graph() const {
 
 bool Router::contains(const ItemRef &item) const {
     std::lock_guard lock(m_mutex);
-    return m_routeItems.contains(item);
+    return m_locator->isAhead(item, m_progress);
 }
 
 int Router::destinationReached() const {
     std::lock_guard lock(m_mutex);
-    if (!m_start.valid || m_waypoints.empty() || m_result.segments.empty()) return 0;
+    const std::vector<RouteSegment> &segments = m_locator->route()->segments;
+    if (!m_start.valid || m_waypoints.empty() || segments.empty()) return 0;
 
     // Find the last segment of leg 0 (next waypoint)
-    const RouteSegment *legEndSeg = nullptr;
-    for (const RouteSegment &seg : m_result.segments) {
-        if (seg.legIndex == 0)
-            legEndSeg = &seg;
-        else
-            break;
-    }
-    if (!legEndSeg || legEndSeg->coords.empty()) return 0;
+    const auto current = segments.begin() + static_cast<std::ptrdiff_t>(m_progress.segment);
+    const auto nextLeg =
+        std::partition_point(current, segments.end(), [](const RouteSegment &seg) { return seg.legIndex == 0; });
+    if (nextLeg == current) return 0;
+    const RouteSegment &legEnd = *std::prev(nextLeg);
+    if (legEnd.coords.empty()) return 0;
 
-    if (m_start.item && legEndSeg->item.map && *m_start.item != legEndSeg->item) return 0;
+    if (m_start.item && legEnd.item.map && *m_start.item != legEnd.item) return 0;
 
-    const Point2i dstProjected = legEndSeg->coords.back();
+    const Point2i dstProjected = legEnd.coords.back();
     if (map_distance(m_pro, m_start.pos, dstProjected) > m_destinationDistance) return 0;
 
     return m_waypoints.size() > 1 ? 1 : 2;
@@ -1240,5 +1151,5 @@ QString Router::destinationDescription(int index) const {
 
 bool Router::hasPath() const {
     std::lock_guard lock(m_mutex);
-    return !m_result.segments.empty();
+    return !m_locator->route()->segments.empty();
 }

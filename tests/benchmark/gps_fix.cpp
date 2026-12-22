@@ -174,8 +174,8 @@ QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
     const int count = quick ? 5 : 100;
     router.setPosition(positions[1].snappedMapCoord, projection_mg, false);
     router.setDestination({road[1], projection_mg, {}}, false);
-    const RouteResult route = router.result();
-    if (route.segments.size() != static_cast<std::size_t>(segments)) return {};
+    const std::shared_ptr<const RouteResult> route = router.result();
+    if (route->segments.size() != static_cast<std::size_t>(segments)) return {};
 
     const int found = map->found();
     QJsonObject ret = Benchmark::measure(count, [&](int i) {
@@ -189,7 +189,9 @@ QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
         router.destinationReached();
     });
     /* otherwise a new route is being calculated, because the vehicle has left this one */
-    const bool followed = !router.isRunning() && router.result().totalDistance < route.totalDistance;
+    const RouteState state = router.state();
+    const bool followed = state.status == RouteStatus::Done && state.route == route &&
+                          state.progress.remainingDistance < route->totalDistance;
     ret["segments"] = segments;
     ret["map_items"] = static_cast<double>(map->found() - found) / count;
     router.setDestinations({}, false);

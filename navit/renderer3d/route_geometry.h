@@ -69,7 +69,7 @@ class RouteGeometry : public QQuick3DGeometry {
     /** The area covered by the route, or its destinations if there is none */
     QRectF routeArea() const;
 
-    /** Read the coordinates of the active route directly from Router::result().geometry */
+    /** Read the coordinates of the part of the active route that is ahead of the vehicle */
     static std::vector<Path> readRoute(const Router &router);
 
    signals:

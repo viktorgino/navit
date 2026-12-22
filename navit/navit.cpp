@@ -160,12 +160,11 @@ void Navit::draw_displaylist() {
 }
 
 void Navit::onRouteStatusChanged(RouteStatus status) {
-    if (status == RouteStatus::DoneNew || status == RouteStatus::DoneIncremental ||
-        status == RouteStatus::NoDestination || status == RouteStatus::NotFound) {
+    if (status == RouteStatus::Done || status == RouteStatus::NoDestination || status == RouteStatus::NotFound) {
         emit m_signals.routeChanged();
     }
     if (m_ready != 3) return;
-    if (status != RouteStatus::DoneNew) return;
+    if (status != RouteStatus::Done) return;
     if (m_plugins.getVehicle()) {
         if (m_plugins.getVehicle()->getFollowCursor() == 1) return;
         if (m_plugins.getVehicle()->getFollowCursor() <= m_plugins.getVehicle()->getFollow())
@@ -174,7 +173,10 @@ void Navit::onRouteStatusChanged(RouteStatus status) {
     requestDraw();
 }
 
-void Navit::onRouteUpdated(const RouteResult &result) { m_displaylist.set_route(result); }
+void Navit::onRouteProgressChanged(const RouteProgress &progress) {
+    m_displaylist.set_route_progress(progress);
+    emit m_signals.routeProgressChanged();
+}
 
 void Navit::handle_resize(int w, int h) {
     m_ready |= 2;
@@ -635,7 +637,11 @@ int Navit::init() {
     load_dynamic_mapsets();
     if (Router *router = m_plugins.getRoute()) {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
-        connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
+        connect(
+            router, &Router::routeChanged, this,
+            [this](const std::shared_ptr<const RouteResult> &route) { m_displaylist.set_route(route); },
+            Qt::DirectConnection);
+        connect(router, &Router::progressChanged, this, &Navit::onRouteProgressChanged, Qt::DirectConnection);
     }
     if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
     qCInfo(lcCore, "Setting Center");
@@ -709,11 +715,12 @@ void Navit::zoom_to_route(int orientation) {
     CoreThread::run([this, orientation] {
         Router *router = m_plugins.getRoute();
         if (!router) return;
-        const RouteResult res = router->result();
+        const RouteState state = router->state();
+        const projection pro = state.route->pro;
         std::optional<CoordRect> area;
-        for (const PointList &poly : res.geometry) {
+        for (const PointList &poly : state.route->geometryAhead(state.progress)) {
             for (const Point2i &p : poly) {
-                const Point2i c = res.pro == m_trans.pro() ? p : convert_projection(p, res.pro, m_trans.pro());
+                const Point2i c = pro == m_trans.pro() ? p : convert_projection(p, pro, m_trans.pro());
                 if (!area) area = CoordRect::at(c);
                 area->extend(c);
             }

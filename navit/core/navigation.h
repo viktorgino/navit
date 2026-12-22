@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
@@ -93,7 +94,7 @@ struct Maneuver {
 /**
  * @brief C++20 turn-by-turn guidance engine replacing legacy navigation.c and announcement.c
  *
- * Consumes RouteResult + RouteGraph updates from Router, detects and merges maneuvers (trivial bends,
+ * Follows the route of a Router and the progress on it, detects and merges maneuvers (trivial bends,
  * ramps, roundabouts with exit counts, U-turns, waypoints, arrival), manages distance-threshold
  * announcement state without duplicate spam, and emits structured maneuvers and localized speech prompts.
  */
@@ -115,11 +116,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void setImperial(bool imperial);
     bool isImperial() const { return m_imperial; }
 
-    /** Connect to a Router to automatically update maneuvers on every route change */
+    /** Connect to a Router to automatically update maneuvers with every new route and position */
     void setRouter(Router *router);
-
-    /** Update guidance directly from a RouteResult and optional RouteGraph (useful for tests) */
-    void updateFromRoute(const RouteResult &result, const RouteGraph *graph = nullptr);
 
     /** Clear all maneuvers and reset announcement history */
     void reset();
@@ -153,6 +151,10 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     QPointer<Router> m_router; /**< Not owned */
     QMetaObject::Connection m_statusConn;
     QMetaObject::Connection m_routeConn;
+    QMetaObject::Connection m_progressConn;
+
+    std::shared_ptr<const RouteResult> m_route; /**< The one of the router, `nullptr` without a router */
+    bool m_routeIsNew = false;                  /**< There was no progress on it yet */
 
     bool m_imperial = false;
     std::unordered_map<enum item_type, AnnounceThreshold> m_thresholds;
@@ -163,6 +165,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     QList<Maneuver> m_maneuvers;
 
     void setStatus(NavigationStatus status);
+    void showRouteStatus(RouteStatus status);
+    void setRoute(const std::shared_ptr<const RouteResult> &route);
+    void updateProgress(const RouteProgress &progress);
     void evaluateAnnouncement(QList<Maneuver> &maneuvers, bool isNewRoute);
     void formatTexts(Maneuver &m, int announceBand) const;
     QString actionPhrase(const Maneuver &m) const;

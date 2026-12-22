@@ -45,10 +45,10 @@ void NavigationReader::read() {
         }
     }
     if (const Router *router = m_navit.get_route()) {
-        const RouteResult route = router->result();
-        if (!route.segments.empty()) {
-            ret.distance = route.totalDistance;
-            ret.seconds = route.totalTime / 10;
+        const RouteState state = router->state();
+        if (!state.route->segments.empty()) {
+            ret.distance = state.progress.remainingDistance;
+            ret.seconds = state.progress.remainingTime / 10;
         }
     }
     if (const Tracking *tracking = m_navit.get_tracking()) {

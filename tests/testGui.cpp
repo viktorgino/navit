@@ -169,7 +169,7 @@ class TestGui : public QObject {
         struct pcoord start = place(48.0970, 11.4993), end = place(48.1030, 11.5031);
         m_navit->set_position(&start);
         m_navit->set_destination(&end, "Destination", 1);
-        QTRY_VERIFY(!m_navit->get_route()->result().segments.empty());
+        QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         QQuickItem *bar = findItem("DestinationBar");
         QVERIFY(bar);
@@ -181,7 +181,7 @@ class TestGui : public QObject {
         QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() > 0);
         m_window->grabWindow();
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_VERIFY(m_navit->get_route()->result().segments.empty());
+        QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
     }
 
     /** Replay a track, record it, and go back to the other vehicle */
@@ -203,7 +203,7 @@ class TestGui : public QObject {
         QVERIFY(std::abs(m_navit->getVehicleState().position.lat - last.lat) < 0.0001);
         QVERIFY(std::abs(m_navit->getVehicleState().speed - 55) < 0.1);
         QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() == 55);
-        QTRY_VERIFY(!m_navit->get_route()->result().segments.empty());
+        QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
 
         QVERIFY(m_navit->setVehicle("Demo"));
         QTRY_COMPARE(changed.size(), 2);

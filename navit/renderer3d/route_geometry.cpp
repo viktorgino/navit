@@ -18,6 +18,7 @@ struct RouteVertex {
 
 RouteReader::RouteReader(NavitInterface &navit) : m_navit(navit) {
     connect(&navit.getSignals(), &NavitSignals::routeChanged, this, &RouteReader::read);
+    connect(&navit.getSignals(), &NavitSignals::routeProgressChanged, this, &RouteReader::read);
 }
 
 void RouteReader::read() {
@@ -82,10 +83,8 @@ QRectF RouteGeometry::routeArea() const {
 
 std::vector<RouteGeometry::Path> RouteGeometry::readRoute(const Router &router) {
     std::vector<Path> ret;
-    const RouteResult res = router.result();
-    ret.reserve(res.geometry.size());
-    for (const PointList &poly : res.geometry) {
-        if (poly.size() < 2) continue;
+    const RouteState state = router.state();
+    for (const PointList &poly : state.route->geometryAhead(state.progress)) {
         Path path;
         path.reserve(poly.size());
         for (const Point2i &c : poly) path.emplace_back(c.x, c.y);

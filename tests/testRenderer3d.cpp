@@ -713,6 +713,8 @@ class TestRenderer3d : public QObject {
 
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE(route_spy.size(), 1);
+        CoreThread::run([&] { emit navit_signals.routeProgressChanged(); });
+        QTRY_COMPARE(route_spy.size(), 2);
         for (int i = 0; i < 100; i++) {
             CoreThread::run([&] { emit navit_signals.routeChanged(); });
             route = std::make_unique<RouteGeometry>();

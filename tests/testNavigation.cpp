@@ -241,6 +241,35 @@ class TestNavigation : public QObject {
         QVERIFY2(nowPhrase.contains(QStringLiteral("Turn Street")), qPrintable(nowPhrase));
     }
 
+    /** The maneuvers are the same everywhere on a street, also at its very end */
+    void noManeuverAtTheEndOfAStreet() {
+        const SyntheticMap m = openTextMap(
+            "straight.txt",
+            "type=street_3_city street_name=\"West Road\"\n11.5000 48.1000\n11.5050 48.1000\n"
+            "type=street_3_city street_name=\"East Road\"\n11.5050 48.1000\n11.5100 48.1000\n"
+            "type=street_3_city street_name=\"Side Street\"\n11.5050 48.1000\n11.5050 48.1050\n");
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+        router.setPosition(makePoint(48.1000, 11.5010), projection_mg, false);
+        router.setDestination({makePoint(48.1000, 11.5090), projection_mg, {}}, false);
+        const int length = nav.maneuvers().last().distance;
+        QCOMPARE(length, router.result()->totalDistance);
+
+        for (const double lng : {11.5010, 11.5030, 11.5050, 11.5070}) {
+            router.setPosition(makePoint(48.1000, lng), projection_mg, false);
+            const QList<Maneuver> list = nav.maneuvers();
+            QCOMPARE(list.size(), 1);
+            QCOMPARE(list[0].action, ManeuverAction::Arrive);
+            QCOMPARE(list[0].distance, router.state().progress.remainingDistance);
+            QCOMPARE(list[0].duration, router.state().progress.remainingTime);
+        }
+        QVERIFY(nav.maneuvers().last().distance < length / 2);
+    }
+
     /** Load navit.json announce config and verify upstream bicycle/pedestrian thresholds */
     void loadsNavitJsonAnnounceThresholds() {
         NavitConfig cfg;

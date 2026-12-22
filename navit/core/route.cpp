@@ -1,0 +1,163 @@
+#include "core/route.h"
+
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <span>
+
+#include "core/geometry.h"
+
+namespace {
+
+/** The number of segments for each of RouteLocator::m_areas */
+constexpr std::size_t kAreaSize = 32;
+
+/** Like closest_point(), but only for the part of the segment that is ahead */
+std::optional<ClosestPoint> closestPointAhead(
+    const RouteSegment &segment, const RouteProgress &progress, Point2i position) {
+    const std::span<const Point2i> coords = segment.coords;
+    const std::size_t next = progress.point + 1;
+    if (next >= coords.size()) return closest_point(coords, position);
+
+    std::optional<ClosestPoint> ret = closest_point(std::array{progress.position, coords[next]}, position);
+    if (ret) ret->segment = static_cast<int>(progress.point);
+    const std::optional<ClosestPoint> rest = closest_point(coords.subspan(next), position);
+    if (rest && (!ret || rest->distance_squared < ret->distance_squared)) {
+        ret = rest;
+        ret->segment += static_cast<int>(next);
+    }
+    return ret;
+}
+
+}  // namespace
+
+int travel_time(int meters, int kmh, int delay) {
+    /* so big that nobody drives there, but the sum of some of them still fits */
+    if (kmh <= 0) return std::numeric_limits<int>::max() / 4;
+    return std::max(static_cast<int>(static_cast<int64_t>(meters) * 36 / kmh) + delay, 1);
+}
+
+// ---- RouteResult
+
+void RouteResult::finalize() {
+    totalDistance = 0;
+    totalTime = 0;
+    for (RouteSegment &segment : segments) {
+        segment.distanceTo = totalDistance;
+        segment.durationTo = totalTime;
+        totalDistance += segment.length;
+        totalTime += segment.duration;
+    }
+}
+
+RouteProgress RouteResult::start() const {
+    RouteProgress ret{
+        .route = number,
+        .remainingDistance = totalDistance,
+        .remainingTime = totalTime,
+        .turnAround = startReverse,
+    };
+    if (!segments.empty() && !segments.front().coords.empty()) ret.position = segments.front().coords.front();
+    return ret;
+}
+
+std::vector<PointList> RouteResult::geometryAhead(const RouteProgress &progress, std::optional<double> distance) const {
+    std::vector<PointList> ret;
+    double length = 0;
+    const auto isDone = [&] { return distance && length >= *distance; };
+    for (std::size_t i = progress.segment; i < segments.size() && !isDone(); ++i) {
+        const PointList &coords = segments[i].coords;
+        if (coords.empty()) continue;
+        const bool isCurrent = i == progress.segment;
+        const Point2i start = isCurrent ? progress.position : coords.front();
+        if (ret.empty() || ret.back().back() != start) ret.push_back({start});
+        PointList &line = ret.back();
+        for (std::size_t j = isCurrent ? progress.point + 1 : 1; j < coords.size() && !isDone(); ++j) {
+            if (line.back() == coords[j]) continue;
+            if (distance) length += map_distance(pro, line.back(), coords[j]);
+            line.push_back(coords[j]);
+        }
+    }
+    std::erase_if(ret, [](const PointList &line) { return line.size() < 2; });
+    return ret;
+}
+
+// ---- RouteLocator
+
+RouteLocator::RouteLocator(std::shared_ptr<const RouteResult> route) : m_route(std::move(route)) {
+    const std::vector<RouteSegment> &segments = m_route->segments;
+    m_streets.reserve(segments.size());
+    m_areas.reserve((segments.size() + kAreaSize - 1) / kAreaSize);
+    for (std::size_t i = 0; i < segments.size(); ++i) {
+        if (segments[i].item.map) m_streets.emplace(segments[i].item, i);
+        if (i % kAreaSize == 0) m_areas.emplace_back();
+        CoordRect &area = m_areas.back();
+        for (const Point2i &p : segments[i].coords) {
+            if (area.isEmpty())
+                area = CoordRect::at(p);
+            else
+                area.extend(p);
+        }
+    }
+}
+
+bool RouteLocator::isAhead(const ItemRef &street, const RouteProgress &progress) const {
+    const auto [begin, end] = m_streets.equal_range(street);
+    return std::any_of(begin, end, [&](const auto &entry) { return entry.second >= progress.segment; });
+}
+
+std::optional<RouteProgress> RouteLocator::find(
+    const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance) const {
+    const std::vector<RouteSegment> &segments = m_route->segments;
+    const projection pro = m_route->pro;
+
+    std::optional<std::size_t> found;
+    ClosestPoint closest;
+    const auto consider = [&](std::size_t i) {
+        if (i < last.segment) return;
+        const std::optional<ClosestPoint> candidate = i == last.segment ? closestPointAhead(segments[i], last, position)
+                                                                        : closest_point(segments[i].coords, position);
+        if (!candidate) return;
+        const double candidateDistance = map_distance(pro, position, candidate->point);
+        /* the segments of a street are in no particular order */
+        if (candidateDistance > distance || (candidateDistance == distance && (!found || i > *found))) return;
+        distance = candidateDistance;
+        found = i;
+        closest = *candidate;
+    };
+
+    if (street) {
+        const auto [begin, end] = m_streets.equal_range(*street);
+        for (auto it = begin; it != end; ++it) consider(it->second);
+    }
+    else {
+        const double unitLength = map_distance(pro, position, {position.x + 1000, position.y}) / 1000;
+        /* a bit more, because this length isn't the same everywhere */
+        const int margin = static_cast<int>(std::min(distance / unitLength * 1.02 + 2, 1e6));
+        const CoordRect nearby{position.x - margin, position.y - margin, position.x + margin, position.y + margin};
+        for (std::size_t area = last.segment / kAreaSize; area < m_areas.size(); ++area) {
+            if (!m_areas[area].intersects(nearby)) continue;
+            const std::size_t begin = area * kAreaSize, end = std::min(begin + kAreaSize, segments.size());
+            for (std::size_t i = begin; i < end; ++i) consider(i);
+        }
+    }
+    if (!found) return std::nullopt;
+
+    const RouteSegment &segment = segments[*found];
+    double length = 0;
+    Point2i previous = closest.point;
+    for (std::size_t i = static_cast<std::size_t>(closest.segment) + 1; i < segment.coords.size(); ++i) {
+        length += map_distance(pro, previous, segment.coords[i]);
+        previous = segment.coords[i];
+    }
+    const int remaining = static_cast<int>(length);
+    return RouteProgress{
+        .route = m_route->number,
+        .segment = *found,
+        .point = static_cast<std::size_t>(closest.segment),
+        .position = closest.point,
+        .remainingDistance = m_route->totalDistance - segment.distanceTo - segment.length + remaining,
+        .remainingTime = m_route->totalTime - segment.durationTo - segment.duration +
+                         travel_time(remaining, segment.speed, segment.delay),
+    };
+}

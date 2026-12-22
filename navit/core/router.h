@@ -7,10 +7,8 @@
 #include <optional>
 #include <tuple>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
-#include <QMetaType>
 #include <QObject>
 #include <QString>
 #include <QThreadPool>
@@ -18,34 +16,11 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/map_set.h"
+#include "core/route.h"
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
 struct TrackingUpdate;
-
-/**
- * @brief Status of route calculation (integer values align with legacy attr_route_status)
- */
-enum class RouteStatus {
-    NoDestination = 0,
-    DestinationSet = 1,
-    NotFound = 3,
-    BuildingPath = 5,
-    BuildingGraph = 13,
-    DoneNew = 17,
-    DoneIncremental = 33,
-};
-
-/**
- * @brief A destination or intermediate waypoint along a route
- */
-struct RouteWaypoint {
-    Point2i point{};
-    projection pro = projection_mg;
-    QString description;
-
-    bool operator==(const RouteWaypoint &) const = default;
-};
 
 /**
  * @brief Optional traffic distortion applied to a specific road item
@@ -58,37 +33,6 @@ struct RouteTrafficPenalty {
     int direction = 0;   /**< +1 = forward only, -1 = reverse only, 0 = both directions */
 
     bool operator==(const RouteTrafficPenalty &) const = default;
-};
-
-/**
- * @brief One street segment in a solved route
- */
-struct RouteSegment {
-    ItemRef item;
-    PointList coords;     /**< Ordered polyline coordinates in result.pro */
-    int length = 0;       /**< Segment length in meters */
-    int duration = 0;     /**< Estimated travel time in tenths of a second (upstream ETA model) */
-    int routeCost = 0;    /**< Routing cost in tenths of a second (using RoadProfile::route_weight) */
-    int speedLimit = -1;  /**< Road maxspeed in km/h, -1 if unknown */
-    int flags = 0;        /**< Street AF_* flags */
-    int direction = 1;    /**< +1 = forward along street item, -1 = reverse */
-    int legIndex = 0;     /**< 0-based waypoint leg this segment belongs to */
-    uint32_t edgeIdx = 0; /**< Index into RouteGraph::edges (when backed by a graph) */
-};
-
-/**
- * @brief Complete output of a route computation
- */
-struct RouteResult {
-    RouteStatus status = RouteStatus::NoDestination;
-    projection pro = projection_mg;
-    std::vector<RouteSegment> segments;
-    std::vector<PointList> geometry; /**< Contiguous polylines for direct 2D/3D rendering */
-    int totalDistance = 0;           /**< Total remaining distance in meters */
-    int totalTime = 0;               /**< Total remaining ETA in tenths of a second */
-    bool startReverse = false;       /**< True if the route starts opposite the vehicle's street direction */
-    Point2i startPos{};
-    std::vector<RouteWaypoint> waypoints;
 };
 
 /**
@@ -171,11 +115,24 @@ struct NAVIT_CORE_EXPORT RouteGraph {
 };
 
 /**
+ * @brief The current route together with the position on it, see Router::state()
+ */
+struct RouteState {
+    std::shared_ptr<const RouteResult> route; /**< Is never `nullptr`, but it may have no segments */
+    RouteProgress progress;                   /**< Of this route */
+    /** The one of the route, or `BuildingGraph` or `BuildingPath` while a new one is being calculated */
+    RouteStatus status = RouteStatus::NoDestination;
+};
+
+/**
  * @brief Async cancellable C++20 shortest-path router replacing legacy route.c + fib-1.1
  *
  * Graph building and A* pathfinding run on a dedicated background worker thread (QThreadPool max=1)
  * with immediate atomic cancellation when destinations, profile, or off-route position change.
  * Synchronous computeSync() is also provided for deterministic tests.
+ *
+ * A route is shared by all readers and never changes. As long as the vehicle follows it, a new position only changes
+ * the RouteProgress, which costs the same for short and long routes.
  */
 class NAVIT_CORE_EXPORT Router : public QObject {
     Q_OBJECT
@@ -216,10 +173,13 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void waitForIdle();
 
     /** Compute the current route synchronously and update result() immediately */
-    RouteResult computeSync();
+    void computeSync();
 
-    /** Thread-safe snapshot of the latest route result */
-    RouteResult result() const;
+    /** The latest route, can be called from any thread. Is never `nullptr`, but it may have no segments. */
+    std::shared_ptr<const RouteResult> result() const;
+
+    /** The latest route and the position on it, can be called from any thread */
+    RouteState state() const;
 
     /** Latest CSR graph (may be nullptr if no route graph has been built yet) */
     std::shared_ptr<const RouteGraph> graph() const;
@@ -227,7 +187,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Whether a route graph is currently built */
     bool hasGraph() const { return graph() != nullptr; }
 
-    /** Whether the current route contains the given street item */
+    /** Whether a street is part of the current route, and the vehicle hasn't left it behind */
     bool contains(const ItemRef &item) const;
 
     /**
@@ -257,8 +217,12 @@ class NAVIT_CORE_EXPORT Router : public QObject {
         const std::vector<RouteTrafficPenalty> &penalties = {}, const std::atomic<bool> *canceled = nullptr);
 
    signals:
+    /** The calculation of a route was started, or there is a new one. Is emitted before routeChanged(). */
     void statusChanged(RouteStatus status);
-    void routeUpdated(const RouteResult &result);
+    /** There is another route, or none any more. The position on it follows with progressChanged(). */
+    void routeChanged(const std::shared_ptr<const RouteResult> &route);
+    /** There is a new position on the current route. Isn't emitted if the route has no segments. */
+    void progressChanged(const RouteProgress &progress);
 
    private:
     struct StartState {
@@ -283,14 +247,17 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     mutable std::mutex m_mutex;
     std::shared_ptr<const RouteGraph> m_graph;
-    RouteResult m_result;
-    std::unordered_set<ItemRef, ItemRefHash> m_routeItems;
+    std::shared_ptr<const RouteLocator> m_locator; /**< Has the current route, is never `nullptr` */
+    RouteProgress m_progress;
+    RouteStatus m_status = RouteStatus::NoDestination;
+
+    std::atomic<uint64_t> m_lastNumber = 0; /**< The last RouteResult::number */
 
     void triggerUpdate(bool rebuildGraph, bool async);
+    /** Move forward on the current route, @return `false` if a new one is needed */
     bool tryIncrementalUpdate();
-    void applyResult(RouteResult res, std::shared_ptr<const RouteGraph> newGraph);
-    void rebuildItemSetLocked();
+    /** Make a route ready to be shared, on any thread */
+    std::shared_ptr<const RouteLocator> prepare(RouteResult route);
+    void applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph);
+    void applyEmptyRoute(RouteStatus status);
 };
-
-Q_DECLARE_METATYPE(RouteStatus)
-Q_DECLARE_METATYPE(RouteResult)

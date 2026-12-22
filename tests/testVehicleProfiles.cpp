@@ -70,9 +70,9 @@ class TestVehicleProfiles : public QObject {
         const Point2i start = place(back ? 0.0125 : -0.0025), end = place(back ? -0.0025 : 0.0125);
         router.setPosition(start, projection_mg, false);
         router.setDestination({end, projection_mg, {}}, false);
-        const RouteResult res = router.result();
-        if (res.segments.empty()) return {};
-        return {res.totalDistance, res.totalTime};
+        const std::shared_ptr<const RouteResult> res = router.result();
+        if (res->segments.empty()) return {};
+        return {res->totalDistance, res->totalTime};
     }
 
     /** Text files only have decimal numbers */

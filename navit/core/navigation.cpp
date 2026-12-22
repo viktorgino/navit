@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 #include "config_loader_navit.h"
 #include "core/geometry.h"
@@ -198,44 +199,39 @@ void Navigation::setRouter(Router *router) {
     if (m_router == router) return;
     disconnect(m_statusConn);
     disconnect(m_routeConn);
+    disconnect(m_progressConn);
+    m_route.reset();
     m_router = router;
     if (!m_router) return;
 
-    m_statusConn = connect(
-        router, &Router::statusChanged, this,
-        [this](RouteStatus st) {
-            switch (st) {
-                case RouteStatus::NoDestination:
-                    reset();
-                    setStatus(NavigationStatus::NoDestination);
-                    break;
-                case RouteStatus::DestinationSet:
-                    setStatus(NavigationStatus::PositionWait);
-                    break;
-                case RouteStatus::NotFound:
-                    reset();
-                    setStatus(NavigationStatus::NoRoute);
-                    break;
-                case RouteStatus::BuildingGraph:
-                case RouteStatus::BuildingPath:
-                    setStatus(
-                        status() >= NavigationStatus::Recalculating ? NavigationStatus::Recalculating
-                                                                    : NavigationStatus::Calculating);
-                    break;
-                case RouteStatus::DoneNew:
-                case RouteStatus::DoneIncremental:
-                    break;
-            }
-        },
-        Qt::DirectConnection);
+    setRoute(router->result());
+    m_statusConn = connect(router, &Router::statusChanged, this, &Navigation::showRouteStatus, Qt::DirectConnection);
+    m_routeConn = connect(router, &Router::routeChanged, this, &Navigation::setRoute, Qt::DirectConnection);
+    m_progressConn = connect(router, &Router::progressChanged, this, &Navigation::updateProgress, Qt::DirectConnection);
+}
 
-    m_routeConn = connect(
-        router, &Router::routeUpdated, this,
-        [this](const RouteResult &res) {
-            const std::shared_ptr<const RouteGraph> g = m_router ? m_router->graph() : nullptr;
-            updateFromRoute(res, g.get());
-        },
-        Qt::DirectConnection);
+void Navigation::showRouteStatus(RouteStatus routeStatus) {
+    switch (routeStatus) {
+        case RouteStatus::NoDestination:
+            reset();
+            setStatus(NavigationStatus::NoDestination);
+            break;
+        case RouteStatus::DestinationSet:
+            setStatus(NavigationStatus::PositionWait);
+            break;
+        case RouteStatus::NotFound:
+            reset();
+            setStatus(NavigationStatus::NoRoute);
+            break;
+        case RouteStatus::BuildingGraph:
+        case RouteStatus::BuildingPath:
+            setStatus(
+                status() >= NavigationStatus::Recalculating ? NavigationStatus::Recalculating
+                                                            : NavigationStatus::Calculating);
+            break;
+        case RouteStatus::Done:
+            break;
+    }
 }
 
 void Navigation::reset() {
@@ -447,43 +443,31 @@ void Navigation::formatTexts(Maneuver &m, int announceBand) const {
     }
 }
 
-void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *graph) {
-    if (result.status == RouteStatus::NoDestination) {
-        reset();
-        setStatus(NavigationStatus::NoDestination);
-        return;
-    }
-    if (result.status == RouteStatus::NotFound) {
-        reset();
-        setStatus(NavigationStatus::NoRoute);
-        return;
-    }
-    if (result.status == RouteStatus::DestinationSet) {
-        setStatus(NavigationStatus::PositionWait);
-        return;
-    }
-    if (result.status == RouteStatus::BuildingGraph || result.status == RouteStatus::BuildingPath) {
-        setStatus(
-            status() >= NavigationStatus::Recalculating ? NavigationStatus::Recalculating
-                                                        : NavigationStatus::Calculating);
-        return;
-    }
+void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
+    m_route = route;
+    m_routeIsNew = true;
+}
 
-    const auto &segs = result.segments;
-    if (segs.empty()) {
-        reset();
-        setStatus(NavigationStatus::NoRoute);
-        return;
-    }
+void Navigation::updateProgress(const RouteProgress &progress) {
+    if (!m_route || m_route->number != progress.route) return;
+    const std::shared_ptr<const RouteGraph> graph = m_router ? m_router->graph() : nullptr;
+    const std::vector<RouteSegment> &segs = m_route->segments;
+
+    // What is behind the vehicle isn't needed
+    const int drivenDistance = m_route->totalDistance - progress.remainingDistance;
+    const int drivenTime = m_route->totalTime - progress.remainingTime;
+    const auto distanceTo = [&](std::size_t i) { return segs[i].distanceTo - drivenDistance; };
+    const auto durationTo = [&](std::size_t i) { return segs[i].durationTo - drivenTime; };
 
     // Read street metadata for all segments once
     std::vector<StreetMeta> metas(segs.size());
-    for (std::size_t i = 0; i < segs.size(); ++i) metas[i] = readStreetMeta(segs[i].item, segs[i].direction);
+    for (std::size_t i = progress.segment; i < segs.size(); ++i)
+        metas[i] = readStreetMeta(segs[i].item, segs[i].direction);
 
     QList<Maneuver> list;
 
     // 1. Initial U-turn if vehicle is facing opposite the start of the route
-    if (result.startReverse) {
+    if (progress.turnAround) {
         Maneuver u;
         u.action = ManeuverAction::UTurnLeft;
         u.distance = 0;
@@ -491,22 +475,14 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
         u.segmentLength = segs.front().length;
         u.streetName = metas.front().name;
         u.streetNameSystematic = metas.front().systematic;
-        u.position = result.startPos;
+        u.position = m_route->startPos;
         u.roadType = segs.front().item.type;
         u.iconId = iconIdFor(u.action);
         formatTexts(u, 0);
         list.append(u);
     }
 
-    int cumDist = 0;
-    int cumTime = 0;
-
-    for (std::size_t i = 0; i < segs.size(); ++i) {
-        cumDist += segs[i].length;
-        cumTime += segs[i].duration;
-
-        if (i + 1 >= segs.size()) break;
-
+    for (std::size_t i = progress.segment; i + 1 < segs.size(); ++i) {
         const RouteSegment &prev = segs[i];
         const RouteSegment &next = segs[i + 1];
         const Point2i junctionPos = prev.coords.empty() ? Point2i{} : prev.coords.back();
@@ -515,8 +491,8 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
         if (next.legIndex > prev.legIndex) {
             Maneuver wp;
             wp.action = ManeuverAction::Waypoint;
-            wp.distance = cumDist;
-            wp.duration = cumTime;
+            wp.distance = distanceTo(i + 1);
+            wp.duration = durationTo(i + 1);
             wp.position = junctionPos;
             wp.roadType = prev.item.type;
             wp.iconId = iconIdFor(wp.action);
@@ -527,22 +503,16 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
 
         // Roundabout entry: collapse entire roundabout span into a single RoundaboutExit maneuver
         if (!isRoundaboutSegment(prev) && isRoundaboutSegment(next)) {
-            const int entryDist = cumDist;
-            const int entryTime = cumTime;
-            const Point2i entryPos = junctionPos;
-
             int exitCount = 0;
             int totalInteriorDelta = 0;
             std::size_t j = i + 1;
             while (j < segs.size() && isRoundaboutSegment(segs[j])) {
                 if (j > i + 1) {
                     const Point2i nodePos = segs[j - 1].coords.empty() ? Point2i{} : segs[j - 1].coords.back();
-                    exitCount += countRoundaboutExitsAtNode(graph, nodePos, segs[j - 1].item);
+                    exitCount += countRoundaboutExitsAtNode(graph.get(), nodePos, segs[j - 1].item);
                     totalInteriorDelta +=
                         normalizeAngle180(segmentEntryBearing(segs[j]) - segmentExitBearing(segs[j - 1]));
                 }
-                cumDist += segs[j].length;
-                cumTime += segs[j].duration;
                 ++j;
             }
             // The exit we actually take is the next exit after any passed intermediate exits
@@ -550,11 +520,11 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
 
             Maneuver rb;
             rb.action = ManeuverAction::RoundaboutExit;
-            rb.distance = entryDist;
-            rb.duration = entryTime;
+            rb.distance = distanceTo(i + 1);
+            rb.duration = durationTo(i + 1);
             rb.exitNumber = exitCount;
             rb.roundaboutLeft = totalInteriorDelta > 0;
-            rb.position = entryPos;
+            rb.position = junctionPos;
             rb.roadType = type_roundabout;
             if (j < segs.size()) {
                 rb.streetName = metas[j].name;
@@ -566,9 +536,7 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
             formatTexts(rb, 1);
             list.append(rb);
 
-            // Advance loop index so next iteration starts after the roundabout
-            // Subtract last roundabout segment's length/time? No: cumDist already includes all roundabout segments,
-            // so advance i to j - 1 (then loop increments to j, which adds segs[j]!).
+            // The next iteration starts after the roundabout
             i = j - 1;
             continue;
         }
@@ -586,7 +554,7 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
         const bool sameSys = !metas[i].systematic.isEmpty() && metas[i].systematic == metas[i + 1].systematic;
         const bool sameRoad = sameName || sameSys;
 
-        const int branches = countJunctionBranches(graph, junctionPos, prev.item, next.item);
+        const int branches = countJunctionBranches(graph.get(), junctionPos, prev.item, next.item);
         const bool hasBranches = branches > 1;
 
         // Trivial bend / way split with no intersection branches and no ramp/motorway transition -> merge silently
@@ -597,8 +565,8 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
 
         Maneuver m;
         m.action = action;
-        m.distance = cumDist;
-        m.duration = cumTime;
+        m.distance = distanceTo(i + 1);
+        m.duration = durationTo(i + 1);
         m.segmentLength = next.length;
         m.streetName = metas[i + 1].name;
         m.streetNameSystematic = metas[i + 1].systematic;
@@ -613,16 +581,15 @@ void Navigation::updateFromRoute(const RouteResult &result, const RouteGraph *gr
     // Final arrival maneuver
     Maneuver arrive;
     arrive.action = ManeuverAction::Arrive;
-    arrive.distance = result.totalDistance;
-    arrive.duration = result.totalTime;
+    arrive.distance = progress.remainingDistance;
+    arrive.duration = progress.remainingTime;
     arrive.position = segs.back().coords.empty() ? Point2i{} : segs.back().coords.back();
     arrive.roadType = segs.back().item.type;
     arrive.iconId = iconIdFor(arrive.action);
     formatTexts(arrive, arrive.distance <= announceThreshold(arrive.roadType).level0 ? 0 : 1);
     list.append(arrive);
 
-    const bool isNewRoute = (result.status == RouteStatus::DoneNew);
-    evaluateAnnouncement(list, isNewRoute);
+    evaluateAnnouncement(list, std::exchange(m_routeIsNew, false));
 
     {
         std::lock_guard lock(m_mutex);
