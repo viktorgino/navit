@@ -124,7 +124,8 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void centerOnPosition();
     /** Show a map coordinate at a position of the item, instead of the vehicle */
     Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
-    /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera */
+    /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera or too far away
+     */
     Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
     /** Show an area, with some space around it */
     void zoomToArea(const QRectF &area);
@@ -184,6 +185,7 @@ class MapCameraController : public QObject {
     void setTargetZoom(double zoom, double duration = 0.5);
     void rotateTo(double yaw);
     void followPosition(MapCamera &camera) const;
+    void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;
     void readVehicle();
 };

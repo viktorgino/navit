@@ -293,7 +293,9 @@ void MapTileManager::updateVisibility() {
 
 /** Forget the tiles that weren't used for the longest time */
 void MapTileManager::evict() {
-    while (rowCount() > m_max_tiles || m_bytes > qsizetype(m_max_megabytes) * 1048576) {
+    /* a big view up to the horizon needs almost all of them, the ones that were just in view should be kept, too */
+    const int max_tiles = std::max(m_max_tiles, 2 * static_cast<int>(m_wanted.size()));
+    while (rowCount() > max_tiles || m_bytes > qsizetype(m_max_megabytes) * 1048576) {
         const auto oldest = std::ranges::min_element(m_tiles, {}, &Tile::last_used);
         /* never remove what is in view, there would be holes in the map */
         if (oldest == m_tiles.end() || oldest->visible || oldest->last_used == m_update_count) return;

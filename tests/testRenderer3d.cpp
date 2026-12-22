@@ -598,11 +598,18 @@ class TestRenderer3d : public QObject {
                 }) < view);
         QVERIFY(moved([&] { controller.transformAt({400, 100}, -1, 10); }) < view);
 
-        /* a place that should be shown in the sky comes as close to it as possible */
-        const QPointF place = controller.camera().center + QPointF(500, 200);
-        controller.showAt(place.toPoint(), {400, 200});
-        const std::optional<QPointF> shown = controller.camera().groundToScreen(place.toPoint());
-        QVERIFY(shown && fuzzy(shown->x(), 400, 0.5) && shown->y() > 300 && shown->y() < 400);
+        /* a place that is opened isn't shown in the sky, and a far one doesn't count as visible at the horizon */
+        const QPoint place = (controller.camera().center + QPointF(0, 90000)).toPoint();
+        QVERIFY(!controller.positionOf(place).isValid());
+        controller.showAt(place, {400, 200});
+        QCOMPARE(controller.pitch(), MapCamera::max_orbit);
+        QVERIFY(!controller.animating());
+        QVERIFY(is_near(controller.positionOf(place).toPointF(), {400, 200}, 1e-2));
+        /* the view stays as it is if the map is at this position */
+        controller.changePitch(90);
+        controller.showAt(place, {400, 500});
+        QCOMPARE(controller.pitch(), 90.0);
+        QVERIFY(is_near(controller.positionOf(place).toPointF(), {400, 500}, 1e-2));
 
         /* the vehicle can still be seen */
         controller.updateVehicle(map_center, 0, 50);
@@ -610,6 +617,40 @@ class TestRenderer3d : public QObject {
         for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
         const QPointF position = *controller.camera().groundToScreen(controller.vehicleCoordinate());
         QVERIFY(position.y() > 450 && position.y() < 540);
+    }
+
+    void zoomingKeepsThePlaceBelowThePointer() {
+        for (double pitch : {31., 45., 60.}) {
+            MapCameraController controller;
+            controller.setViewport({800, 600});
+            controller.setCenter(map_center);
+            controller.setZoomLevel(15);
+            controller.changePitch(pitch);
+            const QPointF pointer(300, 20), place = *controller.camera().screenToGround(pointer);
+            controller.zoomBy(1, pointer);
+            for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+            QVERIFY(is_near(*controller.camera().groundToScreen(place), pointer, 1e-2));
+            controller.transformAt(pointer, -0.5, 10);
+            QVERIFY(is_near(*controller.camera().groundToScreen(place), pointer, 1e-2));
+        }
+    }
+
+    /** It doesn't send its position any more, and would leave the view at the lower edge */
+    void parkedVehicleStaysInViewWhileTheMapIsTilted() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(16);
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setFollowVehicle(true);
+        for (const double step : {15., -15.}) {
+            for (int n = 0; n < 6; n++) {
+                controller.changePitch(step);
+                for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
+                QVERIFY(!controller.animating());
+                const QPointF position = *controller.camera().groundToScreen(controller.vehicleCoordinate());
+                QVERIFY(position.y() >= 299 && position.y() < 540);
+            }
+        }
     }
 
     void controllerFollowsTheVehicle() {
