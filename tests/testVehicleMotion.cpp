@@ -392,6 +392,25 @@ class TestVehicleMotion : public QObject {
         VERIFY_LESS(angle_between(view.last->heading, 180), 0.1);
     }
 
+    /** The route goes into a side street and back. One position is matched to the street behind that, which is also a
+     * place on the route, but the vehicle can't be there already. */
+    void doesNotSkipADetour() {
+        const double speed = 5;
+        const Road road({{40, 0}, {0, 0}, {3, -30}, {0, 0}, {-10, 30}});
+        const Road street({{-10, 30}, {0, 0}});
+        View view;
+        view.motion.addFix(road.state(30, speed, 0));
+        view.run(1);
+        view.motion.addFix(street.state(street.size() - 8, speed, 1, false));
+        QPointF before = view.place();
+        view.run(1, [&](const VehicleMotion::Sample &sample) {
+            const QPointF place = to_place(sample.position);
+            VERIFY_LESS(length(place - before), 2.5 * speed * frame);
+            before = place;
+        });
+        VERIFY_LESS(length(view.place()), 15);
+    }
+
     /** With a compass the direction stays the same while the vehicle goes back */
     void reverses() {
         const Road road({{0, 0}, {0, 500}});

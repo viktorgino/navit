@@ -100,7 +100,7 @@ class VehicleMotion {
 
     void checkSpeed(Fix &fix, QPointF moved, double passed, bool backwards);
     void setWay(const Fix &fix, std::vector<QPointF> behind);
-    Place closest(QPointF position, double expected) const;
+    Place closest(QPointF position, double expected, double reach) const;
     QPointF pointAt(double distance) const;
     double headingAt(double distance) const;
     double predict(double time) const;

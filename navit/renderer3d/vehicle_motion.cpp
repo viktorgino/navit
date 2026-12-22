@@ -21,6 +21,9 @@ static constexpr double precision = 0.01;
 
 /** In meters. A position this close to the way that was expected is on it, the coordinates are rounded. */
 static constexpr double way_width = 3;
+/** A vehicle doesn't drive further along the way than this many meters more than what is expected from its speed. The
+ * way passes the same place again later if it turns around. */
+static constexpr double max_detour = 20;
 /** In meters. A point this close to a position can also be the same place, there would be a kink. */
 static constexpr double rounding = 0.3;
 /** In meters, how much of the way is kept behind the vehicle */
@@ -72,16 +75,20 @@ static double fade(double error, double seconds, double duration, double scale =
 }
 
 /** Find the place on the way that is closest to a position. The way can pass it several times, for example if it turns
- * around. The place where the vehicle is expected is used then. */
-VehicleMotion::Place VehicleMotion::closest(QPointF position, double expected) const {
-    Place ret{0, length(position - m_way.front())};
-    double lowest = std::numeric_limits<double>::infinity();
+ * around. The place where the vehicle is expected is used then.
+ *
+ * @param reach How far the place can be away from the last position, its offset is infinite if there is none */
+VehicleMotion::Place VehicleMotion::closest(QPointF position, double expected, double reach) const {
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    Place ret{0, m_way.size() == 1 ? length(position - m_way.front()) : infinity};
+    double lowest = infinity;
     for (std::size_t i = 0; i + 1 < m_way.size(); i++) {
         const QPointF line = m_way[i + 1] - m_way[i];
         const double line_length = m_lengths[i + 1] - m_lengths[i];
         const double part =
             std::clamp(QPointF::dotProduct(position - m_way[i], line) / (line_length * line_length), 0.0, 1.0);
         const Place place{m_lengths[i] + line_length * part, length(position - m_way[i] - line * part)};
+        if (std::abs(place.distance - m_fix_distance) > reach) continue;
         const double cost = place.offset + 0.1 * std::abs(place.distance - expected);
         if (cost >= lowest) continue;
         lowest = cost;
@@ -215,7 +222,8 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
         fix.position = m_fix.position;
         fix.direction = m_fix.direction;
     }
-    const Place place = closest(fix.position, predict(m_time));
+    const double driven = std::max(length(fix.position - m_fix.position), fix.speed * m_scale * (time - m_fix_time));
+    const Place place = closest(fix.position, predict(m_time), 1.5 * driven + max_detour * m_scale);
     const bool on_way = place.offset <= way_width * m_scale;
     if (time == m_fix_time) {
         fix.speed = m_fix.speed;
@@ -254,7 +262,7 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
     m_fix = std::move(fix);
 
     /* go on from the place that is shown */
-    m_distance = closest(shown.position, m_fix_distance + after_fix).distance;
+    m_distance = closest(shown.position, m_fix_distance + after_fix, std::numeric_limits<double>::infinity()).distance;
     m_offset = shown.position - pointAt(m_distance);
     m_turn = angle_difference(headingAt(m_distance), shown.heading);
     const double too_far = m_distance - predict(m_time);
