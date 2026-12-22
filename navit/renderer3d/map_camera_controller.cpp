@@ -372,6 +372,7 @@ void MapCameraController::centerOnPosition() {
 VehicleMotion::Time MapCameraController::nextFrameTime() {
     constexpr double smoothing = 0.1, max_error = 0.1;
     const VehicleMotion::Time now = m_clock();
+    if (now == m_tick_time) return m_frame_time;
     const std::chrono::duration<double> passed = now - m_tick_time, error = now - m_frame_time;
     m_tick_time = now;
     if (std::abs(error.count()) > max_error) {

@@ -739,6 +739,10 @@ class TestRenderer3d : public QObject {
             }
             before = place;
         }
+        /* it doesn't get ahead of the time if a frame is prepared again */
+        const QPointF place = controller.vehicleCoordinate();
+        for (int i = 0; i < 5; i++) controller.tick(0);
+        QCOMPARE(controller.vehicleCoordinate(), place);
         /* some frames were left out, it is at the right place at once */
         now += 0.15;
         controller.tick(interval);
