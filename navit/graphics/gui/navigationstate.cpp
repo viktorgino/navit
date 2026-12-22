@@ -37,8 +37,7 @@ void NavigationReader::read() {
         }
         if (!maneuvers.isEmpty()) {
             const Maneuver &next = maneuvers.first();
-            if (!next.iconId.isEmpty())
-                ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(next.iconId)));
+            if (!next.iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next.iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next.distance, ret.imperial);
             ret.nextTurn = street_label(next.streetName, next.streetNameSystematic);
             if (ret.nextTurn.isEmpty()) ret.nextTurn = next.shortText;
@@ -64,8 +63,10 @@ void NavigationState::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
+    if (m_navit) disconnect(m_navit, nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
+        connect(navit, &NavitController::layoutChanged, this, &NavigationState::nextTurnChanged);
         m_reader.reset(new NavigationReader(navit->getNavit()));
         connect(m_reader.get(), &NavigationReader::snapshotRead, this, &NavigationState::show);
         CoreThread::adopt(m_reader.get());
@@ -96,6 +97,11 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();
     }
+}
+
+QUrl NavigationState::nextTurnIcon() const {
+    if (m_state.nextTurnIcon.isEmpty()) return {};
+    return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_navit && m_navit->isDark() ? "_wh.svg" : "_bk.svg"));
 }
 
 QString NavigationState::distance() const {

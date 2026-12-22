@@ -1,17 +1,11 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:50;width:640}
-}
- ##^##*/
-
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 Item {
     id: __root
 
-    property string country: "Country"
-    property string town: "Town"
+    property string country: ""
+    property string town: ""
     property string street: ""
     property string house: ""
 
@@ -29,20 +23,15 @@ Item {
         color: Theme.surface
         radius: height / 2
         anchors.top: parent.top
-        anchors.topMargin: 0
         anchors.bottom: parent.bottom
     }
 
     Rectangle {
-        id: rightBlob
-
         width: height
         color: Theme.surface
         radius: height / 2
         anchors.top: parent.top
-        anchors.topMargin: 0
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 0
         anchors.rightMargin: -width / 2
         anchors.right: breadcrumbs.right
 
@@ -64,178 +53,95 @@ Item {
         anchors.top: parent.top
         spacing: 0
 
-        Item {
-            id: countryCrumb
+        Crumb {
+            text: __root.country
+            first: true
+            onClicked: __root.countryClicked()
+        }
 
-            visible: true
-            Layout.fillHeight: true
-            Layout.fillWidth: true
+        Crumb {
+            visible: __root.town
+            text: __root.town
+            last: !__root.street
+            onClicked: __root.townClicked()
+        }
 
-            Rectangle {
-                width: height
-                height: parent.height
-                color: Theme.surface
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: parent.right
-                transformOrigin: Item.Center
-                rotation: 45
-            }
+        Crumb {
+            visible: __root.street
+            text: __root.street
+            last: true
+            onClicked: __root.streetClicked()
+        }
 
-            Rectangle {
+    }
+
+    //* One step, with the shape of an arrow
+    component Crumb: Item {
+        id: crumb
+
+        property alias text: label.text
+        property bool first: false
+        property bool last: false
+
+        signal clicked()
+
+        Layout.fillHeight: true
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+
+        // The two corners at the start, the step before ends between them
+        Rectangle {
+            visible: !crumb.first
+            y: -height
+            width: height
+            height: parent.height
+            color: Theme.surface
+            transformOrigin: Item.BottomLeft
+            rotation: 45
+        }
+
+        Rectangle {
+            visible: !crumb.first
+            width: height
+            height: parent.height
+            color: Theme.surface
+            transformOrigin: Item.BottomLeft
+            rotation: 45
+        }
+
+        // The tip at the end
+        Rectangle {
+            visible: !crumb.last
+            width: height
+            height: parent.height
+            color: Theme.surface
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: parent.right
+            rotation: 45
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: crumb.first ? 0 : height / 2
+            anchors.rightMargin: crumb.last ? 0 : height / 2
+            color: Theme.surface
+
+            Text {
+                id: label
+
                 anchors.fill: parent
-                anchors.rightMargin: height / 2
-
-                Text {
-                    id: element3
-
-                    text: __root.country
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        __root.countryClicked();
-                    }
-                }
-
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
             }
 
         }
 
-        Item {
-            id: townCrumb
-
-            visible: (__root.town)
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-
-            Rectangle {
-                y: -height
-                width: height
-                height: parent.height
-                color: Theme.surface
-                transformOrigin: Item.BottomLeft
-                rotation: 45
-            }
-
-            Rectangle {
-                width: height
-                height: parent.height
-                color: Theme.surface
-                transformOrigin: Item.BottomLeft
-                rotation: 45
-            }
-
-            Rectangle {
-                width: height
-                height: parent.height
-                color: Theme.surface
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: parent.right
-                transformOrigin: Item.Center
-                rotation: 45
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                color: Theme.surface
-                anchors.leftMargin: height / 2
-                anchors.rightMargin: height / 2
-
-                Text {
-                    id: element4
-
-                    text: __root.town
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        __root.townClicked();
-                    }
-                }
-
-            }
-
-        }
-
-        Item {
-            id: streetCrumb
-
-            visible: (__root.street)
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-
-            Rectangle {
-                y: -height
-                width: height
-                height: parent.height
-                color: Theme.surface
-                transformOrigin: Item.BottomLeft
-                rotation: 45
-            }
-
-            Rectangle {
-                width: height
-                height: parent.height
-                color: Theme.surface
-                transformOrigin: Item.BottomLeft
-                rotation: 45
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                color: Theme.surface
-                anchors.leftMargin: height / 2
-
-                Text {
-                    id: element5
-
-                    text: __root.street
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        __root.streetClicked();
-                    }
-                }
-
-            }
-
-        }
-
-        Item {
-            id: houseCrumb
-
-            visible: false
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-
-            Rectangle {
-                anchors.fill: parent
-                color: Theme.surface
-
-                Text {
-                    id: element6
-
-                    text: qsTr("House")
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-            }
-
+        MouseArea {
+            anchors.fill: parent
+            onClicked: crumb.clicked()
         }
 
     }

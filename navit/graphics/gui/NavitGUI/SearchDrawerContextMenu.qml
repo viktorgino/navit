@@ -1,6 +1,5 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 Menu {
     id: __root
@@ -15,54 +14,86 @@ Menu {
 
     signal itemClicked(var action)
 
-    MenuItem {
+    implicitWidth: Theme.textSize * 14
+
+    Entry {
         id: setDestination
 
         text: "Set as destination"
         onClicked: __root.itemClicked("setDestination")
     }
 
-    MenuItem {
+    Entry {
         id: addStop
 
         text: "Add a stop"
         onClicked: __root.itemClicked("addStop")
     }
 
-    MenuItem {
+    Entry {
         id: setPosition
 
         text: "Set as position"
         onClicked: __root.itemClicked("setPosition")
     }
 
-    MenuItem {
+    Entry {
         id: addBookmark
 
-        visible: true
         text: "Add as bookmark"
         onClicked: __root.itemClicked("addBookmark")
     }
 
-    MenuItem {
+    Entry {
         id: pois
 
         text: "POIs"
         onClicked: __root.itemClicked("pois")
     }
 
-    MenuItem {
+    Entry {
         id: view
 
         text: "View on Map"
         onClicked: __root.itemClicked("view")
     }
 
-    MenuItem {
+    Entry {
         id: showResults
 
         text: "Show results on Map"
         onClicked: __root.itemClicked("showResults")
+    }
+
+    background: Rectangle {
+        color: Theme.surface
+        border.color: Theme.border
+        border.width: 1
+    }
+
+    component Entry: MenuItem {
+        id: entry
+
+        implicitHeight: Theme.touchSize
+        // an entry that isn't visible would leave a gap
+        height: visible ? implicitHeight : 0
+        leftPadding: Theme.spacing * 2
+        rightPadding: Theme.spacing
+
+        contentItem: Text {
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            text: entry.text
+            color: entry.enabled ? Theme.foreground : Theme.disabled
+            font.pixelSize: Theme.textSize
+        }
+
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            color: entry.highlighted || entry.down ? Theme.highlight : Theme.surface
+        }
+
     }
 
 }

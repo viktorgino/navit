@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/icon.h
+    gui/icon.cpp
     gui/navigationstate.h
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
@@ -130,6 +132,7 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerSearchResults.qml
     SpeedGauge.qml
     Theme.qml
+    ThemeButton.qml
     icons.js
     ${NAVIT_RENDERER3D_QML_FILES})
 

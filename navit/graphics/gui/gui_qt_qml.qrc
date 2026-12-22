@@ -891,8 +891,9 @@
         <file>NavitGUI/assets/3d-view.png</file>
         <file>NavitGUI/assets/arrow2d.png</file>
         <file>NavitGUI/assets/arrow3d.png</file>
-        <file>NavitGUI/assets/compass-arrow.png</file>
-        <file>NavitGUI/assets/compass-fave.png</file>
+        <file>NavitGUI/assets/compass-face.svg</file>
+        <file>NavitGUI/assets/compass-north.svg</file>
+        <file>NavitGUI/assets/compass-south.svg</file>
         <file>NavitGUI/assets/corner-arrow-left.svg</file>
         <file>NavitGUI/assets/corner-arrow-right.svg</file>
         <file>NavitGUI/assets/corner-arrow.svg</file>

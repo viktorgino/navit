@@ -1,3 +1,4 @@
+import NavitGUI
 import QtQuick
 import QtQuick.Layouts
 
@@ -7,6 +8,8 @@ ColumnLayout {
     property int pitch: 0
     property int orientation: 0
     property bool autoZoom: true
+    //* Smaller than it should be only if the window is too low for all of them
+    readonly property real buttonSize: Math.min(Theme.touchSize, height / 5)
 
     signal zoomModeClicked()
     signal dimensionClicked()
@@ -14,6 +17,8 @@ ColumnLayout {
     signal zoomOutClicked()
     signal compassClicked()
 
+    implicitWidth: Theme.touchSize
+    spacing: 0
     states: [
         State {
             name: "routeOverview"
@@ -31,215 +36,79 @@ ColumnLayout {
         }
     ]
 
-    Item {
-        id: modes
+    ThemeButton {
+        id: zoomMode
 
-        Layout.fillHeight: true
-        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignCenter
+        implicitWidth: __root.buttonSize
+        implicitHeight: __root.buttonSize
+        text: __root.autoZoom ? "A" : "M"
+        textSize: Theme.largeTextSize
+        onClicked: __root.zoomModeClicked()
+    }
 
-        Rectangle {
-            id: zoomMode
+    ThemeButton {
+        id: dimension
 
-            height: width
-            color: Theme.surface
-            radius: width / 2
-            anchors.verticalCenterOffset: -height * 0.6
-            anchors.verticalCenter: parent.verticalCenter
-            border.color: Theme.border
-            border.width: 1
-            anchors.left: parent.left
-            anchors.leftMargin: 0
-            anchors.right: parent.right
+        Layout.alignment: Qt.AlignCenter
+        implicitWidth: __root.buttonSize
+        implicitHeight: __root.buttonSize
+        text: __root.pitch === 0 ? "2D" : "3D"
+        textSize: Theme.largeTextSize
+        onClicked: __root.dimensionClicked()
+    }
 
-            Item {
-                id: element4
+    Column {
+        Layout.alignment: Qt.AlignCenter
 
-                anchors.fill: parent
-
-                Text {
-                    id: element5
-
-                    text: __root.autoZoom ? "A" : "M"
-                    font.pixelSize: parent.height * 0.4
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-
-                MouseArea {
-                    id: mouseArea2
-
-                    anchors.fill: parent
-                    onClicked: __root.zoomModeClicked()
-                }
-
-            }
-
+        ThemeButton {
+            implicitWidth: __root.buttonSize
+            implicitHeight: __root.buttonSize
+            radius: 0
+            icon: "assets/ionicons/md-add.svg"
+            onClicked: __root.zoomInClicked()
         }
 
-        Rectangle {
-            id: dimension
-
-            height: width
-            color: Theme.surface
-            radius: width / 2
-            anchors.verticalCenterOffset: width * 0.6
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: 0
-            border.color: Theme.border
-            border.width: 1
-
-            Item {
-                id: element6
-
-                anchors.fill: parent
-
-                Text {
-                    id: element7
-
-                    text: __root.pitch === 0 ? "2D" : "3D"
-                    font.pixelSize: parent.height * 0.4
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-
-                MouseArea {
-                    id: mouseArea3
-
-                    anchors.fill: parent
-                    onClicked: __root.dimensionClicked()
-                }
-
-            }
-
+        ThemeButton {
+            implicitWidth: __root.buttonSize
+            implicitHeight: __root.buttonSize
+            radius: 0
+            icon: "assets/ionicons/md-remove.svg"
+            onClicked: __root.zoomOutClicked()
         }
 
     }
 
-    Item {
-        id: zoom
-
-        Layout.fillHeight: true
-        Layout.fillWidth: true
-
-        Rectangle {
-            id: rectangle
-
-            height: width * 2
-            color: Theme.surface
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            border.width: 1
-            border.color: Theme.border
-
-            Item {
-                id: element
-
-                height: parent.height / 2
-                anchors.top: parent.top
-                anchors.topMargin: 0
-                anchors.left: parent.left
-                anchors.leftMargin: 0
-                anchors.right: parent.right
-
-                Text {
-                    id: element2
-
-                    text: qsTr("+")
-                    font.pixelSize: parent.height * 0.4
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                MouseArea {
-                    id: mouseArea
-
-                    anchors.fill: parent
-                    onClicked: __root.zoomInClicked()
-                }
-
-            }
-
-            Rectangle {
-                id: rectangle1
-
-                height: 1
-                color: "#a6a6a6"
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: 0
-                anchors.right: parent.right
-            }
-
-            Item {
-                id: element1
-
-                height: parent.height / 2
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 0
-
-                Text {
-                    id: element3
-
-                    text: qsTr("-")
-                    font.pixelSize: parent.height * 0.4
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-
-                MouseArea {
-                    id: mouseArea1
-
-                    anchors.fill: parent
-                    onClicked: __root.zoomOutClicked()
-                }
-
-            }
-
-        }
-
-    }
-
-    Item {
+    ThemeButton {
         id: compass
 
-        Layout.fillHeight: true
-        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignCenter
+        implicitWidth: __root.buttonSize
+        implicitHeight: __root.buttonSize
+        onClicked: __root.compassClicked()
 
-        Image {
-            id: image
-
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            fillMode: Image.PreserveAspectFit
-            source: "assets/compass-fave.png"
+        Icon {
+            anchors.fill: parent
+            source: "assets/compass-face.svg"
+            color: Theme.foreground
         }
 
-        Image {
-            id: compassNeedle
+        Item {
+            anchors.fill: parent
+            rotation: __root.orientation + 1
 
-            height: parent.width
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            fillMode: Image.PreserveAspectFit
-            source: "assets/compass-arrow.png"
-
-            transform: Rotation {
-                origin.x: compassNeedle.width / 2
-                origin.y: compassNeedle.height / 2
-                angle: __root.orientation + 1
+            Icon {
+                anchors.fill: parent
+                source: "assets/compass-north.svg"
+                color: Theme.danger
             }
 
-        }
+            Icon {
+                anchors.fill: parent
+                source: "assets/compass-south.svg"
+                color: Theme.foreground
+            }
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: __root.compassClicked()
         }
 
     }

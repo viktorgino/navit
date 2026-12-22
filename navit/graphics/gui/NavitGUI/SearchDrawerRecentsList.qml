@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 
 ListView {
     id: __root
@@ -8,18 +6,22 @@ ListView {
     clip: true
     anchors.fill: parent
 
-    delegate: Item {
+    delegate: Rectangle {
         id: element
 
-        height: Theme.rowHeight
+        height: Theme.touchSize
         width: __root.width
+        color: mouseArea.pressed ? Theme.highlight : Theme.surface
 
         Text {
-            y: 0
             text: model.label
+            color: Theme.foreground
             font.pixelSize: Theme.textSize
-            anchors.left: parent.left
             font.bold: true
+            elide: Text.ElideRight
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: Theme.spacing
             anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -62,7 +64,7 @@ ListView {
                     }
                 }
 
-                MenuItem {
+                SearchDrawerContextMenu.Entry {
                     text: qsTr("Delete")
                     onTriggered: __root.model.remove(index)
                 }

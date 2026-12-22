@@ -1,7 +1,5 @@
 import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 
 Item {
     id: __root
@@ -9,6 +7,8 @@ Item {
     property string prevState: ""
     //* The map, its type depends on the renderer
     readonly property var navit1: mapLoader.item
+    //* Of the bars at the bottom
+    readonly property int barHeight: Math.max(Theme.touchSize, Math.min(Theme.touchSize * 1.3, width > height ? height * 0.15 : width * 0.2))
 
     /**
      * Show what can be done with a place on the map
@@ -52,7 +52,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -69,7 +69,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -79,7 +79,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#00000000"
+                color: "transparent"
                 visible: false
             }
 
@@ -118,7 +118,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#a6000000"
+                color: Theme.scrim
                 visible: true
             }
 
@@ -128,7 +128,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: "#00000000"
+                color: "transparent"
                 visible: true
             }
 
@@ -413,67 +413,68 @@ Item {
         anchors.rightMargin: insets.right
         anchors.bottomMargin: insets.bottom
 
-        Text {
-            id: zoomLevel
+        // Only for developers
+        Column {
+            objectName: "debugTexts"
 
-            text: "Zoom Level : " + (navit1 ? navit1.zoomLevel : "")
-        }
-
-        Text {
-            id: pitch
-
-            text: "Pitch : " + (navit1 ? navit1.pitch : "")
-            anchors.top: zoomLevel.bottom
-        }
-
-        Text {
-            id: orientation
-
-            text: "Orientation : " + (navit1 ? navit1.orientation : "")
-            anchors.top: pitch.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.orientation = navit1.orientation === -1 ? 0 : -1
+            Text {
+                text: "Zoom Level : " + (navit1 ? navit1.zoomLevel : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
             }
 
-        }
-
-        Text {
-            id: followVehcile
-
-            text: "Follow Vehicle : " + (navit1 ? navit1.followVehicle : "")
-            anchors.top: orientation.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.followVehicle = !navit1.followVehicle
+            Text {
+                text: "Pitch : " + (navit1 ? navit1.pitch : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
             }
 
-        }
+            Text {
+                text: "Orientation : " + (navit1 ? navit1.orientation : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
 
-        Text {
-            id: tracking
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: navit1.orientation = navit1.orientation === -1 ? 0 : -1
+                }
 
-            text: "Tracking : " + (navit1 ? navit1.tracking : "")
-            anchors.top: followVehcile.bottom
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.tracking = !navit1.tracking
             }
 
-        }
+            Text {
+                text: "Follow Vehicle : " + (navit1 ? navit1.followVehicle : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
 
-        Text {
-            id: autozoom
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: navit1.followVehicle = !navit1.followVehicle
+                }
 
-            text: "Auto Zoom : " + (navit1 ? navit1.autoZoom : "")
-            anchors.top: tracking.bottom
+            }
 
-            MouseArea {
-                anchors.fill: parent
-                onClicked: navit1.autoZoom = !navit1.autoZoom
+            Text {
+                text: "Tracking : " + (navit1 ? navit1.tracking : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: navit1.tracking = !navit1.tracking
+                }
+
+            }
+
+            Text {
+                text: "Auto Zoom : " + (navit1 ? navit1.autoZoom : "")
+                color: Theme.foreground
+                font.pixelSize: Theme.smallTextSize
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: navit1.autoZoom = !navit1.autoZoom
+                }
+
             }
 
         }
@@ -505,9 +506,7 @@ Item {
             }
 
             x: -width
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
             anchors.topMargin: parent.height * 0.05
-            spacing: height * 0.02
             anchors.top: parent.top
             anchors.bottom: mapNavigationBar.top
             pitch: navit1 ? navit1.pitch : 0
@@ -540,8 +539,8 @@ Item {
         MapNavigationBar {
             id: mapNavigationBar
 
-            width: parent.width * 0.95 //parent.width > parent.height ? parent.width * 0.9 : parent.width
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
+            width: parent.width * 0.95
+            height: __root.barHeight
             clip: true
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: parent.height * 0.05
@@ -561,19 +560,23 @@ Item {
         Rectangle {
             id: currentStreet
 
-            width: currenStreetText.width * 1.3
-            visible: navigationState.currentStreet !== ""
+            width: Math.min(currenStreetText.implicitWidth + height, mapNavigationBar.freeWidth - Theme.spacing * 2)
+            visible: navigationState.currentStreet !== "" && width > height
             height: Math.max(parent.height * 0.05, currenStreetText.height * 1.2)
             color: Theme.surface
             radius: height / 2
             anchors.verticalCenter: destinationBar.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
+            border.color: Theme.border
             border.width: 1
 
             Text {
                 id: currenStreetText
 
                 text: navigationState.currentStreet
+                color: Theme.foreground
+                width: parent.width - parent.height
+                elide: Text.ElideRight
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
@@ -585,11 +588,10 @@ Item {
         Instructions {
             id: instructions
 
-            height: parent.height * 0.15
-            visible: mapNavigationBar.state == "navigationState"
+            maximumWidth: parent.width * 0.6
+            visible: mapNavigationBar.state == "navigationState" && !destinationDetailsBar.visible
             anchors.rightMargin: parent.width * 0.025
             anchors.right: parent.right
-            transformOrigin: Item.Right
             anchors.topMargin: parent.height * 0.025
             anchors.top: parent.top
             icon: navigationState.nextTurnIcon
@@ -600,7 +602,7 @@ Item {
         DestinationBar {
             id: destinationBar
 
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
+            height: __root.barHeight
             visible: false
             clip: true
             anchors.bottomMargin: parent.height * 0.05
@@ -622,10 +624,10 @@ Item {
         DestinationDetailsBar {
             id: destinationDetailsBar
 
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.25
+            height: implicitHeight
             anchors.topMargin: parent.height * 0.05
             clip: true
-            anchors.top: routeCalculating.bottom
+            anchors.top: routeCalculating.visible ? routeCalculating.bottom : parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             width: 0
             visible: false
@@ -646,12 +648,14 @@ Item {
             visible: navigationState.status === NavigationState.Calculating
             color: Theme.surface
             radius: height / 2
+            border.color: Theme.border
             border.width: 1
 
             Text {
                 id: calculatingText
 
                 text: qsTr("Calculating Route...")
+                color: Theme.foreground
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
@@ -660,46 +664,17 @@ Item {
 
         }
 
-        Item {
+        ThemeButton {
             id: recenterButton
 
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
-            height: width
             x: navit1 && navit1.followVehicle ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                id: rectangle1
-
-                color: Theme.surface
-                radius: width / 2
-                border.width: 1
-                anchors.fill: parent
-            }
-
-            Image {
-                id: image
-
-                width: parent.width * 0.8
-                height: width
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-                source: "qrc:/NavitGUI/assets/ionicons/md-locate.svg"
-                fillMode: Image.PreserveAspectFit
-                mipmap: true
-            }
-
-            MouseArea {
-                id: mouseArea1
-
-                width: 71
-                anchors.fill: parent
-                onClicked: {
-                    navit1.followVehicle = true;
-                    navit1.autoZoom = true;
-                    navit1.orientation = -1;
-                    navit1.centerOnPosition();
-                }
+            icon: "assets/ionicons/md-locate.svg"
+            onClicked: {
+                navit1.followVehicle = true;
+                navit1.autoZoom = true;
+                navit1.orientation = -1;
+                navit1.centerOnPosition();
             }
 
             Behavior on x {
@@ -715,8 +690,6 @@ Item {
             id: speedGauge
 
             x: parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
-            width: parent.width > parent.height ? parent.height * 0.1 : parent.width * 0.1
-            height: parent.width > parent.height ? parent.height * 0.15 : parent.width * 0.2
             anchors.verticalCenterOffset: parent.height / 4 - height / 2
             anchors.verticalCenter: parent.verticalCenter
             speed: navigationState.speed
@@ -727,7 +700,7 @@ Item {
         Rectangle {
             id: overlay
 
-            color: "#00000000"
+            color: "transparent"
             visible: false
             anchors.fill: parent
 
@@ -752,26 +725,11 @@ Item {
             property real mouseY: 0
             property point coordinate
 
-            height: parent.height > parent.width ? parent.width * 0.6 : parent.height * 0.4
-            width: parent.height > parent.width ? parent.width * 0.5 : parent.height * 0.4
-            x: {
-                if (mouseX + width > parent.width) {
-                    horizontalPosition = "right";
-                    return mouseX - width;
-                } else {
-                    horizontalPosition = "left";
-                    return mouseX;
-                }
-            }
-            y: {
-                if (mouseY + height > parent.height) {
-                    verticalPosition = "bottom";
-                    return mouseY - height;
-                } else {
-                    verticalPosition = "top";
-                    return mouseY;
-                }
-            }
+            width: Math.min(implicitWidth, parent.width)
+            horizontalPosition: mouseX + width > parent.width ? "right" : "left"
+            verticalPosition: mouseY + height > parent.height ? "bottom" : "top"
+            x: horizontalPosition == "right" ? Math.max(0, mouseX - width) : mouseX
+            y: verticalPosition == "bottom" ? Math.max(0, mouseY - height) : mouseY
             onMenuItemClicked: (action) => {
                 switch (action) {
                 case "setDestination":

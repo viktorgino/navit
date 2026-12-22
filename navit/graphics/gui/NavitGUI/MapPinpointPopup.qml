@@ -1,98 +1,97 @@
-/*##^## Designer {
-    D{i:0;autoSize:true;height:720;width:1280}D{i:7;anchors_width:200;anchors_x:0;anchors_y:0}
-D{i:2;anchors_width:80}D{i:1;anchors_height:200;anchors_width:200}
-}
- ##^##*/
-
+import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Effects
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Popup {
     id: __root
 
+    //* The corner that is at the place
     property string verticalPosition: "top"
     property string horizontalPosition: "left"
     property alias address: address.text
-    property int xOffset: __root.horizontalPosition == "left" ? __root.width * 0.1 : 0
-    property int yOffset: __root.verticalPosition == "top" ? __root.width * 0.1 : 0
+    //* Distance between the place and the menu
+    readonly property int tipSize: Theme.spacing * 2
 
     signal menuItemClicked(var action)
 
-    Item {
-        id: menuWrapper
+    // the same on all sides, because the side depends on the size
+    implicitWidth: content.implicitWidth + tipSize + 1
+    implicitHeight: content.implicitHeight + tipSize + 1
+    leftPadding: horizontalPosition == "left" ? tipSize : 1
+    rightPadding: horizontalPosition == "left" ? 1 : tipSize
+    topPadding: verticalPosition == "top" ? tipSize : 1
+    bottomPadding: verticalPosition == "top" ? 1 : tipSize
 
-        x: __root.xOffset
-        y: __root.yOffset
-        width: parent.width - __root.width * 0.1
-        height: parent.height - __root.width * 0.1
+    contentItem: ColumnLayout {
+        id: content
+
+        spacing: 0
 
         Rectangle {
-            id: rectangle
-
-            height: parent.height * 0.2
-            color: "#a2a2a2"
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.left: parent.left
-            anchors.leftMargin: 0
-            anchors.right: parent.right
+            Layout.fillWidth: true
+            implicitHeight: address.implicitHeight + Theme.spacing * 2
+            color: Theme.panel
 
             Text {
                 id: address
 
-                text: qsTr("Address")
-                font.pixelSize: parent.height * 0.2
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spacing
+                anchors.rightMargin: Theme.spacing
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter
-                anchors.fill: parent
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+                font.bold: true
             }
 
         }
 
-        ColumnLayout {
-            id: menuItems
-
-            anchors.top: rectangle.bottom
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
+        // two columns, so that the menu is always above or below the place
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 0
+            rowSpacing: 0
 
             Repeater {
                 id: menuElementsRepeater
 
-                Item {
-                    id: element
-
-                    Layout.fillHeight: true
+                Rectangle {
+                    // the last one has a row of its own
+                    Layout.columnSpan: index === menuElementsRepeater.count - 1 ? 2 : 1
                     Layout.fillWidth: true
+                    Layout.preferredWidth: nameText.implicitWidth + Theme.spacing * 2
+                    implicitHeight: Theme.touchSize
+                    color: mouseArea.pressed ? Theme.highlight : Theme.surface
 
                     Text {
                         id: nameText
 
-                        text: name
-                        fontSizeMode: Text.Fit
-                        font.pixelSize: (menuItems.height / menuElementsRepeater.count) * 0.45
+                        anchors.left: parent.left
+                        anchors.leftMargin: Theme.spacing
                         anchors.verticalCenter: parent.verticalCenter
+                        text: name
+                        color: Theme.foreground
+                        font.pixelSize: Theme.textSize
                         font.bold: true
                     }
 
                     Rectangle {
-                        visible: menuElementsRepeater.count !== index + 1
-                        height: 1
-                        color: "#000000"
-                        anchors.bottom: parent.bottom
+                        anchors.top: parent.top
                         anchors.left: parent.left
-                        anchors.leftMargin: 0
                         anchors.right: parent.right
+                        height: 1
+                        color: Theme.border
                     }
 
                     MouseArea {
+                        id: mouseArea
+
                         anchors.fill: parent
-                        onClicked: {
-                            __root.menuItemClicked(action);
-                        }
+                        onClicked: __root.menuItemClicked(action)
                     }
 
                 }
@@ -132,75 +131,26 @@ Popup {
     }
 
     background: Item {
-        x: xOffset
-        y: yOffset
-        width: parent.width - __root.width * 0.1
-        height: parent.height - __root.width * 0.1
-
-        MultiEffect {
-            anchors.fill: backgroundRectangle
-            source: backgroundRectangle
-            shadowEnabled: true
-            shadowColor: "#80000000"
-            shadowBlur: 0.6
-            shadowHorizontalOffset: 0
-            shadowVerticalOffset: 0
-            autoPaddingEnabled: true
+        // Points to the place, most of it is behind the menu
+        Icon {
+            x: __root.horizontalPosition == "left" ? 0 : parent.width - width
+            y: __root.verticalPosition == "top" ? 0 : parent.height - height
+            width: __root.tipSize * 4
+            height: width
+            rotation: __root.verticalPosition == "top" ? (__root.horizontalPosition == "left" ? 0 : 90) : (__root.horizontalPosition == "left" ? 270 : 180)
+            source: "assets/corner-arrow.svg"
+            color: Theme.border
         }
 
         Rectangle {
-            id: backgroundRectangle
-
-            visible: false
-            color: Theme.surface
-            radius: width * 0.025
-            border.width: 0
             anchors.fill: parent
-
-            Rectangle {
-                color: Theme.surface
-                border.width: 0
-                width: parent.width / 2
-                height: parent.height / 2
-                x: __root.horizontalPosition == "left" ? 0 : parent.width / 2
-                y: __root.verticalPosition == "top" ? 0 : parent.height / 2
-
-                Image {
-                    rotation: {
-                        var rotation = 0;
-                        if (__root.horizontalPosition == "right")
-                            rotation += 90;
-
-                        if (__root.verticalPosition == "bottom")
-                            rotation += 90;
-
-                        if (__root.verticalPosition == "bottom" && __root.horizontalPosition == "left")
-                            rotation += 180;
-
-                        return rotation;
-                    }
-                    x: {
-                        var x = -width / 4;
-                        if (__root.horizontalPosition == "right")
-                            x += parent.width - width / 2;
-
-                        return x;
-                    }
-                    y: {
-                        var y = -height / 4;
-                        if (__root.verticalPosition == "bottom")
-                            y += parent.height - height / 2;
-
-                        return y;
-                    }
-                    width: parent.width * 0.4
-                    height: width
-                    fillMode: Image.PreserveAspectFit
-                    source: "qrc:/NavitGUI/assets/corner-arrow.svg"
-                }
-
-            }
-
+            anchors.leftMargin: __root.leftPadding - 1
+            anchors.rightMargin: __root.rightPadding - 1
+            anchors.topMargin: __root.topPadding - 1
+            anchors.bottomMargin: __root.bottomPadding - 1
+            color: Theme.surface
+            border.color: Theme.border
+            border.width: 1
         }
 
     }

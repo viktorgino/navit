@@ -1,7 +1,6 @@
 import NavitGUI
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 Item {
     id: __root
@@ -103,54 +102,37 @@ Item {
             Item {
                 id: header
 
-                height: parent.height * 0.15
+                height: Theme.touchSize
                 anchors.left: parent.left
-                anchors.leftMargin: 0
                 anchors.right: parent.right
 
-                Image {
+                ThemeButton {
                     id: backButton
 
                     visible: menuListViewComponent.StackView.index
-                    width: height
-                    height: parent.height * 0.8
-                    anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
-                    source: "qrc:/NavitGUI/assets/ionicons/md-arrow-back.svg"
-                    mipmap: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: menuStack.pop()
-                    }
-
+                    icon: "assets/ionicons/md-arrow-back.svg"
+                    onClicked: menuStack.pop()
                 }
 
                 Text {
                     text: qsTr(menuListViewComponent.menuName)
-                    anchors.leftMargin: backButton.width / 2
+                    color: Theme.foreground
+                    font.pixelSize: Theme.largeTextSize
+                    elide: Text.ElideRight
+                    anchors.leftMargin: Theme.spacing * 2
                     anchors.left: backButton.right
-                    anchors.rightMargin: closeButton.width / 2
+                    anchors.rightMargin: Theme.spacing
                     anchors.right: closeButton.left
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.textSize
                 }
 
-                Image {
+                ThemeButton {
                     id: closeButton
 
-                    width: height
-                    height: parent.height * 0.8
                     anchors.right: parent.right
-                    source: "qrc:/NavitGUI/assets/ionicons/md-close.svg"
-                    anchors.verticalCenter: parent.verticalCenter
-                    mipmap: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: __root.closeMenu()
-                    }
-
+                    icon: "assets/ionicons/md-close.svg"
+                    onClicked: __root.closeMenu()
                 }
 
             }
@@ -158,40 +140,47 @@ Item {
             ListView {
                 id: listView
 
-                anchors.topMargin: 1
+                clip: true
+                anchors.topMargin: Theme.spacing
                 anchors.top: header.bottom
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 model: menuModel
 
-                delegate: Item {
+                delegate: Rectangle {
                     id: item1
 
                     width: listView.width
-                    height: Theme.rowHeight
+                    height: Theme.touchSize
+                    radius: Theme.radius / 2
+                    color: mouseArea.pressed ? Theme.highlight : Theme.panel
+                    // there is nothing behind some entries yet
+                    enabled: action !== ""
 
-                    Text {
-                        y: 0
-                        color: Theme.foreground
-                        text: name
-                        font.pixelSize: Theme.textSize
-                        anchors.leftMargin: itemImage.width / 2
-                        anchors.left: itemImage.right
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Image {
+                    Icon {
                         id: itemImage
 
                         width: height
-                        height: parent.height * 0.6
+                        height: parent.height * 0.5
                         anchors.left: parent.left
-                        anchors.leftMargin: 0
+                        anchors.leftMargin: (parent.height - height) / 2
                         anchors.verticalCenter: parent.verticalCenter
                         source: imageUrl
-                        mipmap: true
+                        color: item1.enabled ? Theme.foreground : Theme.disabled
+                    }
+
+                    Text {
+                        text: name
+                        color: item1.enabled ? Theme.foreground : Theme.disabled
+                        font.pixelSize: Theme.textSize
+                        font.bold: true
+                        elide: Text.ElideRight
+                        anchors.left: itemImage.right
+                        anchors.leftMargin: Theme.spacing * 2
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spacing
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
                     MouseArea {
@@ -359,7 +348,7 @@ Item {
         id: rectangle
 
         color: Theme.surface
-        radius: 20
+        radius: Theme.radius
         anchors.fill: parent
     }
 
@@ -367,7 +356,7 @@ Item {
         id: contentRect
 
         color: Theme.panel
-        radius: 15
+        radius: Theme.radius
         clip: true
         anchors.topMargin: parent.height * 0.02
         anchors.bottomMargin: parent.height * 0.02

@@ -1,62 +1,59 @@
-/*##^## Designer {
-    D{i:0;height:150}
-}
- ##^##*/
-
+import NavitGUI
 import QtQuick
 
-Item {
+Rectangle {
     id: __root
 
-    property string distance: "125 Meters"
-    property string street: "High Street"
-    property url icon: ""
+    property string distance: ""
+    property string street: ""
+    property alias icon: directionImage.source
+    //* A long name of a street is cut
+    property int maximumWidth: 1000
 
-    width: childrenRect.width
+    implicitWidth: directionImage.width + textColumn.width + height
+    implicitHeight: textColumn.implicitHeight + Theme.spacing
+    color: Theme.surface
+    border.color: Theme.border
+    border.width: 1
+    radius: height / 2
 
-    Rectangle {
-        id: rectangle
+    // it has several colours, and NavigationState chooses the ones for the night
+    Icon {
+        id: directionImage
 
-        color: Theme.surface
-        radius: parent.height / 2
-        anchors.bottom: parent.bottom
-        anchors.top: parent.top
-        border.color: "#000000"
-        border.width: 1
-        width: childrenRect.width + height
+        anchors.left: parent.left
+        anchors.leftMargin: parent.height * 0.3
+        anchors.verticalCenter: parent.verticalCenter
+        width: height
+        height: parent.height * 0.8
+    }
 
-        Image {
-            id: directionImage
+    Column {
+        id: textColumn
 
-            x: height / 2
-            width: height
-            height: parent.height * 0.8
-            anchors.verticalCenter: parent.verticalCenter
-            source: icon
-            fillMode: Image.PreserveAspectFit
+        anchors.left: directionImage.right
+        anchors.leftMargin: parent.height * 0.2
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(Math.max(distanceText.implicitWidth, streetText.implicitWidth), __root.maximumWidth - directionImage.width - __root.height)
+
+        Text {
+            id: distanceText
+
+            width: parent.width
+            elide: Text.ElideRight
+            text: __root.distance
+            color: Theme.foreground
+            font.pixelSize: Theme.hugeTextSize
         }
 
-        Item {
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: directionImage.right
-            width: childrenRect.width
-            anchors.leftMargin: height * 0.25
+        Text {
+            id: streetText
 
-            Text {
-                text: distance
-                font.pixelSize: parent.height * 0.3
-                anchors.verticalCenterOffset: -height / 2
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Text {
-                text: street
-                font.pixelSize: parent.height * 0.2
-                anchors.verticalCenterOffset: height / 2
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
+            width: parent.width
+            elide: Text.ElideRight
+            text: __root.street
+            color: Theme.foreground
+            font.pixelSize: Theme.largeTextSize
         }
 
     }

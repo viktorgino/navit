@@ -17,9 +17,9 @@ struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
     QStringList directions;
     QString nextTurn, nextTurnDistance;
-    QUrl nextTurnIcon;
-    int distance = -1; /**< To the destination in meters, negative if there is no route */
-    int seconds = -1;  /**< Remaining time, negative if there is no route */
+    QString nextTurnIcon; /**< The file without the end of its name, which depends on the colours of the interface */
+    int distance = -1;    /**< To the destination in meters, negative if there is no route */
+    int seconds = -1;     /**< Remaining time, negative if there is no route */
     bool imperial = false;
     QString street;
     int speed = 0;
@@ -56,6 +56,7 @@ class NavigationState : public QObject {
     Q_PROPERTY(QStringList directions READ directions NOTIFY directionsChanged)
     Q_PROPERTY(QString nextTurn READ nextTurn NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ nextTurnDistance NOTIFY nextTurnChanged)
+    /** Can be seen on the background of the interface, by day and night */
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
     /* These are empty if there is no route */
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
@@ -88,7 +89,7 @@ class NavigationState : public QObject {
     QStringList directions() const { return m_state.directions; }
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
-    QUrl nextTurnIcon() const { return m_state.nextTurnIcon; }
+    QUrl nextTurnIcon() const;
     QString distance() const;
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;

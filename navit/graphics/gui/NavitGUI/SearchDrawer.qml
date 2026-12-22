@@ -1,7 +1,6 @@
 import NavitGUI
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 
 Item {
     id: __root
@@ -45,18 +44,18 @@ Item {
 
             PropertyChanges {
                 target: backButton
-                height: parent.height
+                height: Theme.touchSize
             }
 
             PropertyChanges {
                 target: closeButton
-                height: parent.height
+                height: Theme.touchSize
             }
 
             PropertyChanges {
                 target: searchBar
-                anchors.rightMargin: parent.height / 2
-                anchors.leftMargin: parent.height / 2
+                anchors.rightMargin: Theme.spacing
+                anchors.leftMargin: Theme.spacing
             }
 
             PropertyChanges {
@@ -66,25 +65,13 @@ Item {
             }
 
             PropertyChanges {
-                target: searchWrapper
-                height: parent.height / 2
-            }
-
-            PropertyChanges {
-            }
-
-            PropertyChanges {
                 target: headerContainer
-                height: __root.width > __root.height ? parent.height * 0.2 : parent.width * 0.2
+                height: Theme.touchSize * 2 + Theme.spacing
             }
 
             PropertyChanges {
                 target: addressWrapper
                 visible: true
-            }
-
-            PropertyChanges {
-                target: addressMenu
             }
 
         },
@@ -106,16 +93,6 @@ Item {
                 target: searchWrapper
                 width: 0
                 height: 0
-            }
-
-            PropertyChanges {
-                target: backButton1
-                height: parent.height
-            }
-
-            PropertyChanges {
-                target: closeButton1
-                height: parent.height
             }
 
         }
@@ -163,7 +140,7 @@ Item {
         id: contentRect
 
         color: Theme.panel
-        radius: 15
+        radius: Theme.radius
         clip: true
         anchors.topMargin: parent.height * 0.02
         anchors.bottomMargin: parent.height * 0.02
@@ -193,7 +170,7 @@ Item {
                 POIs {
                     id: pois
 
-                    height: __root.width > __root.height ? parent.height * 0.25 : parent.width * 0.25
+                    height: Theme.touchSize * 1.3
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.left: parent.left
@@ -209,7 +186,7 @@ Item {
                 StackView {
                     id: stackView
 
-                    anchors.topMargin: parent.height * 0.05
+                    anchors.topMargin: pois.height > 0 ? Theme.spacing : 0
                     anchors.top: pois.bottom
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
@@ -262,7 +239,7 @@ Item {
             Item {
                 id: headerContainer
 
-                height: __root.width > __root.height ? parent.height * 0.1 : parent.width * 0.1
+                height: Theme.touchSize
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -270,43 +247,22 @@ Item {
                 Item {
                     id: searchWrapper
 
-                    height: parent.height
+                    height: Theme.touchSize
                     anchors.top: parent.top
                     anchors.topMargin: 0
                     anchors.horizontalCenter: parent.horizontalCenter
                     clip: true
                     width: parent.width
 
-                    Rectangle {
+                    ThemeButton {
                         id: backButton
 
                         width: height
                         height: 0
-                        color: Theme.surface
-                        radius: height / 2
+                        visible: height > 0
                         anchors.verticalCenter: searchBar.verticalCenter
-
-                        Image {
-                            id: image1
-
-                            width: height
-                            height: parent.height * 0.8
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter
-                            sourceSize.width: width
-                            source: "assets/ionicons/md-arrow-back.svg"
-                            sourceSize.height: height
-                        }
-
-                        MouseArea {
-                            id: mouseArea
-
-                            anchors.fill: parent
-                            onClicked: {
-                                __root.closeSearch();
-                            }
-                        }
-
+                        icon: "assets/ionicons/md-arrow-back.svg"
+                        onClicked: __root.closeSearch()
                     }
 
                     Rectangle {
@@ -314,6 +270,8 @@ Item {
 
                         height: parent.height
                         color: Theme.surface
+                        border.color: Theme.border
+                        border.width: 1
                         radius: parent.height / 2
                         anchors.rightMargin: 0
                         anchors.leftMargin: 0
@@ -328,6 +286,10 @@ Item {
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
                             placeholderText: "Enter destination"
+                            color: Theme.foreground
+                            placeholderTextColor: Theme.secondary
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.surface
                             font.pixelSize: Theme.textSize
                             anchors.top: parent.top
                             anchors.topMargin: 0
@@ -355,53 +317,30 @@ Item {
 
                         }
 
-                        Image {
+                        Icon {
                             id: searchIcon
 
                             width: height
-                            height: parent.height * 0.8
-                            anchors.verticalCenterOffset: 1
+                            height: parent.height * 0.6
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.rightMargin: height / 4
+                            anchors.rightMargin: height / 2
                             anchors.right: parent.right
                             source: "assets/ionicons/md-search.svg"
-                            sourceSize.width: width
-                            sourceSize.height: height
+                            color: Theme.foreground
                         }
 
                     }
 
-                    Rectangle {
+                    ThemeButton {
                         id: closeButton
 
                         width: height
                         height: 0
-                        color: Theme.surface
-                        radius: height / 2
+                        visible: height > 0
                         anchors.verticalCenter: searchBar.verticalCenter
                         anchors.right: parent.right
-
-                        Image {
-                            id: image2
-
-                            width: height
-                            height: parent.height * 0.8
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter
-                            sourceSize.width: width
-                            source: "assets/ionicons/md-close.svg"
-                            sourceSize.height: height
-                        }
-
-                        MouseArea {
-                            id: mouseArea1
-
-                            anchors.fill: parent
-                            onClicked: {
-                                __root.closeDrawer();
-                            }
-                        }
-
+                        icon: "assets/ionicons/md-close.svg"
+                        onClicked: __root.closeDrawer()
                     }
 
                 }
@@ -415,87 +354,38 @@ Item {
                     visible: true
 
                     Rectangle {
-                        id: rectangle
-
                         color: Theme.surface
+                        border.color: Theme.border
+                        border.width: 1
                         radius: height / 2
                         anchors.fill: parent
 
                         Text {
-                            id: element1
-
                             text: qsTr("Parking")
-                            font.pixelSize: parent.height * 0.7
+                            color: Theme.foreground
+                            font.pixelSize: Theme.largeTextSize
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.horizontalCenter: parent.horizontalCenter
                         }
 
                     }
 
-                    Rectangle {
-                        id: backButton1
-
+                    ThemeButton {
                         width: height
-                        color: Theme.surface
-                        radius: height / 2
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
-
-                        Image {
-                            id: image3
-
-                            width: height
-                            height: parent.height * 0.8
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            source: "assets/ionicons/md-arrow-back.svg"
-                            sourceSize.width: width
-                            sourceSize.height: height
-                        }
-
-                        MouseArea {
-                            id: mouseArea2
-
-                            anchors.fill: parent
-                            onClicked: {
-                                __root.closeSearch();
-                            }
-                        }
-
+                        icon: "assets/ionicons/md-arrow-back.svg"
+                        onClicked: __root.closeSearch()
                     }
 
-                    Rectangle {
-                        id: closeButton1
-
+                    ThemeButton {
                         width: height
-                        color: Theme.surface
-                        radius: height / 2
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.right: parent.right
-
-                        Image {
-                            id: image4
-
-                            width: height
-                            height: parent.height * 0.8
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter
-                            source: "assets/ionicons/md-close.svg"
-                            sourceSize.width: width
-                            sourceSize.height: height
-                        }
-
-                        MouseArea {
-                            id: mouseArea3
-
-                            anchors.fill: parent
-                            onClicked: {
-                                __root.closeDrawer();
-                            }
-                        }
-
+                        icon: "assets/ionicons/md-close.svg"
+                        onClicked: __root.closeDrawer()
                     }
 
                 }
@@ -504,15 +394,15 @@ Item {
                     id: addressWrapper
 
                     width: parent.width
+                    height: Theme.touchSize
                     visible: false
-                    anchors.topMargin: parent.height * 0.2
+                    anchors.topMargin: Theme.spacing
                     anchors.top: searchWrapper.bottom
-                    anchors.bottom: parent.bottom
 
                     SearchDrawerBreadcrumbs {
                         id: breadcrumbs
 
-                        anchors.rightMargin: 13
+                        anchors.rightMargin: Theme.spacing
                         anchors.right: viewAddress.left
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
@@ -534,126 +424,61 @@ Item {
                         }
                     }
 
-                    Item {
+                    ThemeButton {
                         id: viewAddress
 
-                        width: height
-                        anchors.rightMargin: width / 2
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
+                        anchors.rightMargin: Theme.spacing
                         anchors.right: addressMenu.left
-                        anchors.leftMargin: 0
-                        anchors.topMargin: 0
                         visible: searchController.addresses.town
-
-                        Rectangle {
-                            color: Theme.surface
-                            radius: height / 2
-                            anchors.fill: parent
-
-                            Image {
-                                width: height
-                                height: parent.height * 0.75
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.verticalCenter: parent.verticalCenter
-                                source: "assets/ionicons/md-arrow-forward.svg"
-                                fillMode: Image.PreserveAspectFit
-                                mipmap: true
-                            }
-
+                        icon: "assets/ionicons/md-arrow-forward.svg"
+                        onClicked: {
+                            __root.closeDrawer();
+                            searchController.addresses.setAddressAsDestination();
                         }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                __root.closeDrawer();
-                                searchController.addresses.setAddressAsDestination();
-                            }
-                        }
-
                     }
 
-                    Item {
+                    ThemeButton {
                         id: addressMenu
 
-                        width: height
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
                         anchors.right: parent.right
-                        anchors.leftMargin: 0
-                        anchors.topMargin: 0
+                        icon: "assets/ionicons/md-more.svg"
+                        onClicked: contextMenu.popup()
 
-                        Rectangle {
-                            id: rectangle1
+                        SearchDrawerContextMenu {
+                            id: contextMenu
 
-                            color: Theme.surface
-                            radius: height / 2
-                            anchors.fill: parent
-
-                            Image {
-                                id: image
-
-                                width: height
-                                height: parent.height * 0.75
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.verticalCenter: parent.verticalCenter
-                                source: "qrc:/NavitGUI/assets/ionicons/md-more.svg"
-                                fillMode: Image.PreserveAspectFit
-                                mipmap: true
-                            }
-
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.LeftButton)
-                                    contextMenu.popup();
-
-                            }
-                            onPressAndHold: (mouse) => {
-                                if (mouse.source === Qt.MouseEventNotSynthesized)
-                                    contextMenu.popup();
-
-                            }
-
-                            SearchDrawerContextMenu {
-                                id: contextMenu
-
-                                onItemClicked: (action) => {
-                                    switch (action) {
-                                    case "addBookmark":
-                                        searchController.addresses.addAddressAsBookmark();
-                                        //                                        __root.closeDrawer()
-                                        break;
-                                    case "pois":
-                                        //                                        stackView.push(searchResultsComponents,{results:searchController.pois})
-                                        //                                        __root.state = "poiView"
-                                        return ;
-                                    case "setPosition":
-                                        searchController.addresses.setAddressAsPosition();
-                                        __root.closeDrawer();
-                                        break;
-                                    case "addStop":
-                                        searchController.addresses.addAddressStop(0);
-                                        __root.closeDrawer();
-                                        break;
-                                    case "setDestination":
-                                        searchController.addresses.setAddressAsDestination();
-                                        __root.closeDrawer();
-                                        break;
-                                    case "view":
-                                        searchController.addresses.viewAddressOnMap();
-                                        __root.closeDrawer();
-                                        break;
-                                    case "showResults":
-                                        searchController.addresses.viewAddressOnMap();
-                                        break;
-                                    }
+                            onItemClicked: (action) => {
+                                switch (action) {
+                                case "addBookmark":
+                                    searchController.addresses.addAddressAsBookmark();
+                                    //                                        __root.closeDrawer()
+                                    break;
+                                case "pois":
+                                    //                                        stackView.push(searchResultsComponents,{results:searchController.pois})
+                                    //                                        __root.state = "poiView"
+                                    return ;
+                                case "setPosition":
+                                    searchController.addresses.setAddressAsPosition();
                                     __root.closeDrawer();
+                                    break;
+                                case "addStop":
+                                    searchController.addresses.addAddressStop(0);
+                                    __root.closeDrawer();
+                                    break;
+                                case "setDestination":
+                                    searchController.addresses.setAddressAsDestination();
+                                    __root.closeDrawer();
+                                    break;
+                                case "view":
+                                    searchController.addresses.viewAddressOnMap();
+                                    __root.closeDrawer();
+                                    break;
+                                case "showResults":
+                                    searchController.addresses.viewAddressOnMap();
+                                    break;
                                 }
+                                __root.closeDrawer();
                             }
-
                         }
 
                     }
@@ -682,6 +507,7 @@ Item {
         id: searchResultsComponents
 
         SearchDrawerSearchResults {
+            boxRadius: contentRect.radius / 2
             onItemClicked: (index) => {
                 if (__root.state == "poiView")
                     searchController.pois.setAsDestination(index);

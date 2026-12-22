@@ -1,10 +1,14 @@
 #include <QAnimationDriver>
 #include <QDir>
 #include <QQmlProperty>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <algorithm>
+#include <cmath>
 
 #include "core/bookmarks_store.h"
+#include "core/core_thread.h"
 #include "core/router.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
@@ -50,7 +54,11 @@ class TestScreens : public QObject {
 
     QQuickItem *item(const QByteArray &type) const { return m_gui.findItem(type); }
 
+    /** Has the popups and menus */
+    QQuickItem *overlay() const { return GuiFixture::findItems(m_gui.window->contentItem(), "QQuickOverlay").value(0); }
+
     void finishAnimations() {
+        CoreThread::run([] {}, true); /* it tells the interface what has changed */
         for (int i = 0; i < 10; i++) {
             QCoreApplication::processEvents();
             m_animations.advance();
@@ -72,8 +80,107 @@ class TestScreens : public QObject {
         m_gui.navit->set_center(&center, 0);
     }
 
-    /** Record the screen as it is now, in all sizes */
-    void show(const char *name) {
+    /** The ratio of WCAG 2: 1 for the same colour, 21 for black on white */
+    static double contrast(const QColor &a, const QColor &b) {
+        const auto luminance = [](const QColor &color) {
+            const auto linear = [](double c) { return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+            return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+        };
+        const auto [low, high] = std::minmax({luminance(a), luminance(b)});
+        return (high + 0.05) / (low + 0.05);
+    }
+
+    /** The colour that most of this part of a picture has */
+    static QColor background(const QImage &picture, const QRect &area, const QColor &foreground) {
+        QHash<QRgb, int> count;
+        for (int y = area.top(); y <= area.bottom(); y++) {
+            for (int x = area.left(); x <= area.right(); x++) count[picture.pixel(x, y)]++;
+        }
+        count.remove(foreground.rgb());
+        const auto most = std::max_element(count.cbegin(), count.cend());
+        return most == count.cend() ? foreground : QColor(most.key());
+    }
+
+    /** The part of an item that isn't outside of the window or of an item that cuts it, empty if it isn't shown */
+    static QRectF visiblePart(const QQuickItem *item) {
+        QRectF rect = item->mapRectToScene(QRectF(QPointF(), item->size()));
+        for (const QQuickItem *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip()) rect &= parent->mapRectToScene(parent->boundingRect());
+        }
+        return rect & QRectF(QPointF(), item->window()->size());
+    }
+
+    static bool isInList(const QQuickItem *item) {
+        for (; item; item = item->parentItem()) {
+            if (item->inherits("QQuickFlickable")) return true;
+        }
+        return false;
+    }
+
+    static QByteArray describe(const QQuickItem *item) {
+        QString ret = item->metaObject()->className();
+        for (const QQuickItem *i = item; i; i = i->parentItem()) {
+            const QVariant text = i->property("text"), icon = i->property("icon");
+            if (text.isValid()) return (ret + " \"" + text.toString() + "\" " + icon.toString()).toLocal8Bit();
+        }
+        return ret.toLocal8Bit();
+    }
+
+    /**
+     * Check that everything can be read and touched
+     *
+     * @param picture of the window, a null one to skip the check of the colours
+     */
+    void check(QQuickItem *item, const QImage &picture) {
+        /* the texts of the map and the ones for developers are something else */
+        if (!item->isVisible() || item->objectName() == "debugTexts") return;
+        if (QByteArray(item->metaObject()->className()).startsWith("MapView")) return;
+
+        const QRectF shown = visiblePart(item);
+        if (item->inherits("QQuickMouseArea") || item->inherits("QQuickTextField") ||
+            item->inherits("QQuickAbstractButton")) {
+            const double needed = 12 * m_theme->property("density").toDouble() - 1;
+            const QSizeF size = isInList(item) ? item->size() : shown.size();
+            if (!shown.isEmpty())
+                QVERIFY2(
+                    size.width() >= needed && size.height() >= needed,
+                    qPrintable(QString("%1 has a size of %2 x %3, not %4")
+                                   .arg(describe(item))
+                                   .arg(size.width())
+                                   .arg(size.height())
+                                   .arg(needed)));
+        }
+
+        const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
+        const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
+        if (is_text && !shown.isEmpty()) {
+            const QFont font = item->property("font").value<QFont>();
+            QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
+            /* what is in a list can have any length */
+            if (!isInList(item)) QVERIFY2(!item->property("truncated").toBool(), describe(item));
+        }
+        if (is_text || is_icon) {
+            const QColor color = item->property("color").value<QColor>();
+            const QRect area = shown.toRect();
+            if (!picture.isNull() && !area.isEmpty() && color.alpha() > 0) {
+                const QColor behind = background(picture, area & picture.rect(), color);
+                QVERIFY2(
+                    contrast(color, behind) >= (is_text ? 4.5 : 3),
+                    qPrintable(QString("%1: %2 on %3").arg(describe(item), color.name(), behind.name())));
+            }
+        }
+        for (QQuickItem *child : item->childItems()) {
+            check(child, picture);
+            if (QTest::currentTestFailed()) return;
+        }
+    }
+
+    /**
+     * Check the screen as it is now in all sizes, and save pictures of it
+     *
+     * @param top what can be used now, everything else is behind it. The whole window if it is null.
+     */
+    void show(const char *name, QQuickItem *top = nullptr) {
         m_gui.window->grabWindow(); /* some animations start with the next picture */
         finishAnimations();
         const QString current = m_gui.navit->getCurrentLayout()->getName();
@@ -84,6 +191,12 @@ class TestScreens : public QObject {
                 if (QTest::currentTestFailed()) return;
                 setMap();
                 finishAnimations();
+                const QImage picture = display.size == displays[0].size ? m_gui.window->grabWindow() : QImage();
+                check(top ? top : m_gui.window->contentItem(), picture);
+                if (QTest::currentTestFailed()) {
+                    qInfo() << name << display.size << layout;
+                    return;
+                }
                 if (!m_pictures.isEmpty()) savePicture(name);
             }
         }
@@ -188,6 +301,56 @@ class TestScreens : public QObject {
 
     void init() { reset(); }
 
+    /** All colours that are used together */
+    void hasContrast() {
+        const auto color = [this](const char *name) { return m_theme->property(name).value<QColor>(); };
+        const std::pair<const char *, QList<const char *>> pairs[] = {
+            {"surface", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
+            {"panel", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
+            {"highlight", {"foreground", "secondary", "focus"}},
+            {"buttonText", {"positiveButton", "negativeButton"}},
+        };
+        for (const char *layout : {"Car", "Car-dark"}) {
+            QCOMPARE(m_gui.navit->set_layout_by_name(layout), 0);
+            QTRY_COMPARE(m_theme->property("dark").toBool(), qstrcmp(layout, "Car-dark") == 0);
+            for (const auto &[behind, names] : pairs) {
+                for (const char *name : names) {
+                    const double needed = qstrcmp(name, "focus") == 0 ? 3 : 4.5;
+                    const double ratio = contrast(color(behind), color(name));
+                    QVERIFY2(ratio >= needed, qPrintable(QString("%1 on %2: %3").arg(name, behind).arg(ratio)));
+                }
+            }
+        }
+        QCOMPARE(m_gui.navit->set_layout_by_name("Car"), 0);
+    }
+
+    /** Sizes of the screen that make no sense don't make the interface unusable */
+    void hasLimits() {
+        const double density = m_theme->property("density").toDouble();
+        m_theme->setProperty("density", 0);
+        QCOMPARE(m_theme->property("textSize").toInt(), 14);
+        QCOMPARE(m_theme->property("touchSize").toInt(), 48);
+        m_theme->setProperty("density", 1000);
+        QCOMPARE(m_theme->property("textSize").toInt(), 34);
+        QCOMPARE(m_theme->property("touchSize").toInt(), 130);
+        m_theme->setProperty("density", density);
+    }
+
+    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. */
+    void usesTheTheme() {
+        const QStringList of_map = {"Theme.qml", "MapView3D.qml", "LabelOverlay.qml"};
+        const QRegularExpression fixed("\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|pixelSize: (?!Theme\\.)");
+        const QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
+        QVERIFY(files.contains("MainLayout.qml"));
+        for (const QString &name : files) {
+            if (of_map.contains(name)) continue;
+            QFile file(":/NavitGUI/" + name);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QRegularExpressionMatch match = fixed.match(QString::fromUtf8(file.readAll()));
+            QVERIFY2(!match.hasMatch(), qPrintable(name + ": " + match.captured()));
+        }
+    }
+
     void map() { show("map"); }
 
     void mapControls() {
@@ -198,7 +361,7 @@ class TestScreens : public QObject {
     void menu() {
         QQuickItem *menu = item("MenuDrawer");
         m_layout->setState("menuDrawerOpen");
-        show("menu");
+        show("menu", menu);
         const std::pair<const char *, const char *> pages[] = {
             {"mapRules", "Map Rules"},      {"display", "Display Settings"}, {"layouts", "Layout"},
             {"layers", "Layers"},           {"settings", "Settings"},        {"maps", "Maps"},
@@ -207,7 +370,7 @@ class TestScreens : public QObject {
         for (const auto &[action, title] : pages) {
             QVERIFY(QMetaObject::invokeMethod(
                 menu, "menuItemClicked", QVariant(title), QVariant(action), QVariant(), QVariant(0)));
-            show(qPrintable(QString("menu-%1").arg(action)));
+            show(qPrintable(QString("menu-%1").arg(action)), menu);
             if (QTest::currentTestFailed()) return;
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
             finishAnimations();
@@ -219,7 +382,7 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(
             m_layout, "openPinpoint", QVariant(position), QVariant(QPoint(0, 0)),
             QVariant("Hauptstraße 12a, 80331 Alphastadt")));
-        show("popup");
+        show("popup", overlay());
     }
 
     void search() {
@@ -229,12 +392,12 @@ class TestScreens : public QObject {
         auto *addresses = controller->property("addresses").value<QAbstractItemModel *>();
         QVERIFY(addresses);
         m_layout->setState("searchDrawerOpen");
-        show("search");
+        show("search", drawer);
 
         QQuickItem *tabs = item("TabBar");
         QVERIFY(tabs);
         tabs->setProperty("currentIndex", 1);
-        show("search-favourites");
+        show("search-favourites", drawer);
         tabs->setProperty("currentIndex", 0);
 
         click(GuiFixture::findItems(drawer, "TextField").value(0));
@@ -247,7 +410,7 @@ class TestScreens : public QObject {
             const int name = addresses->roleNames().key("name");
             QTRY_VERIFY(
                 addresses->rowCount() > 0 && addresses->data(addresses->index(0, 0), name).toString().startsWith(text));
-            show(qPrintable(QString("search-%1").arg(step)));
+            show(qPrintable(QString("search-%1").arg(step)), drawer);
             if (QTest::currentTestFailed()) return;
             if (qstrcmp(step, "house") != 0) QVERIFY(QMetaObject::invokeMethod(addresses, "select", Q_ARG(int, 0)));
         }
@@ -257,7 +420,7 @@ class TestScreens : public QObject {
                 break;
             }
         }
-        show("search-menu");
+        show("search-menu", overlay());
     }
 
     void pointsOfInterest() {
@@ -265,7 +428,7 @@ class TestScreens : public QObject {
         m_layout->setState("searchDrawerSearchActive");
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("")));
         QTRY_VERIFY(pois->rowCount() > 0);
-        show("pois");
+        show("pois", item("SearchDrawer"));
     }
 
     void route() {
@@ -277,7 +440,7 @@ class TestScreens : public QObject {
 
         m_layout->setState("routeOverviewPOIs");
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("")));
-        show("route-pois");
+        show("route-pois", item("SearchDrawer"));
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "close"));
 
         m_layout->setState("routeOverview");
