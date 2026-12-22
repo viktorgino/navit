@@ -53,6 +53,7 @@ int main(int argc, char **argv) {
     parser.process(app);
 
     std::vector<Benchmark::Case> cases = Benchmark::gps_fix_cases();
+    for (Benchmark::Case &c : Benchmark::route_cases()) cases.push_back(std::move(c));
     const QRegularExpression expression(parser.value(filter));
     std::erase_if(cases, [&](const Benchmark::Case &c) { return !expression.match(c.name).hasMatch(); });
     if (!expression.isValid() || cases.empty()) {

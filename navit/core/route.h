@@ -92,8 +92,10 @@ struct NAVIT_CORE_EXPORT RouteResult {
     RouteStatus status = RouteStatus::NoDestination;
     projection pro = projection_mg;
     std::vector<RouteSegment> segments;
-    int totalDistance = 0;     /**< In meters */
-    int totalTime = 0;         /**< In tenths of a second */
+    int totalDistance = 0; /**< In meters */
+    int totalTime = 0;     /**< In tenths of a second */
+    /** What the router has compared: RouteSegment::routeCost of all segments, and more for turning around */
+    int64_t cost = 0;
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
     Point2i startPos{};
     std::vector<RouteWaypoint> waypoints;

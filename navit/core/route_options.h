@@ -47,6 +47,7 @@ class RoadKindLengths {
         for (std::size_t i = 0; i < all_road_kinds.size(); ++i) ret.setFlag(all_road_kinds[i], m_meters[i] > 0);
         return ret;
     }
+    bool operator==(const RoadKindLengths &) const = default;
 
    private:
     std::array<int, all_road_kinds.size()> m_meters{};

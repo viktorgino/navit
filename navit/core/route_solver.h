@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -28,6 +29,12 @@ class NAVIT_CORE_EXPORT RouteSolver {
         std::vector<uint32_t> edges; /**< Index into RouteGraph::edges for each segment, empty without streets */
     };
 
+    /** Makes a street less attractive for one calculation */
+    struct ExtraCost {
+        int percent = 0; /**< Of the cost of the street */
+        int fixed = 0;   /**< In tenths of a second, for each time that the street is used */
+    };
+
     RouteSolver(std::shared_ptr<const RouteGraph> graph, RouteRequest request);
     RouteSolver(const RouteSolver &) = delete;
     RouteSolver &operator=(const RouteSolver &) = delete;
@@ -35,8 +42,13 @@ class NAVIT_CORE_EXPORT RouteSolver {
     const RouteGraph &graph() const { return *m_graph; }
     const RouteRequest &request() const { return m_request; }
 
-    /** @brief Calculate the route. What it returns isn't complete if it was canceled. */
-    Solution solve(const std::atomic<bool> *canceled = nullptr);
+    /**
+     * @brief Calculate a route
+     *
+     * @param canceled The result isn't complete if this was set
+     * @param extra For each of RouteGraph::edges, or empty. It isn't part of the costs of the route that is found.
+     */
+    Solution solve(const std::atomic<bool> *canceled = nullptr, std::span<const ExtraCost> extra = {});
 
    private:
     /** Where a street is entered or left between its ends */
@@ -68,6 +80,7 @@ class NAVIT_CORE_EXPORT RouteSolver {
     int m_max_speed = 0; /**< The highest RoadProfile::route_weight */
     /** Of the start and the waypoints, as far as they were looked up. Nothing if there is no street. */
     std::vector<std::optional<Endpoint>> m_endpoints;
+    std::span<const ExtraCost> m_extra; /**< Only during a calculation */
     std::vector<State> m_states;
     IndexedMinHeap m_heap;
 
@@ -75,6 +88,7 @@ class NAVIT_CORE_EXPORT RouteSolver {
     int weightSpeed(const RouteGraph::EdgeData &edge, int direction) const;
     int travelSpeed(const RouteGraph::EdgeData &edge, int direction) const;
     int cost(const RouteGraph::EdgeData &edge, int length, int direction) const;
+    int searchCost(uint32_t edge, int length, int direction) const;
     const std::optional<Endpoint> &endpoint(std::size_t index);
     std::optional<Endpoint> findEndpoint(
         Point2i target, const std::optional<ItemRef> &street = std::nullopt, RoadKinds without = {}) const;

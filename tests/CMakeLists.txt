@@ -41,6 +41,7 @@ navit_add_test(test_tracking testTracking.cpp)
 navit_add_test(test_routing testRouting.cpp)
 navit_add_test(test_route_following testRouteFollowing.cpp)
 navit_add_test(test_route_options testRouteOptions.cpp)
+navit_add_test(test_route_alternatives testRouteAlternatives.cpp)
 navit_add_test(test_navigation testNavigation.cpp benchmark/allocations.cpp)
 navit_add_test(test_utilities testUtilities.cpp)
 navit_add_test(test_vehicles testVehicles.cpp)
@@ -84,7 +85,8 @@ endif()
 
 if(TARGET graphics_qt)
     # Measures how long something takes, see docs/development/building.rst. The test only checks that it works.
-    add_executable(navit_benchmark benchmark/main.cpp benchmark/allocations.cpp benchmark/gps_fix.cpp)
+    add_executable(navit_benchmark benchmark/main.cpp benchmark/allocations.cpp benchmark/gps_fix.cpp
+                                   benchmark/route.cpp)
     target_link_libraries(navit_benchmark PRIVATE navit_plugins navit_core graphics_qt Qt6::Gui Qt6::Quick)
     if(TARGET Qt6::Quick3D)
         target_link_libraries(navit_benchmark PRIVATE Qt6::Quick3D)

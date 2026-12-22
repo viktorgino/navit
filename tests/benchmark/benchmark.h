@@ -37,5 +37,7 @@ QJsonObject measure(int count, const std::function<void(int)> &step);
 
 /** How much a position from GPS costs on short and long routes */
 std::vector<Case> gps_fix_cases();
+/** How long it takes to read the map for a route, to find the route, and to find two other ones after it */
+std::vector<Case> route_cases();
 
 }  // namespace Benchmark

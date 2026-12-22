@@ -40,7 +40,11 @@ class StreetNetwork : public MapDriver {
     /** How many items were read by all readers, without the ones that were left out */
     int itemsRead() const { return m_itemsRead; }
 
+    /** How often the streets of an area were read, like for a new graph */
+    int areasRead() const { return m_areasRead; }
+
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
+        if (selection) ++m_areasRead;
         return std::make_unique<Reader>(*this, selection);
     }
 
@@ -182,4 +186,5 @@ class StreetNetwork : public MapDriver {
 
     std::vector<Street> m_streets;
     mutable std::atomic<int> m_itemsRead = 0;
+    mutable std::atomic<int> m_areasRead = 0;
 };

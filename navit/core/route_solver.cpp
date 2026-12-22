@@ -139,6 +139,14 @@ int RouteSolver::cost(const RouteGraph::EdgeData &edge, int length, int directio
     return static_cast<int>(std::min<int64_t>(ret, kInf - 1));
 }
 
+/** The cost for the current calculation */
+int RouteSolver::searchCost(uint32_t index, int length, int direction) const {
+    const int ret = cost(m_graph->edges[index], length, direction);
+    if (m_extra.empty() || ret >= kInf) return ret;
+    const ExtraCost &extra = m_extra[index];
+    return static_cast<int>(std::min<int64_t>(ret + int64_t{ret} * extra.percent / 100 + extra.fixed, kInf - 1));
+}
+
 const std::optional<RouteSolver::Endpoint> &RouteSolver::endpoint(std::size_t index) {
     if (m_endpoints.empty()) {
         const std::vector<Point2i> points = m_request.points();
@@ -237,7 +245,7 @@ bool RouteSolver::solveLeg(
         const int length = to.fromStart - from.fromStart;
         for (const int dir : {1, -1}) {
             if (length * dir < 0) continue;
-            const int c = cost(first, length * dir, dir);
+            const int c = searchCost(from.edge, length * dir, dir);
             if (c >= kInf || c + turnAround(dir) >= best) continue;
             best = c + turnAround(dir);
             directDirection = dir;
@@ -259,14 +267,15 @@ bool RouteSolver::solveLeg(
         m_heap.pushOrDecrease(id, c + remaining(node));
     };
     const auto leaveStart = [&](uint32_t node, uint32_t previousNode, int length, int8_t dir) {
-        const int c = cost(first, length, dir);
+        const int c = searchCost(from.edge, length, dir);
         if (c < kInf)
             reach(node, previousNode, c + turnAround(dir), {.parent = kNone, .edge = from.edge, .direction = dir});
     };
     leaveStart(first.endNode, first.startNode, from.toEnd, 1);
     leaveStart(first.startNode, first.endNode, from.fromStart, -1);
 
-    const int costFromStart = cost(last, to.fromStart, 1), costFromEnd = cost(last, to.toEnd, -1);
+    const int costFromStart = searchCost(to.edge, to.fromStart, 1);
+    const int costFromEnd = searchCost(to.edge, to.toEnd, -1);
     uint32_t lastState = kNone;
     int lastDirection = 0;
 
@@ -294,8 +303,7 @@ bool RouteSolver::solveLeg(
         for (uint32_t i = graph.edgeOffsets[node]; i < graph.edgeOffsets[node + 1]; ++i) {
             const RouteGraph::HalfEdge &next = graph.halfEdges[i];
             if (restricted && !graph.isTurnAllowed(previousNode, node, next.toNode)) continue;
-            const RouteGraph::EdgeData &edge = graph.edges[next.edgeIdx];
-            const int c = cost(edge, edge.length, next.dir);
+            const int c = searchCost(next.edgeIdx, graph.edges[next.edgeIdx].length, next.dir);
             if (c >= kInf || current + c >= best) continue;
             reach(next.toNode, node, current + c, {.parent = id, .edge = next.edgeIdx, .direction = next.dir});
         }
@@ -308,9 +316,11 @@ bool RouteSolver::solveLeg(
             line(graph, graph.edges[edge]), dir, fromStart ? std::optional(place(from)) : std::nullopt,
             toEnd ? std::optional(place(to)) : std::nullopt);
         solution.route.segments.push_back(segment(edge, std::move(coords), length, dir, leg));
+        solution.route.cost += solution.route.segments.back().routeCost;
         solution.edges.push_back(edge);
     };
     const auto start = [&](int dir) {
+        solution.route.cost += turnAround(dir);
         if (leg == 0) solution.route.startReverse = direction != 0 && direction != dir;
     };
     if (lastState == kNone) {
@@ -340,7 +350,8 @@ bool RouteSolver::solveLeg(
     return true;
 }
 
-RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled) {
+RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled, std::span<const ExtraCost> extra) {
+    m_extra = extra;
     const auto isCanceled = [&] { return canceled && canceled->load(std::memory_order_relaxed); };
     Solution ret;
     RouteResult &route = ret.route;
@@ -362,6 +373,7 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled) {
             seg.speed = speed;
             seg.duration = seg.routeCost = travel_time(seg.length, speed, 0);
             seg.legIndex = static_cast<int>(i);
+            route.cost += seg.routeCost;
             route.segments.push_back(std::move(seg));
         }
     }
@@ -373,6 +385,7 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled) {
             if (!from || !to || !solveLeg(*from, *to, direction, static_cast<int>(leg), ret, canceled)) {
                 if (isCanceled()) return ret;
                 route.segments.clear();
+                route.cost = 0;
                 ret.edges.clear();
                 route.status = RouteStatus::NotFound;
                 return ret;

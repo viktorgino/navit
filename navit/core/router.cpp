@@ -8,6 +8,7 @@
 #include <QMetaObject>
 
 #include "core/geometry.h"
+#include "core/route_alternatives.h"
 #include "core/route_solver.h"
 #include "core/tracking.h"
 
@@ -15,8 +16,27 @@ namespace {
 
 /** How far the vehicle has to drive in meters before another route is looked for, if there was none */
 constexpr double kRetryDistance = 100.0;
+/** How much better another route has to be in percent before it replaces the one that the driver has chosen */
+constexpr int kStayOnChosen = 50;
+/** The same when the vehicle has left it. Coming back is good, but the driver may have changed his mind. */
+constexpr int kReturnToChosen = 20;
 
 }  // namespace
+
+struct Router::Task {
+    std::vector<Map> maps;
+    RouteRequest request;
+    std::shared_ptr<const RouteGraph> graph;   /**< `nullptr` to make a new one */
+    std::shared_ptr<const RouteResult> chosen; /**< Stay on this one, if there is one */
+    int stay = 0;                              /**< See RouteAlternatives::stayOn() */
+    bool wantsAlternatives = false;
+};
+
+struct Router::Calculated {
+    std::shared_ptr<const RouteLocator> route;
+    std::shared_ptr<const RouteGraph> graph;
+    std::shared_ptr<RouteAlternatives> alternatives; /**< `nullptr` if they aren't wanted */
+};
 
 Router::Router(int destinationDistance, QObject *parent)
     : QObject(parent),
@@ -37,7 +57,7 @@ void Router::setMapSet(MapSet mapset) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
-    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
+    startAgain();
 }
 
 void Router::setProjection(projection pro) {
@@ -47,7 +67,7 @@ void Router::setProjection(projection pro) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
-    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
+    startAgain();
 }
 
 void Router::setProfile(const VehicleProfile *profile) {
@@ -59,6 +79,12 @@ void Router::setProfile(const VehicleProfile *profile) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
+    startAgain();
+}
+
+void Router::startAgain() {
+    m_chosen.reset();
+    m_wantsAlternatives = true;
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
@@ -66,6 +92,8 @@ void Router::setOptions(const RouteOptions &options, bool async) {
     if (m_options == options) return;
     const bool needsMoreStreets = RouteGraph::hasMoreStreets(options) && !RouteGraph::hasMoreStreets(m_options);
     m_options = options;
+    m_chosen.reset();
+    m_wantsAlternatives = true;
     if (!m_waypoints.empty() && m_position && m_profile)
         triggerUpdate(Reason::Costs, needsMoreStreets || !hasGraph(), async);
 }
@@ -104,12 +132,13 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
     using enum RouteFollower::State;
     const std::optional<RoutePosition> last = std::exchange(m_position, position);
     if (m_waypoints.empty() || !m_profile) return;
+    followAlternatives(position);
 
     if (isRunning() && async) {
         /* it is allowed to finish, otherwise there would never be a route if it takes longer than the time between two
          * positions */
         if (m_pending != Reason::Request && m_follower.update(position) == OnRoute) {
-            if (m_pending == Reason::LeftRoute) {
+            if (m_pending == Reason::LeftRoute && !wantsAlternatives()) {
                 cancel();
                 m_pending.reset();
                 setStatus(RouteStatus::Done);
@@ -152,6 +181,12 @@ void Router::setStatus(RouteStatus status) {
 }
 
 void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
+    m_chosen.reset();
+    m_wantsAlternatives = true;
+    changeDestinations(std::move(waypoints), async);
+}
+
+void Router::changeDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
     m_waypoints = std::move(waypoints);
     cancel();
     if (m_waypoints.empty()) {
@@ -177,7 +212,11 @@ void Router::removeWaypoint(bool async) {
     if (m_waypoints.empty()) return;
     std::vector<RouteWaypoint> next = m_waypoints;
     next.erase(next.begin());
-    setDestinations(std::move(next), async);
+    /* the driver goes on with the same route when he has reached one, he doesn't have to choose again */
+    if (destinationReached())
+        changeDestinations(std::move(next), async);
+    else
+        setDestinations(std::move(next), async);
 }
 
 void Router::removeNthWaypoint(int index, bool async) {
@@ -188,8 +227,10 @@ void Router::removeNthWaypoint(int index, bool async) {
 }
 
 void Router::cancel() {
-    if (m_canceled) m_canceled->store(true, std::memory_order_relaxed);
-    m_canceled.reset();
+    for (std::shared_ptr<std::atomic<bool>> *canceled : {&m_canceled, &m_alternativesCanceled}) {
+        if (*canceled) (*canceled)->store(true, std::memory_order_relaxed);
+        canceled->reset();
+    }
 }
 
 void Router::waitForIdle() { m_pool.waitForDone(); }
@@ -205,28 +246,61 @@ void Router::computeSync() {
         return;
     }
 
-    const RouteRequest request = makeRequest();
-    const std::shared_ptr<const RouteGraph> g = RouteGraph::build(m_mapset.maps(MapUse::Route), request);
-    if (!g) {
-        applyEmptyRoute(RouteStatus::NotFound);
-        return;
-    }
-    applyRoute(prepare(RouteSolver(g, request).solve().route, g.get()), g);
+    applyRoute(calculate(makeTask(true), nullptr), false);
 }
 
-RouteRequest Router::makeRequest() {
+/** The next route starts at the current position */
+Router::Task Router::makeTask(bool rebuildGraph) {
     m_start = *m_position;
     return {
-        .pro = m_pro,
-        .start = m_start,
-        .waypoints = m_waypoints,
-        .profile = *m_profile,
-        .options = m_options,
-        .penalties = m_penalties};
+        .maps = m_mapset.maps(MapUse::Route),
+        .request =
+            {.pro = m_pro,
+             .start = m_start,
+             .waypoints = m_waypoints,
+             .profile = *m_profile,
+             .options = m_options,
+             .penalties = m_penalties},
+        .graph = rebuildGraph ? nullptr : graph(),
+        .chosen = m_chosen,
+        .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
+        .wantsAlternatives = wantsAlternatives(),
+    };
+}
+
+Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *canceled) {
+    const auto isCanceled = [&] { return canceled && canceled->load(std::memory_order_relaxed); };
+    Calculated ret;
+    ret.graph = task.graph;
+    std::shared_ptr<RouteSolver> solver;
+    RouteSolver::Solution solution;
+    const auto solve = [&] {
+        solver = std::make_shared<RouteSolver>(ret.graph, task.request);
+        std::vector<RouteSolver::ExtraCost> extra;
+        if (task.chosen) extra = RouteAlternatives::stayOn(*task.chosen, *ret.graph, task.stay);
+        solution = solver->solve(canceled, extra);
+    };
+    if (ret.graph) solve();
+    /* the vehicle may be outside of the graph that was made for another start */
+    if (!isCanceled() && (!ret.graph || solution.route.status == RouteStatus::NotFound)) {
+        ret.graph = RouteGraph::build(task.maps, task.request, canceled);
+        if (ret.graph) solve();
+    }
+    if (isCanceled()) return ret;
+    if (task.wantsAlternatives && solution.route.status == RouteStatus::Done)
+        ret.alternatives = std::make_shared<RouteAlternatives>(solver, solution, !task.chosen);
+    ret.route = prepare(std::move(solution.route), ret.graph.get(), canceled);
+    return ret;
 }
 
 void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
     m_pending = std::max(m_pending.value_or(reason), reason);
+    /* the driver hasn't seen them yet, or he can still choose one */
+    if (m_alternativesCanceled || (reason == Reason::Costs && !m_others.empty())) m_wantsAlternatives = true;
+    if (reason == Reason::Request) {
+        m_others.clear();
+        if (updateRoutes()) emit routesChanged();
+    }
     if (!async) {
         computeSync();
         return;
@@ -237,41 +311,20 @@ void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
     m_graphOutdated = rebuildGraph;
 
     cancel();
-    auto canceled = std::make_shared<std::atomic<bool>>(false);
+    const auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
-
-    std::shared_ptr<const RouteGraph> existingGraph = rebuildGraph ? nullptr : graph();
-
     setStatus(rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
-    m_pool.start([this, canceled, existingGraph, maps = m_mapset.maps(MapUse::Route), request = makeRequest()] {
+    m_pool.start([this, canceled, task = makeTask(rebuildGraph)] {
         if (canceled->load(std::memory_order_relaxed)) return;
-
-        std::shared_ptr<const RouteGraph> g = existingGraph;
-        if (!g) {
-            g = RouteGraph::build(maps, request, canceled.get());
-            if (!g || canceled->load(std::memory_order_relaxed)) return;
-        }
-
-        RouteResult res = RouteSolver(g, request).solve(canceled.get()).route;
-        if (canceled->load(std::memory_order_relaxed)) return;
-
-        // If solving against a reused graph failed because vehicle moved outside graph bounds, rebuild once
-        if (res.status == RouteStatus::NotFound && existingGraph) {
-            g = RouteGraph::build(maps, request, canceled.get());
-            if (!g || canceled->load(std::memory_order_relaxed)) return;
-            res = RouteSolver(g, request).solve(canceled.get()).route;
-            if (canceled->load(std::memory_order_relaxed)) return;
-        }
-
-        std::shared_ptr<const RouteLocator> route = prepare(std::move(res), g.get(), canceled.get());
+        Calculated calculated = calculate(task, canceled.get());
         if (canceled->load(std::memory_order_relaxed)) return;
         QMetaObject::invokeMethod(
             this,
-            [this, canceled, route = std::move(route), g = std::move(g)]() mutable {
+            [this, canceled, calculated = std::move(calculated)]() mutable {
                 if (canceled->load(std::memory_order_relaxed)) return;
                 if (m_canceled == canceled) m_canceled.reset();
-                applyRoute(std::move(route), std::move(g));
+                applyRoute(std::move(calculated), true);
             },
             Qt::QueuedConnection);
     });
@@ -284,33 +337,47 @@ std::shared_ptr<const RouteLocator> Router::prepare(
     return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
 }
 
-void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph) {
-    const std::shared_ptr<const RouteResult> route = locator->route();
+void Router::applyRoute(Calculated calculated, bool async) {
+    const std::shared_ptr<const RouteResult> route = calculated.route->route();
     m_graphOutdated = false;
     m_pending.reset();
-    m_follower = RouteFollower(locator, m_start);
-    /* the vehicle has moved during the calculation */
-    const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
-                         m_follower.update(*m_position) == RouteFollower::State::Left;
+    m_others.clear();
     {
         std::lock_guard lock(m_mutex);
-        /* the old ones are destroyed later, without the lock */
-        m_graph.swap(newGraph);
+        /* the old one is destroyed later, without the lock */
+        m_graph.swap(calculated.graph);
+    }
+    RouteFollower follower(calculated.route, m_start);
+    /* the vehicle has moved during the calculation */
+    const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
+                         follower.update(*m_position) == RouteFollower::State::Left;
+    if (!useRoute(std::move(calculated.route), std::move(follower)) || route->segments.empty()) return;
+    /* it is shown until there is a better one, but the next maneuver may be far behind the vehicle */
+    if (hasLeft && !m_pending && m_profile) {
+        triggerUpdate(Reason::LeftRoute, false, true);
+        return;
+    }
+    emit progressChanged(state().progress);
+    if (calculated.alternatives && !m_pending && result() == route)
+        findAlternatives(std::move(calculated.alternatives), async);
+}
+
+bool Router::useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower) {
+    const std::shared_ptr<const RouteResult> route = locator->route();
+    m_follower = std::move(follower);
+    {
+        std::lock_guard lock(m_mutex);
         m_locator.swap(locator);
         m_progress = m_follower.progress();
         m_status = route->status;
     }
+    const bool hasOtherRoutes = updateRoutes();
     emit statusChanged(route->status);
     /* Who gets a signal may set another destination or position right away. That was already told to everybody then,
      * and nobody may get the older one after it. */
     if (result() == route) emit routeChanged(route);
-    const RouteState current = state();
-    if (current.route != route || route->segments.empty()) return;
-    /* it is shown until there is a better one, but the next maneuver may be far behind the vehicle */
-    if (hasLeft && !m_pending && m_profile)
-        triggerUpdate(Reason::LeftRoute, false, true);
-    else
-        emit progressChanged(current.progress);
+    if (hasOtherRoutes) emit routesChanged();
+    return result() == route;
 }
 
 void Router::applyEmptyRoute(RouteStatus status) {
@@ -318,7 +385,103 @@ void Router::applyEmptyRoute(RouteStatus status) {
     empty.pro = m_pro;
     empty.status = status;
     empty.waypoints = m_waypoints;
-    applyRoute(prepare(std::move(empty), nullptr), nullptr);
+    applyRoute({.route = prepare(std::move(empty), nullptr), .graph = nullptr, .alternatives = nullptr}, false);
+}
+
+void Router::findAlternatives(std::shared_ptr<RouteAlternatives> alternatives, bool async) {
+    m_wantsAlternatives = false;
+    if (!async) {
+        for (int i = 0; i < m_alternatives; ++i) {
+            std::optional<RouteResult> route = alternatives->next();
+            if (!route) break;
+            addAlternative(prepare(std::move(*route), &alternatives->graph()));
+        }
+        return;
+    }
+    const auto canceled = std::make_shared<std::atomic<bool>>(false);
+    m_alternativesCanceled = canceled;
+    m_pool.start([this, canceled, alternatives = std::move(alternatives), count = m_alternatives] {
+        const auto post = [&](auto function) {
+            QMetaObject::invokeMethod(
+                this,
+                [canceled, function = std::move(function)] {
+                    if (!canceled->load(std::memory_order_relaxed)) function();
+                },
+                Qt::QueuedConnection);
+        };
+        for (int i = 0; i < count; ++i) {
+            std::optional<RouteResult> route = alternatives->next(canceled.get());
+            if (!route) break;
+            post([this, locator = prepare(std::move(*route), &alternatives->graph(), canceled.get())] {
+                addAlternative(locator);
+            });
+        }
+        post([this] { m_alternativesCanceled.reset(); });
+    });
+}
+
+void Router::addAlternative(std::shared_ptr<const RouteLocator> locator) {
+    RouteFollower follower(locator, m_start);
+    if (*m_position != m_start && follower.update(*m_position) == RouteFollower::State::Left) return;
+    m_others.push_back({std::move(locator), std::move(follower)});
+    if (updateRoutes()) emit routesChanged();
+}
+
+void Router::followAlternatives(const RoutePosition &position) {
+    const std::size_t left = std::erase_if(m_others, [&](Alternative &alternative) {
+        return alternative.follower.update(position) == RouteFollower::State::Left;
+    });
+    if (left && updateRoutes()) emit routesChanged();
+}
+
+bool Router::updateRoutes() {
+    std::vector<std::shared_ptr<const RouteResult>> routes;
+    const std::shared_ptr<const RouteResult> current = result();
+    if (m_pending != Reason::Request && !current->segments.empty()) {
+        routes.push_back(current);
+        for (const Alternative &alternative : m_others) routes.push_back(alternative.locator->route());
+        std::ranges::stable_sort(routes, {}, &RouteResult::cost);
+    }
+    std::lock_guard lock(m_mutex);
+    if (m_routes == routes) return false;
+    m_routes.swap(routes);
+    return true;
+}
+
+std::vector<std::shared_ptr<const RouteResult>> Router::routes() const {
+    std::lock_guard lock(m_mutex);
+    return m_routes;
+}
+
+bool Router::chooseRoute(uint64_t number, bool async) {
+    const std::vector<std::shared_ptr<const RouteResult>> all = routes();
+    const auto route = std::ranges::find(all, number, &RouteResult::number);
+    if (route == all.end()) return false;
+    m_chosen = route == all.begin() ? nullptr : *route;
+
+    if (*route != result()) {
+        const auto other =
+            std::ranges::find_if(m_others, [&](const Alternative &a) { return a.locator->route() == *route; });
+        Alternative next = *other;
+        if (m_pending == Reason::LeftRoute) {
+            /* the vehicle isn't on the current one any more */
+            cancel();
+            m_pending.reset();
+            m_others.erase(other);
+        }
+        else {
+            const std::shared_ptr<const RouteLocator> current = [this] {
+                std::lock_guard lock(m_mutex);
+                return m_locator;
+            }();
+            *other = {current, m_follower};
+        }
+        if (!useRoute(std::move(next.locator), std::move(next.follower))) return true;
+        emit progressChanged(state().progress);
+    }
+    /* the calculation that is running doesn't know what was chosen */
+    if (m_pending == Reason::Costs) triggerUpdate(Reason::Costs, false, async);
+    return true;
 }
 
 std::shared_ptr<const RouteResult> Router::result() const {

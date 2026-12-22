@@ -21,6 +21,7 @@
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
+class RouteAlternatives;
 struct TrackingUpdate;
 
 /**
@@ -43,6 +44,11 @@ struct RouteState {
  *
  * A route is shared by all readers and never changes. As long as the vehicle follows it, a new position only changes
  * the RouteProgress, which costs the same for short and long routes. RouteFollower decides when it has left the route.
+ *
+ * A new route is published at once. If setAlternatives() was used, other ways follow while the driver can already use
+ * the first one, see routes(). They are only calculated for something that the user has asked for (another destination,
+ * profile, map or option) but not each time the vehicle has left the route. An alternative disappears when the vehicle
+ * has passed the place where it turns off. Without one, a vehicle that drives there gets a new route as usual.
  */
 class NAVIT_CORE_EXPORT Router : public QObject {
     Q_OBJECT
@@ -59,6 +65,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Use streets that the driver wants to avoid only if it is necessary, also for the current destinations */
     void setOptions(const RouteOptions &options, bool async = true);
     const RouteOptions &options() const { return m_options; }
+
+    /** How many other ways are calculated for a new route, 0 by default */
+    void setAlternatives(int count) { m_alternatives = count; }
+    int alternatives() const { return m_alternatives; }
 
     void setDestinationDistance(int meters) { m_destinationDistance = meters; }
     int destinationDistance() const { return m_destinationDistance; }
@@ -97,6 +107,25 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** The latest route and the position on it, can be called from any thread */
     RouteState state() const;
 
+    /**
+     * @brief The routes that the driver can choose from, the one with the lowest cost first
+     *
+     * The current one is always part of it. It is empty while there is no route for the current destinations. Can be
+     * called from any thread, see routesChanged().
+     */
+    std::vector<std::shared_ptr<const RouteResult>> routes() const;
+
+    /**
+     * @brief Use another one of routes(), without a new calculation
+     *
+     * If the costs change later, the new route stays on this one unless it has become much worse. This ends with other
+     * destinations, or if the best route is chosen.
+     *
+     * @param number The RouteResult::number
+     * @return `false` if it isn't available any more
+     */
+    bool chooseRoute(uint64_t number, bool async = true);
+
     /** Latest CSR graph (may be nullptr if no route graph has been built yet) */
     std::shared_ptr<const RouteGraph> graph() const;
 
@@ -124,6 +153,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void statusChanged(RouteStatus status);
     /** There is another route, or none any more. The position on it follows with progressChanged(). */
     void routeChanged(const std::shared_ptr<const RouteResult> &route);
+    /** There are other routes() than before. If the current one has changed, too, routeChanged() comes first. */
+    void routesChanged();
     /** There is a new position on the current route. Isn't emitted if the route has no segments, or if the vehicle had
      * already left it when it was ready. Another one is calculated then. */
     void progressChanged(const RouteProgress &progress);
@@ -136,14 +167,22 @@ class NAVIT_CORE_EXPORT Router : public QObject {
         Request,   /**< The current route is for something else */
     };
 
+    /** A route that the driver can choose */
+    struct Alternative {
+        std::shared_ptr<const RouteLocator> locator;
+        RouteFollower follower;
+    };
+
     QThreadPool m_pool;
     std::shared_ptr<std::atomic<bool>> m_canceled;
+    std::shared_ptr<std::atomic<bool>> m_alternativesCanceled; /**< `nullptr` if none are being calculated */
 
     MapSet m_mapset;
     projection m_pro = projection_mg;
     std::optional<VehicleProfile> m_profile;
     RouteOptions m_options;
     int m_destinationDistance = 50;
+    int m_alternatives = 0;
 
     std::optional<RoutePosition> m_position; /**< The latest one of the vehicle */
     RoutePosition m_start;                   /**< Where the last calculation has started */
@@ -151,12 +190,18 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::vector<RouteWaypoint> m_waypoints;
     std::vector<RouteTrafficPenalty> m_penalties;
     bool m_graphOutdated = false; /**< A new graph was requested, but the calculation hasn't finished yet */
+    /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
+    bool m_wantsAlternatives = false;
+    std::vector<Alternative> m_others; /**< Without the current route */
+    /** What the driver has chosen although there is a better one */
+    std::shared_ptr<const RouteResult> m_chosen;
 
     mutable std::mutex m_mutex;
     std::shared_ptr<const RouteGraph> m_graph;
     std::shared_ptr<const RouteLocator> m_locator; /**< Has the current route, is never `nullptr` */
     RouteProgress m_progress;
     RouteStatus m_status = RouteStatus::NoDestination;
+    std::vector<std::shared_ptr<const RouteResult>> m_routes; /**< See routes() */
 
     RouteFollower m_follower; /**< Of the current route, only used by the thread of the router */
 
@@ -166,11 +211,31 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void setProgress(const RouteProgress &progress);
     void setStatus(RouteStatus status);
     void triggerUpdate(Reason reason, bool rebuildGraph, bool async);
-    /** Everything for a route from the current position. This is where the last calculation has started then. */
-    RouteRequest makeRequest();
+    bool wantsAlternatives() const { return m_wantsAlternatives && m_alternatives > 0; }
+    /** The current route is of no use any more, but the destinations are still the same */
+    void startAgain();
+    void changeDestinations(std::vector<RouteWaypoint> waypoints, bool async);
+    /** Everything that a calculation needs, it doesn't depend on the router any more then */
+    struct Task;
+    Task makeTask(bool rebuildGraph);
+    struct Calculated;
+    /** @brief Calculate a route on any thread. It isn't complete if it was canceled. */
+    Calculated calculate(const Task &task, const std::atomic<bool> *canceled);
+    void findAlternatives(std::shared_ptr<RouteAlternatives> alternatives, bool async);
+    void addAlternative(std::shared_ptr<const RouteLocator> locator);
+    /** Forget the alternatives that the vehicle has left */
+    void followAlternatives(const RoutePosition &position);
+    /** @brief Make the list for routes() again
+     * @return Whether it isn't the same as before */
+    bool updateRoutes();
     /** Find the maneuvers of a route and make it ready to be shared, on any thread. Reads from the map. */
     std::shared_ptr<const RouteLocator> prepare(
         RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
-    void applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph);
+    void applyRoute(Calculated calculated, bool async);
+    /**
+     * @brief Make a route the current one, and tell everybody
+     * @return `false` if somebody has already changed it again because of that
+     */
+    bool useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower);
     void applyEmptyRoute(RouteStatus status);
 };
