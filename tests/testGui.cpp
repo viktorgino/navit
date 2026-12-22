@@ -7,6 +7,7 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 
 Q_IMPORT_PLUGIN(RecordingMapFactory)
@@ -211,6 +212,41 @@ class TestGui : public QObject {
         CoreThread::run([] {}, true);
         QTest::qWait(50);
         QCOMPARE(changed.size(), 0);
+    }
+
+    /** The button with the arrow next to the address that was found so far */
+    void navigatesToAnAddress() {
+        QQuickItem *drawer = findItem("SearchDrawer");
+        NavitSearchModel *addresses = nullptr;
+        for (QObject *object : drawer->findChildren<QObject *>()) {
+            if (auto *controller = qobject_cast<SearchController *>(object)) addresses = controller->addresses();
+        }
+        QVERIFY(addresses);
+        m_layout->setState("searchDrawerSearchActive");
+        drawer->setState("searchOpen");
+        addresses->setSearchType(NavitSearchModel::SearchCountry);
+        for (const auto &[text, name] : {std::pair("Ger", "Germany"), std::pair("Al", "Alphastadt")}) {
+            addresses->setSearchQuery(text);
+            QTRY_VERIFY(
+                addresses->rowCount() > 0 &&
+                addresses->data(addresses->index(0), NavitSearchModel::NameRole).toString() == name);
+            addresses->select(0);
+        }
+
+        QQuickItem *arrow = nullptr;
+        for (QQuickItem *button : GuiFixture::findItems(drawer, "ThemeButton")) {
+            if (button->property("icon").toString().endsWith("md-arrow-forward.svg")) arrow = button;
+        }
+        QVERIFY(arrow && arrow->isVisible());
+        QTRY_COMPARE(drawer->x(), 0); /* it is still moving */
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, arrow->mapToScene(arrow->boundingRect().center()).toPoint());
+        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
+        QCOMPARE(m_navit->get_route()->destinationDescription(0), "80331 Alphastadt, Germany");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(drawer->state().isEmpty());
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        m_layout->setState("");
     }
 
     void calculatesARoute() {

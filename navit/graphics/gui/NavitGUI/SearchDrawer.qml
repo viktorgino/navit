@@ -432,8 +432,9 @@ Item {
                         visible: searchController.addresses.town
                         icon: "assets/ionicons/md-arrow-forward.svg"
                         onClicked: {
-                            __root.closeDrawer();
+                            // closing it forgets the address
                             searchController.addresses.setAddressAsDestination();
+                            __root.closeDrawer();
                         }
                     }
 
