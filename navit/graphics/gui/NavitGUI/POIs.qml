@@ -4,31 +4,32 @@ import QtQuick.Layouts
 Item {
     id: __root
 
-    signal poiClicked(var action)
+    //* @param type name of the item type, empty for all points of interest
+    signal poiClicked(string type, string name)
 
     QtObject {
         id: navitPOIs
 
         property var poiTypeList: [{
-            "name": "Petrol Station",
+            "name": qsTr("Petrol Station"),
             "icon": "qrc:/NavitGUI/assets/osmic/transport/fuel-14.svg",
             "action": "poi_fuel"
         }, {
-            "name": "Car Park",
+            "name": qsTr("Car Park"),
             "icon": "qrc:/NavitGUI/assets/osmic/transport/parking-car-14.svg",
             "action": "poi_car_parking"
         }, {
-            "name": "Hotel",
+            "name": qsTr("Hotel"),
             "icon": "qrc:/NavitGUI/assets/osmic/accommodation/hotel-14.svg",
             "action": "poi_hotel"
         }, {
-            "name": "Restaurant",
+            "name": qsTr("Restaurant"),
             "icon": "qrc:/NavitGUI/assets/osmic/eat-drink/restaurant-14.svg",
             "action": "poi_restaurant"
         }, {
-            "name": "Others",
+            "name": qsTr("Points of Interest"),
             "icon": "qrc:/NavitGUI/assets/ionicons/md-more.svg",
-            "action": "others"
+            "action": ""
         }]
     }
 
@@ -51,7 +52,7 @@ Item {
                     width: Math.max(Theme.touchSize, Math.min(parent.width - Theme.spacing, parent.height))
                     height: width
                     icon: modelData.icon
-                    onClicked: __root.poiClicked(modelData.action)
+                    onClicked: __root.poiClicked(modelData.action, modelData.name)
                 }
 
             }

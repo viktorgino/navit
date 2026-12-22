@@ -8,9 +8,7 @@ Menu {
     property alias addStop: addStop.visible
     property alias setPosition: setPosition.visible
     property alias addBookmark: addBookmark.visible
-    property alias pois: pois.visible
     property alias view: view.visible
-    property alias showResults: showResults.visible
 
     signal itemClicked(var action)
 
@@ -19,50 +17,36 @@ Menu {
     Entry {
         id: setDestination
 
-        text: "Set as destination"
+        text: qsTr("Set as destination")
         onClicked: __root.itemClicked("setDestination")
     }
 
     Entry {
         id: addStop
 
-        text: "Add a stop"
+        text: qsTr("Add a stop")
         onClicked: __root.itemClicked("addStop")
     }
 
     Entry {
         id: setPosition
 
-        text: "Set as position"
+        text: qsTr("Set as position")
         onClicked: __root.itemClicked("setPosition")
     }
 
     Entry {
         id: addBookmark
 
-        text: "Add as bookmark"
+        text: qsTr("Add as bookmark")
         onClicked: __root.itemClicked("addBookmark")
-    }
-
-    Entry {
-        id: pois
-
-        text: "POIs"
-        onClicked: __root.itemClicked("pois")
     }
 
     Entry {
         id: view
 
-        text: "View on Map"
+        text: qsTr("View on Map")
         onClicked: __root.itemClicked("view")
-    }
-
-    Entry {
-        id: showResults
-
-        text: "Show results on Map"
-        onClicked: __root.itemClicked("showResults")
     }
 
     background: Rectangle {

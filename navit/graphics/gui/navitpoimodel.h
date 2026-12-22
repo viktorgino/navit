@@ -40,12 +40,15 @@ class NavitPOIModel : public QAbstractListModel {
     void setAsPosition(int index);
     void addAsBookmark(int index);
     void addStop(int index);
+    void viewOnMap(int index);
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     void reset();
 
    signals:
     void navitChanged();
+    /** The user wants to see a place on the map */
+    void placeRequested(QPoint coordinate, const QString &label);
 
    private:
     QPointer<NavitController> m_navit;

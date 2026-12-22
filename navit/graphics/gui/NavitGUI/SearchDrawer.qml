@@ -17,8 +17,15 @@ Item {
         __root.state = "";
     }
 
-    function searchPOIs(filter) {
-        searchController.pois.search(filter);
+    /**
+     * Search points of interest around the center of the map
+     *
+     * @param type name of the item type, empty for all of them
+     * @param title what is searched, for the user
+     */
+    function searchPOIs(type, title) {
+        poisTitle.text = title;
+        searchController.pois.search(type);
         stackView.push(searchResultsComponents, {
             "results": searchController.pois
         });
@@ -136,6 +143,14 @@ Item {
         target: searchController.addresses
     }
 
+    Connections {
+        function onPlaceRequested(coordinate, label) {
+            __root.placeRequested(coordinate, label);
+        }
+
+        target: searchController.pois
+    }
+
     Rectangle {
         id: contentRect
 
@@ -175,11 +190,8 @@ Item {
                     anchors.right: parent.right
                     anchors.left: parent.left
                     anchors.leftMargin: 0
-                    onPoiClicked: (action) => {
-                        if (action === "others")
-                            return ;
-
-                        __root.searchPOIs(action);
+                    onPoiClicked: (type, name) => {
+                        __root.searchPOIs(type, name);
                     }
                 }
 
@@ -285,7 +297,7 @@ Item {
 
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
-                            placeholderText: "Enter destination"
+                            placeholderText: qsTr("Enter destination")
                             color: Theme.foreground
                             placeholderTextColor: Theme.secondary
                             selectionColor: Theme.accent
@@ -361,11 +373,19 @@ Item {
                         anchors.fill: parent
 
                         Text {
-                            text: qsTr("Parking")
+                            id: poisTitle
+
+                            // between the buttons
+                            anchors.fill: parent
+                            anchors.leftMargin: height + Theme.spacing
+                            anchors.rightMargin: height + Theme.spacing
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                             color: Theme.foreground
                             font.pixelSize: Theme.largeTextSize
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: Theme.textSize
                         }
 
                     }
@@ -452,26 +472,17 @@ Item {
                                 switch (action) {
                                 case "addBookmark":
                                     searchController.addresses.addAddressAsBookmark();
-                                    //                                        __root.closeDrawer()
                                     break;
-                                case "pois":
-                                    //                                        stackView.push(searchResultsComponents,{results:searchController.pois})
-                                    //                                        __root.state = "poiView"
-                                    return ;
                                 case "setPosition":
                                     searchController.addresses.setAddressAsPosition();
-                                    __root.closeDrawer();
                                     break;
                                 case "addStop":
                                     searchController.addresses.addAddressStop();
-                                    __root.closeDrawer();
                                     break;
                                 case "setDestination":
                                     searchController.addresses.setAddressAsDestination();
-                                    __root.closeDrawer();
                                     break;
                                 case "view":
-                                case "showResults":
                                     // this closes it already
                                     searchController.addresses.viewAddressOnMap();
                                     return ;
@@ -514,7 +525,10 @@ Item {
                     searchController.addresses.select(index);
             }
             onItemRightClicked: (index) => {
-                searchController.addresses.viewResultOnMap(index);
+                if (__root.state == "poiView")
+                    searchController.pois.viewOnMap(index);
+                else
+                    searchController.addresses.viewResultOnMap(index);
             }
         }
 

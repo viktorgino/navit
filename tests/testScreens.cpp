@@ -617,7 +617,8 @@ class TestScreens : public QObject {
     void pointsOfInterest() {
         QAbstractItemModel *pois = searchController()->property("pois").value<QAbstractItemModel *>();
         m_layout->setState("searchDrawerSearchActive");
-        QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("")));
+        QVERIFY(QMetaObject::invokeMethod(
+            item("SearchDrawer"), "searchPOIs", QVariant(""), QVariant("Points of Interest")));
         QTRY_VERIFY(pois->rowCount() > 0);
         show("pois", item("SearchDrawer"));
     }
@@ -642,8 +643,10 @@ class TestScreens : public QObject {
         show("menu-route-details", menu);
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
 
-        m_layout->setState("routeOverviewPOIs");
-        QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("")));
+        m_layout->setState("routeOverview");
+        finishAnimations();
+        clickButton("POIs");
+        QCOMPARE(m_layout->state(), "routeOverviewPOIs");
         show("route-pois", item("SearchDrawer"));
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "close"));
 

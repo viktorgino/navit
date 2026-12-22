@@ -46,10 +46,8 @@ ListView {
                 id: contextMenu
 
                 addBookmark: false
-                // they do nothing here, and the menu would be higher than a small screen
-                pois: false
+                // it does nothing here
                 view: false
-                showResults: false
                 onItemClicked: (action) => {
                     switch (action) {
                     case "addBookmark":

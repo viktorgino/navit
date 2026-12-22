@@ -99,6 +99,12 @@ void NavitPOIModel::addStop(int index) {
     reset();
 }
 
+void NavitPOIModel::viewOnMap(int index) {
+    if (!isValid(index)) return;
+    const PoiResult &poi = m_pois[index];
+    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi));
+}
+
 void NavitPOIModel::reset() {
     m_service.cancel();
     if (m_pois.isEmpty()) return;

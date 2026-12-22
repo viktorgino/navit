@@ -136,7 +136,7 @@ class TestGui : public QObject {
         QQuickItem *search = findItem("SearchDrawer");
         QVERIFY(search);
         m_layout->setState("searchDrawerSearchActive");
-        QVERIFY(QMetaObject::invokeMethod(search, "searchPOIs", QVariant("")));
+        QVERIFY(QMetaObject::invokeMethod(search, "searchPOIs", QVariant(""), QVariant("Title")));
         QTest::qWait(300);
         m_window->grabWindow();
         QVERIFY(QMetaObject::invokeMethod(search, "close"));
@@ -501,6 +501,49 @@ class TestGui : public QObject {
         QVERIFY(menu);
         QVERIFY(QMetaObject::invokeMethod(menu, "itemClicked", QVariant("view")));
         is_shown("Alphastadt");
+    }
+
+    /** The buttons for points of interest, and one of the results on the map */
+    void findsPointsOfInterest() {
+        QQuickItem *drawer = findItem("SearchDrawer");
+        NavitPOIModel *pois = drawer->findChild<SearchController *>()->pois();
+        const auto shows_text = [&](const QString &name) {
+            return std::ranges::any_of(GuiFixture::findItems(drawer, "QQuickText"), [&](const QQuickItem *text) {
+                return text->isVisible() && text->property("text").toString() == name;
+            });
+        };
+        const auto open = [&](const char *button) {
+            m_layout->setState("searchDrawerOpen");
+            QTRY_COMPARE(drawer->x(), 0); /* it is still moving */
+            QVERIFY(m_gui.findButton(button));
+            m_gui.click(m_gui.findButton(button));
+        };
+        open("fuel-14.svg");
+        QTRY_VERIFY(shows_text("Petrol Station"));
+        QTRY_COMPARE(pois->rowCount(), 1);
+        QCOMPARE(pois->data(pois->index(0), NavitPOIModel::NameRole).toString(), "Tankstelle Nord");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "closeDrawer"));
+        waitForTheDrawers();
+
+        open("md-more.svg");
+        QTRY_VERIFY(shows_text("Points of Interest"));
+        QVERIFY(!shows_text("Petrol Station"));
+        QTRY_VERIFY(pois->rowCount() > 1);
+        const QQuickItem *result = nullptr;
+        QTRY_VERIFY([&] {
+            for (const QQuickItem *text : GuiFixture::findItems(drawer, "QQuickText")) {
+                if (text->property("text").toString() == "Tankstelle Nord") result = text;
+            }
+            return result != nullptr;
+        }());
+        QTest::qWait(300); /* the list is still moving */
+        m_gui.click(result, Qt::RightButton);
+        QVERIFY(findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_layout->state(), "");
+        const QString label = m_layout->findChild<PlaceController *>()->label();
+        QVERIFY2(label.startsWith("Tankstelle Nord"), qPrintable(label));
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        waitForTheDrawers();
     }
 
     /** The button with the arrow next to the address that was found so far */

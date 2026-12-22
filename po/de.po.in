@@ -2510,6 +2510,68 @@ msgstr "Suche"
 msgid "Near %1"
 msgstr "Nahe %1"
 
+#. What can be done with a place on the map
+msgid "Navigate"
+msgstr "Navigieren"
+
+msgid "Add stop"
+msgstr "Zwischenziel"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Copy coordinates"
+msgstr "Koordinaten kopieren"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+#. The position of a new stop among the others
+msgid "After %1"
+msgstr "Nach %1"
+
+msgid "Before %1"
+msgstr "Vor %1"
+
+msgid "First stop"
+msgstr "Erster Halt"
+
+msgid "New destination"
+msgstr "Neues Ziel"
+
+msgid "Earlier"
+msgstr "Früher"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Route Details"
+msgstr "Routendetails"
+
+msgid "Route Overview"
+msgstr "Routenübersicht"
+
+msgid "Add as Bookmark"
+msgstr "Als Lesezeichen"
+
+msgid "Add a stop"
+msgstr "Zwischenziel hinzufügen"
+
+msgid "View on Map"
+msgstr "Auf der Karte zeigen"
+
+msgid "Points of Interest"
+msgstr "Sonderziele"
+
+msgid "Petrol Station"
+msgstr "Tankstelle"
+
+msgid "Car Park"
+msgstr "Parkplatz"
+
 #. Android resource: @strings/address_search_not_found
 msgid "Address not found"
 msgstr "Keine Adresse gefunden"
