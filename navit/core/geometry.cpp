@@ -45,6 +45,17 @@ double polyline_length(projection pro, std::span<const Point2i> line) {
     return ret;
 }
 
+bool is_inside(std::span<const Point2i> area, Point2i p) {
+    bool ret = false;
+    for (std::size_t i = 0; i < area.size(); i++) {
+        const Point2i a = area[i], b = area[i + 1 < area.size() ? i + 1 : 0];
+        if ((a.y > p.y) != (b.y > p.y) &&
+            p.x < (static_cast<long long>(b.x) - a.x) * (static_cast<long long>(p.y) - a.y) / (b.y - a.y) + a.x)
+            ret = !ret;
+    }
+    return ret;
+}
+
 std::optional<Point2i> line_middle(std::span<const Point2i> line) {
     if (line.empty()) return std::nullopt;
     const auto length = [&](size_t i) {

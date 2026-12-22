@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "core/attribute_type.h"
+#include "core/geometry.h"
 #include "linguistics.h"
 
 namespace {
@@ -35,17 +36,6 @@ CoordRect square(Point2i center, int half_size) {
 CoordRect bounds(std::span<const Point2i> coords) {
     CoordRect ret = CoordRect::at(coords.front());
     for (const Point2i &c : coords) ret.extend(c);
-    return ret;
-}
-
-bool is_inside(const PointList &polygon, Point2i p) {
-    bool ret = false;
-    for (std::size_t i = 0; i + 1 < polygon.size(); i++) {
-        const Point2i a = polygon[i], b = polygon[i + 1];
-        if ((a.y > p.y) != (b.y > p.y) &&
-            p.x < (static_cast<long long>(b.x) - a.x) * (static_cast<long long>(p.y) - a.y) / (b.y - a.y) + a.x)
-            ret = !ret;
-    }
     return ret;
 }
 

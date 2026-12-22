@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QTest>
 
+#include "core/address.h"
 #include "core/translations.h"
 
 /** The translations that are made from po/, they are in the folder of the build */
@@ -35,6 +36,7 @@ class TestTranslations : public QObject {
         QCOMPARE(Translations::translate("Germany"), "Deutschland");
         /* qsTr() and tr() have the file or the class as context */
         QCOMPARE(QCoreApplication::translate("SearchDrawer", "Country"), "Land");
+        QCOMPARE((Address{.street = "Hauptstra\u00dfe", .near_street = true}).toString(), "Nahe Hauptstra\u00dfe");
         QVERIFY(load("fr"));
         QCOMPARE(Translations::translate("Germany"), "Allemagne");
     }

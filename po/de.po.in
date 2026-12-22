@@ -2506,6 +2506,10 @@ msgstr "Ungefähr"
 msgid "Search"
 msgstr "Suche"
 
+#. The closest street or town
+msgid "Near %1"
+msgstr "Nahe %1"
+
 #. Android resource: @strings/address_search_not_found
 msgid "Address not found"
 msgstr "Keine Adresse gefunden"
