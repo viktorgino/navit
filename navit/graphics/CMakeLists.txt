@@ -54,9 +54,11 @@ if(NAVIT_USE_QUICK3D)
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
                 ../renderer3d/mesh_geometry.cpp
+                ../renderer3d/mesh_geometry.h
                 ../renderer3d/route_geometry.cpp
                 ../renderer3d/route_geometry.h
                 ../renderer3d/tile_builder.cpp
+                ../renderer3d/tile_builder.h
                 ../renderer3d/tile_selection.cpp
                 ../renderer3d/vehicle_marker_geometry.cpp
                 ../renderer3d/vehicle_marker_geometry.h)

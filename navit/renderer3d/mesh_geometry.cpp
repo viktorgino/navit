@@ -5,6 +5,7 @@
 #include "mesh_buffer.h"
 
 void MeshGeometry::setMesh(const MeshData &mesh) {
+    m_mesh = mesh;
     clear();
     setPrimitiveType(PrimitiveType::Triangles);
     setStride(sizeof(MeshBuffer::Vertex));
@@ -15,4 +16,5 @@ void MeshGeometry::setMesh(const MeshData &mesh) {
     setIndexData(mesh.indices);
     setBounds(mesh.min, mesh.max);
     update();
+    emit meshChanged();
 }

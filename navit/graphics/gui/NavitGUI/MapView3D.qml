@@ -110,8 +110,8 @@ Item {
             delegate: Node {
                 id: tile
 
-                required property var ground
-                required property var buildings
+                required property meshData ground
+                required property meshData buildings
                 required property vector3d tilePosition
                 required property bool tileVisible
                 required property int tileLod
@@ -120,25 +120,33 @@ Item {
                 visible: tileVisible
 
                 Model {
-                    geometry: tile.ground
                     materials: groundMaterial
                     // While a tile is loaded, one with less details is shown below its neighbours. The ground doesn't
                     // use the depth buffer, so the tile with more details has to be drawn later.
                     depthBias: tile.tileLod * 1e+12
                     castsShadows: false
                     receivesShadows: false
+
+                    geometry: MeshGeometry {
+                        mesh: tile.ground
+                    }
+
                 }
 
                 Model {
                     // the buildings rise when the map is tilted
                     readonly property real rise: Math.min(1, cameraController.currentPitch / 25)
 
-                    geometry: tile.buildings
-                    visible: root.enable3DBuildings && tile.buildings !== null && rise > 0.02
+                    visible: root.enable3DBuildings && !tile.buildings.empty && rise > 0.02
                     scale: Qt.vector3d(1, rise, 1)
                     materials: solidMaterial
                     castsShadows: false
                     receivesShadows: false
+
+                    geometry: MeshGeometry {
+                        mesh: tile.buildings
+                    }
+
                 }
 
             }

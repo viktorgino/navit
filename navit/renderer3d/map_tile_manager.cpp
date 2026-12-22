@@ -238,18 +238,11 @@ void MapTileManager::addTile(std::unique_ptr<TileMeshData> data) {
     const TileKey key = data->key;
     if (const auto it = m_rows.find(key); it != m_rows.end()) removeRow(it->second);
 
+    /* a renderer may get the tiles of another manager, too */
+    static quint64 last_id = 0;
     Tile tile;
+    tile.id = ++last_id;
     tile.bytes = data->bytes();
-    const auto geometry = [this](const MeshData &mesh) {
-        auto ret = std::make_unique<MeshGeometry>();
-        ret->setMesh(mesh);
-        ret->setParent(this); /* the owner from here on, see removeRow() */
-        return ret.release();
-    };
-    tile.ground = geometry(data->ground);
-    if (!data->buildings.isEmpty()) tile.buildings = geometry(data->buildings);
-    data->ground = {};
-    data->buildings = {};
     tile.data = std::move(data);
     tile.last_used = m_update_count;
 
@@ -272,9 +265,6 @@ void MapTileManager::removeRow(int row) {
     }
     endRemoveRows();
     m_bytes -= tile.bytes;
-    /* the models that show them are deleted by the event loop */
-    tile.ground->deleteLater();
-    if (tile.buildings) tile.buildings->deleteLater();
 }
 
 void MapTileManager::clear() {
@@ -314,7 +304,7 @@ void MapTileManager::evict() {
 int MapTileManager::visibleMeshes() const {
     int ret = 0;
     for (const Tile &tile : m_tiles) {
-        if (tile.visible) ret += tile.buildings ? 2 : 1;
+        if (tile.visible) ret += tile.data->buildings.isEmpty() ? 1 : 2;
     }
     return ret;
 }
@@ -347,6 +337,14 @@ std::vector<TileKey> MapTileManager::visibleKeys() const {
     return ret;
 }
 
+std::vector<TileMeshes> MapTileManager::meshes() const {
+    std::vector<TileMeshes> ret;
+    ret.reserve(m_tiles.size());
+    for (const Tile &tile : m_tiles)
+        ret.push_back({tile.id, tile.data->key, tile.visible, tile.data->ground, tile.data->buildings});
+    return ret;
+}
+
 int MapTileManager::tileDetail(const TileKey &key) const {
     const auto it = m_rows.find(key);
     return it == m_rows.end() ? -1 : m_tiles[it->second].data->detail;
@@ -361,9 +359,9 @@ QVariant MapTileManager::data(const QModelIndex &index, int role) const {
     const Tile &tile = m_tiles[index.row()];
     switch (role) {
         case GroundRole:
-            return QVariant::fromValue<QObject *>(tile.ground);
+            return QVariant::fromValue(tile.data->ground);
         case BuildingsRole:
-            return QVariant::fromValue<QObject *>(tile.buildings);
+            return QVariant::fromValue(tile.data->buildings);
         case PositionRole:
             return m_camera ? m_camera->toScene(tile.data->key.origin()) : QVector3D();
         case VisibleRole:

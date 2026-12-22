@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include <QtQml/qqmlregistration.h>
 #include <QByteArray>
 #include <QColor>
 #include <QPointF>
@@ -36,6 +37,11 @@ struct TileLabel {
  * @brief Geometry with the layout of MeshBuffer::Vertex and 32 bit indices
  */
 struct MeshData {
+    Q_GADGET
+    QML_VALUE_TYPE(meshData)
+    Q_PROPERTY(bool empty READ isEmpty CONSTANT)
+
+   public:
     QByteArray vertices;
     QByteArray indices;
     QVector3D min;
@@ -57,6 +63,19 @@ struct TileMeshData {
     int items = 0; /**< Number of map items in the tile */
 
     qsizetype bytes() const { return ground.bytes() + buildings.bytes(); }
+};
+
+/**
+ * @brief The geometry of a tile in memory, for a renderer
+ *
+ * The data is shared and never changed, so that a copy can be given to another thread.
+ */
+struct TileMeshes {
+    quint64 id = 0; /**< A tile that is built again gets another one */
+    TileKey key;
+    bool visible = false;
+    MeshData ground;
+    MeshData buildings; /**< Empty if there are none */
 };
 
 /**

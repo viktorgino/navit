@@ -13,7 +13,6 @@
 #include <QTimer>
 
 #include "map_camera_controller.h"
-#include "mesh_geometry.h"
 #include "tile_builder.h"
 #include "tile_key.h"
 
@@ -66,6 +65,8 @@ class MapTileManager : public QAbstractListModel {
     std::vector<const TileLabel *> visibleLabels() const;
     /** The tiles that are shown, they can overlap while some are loaded, see replace_missing_tiles() */
     std::vector<TileKey> visibleKeys() const;
+    /** The geometry of all tiles in memory */
+    std::vector<TileMeshes> meshes() const;
     /** The order of the layout that a tile was built for, -1 if it isn't in memory */
     int tileDetail(const TileKey &key) const;
     /** The order of the layout that the map is drawn with */
@@ -98,9 +99,8 @@ class MapTileManager : public QAbstractListModel {
 
    private:
     struct Tile {
-        std::unique_ptr<TileMeshData> data; /**< Without the vertices, they belong to the geometries */
-        MeshGeometry *ground = nullptr;     /**< Its parent is the manager, like the one of the buildings */
-        MeshGeometry *buildings = nullptr;
+        std::unique_ptr<TileMeshData> data;
+        quint64 id = 0; /**< See TileMeshes::id */
         qsizetype bytes = 0;
         bool visible = false;
         quint64 last_used = 0;
