@@ -79,6 +79,9 @@ RouteRibbon::Start RouteRibbon::startAt(const RoutePlace &place) const {
     const size_t point = m_paths[place.path] + place.point;
     if (point >= m_lines.size() || m_lines[point] >= end) return {.firstIndex = end};
     const quint32 first = m_lines[point];
+    /* behind a gap the next path is drawn from its start, the place isn't on its first line */
+    const size_t next_path = place.path + 1 < m_paths.size() ? m_paths[place.path + 1] : m_lines.size();
+    if (next_path < m_lines.size() && first >= m_lines[next_path]) return {.firstIndex = first};
     const quint32 vertex = reinterpret_cast<const quint32 *>(indices.constData())[first];
     const Vertex &v = reinterpret_cast<const Vertex *>(vertices.constData())[vertex];
     /* the normal points to the left */

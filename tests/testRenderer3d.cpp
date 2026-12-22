@@ -844,8 +844,8 @@ class TestRenderer3d : public QObject {
         QCOMPARE(start.firstIndex, 12u);
         QCOMPARE(start.coordinate, QPointF(6000, 3000));
         QCOMPARE(start.direction, QPointF(0, 1));
-        /* there is no line at the end of a path */
-        QCOMPARE(ribbon.startAt({0, 2, {6000, 7000}}).firstIndex, 18u);
+        /* there is no line at the end of a path, and the next path isn't shortened by a place that isn't on it */
+        QCOMPARE(ribbon.startAt({0, 2, {6000, 7000}}), (RouteRibbon::Start{.firstIndex = 18}));
         QCOMPARE(ribbon.startAt({1, 0, {8000, 8000}}).firstIndex, 18u);
         QCOMPARE(ribbon.startAt({1, 1, {9000, 8500}}).firstIndex, 24u);
         QCOMPARE(ribbon.startAt({2, 0, {}}).firstIndex, 24u);
@@ -853,14 +853,15 @@ class TestRenderer3d : public QObject {
 
     /** What is left of it is the same as a ribbon of what is still ahead */
     void ribbonStartsAtTheVehicle() {
-        /* with a gap, a point that is there twice, and segments without a line. The end is in another part. */
+        /* With a gap, points that are there twice, and segments without a line. The end is in another part. The line
+         * after the gap leads towards the end of the one before it. */
         const std::vector<PointList> segments = {
             {{1000, 2000}, {1500, 2000}, {1500, 2000}, {1500, 2700}},
             {{1500, 2700}, {1500, 2700}},
             {},
-            {{1500, 2700}, {900, 2900}},
+            {{1500, 2700}, {900, 2900}, {900, 2900}},
             {{5000, 5000}},
-            {{7000, 5000}, {7100, 5100}, {200000, 90000}},
+            {{7000, 5000}, {6900, 4900}, {200000, 90000}},
             {{200000, 90000}, {200000, 91000}, {199000, 91000}},
         };
         RouteResult route;
@@ -895,7 +896,7 @@ class TestRenderer3d : public QObject {
                 }
             }
         }
-        QCOMPARE(places, 3 * 9);
+        QCOMPARE(places, 3 * 10);
         const RouteProgress end{.segment = 6, .point = 1, .position = {199000, 91000}};
         const auto corners = visible_corners(ribbon, ribbon.startAt(lines.placeOf(end)));
         QVERIFY(std::ranges::all_of(corners, [](const auto &c) { return is_near(c.first, {199000, 91000}, 0.02); }));
