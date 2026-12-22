@@ -16,10 +16,10 @@ Required:
 
 Optional, CMake uses them if they are installed:
 
-* Qt Quick 3D: the map with a 3D view. Without it, Navit draws the map in 2D. See ``NAVIT_ENABLE_QUICK3D``.
-* Qt Shader Tools and the private headers of Qt Gui, with Qt 6.7 or newer: the map with a 3D view, drawn by Navit itself.
-  Only the program ``qsb`` of Qt Shader Tools is used, and only during the build. Choose it with ``"renderer": "gpu"``, it
-  isn't finished yet.
+* Qt Shader Tools and the private headers of Qt Gui, with Qt 6.7 or newer: the map with a 3D view, see ``"renderer"`` in
+  the configuration. Only the program ``qsb`` of Qt Shader Tools is used, and only during the build. Without them, Navit
+  draws the map in 2D.
+* Qt Quick 3D: another way to draw the same 3D view, only to compare them. See ``NAVIT_ENABLE_QUICK3D``.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
 * Qt Linguist Tools: the translations
@@ -67,10 +67,10 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
 
 ``NAVIT_ENABLE_QUICK3D``
-  On by default: Navit uses Qt Quick 3D if it is found. Switch it off for builds that are published. Qt Quick 3D and
-  Qt Shader Tools are offered under GPLv3 or a commercial licence, and Navit is GPLv2 only, so a published Navit must
-  not contain or need them. ``scripts/check_no_quick3d.sh build`` checks a build or a package for them. Without the
-  option, Navit draws the map in 2D.
+  On by default: Navit can also draw the map with Qt Quick 3D if it is found, with ``"renderer": "quick3d"``. Switch it
+  off for builds that are published, the 3D view of the map doesn't need it. Qt Quick 3D and Qt Shader Tools are offered
+  under GPLv3 or a commercial licence, and Navit is GPLv2 only, so a published Navit must not contain or need them.
+  ``scripts/check_no_quick3d.sh build`` checks a build or a package for them.
 
 Embedded Linux
 ==============

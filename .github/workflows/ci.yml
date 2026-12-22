@@ -80,7 +80,10 @@ jobs:
         run: cmake --build build --target all_qmllint
       - name: Check that nothing needs Qt Quick 3D
         if: matrix.quick3d == 'OFF'
-        run: scripts/check_no_quick3d.sh build
+        run: |
+          scripts/check_no_quick3d.sh build
+          # but it can draw the map with the graphics hardware
+          test -f build/NavitGUI/MapViewGpu.qml
       # The logs are only shown to people who are signed in, these lines to everybody
       - name: Show the errors
         if: failure()

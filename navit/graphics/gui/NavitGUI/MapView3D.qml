@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick3D
 
 /**
- * The map drawn with Qt Quick 3D. MapViewGpu is going to replace it.
+ * The map drawn with Qt Quick 3D. MapViewGpu has replaced it, this one is still there to compare them.
  */
 MapViewBase {
     id: root

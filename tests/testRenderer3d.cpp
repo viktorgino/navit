@@ -126,6 +126,29 @@ class TestRenderer3d : public QObject {
         m_builder = std::make_shared<TileBuilder>(maps);
     }
 
+    /** Both "gpu" and "quick3d" use the graphics hardware, whichever Navit was built with */
+    void selectsAnAvailableRenderer() {
+        const auto *navit = m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
+        QVERIFY(navit);
+        QCOMPARE(navit->renderer(), QString("cpu"));
+#ifdef HAVE_GPU_RENDERER
+        const QString gpu = "gpu";
+#else
+        const QString gpu = "quick3d";
+#endif
+#ifdef HAVE_QUICK3D
+        const QString quick3d = "quick3d";
+#else
+        const QString quick3d = "gpu";
+#endif
+        for (const auto &[configured, expected] :
+             {std::pair("cpu", QString("cpu")), {"gpu", gpu}, {"quick3d", quick3d}}) {
+            qputenv("NAVIT_RENDERER", configured);
+            QCOMPARE(navit->renderer(), expected);
+        }
+        qunsetenv("NAVIT_RENDERER");
+    }
+
     void convertsGeographicCoordinates() {
         for (const GeoCoord geo : {GeoCoord{0, 0}, {51.5, -0.12}, {-33.9, 151.2}, {80, 179}}) {
             const GeoCoord back = geo_from_mercator(mercator_from_geo(geo));
@@ -700,7 +723,7 @@ class TestRenderer3d : public QObject {
         QVERIFY(geometry.vertexData().isEmpty());
         /* more than one part */
         const QPointF start(1000, 2000);
-        route.setPaths({{start, {200000, 2000}, {200000, 90000}}});
+        route.setPaths({{ start, {200000, 2000}, {200000, 90000} }});
         QCOMPARE(route.ribbon()->parts.size(), size_t(2));
         QCOMPARE(geometry.origin(), start);
         QCOMPARE(geometry.indexData(), route.ribbon()->indices);
@@ -889,7 +912,7 @@ class TestRenderer3d : public QObject {
         manager.setCamera(&controller);
         MapRoute route;
         const QPointF center = controller.camera().center;
-        route.setPaths({{center, center + QPointF(100, 0)}});
+        route.setPaths({{ center, center + QPointF(100, 0) }});
         QTRY_VERIFY(manager.visibleTiles() > 0 && manager.pendingTiles() == 0);
 
         const auto make_window = [] {
