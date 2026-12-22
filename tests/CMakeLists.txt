@@ -2,7 +2,18 @@ if(NOT TARGET Qt6::Test)
     find_package(Qt6 REQUIRED COMPONENTS Test)
 endif()
 
-function(navit_add_test TEST_NAME)
+# Run a test executable, the rest are its arguments
+function(navit_add_test_run RUN_NAME TARGET_NAME)
+    add_test(NAME ${RUN_NAME} COMMAND $<TARGET_FILE:${TARGET_NAME}> ${ARGN})
+    # Otherwise the results are only shown to debuggers on Windows
+    set_tests_properties(${RUN_NAME} PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+    if(WIN32)
+        set_tests_properties(${RUN_NAME} PROPERTIES ENVIRONMENT_MODIFICATION
+                                                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
+    endif()
+endfunction()
+
+function(navit_add_test_executable TEST_NAME)
     add_executable(${TEST_NAME} ${ARGN})
     target_link_libraries(${TEST_NAME} PRIVATE navit_plugins navit_core Qt6::Test Qt6::Core Qt6::Gui)
     if(LIBLZMA_FOUND)
@@ -16,13 +27,11 @@ function(navit_add_test TEST_NAME)
                 NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config"
                 NAVIT_TEST_ICONS_DIR="${CMAKE_SOURCE_DIR}/navit/icons"
                 NAVIT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
-    add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:${TEST_NAME}>)
-    # Otherwise the results are only shown to debuggers on Windows
-    set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
-    if(WIN32)
-        set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT_MODIFICATION
-                                                     "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
-    endif()
+endfunction()
+
+function(navit_add_test TEST_NAME)
+    navit_add_test_executable(${TEST_NAME} ${ARGN})
+    navit_add_test_run(${TEST_NAME} ${TEST_NAME})
 endfunction()
 
 navit_add_test(test_graphics_polygons testGraphicsPolygons.cpp)
@@ -88,7 +97,12 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_renderer testMapRenderer.cpp)
     target_link_libraries(test_map_renderer PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
 
-    navit_add_test(test_map_view testMapView.cpp)
+    # It needs longer than all other tests together. Each run has another part of its functions.
+    navit_add_test_executable(test_map_view testMapView.cpp)
+    set(MAP_VIEW_PARTS 6)
+    foreach(PART RANGE 1 ${MAP_VIEW_PARTS})
+        navit_add_test_run(test_map_view_${PART} test_map_view --part ${PART}/${MAP_VIEW_PARTS})
+    endforeach()
     target_link_libraries(test_map_view PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick Qt6::Svg)
 
     # Measures the graphics hardware, see docs/development/building.rst. The test only checks that it works.
