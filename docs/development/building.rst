@@ -22,6 +22,7 @@ Optional, CMake uses them if they are installed:
   isn't finished yet.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
+* Qt Multimedia: the sound of the speed warning
 * Qt Linguist Tools: the translations
 * Qt Test: the automated tests
 * liblzma

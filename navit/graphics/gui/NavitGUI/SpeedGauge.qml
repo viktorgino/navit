@@ -5,27 +5,18 @@ Item {
 
     property int speed: 0
     property string speedUnit: "km/h"
+    //* 0 or less if it isn't known, there is no sign then
     property int speedLimit: 0
+    property bool tooFast: false
     //* The sign for the limit is so far outside of the upper right corner
     readonly property real overhang: width / 4
 
-    onSpeedChanged: {
-        if (speed > speedLimit && speedLimit > 0)
-            __root.state = "over_limit";
-        else
-            __root.state = "";
-    }
-    onSpeedLimitChanged: {
-        if (speed > speedLimit && speedLimit > 0)
-            __root.state = "over_limit";
-        else
-            __root.state = "";
-    }
     implicitWidth: Theme.hugeTextSize * 2.3
     implicitHeight: implicitWidth
     states: [
         State {
-            name: "over_limit"
+            name: "too_fast"
+            when: __root.tooFast
 
             PropertyChanges {
                 target: speedText
@@ -34,9 +25,6 @@ Item {
 
             PropertyChanges {
                 target: rectangle1
-                anchors.rightMargin: -width * 0.4
-                anchors.topMargin: -height * 0.4
-                visible: true
                 border.color: Theme.danger
             }
 

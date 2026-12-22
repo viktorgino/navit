@@ -637,7 +637,7 @@ int Navit::init() {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
         connect(router, &Router::routeUpdated, this, &Navit::onRouteUpdated, Qt::DirectConnection);
     }
-    if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
+    if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial);
     qCInfo(lcCore, "Setting Center");
     if (const std::optional<GeoCoord> center = m_bookmarks.center()) {
         if (const std::optional<Point2i> position = from_geo(m_trans.pro(), *center)) m_trans.setCenter(*position);

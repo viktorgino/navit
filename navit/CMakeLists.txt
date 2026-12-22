@@ -56,6 +56,8 @@ add_library(
     core/search_service.cpp
     core/speech.h
     core/speech.cpp
+    core/speed_monitor.h
+    core/speed_monitor.cpp
     core/sun.cpp
     core/track_file.h
     core/track_file.cpp

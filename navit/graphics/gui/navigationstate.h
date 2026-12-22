@@ -22,8 +22,6 @@ struct NavigationSnapshot {
     int seconds = -1;     /**< Remaining time, negative if there is no route */
     bool imperial = false;
     QString street;
-    int speed = 0;
-    int speedLimit = -1;
 };
 
 /**
@@ -62,11 +60,7 @@ class NavigationState : public QObject {
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
     Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY progressChanged)
     Q_PROPERTY(QString arrivalTime READ arrivalTime NOTIFY progressChanged)
-    Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY vehicleChanged)
-    /** In km/h */
-    Q_PROPERTY(int speed READ speed NOTIFY vehicleChanged)
-    /** In km/h, negative if it isn't known */
-    Q_PROPERTY(int speedLimit READ speedLimit NOTIFY vehicleChanged)
+    Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
 
    public:
     enum Status {
@@ -94,8 +88,6 @@ class NavigationState : public QObject {
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;
     QString currentStreet() const { return m_state.street; }
-    int speed() const { return m_state.speed; }
-    int speedLimit() const { return m_state.speedLimit; }
 
     static QString formatDuration(int seconds);
 
@@ -105,7 +97,7 @@ class NavigationState : public QObject {
     void directionsChanged();
     void nextTurnChanged();
     void progressChanged();
-    void vehicleChanged();
+    void currentStreetChanged();
 
    private:
     QPointer<NavitController> m_navit;

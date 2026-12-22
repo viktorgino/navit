@@ -518,11 +518,38 @@ class TestScreens : public QObject {
         replace("SpeedGauge", "speedLimit", 50);
         show("navigation");
         replace("SpeedGauge", "speed", 63);
+        replace("SpeedGauge", "tooFast", true);
         QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
         show("navigation-controls");
 
         m_gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_gui.navit->get_route()->result().segments.empty());
+    }
+
+    /** The sign with the limit is only there if it is known */
+    void speed() {
+        struct State {
+            const char *name, *unit;
+            int speed, limit;
+            bool too_fast;
+        };
+        const State states[] = {
+            {"speed-allowed", "km/h", 53, 50, false},
+            {"speed-too-fast", "km/h", 137, 130, true},
+            {"speed-mph", "mph", 74, 70, true},
+            {"speed-unknown-limit", "km/h", 137, -1, false},
+        };
+        for (const State &state : states) {
+            replace("SpeedGauge", "speed", state.speed);
+            replace("SpeedGauge", "speedUnit", state.unit);
+            replace("SpeedGauge", "speedLimit", state.limit);
+            replace("SpeedGauge", "tooFast", state.too_fast);
+            show(state.name, item("SpeedGauge"));
+            if (QTest::currentTestFailed()) return;
+            const QQuickItem *sign = findText(QString::number(state.limit));
+            QCOMPARE(sign && sign->isVisible(), state.limit > 0);
+        }
+        replace("SpeedGauge", "speed", 47);
     }
 
     void calculatingRoute() {

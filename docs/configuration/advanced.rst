@@ -17,6 +17,20 @@ Navit announces the next maneuver:
 
 How early a maneuver is announced depends on the type of the road, see ``announce`` in the section ``navigation`` of ``navit.json``.
 
+Speed warning
+-------------
+Navit shows the speed limit of the street if it is on the map. If it isn't, there is no sign. The speed gets red if the vehicle is too fast:
+
+.. code-block:: json
+
+  "speed_warning": {"tolerance": 5, "minimum": 3, "sound": false}
+
+* **tolerance**: how many percent of the limit the vehicle may be faster, from 0 to 100. The default is 5.
+* **minimum**: the vehicle may always be this much faster, in km/h from 0 to 50, also with ``imperial``. The default is 3, so that nobody is warned up to 33 km/h if the limit is 30 km/h.
+* **sound**: ``true`` for a sound if the warning lasts longer than 2 seconds. It needs Qt Multimedia. The default is ``false``.
+
+The warning ends 2 km/h below the speed at which it begins.
+
 Plugins
 -------
 The list ``plugins`` has the plugins that Navit can load. They are loaded when they are needed.

@@ -1,6 +1,5 @@
 #include "navigationstate.h"
 
-#include <cmath>
 #include <tuple>
 
 #include <QDateTime>
@@ -52,10 +51,8 @@ void NavigationReader::read() {
     }
     if (const Tracking *tracking = m_navit.get_tracking()) {
         const TrackingUpdate &update = tracking->current();
-        ret.speedLimit = update.speedLimit;
         ret.street = street_label(update.streetName, update.streetNameSystematic);
     }
-    ret.speed = std::lround(m_navit.getVehicleState().speed);
     emit snapshotRead(ret);
 }
 
@@ -87,12 +84,11 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
         return std::tie(s.nextTurn, s.nextTurnDistance, s.nextTurnIcon);
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
-    const auto vehicle = [](const NavigationSnapshot &s) { return std::tie(s.street, s.speed, s.speedLimit); };
     if (old.directions != m_state.directions) emit directionsChanged();
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
-    if (vehicle(old) != vehicle(m_state)) emit vehicleChanged();
+    if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();

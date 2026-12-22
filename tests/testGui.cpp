@@ -40,21 +40,29 @@ class TestGui : public QObject {
         return ret;
     }
 
-    void writeTrack() {
+    /** Along Hafenweg, the only street of the map with a limit: 30 km/h */
+    static std::vector<GeoCoord> limitedTrack() {
+        std::vector<GeoCoord> ret;
+        for (int i = 0; i <= 10; i++) ret.push_back({48.1022 + 0.0001 * i, 11.503175 - 0.0000125 * i});
+        return ret;
+    }
+
+    void writeTrack(const QString &name, const std::vector<GeoCoord> &track, double direction) {
         std::vector<PositionRecord> records;
         PositionRecord record;
-        record.fix = {.speed = 55, .direction = 73, .valid = true, .timestampSecs = 1700000000};
-        for (const GeoCoord &coord : track()) {
+        record.fix = {.speed = 55, .direction = direction, .valid = true, .timestampSecs = 1700000000};
+        for (const GeoCoord &coord : track) {
             record.fix.coord = coord;
             record.fix.timestampSecs++;
             records.push_back(record);
         }
-        m_gui.writeTrack("track.nmea", records);
+        m_gui.writeTrack(name, records);
     }
 
    private slots:
     void initTestCase() {
-        writeTrack();
+        writeTrack("track.nmea", track(), 73);
+        writeTrack("limited.nmea", limitedTrack(), 355);
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles = config["vehicle"].toArray();
             vehicles.append(QJsonObject{
@@ -65,6 +73,14 @@ class TestGui : public QObject {
                 {"interval", 50},
                 {"on_eof", "stop"},
                 {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
+            });
+            vehicles.append(QJsonObject{
+                {"name", "Too fast"},
+                {"enabled", true},
+                {"profilename", "car"},
+                {"source", "file:" + m_gui.dir.filePath("limited.nmea")},
+                {"interval", 50},
+                {"on_eof", "stop"},
             });
             config["vehicle"] = vehicles;
             config["mapsets"] = QJsonArray{
@@ -218,6 +234,9 @@ class TestGui : public QObject {
         QVERIFY(std::abs(m_navit->getVehicleState().position.lat - last.lat) < 0.0001);
         QVERIFY(std::abs(m_navit->getVehicleState().speed - 55) < 0.1);
         QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() == 55);
+        /* the map has no limit for this street */
+        QCOMPARE(findItem("SpeedGauge")->property("speedLimit").toInt(), -1);
+        QVERIFY(!findItem("SpeedGauge")->property("tooFast").toBool());
         QTRY_VERIFY(!m_navit->get_route()->result().segments.empty());
 
         QVERIFY(m_navit->setVehicle("Demo"));
@@ -237,6 +256,28 @@ class TestGui : public QObject {
             QCOMPARE(log[i].fix.timestampSecs, 1700000001 + qint64(i));
             QVERIFY(std::abs(log[i].fix.speed - 55) < 0.1);
         }
+    }
+
+    /** Compares the speed of the vehicle with the limit of the street, in the unit of the user */
+    void warnsAboutTheSpeed() {
+        QQuickItem *gauge = findItem("SpeedGauge");
+        const auto shows = [&](int speed, int limit, const char *unit, bool too_fast) {
+            return gauge->property("speed").toInt() == speed && gauge->property("speedLimit").toInt() == limit &&
+                   gauge->property("speedUnit").toString() == unit && gauge->property("tooFast").toBool() == too_fast;
+        };
+        QVERIFY(m_navit->setVehicle("Too fast"));
+        QTRY_VERIFY(shows(55, 30, "km/h", true));
+
+        /* without the tracking nobody knows which street it is */
+        m_navit->setTracking(false);
+        QTRY_VERIFY(shows(55, -1, "km/h", false));
+        CoreThread::run([this] { m_navit->get_navigation()->setImperial(true); });
+        m_navit->setTracking(true);
+        QTRY_VERIFY(shows(34, 19, "mph", true));
+
+        CoreThread::run([this] { m_navit->get_navigation()->setImperial(false); });
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QTRY_COMPARE(gauge->property("speedUnit").toString(), "km/h");
     }
 
     void switchesTheLayout() {

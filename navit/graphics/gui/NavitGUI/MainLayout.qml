@@ -343,6 +343,12 @@ Item {
         }
     }
 
+    SpeedState {
+        id: speedState
+
+        navit: NavitController
+    }
+
     RouteController {
         id: routeController
 
@@ -699,9 +705,10 @@ Item {
             x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
             anchors.verticalCenterOffset: parent.height / 4 - height / 2
             anchors.verticalCenter: parent.verticalCenter
-            speed: navigationState.speed
-            speedLimit: navigationState.speedLimit
-            speedUnit: "km/h"
+            speed: speedState.speed
+            speedLimit: speedState.limit
+            speedUnit: speedState.unit
+            tooFast: speedState.tooFast
         }
 
         Rectangle {

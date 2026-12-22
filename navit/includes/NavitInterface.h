@@ -26,6 +26,7 @@ class Navigation;
 class Router;
 class SpeechService;
 class Tracking;
+struct NavitSpeedWarningConfig;
 
 /**
  * @brief Where the active vehicle is, matched to the street if tracking is enabled
@@ -107,6 +108,8 @@ class NavitInterface {
     virtual QString getRenderer() const = 0;
     /** See NavitConfig::getScreenInsets() */
     virtual QMargins getScreenInsets() const = 0;
+    /** See NavitConfig::getSpeedWarning() */
+    virtual NavitSpeedWarningConfig getSpeedWarning() const = 0;
 
     /**
      * @brief Use another vehicle, which is where the position comes from

@@ -37,10 +37,28 @@ navit_add_plugin(
     gui/routecontroller.h
     gui/routecontroller.cpp
     gui/searchcontroller.h
+    gui/speedstate.h
+    gui/speedstate.cpp
     gui/windowinsets.h
     QNavitQuick_2.h
     QNavitQuick_2.cpp
     ${GUI_QT_QML_QRC})
+
+# The sound of the speed warning, see "speed_warning" in navit.json
+if(TARGET Qt6::Multimedia)
+    target_sources(graphics_qt PRIVATE gui/warningsound.h gui/warningsound.cpp)
+    qt_add_resources(
+        graphics_qt
+        warning_sound
+        PREFIX
+        /sounds
+        BASE
+        gui
+        FILES
+        gui/warning.wav)
+    target_link_libraries(graphics_qt PRIVATE Qt6::Multimedia)
+    target_compile_definitions(graphics_qt PRIVATE NAVIT_HAVE_QT_MULTIMEDIA=1)
+endif()
 
 # The map drawn by the graphics hardware, NavitMap is used if it isn't available. There are two ways to draw the same
 # tiles
