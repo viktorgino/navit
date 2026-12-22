@@ -262,6 +262,13 @@ class TestGui : public QObject {
         const QPointF center(m_window->width() * 0.6, m_window->height() * 0.4); /* next to the sheet */
         m_window->grabWindow();
 
+        /* The vehicle of the demo plugin drives as soon as there is a route. On a slow computer it would reach a place
+         * nearby, which ends the navigation, before the test looks. */
+        const auto start_far_away = [&] {
+            QTRY_COMPARE(m_navit->getVehicleState().speed, 0); /* it reports its own position until it stands */
+            struct pcoord start = place(48.0970, 11.4993);
+            m_navit->set_position(&start);
+        };
         QSemaphore finish;
         const auto navigate = [&](bool is_blocked) {
             const QPoint selected = controller->coordinate();
@@ -289,6 +296,8 @@ class TestGui : public QObject {
         const QPoint empty = coordinate(48.0990, 11.5020);
         QVERIFY(show_at(empty, center));
         QVERIFY(!pin->isVisible());
+        start_far_away();
+        if (QTest::currentTestFailed()) return;
         const QSemaphoreReleaser releaser(finish); /* also if something fails before */
         CoreThread::run([&] { finish.acquire(); });
         QTest::mouseClick(m_window, Qt::RightButton, {}, center.toPoint());
@@ -304,6 +313,8 @@ class TestGui : public QObject {
         /* a point of interest, only this renderer knows where they are on the screen */
         if (gpu) {
             const QPoint restaurant = coordinate(48.1010, 11.5020);
+            start_far_away();
+            if (QTest::currentTestFailed()) return;
             map->property("controller").value<QObject *>()->setProperty("zoomLevel", 17);
             QVERIFY(show_at(restaurant, center));
             auto *labels = map->property("labelController").value<QObject *>();
