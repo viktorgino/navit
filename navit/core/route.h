@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -12,6 +13,7 @@
 
 #include "core/coordinates.h"
 #include "core/item_type.h"
+#include "core/maneuver.h"
 #include "navit_core_export.h"
 
 /**
@@ -89,6 +91,7 @@ struct NAVIT_CORE_EXPORT RouteResult {
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
     Point2i startPos{};
     std::vector<RouteWaypoint> waypoints;
+    std::vector<RouteManeuver> maneuvers; /**< In the order of the way, added by the router, see find_maneuvers() */
 
     /** Calculate the totals and the distances and durations to the segments, after all segments were added */
     void finalize();
@@ -104,6 +107,17 @@ struct NAVIT_CORE_EXPORT RouteResult {
      */
     std::vector<PointList> geometryAhead(
         const RouteProgress &progress, std::optional<double> distance = std::nullopt) const;
+
+    /**
+     * @brief Get what the driver still has to do, the next maneuver first
+     *
+     * Doesn't go through the ones that were passed.
+     *
+     * @param count Not more than this
+     * @return They exist as long as the route
+     */
+    std::vector<const RouteManeuver *> maneuversAhead(
+        const RouteProgress &progress, std::size_t count = std::numeric_limits<std::size_t>::max()) const;
 };
 
 /**

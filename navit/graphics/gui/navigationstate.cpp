@@ -21,7 +21,8 @@ NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     connect(signal, &NavitSignals::destinationChanged, this, &NavigationReader::read);
     connect(signal, &NavitSignals::routeChanged, this, &NavigationReader::read);
     if (const Navigation *navigation = navit.get_navigation()) {
-        connect(navigation, &Navigation::maneuversUpdated, this, &NavigationReader::read);
+        connect(navigation, &Navigation::maneuversChanged, this, &NavigationReader::read);
+        connect(navigation, &Navigation::nextManeuverChanged, this, &NavigationReader::read);
         connect(navigation, &Navigation::statusChanged, this, &NavigationReader::read);
     }
 }
@@ -31,17 +32,12 @@ void NavigationReader::read() {
     if (const Navigation *navigation = m_navit.get_navigation()) {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
-        const QList<Maneuver> maneuvers = navigation->maneuvers();
-        for (const Maneuver &maneuver : maneuvers) {
-            if (!maneuver.longText.isEmpty()) ret.directions << maneuver.longText;
-        }
-        if (!maneuvers.isEmpty()) {
-            const Maneuver &next = maneuvers.first();
-            if (!next.iconId.isEmpty())
-                ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(next.iconId)));
-            ret.nextTurnDistance = Navigation::formatDistance(next.distance, ret.imperial);
-            ret.nextTurn = street_label(next.streetName, next.streetNameSystematic);
-            if (ret.nextTurn.isEmpty()) ret.nextTurn = next.shortText;
+        if (const std::optional<Maneuver> next = navigation->nextManeuver()) {
+            if (!next->iconId.isEmpty())
+                ret.nextTurnIcon = QUrl::fromLocalFile(QString("%1_bk.svg").arg(Graphics::icon_path(next->iconId)));
+            ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
+            ret.nextTurn = street_label(next->streetName, next->streetNameSystematic);
+            if (ret.nextTurn.isEmpty()) ret.nextTurn = next->shortText;
         }
     }
     if (const Router *router = m_navit.get_route()) {
@@ -87,7 +83,6 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
     const auto vehicle = [](const NavigationSnapshot &s) { return std::tie(s.street, s.speed, s.speedLimit); };
-    if (old.directions != m_state.directions) emit directionsChanged();
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
@@ -96,6 +91,16 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();
     }
+}
+
+QStringList NavigationState::directions() const {
+    QStringList ret;
+    if (const Navigation *navigation = m_navit ? m_navit->getNavit().get_navigation() : nullptr) {
+        for (const Maneuver &maneuver : navigation->maneuvers()) {
+            if (!maneuver.longText.isEmpty()) ret << maneuver.longText;
+        }
+    }
+    return ret;
 }
 
 QString NavigationState::distance() const {

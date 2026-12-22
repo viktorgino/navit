@@ -992,7 +992,7 @@ void Router::computeSync() {
     }
     RouteResult res =
         solve(*g, m_start.pos, m_start.item, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
-    applyRoute(prepare(std::move(res)), g);
+    applyRoute(prepare(std::move(res), g.get()), g);
 }
 
 void Router::triggerUpdate(bool rebuildGraph, bool async) {
@@ -1058,9 +1058,11 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
             if (canceled->load(std::memory_order_relaxed)) return;
         }
 
+        std::shared_ptr<const RouteLocator> route = prepare(std::move(res), g.get(), canceled.get());
+        if (canceled->load(std::memory_order_relaxed)) return;
         QMetaObject::invokeMethod(
             this,
-            [this, canceled, route = prepare(std::move(res)), g = std::move(g)]() mutable {
+            [this, canceled, route = std::move(route), g = std::move(g)]() mutable {
                 if (canceled->load(std::memory_order_relaxed)) return;
                 if (m_canceled == canceled) m_canceled.reset();
                 applyRoute(std::move(route), std::move(g));
@@ -1069,8 +1071,10 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
     });
 }
 
-std::shared_ptr<const RouteLocator> Router::prepare(RouteResult route) {
+std::shared_ptr<const RouteLocator> Router::prepare(
+    RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled) {
     route.number = ++m_lastNumber;
+    route.maneuvers = find_maneuvers(route, graph, canceled);
     return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
 }
 
@@ -1098,7 +1102,7 @@ void Router::applyEmptyRoute(RouteStatus status) {
     empty.pro = m_pro;
     empty.status = status;
     empty.waypoints = m_waypoints;
-    applyRoute(prepare(std::move(empty)), nullptr);
+    applyRoute(prepare(std::move(empty), nullptr), nullptr);
 }
 
 std::shared_ptr<const RouteResult> Router::result() const {

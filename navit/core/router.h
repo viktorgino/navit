@@ -256,8 +256,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void triggerUpdate(bool rebuildGraph, bool async);
     /** Move forward on the current route, @return `false` if a new one is needed */
     bool tryIncrementalUpdate();
-    /** Make a route ready to be shared, on any thread */
-    std::shared_ptr<const RouteLocator> prepare(RouteResult route);
+    /** Find the maneuvers of a route and make it ready to be shared, on any thread. Reads from the map. */
+    std::shared_ptr<const RouteLocator> prepare(
+        RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
     void applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph);
     void applyEmptyRoute(RouteStatus status);
 };

@@ -82,6 +82,16 @@ std::vector<PointList> RouteResult::geometryAhead(const RouteProgress &progress,
     return ret;
 }
 
+std::vector<const RouteManeuver *> RouteResult::maneuversAhead(const RouteProgress &progress, std::size_t count) const {
+    std::vector<const RouteManeuver *> ret;
+    const auto first =
+        std::ranges::partition_point(maneuvers, [&](const RouteManeuver &m) { return m.segment < progress.segment; });
+    for (auto it = first; it != maneuvers.end() && ret.size() < count; ++it) {
+        if (progress.segment >= it->firstSegment && (progress.turnAround || !it->onlyTurnAround)) ret.push_back(&*it);
+    }
+    return ret;
+}
+
 // ---- RouteLocator
 
 RouteLocator::RouteLocator(std::shared_ptr<const RouteResult> route) : m_route(std::move(route)) {
