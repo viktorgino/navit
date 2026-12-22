@@ -80,7 +80,7 @@ void GraphicsQt::collect_overlays(QList<GraphicsFrame::Overlay> &overlays) const
 
 GraphicsFrame GraphicsQt::frame() const {
     QMutexLocker locker(&m_root.m_frame_mutex);
-    GraphicsFrame frame{m_front, m_front_background, {}};
+    GraphicsFrame frame{m_front, m_front_background, {}, m_front_view};
     /* disable on root pane disables ALL overlays (for drag of background) */
     if (!m_disable) collect_overlays(frame.overlays);
     return frame;
@@ -286,11 +286,13 @@ void GraphicsQt::begin_draw(bool keep_content) {
  */
 void GraphicsQt::end_draw() {
     m_painter.reset();
+    const Transform *view = m_parent ? nullptr : m_root.m_navit->getNavit().get_trans();
     {
         QMutexLocker locker(&m_root.m_frame_mutex);
         std::swap(m_front, m_back);
         m_front_position = m_position;
         if (m_background_gc) m_front_background = m_background_gc->brush().color();
+        if (view) m_front_view = *view;
     }
 
     NavitController &navitController = *m_root.m_navit;
@@ -298,8 +300,7 @@ void GraphicsQt::end_draw() {
         emit navitController.overlayUpdated();
     }
     else {
-        Transform *trans = navitController.getNavit().get_trans();
-        emit navitController.mapUpdated(trans ? trans->scale() : 0);
+        emit navitController.mapUpdated(view ? view->scale() : 0);
     }
 }
 

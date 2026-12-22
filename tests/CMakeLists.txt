@@ -80,7 +80,7 @@ if(TARGET graphics_qt)
     set_target_properties(test_screens PROPERTIES AUTORCC ON)
     target_link_libraries(test_screens PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     if(NAVIT_USE_GPU_RENDERER)
-        add_test(NAME test_gui_gpu COMMAND test_gui showsTheMap opensTheMenus hasNoWarnings)
+        add_test(NAME test_gui_gpu COMMAND test_gui showsTheMap opensTheMenus navigatesFromTheMap hasNoWarnings)
         set_tests_properties(test_gui_gpu PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;NAVIT_RENDERER=gpu")
         if(WIN32)
             set_tests_properties(test_gui_gpu PROPERTIES ENVIRONMENT_MODIFICATION

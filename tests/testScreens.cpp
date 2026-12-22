@@ -12,6 +12,8 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "graphics/gui/placecontroller.h"
+#include "graphics/gui/routecontroller.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
 
@@ -154,7 +156,7 @@ class TestScreens : public QObject {
      */
     void check(QQuickItem *item, const QImage &picture) {
         /* the texts of the map and the ones for developers are something else */
-        if (!item->isVisible() || item->objectName() == "debugTexts") return;
+        if (!item->isVisible() || item->opacity() == 0 || item->objectName() == "debugTexts") return;
         if (QByteArray(item->metaObject()->className()).startsWith("MapView")) return;
 
         const QRectF shown = visiblePart(item);
@@ -287,7 +289,7 @@ class TestScreens : public QObject {
     }
 
     void click(QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
-        QTest::mouseClick(m_gui.window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        m_gui.click(item, button);
         finishAnimations();
     }
 
@@ -345,7 +347,7 @@ class TestScreens : public QObject {
         m_theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
         QVERIFY(m_theme);
         QGuiApplication::styleHints()->setCursorFlashTime(0);
-        setSize(displays[0]); /* it could have the size of the last run */
+        setSize(displays[0]);
         if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
         replace("MapNavigationBar", "arrivalTime", "10:42");
@@ -449,17 +451,124 @@ class TestScreens : public QObject {
         }
     }
 
-    void placePopup() {
-        const std::pair<const char *, const char *> places[] = {
-            {"popup", "Hauptstraße 12a, 80331 Alphastadt, Germany"},
-            {"popup-position", ""}, /* there is no address at this place */
-        };
-        for (const auto &[name, label] : places) {
-            QVERIFY(QMetaObject::invokeMethod(
-                m_layout, "openPinpoint", QVariant(QPoint(300, 100)), QVariant(QPoint(0, 0)), QVariant(label)));
-            show(name, overlay());
-            if (QTest::currentTestFailed()) return;
+    void openPlace(double lat, double lng, const QString &label) {
+        const struct pcoord c = GuiFixture::place(lat, lng);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(label)));
+        finishAnimations();
+    }
+
+    void clickButton(const QString &name) {
+        const QQuickItem *button = m_gui.findButton(name);
+        QVERIFY2(button, qPrintable(name));
+        m_gui.click(button);
+        finishAnimations();
+    }
+
+    /** The sheet of a place in all of its states */
+    void place() {
+        QQuickItem *sheet = item("PlaceSheet");
+        openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show("place", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Save");
+        clickButton("Copy coordinates");
+        show("place-saved", sheet);
+        if (QTest::currentTestFailed()) return;
+
+        /* there is no address at this place */
+        openPlace(0, 0, "");
+        QTRY_VERIFY(!m_layout->findChild<PlaceController *>()->isSearching());
+        QQuickItem *developer = findText("Set as position")->parentItem();
+        QVERIFY(!developer->isVisible());
+        show("place-position", sheet);
+        if (QTest::currentTestFailed()) return;
+        developer->setVisible(true);
+        show("place-developer", sheet);
+        developer->setVisible(false);
+        if (QTest::currentTestFailed()) return;
+
+        /* a route with a stop */
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031), stop = GuiFixture::place(48.1006, 11.503);
+        m_gui.navit->set_destination(&end, "Hafenweg 3, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        m_gui.navit->add_stop({{stop.x, stop.y}, stop.pro}, "Petrol station", 0);
+        QTRY_COMPARE(m_layout->findChild<RouteController *>()->destinations().size(), 2);
+        finishAnimations();
+        openPlace(48.1022, 11.5033, "Hafenweg 1, 80331 Alphastadt");
+        show("place-route");
+        if (QTest::currentTestFailed()) return;
+        clickButton("Add stop");
+        QCOMPARE(sheet->property("stopPosition").toInt(), 1);
+        show("place-stop", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Earlier");
+        show("place-stop-first", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Later");
+        clickButton("Later");
+        show("place-stop-last", sheet);
+        if (QTest::currentTestFailed()) return;
+
+        /* there is less space next to the instructions */
+        QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
+        QTRY_VERIFY(item("Instructions")->property("visible").toBool());
+        QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
+        openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show("place-navigation");
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result().segments.empty());
+    }
+
+    /** Wherever the place is, its pin can be seen next to the sheet */
+    void pinIsVisible() {
+        QQuickItem *sheet = item("PlaceSheet"), *pin = item("MapPin"), *gauge = item("SpeedGauge");
+        std::vector<Display> sizes(std::begin(displays), std::end(displays));
+        sizes.push_back({{800, 480}, 6.2});
+        sizes.push_back({{480, 800}, 5.2});
+        for (const Display &display : sizes) {
+            setSize(display);
+            for (const QPointF &part : {QPointF(0.05, 0.95), {0.2, 0.5}, {0.5, 0.02}, {0.95, 0.7}, {0.6, 0.4}}) {
+                setMap();
+                finishAnimations();
+                QPoint coordinate;
+                QVERIFY(QMetaObject::invokeMethod(
+                    item("MapView2D"), "coordinateAt", Q_RETURN_ARG(QPoint, coordinate),
+                    int(part.x() * display.size.width()), int(part.y() * display.size.height())));
+                QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(coordinate), QVariant("Hafenweg 3")));
+                const QRectF window(QPointF(), display.size);
+                const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+                /* it is only drawn at its new place some time later */
+                const auto is_visible = [&] {
+                    return window.contains(rect(pin)) && !rect(pin).intersects(rect(sheet)) &&
+                           !rect(pin).intersects(rect(gauge));
+                };
+                QTRY_VERIFY2(
+                    is_visible(), qPrintable(QString("%1x%2: %3,%4")
+                                                 .arg(display.size.width())
+                                                 .arg(display.size.height())
+                                                 .arg(rect(pin).x())
+                                                 .arg(rect(pin).y())));
+                /* the screen is turned */
+                const QSize turned = display.size.transposed();
+                setSize({turned, display.density});
+                finishAnimations();
+                const auto is_visible_turned = [&] {
+                    return QRectF(QPointF(), turned).contains(rect(pin)) && !rect(pin).intersects(rect(sheet)) &&
+                           !rect(pin).intersects(rect(gauge));
+                };
+                QTRY_VERIFY2(
+                    is_visible_turned(), qPrintable(QString("%1x%2").arg(turned.width()).arg(turned.height())));
+                QTest::qWait(50); /* also with the last picture */
+                QVERIFY(is_visible_turned());
+                setSize(display);
+                finishAnimations();
+                QVERIFY(window.contains(rect(sheet)));
+                QVERIFY(!rect(sheet).intersects(rect(item("MapNavigationBar"))));
+                QVERIFY(!rect(sheet).intersects(rect(gauge)));
+                QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+            }
         }
+        setSize(displays[0]);
     }
 
     void search() {

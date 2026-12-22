@@ -62,17 +62,41 @@ class GuiFixture {
         return {projection_mg, c.x, c.y};
     }
 
+    /** Whether an item has a type of QML, or one that is made from it */
+    static bool hasType(const QQuickItem *item, const QByteArray &type) {
+        for (const QMetaObject *meta = item->metaObject(); meta; meta = meta->superClass()) {
+            if (QByteArray(meta->className()).startsWith(type)) return true;
+        }
+        return false;
+    }
+
     /** Find an item by the name of its type in QML, also if it isn't visible */
     static QList<QQuickItem *> findItems(QQuickItem *parent, const QByteArray &type) {
         QList<QQuickItem *> ret;
         for (QQuickItem *item : parent->childItems()) {
-            if (QByteArray(item->metaObject()->className()).startsWith(type)) ret << item;
+            if (hasType(item, type)) ret << item;
             ret << findItems(item, type);
         }
         return ret;
     }
 
     QQuickItem *findItem(const QByteArray &type) const { return findItems(layout, type).value(0); }
+
+    /** Find a button that can be seen by its text or the name of its icon */
+    QQuickItem *findButton(const QString &name) const {
+        for (QQuickItem *button : findItems(layout, "ThemeButton")) {
+            const bool found =
+                button->property("text").toString() == name || button->property("icon").toUrl().fileName() == name;
+            if (found && button->isVisible()) return button;
+        }
+        return nullptr;
+    }
+
+    /** Press and release a button of the mouse in the middle of an item */
+    void click(const QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) const {
+        window->grabWindow(); /* what has changed gets its place with the next picture */
+        QTest::mouseClick(window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+    }
 
     /** Write a file with positions into the temporary folder */
     void writeTrack(const QString &name, const std::vector<PositionRecord> &records) {
@@ -126,8 +150,10 @@ class GuiFixture {
         engine->load(QUrl("qrc:/mainWindow.qml"));
         window = qobject_cast<QQuickWindow *>(engine->rootObjects().value(0));
         QVERIFY2(window, qPrintable(warnings.join('\n')));
+        window->resize(800, 480); /* it would have the size of the last run otherwise */
         layout = findItems(window->contentItem(), "MainLayout").value(0);
         QVERIFY(layout);
+        QTRY_COMPARE(layout->size().toSize(), QSize(800, 480));
     }
 
     void stop() {

@@ -1,8 +1,17 @@
 #include "placecontroller.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
+
 #include "core/map_transform.h"
 
+/** In ms. The user has to see that something happens, an address usually takes less than 200 ms. */
+static constexpr int max_label_time = 1000;
+
 PlaceController::PlaceController(QObject *parent) : QObject(parent) {
+    m_label_timer.setSingleShot(true);
+    m_label_timer.setInterval(max_label_time);
+    connect(&m_label_timer, &QTimer::timeout, this, &PlaceController::labelReady);
     connect(&m_service, &SearchService::addressFound, this, [this](const Address &address) {
         showAddress(address.toString());
     });
@@ -43,6 +52,7 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
 void PlaceController::clear() {
     m_request++;
     m_service.cancel();
+    m_label_timer.stop();
     if (m_position.isEmpty()) return;
     m_place = {};
     m_position.clear();
@@ -61,4 +71,17 @@ void PlaceController::showAddress(const QString &address) {
     m_address = address;
     m_searching = false;
     emit addressChanged();
+    if (m_label_timer.isActive()) {
+        m_label_timer.stop();
+        emit labelReady();
+    }
 }
+
+void PlaceController::requestLabel() {
+    if (m_searching)
+        m_label_timer.start();
+    else if (!m_position.isEmpty())
+        emit labelReady();
+}
+
+void PlaceController::copyPosition() const { QGuiApplication::clipboard()->setText(m_position); }

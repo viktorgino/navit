@@ -140,9 +140,10 @@ set(NAVIT_GUI_QML_FILES
     MainLayout.qml
     MapControls.qml
     MapNavigationBar.qml
-    MapPinpointPopup.qml
+    MapPin.qml
     MapView2D.qml
     MenuDrawer.qml
+    PlaceSheet.qml
     POIs.qml
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml

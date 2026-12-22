@@ -8,13 +8,15 @@ Rectangle {
     property alias icon: image.source
     property alias text: label.text
     property alias textSize: label.font.pixelSize
+    //* What most people want to do here
+    property bool primary: false
 
     signal clicked()
 
     implicitWidth: Theme.touchSize
     implicitHeight: Theme.touchSize
     radius: Math.min(width, height) / 2
-    color: mouseArea.pressed ? Theme.highlight : Theme.surface
+    color: mouseArea.pressed ? Theme.highlight : (primary ? Theme.positiveButton : Theme.surface)
     border.color: Theme.border
     border.width: 1
 
@@ -35,8 +37,10 @@ Rectangle {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
-        color: Theme.foreground
+        color: root.primary && !mouseArea.pressed ? Theme.buttonText : (root.enabled ? Theme.foreground : Theme.disabled)
         font.pixelSize: Theme.textSize
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: Theme.smallTextSize
     }
 
     MouseArea {

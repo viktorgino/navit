@@ -9,19 +9,67 @@ Item {
     readonly property var navit1: mapLoader.item
     //* Of the bars at the bottom
     readonly property int barHeight: Math.max(Theme.touchSize, Math.min(Theme.touchSize * 1.3, width > height ? height * 0.15 : width * 0.2))
+    //* The map stays where it is while a place is selected, and follows the vehicle again afterwards
+    property bool followAfterPlace: false
+    //* The user has moved the map while a place was selected
+    property bool movedFromPlace: false
+    //* How often the map was moved to show the place
+    property int placeMoves: 0
+    //* The part of the map that isn't covered by the sheet of a place
+    readonly property rect freeArea: {
+        const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
+        const right = placeSheet.beside ? speedGauge.x : controls.width;
+        const top = instructions.visible ? instructions.y + instructions.height : 0;
+        const bottom = placeSheet.beside ? mapNavigationBar.y : placeSheet.y;
+        return Qt.rect(controls.x + left, controls.y + top, right - left, bottom - top);
+    }
 
     /**
      * Show what can be done with a place on the map
      *
-     * @param position where the place is on the screen
      * @param coordinate map coordinate of the place
      * @param label name of the place, its address is searched if this is empty
      */
-    function openPinpoint(position, coordinate, label) {
-        pinpointPopup.mouseY = position.y - insets.top;
-        pinpointPopup.mouseX = position.x - insets.left;
+    function openPlace(coordinate, label) {
+        if (state === "mapControlsVisible")
+            state = prevState;
+
+        if (!placeSheet.visible)
+            followAfterPlace = navit1.followVehicle;
+
+        movedFromPlace = false;
+        placeMoves = 0;
+        navit1.followVehicle = false;
         placeController.select(coordinate, label);
-        pinpointPopup.open();
+        showPlace();
+    }
+
+    /**
+     * Move the map if the pin would be covered
+     *
+     * The position on the screen is the one of the last picture of the map, which can be older than the size of the
+     * window. That is why this is done again with the next pictures, but not forever if there is no space.
+     */
+    function showPlace() {
+        if (!placeSheet.visible || movedFromPlace || placeMoves >= 5)
+            return ;
+
+        const area = freeArea;
+        const position = navit1.positionOf(placeController.coordinate);
+        if (!position || position.x < area.left + mapPin.width / 2 || position.x > area.right - mapPin.width / 2 || position.y < area.top + mapPin.height || position.y > area.bottom) {
+            placeMoves++;
+            navit1.showAt(placeController.coordinate, Qt.point(area.x + area.width / 2, area.y + (area.height + mapPin.height) / 2));
+        }
+    }
+
+    function closePlace() {
+        if (!placeSheet.visible)
+            return ;
+
+        placeController.clear();
+        if (followAfterPlace)
+            navit1.followVehicle = true;
+
     }
 
     height: parent.height
@@ -29,6 +77,12 @@ Item {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
 
+        closePlace();
+    }
+    // the size of the window or the instructions
+    onFreeAreaChanged: {
+        placeMoves = 0;
+        showPlace();
     }
     states: [
         State {
@@ -391,27 +445,42 @@ Item {
 
     Connections {
         function onLeftButtonClicked(position) {
-            if (__root.state == "")
+            if (placeSheet.visible)
+                __root.closePlace();
+            else if (__root.state == "")
                 mapControls.showControls();
-
         }
 
         function onRightButtonClicked(position) {
-            navit1.followVehicle = false;
-            __root.openPinpoint(position, navit1.coordinateAt(position.x, position.y), "");
+            __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
         }
 
         function onPositionChanged() {
             mapControls.restartTimer();
+            __root.followAfterPlace = false;
+            __root.movedFromPlace = true;
+        }
+
+        function onViewChanged() {
+            // after onPositionChanged()
+            Qt.callLater(__root.showPlace);
         }
 
         // only the 3D map knows what is selected
         function onPoiClicked(label, coordinate, position) {
-            __root.openPinpoint(position, coordinate, label);
+            __root.openPlace(coordinate, label);
         }
 
         target: navit1
         ignoreUnknownSignals: true
+    }
+
+    MapPin {
+        id: mapPin
+
+        map: __root.navit1
+        coordinate: placeController.coordinate
+        active: placeSheet.visible
     }
 
     // Everything but the map keeps away from the edges that can't be used
@@ -467,6 +536,9 @@ Item {
             pitch: navit1 ? navit1.pitch : 0
             orientation: navit1 ? navit1.orientation : 0
             autoZoom: navit1 ? navit1.autoZoom : false
+            // the sheet needs the space
+            opacity: placeSheet.visible ? 0 : 1
+            enabled: !placeSheet.visible
             onDimensionClicked: {
                 restartTimer();
                 if (navit1.pitch != 0)
@@ -567,6 +639,9 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: 0
             visible: false
+            // the sheet needs the space
+            opacity: placeSheet.visible ? 0 : 1
+            enabled: !placeSheet.visible
             onPoisClicked: {
                 __root.state = "routeOverviewPOIs";
                 searchDrawer.searchPOIs("");
@@ -603,7 +678,8 @@ Item {
         ThemeButton {
             id: recenterButton
 
-            x: navit1 && navit1.followVehicle ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            // closing the sheet of a place does the same
+            x: placeSheet.visible || (navit1 && navit1.followVehicle) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
@@ -625,18 +701,42 @@ Item {
         SpeedGauge {
             id: speedGauge
 
+            readonly property real normalY: parent.height * 3 / 4 - height
+
             x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
-            anchors.verticalCenterOffset: parent.height / 4 - height / 2
-            anchors.verticalCenter: parent.verticalCenter
+            y: placeSheet.visible && !placeSheet.beside ? Math.min(normalY, placeSheet.y - height - Theme.spacing) : normalY
             speed: speedState.speed
             speedLimit: speedState.limit
             speedUnit: speedState.unit
             tooFast: speedState.tooFast
         }
 
+        // Next to the place if the screen is wide, otherwise below it
+        PlaceSheet {
+            id: placeSheet
+
+            readonly property bool beside: parent.width > parent.height
+            readonly property real margin: parent.width * 0.025
+
+            x: margin
+            y: mapNavigationBar.y - height - Theme.spacing
+            width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
+            height: implicitHeight
+            visible: placeController.position !== ""
+            place: placeController
+            route: routeController
+            onClosed: __root.closePlace()
+            onNavigated: {
+                // the route is shown now
+                __root.followAfterPlace = false;
+                __root.closePlace();
+            }
+        }
+
         Rectangle {
             id: overlay
 
+            objectName: "overlay"
             color: "transparent"
             visible: false
             anchors.fill: parent
@@ -653,41 +753,6 @@ Item {
                 }
             }
 
-        }
-
-        MapPinpointPopup {
-            id: pinpointPopup
-
-            property real mouseX: 0
-            property real mouseY: 0
-
-            label: placeController.label
-            position: placeController.position
-            width: Math.min(implicitWidth, parent.width)
-            horizontalPosition: mouseX + width > parent.width ? "right" : "left"
-            verticalPosition: mouseY + height > parent.height ? "bottom" : "top"
-            x: horizontalPosition == "right" ? Math.max(0, mouseX - width) : mouseX
-            y: verticalPosition == "bottom" ? Math.max(0, mouseY - height) : mouseY
-            onClosed: placeController.clear()
-            onMenuItemClicked: (action) => {
-                switch (action) {
-                case "setDestination":
-                    routeController.setDestination(placeController.label, placeController.coordinate);
-                    break;
-                case "addStop":
-                    routeController.addStop(placeController.label, placeController.coordinate, 0);
-                    break;
-                case "setPosition":
-                    routeController.setPosition(placeController.coordinate);
-                    break;
-                case "bookmark":
-                    routeController.addBookmark(placeController.label, placeController.coordinate);
-                    break;
-                case "pois":
-                    break;
-                }
-                pinpointPopup.close();
-            }
         }
 
         SearchDrawer {
@@ -709,8 +774,7 @@ Item {
                 __root.prevState = "";
             }
             onPlaceRequested: (coordinate, label) => {
-                navit1.centerOn(coordinate);
-                __root.openPinpoint(Qt.point(__root.width / 2, __root.height / 2), coordinate, label);
+                __root.openPlace(coordinate, label);
             }
         }
 

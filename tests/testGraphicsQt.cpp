@@ -7,6 +7,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QSvgRenderer>
 #include <QTemporaryDir>
@@ -682,6 +683,36 @@ class TestGraphicsQt : public QObject {
         controller.clear();
         QCOMPARE(controller.label(), "");
         QCOMPARE(controller.address(), "");
+
+        /* somebody waits for the label, only for the place that is selected now */
+        QSignalSpy ready(&controller, SIGNAL(labelReady()));
+        controller.requestLabel();
+        QCOMPARE(ready.size(), 0);
+        controller.select({c.x, c.y}, "Home");
+        controller.requestLabel();
+        QCOMPARE(ready.size(), 1);
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        controller.select({c.x, c.y});
+        QCOMPARE(ready.size(), 1);
+        QTRY_COMPARE(controller.address(), "First Street");
+        QCOMPARE(ready.size(), 1);
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        controller.requestLabel();
+        QTRY_COMPARE(ready.size(), 2);
+        QCOMPARE(controller.label(), "First Street");
+
+        /* but not forever */
+        QSemaphore finish;
+        CoreThread::run([&] { finish.acquire(); });
+        controller.select({c.x, c.y});
+        controller.requestLabel();
+        QTRY_COMPARE(ready.size(), 3);
+        QCOMPARE(controller.label(), controller.position());
+        finish.release();
+        QTRY_COMPARE(controller.label(), "First Street");
+        QCOMPARE(ready.size(), 3);
     }
 
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.

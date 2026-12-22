@@ -7,6 +7,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
 #include "core/core_thread.h"
@@ -69,11 +70,20 @@ class PlaceController : public QObject {
     Q_INVOKABLE void select(QPoint coordinate, const QString &name = {});
     /** Forget the place, its address isn't needed any more */
     Q_INVOKABLE void clear();
+    /**
+     * @brief Emit labelReady() as soon as the place has its final label
+     *
+     * What is saved with it keeps this name. If the search takes too long the label is the position.
+     */
+    Q_INVOKABLE void requestLabel();
+    /** Put latitude and longitude into the clipboard */
+    Q_INVOKABLE void copyPosition() const;
 
    signals:
     void navitChanged();
     void placeChanged();
     void addressChanged();
+    void labelReady(); /**< See requestLabel(). Never comes for a place that isn't selected any more. */
 
    private:
     QPointer<NavitController> m_navit;
@@ -83,6 +93,7 @@ class PlaceController : public QObject {
     MapCoord m_place;
     QString m_position, m_name, m_address;
     bool m_searching = false;
+    QTimer m_label_timer; /**< Active while somebody waits for labelReady() */
 
     void search(int request, const std::vector<Map> &maps);
     void showAddress(const QString &address);

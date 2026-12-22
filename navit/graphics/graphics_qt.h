@@ -31,9 +31,11 @@
 #include <QPen>
 #include <QObject>
 #include <memory>
+#include <optional>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QDebug>
+#include "core/map_transform.h"
 #include "navitcontroller.h"
 #include "NavitInterfaces.h"
 
@@ -67,8 +69,9 @@ struct GraphicsFrame {
         QPoint position;
     };
     QImage map;
-    QColor background;       /**< Colour of the area which isn't covered by the map, invalid if there is none */
-    QList<Overlay> overlays; /**< Enabled overlays, bottom most first */
+    QColor background;             /**< Colour of the area which isn't covered by the map, invalid if there is none */
+    QList<Overlay> overlays;       /**< Enabled overlays, bottom most first */
+    std::optional<Transform> view; /**< Where the places of the map are in the picture, nothing before the first one */
 };
 
 class GraphicsQt;
@@ -154,6 +157,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     QImage m_front;
     QPoint m_front_position;
     QColor m_front_background;
+    std::optional<Transform> m_front_view; /**< Only set for the root graphics */
     bool m_disable = false;
     QList<GraphicsQt *> m_overlays; /**< Not owned, an overlay removes itself when it is destroyed */
 

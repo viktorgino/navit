@@ -894,9 +894,9 @@
         <file>NavitGUI/assets/compass-face.svg</file>
         <file>NavitGUI/assets/compass-north.svg</file>
         <file>NavitGUI/assets/compass-south.svg</file>
+        <file>NavitGUI/assets/map-pin.svg</file>
         <file>NavitGUI/assets/corner-arrow-left.svg</file>
         <file>NavitGUI/assets/corner-arrow-right.svg</file>
-        <file>NavitGUI/assets/corner-arrow.svg</file>
         <file>NavitGUI/assets/destination-view.png</file>
     </qresource>
 </RCC>

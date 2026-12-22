@@ -1,5 +1,6 @@
 #include "testMapPlugin.h"
 
+#include <QClipboard>
 #include <QSemaphore>
 #include <QSignalSpy>
 
@@ -7,6 +8,7 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 
@@ -30,6 +32,13 @@ class TestGui : public QObject {
             }
         }
         return false;
+    }
+
+    /** Nothing can be clicked while a drawer is moving */
+    void waitForTheDrawers() const {
+        const auto *overlay = m_layout->findChild<QQuickItem *>("overlay");
+        QVERIFY(overlay);
+        QTRY_VERIFY(!overlay->isVisible() && findItem("SearchDrawer")->x() <= -findItem("SearchDrawer")->width());
     }
 
     static struct pcoord place(double lat, double lng) { return GuiFixture::place(lat, lng); }
@@ -142,7 +151,7 @@ class TestGui : public QObject {
             if (text->property("text").toString() == "Tracking : true") tracking = text;
         }
         QVERIFY(tracking);
-        QTRY_VERIFY(!findItem("SearchDrawer")->isVisible()); /* it is still moving away */
+        waitForTheDrawers();
         for (const bool active : {false, true}) {
             QTest::mouseClick(m_window, Qt::LeftButton, {}, tracking->mapToScene(QPointF(5, 5)).toPoint());
             QTRY_COMPARE(m_navit->isTracking(), active);
@@ -150,21 +159,17 @@ class TestGui : public QObject {
         }
     }
 
-    /** The popup of a place is open at once, its address is searched by another thread */
+    /** The sheet of a place is open at once, its address is searched by another thread */
     void showsAPlace() {
-        QObject *popup = nullptr;
-        for (QObject *object : m_layout->findChildren<QObject *>()) {
-            if (QByteArray(object->metaObject()->className()).startsWith("MapPinpointPopup")) popup = object;
-        }
-        QVERIFY(popup);
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        QVERIFY(sheet);
         auto *controller = m_layout->findChild<PlaceController *>();
         QVERIFY(controller);
         QSignalSpy changed(controller, SIGNAL(addressChanged()));
         const auto open = [&](const struct pcoord &c, const char *name = "") {
-            QVERIFY(QMetaObject::invokeMethod(
-                m_layout, "openPinpoint", QVariant(QPoint(100, 100)), QVariant(QPoint(c.x, c.y)), QVariant(name)));
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
         };
-        const auto text = [&](const char *name) { return popup->property(name).toString(); };
+        const auto text = [&](const char *name) { return controller->property(name).toString(); };
 
         /* nobody has to wait if the core is busy, for example because it draws the map */
         const RecordingMap::Log &log = *RecordingMapFactory::log;
@@ -177,7 +182,7 @@ class TestGui : public QObject {
         started.acquire();
         const int before = log.count(thread);
         open(place(48.1004, 11.502));
-        const bool opened = popup->property("opened").toBool();
+        const bool opened = sheet->isVisible();
         const QString position = text("position"), label = text("label");
         finish.release();
         QVERIFY(opened);
@@ -205,13 +210,252 @@ class TestGui : public QObject {
         /* closing it ends the search */
         open(place(48.097, 11.4993));
         QVERIFY(controller->isSearching());
-        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
         QVERIFY(!controller->isSearching());
+        QVERIFY(!sheet->isVisible());
         QCOMPARE(text("label"), "");
         changed.clear();
         CoreThread::run([] {}, true);
         QTest::qWait(50);
         QCOMPARE(changed.size(), 0);
+    }
+
+    /** Tap on the map, and start the navigation from the sheet that opens. Both renderers have to do the same. */
+    void navigatesFromTheMap() {
+        QQuickItem *sheet = findItem("PlaceSheet"), *pin = findItem("MapPin");
+        auto *controller = m_layout->findChild<PlaceController *>();
+        QVERIFY(sheet && pin && controller);
+        const bool gpu = qgetenv("NAVIT_RENDERER") == "gpu";
+        QQuickItem *map = findItem(gpu ? "MapViewGpu" : "MapView2D");
+        QSignalSpy tapped(map, SIGNAL(leftButtonClicked(QPointF)));
+        QVERIFY(tapped.isValid());
+
+        const auto position_of = [&](QPoint coordinate) {
+            QVariant ret;
+            const bool called =
+                gpu ? QMetaObject::invokeMethod(
+                          map, "positionOf", Q_RETURN_ARG(QVariant, ret), Q_ARG(QVariant, coordinate))
+                    : QMetaObject::invokeMethod(map, "positionOf", Q_RETURN_ARG(QVariant, ret), coordinate);
+            return called && ret.isValid() ? ret.toPointF() : QPointF(-1, -1);
+        };
+        const auto show_at = [&](QPoint coordinate, QPointF position) {
+            const bool called = gpu ? QMetaObject::invokeMethod(map, "showAt", QVariant(coordinate), QVariant(position))
+                                    : QMetaObject::invokeMethod(map, "showAt", coordinate, position);
+            return called && QTest::qWaitFor([&] { return QLineF(position_of(coordinate), position).length() < 2; });
+        };
+        /* the tip of the pin is there */
+        const auto pin_position = [&] { return pin->mapToScene({pin->width() / 2, pin->height()}); };
+        const auto coordinate = [](double lat, double lng) {
+            const struct pcoord c = place(lat, lng);
+            return QPoint(c.x, c.y);
+        };
+        const RecordingMap::Log &log = *RecordingMapFactory::log;
+        const int before = log.count(QThread::currentThreadId());
+        const QPointF center(m_window->width() * 0.6, m_window->height() * 0.4); /* next to the sheet */
+        m_window->grabWindow();
+
+        const auto navigate = [&] {
+            const QPoint selected = controller->coordinate();
+            const QQuickItem *button = m_gui.findButton("Navigate");
+            QVERIFY(button);
+            m_gui.click(button);
+            QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
+            QVERIFY(!sheet->isVisible());
+            QCOMPARE(tapped.size(), 0); /* the map behind the button got nothing */
+            const RouteWaypoint destination = m_navit->get_route()->destinations()[0];
+            QCOMPARE(QPoint(destination.point.x, destination.point.y), selected);
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            m_navit->set_destination(nullptr, nullptr, 0);
+            QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+            m_layout->setState("");
+            waitForTheDrawers();
+        };
+
+        /* A place without a name. The address wasn't there yet when the button was pressed, but it is saved. */
+        waitForTheDrawers();
+        const QPoint empty = coordinate(48.0990, 11.5020);
+        QVERIFY(show_at(empty, center));
+        QVERIFY(!pin->isVisible());
+        QTest::mouseClick(m_window, Qt::RightButton, {}, center.toPoint());
+        QVERIFY(sheet->isVisible());
+        QVERIFY(pin->isVisible());
+        QVERIFY(QLineF(pin_position(), center).length() < 2);
+        QVERIFY(QLineF(controller->coordinate(), empty).length() < 20);
+        QVERIFY(controller->isSearching());
+        navigate();
+        if (QTest::currentTestFailed()) return;
+        const SavedPlace recent = m_navit->getBookmarks().recents().first();
+        QVERIFY2(recent.label.startsWith("Near "), qPrintable(recent.label));
+
+        /* a point of interest, only this renderer knows where they are on the screen */
+        if (gpu) {
+            const QPoint restaurant = coordinate(48.1010, 11.5020);
+            map->property("controller").value<QObject *>()->setProperty("zoomLevel", 17);
+            QVERIFY(show_at(restaurant, center));
+            auto *labels = map->property("labelController").value<QObject *>();
+            QTRY_VERIFY_WITH_TIMEOUT(
+                [&] {
+                    QVariantMap poi;
+                    QMetaObject::invokeMethod(labels, "poiAt", Q_RETURN_ARG(QVariantMap, poi), center.x(), center.y());
+                    return poi["text"] == "Zum Löwen";
+                }(),
+                30000);
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, center.toPoint());
+            QVERIFY(sheet->isVisible());
+            QCOMPARE(controller->label(), "Zum Löwen");
+            QVERIFY(QLineF(pin_position(), center).length() < 10); /* 8 pixels are one unit of the map */
+            navigate();
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(m_navit->getBookmarks().recents().first().label, "Zum Löwen");
+        }
+        QCOMPARE(log.count(QThread::currentThreadId()), before);
+    }
+
+    /** The map doesn't move while a place is selected, and follows the vehicle again afterwards */
+    void keepsThePlaceInView() {
+        QQuickItem *sheet = findItem("PlaceSheet"), *pin = findItem("MapPin"), *map = findItem("MapView2D");
+        waitForTheDrawers();
+        const auto follow = [&] {
+            map->setProperty("followVehicle", true);
+            QTRY_VERIFY(map->property("followVehicle").toBool());
+        };
+        const QPoint empty(m_window->width() * 0.6, m_window->height() * 0.4); /* next to the sheet */
+        follow();
+        QTest::mouseClick(m_window, Qt::RightButton, {}, empty);
+        QVERIFY(sheet->isVisible());
+        QTRY_VERIFY(!m_navit->isFollowingVehicle());
+        /* a tap on the map closes it */
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, empty);
+        QVERIFY(!sheet->isVisible());
+        QVERIFY(!pin->isVisible());
+        QTRY_VERIFY(m_navit->isFollowingVehicle());
+        QCOMPARE(m_layout->state(), "");
+
+        /* the button does the same, and a click between the buttons does nothing */
+        QTRY_VERIFY(map->property("followVehicle").toBool());
+        QTest::mouseClick(m_window, Qt::RightButton, {}, empty);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, sheet->mapToScene({3, sheet->height() / 2}).toPoint());
+        QTest::mouseClick(m_window, Qt::RightButton, {}, sheet->mapToScene({3, sheet->height() / 2}).toPoint());
+        QVERIFY(sheet->isVisible());
+        m_gui.click(m_gui.findButton("md-close.svg"));
+        QVERIFY(!sheet->isVisible());
+        QTRY_VERIFY(m_navit->isFollowingVehicle());
+
+        /* another place while the first one is still selected */
+        QTRY_VERIFY(map->property("followVehicle").toBool());
+        QTest::mouseClick(m_window, Qt::RightButton, {}, empty);
+        QTest::mouseClick(m_window, Qt::RightButton, {}, empty + QPoint(20, 0));
+        m_layout->setState("menuDrawerOpen"); /* there is no space for both */
+        QVERIFY(!sheet->isVisible());
+        QTRY_VERIFY(m_navit->isFollowingVehicle());
+        m_layout->setState("");
+        waitForTheDrawers();
+
+        /* the user looks at something else, the pin moves together with the map */
+        QTRY_VERIFY(map->property("followVehicle").toBool());
+        QTest::mouseClick(m_window, Qt::RightButton, {}, empty);
+        const QPointF before = pin->position();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, {500, 150});
+        for (int x = 500; x <= 560; x += 5) QTest::mouseMove(m_window, {x, 150});
+        QVERIFY(pin->x() > before.x() + 20);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, {560, 150});
+        CoreThread::run([] {}, true);
+        QTest::qWait(0);
+        QVERIFY(std::abs(pin->x() - before.x() - 60) < 15);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        CoreThread::run([] {}, true);
+        QVERIFY(!m_navit->isFollowingVehicle());
+        follow();
+    }
+
+    /** Buttons of the sheet that don't start the navigation */
+    void savesAPlace() {
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        BookmarksStore &store = m_navit->getBookmarks();
+        const struct pcoord c = place(48.1004, 11.502);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("")));
+        m_gui.click(m_gui.findButton("Copy coordinates"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), "48.10040, 11.50200");
+        QVERIFY(m_gui.findButton("Copied"));
+
+        /* it is saved with its address, and only once */
+        QVERIFY(store.favourites().isEmpty());
+        m_gui.click(m_gui.findButton("Save"));
+        QTRY_COMPARE(store.favourites().size(), 1);
+        QVERIFY(store.favourites()[0].label.startsWith("Hauptstra\u00dfe"));
+        QVERIFY(sheet->isVisible());
+        const QQuickItem *saved = m_gui.findButton("Saved");
+        QVERIFY(saved && !saved->isEnabled());
+
+        /* the next place isn't saved */
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y + 50)), QVariant("")));
+        QVERIFY(m_gui.findButton("Save") && m_gui.findButton("Copy coordinates"));
+
+        /* this is only there because "developer" is set */
+        QVERIFY(m_gui.findButton("Set as position"));
+        m_gui.click(m_gui.findButton("Set as position"));
+        QVERIFY(!sheet->isVisible());
+    }
+
+    /** The best position is suggested, and the user can change it */
+    void addsAStop() {
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        const auto open = [&](double lng, const char *name) {
+            const struct pcoord c = place(48.1, lng);
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
+        };
+        const auto stops = [&] {
+            QStringList ret;
+            for (const RouteWaypoint &stop : m_navit->get_route()->destinations()) ret << stop.description;
+            return ret;
+        };
+        const auto click = [&](const char *name) {
+            const QQuickItem *button = m_gui.findButton(name);
+            QVERIFY2(button, name);
+            QVERIFY2(button->isEnabled(), name);
+            m_gui.click(button);
+        };
+        struct pcoord start = place(48.1, 11.5), end = place(48.1, 11.58);
+        m_navit->set_position(&start);
+        open(11.51, "Nowhere");
+        QVERIFY(!m_gui.findButton("Add stop")); /* there is no route */
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        m_navit->set_destination(&end, "End", 1);
+        auto *route = m_layout->findChild<RouteController *>();
+        QTRY_COMPARE(route->destinations(), QStringList{"End"});
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        waitForTheDrawers();
+
+        open(11.54, "Middle");
+        click("Add stop");
+        QCOMPARE(sheet->property("stopPosition").toInt(), 0);
+        click("Add stop");
+        QVERIFY(!sheet->isVisible());
+        QTRY_COMPARE(route->destinations(), (QStringList{"Middle", "End"}));
+
+        open(11.56, "Late");
+        click("Add stop");
+        QCOMPARE(sheet->property("stopPosition").toInt(), 1);
+        click("Back");
+        click("Add stop");
+        click("Earlier");
+        QVERIFY(!m_gui.findButton("Earlier")->isEnabled());
+        click("Later");
+        click("Later");
+        QVERIFY(!m_gui.findButton("Later")->isEnabled());
+        click("Earlier");
+        click("Add stop");
+        QTRY_COMPARE(stops(), (QStringList{"Middle", "Late", "End"}));
+
+        /* the route ends while a position is chosen */
+        open(11.51, "Too late");
+        click("Add stop");
+        QCOMPARE(sheet->property("choosingStop").toBool(), true);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(sheet->property("choosingStop").toBool(), false);
+        QVERIFY(!m_gui.findButton("Add stop"));
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        m_layout->setState("");
     }
 
     /** The button with the arrow next to the address that was found so far */
@@ -233,13 +477,10 @@ class TestGui : public QObject {
             addresses->select(0);
         }
 
-        QQuickItem *arrow = nullptr;
-        for (QQuickItem *button : GuiFixture::findItems(drawer, "ThemeButton")) {
-            if (button->property("icon").toString().endsWith("md-arrow-forward.svg")) arrow = button;
-        }
-        QVERIFY(arrow && arrow->isVisible());
+        const QQuickItem *arrow = m_gui.findButton("md-arrow-forward.svg");
+        QVERIFY(arrow);
         QTRY_COMPARE(drawer->x(), 0); /* it is still moving */
-        QTest::mouseClick(m_window, Qt::LeftButton, {}, arrow->mapToScene(arrow->boundingRect().center()).toPoint());
+        m_gui.click(arrow);
         QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
         QCOMPARE(m_navit->get_route()->destinationDescription(0), "80331 Alphastadt, Germany");
         QTRY_COMPARE(m_layout->state(), "routeOverview");
