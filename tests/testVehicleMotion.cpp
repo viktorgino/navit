@@ -169,7 +169,8 @@ class TestVehicleMotion : public QObject {
         VERIFY_LESS(fastest, noise ? 1.25 : 1.01); /* the speed itself is up to 13 % wrong */
     }
 
-    /** With traffic lights and bends. The positions are exact, but nobody knows that the driver brakes. */
+    /** With traffic lights and bends. The positions are exact, but nobody knows that the driver brakes. The vehicle is
+     * too fast for a moment then, also if this is compared with what is driven in the same frame. */
     void drivesLikeTheDriver_data() {
         QTest::addColumn<double>("limit");
         QTest::addColumn<bool>("is_route");
@@ -182,7 +183,8 @@ class TestVehicleMotion : public QObject {
         QFETCH(bool, is_route);
         const Road road = limit > 20 ? Road({{0, 0}, {0, 4000}, {2000, 8000}}) : winding();
         View view;
-        double distance = 0, speed = 0, error = 0, off = 0, turn = 0, longest = 0, longest_driven = 0;
+        double distance = 0, speed = 0, error = 0, off = 0, turn = 0, fastest = 0;
+        int frames = 0, too_fast = 0;
         view.motion.addFix(road.state(0, 0, 0, is_route));
         VehicleMotion::Sample before = view.motion.sample(at(0));
         for (int second = 0; second < 179; second++) {
@@ -194,8 +196,12 @@ class TestVehicleMotion : public QObject {
                 const QPointF place = to_place(sample.position), step = place - to_place(before.position);
                 error = std::max(error, length(place - road.place(distance).first));
                 off = std::max(off, road.distanceTo(place));
-                longest = std::max(longest, length(step));
-                longest_driven = std::max(longest_driven, speed * frame);
+                if (speed > 5) {
+                    const double part = length(step) / (speed * frame);
+                    fastest = std::max(fastest, part);
+                    frames++;
+                    too_fast += part > 1.2;
+                }
                 turn = std::max(turn, angle_between(sample.heading, before.heading));
                 before = sample;
             });
@@ -203,7 +209,9 @@ class TestVehicleMotion : public QObject {
         QVERIFY(road.size() > distance && distance > 1000);
         VERIFY_LESS(error, 2.5);
         VERIFY_LESS(off, 0.7); /* the coordinates are rounded */
-        VERIFY_LESS(longest / longest_driven, 1.2);
+        VERIFY_LESS(fastest, 1.4);
+        QVERIFY(frames > 5000);
+        VERIFY_LESS(double(too_fast) / frames, 0.02);
         VERIFY_LESS(turn, 10); /* the smallest roundabout is 28 m wide */
         /* it stands now, and isn't moved back if it is a bit too far */
         QCOMPARE(speed, 0);
