@@ -1,0 +1,372 @@
+# sample_test.bin: everything
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+  poi_charging_station items=1 coords=1 attrs=1 hash=767ea3b8995a7baf
+  street_1_city items=1 coords=2 attrs=1 hash=b6d53eb83988fc06
+street_1_city 0:0 1288000,6129000 1288500,6129500 label=Test Street
+poi_charging_station 0:c 1288250,6129250 label=Test EV Charger
+# sample_test.bin: screen at order 4 (763837,5821925 1812413,6436325)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: screen at order 7 (1222589,6090725 1353661,6167525)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: screen at order 10 (1279933,6124325 1296317,6133925)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: screen at order 13 (1287101,6128525 1289149,6129725)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: screen at order 16 (1287997,6129050 1288253,6129200)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: screen at order 18 (1288093,6129107 1288157,6129143)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: 5000 around at order 8 (1283125,6124125 1293125,6134125)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: 5000 around at order 18 (1283125,6124125 1293125,6134125)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: world at order 0 (-20000000,-20000000 20000000,20000000)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: world at order 8 (-20000000,-20000000 20000000,20000000)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: world at order 18 (-20000000,-20000000 20000000,20000000)
+items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+# sample_test.bin: outside at order 18 (1387250,6128125 1389250,6130125)
+items=0 coords=0 attrs=0 hash=cbf29ce484222325
+# sample_test.bin: by id
+2 of 2 items are the same when they are read by id
+# sample_test.bin: search in the countries
+# search_test.bin: everything
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+  town_label_5e2 items=1 coords=1 attrs=4 hash=b934d37ae9c5c8df
+  town_label_5e3 items=1 coords=1 attrs=4 hash=368ca4ba15943b93
+  town_label_1e4 items=1 coords=1 attrs=4 hash=ea17f65396e81dbf
+  town_label_1e5 items=1 coords=1 attrs=5 hash=b33da3b9bce08897
+  district_label items=1 coords=1 attrs=4 hash=d4496ad00c144aae
+  poi_fuel items=1 coords=1 attrs=3 hash=f8bee5fa82315a7f
+  poi_restaurant items=2 coords=2 attrs=6 hash=c312e825e6f81d44
+  point_unkn items=1 coords=1 attrs=3 hash=4a1899d89201fb99
+  house_number items=15 coords=15 attrs=74 hash=8436eb3c05a25f76
+  street_1_city items=6 coords=16 attrs=18 hash=fc95a95b8e3b515f
+  street_2_city items=1 coords=3 attrs=5 hash=d1f7b5af867910d3
+  street_4_city items=1 coords=3 attrs=4 hash=e97357ca92e11a81
+  street_unkn items=2 coords=10 attrs=2 hash=0c311ae316a605d4
+  footway items=1 coords=2 attrs=3 hash=cd58966f3345ffc3
+  house_number_interpolation_even items=1 coords=3 attrs=4 hash=f93bbb34fb2f1d4e
+  house_number_interpolation_odd items=1 coords=2 attrs=4 hash=de944f3ec037a744
+  poly_water items=1 coords=5 attrs=3 hash=21426fd5716c5204
+  poly_building items=1 coords=5 attrs=2 hash=c23dfbce94dea5ab
+  countryindex items=2 coords=0 attrs=4 hash=4b5e5633a37712d1
+  map_information items=1 coords=0 attrs=1 hash=d06251debe91952f
+map_information 4:0 version=1
+poly_water 4:6 1277629,6117487 1278296,6117487 1278296,6118153 1277629,6118153 1277629,6117487 osm_relationid=5000 label=Alphasee poly_hole=5: 1277852,6117654 1278074,6117654 1278074,6117820 1277852,6117820 1277852,6117654
+street_1_city 4:29 1278741,6116655 1278852,6116688 1278964,6116721 1279075,6116755 street_name=Hauptstraße osm_wayid=1000 label=Hauptstraße
+street_1_city 4:3e 1279075,6116755 1279186,6116788 1279297,6116821 1279408,6116855 street_name=Hauptstraße osm_wayid=1001 label=Hauptstraße
+street_2_city 4:53 1279075,6116755 1279097,6116988 1279075,6117254 street_name=Hafenweg osm_wayid=1002 flags=-1048512 maxspeed=30 label=Hafenweg
+street_4_city 4:6b 1278741,6116655 1278630,6116322 1278686,6115989 street_name=Ringallee street_name_systematic=B 1 osm_wayid=1003 label=Ringallee
+footway 4:80 1279075,6117254 1279297,6117321 street_name=Am Markt osm_wayid=1004 label=Am Markt
+street_1_city 4:90 1278797,6133321 1279075,6133488 street_name=Hauptstraße osm_wayid=1005 label=Hauptstraße
+street_1_city 4:a1 1289916,6124984 1290139,6125067 street_name=Dorfstraße osm_wayid=1006 label=Dorfstraße
+house_number_interpolation_even 4:b1 1278752,6116688 1278863,6116721 1278975,6116755 osm_wayid=1007 street_name=Hauptstraße house_number_interpolation_no_ends_incrmt_2=2-10 label=Hauptstraße
+house_number_interpolation_odd 4:c8 1278975,6116721 1278752,6116655 osm_wayid=1008 street_name=Hauptstraße house_number_interpolation_no_ends_incrmt_2=7-1 label=Hauptstraße
+poly_building 4:dc 1278797,6116905 1278841,6116905 1278841,6116938 1278797,6116938 1278797,6116905 label=Rathaus osm_wayid=1009
+street_unkn 4:f1 1277629,6117487 1278296,6117487 1278296,6118153 1277629,6118153 1277629,6117487 osm_wayid=1010
+street_unkn 4:102 1277852,6117654 1278074,6117654 1278074,6117820 1277852,6117820 1277852,6117654 osm_wayid=1011
+street_1_city 4:113 1279297,6116155 1279520,6116155 street_name=East Alamo Place osm_wayid=1012 label=East Alamo Place
+street_1_city 4:125 1279297,6115822 1279520,6115822 street_name=Mill Road West osm_wayid=1013 label=Mill Road West
+town_label_1e5 4:136 1278741,6116655 town_name=Alphastadt osm_nodeid=1 debug= town_postal=80331 label=Alphastadt
+town_label_5e2 4:14b 1289861,6124984 town_name=Alphaville osm_nodeid=2 debug= label=Alphaville
+town_label_1e4 4:15c 1278741,6133321 town_name=Örtlingen osm_nodeid=3 debug= label=Örtlingen
+district_label 4:16d 1279631,6117654 town_name=Altstadt osm_nodeid=4 debug= label=Altstadt
+town_label_5e3 4:17e 1223144,6017331 town_name=Alpendorf osm_nodeid=5 debug= label=Alpendorf
+house_number 4:18f 1278752,6116688 house_number=2 street_name=Hauptstraße osm_nodeid=22 debug= label=2
+house_number 4:1a4 1278975,6116755 house_number=10 street_name=Hauptstraße osm_nodeid=24 debug= label=10
+house_number 4:1b9 1278975,6116721 house_number=7 street_name=Hauptstraße osm_nodeid=25 debug= label=7
+house_number 4:1ce 1278752,6116655 house_number=1 street_name=Hauptstraße osm_nodeid=26 debug= label=1
+house_number 4:1e3 1279030,6116771 house_number=12a street_name=Hauptstraße osm_nodeid=27 debug= label=12a
+house_number 4:1f8 1279075,6116788 house_number=12b street_name=Hauptstraße osm_nodeid=28 debug= label=12b
+house_number 4:20d 1279108,6117005 house_number=1 street_name=Hafenweg osm_nodeid=29 debug= label=1
+poi_restaurant 4:221 1278964,6116821 label=Zum Löwen osm_nodeid=30 debug=
+point_unkn 4:232 1279186,6116855 label=Ladepunkt Süd osm_nodeid=31 debug=
+poi_fuel 4:244 1278852,6117154 label=Tankstelle Nord osm_nodeid=32 debug=
+poi_restaurant 4:256 1278852,6133355 label=Seeblick osm_nodeid=33 debug=
+house_number 4:267 1279353,6116172 house_number=3 street_name=Alamo Place osm_nodeid=50 debug= label=3
+house_number 4:27b 1279408,6116172 house_number=5 street_name=East Alamo Place osm_nodeid=51 debug= label=5
+house_number 4:291 1279464,6116172 house_number=7 street_name=Alamo Lane osm_nodeid=52 debug= label=7
+house_number 4:2a5 1279464,6116189 house_number=9 street_name=West Alamo Place osm_nodeid=53 debug= label=9
+house_number 4:2bb 1279408,6116189 house_number=11 osm_nodeid=54 debug= label=11
+house_number 4:2ca 1279353,6115839 house_number=4 street_name=Mill Road osm_nodeid=55 debug= label=4
+house_number 4:2de 1279408,6115839 house_number=6 street_name=Mill Road West osm_nodeid=56 debug= label=6
+house_number 4:2f3 1279019,6116805 house_number=99 street_name=Alte Hauptstraße osm_nodeid=57 debug= label=99
+countryindex 4:309 country_id=40 zipfile_ref=1
+countryindex 4:312 country_id=276 zipfile_ref=3
+# search_test.bin: screen at order 4 (754453,5809455 1803029,6423855)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: screen at order 7 (1213205,6078255 1344277,6155055)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: screen at order 10 (1270549,6111855 1286933,6121455)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: screen at order 13 (1277717,6116055 1279765,6117255)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: screen at order 16 (1278613,6116580 1278869,6116730)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: screen at order 18 (1278709,6116637 1278773,6116673)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: 5000 around at order 8 (1273741,6111655 1283741,6121655)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: 5000 around at order 18 (1273741,6111655 1283741,6121655)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: world at order 0 (-20000000,-20000000 20000000,20000000)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: world at order 8 (-20000000,-20000000 20000000,20000000)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: world at order 18 (-20000000,-20000000 20000000,20000000)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: outside at order 18 (1388916,6115655 1390916,6117655)
+items=42 coords=73 attrs=157 hash=dd0569d0d58942fa
+# search_test.bin: by id
+42 of 42 items are the same when they are read by id
+# search_test.bin: search in the countries 40 276
+## towns of Austria that start with ''
+results=1 hash=0d365084a8c9a2aa
+  Alpendorf, town_label_5e3 0:0 at 1223144,6017331
+## towns of Austria that start with 'Alp'
+results=1 hash=0d365084a8c9a2aa
+  Alpendorf, town_label_5e3 0:0 at 1223144,6017331
+## towns of Austria with the name 'Alpendorf'
+results=1 hash=0d365084a8c9a2aa
+  Alpendorf, town_label_5e3 0:0 at 1223144,6017331
+## streets of Alpendorf (0:0) that start with ''
+results=0 hash=cbf29ce484222325
+## towns of Germany that start with ''
+results=4 hash=5a9e0d759e993e22
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphaville, town_label_5e2 2:e at 1289861,6124984
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+  Örtlingen, town_label_1e4 2:27 at 1278741,6133321
+## towns of Germany that start with 'Alp'
+results=3 hash=747e3ff8709eb585
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphaville, town_label_5e2 2:e at 1289861,6124984
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+## towns of Germany with the name 'Alphastadt'
+results=2 hash=f41fdeb849e1a602
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+## streets of Alphastadt (2:0) that start with ''
+results=6 hash=8a973385f6db5100
+  Hauptstraße, street_1_city 4:29 at 1278908,6116704
+  Hafenweg, street_2_city 4:53 at 1279095,6117004
+  Ringallee, street_4_city 4:6b at 1278632,6116328
+  Am Markt, footway 4:80 at 1279186,6117287
+  East Alamo Place, street_1_city 4:113 at 1279408,6116155
+  Mill Road West, street_1_city 4:125 at 1279408,6115822
+## streets of Alphastadt (2:0) with the name 'Hauptstraße'
+results=1 hash=d80d659825f3f152
+  Hauptstraße, street_1_city 4:29 at 1278908,6116704
+## house numbers of Hauptstraße (4:29) that start with ''
+results=11 hash=4ecd3681376c6442
+  4, house_number_interpolation_even 4:b1 at 1278819,6116708
+  6, house_number_interpolation_even 4:b1 at 1278864,6116721
+  8, house_number_interpolation_even 4:b1 at 1278908,6116735
+  3, house_number_interpolation_odd 4:c8 at 1278836,6116680
+  5, house_number_interpolation_odd 4:c8 at 1278891,6116696
+  2, house_number 4:18f at 1278752,6116688
+  10, house_number 4:1a4 at 1278975,6116755
+  7, house_number 4:1b9 at 1278975,6116721
+  1, house_number 4:1ce at 1278752,6116655
+  12a, house_number 4:1e3 at 1279030,6116771
+  12b, house_number 4:1f8 at 1279075,6116788
+## house numbers of Hauptstraße (4:29) with the name '4'
+results=1 hash=69feb790e8c5b447
+  4, house_number_interpolation_even 4:b1 at 1278819,6116708
+## streets of Alphastadt (2:0) with the name 'Hafenweg'
+results=1 hash=1b11523be44641c9
+  Hafenweg, street_2_city 4:53 at 1279095,6117004
+## house numbers of Hafenweg (4:53) that start with ''
+results=1 hash=38e79411048e00fd
+  1, house_number 4:20d at 1279108,6117005
+## house numbers of Hafenweg (4:53) with the name '1'
+results=1 hash=38e79411048e00fd
+  1, house_number 4:20d at 1279108,6117005
+## streets of Alphastadt (2:0) with the name 'Ringallee'
+results=1 hash=b498769d7d0d0804
+  Ringallee, street_4_city 4:6b at 1278632,6116328
+## house numbers of Ringallee (4:6b) that start with ''
+results=0 hash=cbf29ce484222325
+## streets of Alphastadt (2:0) with the name 'Am Markt'
+results=1 hash=e4c0a59e7c1f94c3
+  Am Markt, footway 4:80 at 1279186,6117287
+## house numbers of Am Markt (4:80) that start with ''
+results=0 hash=cbf29ce484222325
+## streets of Alphastadt (2:0) with the name 'East Alamo Place'
+results=1 hash=1f12a81a8f1e33af
+  East Alamo Place, street_1_city 4:113 at 1279408,6116155
+## house numbers of East Alamo Place (4:113) that start with ''
+results=2 hash=4fa455b147d5b2d9
+  3, house_number 4:267 at 1279353,6116172
+  5, house_number 4:27b at 1279408,6116172
+## house numbers of East Alamo Place (4:113) with the name '3'
+results=1 hash=20118ae57823260d
+  3, house_number 4:267 at 1279353,6116172
+## streets of Alphastadt (2:0) with the name 'Mill Road West'
+results=1 hash=6fe662ab20c0c642
+  Mill Road West, street_1_city 4:125 at 1279408,6115822
+## house numbers of Mill Road West (4:125) that start with ''
+results=2 hash=d3b4b884ee57fa5e
+  4, house_number 4:2ca at 1279353,6115839
+  6, house_number 4:2de at 1279408,6115839
+## house numbers of Mill Road West (4:125) with the name '4'
+results=1 hash=1fc3ef05efb92316
+  4, house_number 4:2ca at 1279353,6115839
+## towns of Germany that start with 'Alp'
+results=3 hash=747e3ff8709eb585
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphaville, town_label_5e2 2:e at 1289861,6124984
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+## towns of Germany with the name 'Alphaville'
+results=1 hash=65c40d566d76887a
+  Alphaville, town_label_5e2 2:e at 1289861,6124984
+## streets of Alphaville (2:e) that start with ''
+results=1 hash=e9232b8a3147df10
+  Dorfstraße, street_1_city 4:a1 at 1290027,6125025
+## streets of Alphaville (2:e) with the name 'Dorfstraße'
+results=1 hash=e9232b8a3147df10
+  Dorfstraße, street_1_city 4:a1 at 1290027,6125025
+## house numbers of Dorfstraße (4:a1) that start with ''
+results=0 hash=cbf29ce484222325
+## towns of Germany that start with 'Alp'
+results=3 hash=747e3ff8709eb585
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphaville, town_label_5e2 2:e at 1289861,6124984
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+## towns of Germany with the name 'Alphastadt'
+results=2 hash=f41fdeb849e1a602
+  Alphastadt postal=80331, town_label_1e5 2:0 at 1278741,6116655
+  Alphastadt district=Altstadt, district_label 2:18 at 1279631,6117654
+## streets of Alphastadt (2:18) that start with ''
+results=6 hash=8a973385f6db5100
+  Hauptstraße, street_1_city 4:29 at 1278908,6116704
+  Hafenweg, street_2_city 4:53 at 1279095,6117004
+  Ringallee, street_4_city 4:6b at 1278632,6116328
+  Am Markt, footway 4:80 at 1279186,6117287
+  East Alamo Place, street_1_city 4:113 at 1279408,6116155
+  Mill Road West, street_1_city 4:125 at 1279408,6115822
+## streets of Alphastadt (2:18) with the name 'Hauptstraße'
+results=1 hash=d80d659825f3f152
+  Hauptstraße, street_1_city 4:29 at 1278908,6116704
+## house numbers of Hauptstraße (4:29) that start with ''
+results=11 hash=4ecd3681376c6442
+  4, house_number_interpolation_even 4:b1 at 1278819,6116708
+  6, house_number_interpolation_even 4:b1 at 1278864,6116721
+  8, house_number_interpolation_even 4:b1 at 1278908,6116735
+  3, house_number_interpolation_odd 4:c8 at 1278836,6116680
+  5, house_number_interpolation_odd 4:c8 at 1278891,6116696
+  2, house_number 4:18f at 1278752,6116688
+  10, house_number 4:1a4 at 1278975,6116755
+  7, house_number 4:1b9 at 1278975,6116721
+  1, house_number 4:1ce at 1278752,6116655
+  12a, house_number 4:1e3 at 1279030,6116771
+  12b, house_number 4:1f8 at 1279075,6116788
+## house numbers of Hauptstraße (4:29) with the name '4'
+results=1 hash=69feb790e8c5b447
+  4, house_number_interpolation_even 4:b1 at 1278819,6116708
+## streets of Alphastadt (2:18) with the name 'Hafenweg'
+results=1 hash=1b11523be44641c9
+  Hafenweg, street_2_city 4:53 at 1279095,6117004
+## house numbers of Hafenweg (4:53) that start with ''
+results=1 hash=38e79411048e00fd
+  1, house_number 4:20d at 1279108,6117005
+## house numbers of Hafenweg (4:53) with the name '1'
+results=1 hash=38e79411048e00fd
+  1, house_number 4:20d at 1279108,6117005
+## streets of Alphastadt (2:18) with the name 'Ringallee'
+results=1 hash=b498769d7d0d0804
+  Ringallee, street_4_city 4:6b at 1278632,6116328
+## house numbers of Ringallee (4:6b) that start with ''
+results=0 hash=cbf29ce484222325
+## streets of Alphastadt (2:18) with the name 'Am Markt'
+results=1 hash=e4c0a59e7c1f94c3
+  Am Markt, footway 4:80 at 1279186,6117287
+## house numbers of Am Markt (4:80) that start with ''
+results=0 hash=cbf29ce484222325
+## streets of Alphastadt (2:18) with the name 'East Alamo Place'
+results=1 hash=1f12a81a8f1e33af
+  East Alamo Place, street_1_city 4:113 at 1279408,6116155
+## house numbers of East Alamo Place (4:113) that start with ''
+results=2 hash=4fa455b147d5b2d9
+  3, house_number 4:267 at 1279353,6116172
+  5, house_number 4:27b at 1279408,6116172
+## house numbers of East Alamo Place (4:113) with the name '3'
+results=1 hash=20118ae57823260d
+  3, house_number 4:267 at 1279353,6116172
+## streets of Alphastadt (2:18) with the name 'Mill Road West'
+results=1 hash=6fe662ab20c0c642
+  Mill Road West, street_1_city 4:125 at 1279408,6115822
+## house numbers of Mill Road West (4:125) that start with ''
+results=2 hash=d3b4b884ee57fa5e
+  4, house_number 4:2ca at 1279353,6115839
+  6, house_number 4:2de at 1279408,6115839
+## house numbers of Mill Road West (4:125) with the name '4'
+results=1 hash=1fc3ef05efb92316
+  4, house_number 4:2ca at 1279353,6115839
+## towns of Germany that start with 'Ört'
+results=1 hash=91fd2f33cc1c1bb7
+  Örtlingen, town_label_1e4 2:45 at 1278741,6133321
+## towns of Germany with the name 'Örtlingen'
+results=1 hash=91fd2f33cc1c1bb7
+  Örtlingen, town_label_1e4 2:45 at 1278741,6133321
+## streets of Örtlingen (2:27) that start with ''
+results=1 hash=3632eb916601680e
+  Hauptstraße, street_1_city 4:90 at 1278936,6133404
+## streets of Örtlingen (2:27) with the name 'Hauptstraße'
+results=1 hash=3632eb916601680e
+  Hauptstraße, street_1_city 4:90 at 1278936,6133404
+## house numbers of Hauptstraße (4:90) that start with ''
+results=0 hash=cbf29ce484222325
+# textfile: everything
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+  none items=1 coords=2 attrs=2 hash=72d3836e8f7e59ea
+  town_label_1e4 items=1 coords=1 attrs=4 hash=2b3320bf2cb63afb
+  bookmark items=1 coords=1 attrs=3 hash=27ef41b066b82e21
+  poi_fuel items=1 coords=1 attrs=2 hash=1c0b34f6902aa608
+  poi_restaurant items=1 coords=1 attrs=2 hash=0b12e4f1a8a63e3d
+  bookmark_folder items=1 coords=0 attrs=3 hash=5de4ff25f18206f8
+  street_1_city items=1 coords=3 attrs=5 hash=23c852fb54182ff8
+  street_2_city items=1 coords=2 attrs=3 hash=2bed9297ee0c82c2
+  street_3_city items=1 coords=2 attrs=4 hash=9b6b221bf00da32f
+  street_4_city items=1 coords=2 attrs=4 hash=deed2f27f4916be0
+  poly_water items=1 coords=5 attrs=2 hash=2c57c87e207ca801
+street_1_city 0:5f 1287936,6129408 1288448,6129408 1288960,6129664 type=street_1_city label=Main Street street_name=Main Street maxspeed=50 flags=1073741888
+street_2_city 0:f7 1278742,6116655 1278964,6116822 type=street_2_city street_name=Mill Lane street_name_systematic=B 12
+poly_water 0:165 1278742,6116655 1278742,6116822 1278964,6116822 1278964,6116655 1278742,6116655 type=poly_water label=Mill Pond
+street_3_city 0:255 1279854,6116655 1280966,6116655 type=street_3_city label=The "Old" Road street_name=Road flags=0
+bookmark_folder 0:2f8 type=bookmark_folder label=Holiday path=/
+street_4_city 0:370 1282078,6116655 1283189,6116655 type=street_4_city label=Unknown Attribute none=value maxspeed=30
+none 0:3e3 1284301,6116655 1285413,6116655 type=no_such_type label=Unknown Type
+poi_fuel 1:51a 1288192,6129536 type=poi_fuel label=Fuel Station
+town_label_1e4 1:54f 1278853,6116739 type=town_label_1e4 label=Milltown town_name=Milltown town_postal=12345
+poi_restaurant 1:5ae 1278853,6116739 type=poi_restaurant label=Café am See
+bookmark 1:5ef 1288704,6129664 type=bookmark label=Home path=Holiday
+# textfile: screen at order 4 (754565,5809539 1803141,6423939)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: screen at order 7 (1213317,6078339 1344389,6155139)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: screen at order 10 (1270661,6111939 1287045,6121539)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: screen at order 13 (1277829,6116139 1279877,6117339)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: screen at order 16 (1278725,6116664 1278981,6116814)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: screen at order 18 (1278821,6116721 1278885,6116757)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: 5000 around at order 8 (1273853,6111739 1283853,6121739)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: 5000 around at order 18 (1273853,6111739 1283853,6121739)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: world at order 0 (-20000000,-20000000 20000000,20000000)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: world at order 8 (-20000000,-20000000 20000000,20000000)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: world at order 18 (-20000000,-20000000 20000000,20000000)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: outside at order 18 (1387704,6115739 1389704,6117739)
+items=11 coords=20 attrs=34 hash=592f11b9c2b86bfd
+# textfile: by id
+11 of 11 items are the same when they are read by id
+# textfile: search in the countries

@@ -13,3 +13,4 @@
 navit/android/checkstyle
 navit/build
 /plans/
+/tests/data/local/
