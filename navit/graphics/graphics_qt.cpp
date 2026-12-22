@@ -20,13 +20,11 @@
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif
-extern "C" {
 #include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
+#include "core/item_type.h"
 
 #include "point.h" /* needs to be before graphics.h */
 #include "transform.h"
-}
 
 #include "graphics_qt.h"
 #include "core/logging.h"
@@ -432,8 +430,6 @@ navit_float GraphicsQt::get_dpi() {
 
 void GraphicsQt::draw_image_warp(
     NavitGraphicsContextInterface *fg, struct point *p, int count, const NavitGraphicsImageInterface *img) {}
-
-int GraphicsQt::set_attr(struct attr *attr) { return 1; }
 
 int GraphicsQt::show_native_keyboard(struct graphics_keyboard *kbd) { return 1; }
 

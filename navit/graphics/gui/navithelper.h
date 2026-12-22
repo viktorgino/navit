@@ -10,17 +10,11 @@
 #include "navit.h"
 #include "navitcontroller.h"
 
-extern "C" {
 #include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
-#include "navit.h"
+#include "core/item_type.h"
 
 #include "coord.h"
-#include "attr.h"
 #include "transform.h"
-
-#include "callback.h"
-}
 
 class NavitHelper {
    public:

@@ -14,9 +14,7 @@
 
 #include "core/logging.h"
 
-extern "C" {
 #include "navit_nls.h"
-}
 
 #pragma region Conversion
 

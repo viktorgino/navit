@@ -213,7 +213,7 @@ class MapReader {
     explicit MapReader(const Map &map) : m_map(map) {}
 
     const std::string &itemName(ItemType type) {
-        return name(m_item_names, static_cast<quint32>(type), [&] { return item_to_name(type); });
+        return name(m_item_names, static_cast<quint32>(type), [&] { return ItemType(type).name(); });
     }
 
     const ItemText &describe(ItemReader &reader) {
@@ -320,7 +320,7 @@ class MapReader {
    private:
     Map m_map;
     ItemText m_item;
-    /* attr_to_name() and item_to_name() go through all names, that takes too long for every item of a large map */
+    /* attribute_name() and ItemType::name() go through all names, that takes too long for every item of a large map */
     std::unordered_map<quint32, std::string> m_item_names, m_attr_names;
 
     template <class Function>
@@ -363,7 +363,8 @@ class MapReader {
     }
 
     void appendAttribute(std::string &text, const Attribute &attribute) {
-        text += name(m_attr_names, static_cast<quint32>(attribute.type), [&] { return attr_to_name(attribute.type); });
+        text +=
+            name(m_attr_names, static_cast<quint32>(attribute.type), [&] { return attribute_name(attribute.type); });
         text += '=';
         std::visit([&](const auto &value) { append(text, value); }, attribute.value);
     }

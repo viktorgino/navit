@@ -2,10 +2,17 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
+#include <string_view>
 
-extern "C" {
-#include "item.h"
-}
+/** The numbers are part of the binfile maps. The types of lines and areas don't fit into an `int`. */
+enum item_type : unsigned int {
+#define ITEM2(x, y) type_##y = x,
+#define ITEM(x) type_##x,
+#include "item_def.h"
+#undef ITEM2
+#undef ITEM
+};
 
 class MapDriver;
 
@@ -16,28 +23,56 @@ class MapDriver;
  */
 class ItemType {
    public:
-    constexpr ItemType(enum item_type type = type_none) : type(type) {}
-    constexpr operator enum item_type() const { return type; }
+    constexpr ItemType(enum item_type type = type_none) : m_type(type) {}
+    constexpr operator enum item_type() const { return m_type; }
 
     /** @return `type_none` if there is no such type */
-    static ItemType fromName(const char *name) { return item_from_name(name); }
+    static ItemType fromName(std::string_view name);
     /** @return Its name in the configuration, `nullptr` for an unknown type */
-    const char *name() const { return item_to_name(type); }
+    const char *name() const;
 
-    constexpr bool isPoint() const { return item_is_point(*this); }
-    constexpr bool isArea() const { return item_type_is_area(type); }
-    constexpr bool isStreet() const { return item_is_street(*this); }
-    /** This includes districts */
-    constexpr bool isTown() const { return item_is_town(*this); }
-    constexpr bool isDistrict() const { return item_is_district(*this); }
+    constexpr bool isPoint() const { return m_type < type_line; }
+    constexpr bool isArea() const { return m_type >= type_area; }
+    constexpr bool isStreet() const {
+        return between(type_street_nopass, type_roundabout) || m_type == type_street_service ||
+               between(type_street_pedestrian, type_track_grass) || m_type == type_living_street ||
+               m_type == type_street_construction || m_type == type_path || m_type == type_street_parking_lane ||
+               m_type == type_footway;
+    }
+    /**
+     * This includes districts: `place=suburb` of OpenStreetMap is a district in the map, and in some countries many of
+     * them are towns for their inhabitants
+     */
+    constexpr bool isTown() const { return between(type_town_label, type_district_label_1e7); }
+    constexpr bool isDistrict() const { return between(type_district_label, type_district_label_1e7); }
     /** A house number, or a line with the numbers between the ones at its ends */
-    constexpr bool isHouseNumber() const { return item_is_house_number(*this); }
-    constexpr bool isPoi() const { return item_is_poi(*this); }
+    constexpr bool isHouseNumber() const {
+        return m_type == type_house_number ||
+               between(type_house_number_interpolation_even, type_house_number_interpolation_alphabetic);
+    }
+    constexpr bool isPoi() const {
+        return between(type_poi_lake, type_poi) || between(type_poi_land_feature, type_poi_zoo) ||
+               between(type_poi_gc_multi, type_poi_cafe) || between(type_poi_peak, type_poi_image) ||
+               between(type_poi_townhall, type_poi_ruins) || between(type_poi_post_box, type_poi_tennis) ||
+               between(type_poi_vending_machine, type_poi_shop_shoes) || between(type_poi_tree, type_poi_shop_photo) ||
+               between(type_poi_pub, type_poi_bahai) || between(type_poi_customh, type_poi_customf);
+    }
     /** The item has its own icon */
-    constexpr bool isCustomPoi() const { return item_is_custom_poi(*this); }
+    constexpr bool isCustomPoi() const { return m_type >= type_poi_customg && isPoint(); }
+
+    /**
+     * @brief Who may use a street that has no attr_flags
+     *
+     * @return AF_* of core/street_flags.h, nothing if this isn't a type that a route can use
+     */
+    std::optional<int> defaultFlags() const;
 
    private:
-    enum item_type type; /* the macros of item.h need this name */
+    constexpr bool between(enum item_type first, enum item_type last) const {
+        return m_type >= first && m_type <= last;
+    }
+
+    enum item_type m_type;
 };
 
 /**

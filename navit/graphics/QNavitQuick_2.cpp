@@ -23,7 +23,7 @@
 #endif
 
 #include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
+#include "core/item_type.h"
 #include "navit.h"
 
 #include "debug.h"
@@ -141,23 +141,6 @@ void QNavitQuick_2::zoomToRoute() {
     postToNavit([](NavitInterface &navit) { navit.zoom_to_route(1); });
 }
 
-void QNavitQuick_2::setNavitNumProperty(enum attr_type type, int value) {
-    postToNavit([type, value](NavitInterface &navit) {
-        struct attr attr;
-        attr.type = type;
-        attr.u.num = value;
-        navit.set_attr(&attr);
-    });
-}
-
-int QNavitQuick_2::getNavitNumProperty(enum attr_type type) {
-    struct attr attr{};
-    if (m_navit) {
-        m_navit->getNavit().get_attr(type, &attr, nullptr);
-    }
-    return attr.u.num;
-}
-
 void QNavitQuick_2::setPitch(int pitch) {
     if (m_navit) {
         postToNavit([pitch](NavitInterface &navit) { navit.setPitch(pitch); });
@@ -167,15 +150,20 @@ void QNavitQuick_2::setPitch(int pitch) {
 }
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
-    setNavitNumProperty(attr_follow, followVehicle);
-    setNavitNumProperty(attr_follow_cursor, followVehicle);
+    postToNavit([=](NavitInterface &navit) { navit.setFollowVehicle(followVehicle); });
 }
 
-void QNavitQuick_2::setTracking(bool tracking) { setNavitNumProperty(attr_tracking, tracking); }
+void QNavitQuick_2::setTracking(bool tracking) {
+    postToNavit([=](NavitInterface &navit) { navit.setTracking(tracking); });
+}
 
-void QNavitQuick_2::setAutozoom(bool autoZoom) { setNavitNumProperty(attr_autozoom_active, autoZoom ? 1 : 0); }
+void QNavitQuick_2::setAutozoom(bool autoZoom) {
+    postToNavit([=](NavitInterface &navit) { navit.setAutozoomActive(autoZoom); });
+}
 
-void QNavitQuick_2::setOrientation(int orientation) { setNavitNumProperty(attr_orientation, orientation); }
+void QNavitQuick_2::setOrientation(int orientation) {
+    postToNavit([=](NavitInterface &navit) { navit.setOrientation(orientation); });
+}
 
 NavitController *QNavitQuick_2::navitController() { return m_navit; }
 
@@ -213,15 +201,15 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
             emit propertiesChanged();
         });
 
-        m_orientation = getNavitNumProperty(attr_orientation);
-        m_followVehicle = getNavitNumProperty(attr_follow_cursor);
-        m_tracking = getNavitNumProperty(attr_tracking);
-        m_autoZoom = getNavitNumProperty(attr_autozoom_active);
+        m_orientation = navit_interface.getOrientation();
+        m_followVehicle = navit_interface.isFollowingVehicle();
+        m_tracking = navit_interface.isTracking();
+        m_autoZoom = navit_interface.isAutozoomActive();
         m_pitch = navit_interface.getPitch();
 
         navit_interface.setAutozoom(1, 0, 30);
 
-        setNavitNumProperty(attr_timeout, 1);  // Set auto zoom minimum distance
+        postToNavit([](NavitInterface &navit) { navit.setCenterTimeout(1); });
         requestResize();
         update();
         emit propertiesChanged();

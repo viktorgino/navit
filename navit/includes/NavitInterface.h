@@ -10,20 +10,15 @@
 #include <QString>
 
 #include "coord.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "point.h"
 #include "point2i.h"
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "includes/common.h"
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
 #include "core/map_set.h"
 #include "core/vehicle_profile.h"
-
-/** The position in the attributes that exist more than once, see NavitInterface::get_attr() */
-struct attr_iter {
-    size_t index = 0;
-};
 
 class BookmarksStore;
 class Navigation;
@@ -55,12 +50,10 @@ class NavitInterface {
     virtual const VehicleProfile *getVehicleProfile() const = 0;
     /** They stay the same as long as this object exists, can be called from any thread */
     virtual const std::vector<VehicleProfile> &getVehicleProfiles() const = 0;
-    virtual int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) = 0;
     /** The maps that are used, only for the thread of the core */
     virtual MapSet get_mapset() = 0;
     virtual Tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
-    virtual int set_attr(struct attr *attr) = 0;
     virtual Navigation *get_navigation() = 0;
     virtual Router *get_route() = 0;
     virtual SpeechService *get_speech() = 0;
@@ -93,6 +86,23 @@ class NavitInterface {
     virtual void setPitch(const int &pitch) = 0;
     virtual void setAutozoom(const int &autozoom, const int &min, const int &max) = 0;
     virtual int getPitch() = 0;
+
+    /* NavitSignals tells when one of these has changed. They are only changed by the core thread. */
+    /** Whether the map moves with the vehicle */
+    virtual bool isFollowingVehicle() const = 0;
+    virtual void setFollowVehicle(bool follow) = 0;
+    /** Whether the position is matched to the streets */
+    virtual bool isTracking() const = 0;
+    virtual void setTracking(bool tracking) = 0;
+    /** Whether the zoom depends on the speed */
+    virtual bool isAutozoomActive() const = 0;
+    virtual void setAutozoomActive(bool active) = 0;
+    /** The direction that is up in degrees, -1 for the one of the vehicle */
+    virtual int getOrientation() const = 0;
+    virtual void setOrientation(int orientation) = 0;
+    /** @param updates For how many updates of the position the map stays where the user has moved it */
+    virtual void setCenterTimeout(int updates) = 0;
+
     virtual QString getRenderer() const = 0;
     /** See NavitConfig::getScreenInsets() */
     virtual QMargins getScreenInsets() const = 0;
@@ -125,8 +135,4 @@ class NavitInterface {
     virtual std::vector<Map> getMaps() = 0;
     /** Use a map or not, NavitSignals::mapsChanged() is emitted afterwards */
     virtual void setMapActive(Map map, bool active) = 0;
-
-    static struct attr_iter *attr_iter_new() { return new struct attr_iter; }
-
-    static void attr_iter_destroy(struct attr_iter *iter) { delete iter; }
 };

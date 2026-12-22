@@ -8,7 +8,6 @@
 #include "core/position.h"
 
 #include "coord.h"
-#include "attr.h"
 
 struct NavitVehicleConfig;
 
@@ -16,8 +15,6 @@ struct NavitVehicleConfig;
 class NavitVehiclePlugin {
    public:
     virtual ~NavitVehiclePlugin() = default;
-    virtual int set_attr(struct attr *attr) = 0;
-
     virtual bool isPositionValid() = 0;
     virtual coord_geo getPosition() = 0;
     virtual QString getIso8601Time() = 0;
@@ -45,5 +42,5 @@ class NavitVehicleFactory {
     virtual std::unique_ptr<NavitVehiclePlugin> instantiate(
         NavitInterface *navit, const NavitVehicleConfig &config) = 0;
 };
-#define NavitVehicleFactory_iid "navit.NavitVehicleFactory"
+#define NavitVehicleFactory_iid "navit.NavitVehicleFactory/2"
 Q_DECLARE_INTERFACE(NavitVehicleFactory, NavitVehicleFactory_iid)

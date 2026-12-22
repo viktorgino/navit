@@ -29,10 +29,8 @@
 #include <QtMath>
 #include <functional>
 
-extern "C" {
 #include "config.h"
-#include "item.h" /* needs to be first, as attr.h depends on it */
-}
+#include "core/item_type.h"
 
 #include "graphics_qt.h"
 #include "navitcontroller.h"
@@ -107,8 +105,6 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     int m_zoomLevel = 0;
     QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
 
-    void setNavitNumProperty(enum attr_type type, int value);
-    int getNavitNumProperty(enum attr_type type);
     void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
    private slots:

@@ -19,49 +19,41 @@
 #ifndef NAVIT_GEOM_H
 #define NAVIT_GEOM_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include "config.h"
 #include "coord.h"
-#include "item.h"
-#include "attr.h"
+#include "core/item_type.h"
 
 #define sq(x) (1.0 * (x) * (x))
 
-    struct rect {
-        struct coord l, h;
-    };
+struct rect {
+    struct coord l, h;
+};
 
-    enum geom_poly_segment_type {
-        geom_poly_segment_type_none,
-        geom_poly_segment_type_way_inner,
-        geom_poly_segment_type_way_outer,
-        geom_poly_segment_type_way_left_side,
-        geom_poly_segment_type_way_right_side,
-        geom_poly_segment_type_way_unknown,
+enum geom_poly_segment_type {
+    geom_poly_segment_type_none,
+    geom_poly_segment_type_way_inner,
+    geom_poly_segment_type_way_outer,
+    geom_poly_segment_type_way_left_side,
+    geom_poly_segment_type_way_right_side,
+    geom_poly_segment_type_way_unknown,
 
-    };
+};
 
-    struct geom_poly_segment {
-        enum geom_poly_segment_type type;
-        struct coord *first, *last;
-    };
-    /* prototypes */
-    void geom_coord_revert(struct coord *c, int count);
-    int geom_line_middle(struct coord *p, int count, struct coord *c);
-    long long geom_poly_area(struct coord *c, int count);
-    int geom_poly_centroid(struct coord *c, int count, struct coord *r);
-    int geom_poly_point_inside(struct coord *cp, int count, struct coord *c);
-    int geom_poly_closest_point(struct coord *pl, int count, struct coord *p, struct coord *c);
-    void geom_poly_segment_destroy(struct geom_poly_segment *seg, void *unused);
-    int geom_clip_line_code(struct coord *p1, struct coord *p2, struct rect *r);
-    int geom_is_inside(struct coord *p, struct rect *r, int edge);
-    void geom_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, int edge, struct coord *ret);
+struct geom_poly_segment {
+    enum geom_poly_segment_type type;
+    struct coord *first, *last;
+};
+/* prototypes */
+void geom_coord_revert(struct coord *c, int count);
+int geom_line_middle(struct coord *p, int count, struct coord *c);
+long long geom_poly_area(struct coord *c, int count);
+int geom_poly_centroid(struct coord *c, int count, struct coord *r);
+int geom_poly_point_inside(struct coord *cp, int count, struct coord *c);
+int geom_poly_closest_point(struct coord *pl, int count, struct coord *p, struct coord *c);
+void geom_poly_segment_destroy(struct geom_poly_segment *seg, void *unused);
+int geom_clip_line_code(struct coord *p1, struct coord *p2, struct rect *r);
+int geom_is_inside(struct coord *p, struct rect *r, int edge);
+void geom_poly_intersection(struct coord *p1, struct coord *p2, struct rect *r, int edge, struct coord *ret);
 /* end of prototypes */
-#ifdef __cplusplus
-}
-#endif
 
 #endif

@@ -21,13 +21,12 @@
 #pragma GCC diagnostic pop
 #endif
 
-extern "C" {
-#include "attr.h"
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
 #include "coord.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "projection.h"
 #include "transform.h"
-}
 
 namespace {
 

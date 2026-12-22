@@ -26,9 +26,7 @@
 #include "core/logging.h"
 #include "runtime_paths.h"
 
-extern "C" {
-#include "attr.h"
-}
+#include "core/attribute_type.h"
 
 namespace {
 
@@ -136,11 +134,11 @@ class TextfileReader : public ItemReader {
     std::span<const Point2i> coords() override { return m_coords; }
 
     bool attribute(enum attr_type type, std::size_t &position, Attribute &result) override {
-        const std::string_view name = type == attr_any ? std::string_view() : attr_to_name(type);
+        const std::string_view name = type == attr_any ? std::string_view() : attribute_name(type);
         const std::string_view text(m_attributes.constData(), static_cast<std::size_t>(m_attributes.size()));
         while (m_attribute.next(text, position)) {
             if (type != attr_any && m_attribute.name != name) continue;
-            result.type = type == attr_any ? attr_from_name(std::string(m_attribute.name).c_str()) : type;
+            result.type = type == attr_any ? attribute_type_from_name(m_attribute.name) : type;
             result.value = value(result.type);
             return true;
         }
@@ -218,12 +216,12 @@ class TextfileReader : public ItemReader {
     /** Get the value of m_attribute */
     AttributeValue value(enum attr_type type) const {
         const std::string_view text = m_attribute.value;
-        if (ATTR_IS_INT(type)) return parse_int(text);
+        if (is_int_attribute(type)) return parse_int(text);
         if (type == attr_order || type == attr_sequence_range || type == attr_angle_range || type == attr_speed_range)
             return parse_range(text);
         if (type == attr_item_type || (type >= attr_type_item_type_begin && type <= attr_type_item_type_end))
             return ItemType::fromName(std::string(text).c_str());
-        if (ATTR_IS_COORD_GEO(type)) {
+        if (is_coord_geo_attribute(type)) {
             if (const std::optional<ParsedCoordinate> parsed = parse_coordinate(text)) return parsed->geo;
             return std::monostate();
         }

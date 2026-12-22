@@ -18,7 +18,6 @@ class NAVIT_CORE_EXPORT PositionVehicle : public QObject, public NavitVehiclePlu
     /** @param maxRetryInterval Seconds until it is tried again if there still is no connection, 0 for the default */
     explicit PositionVehicle(int maxRetryInterval = 0);
 
-    int set_attr(struct attr *attr) override;
     bool isPositionValid() override { return m_record.fix.valid; }
     coord_geo getPosition() override;
     QString getIso8601Time() override;

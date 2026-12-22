@@ -4,11 +4,9 @@
 
 #include "core/c_memory.h"
 
-extern "C" {
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "geom.h"
 #include "linguistics.h"
-}
 
 namespace {
 

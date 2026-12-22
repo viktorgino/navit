@@ -4,10 +4,8 @@
 
 #include "core/c_memory.h"
 
-extern "C" {
 #include "linguistics.h"
 #include "navit_nls.h"
-}
 
 /* If you update this list, look at country_table in maptool/osm.c of upstream Navit also */
 static constexpr Country country_table[] = {

@@ -8,6 +8,7 @@
 #include "core/map_transform.h"
 #include "core/router.h"
 #include "core/vehicle_profile.h"
+#include "core/street_flags.h"
 #include "map_fixture.h"
 
 /** The profiles in navit_vehicleprofiles.json, and what they mean for a route */

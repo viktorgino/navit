@@ -118,7 +118,6 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret,
         int estimate) override;
-    int set_attr(struct attr *attr) override;
     int show_native_keyboard(struct graphics_keyboard *kbd) override;
     void hide_native_keyboard(struct graphics_keyboard *kbd) override;
     navit_float get_dpi() override;

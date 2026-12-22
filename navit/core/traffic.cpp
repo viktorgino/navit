@@ -10,10 +10,9 @@
 #include "core/logging.h"
 #include "core/router.h"
 
-extern "C" {
-#include "attr.h"
-#include "item.h"
-}
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
+#include "core/item_type.h"
 
 namespace {
 
@@ -70,9 +69,8 @@ std::vector<Street> read_streets(
         const std::span<const Point2i> points = item->coordsInArea();
         if (points.size() < 2) continue;
 
-        Street street{.ref = item->ref(), .points = PointList(points.begin(), points.end()), .flags = AF_ALL};
-        if (const int *flags = item_get_default_flags(type)) street.flags = *flags;
-        if (const std::optional<int> flags = item->number(attr_flags)) street.flags = *flags;
+        Street street{.ref = item->ref(), .points = PointList(points.begin(), points.end())};
+        street.flags = item->number(attr_flags).value_or(type.defaultFlags().value_or(AF_ALL));
         std::optional<int> speed_limit;
         if (street.flags & AF_SPEED_LIMIT) speed_limit = item->number(attr_maxspeed);
         street.usualSpeed = usual_speed(profile, type, speed_limit);

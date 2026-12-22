@@ -14,13 +14,11 @@
 #include "core/map_transform.h"
 #include "core/router.h"
 
-extern "C" {
 #include "coord.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "point.h"
 #include "transform.h"
 #include "debug.h"
-}
 
 class GraphicsDisplayList {
    public:

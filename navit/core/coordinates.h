@@ -9,10 +9,8 @@
 #include "core/geo_coord.h"
 #include "point2i.h"
 
-extern "C" {
 #include "coord.h"
 #include "projection.h"
-}
 
 /** Radius of the sphere used by projection_mg in meters */
 inline constexpr double earth_radius = 6371000.0;

@@ -18,8 +18,6 @@ PositionVehicle::PositionVehicle(int maxRetryInterval)
     QMetaObject::invokeMethod(this, [this] { open(); }, Qt::QueuedConnection);
 }
 
-int PositionVehicle::set_attr(struct attr *) { return 0; }
-
 coord_geo PositionVehicle::getPosition() {
     return {static_cast<navit_float>(m_record.fix.coord.lng), static_cast<navit_float>(m_record.fix.coord.lat)};
 }

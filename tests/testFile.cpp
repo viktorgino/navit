@@ -12,7 +12,7 @@
 
 #include <zlib.h>
 
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "file.h"
 #include "zipfile.h"
 
@@ -39,9 +39,7 @@ class TestFile : public QObject {
         return path(name);
     }
 
-    static File open(const QByteArray &name, struct attr **options = nullptr) {
-        return File(file_create(name, options), file_destroy);
-    }
+    static File open(const QByteArray &name, bool cache = true) { return File(file_create(name, cache), file_destroy); }
 
     /** Read data and free it */
     static QByteArray read(const File &file, long long offset, int size) {
@@ -86,11 +84,7 @@ class TestFile : public QObject {
     void reads() {
         QFETCH(bool, cache);
         QFETCH(bool, map);
-        struct attr cache_attr;
-        cache_attr.type = attr_cache;
-        cache_attr.u.num = cache;
-        struct attr *options[] = {&cache_attr, nullptr};
-        const File file = open(write("read", "0123456789"), options);
+        const File file = open(write("read", "0123456789"), cache);
         QVERIFY(file);
         QCOMPARE(file_size(file.get()), 10);
         QVERIFY(QByteArray(file->name).endsWith("/read"));
@@ -111,12 +105,6 @@ class TestFile : public QObject {
     void missingFiles() {
         QVERIFY(!open(path("missing")));
         QVERIFY(!open(m_dir.path().toUtf8()));
-        struct attr url;
-        url.type = attr_url;
-        url.u.str = const_cast<char *>("http://localhost/map.bin");
-        struct attr *options[] = {&url, nullptr};
-        QTest::ignoreMessage(QtWarningMsg, "Downloading isn't supported: http://localhost/map.bin");
-        QVERIFY(!open("", options));
     }
 
     /** The old functions could only use names that the code page of Windows has */
@@ -151,34 +139,11 @@ class TestFile : public QObject {
         QCOMPARE(read(open(name), 0, 3), "new");
     }
 
-    void writes() {
-        struct attr readwrite, create;
-        readwrite.type = attr_readwrite;
-        create.type = attr_create;
-        readwrite.u.num = create.u.num = 1;
-        struct attr *write_only[] = {&readwrite, nullptr};
-        struct attr *create_too[] = {&readwrite, &create, nullptr};
-        QVERIFY(!open(path("written"), write_only));
-        QVERIFY(!file_exists(path("written")));
-        {
-            const File file = open(path("written"), create_too);
-            QVERIFY(file);
-            QVERIFY(file_data_write(file.get(), 0, 5, "hello"));
-            QCOMPARE(file_size(file.get()), 5);
-            QCOMPARE(read(file, 0, 5), "hello");
-            QVERIFY(file_data_write(file.get(), 0, 5, "HELLO"));
-            QCOMPARE(read(file, 0, 5), "HELLO");
-            QVERIFY(file_data_write(file.get(), 5, 6, " world"));
-            QCOMPARE(read(file, 0, 11), "HELLO world");
-        }
-        QCOMPARE(read(open(path("written"), write_only), 0, 11), "HELLO world");
-        const File read_only = open(path("written"));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("device not open for writing|ReadOnly device"));
-        QVERIFY(!file_data_write(read_only.get(), 0, 1, "x"));
-
+    void contents() {
+        write("contents", "HELLO world");
         unsigned char *content;
         int size;
-        QVERIFY(file_get_contents(path("written"), &content, &size));
+        QVERIFY(file_get_contents(path("contents"), &content, &size));
         QCOMPARE(QByteArray(reinterpret_cast<char *>(content), size), "HELLO world");
         c_free(content);
         QVERIFY(!file_get_contents(path("missing"), &content, &size));

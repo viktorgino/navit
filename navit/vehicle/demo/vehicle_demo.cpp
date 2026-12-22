@@ -22,6 +22,7 @@
 #include <QDateTime>
 
 #include "core/logging.h"
+#include "core/street_flags.h"
 
 std::unique_ptr<NavitVehiclePlugin> VehicleDemoFactory::instantiate(NavitInterface *navit, const NavitVehicleConfig &) {
     return std::make_unique<VehicleDemo>(navit);
@@ -43,45 +44,6 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
 }
 
 VehicleDemo::~VehicleDemo() { m_timer.stop(); }
-
-int VehicleDemo::set_attr_do(struct attr *attr) {
-    switch (attr->type) {
-        case attr_route:
-            break;
-        case attr_speed:
-            m_config_speed = attr->u.num;
-            break;
-        case attr_position_height:
-            m_height = *attr->u.numd;
-            break;
-        case attr_interval:
-            m_interval = attr->u.num;
-            m_timer.start(m_interval, true);
-            break;
-        case attr_position_coord_geo:
-            m_geo = *(attr->u.coord_geo);
-            if (!m_valid) {
-                m_valid = true;
-                emit positionValidChanged(m_valid);
-            }
-            m_position_set = 1;
-            qCDebug(lcVehicle, "position_set %f %f", m_geo.lat, m_geo.lng);
-            break;
-        case attr_profilename:
-        case attr_source:
-        case attr_name:
-        case attr_follow:
-        case attr_active:
-            // Ignore; used by Navit's infrastructure, but not relevant for this vehicle.
-            break;
-        default:
-            qCCritical(lcVehicle, "unsupported attribute %s", attr_to_name(attr->type));
-            return 0;
-    }
-    return 1;
-}
-
-int VehicleDemo::set_attr(struct attr *attr) { return set_attr_do(attr); }
 
 void VehicleDemo::timer() {
     int len = static_cast<int>((m_config_speed * m_interval / 1000.0) / 3.6);

@@ -2,7 +2,6 @@
 #include <QDir>
 #include <QTest>
 
-#include "attr.h"
 #include "core/translations.h"
 #include "navit_nls.h"
 

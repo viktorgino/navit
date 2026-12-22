@@ -10,16 +10,14 @@
 #include "core/plugin_registry.h"
 #include "core/map_transform.h"
 
-extern "C" {
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "config.h"
 #include "coord.h"
 #include "file.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "projection.h"
 #include "transform.h"
 #include "zipfile.h"
-}
 
 #ifdef HAVE_LZMA
 #include <lzma.h>
@@ -111,7 +109,7 @@ class TestTransform : public QObject {
             tmp.write(payload);
             tmp.flush();
             QByteArray pathBytes = tmp.fileName().toLocal8Bit();
-            struct file *f = file_create(pathBytes.data(), nullptr);
+            struct file *f = file_create(pathBytes.data());
             QVERIFY(f != nullptr);
             unsigned char *data = file_data_read_method(f, 0, payload.size(), payload.size(), ZIP_COMPRESSION_STORED);
             QVERIFY(data != nullptr);
@@ -135,7 +133,7 @@ class TestTransform : public QObject {
             tmp.write(compressed.constData(), static_cast<qint64>(outPos));
             tmp.flush();
             QByteArray pathBytes = tmp.fileName().toLocal8Bit();
-            struct file *f = file_create(pathBytes.data(), nullptr);
+            struct file *f = file_create(pathBytes.data());
             QVERIFY(f != nullptr);
             unsigned char *data =
                 file_data_read_method(f, 0, static_cast<int>(outPos), payload.size(), ZIP_COMPRESSION_LZMA);
@@ -151,7 +149,7 @@ class TestTransform : public QObject {
         QVERIFY(Graphics::icon_path("test_icon.png").endsWith("/icons/test_icon.png"));
         QCOMPARE(Graphics::icon_path("/folder/test_icon.png"), QString("/folder/test_icon.png"));
 
-        QCOMPARE(item_from_name("poi_charging_station"), type_poi_charging_station);
+        QCOMPARE(ItemType::fromName("poi_charging_station"), type_poi_charging_station);
         QVERIFY(QFile::exists(QStringLiteral(NAVIT_TEST_ICONS_DIR "/charging_station.svg")));
     }
 

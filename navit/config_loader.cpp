@@ -186,7 +186,7 @@ bool Json::load(const QVariant &json, QVector<item_type> &out, QString *) {
     QVector<item_type> types;
     for (const QString &itemType : json.toString().split(',', Qt::SkipEmptyParts)) {
         const QByteArray bytes = itemType.trimmed().toLocal8Bit();
-        types.append(item_from_name(bytes.constData()));
+        types.append(ItemType::fromName(bytes.constData()));
     }
     out = types;
     return true;

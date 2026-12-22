@@ -44,15 +44,11 @@
 
 // #include <geos.h>
 
-extern "C" {
 #include "coord.h"
-#include "item.h"
 #include "point.h"
-}
 
 using DisplayitemPolyHoles = std::vector<PointList>;
 
-struct attr;
 struct point;
 struct container;
 struct graphics_font;
@@ -133,14 +129,10 @@ struct displayitem {
 };
 
 /* prototypes */
-enum attr_type;
-struct attr;
-struct attr_iter;
 struct displaylist;
 struct displaylist_handle;
 struct graphics_font;
 struct graphics_image;
-struct item;
 struct itemgra;
 struct layout;
 struct point;
@@ -202,9 +194,7 @@ class Graphics : public QObject {
     NavitGraphicsInterface &get_graphics_interface();
     NavitInterface &get_navit_interface();
 
-    int set_attr(struct attr *attr);
     void set_rect(struct point_rect *pr);
-    int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter);
     void overlay_resize(struct point *p, int w, int h, int wraparound);
     void gc_init();
     void init();
@@ -292,7 +282,6 @@ class Graphics : public QObject {
 
     int dpi_unscale(int p);
     struct point dpi_unscale_point(struct point *p);
-    int set_attr_do(struct attr *attr);
     void image_new_helper(
         graphics_image *image, const QString &path, const QString &name, int width, int height, int rotate);
     graphics_font *get_font(int size);

@@ -29,13 +29,12 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_library(
     navit_core
     ${NAVIT_LIBRARY_TYPE}
-    attr.c
-    callback.c
     core/c_collections.cpp
     core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp
     core/countries.cpp
+    core/attribute_type.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
     core/geometry.cpp
@@ -43,6 +42,7 @@ add_library(
     core/address.cpp
     core/bookmarks_import.cpp
     core/bookmarks_store.cpp
+    core/item_type.cpp
     core/logging.cpp
     core/map_search.cpp
     core/map_set.cpp
@@ -72,11 +72,8 @@ add_library(
     geom.cpp
     graphics.cpp
     graphics_displaylist.cpp
-    item.c
-    map.c
     linguistics.cpp
     navit.cpp
-    navit_object.c
     core/geo_coord.h
     util.cpp
     vehicle.cpp

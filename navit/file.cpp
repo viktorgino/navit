@@ -39,7 +39,7 @@
 #include <QFile>
 #include <QFileInfo>
 
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "core/c_memory.h"
 #include "core/logging.h"
 #include "core/lru_cache.h"
@@ -145,8 +145,6 @@ bool read_at(FileImpl *f, long long offset, void *data, int size) {
     return size >= 0 && f->device.seek(offset) && f->device.read(static_cast<char *>(data), size) == size;
 }
 
-const attr *find_option(attr **options, enum attr_type type) { return options ? attr_search(options, type) : nullptr; }
-
 bool inflate_data(unsigned char *dest, int dest_size, const unsigned char *source, int size) {
     z_stream stream{};
     stream.next_in = const_cast<Bytef *>(source);
@@ -194,30 +192,17 @@ bool uncompress(unsigned char *dest, int dest_size, const unsigned char *source,
 /**
  * @brief Open a file
  *
- * @param options attr_readwrite to be able to write, attr_create to create the file or remove its content, attr_cache
- *                (default 1) to keep the data that is read. Files with an attr_url aren't supported at the moment.
+ * @param cache Whether to keep the data that is read
  * @return nullptr if it can't be opened
  */
-struct file *file_create(const char *name, struct attr **options) {
-    if (const attr *url = find_option(options, attr_url)) {
-        qCWarning(lcCore) << "Downloading isn't supported:" << url->u.str;
-        return nullptr;
-    }
-    QIODevice::OpenMode mode = QIODevice::ReadOnly | QIODevice::Unbuffered;
-    if (const attr *readwrite = find_option(options, attr_readwrite); readwrite && readwrite->u.num) {
-        const attr *create = find_option(options, attr_create);
-        mode = QIODevice::ReadWrite | QIODevice::Unbuffered;
-        mode |= create && create->u.num ? QIODevice::Truncate : QIODevice::ExistingOnly;
-    }
-
+struct file *file_create(const char *name, bool cache) {
     auto ret = std::make_unique<FileImpl>();
     ret->path = name;
     ret->name = ret->path.data();
     ret->device.setFileName(NavitPaths::decode(name));
-    if (!ret->device.open(mode)) return nullptr;
+    if (!ret->device.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) return nullptr;
     ret->size = ret->device.size();
-    const attr *cache = find_option(options, attr_cache);
-    ret->cache = !cache || cache->u.num;
+    ret->cache = cache;
 
     const qint64 modified = ret->device.fileTime(QFileDevice::FileModificationTime).toMSecsSinceEpoch();
     std::lock_guard lock(file_lock);
@@ -302,15 +287,6 @@ unsigned char *file_data_read_method(struct file *file, long long offset, int si
     /* another thread may have been faster */
     if (unsigned char *other = file_cache->contains(key) ? file_cache->find(key) : nullptr) return other;
     return file_cache->insert(key, std::move(data), size_uncomp);
-}
-
-int file_data_write(struct file *file, long long offset, int size, const void *data) {
-    FileImpl *f = impl(file);
-    std::lock_guard lock(file_lock);
-    if (f->cache) file_cache->remove({offset, size, f->name_id, false});
-    if (size < 0 || !f->device.seek(offset) || f->device.write(static_cast<const char *>(data), size) != size) return 0;
-    if (f->size < offset + size) f->size = offset + size;
-    return 1;
 }
 
 void file_data_free(struct file *file, unsigned char *data) {

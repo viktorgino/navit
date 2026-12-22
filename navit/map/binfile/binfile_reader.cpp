@@ -5,10 +5,8 @@
 #include <bit>
 #include <cstring>
 
-extern "C" {
-#include "attr.h"
+#include "core/attribute_type.h"
 #include "linguistics.h"
-}
 
 namespace {
 
@@ -241,13 +239,13 @@ AttributeValue BinfileReader::value(enum attr_type type, std::span<const std::in
     const auto is = [type](enum attr_type begin, enum attr_type end) { return type >= begin && type <= end; };
     const auto number = [&](std::size_t i) { return Tile::word(&data[i]); };
     const std::size_t size = data.size();
-    if (ATTR_IS_STRING(type)) {
+    if (is_string_attribute(type)) {
         const std::string_view text(reinterpret_cast<const char *>(data.data()), 4 * size);
         const std::size_t end = text.find('\0');
         /* the C functions for texts need the end */
         if (end != std::string_view::npos) return text.substr(0, end);
     }
-    else if (ATTR_IS_INT(type)) {
+    else if (is_int_attribute(type)) {
         if (size >= 1) return number(0);
     }
     else if (type == attr_item_type || is(attr_type_item_type_begin, attr_type_item_type_end)) {
@@ -275,13 +273,13 @@ AttributeValue BinfileReader::value(enum attr_type type, std::span<const std::in
     else if (is(attr_type_int64_begin, attr_type_int64_end)) {
         if (size >= 2) return static_cast<long long>(number64(data.data()));
     }
-    else if (ATTR_IS_DOUBLE(type)) {
+    else if (is_double_attribute(type)) {
         if (size >= 2) return real(data.data());
     }
-    else if (ATTR_IS_COORD_GEO(type)) {
+    else if (is_coord_geo_attribute(type)) {
         if (size >= 4) return GeoCoord{.lat = real(&data[2]), .lng = real(&data[0])};
     }
-    else if (ATTR_IS_ITEM(type)) {
+    else if (is_item_attribute(type)) {
         if (size >= 3) return ItemLink{static_cast<enum item_type>(number(0)), {.hi = number(1), .lo = number(2)}};
     }
     else if (type == attr_zipfile_ref_block) {

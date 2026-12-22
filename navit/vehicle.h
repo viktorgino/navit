@@ -32,10 +32,7 @@
 
 #include <memory>
 
-extern "C" {
-#include "attr.h"
 #include "point.h"
-}
 
 /**
  * @brief Where the position comes from, and how it is shown on the map

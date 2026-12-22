@@ -15,9 +15,7 @@
 #include "core/item_type.h"
 #include "point2i.h"
 
-extern "C" {
-#include "attr_type_def.h"
-}
+#include "core/attribute_type.h"
 
 /**
  * @file

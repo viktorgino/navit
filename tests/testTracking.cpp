@@ -13,9 +13,8 @@
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 
-extern "C" {
-#include "item.h"
-}
+#include "core/item_type.h"
+#include "core/street_flags.h"
 
 namespace {
 

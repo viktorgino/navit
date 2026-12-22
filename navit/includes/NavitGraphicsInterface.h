@@ -10,10 +10,9 @@
 #include "NavitInterface.h"
 
 #include "coord.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "point.h"
 #include "point2i.h"
-#include "attr.h"
 #include "includes/common.h"
 
 /** A font that was loaded by the graphics plugin */
@@ -80,7 +79,6 @@ class NavitGraphicsInterface {
         const QString &path, int *w, int *h, struct point *hot, int rotation) = 0;
     virtual void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret, int estimate) = 0;
-    virtual int set_attr(struct attr *attr) = 0;
     virtual int show_native_keyboard(struct graphics_keyboard *kbd) = 0;
     virtual void hide_native_keyboard(struct graphics_keyboard *kbd) = 0;
     virtual navit_float get_dpi() = 0;
@@ -97,5 +95,5 @@ class NavitGraphicsFactory {
         point position, int w, int h, int wraparound, NavitGraphicsInterface &parent) = 0;
     virtual std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() = 0;
 };
-#define NavitGraphicsFactory_iid "navit.NavitGraphicsFactory"
+#define NavitGraphicsFactory_iid "navit.NavitGraphicsFactory/2"
 Q_DECLARE_INTERFACE(NavitGraphicsFactory, NavitGraphicsFactory_iid)

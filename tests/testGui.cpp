@@ -20,9 +20,7 @@
 #include "navit.h"
 #include "runtime_paths.h"
 
-extern "C" {
 #include "file.h"
-}
 
 /** Runs the whole program without a screen, like main.cpp does it */
 class TestGui : public QObject {

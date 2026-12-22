@@ -14,10 +14,9 @@
 #include "core/logging.h"
 #include "core/tracking.h"
 
-extern "C" {
-#include "attr.h"
-#include "item.h"
-}
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
+#include "core/item_type.h"
 
 namespace {
 
@@ -672,9 +671,7 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
                 // Routable street check
                 if (!profile.road(type)) continue;
 
-                int flags = AF_ALL;
-                if (const int *defFlags = item_get_default_flags(type)) flags = *defFlags;
-                flags = item.number(attr_flags).value_or(flags);
+                int flags = item.number(attr_flags).value_or(type.defaultFlags().value_or(AF_ALL));
 
                 int maxspeed = -1;
                 if (flags & AF_SPEED_LIMIT) maxspeed = item.number(attr_maxspeed).value_or(maxspeed);

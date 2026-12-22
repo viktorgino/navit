@@ -10,11 +10,10 @@
 #include "core/logging.h"
 #include "core/router.h"
 
-extern "C" {
-#include "attr.h"
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
 #include "config.h"
-#include "item.h"
-}
+#include "core/item_type.h"
 
 namespace {
 
@@ -123,7 +122,7 @@ void Tracking::reloadLines(Point2i center) {
 
     MapCursor cursor(maps, {.area = area, .pro = m_pro, .order = 18});
     while (MapItem *item = cursor.next()) {
-        const int *defaultFlags = item_get_default_flags(item->type());
+        const std::optional<int> defaultFlags = item->type().defaultFlags();
         if (!defaultFlags) continue;
 
         const std::span<const Point2i> coords = item->coordsInArea();

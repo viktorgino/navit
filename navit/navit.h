@@ -35,27 +35,9 @@
 #include "core/map_transform.h"
 #include "graphics_displaylist.h"
 
-extern "C" {
 #include "coord.h"
 #include "point.h"
-#include "attr.h"
-}
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-    /* prototypes */
-    enum attr_type;
-    struct attr;
-    struct attr_iter;
-    struct callback;
-    struct coord_rect;
-    struct transformation;
-    struct item;
-
-#ifdef __cplusplus
-}
-#endif
+#include "core/attribute_type.h"
 
 class Navit : public QObject, public NavitInterface {
     Q_OBJECT
@@ -77,11 +59,9 @@ class Navit : public QObject, public NavitInterface {
     bool setVehicleProfile(const QString &name) override;
     const VehicleProfile *getVehicleProfile() const override { return m_vehicleprofile; }
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
-    int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) override;
     MapSet get_mapset() override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
-    int set_attr(struct attr *attr) override;
     Navigation *get_navigation() override;
     Router *get_route() override;
     SpeechService *get_speech() override;
@@ -105,6 +85,15 @@ class Navit : public QObject, public NavitInterface {
     void setPitch(const int &pitch) override;
     void setAutozoom(const int &autozoom, const int &min, const int &max) override;
     int getPitch() override;
+    bool isFollowingVehicle() const override { return m_config.follow_cursor; }
+    void setFollowVehicle(bool follow) override;
+    bool isTracking() const override { return m_config.tracking_flag; }
+    void setTracking(bool tracking) override;
+    bool isAutozoomActive() const override { return m_autozoom_active; }
+    void setAutozoomActive(bool active) override;
+    int getOrientation() const override { return m_config.orientation; }
+    void setOrientation(int orientation) override;
+    void setCenterTimeout(int updates) override { m_config.center_timeout = updates; }
     QString getRenderer() const override { return m_config.getRenderer(); }
     QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
 
@@ -142,8 +131,6 @@ class Navit : public QObject, public NavitInterface {
     void set_center_screen(struct point *p, int set_timeout_);
     Layout *get_layout_by_name(const QString &name);
     LayoutCursor *get_layout_cursor(const QString &name);
-    int add_attr(struct attr *attr);
-    int remove_attr(struct attr *attr);
     void layout_switch();
     int block(int block);
     int get_blocked();
@@ -164,8 +151,6 @@ class Navit : public QObject, public NavitInterface {
     GraphicsDisplayList m_displaylist;
     Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
 
-    struct attr m_self;
-
     struct transformation m_trans;        /**< The view on the map */
     struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
@@ -174,31 +159,26 @@ class Navit : public QObject, public NavitInterface {
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
-    struct pcoord m_destination{};
-    int m_destination_valid = 0;
     int m_blocked = 0; /**< Whether draw operations are currently blocked. This can be a combination of the
                       following flags:
                       1: draw operations are blocked
                       2: draw operations are pending, requiring a redraw once draw operations are unblocked */
     int m_w = 0, m_h = 0;
     qint64 m_layout_switch_time = 0; /**< When layout_switch() has checked the position of the sun, in seconds */
-    int m_graphics_flags = 0;
 
-    int m_autozoom_active = 0;
+    bool m_autozoom_active = false;
     int m_autozoom_paused = 0;
 
     mutable std::mutex m_vehicle_state_mutex;
     NavitVehicleState m_vehicle_state;
     QString m_vehicle_name; /**< Name of the vehicle of m_plugins, can also be read if it is replaced */
 
-    struct coord_geo m_center{};
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void load_layouts();
 
-    int set_attr_do(struct attr *attr, int init);
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);
     void set_cursor();
     void useVehicleProfile(const VehicleProfile &profile);
@@ -209,7 +189,6 @@ class Navit : public QObject, public NavitInterface {
 
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
-    void projection_set(enum projection pro, int draw_);
     void save_destinations(const QString &label);
     void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);

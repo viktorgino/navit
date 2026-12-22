@@ -32,28 +32,21 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <algorithm>
-
 #include <QFlags>
 #include <QRegularExpression>
 
 #include "graphics.h"
 #include "core/logging.h"
 
-extern "C" {
 #include "config.h"
 #include "string.h"
-#include "draw_info.h"
 #include "point.h"
 #include "projection.h"
-#include "item.h"
+#include "core/item_type.h"
 #include "coord.h"
 #include "transform.h"
 #include "util.h"
-#include "callback.h"
 #include "file.h"
-#include "util.h"
-}
 
 namespace {
 struct WordexpDeleter {
@@ -118,65 +111,6 @@ struct point Graphics::dpi_unscale_point(struct point *p) {
     result.x = dpi_unscale(p->x);
     result.y = dpi_unscale(p->y);
     return result;
-}
-
-/**
- * @brief Sets a generic attribute of the graphics instance
- *
- * This will only set one of the supported generic graphics attributes (currently {@code gamma},
- * {@code brightness}, {@code contrast} or {@code font_size}) and fail for other attribute types.
- *
- * To set an attribute provided by a graphics plugin, use {@link set_attr(struct graphics *, struct attr *)}
- * instead.
- *
- * @param gra The graphics instance
- * @param attr The attribute to set
- *
- * @return True if the attribute was set, false if not
- */
-int Graphics::set_attr_do(struct attr *attr) {
-    switch (attr->type) {
-        case attr_gamma:
-            qCDebug(lcGraphics) << "Warning trying to set gamma";
-            break;
-        case attr_brightness:
-            qCDebug(lcGraphics) << "Warning trying to set brightness";
-            break;
-        case attr_contrast:
-            qCDebug(lcGraphics) << "Warning trying to set contrast";
-            break;
-        case attr_font_size:
-            m_font_size = attr->u.num;
-            return 1;
-        default:
-            return 0;
-    }
-    gc_init();
-    return 1;
-}
-
-/**
- * @brief Sets an attribute of the graphics instance
- *
- * This method first tries to set one of the private attributes implemented by the current graphics
- * plugin. If this fails, it tries to set one of the generic attributes.
- *
- * If the graphics plugin does not supply a {@code set_attr} method, this method currently does nothing
- * and returns true, even if the attribute is a generic one.
- *
- * @param gra The graphics instance
- * @param attr The attribute to set
- *
- * @return True if the attribute was successfully set, false otherwise.
- */
-int Graphics::set_attr(struct attr *attr) {
-    int ret = 1;
-    /* FIXME if m_graphicsInterface->doesn't have a setter, we don't even try the generic attrs - is that what we want?
-     */
-    qCDebug(lcGraphics, "enter");
-    ret = m_graphicsInterface->set_attr(attr);
-    if (!ret) ret = set_attr_do(attr);
-    return ret != 0;
 }
 
 void Graphics::set_rect(struct point_rect *pr) { m_r = *pr; }
@@ -260,36 +194,6 @@ NavitGraphicsFactory &Graphics::get_factory() { return m_factory; }
 NavitGraphicsInterface &Graphics::get_graphics_interface() { return *m_graphicsInterface; }
 
 NavitInterface &Graphics::get_navit_interface() { return m_navit; }
-/**
- * @brief Gets an attribute of the graphics instance
- *
- * This function searches the attribute list of the graphics object for an attribute of a given type and
- * stores it in the attr parameter.
- * <p>
- * Searching for attr_any or attr_any_xml is supported.
- * <p>
- * An iterator can be specified to get multiple attributes of the same type:
- * The first call will return the first match from attr; each subsequent call
- * with the same iterator will return the next match. If no more matching
- * attributes are found in either of them, false is returned.
- * <p>
- * Note that currently this will only return the generic attributes which can be set with
- * {@link set_attr_do(struct graphics *, struct attr *)}. Attributes implemented by a graphics
- * plugin cannot be retrieved with this method.
- *
- * @param this The graphics instance
- * @param type The attribute type to search for
- * @param attr Points to a {@code struct attr} which will receive the attribute
- * @param iter An iterator. This parameter may be nullptr.
- *
- * @return True if a matching attribute was found, false if not.
- *
- * @author Martin Schaller (04/2008)
- */
-int Graphics::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
-    // TODO: Add getting attrs
-    return 0;
-}
 
 /**
  * @brief Alters the size, position and wraparound for an overlay
@@ -795,8 +699,8 @@ int Graphics::hide_native_keyboard(struct graphics_keyboard *kbd) {
     return 1;
 }
 
-#include "attr.h"
-#include <stdio.h>
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
 
 /**
  * FIXME
@@ -1350,7 +1254,7 @@ void Graphics::displayitem_draw_text(
 void Graphics::displayitem_draw_icon(
     displayitem *di, display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
     const graphics_image *img = dc->img;
-    if (!img || item_is_custom_poi(di->item)) {
+    if (!img || di->item.type.isCustomPoi()) {
         int icon_width = element->getW();
         int icon_height = element->getH();
         QString path;
@@ -1359,7 +1263,7 @@ void Graphics::displayitem_draw_icon(
             if (icon_height == -1) icon_height = layout->getIconH();
             if (icon_width == -1) icon_width = layout->getIconW();
         }
-        if (item_is_custom_poi(di->item)) {
+        if (di->item.type.isCustomPoi()) {
             /* the source of the layout may refer to the one of the item */
             QString icon = element->getSrc();
             if (icon.isEmpty())

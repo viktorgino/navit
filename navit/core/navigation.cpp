@@ -9,10 +9,9 @@
 #include "core/logging.h"
 #include "core/map_set.h"
 
-extern "C" {
-#include "attr.h"
-#include "item.h"
-}
+#include "core/attribute_type.h"
+#include "core/street_flags.h"
+#include "core/item_type.h"
 
 namespace {
 
@@ -175,7 +174,7 @@ void Navigation::loadConfig(const NavitNavigationConfig &config) {
         const AnnounceThreshold t{announce.level0, announce.level1, announce.level2};
         for (const QString &name : announce.type.split(',')) {
             const QByteArray bytes = name.trimmed().toLatin1();
-            const enum item_type type = item_from_name(bytes.constData());
+            const enum item_type type = ItemType::fromName(bytes.constData());
             if (type != type_none)
                 setAnnounceThreshold(type, t);
             else

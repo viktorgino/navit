@@ -5,7 +5,7 @@
 #include "config_loader_layout.h"
 #include "config_loader_profiles.h"
 
-#include "item.h"
+#include "core/item_type.h"
 #include "transform.h"
 #include "projection.h"
 

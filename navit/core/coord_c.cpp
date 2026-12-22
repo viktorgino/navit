@@ -24,9 +24,7 @@
 #include "core/coordinates.h"
 #include "core/geometry.h"
 
-extern "C" {
 #include "transform.h"
-}
 
 int coord_parse(const char *text, enum projection pro, struct coord *result) {
     const std::optional<ParsedCoordinate> parsed = parse_coordinate(text);

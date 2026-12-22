@@ -9,10 +9,8 @@
 #include "core/tracking.h"
 #include <cmath>
 
-extern "C" {
 #include "debug.h"
 #include "transform.h"
-}
 
 class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_OBJECT
@@ -28,8 +26,6 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
    public:
     explicit VehicleDemo(NavitInterface *navit, QObject *parent = nullptr);
     ~VehicleDemo();
-
-    int set_attr(struct attr *attr) override;
 
     bool isPositionValid() override;
     coord_geo getPosition() override;
@@ -48,7 +44,6 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
    private:
     NavitInterface *m_navit = nullptr;
 
-    int set_attr_do(struct attr *attr);
     int m_interval = 1000;
     int m_position_set = 0;
     QPointer<Router> m_router; /**< Not owned */

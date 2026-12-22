@@ -20,28 +20,19 @@
 #ifndef NAVIT_TRANSFORM_H
 #define NAVIT_TRANSFORM_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include <math.h>
 #include "coord.h"
-#include "attr.h"
 #include "point.h"
 
-    /** See core/map_transform.h, there is no access to it from C */
-    struct transformation;
+/** See core/map_transform.h, there is no access to it from C */
+struct transformation;
 
-    void transform_to_geo(enum projection pro, const struct coord *c, struct coord_geo *g);
-    void transform_from_geo(enum projection pro, const struct coord_geo *g, struct coord *c);
-    /** Distance in meters */
-    double transform_distance(enum projection pro, struct coord *c1, struct coord *c2);
+void transform_to_geo(enum projection pro, const struct coord *c, struct coord_geo *g);
+void transform_from_geo(enum projection pro, const struct coord_geo *g, struct coord *c);
+/** Distance in meters */
+double transform_distance(enum projection pro, struct coord *c1, struct coord *c2);
 
-    /** Direction from one point to another in degrees, or the other way around if `dir` is -1 */
-    int transform_get_angle_delta(struct coord *c1, struct coord *c2, int dir);
-
-#ifdef __cplusplus
-}
-#endif
+/** Direction from one point to another in degrees, or the other way around if `dir` is -1 */
+int transform_get_angle_delta(struct coord *c1, struct coord *c2, int dir);
 
 #endif

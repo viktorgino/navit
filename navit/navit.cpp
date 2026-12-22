@@ -48,25 +48,15 @@
 #include "core/sun.h"
 #include "runtime_paths.h"
 
-extern "C" {
-#include "callback.h"
-#include "item.h"
-#include "projection.h"
+#include "core/attribute_type.h"
+#include "core/item_type.h"
 #include "coord.h"
-#include "point.h"
-#include "transform.h"
 #include "file.h"
 #include "navit_nls.h"
+#include "point.h"
+#include "projection.h"
+#include "transform.h"
 #include "util.h"
-#include "attr.h"
-#ifdef HAVE_API_WIN32_BASE
-#include <windows.h>
-#include "util.h"
-#endif
-#ifdef HAVE_API_WIN32_CE
-#include "libc.h"
-#endif
-}
 
 /**
  * @defgroup navit The navit core instance
@@ -114,9 +104,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_trans(initial_transform(navitConfig)),
       m_trans_cursor(m_trans),
       m_vehicleprofiles(load_vehicle_profiles()) {
-    m_self.type = attr_navit;
-    m_self.u.navit = this;
-
     m_plugins.loadModules();
 
     m_autozoom_active = 0;
@@ -183,7 +170,7 @@ void Navit::draw_async(int async) {
             m_blocked |= 2;
             return;
         }
-        m_displaylist.load_mapset(m_plugins.getMapset(), m_trans, m_layout_current, async, m_graphics_flags | 1);
+        m_displaylist.load_mapset(m_plugins.getMapset(), m_trans, m_layout_current, async, 1);
     });
 }
 
@@ -206,7 +193,7 @@ int Navit::get_ready() { return m_ready; }
 
 void Navit::draw_displaylist() {
     CoreThread::run([this] {
-        if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, m_graphics_flags | 1);
+        if (m_ready == 3) m_displaylist.draw(m_trans, m_layout_current, 1);
     });
 }
 
@@ -295,10 +282,7 @@ void Navit::update_transformation(Transform &tr, Point2i old, Point2i new_) {
 }
 
 void Navit::set_timeout() {
-    struct attr follow;
-    follow.type = attr_follow;
-    follow.u.num = m_config.center_timeout;
-    set_attr(&follow);
+    if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(m_config.center_timeout);
 }
 
 void Navit::scale(long scale, struct point *p, int draw_) {
@@ -471,11 +455,6 @@ void Navit::predraw() {
     if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, nullptr);
 }
 
-void Navit::projection_set(enum projection pro, int draw_) {
-    m_trans.setProjection(pro);
-    if (draw_) requestDraw();
-}
-
 /**
  * Start or add a given set of coordinates for route computing
  *
@@ -491,15 +470,9 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
                      async]() mutable {
         struct pcoord *c = destination ? &*destination : nullptr;
         const QString text = QString::fromUtf8(label);
-        m_destination_valid = c != nullptr;
-        if (c) {
-            m_destination = *c;
-            m_bookmarks.addRecent({text, to_geo(c->pro, {c->x, c->y})});
-        }
+        if (c) m_bookmarks.addRecent({text, to_geo(c->pro, {c->x, c->y})});
 
         if (Router *router = m_plugins.getRoute()) {
-            struct attr attr;
-            get_attr(attr_waypoints_flag, &attr, nullptr);
             if (!c) {
                 router->setDestinations({}, async != 0);
             }
@@ -547,8 +520,6 @@ void Navit::set_destinations(struct pcoord *c, int count, const char *descriptio
                      label = QByteArray(description), async]() mutable {
         struct pcoord *c = destinations.data();
         const int count = destinations.size();
-        m_destination_valid = count > 0;
-        if (count) m_destination = c[count - 1];
         if (Router *router = m_plugins.getRoute()) {
             const QString text = QString::fromUtf8(label);
             std::vector<RouteWaypoint> wps;
@@ -679,8 +650,6 @@ void Navit::resume_navigation() {
     wps.reserve(destinations.size());
     for (const struct pcoord &d : destinations) wps.push_back({{d.x, d.y}, d.pro, saved->label});
     m_plugins.getRoute()->setDestinations(std::move(wps), true);
-    m_destination = destinations.back();
-    m_destination_valid = 1;
 }
 
 void Navit::say(const char *text) {
@@ -989,237 +958,36 @@ void Navit::set_center_screen(struct point *p, int set_timeout) {
     set_center(&pc, set_timeout);
 }
 
-int Navit::set_attr_do(struct attr *attr, int init) {
-    int dir = 0, orient_old = 0, attr_updated = 0;
-    struct coord co = to_coord(m_trans.center());
-    long zoom;
-
-    qCDebug(lcCore, "enter, this_=%p, attr=%p (%s), init=%d", this, attr, attr_to_name(attr->type), init);
-
-    switch (attr->type) {
-        case attr_autozoom:
-            qCWarning(lcCore) << "Trying to set layout";
-            break;
-        case attr_autozoom_active:
-            attr_updated = (m_autozoom_active != attr->u.num);
-            m_autozoom_active = attr->u.num;
-            break;
-        case attr_center:
-            transform_from_geo(m_trans.pro(), attr->u.coord_geo, &co);
-            qCDebug(lcCore, "0x%x,0x%x", co.x, co.y);
-            m_trans.setCenter(to_point2i(co));
-            break;
-        case attr_drag_bitmap:
-            attr_updated = (m_config.drag_bitmap != !!attr->u.num);
-            m_config.drag_bitmap = !!attr->u.num;
-            break;
-        case attr_flags:
-            attr_updated = (m_config.flags != attr->u.num);
-            m_config.flags = attr->u.num;
-            break;
-        case attr_flags_graphics:
-            attr_updated = (m_graphics_flags != attr->u.num);
-            m_graphics_flags = attr->u.num;
-            break;
-        case attr_follow:
-            if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(attr->u.num);
-            return 0;
-        case attr_default_layout:
-            if (!attr->u.str) return 0;
-            m_config.default_layout = QString(attr->u.str);
-            attr_updated = 1;
-            break;
-        case attr_layout:
-            qCWarning(lcCore) << "Trying to set layout";
-            break;
-        case attr_layout_name:
-            qCWarning(lcCore) << "Trying to set layout by name!";
-            return 0;
-        case attr_map_border:
-            if (m_config.border != attr->u.num) {
-                m_config.border = attr->u.num;
-                attr_updated = 1;
-            }
-            break;
-        case attr_orientation:
-            orient_old = m_config.orientation;
-            m_config.orientation = attr->u.num;
-            if (!init) {
-                if (m_config.orientation != -1) {
-                    dir = m_config.orientation;
-                }
-                else {
-                    if (m_plugins.getVehicle()) {
-                        dir = getDirection(m_plugins.getVehicle());
-                    }
-                }
-                m_trans.setYaw(dir);
-                attr_updated = (orient_old != m_config.orientation);
-                if (attr_updated) requestDraw();
-            }
-            break;
-        case attr_pitch:
-            qCDebug(lcCore) << "Trying to set pitch";
-            break;
-        case attr_projection:
-            if (m_trans.pro() != attr->u.projection) {
-                projection_set(attr->u.projection, !init);
-                attr_updated = 1;
-            }
-            break;
-        case attr_radius:
-            attr_updated = (m_config.radius != attr->u.num);
-            m_config.radius = attr->u.num;
-            break;
-        case attr_recent_dest:
-            attr_updated = (m_config.recentdest_count != attr->u.num);
-            m_config.recentdest_count = attr->u.num;
-            m_bookmarks.setRecentsLimit(m_config.recentdest_count);
-            break;
-        case attr_timeout:
-            attr_updated = (m_config.center_timeout != attr->u.num);
-            m_config.center_timeout = attr->u.num;
-            break;
-        case attr_tracking:
-            attr_updated = (m_config.tracking_flag != !!attr->u.num);
-            m_config.tracking_flag = !!attr->u.num;
-            break;
-        case attr_transformation:
-            if (attr->u.transformation && attr->u.transformation != &m_trans) m_trans = *attr->u.transformation;
-            break;
-        case attr_use_mousewheel:
-            attr_updated = (m_config.use_mousewheel != !!attr->u.num);
-            m_config.use_mousewheel = !!attr->u.num;
-            break;
-        case attr_vehicle:
-            qCDebug(lcCore) << "Can't set vehicle";
-            return 0;
-        case attr_zoom:
-            zoom = m_trans.scale();
-            attr_updated = (zoom != attr->u.num);
-            m_trans.setScale(attr->u.num);
-            if (attr_updated && !init) requestDraw();
-            break;
-        case attr_follow_cursor:
-            attr_updated = (m_config.follow_cursor != !!attr->u.num);
-            m_config.follow_cursor = !!attr->u.num;
-            break;
-        case attr_imperial:
-            attr_updated = (m_config.imperial != attr->u.num);
-            m_config.imperial = attr->u.num;
-            if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
-            break;
-        case attr_waypoints_flag:
-            attr_updated = (m_config.waypoints_flag != !!attr->u.num);
-            m_config.waypoints_flag = !!attr->u.num;
-            break;
-        case attr_tunnel_nightlayout:
-            attr_updated = (m_config.tunnel_nightlayout != !!attr->u.num);
-            m_config.tunnel_nightlayout = !!attr->u.num;
-            break;
-        case attr_layout_daynightauto:
-            attr_updated = (m_config.auto_switch != !!attr->u.num);
-            m_config.auto_switch = !!attr->u.num;
-            break;
-        case attr_sunrise_degrees:
-            attr_updated = (m_config.sunrise_degrees != attr->u.num);
-            m_config.sunrise_degrees = attr->u.num;
-            break;
-        default:
-            qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-            return 1;
-    }
-    if (attr_updated && !init) {
-        switch (attr->type) {
-            case attr_orientation:
-                emit m_signals.orientationChanged(m_config.orientation);
-                break;
-            case attr_follow_cursor:
-                emit m_signals.followCursorChanged(m_config.follow_cursor);
-                break;
-            case attr_tracking:
-                emit m_signals.trackingChanged(m_config.tracking_flag);
-                break;
-            case attr_autozoom_active:
-                emit m_signals.autozoomChanged(m_autozoom_active);
-                break;
-            default:
-                break;
-        }
-    }
-    return 1;
+void Navit::setFollowVehicle(bool follow) {
+    if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(follow);
+    if ((m_config.follow_cursor != 0) == follow) return;
+    m_config.follow_cursor = follow;
+    emit m_signals.followCursorChanged(follow);
 }
 
-int Navit::set_attr(struct attr *attr) { return set_attr_do(attr, 0); }
+void Navit::setTracking(bool tracking) {
+    if ((m_config.tracking_flag != 0) == tracking) return;
+    m_config.tracking_flag = tracking;
+    emit m_signals.trackingChanged(tracking);
+}
 
-int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) {
-    struct coord c;
-    int ret = 1;
+void Navit::setAutozoomActive(bool active) {
+    if (m_autozoom_active == active) return;
+    m_autozoom_active = active;
+    emit m_signals.autozoomChanged(active);
+}
 
-    switch (type) {
-        case attr_imperial:
-            attr->u.num = m_config.imperial;
-            break;
-        case attr_center:
-            c = to_coord(m_trans.center());
-            transform_to_geo(m_trans.pro(), &c, &m_center);
-            attr->u.coord_geo = &m_center;
-            break;
-        case attr_destination:
-            if (!m_destination_valid) return 0;
-            attr->u.pcoord = &m_destination;
-            break;
-        case attr_displaylist:
-            attr->u.displaylist = &m_displaylist;
-            return attr->u.displaylist != nullptr;
-        case attr_follow:
-            if (!m_plugins.getVehicle()) return 0;
-            if (!m_plugins.getVehicle()) return 0;
-            attr->u.num = m_plugins.getVehicle()->getFollowCursor();
-            break;
-        case attr_orientation:
-            attr->u.num = m_config.orientation;
-            break;
-        case attr_projection:
-            attr->u.num = m_trans.pro();
-            break;
-        case attr_timeout:
-            attr->u.num = m_config.center_timeout;
-            break;
-        case attr_tracking:
-            attr->u.num = m_config.tracking_flag;
-            break;
-        case attr_transformation:
-            attr->u.transformation = &m_trans;
-            break;
-        case attr_zoom:
-            attr->u.num = m_trans.scale();
-            break;
-        case attr_autozoom_active:
-            attr->u.num = m_autozoom_active;
-            break;
-        case attr_follow_cursor:
-            attr->u.num = m_config.follow_cursor;
-            break;
-        case attr_waypoints_flag:
-            attr->u.num = m_config.waypoints_flag;
-            break;
-        case attr_tunnel_nightlayout:
-            attr->u.num = m_config.tunnel_nightlayout;
-            break;
-        case attr_layout_daynightauto:
-            attr->u.num = m_config.auto_switch;
-            break;
-        case attr_sunrise_degrees:
-            attr->u.num = m_config.sunrise_degrees;
-            break;
-        default:
-            qCCritical(lcCore) << "Calling generic attribute setter: " << attr_to_name(attr->type) << attr->type;
-            qCDebug(lcCore, "calling generic getter method for attribute type %s", attr_to_name(type));
-            return 1;
-    }
-    attr->type = type;
-    return ret;
+void Navit::setOrientation(int orientation) {
+    int yaw = 0;
+    if (orientation != -1)
+        yaw = orientation;
+    else if (m_plugins.getVehicle())
+        yaw = getDirection(m_plugins.getVehicle());
+    m_trans.setYaw(yaw);
+    if (m_config.orientation == orientation) return;
+    m_config.orientation = orientation;
+    requestDraw();
+    emit m_signals.orientationChanged(orientation);
 }
 
 /** @return The layout, or `nullptr` if there is none with this name */
@@ -1275,40 +1043,6 @@ void Navit::load_layouts() {
         qCWarning(lcCore) << "The default layout" << m_config.default_layout << "doesn't exist";
     const auto active = std::ranges::find_if(m_layouts, [](const auto &layout) { return layout->getActive() != 0; });
     m_layout_current = active == m_layouts.end() ? m_layouts.front().get() : active->get();
-}
-
-int Navit::add_attr(struct attr *attr) {
-    int ret = 1;
-    switch (attr->type) {
-        case attr_recent_dest:
-            m_config.recentdest_count = attr->u.num;
-            break;
-        case attr_script:
-        case attr_traffic:
-            break;
-        default:
-            qCCritical(lcCore) << "Calling generic attribute add: " << attr_to_name(attr->type) << attr->type;
-            return 0;
-    }
-    if (ret) {
-        qCCritical(lcCore) << "Error adding attrs";
-        // m_navit_object.attrs = attr_generic_add_attr(m_navit_object.attrs, attr);
-        return 1;
-    }
-    return ret;
-}
-
-int Navit::remove_attr(struct attr *attr) {
-    int ret = 1;
-    switch (attr->type) {
-        case attr_vehicle:
-            qCCritical(lcCore) << "Error removing attrs";
-            // m_navit_object.attrs = attr_generic_remove_attr(m_navit_object.attrs, attr);
-            return 1;
-        default:
-            return 0;
-    }
-    return ret;
 }
 
 static int coord_not_set(struct coord c) { return !(c.x || c.y); }

@@ -9,9 +9,7 @@
 #include "config_loader_profiles.h"
 #include "core/logging.h"
 
-extern "C" {
-#include "attr.h"
-}
+#include "core/street_flags.h"
 
 namespace {
 
@@ -139,10 +137,11 @@ std::optional<VehicleProfile> VehicleProfile::fromConfig(const NavitVehicleProfi
             profile.route_weight = std::min(profile.route_weight, config.max_speed);
         }
         for (const QString &type_name : split(road.item_types)) {
-            const enum item_type type = item_from_name(type_name.toLatin1().constData());
+            const ItemType type = ItemType::fromName(type_name.toLatin1().constData());
             if (type == type_none) return fail(QStringLiteral("unknown type of streets '%1'").arg(type_name));
-            /* maptool doesn't write the access flags of other types, they would have to be added to item.c */
-            if (!item_get_default_flags(type))
+            /* maptool doesn't write the access flags of other types, they would have to be added to
+             * ItemType::defaultFlags() */
+            if (!type.defaultFlags())
                 qCWarning(lcConfig) << "Vehicle profile" << ret.name << "ignores the access restrictions of"
                                     << type_name;
             if (!ret.roads.emplace(type, profile).second)

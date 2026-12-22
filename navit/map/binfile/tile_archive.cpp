@@ -7,10 +7,8 @@
 #include "core/logging.h"
 #include "runtime_paths.h"
 
-extern "C" {
 #include "file.h"
 #include "zipfile.h"
-}
 
 namespace {
 
@@ -70,7 +68,7 @@ void Tile::Release::operator()(unsigned char *data) const { file_data_free(file,
 void TileArchive::FileDeleter::operator()(struct file *file) const { file_destroy(file); }
 
 TileArchive::File TileArchive::openFile(const QString &path) {
-    return File(file_create(NavitPaths::encode(path).constData(), nullptr));
+    return File(file_create(NavitPaths::encode(path).constData()));
 }
 
 std::unique_ptr<TileArchive> TileArchive::open(const QString &path, QString &error) {

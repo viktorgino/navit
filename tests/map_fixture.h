@@ -9,9 +9,7 @@
 #include "core/map_set.h"
 #include "core/plugin_registry.h"
 
-extern "C" {
 #include "file.h"
-}
 
 /** Maps for the tests, see data/README.md */
 namespace MapFixture {

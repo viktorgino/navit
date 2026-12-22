@@ -11,10 +11,8 @@
 #include "core/geometry.h"
 #include "core/map_transform.h"
 
-extern "C" {
 #include "coord.h"
 #include "transform.h"
-}
 
 /**
  * The results of the original C implementation. These ones were wrong there and have been corrected, there are separate

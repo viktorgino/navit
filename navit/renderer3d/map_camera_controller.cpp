@@ -6,9 +6,7 @@
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 
-extern "C" {
 #include "transform.h"
-}
 
 /** The origin moves in steps of the size of the biggest tile that is built from exact numbers */
 static constexpr double origin_step = 1 << 14;
@@ -53,10 +51,9 @@ void MapCameraController::setNavit(NavitController *navit) {
         m_target_zoom = camera.zoom;
         setCamera(camera);
 
-        struct attr attr;
-        if (core.get_attr(attr_follow_cursor, &attr, nullptr)) m_follow_vehicle = attr.u.num;
-        if (core.get_attr(attr_orientation, &attr, nullptr)) m_orientation = attr.u.num;
-        if (core.get_attr(attr_tracking, &attr, nullptr)) m_tracking = attr.u.num;
+        m_follow_vehicle = core.isFollowingVehicle();
+        m_orientation = core.getOrientation();
+        m_tracking = core.isTracking();
         emit settingsChanged();
 
         connect(&core.getSignals(), &NavitSignals::vehicleMoved, this, &MapCameraController::readVehicle);
@@ -160,11 +157,7 @@ void MapCameraController::setTracking(bool tracking) {
     m_tracking = tracking;
     if (m_navit) {
         CoreThread::post([navit = m_navit, tracking] {
-            if (!navit) return;
-            struct attr attr;
-            attr.type = attr_tracking;
-            attr.u.num = tracking;
-            navit->getNavit().set_attr(&attr);
+            if (navit) navit->getNavit().setTracking(tracking);
         });
     }
     emit settingsChanged();

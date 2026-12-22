@@ -4,10 +4,7 @@
 #include "core/logging.h"
 #include "core/tracking.h"
 
-extern "C" {
-#include "attr.h"
 #include "navit_nls.h"
-}
 
 /** In ms, there is no search for every letter while the user is typing */
 static constexpr int search_delay = 200;

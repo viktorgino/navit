@@ -20,30 +20,26 @@
 #ifndef NAVIT_DEBUG_H
 #define NAVIT_DEBUG_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
-    /** Possible debug levels (inspired by SLF4J). */
-    typedef enum {
-        /** Internal use only, do not use for logging. */
-        lvl_unset = -1,
-        /** Error: something did not work. */
-        lvl_error,
-        /** Warning: something may not have worked. */
-        lvl_warning,
-        /** Informational message. Should make sense to non-programmers. */
-        lvl_info,
-        /** Debug output: (almost) anything goes. */
-        lvl_debug
-    } dbg_level;
+/** Possible debug levels (inspired by SLF4J). */
+typedef enum {
+    /** Internal use only, do not use for logging. */
+    lvl_unset = -1,
+    /** Error: something did not work. */
+    lvl_error,
+    /** Warning: something may not have worked. */
+    lvl_warning,
+    /** Informational message. Should make sense to non-programmers. */
+    lvl_info,
+    /** Debug output: (almost) anything goes. */
+    lvl_debug
+} dbg_level;
 
-    /** The most detailed level that is enabled for any of the categories. Can only be read. */
-    extern dbg_level max_debug_level;
+/** The most detailed level that is enabled for any of the categories. Can only be read. */
+extern dbg_level max_debug_level;
 
 /**
  * Log a message. This is the interface for C, use qCDebug() and the categories in core/logging.h for C++.
@@ -66,14 +62,9 @@ extern "C" {
 #define DEBUG_FORMAT(text, args)
 #endif
 
-    void debug_vprintf(
-        dbg_level level, const char *file, int line, const char *function, const char *format, va_list args);
-    void debug_printf(dbg_level level, const char *file, int line, const char *function, const char *format, ...)
-        DEBUG_FORMAT(5, 6);
-    void debug_assert_fail(const char *file, int line, const char *function, const char *expression);
-
-#ifdef __cplusplus
-}
-#endif
+void debug_vprintf(dbg_level level, const char *file, int line, const char *function, const char *format, va_list args);
+void debug_printf(dbg_level level, const char *file, int line, const char *function, const char *format, ...)
+    DEBUG_FORMAT(5, 6);
+void debug_assert_fail(const char *file, int line, const char *function, const char *expression);
 
 #endif

@@ -28,10 +28,8 @@
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
 
-extern "C" {
 #include "debug.h"
 #include "file.h"
-}
 
 /** Two streets, a wood and a building around 51.5 N 0 E */
 static const char *const map_data =

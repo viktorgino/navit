@@ -7,7 +7,7 @@
 #include <QString>
 #include <QVector>
 
-#include "item_type_def.h"
+#include "core/item_type.h"
 #include "coord.h"
 #include "point.h"
 #include "point2i.h"

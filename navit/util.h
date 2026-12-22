@@ -29,47 +29,39 @@
 #endif
 #include "config.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define MAX_MISMATCH 100
 
-    /**
-     * @brief Escape modes for function str_escape()
-     */
-    enum escape_mode {
-        escape_mode_none = 0,
-        escape_mode_string = 1,     /*!< Surround string by double quotes */
-        escape_mode_quote = 2,      /*!< Escape double quotes and backslashes */
-        escape_mode_html_amp = 4,   /*!< Use HTML-style escape sequences for ampersands */
-        escape_mode_html_quote = 8, /*!< Use HTML-style escape sequences for double quotes */
-        escape_mode_html_apos = 16, /*!< Use HTML-style escape sequences for single quotes (apostrophes) */
-        escape_mode_html_lt = 32,   /*!< Use HTML-style escape sequences for lower than sign ('<') */
-        escape_mode_html_gt = 64,   /*!< Use HTML-style escape sequences for greater than sign ('>') */
-        escape_mode_html = escape_mode_html_amp | escape_mode_html_quote | escape_mode_html_apos | escape_mode_html_lt |
-                           escape_mode_html_gt, /*!< Use all known HTML-style escape sequences */
-    };
+/**
+ * @brief Escape modes for function str_escape()
+ */
+enum escape_mode {
+    escape_mode_none = 0,
+    escape_mode_string = 1,     /*!< Surround string by double quotes */
+    escape_mode_quote = 2,      /*!< Escape double quotes and backslashes */
+    escape_mode_html_amp = 4,   /*!< Use HTML-style escape sequences for ampersands */
+    escape_mode_html_quote = 8, /*!< Use HTML-style escape sequences for double quotes */
+    escape_mode_html_apos = 16, /*!< Use HTML-style escape sequences for single quotes (apostrophes) */
+    escape_mode_html_lt = 32,   /*!< Use HTML-style escape sequences for lower than sign ('<') */
+    escape_mode_html_gt = 64,   /*!< Use HTML-style escape sequences for greater than sign ('>') */
+    escape_mode_html = escape_mode_html_amp | escape_mode_html_quote | escape_mode_html_apos | escape_mode_html_lt |
+                       escape_mode_html_gt, /*!< Use all known HTML-style escape sequences */
+};
 
-    /* The strings that the functions return have to be freed with g_free() */
-    unsigned int uint_sqrt(unsigned int n);
-    int navit_utf8_strcasecmp(const char *s1, const char *s2);
-    char *str_escape(int mode, const char *in);
-    int compare_name_systematic(const char *s1, const char *s2);
-    char *g_strconcat_printf(char *buffer, const char *fmt, ...);
-    void square_shape_str(char *s);
+/* The strings that the functions return have to be freed with g_free() */
+unsigned int uint_sqrt(unsigned int n);
+int navit_utf8_strcasecmp(const char *s1, const char *s2);
+char *str_escape(int mode, const char *in);
+int compare_name_systematic(const char *s1, const char *s2);
+char *g_strconcat_printf(char *buffer, const char *fmt, ...);
+void square_shape_str(char *s);
 
-    unsigned int iso8601_to_secs(const char *iso8601);
-    time_t iso8601_to_time(const char *iso8601);
-    char *time_to_iso8601(time_t time);
-    char *current_to_iso8601(void);
+unsigned int iso8601_to_secs(const char *iso8601);
+time_t iso8601_to_time(const char *iso8601);
+char *time_to_iso8601(time_t time);
+char *current_to_iso8601(void);
 
 #ifdef _MSC_VER
-    int gettimeofday(struct timeval *time, void *);
-#endif
-
-#ifdef __cplusplus
-}
+int gettimeofday(struct timeval *time, void *);
 #endif
 
 #endif

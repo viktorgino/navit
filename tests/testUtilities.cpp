@@ -12,11 +12,9 @@
 #include "core/sun.h"
 #include "runtime_paths.h"
 
-extern "C" {
 #include "geom.h"
 #include "linguistics.h"
 #include "util.h"
-}
 
 #include "core/c_collections.h"
 #include "core/c_memory.h"

@@ -2,9 +2,8 @@
 
 #include "graphics_displaylist.h"
 
-extern "C" {
-#include "item.h"
-}
+#include "core/item_type.h"
+#include "core/street_flags.h"
 
 class TestDisplayList : public QObject {
     Q_OBJECT

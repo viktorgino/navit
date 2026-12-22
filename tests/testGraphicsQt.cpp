@@ -30,9 +30,7 @@
 #include "navit.h"
 #include "runtime_paths.h"
 
-extern "C" {
 #include "file.h"
-}
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E */
 static const char *const map_data =

@@ -7,9 +7,7 @@
 #include "core/core_thread.h"
 #include "core/router.h"
 
-extern "C" {
 #include "coord.h"
-}
 
 namespace {
 struct RouteVertex {
