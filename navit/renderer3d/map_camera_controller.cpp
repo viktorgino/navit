@@ -17,15 +17,6 @@ static double normalize_angle(double angle) {
     return ret < 0 ? ret + 360 : ret;
 }
 
-/** Time in seconds that the speed for the automatic zoom needs to follow the one of the vehicle */
-static constexpr double zoom_speed_time = 3;
-
-/** The automatic zoom only changes if the speed asks for a zoom that is this far away, in levels */
-static constexpr double auto_zoom_step = 0.2;
-
-/** Time for a change of the automatic zoom in seconds. It is slow, the view must not jump while driving. */
-static constexpr double auto_zoom_duration = 3;
-
 /** Time in milliseconds until the core gets to know that the center has changed */
 static constexpr int center_delay = 200;
 
@@ -66,7 +57,7 @@ void MapCameraController::setNavit(NavitController *navit) {
         m_target_zoom = camera.zoom;
         setCamera(camera);
 
-        m_follow_vehicle = core.isFollowingVehicle();
+        m_director.setMode(core.isFollowingVehicle() ? CameraDirector::Mode::Cruise : CameraDirector::Mode::Free);
         m_orientation = core.getOrientation();
         m_tracking = core.isTracking();
         emit settingsChanged();
@@ -127,13 +118,17 @@ void MapCameraController::setYaw(double yaw) {
         m_orientation = qRound(m_camera.yaw);
         emit settingsChanged();
     }
+    if (targetLead() != m_lead) setAnimating(true);
 }
 
 void MapCameraController::setPitch(double pitch) {
     pitch = std::clamp(pitch, 0.0, MapCamera::max_pitch);
-    if (pitch == m_target_pitch) return;
+    m_director.setAutoPitch(pitch > 0);
     m_target_pitch = pitch;
-    emit settingsChanged();
+    if (m_pitch != pitch) {
+        m_pitch = pitch;
+        emit settingsChanged();
+    }
     setAnimating(true);
 }
 
@@ -152,20 +147,26 @@ void MapCameraController::setOrientation(int orientation) {
         rotateTo(orientation);
     else if (vehicleValid())
         rotateTo(vehicleHeading());
+    if (targetLead() != m_lead) setAnimating(true);
 }
 
 void MapCameraController::setFollowVehicle(bool follow) {
-    if (m_follow_vehicle == follow) return;
-    m_follow_vehicle = follow;
+    setMode(follow ? CameraDirector::Mode::Cruise : CameraDirector::Mode::Free);
+}
+
+void MapCameraController::setMode(CameraDirector::Mode mode) {
+    const bool followed = followVehicle();
+    m_director.setMode(mode);
+    if (followVehicle() == followed) return;
     emit settingsChanged();
-    if (follow && vehicleValid()) setAnimating(true);
+    if (followVehicle() && vehicleValid()) setAnimating(true);
 }
 
 void MapCameraController::setAutoZoom(bool auto_zoom) {
-    if (m_auto_zoom == auto_zoom) return;
-    m_auto_zoom = auto_zoom;
+    if (autoZoom() == auto_zoom) return;
+    m_director.setAutoZoom(auto_zoom);
     emit settingsChanged();
-    if (auto_zoom && m_follow_vehicle && vehicleValid()) setTargetZoom(zoomForSpeed(m_vehicle_speed));
+    if (followVehicle() && vehicleValid()) setAnimating(true);
 }
 
 void MapCameraController::setTracking(bool tracking) {
@@ -185,23 +186,21 @@ void MapCameraController::setAnimating(bool animating) {
     emit animatingChanged();
 }
 
-double MapCameraController::zoomForSpeed(double speed) {
-    /* a street with houses up to 30 km/h, the next kilometers on a motorway */
-    return std::clamp(17.0 - (speed - 30) / 30, 14.0, 17.0);
-}
+/** There is only more space ahead of the vehicle if this is always above it */
+double MapCameraController::targetLead() const { return m_orientation == -1 ? m_director.lead() : 0; }
 
 /** The vehicle is shown below the middle if the map is tilted, what is ahead is more interesting */
 void MapCameraController::followPosition(MapCamera &camera) const {
     const double t = std::min(1.0, camera.pitch / 60);
     /* it would be small and far away if it stayed there while the view is raised to the horizon */
     const double raised = std::clamp((camera.pitch - 60) / 30, 0.0, 1.0);
-    camera.moveTo(
-        vehicleCoordinate(), {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + 0.25 * t + 0.1 * raised)});
+    const double lead = std::max(0.25 * t + 0.1 * raised, m_lead);
+    camera.moveTo(vehicleCoordinate(), {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + lead)});
 }
 
 /** Whether the vehicle isn't shown where it belongs, by more than can be seen */
 bool MapCameraController::isVehicleOffPlace() const {
-    if (!vehicleValid() || !m_follow_vehicle) return false;
+    if (!vehicleValid() || !followVehicle()) return false;
     MapCamera camera = m_camera;
     followPosition(camera);
     const QPointF distance = camera.center - m_camera.center;
@@ -218,10 +217,19 @@ void MapCameraController::tick(double seconds) {
         showVehicle(m_motion.sample(nextFrameTime()));
         active = m_vehicle.moving;
     }
-    if (vehicleValid() && m_follow_vehicle && m_orientation == -1) m_target_yaw = vehicleHeading();
+    if (vehicleValid() && followVehicle()) {
+        if (m_orientation == -1) m_target_yaw = vehicleHeading();
+        if (m_director.advance(seconds)) active = true;
+        if (const std::optional<double> zoom = m_director.zoom()) setTargetZoom(*zoom);
+        if (const std::optional<double> pitch = m_director.pitch()) m_target_pitch = *pitch;
+    }
 
+    if (const double difference = targetLead() - m_lead; difference != 0) {
+        m_lead = std::abs(difference) < 0.0005 ? targetLead() : m_lead + difference * ease(seconds, 0.6);
+        active = true;
+    }
     if (const double difference = m_target_pitch - camera.pitch; difference != 0) {
-        camera.pitch = std::abs(difference) < 0.05 ? m_target_pitch : camera.pitch + difference * ease(seconds, 0.6);
+        camera.pitch = std::abs(difference) < 0.01 ? m_target_pitch : camera.pitch + difference * ease(seconds, 0.6);
         active = true;
     }
     if (const double difference = angle_difference(camera.yaw, m_target_yaw); std::abs(difference) > 1e-9) {
@@ -231,12 +239,11 @@ void MapCameraController::tick(double seconds) {
     }
     if (const double difference = m_target_zoom - camera.zoom; difference != 0) {
         const std::optional<QPointF> fixed = m_zoom_at_position ? camera.screenToGround(m_zoom_position) : std::nullopt;
-        camera.zoom =
-            std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, m_zoom_duration);
+        camera.zoom = std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, 0.5);
         if (fixed) camera.moveTo(*fixed, m_zoom_position);
         active = true;
     }
-    if (vehicleValid() && m_follow_vehicle) {
+    if (vehicleValid() && followVehicle()) {
         const QPointF before = camera.center;
         followPosition(camera);
         /* get there quickly if the vehicle isn't in view yet, and stay on it afterwards */
@@ -283,7 +290,7 @@ void MapCameraController::transformAt(QPointF position, double zoom, double rota
     const std::optional<QPointF> fixed = camera.screenToGround(position);
     camera.zoom = std::clamp(camera.zoom + zoom, MapCamera::min_zoom, MapCamera::max_zoom);
     camera.yaw += rotation;
-    if (fixed && !m_follow_vehicle) camera.moveTo(*fixed, position);
+    if (fixed && !followVehicle()) camera.moveTo(*fixed, position);
     setCamera(camera);
     m_target_zoom = m_camera.zoom;
     if (rotation != 0) setYaw(m_camera.yaw);
@@ -294,7 +301,8 @@ void MapCameraController::changePitch(double degrees) {
     MapCamera camera = m_camera;
     camera.pitch += degrees;
     setCamera(camera);
-    m_target_pitch = m_camera.pitch;
+    m_pitch = m_target_pitch = m_camera.pitch;
+    m_director.setAutoPitch(false);
     emit settingsChanged();
     /* a parked vehicle doesn't send its position, and would leave the view */
     if (isVehicleOffPlace()) setAnimating(true);
@@ -302,41 +310,43 @@ void MapCameraController::changePitch(double degrees) {
 
 void MapCameraController::changeYaw(double degrees) { setYaw(m_camera.yaw + degrees); }
 
-void MapCameraController::setTargetZoom(double zoom, double duration) {
+void MapCameraController::setTargetZoom(double zoom) {
     m_target_zoom = std::clamp(zoom, MapCamera::min_zoom, MapCamera::max_zoom);
-    m_zoom_duration = duration;
     m_zoom_at_position = false;
     if (m_target_zoom != m_camera.zoom) setAnimating(true);
 }
 
-void MapCameraController::zoomIn(int factor) { setTargetZoom(m_target_zoom + std::log2(std::max(factor, 1))); }
+void MapCameraController::zoomByHand(double levels) {
+    if (followVehicle()) setAutoZoom(false);
+    setTargetZoom(m_target_zoom + levels);
+}
 
-void MapCameraController::zoomOut(int factor) { setTargetZoom(m_target_zoom - std::log2(std::max(factor, 1))); }
+void MapCameraController::zoomIn(int factor) { zoomByHand(std::log2(std::max(factor, 1))); }
+
+void MapCameraController::zoomOut(int factor) { zoomByHand(-std::log2(std::max(factor, 1))); }
 
 void MapCameraController::zoomBy(double levels, QPointF position) {
     setAutoZoom(false);
     setTargetZoom(m_target_zoom + levels);
     m_zoom_position = m_camera.movablePosition(position);
-    m_zoom_at_position = !m_follow_vehicle;
+    m_zoom_at_position = !followVehicle();
 }
 
 void MapCameraController::zoomToRoute() { emit routeAreaRequested(); }
 
 void MapCameraController::zoomToArea(const QRectF &area) {
-    setFollowVehicle(false);
+    setMode(CameraDirector::Mode::Overview);
     MapCamera camera = m_camera;
     camera.center = area.center();
-    const double units = std::max(
-        {area.width() / camera.viewport.width(), area.height() / camera.viewport.height(), std::exp2(14 - 17.0)});
     setCamera(camera);
-    setTargetZoom(14 - std::log2(units * 1.2));
+    setTargetZoom(CameraDirector::zoomForArea(area.size(), camera.viewport));
 }
 
 /** Go back to a pitch with the center in the middle of the view, there would be the sky at the place that is needed */
 void MapCameraController::lowerView(MapCamera &camera) {
     if (camera.pitch <= MapCamera::max_orbit && m_target_pitch <= MapCamera::max_orbit) return;
     camera.pitch = std::min(camera.pitch, MapCamera::max_orbit);
-    m_target_pitch = std::min(m_target_pitch, MapCamera::max_orbit);
+    m_pitch = m_target_pitch = std::min(m_target_pitch, MapCamera::max_orbit);
     emit settingsChanged();
 }
 
@@ -360,7 +370,7 @@ void MapCameraController::centerOnPosition() {
     MapCamera camera = m_camera;
     followPosition(camera);
     setCamera(camera);
-    if (m_auto_zoom) setTargetZoom(zoomForSpeed(m_vehicle_speed));
+    if (autoZoom()) setAnimating(true);
 }
 
 /**
@@ -396,22 +406,15 @@ void MapCameraController::showVehicle(const VehicleMotion::Sample &vehicle) {
 
 void MapCameraController::updateVehicle(const NavitVehicleState &state) {
     const bool jumps = m_motion.addFix(state);
-    /* The speed of a position isn't exact, the one of the demo vehicle changes by up to 10 km/h from one position to
-     * the next. The zoom would go back and forth if it followed that. */
     const double passed = std::chrono::duration<double>(state.time - m_fix_time).count();
     m_fix_time = state.time;
     if (jumps)
-        m_vehicle_speed = state.speed;
+        m_director.resetSpeed(state.speed);
     else
-        m_vehicle_speed +=
-            (state.speed - m_vehicle_speed) * (1 - std::exp(-std::clamp(passed, 0.0, 1.5) / zoom_speed_time));
-    if (m_auto_zoom && m_follow_vehicle) {
-        const double zoom = zoomForSpeed(m_vehicle_speed);
-        if (std::abs(zoom - m_target_zoom) > auto_zoom_step) setTargetZoom(zoom, auto_zoom_duration);
-    }
+        m_director.addSpeed(state.speed, passed);
     showVehicle(m_motion.sample(state.time));
     /* a parked vehicle also sends its position, the view would be drawn all the time */
-    if (m_vehicle.moving || isVehicleOffPlace()) setAnimating(true);
+    if (jumps || m_vehicle.moving || isVehicleOffPlace()) setAnimating(true);
 }
 
 void MapCameraController::updateVehicle(const GeoCoord &position, double heading, double speed) {

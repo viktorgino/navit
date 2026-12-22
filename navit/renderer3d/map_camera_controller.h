@@ -11,12 +11,15 @@
 #include <QVariant>
 #include <QVector3D>
 
+#include "camera_director.h"
 #include "map_camera.h"
 #include "navitcontroller.h"
 #include "vehicle_motion.h"
 
 /**
  * @brief Controls the view of the 3D map
+ *
+ * Moves the camera to what CameraDirector wants to show while the vehicle is followed, and to what the user asks for.
  *
  * Offers the same properties and functions as NavitMap, so that the user interface can use either of them. Movements
  * are animated by calling tick() for every frame while #animating is set.
@@ -33,7 +36,8 @@ class MapCameraController : public QObject {
     Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
     Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY cameraChanged)
     Q_PROPERTY(double yaw READ yaw WRITE setYaw NOTIFY cameraChanged)
-    /** The pitch that was set last. The camera moves smoothly until #currentPitch has reached it. */
+    /** The pitch that was set last, the camera moves there smoothly. With #autoZoom, the one of a map that isn't flat
+     * depends on the speed while the vehicle is followed. See #currentPitch for what is shown. */
     Q_PROPERTY(double pitch READ pitch WRITE setPitch NOTIFY settingsChanged)
     Q_PROPERTY(double currentPitch READ currentPitch NOTIFY cameraChanged)
     Q_PROPERTY(QPointF origin READ origin NOTIFY originChanged)
@@ -71,7 +75,7 @@ class MapCameraController : public QObject {
     void setZoomLevel(double zoom);
     double yaw() const { return m_camera.yaw; }
     void setYaw(double yaw);
-    double pitch() const { return m_target_pitch; }
+    double pitch() const { return m_pitch; }
     double currentPitch() const { return m_camera.pitch; }
     void setPitch(double pitch);
     QPointF origin() const { return m_origin; }
@@ -85,9 +89,9 @@ class MapCameraController : public QObject {
 
     int orientation() const { return m_orientation; }
     void setOrientation(int orientation);
-    bool followVehicle() const { return m_follow_vehicle; }
+    bool followVehicle() const { return m_director.mode() == CameraDirector::Mode::Cruise; }
     void setFollowVehicle(bool follow);
-    bool autoZoom() const { return m_auto_zoom; }
+    bool autoZoom() const { return m_director.autoZoom(); }
     void setAutoZoom(bool auto_zoom);
     bool tracking() const { return m_tracking; }
     void setTracking(bool tracking);
@@ -99,6 +103,7 @@ class MapCameraController : public QObject {
     QVector3D vehiclePosition() const { return toScene(m_vehicle.position); }
     double vehicleHeading() const { return m_vehicle.heading; }
     bool animating() const { return m_animating; }
+    CameraDirector::Mode mode() const { return m_director.mode(); }
 
     QVector3D toScene(QPointF coordinate) const {
         return QVector3D(coordinate.x() - m_origin.x(), 0, -(coordinate.y() - m_origin.y()));
@@ -118,10 +123,12 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void moveGrabbed(QPointF position);
     /** Zoom by a number of levels and rotate, while the place at the position stays where it is */
     Q_INVOKABLE void transformAt(QPointF position, double zoom, double rotation);
+    /** Tilt the map by hand, this pitch doesn't depend on the speed */
     Q_INVOKABLE void changePitch(double degrees);
     Q_INVOKABLE void changeYaw(double degrees);
 
-    /** Zoom smoothly. The factor is the change of the scale, like for NavitMap. */
+    /** Zoom smoothly. The factor is the change of the scale, like for NavitMap. This turns off the automatic zoom if
+     * the vehicle is followed, it would be undone otherwise. */
     Q_INVOKABLE void zoomIn(int factor);
     Q_INVOKABLE void zoomOut(int factor);
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
@@ -145,9 +152,6 @@ class MapCameraController : public QObject {
     /** Use another clock for the vehicle than the one of NavitVehicleState::time, for tests */
     void setClock(Clock clock) { m_clock = std::move(clock); }
 
-    /** The zoom to use while driving with a speed in km/h */
-    static double zoomForSpeed(double speed);
-
    signals:
     void navitChanged();
     void cameraChanged();
@@ -164,16 +168,17 @@ class MapCameraController : public QObject {
     QTimer m_center_timer; /**< Until sendCenter(), so that this isn't done for each frame */
     QPointF m_origin;
 
+    CameraDirector m_director;
+    double m_pitch = 0; /**< See pitch() */
     double m_target_zoom = 14;
     double m_target_yaw = 0;
     double m_target_pitch = 0;
+    double m_lead = 0;       /**< How far the vehicle is below the middle, see CameraDirector::View */
     QPointF m_zoom_position; /**< The place shown here doesn't move while zooming */
     bool m_zoom_at_position = false;
     QPointF m_grabbed;
 
     int m_orientation = 0;
-    bool m_follow_vehicle = false;
-    bool m_auto_zoom = false;
     bool m_tracking = true;
     bool m_animating = false;
 
@@ -183,14 +188,15 @@ class MapCameraController : public QObject {
     VehicleMotion::Time m_fix_time;                   /**< Of the last position */
     VehicleMotion::Time m_tick_time, m_frame_time;    /**< Of the last frame, see nextFrameTime() */
     std::chrono::duration<double> m_frame_interval{}; /**< Between two frames on average */
-    double m_vehicle_speed = 0;   /**< In km/h, without its fast changes. The automatic zoom follows it. */
-    double m_zoom_duration = 0.5; /**< Time for the zoom to get to m_target_zoom in seconds */
 
     void setCamera(MapCamera camera);
     void sendCenter() const;
     void setAnimating(bool animating);
-    void setTargetZoom(double zoom, double duration = 0.5);
+    void setMode(CameraDirector::Mode mode);
+    void setTargetZoom(double zoom);
+    void zoomByHand(double levels);
     void rotateTo(double yaw);
+    double targetLead() const;
     void followPosition(MapCamera &camera) const;
     void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;

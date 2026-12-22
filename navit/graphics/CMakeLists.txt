@@ -69,7 +69,8 @@ set(NAVIT_RENDERER3D_SHADERS "")
 if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
     target_sources(
         graphics_qt
-        PRIVATE ../renderer3d/label_overlay_controller.cpp
+        PRIVATE ../renderer3d/camera_director.cpp
+                ../renderer3d/label_overlay_controller.cpp
                 ../renderer3d/label_overlay_controller.h
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp

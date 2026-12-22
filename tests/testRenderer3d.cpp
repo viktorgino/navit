@@ -720,7 +720,6 @@ class TestRenderer3d : public QObject {
 
         controller.setCenter(map_center);
         QVERIFY(!controller.followVehicle());
-        QVERIFY(MapCameraController::zoomForSpeed(20) > MapCameraController::zoomForSpeed(120));
     }
 
     /** The frames are prepared at irregular times, but they are shown at regular ones */
@@ -824,19 +823,114 @@ class TestRenderer3d : public QObject {
         drive(40, 40);
         /* the second half of the time, it had to get there first */
         QVERIFY2(highest - lowest < 0.01, qPrintable(QString("%1 to %2").arg(lowest).arg(highest)));
-        QVERIFY(fuzzy(controller.zoomLevel(), MapCameraController::zoomForSpeed(40), 0.25));
+        QVERIFY(fuzzy(controller.zoomLevel(), CameraDirector::viewForSpeed(40).zoom, 0.25));
 
         /* it does follow the speed, without a jump of the view */
         drive(100, 40);
         QVERIFY2(highest - lowest < 0.01, qPrintable(QString("%1 to %2").arg(lowest).arg(highest)));
-        QVERIFY(fuzzy(controller.zoomLevel(), MapCameraController::zoomForSpeed(100), 0.25));
+        QVERIFY(fuzzy(controller.zoomLevel(), CameraDirector::viewForSpeed(100).zoom, 0.25));
         QVERIFY2(fastest < 1, qPrintable(QString::number(fastest)));
 
-        /* what the user asks for is done at once */
+        /* what the user asks for is done at once, and it stays */
         const double before = controller.zoomLevel();
         controller.zoomIn(2);
         for (int frame = 0; frame < 30; frame++) controller.tick(1 / 60.0);
         QVERIFY2(controller.zoomLevel() > before + 0.9, qPrintable(QString::number(controller.zoomLevel() - before)));
+        QVERIFY(!controller.autoZoom());
+        drive(40, 40);
+        QVERIFY(fuzzy(controller.zoomLevel(), before + 1, 0.01));
+    }
+
+    void speedDecidesThePitchUnlessTheUserDoes() {
+        TestCamera controller;
+        controller.setViewport({800, 600});
+        GeoCoord place = map_center;
+        /* everything has settled at the end */
+        const auto drive = [&](double speed) {
+            for (int i = 0; i < 60; i++) {
+                place.lat += speed / 3.6 / 111320;
+                controller.updateVehicle(place, 0, speed);
+                for (int frame = 0; frame < 20; frame++) controller.tick(1 / 20.0);
+            }
+        };
+        const auto vehicle_row = [&] {
+            return controller.camera().groundToScreen(controller.vehicleCoordinate())->y() / 600;
+        };
+        const auto shows = [&](double speed, double pitch) {
+            const bool ret = fuzzy(controller.zoomLevel(), CameraDirector::viewForSpeed(speed).zoom, 0.01) &&
+                             fuzzy(controller.currentPitch(), pitch, 0.1);
+            if (!ret) qWarning() << controller.zoomLevel() << controller.currentPitch();
+            return ret;
+        };
+        /* like the start of the navigation */
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Cruise);
+        drive(20);
+        QVERIFY(shows(20, 45));
+        const double city_row = vehicle_row();
+        QSignalSpy settings(&controller, SIGNAL(settingsChanged()));
+        drive(120);
+        QVERIFY(shows(120, 65));
+        QCOMPARE_GT(vehicle_row(), city_row + 0.05);
+        /* this is what was asked for, the buttons don't change with each frame */
+        QCOMPARE(controller.pitch(), 45.);
+        QCOMPARE(settings.size(), 0);
+
+        /* a map that was moved stays as it is */
+        controller.grab({400, 400});
+        controller.moveGrabbed({450, 450});
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+        drive(20);
+        QVERIFY(shows(120, 65));
+        /* zooming there isn't for the time after it */
+        controller.zoomIn(2);
+        QVERIFY(controller.autoZoom());
+        controller.setFollowVehicle(true);
+        controller.centerOnPosition();
+        drive(20);
+        QVERIFY(shows(25, 45));
+        controller.zoomToArea({0, 0, 50000, 50000});
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Overview);
+        QVERIFY(!controller.followVehicle());
+        controller.moveGrabbed({460, 460});
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+        controller.setFollowVehicle(true);
+
+        /* the 2D map stays flat, but there is more space ahead */
+        controller.setPitch(0);
+        drive(20);
+        QVERIFY(shows(25, 0));
+        QVERIFY(fuzzy(vehicle_row(), 0.5, 0.01));
+        drive(120);
+        QVERIFY(shows(120, 0));
+        QVERIFY(fuzzy(vehicle_row(), 0.7, 0.01));
+        /* that isn't at the top if north is */
+        controller.setOrientation(0);
+        drive(120);
+        QVERIFY(fuzzy(vehicle_row(), 0.5, 0.01));
+        controller.setOrientation(-1);
+
+        /* tilted by hand */
+        controller.changePitch(30);
+        drive(120);
+        QVERIFY(shows(120, 30));
+        QCOMPARE(controller.pitch(), 30.);
+        /* the button brings the automatic pitch back */
+        controller.setPitch(0);
+        controller.setPitch(45);
+        drive(120);
+        QVERIFY(shows(120, 65));
+
+        /* nothing changes with a zoom of the user */
+        controller.zoomBy(0.5, {400, 300});
+        drive(20);
+        QVERIFY(fuzzy(controller.zoomLevel(), 14.5, 0.01) && fuzzy(controller.currentPitch(), 65, 0.1));
+        controller.setAutoZoom(true);
+        drive(20);
+        QVERIFY(shows(25, 45));
     }
 
     void routeIsShown() {
