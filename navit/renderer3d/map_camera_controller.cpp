@@ -192,8 +192,10 @@ double MapCameraController::zoomForSpeed(double speed) {
 
 /** The vehicle is shown below the middle if the map is tilted, what is ahead is more interesting */
 void MapCameraController::followPosition(MapCamera &camera) const {
-    const double t = camera.pitch / MapCamera::max_pitch;
-    camera.moveTo(m_vehicle, {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + 0.25 * t)});
+    const double t = std::min(1.0, camera.pitch / 60);
+    /* it would be small and far away if it stayed there while the view is raised to the horizon */
+    const double raised = std::clamp((camera.pitch - 60) / 30, 0.0, 1.0);
+    camera.moveTo(m_vehicle, {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + 0.25 * t + 0.1 * raised)});
 }
 
 /** Whether the vehicle isn't shown where it belongs, by more than can be seen */
@@ -270,22 +272,20 @@ GeoCoord MapCameraController::geoAt(double x, double y) const {
 }
 
 void MapCameraController::grab(QPointF position) {
-    /* everything above this is too far away to be moved in a useful way */
-    position.setY(std::max(position.y(), m_camera.pitch > 30 ? m_camera.viewport.height() * 0.15 : 0));
-    m_grabbed = m_camera.screenToGround(position).value_or(m_camera.center);
+    m_grabbed = m_camera.screenToGround(m_camera.movablePosition(position)).value_or(m_camera.center);
 }
 
 void MapCameraController::moveGrabbed(QPointF position) {
     setFollowVehicle(false);
-    position.setY(std::max(position.y(), m_camera.pitch > 30 ? m_camera.viewport.height() * 0.15 : 0));
     MapCamera camera = m_camera;
-    camera.moveTo(m_grabbed, position);
+    camera.moveTo(m_grabbed, camera.movablePosition(position));
     setCamera(camera);
 }
 
 void MapCameraController::transformAt(QPointF position, double zoom, double rotation) {
     setAutoZoom(false);
     MapCamera camera = m_camera;
+    position = camera.movablePosition(position);
     const std::optional<QPointF> fixed = camera.screenToGround(position);
     camera.zoom = std::clamp(camera.zoom + zoom, MapCamera::min_zoom, MapCamera::max_zoom);
     camera.yaw += rotation;
@@ -319,7 +319,7 @@ void MapCameraController::zoomOut(int factor) { setTargetZoom(m_target_zoom - st
 void MapCameraController::zoomBy(double levels, QPointF position) {
     setAutoZoom(false);
     setTargetZoom(m_target_zoom + levels);
-    m_zoom_position = position;
+    m_zoom_position = m_camera.movablePosition(position);
     m_zoom_at_position = !m_follow_vehicle;
 }
 

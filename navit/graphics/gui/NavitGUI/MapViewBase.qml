@@ -71,6 +71,13 @@ Item {
             root.leftButtonClicked(position);
     }
 
+    // There is no place in the sky that could be opened
+    function openMenu(position) {
+        if (cameraController.isOnMap(position.x, position.y))
+            root.rightButtonClicked(position);
+
+    }
+
     MapCameraController {
         id: cameraController
 
@@ -198,14 +205,14 @@ Item {
         onTapped: (eventPoint) => {
             root.select(eventPoint.position);
         }
-        onLongPressed: root.rightButtonClicked(point.position)
+        onLongPressed: root.openMenu(point.position)
     }
 
     TapHandler {
         acceptedButtons: Qt.RightButton
         gesturePolicy: TapHandler.DragThreshold
         onTapped: (eventPoint) => {
-            root.rightButtonClicked(eventPoint.position);
+            root.openMenu(eventPoint.position);
         }
     }
 

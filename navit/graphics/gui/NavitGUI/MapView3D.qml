@@ -19,6 +19,14 @@ MapViewBase {
         return Qt.vector3d(value.r, value.g, value.b);
     }
 
+    // The scene converts the colour of the background to a linear one, but nothing converts it back
+    function toBackground(value: color) : color {
+        const convert = (c) => {
+            return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+        };
+        return Qt.rgba(convert(value.r), convert(value.g), convert(value.b), 1);
+    }
+
     RouteGeometry {
         id: routeGeometry
 
@@ -128,7 +136,7 @@ MapViewBase {
 
         environment: SceneEnvironment {
             backgroundMode: SceneEnvironment.Color
-            clearColor: Qt.tint(root.tileManager.background, Qt.rgba(root.horizonColor.r, root.horizonColor.g, root.horizonColor.b, root.fogStrength))
+            clearColor: root.toBackground(Qt.tint(root.tileManager.background, Qt.rgba(root.horizonColor.r, root.horizonColor.g, root.horizonColor.b, root.fogStrength)))
             // the colours of the layout are used as they are
             tonemapMode: SceneEnvironment.TonemapModeNone
             antialiasingMode: root.smoothEdges ? SceneEnvironment.MSAA : SceneEnvironment.NoAA

@@ -460,7 +460,7 @@ class TestMapRenderer : public QObject {
         QCOMPARE(draw(make_camera(9, 0, 0), Qt::blue).pixelColor(5, 5), QColor(Qt::blue));
         QCOMPARE(draw(make_camera(9, 0, 60), Qt::blue).pixelColor(5, 5), QColor(200, 100, 50));
         QCOMPARE(draw(make_camera(9, 0, 30), Qt::black).pixelColor(5, 5), QColor(100, 50, 25));
-        /* its upper edge is further away than the fog begins, more than in a view that can be chosen in the program */
+        /* its upper edge is further away than the fog begins, but the horizon isn't in view */
         const MapCamera camera = make_camera(16, 0, 66);
         const QImage image = draw(camera, Qt::blue);
         QCOMPARE(color_at(image, QPointF(100, 500)), QColor(Qt::black));
