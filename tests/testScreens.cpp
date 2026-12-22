@@ -481,6 +481,14 @@ class TestScreens : public QObject {
         QTRY_VERIFY(!m_layout->findChild<PlaceController *>()->isSearching());
         QQuickItem *developer = findText("Set as position")->parentItem();
         QVERIFY(!developer->isVisible());
+        const auto texts = GuiFixture::findItems(sheet, "QQuickText");
+        QCOMPARE(
+            std::ranges::count_if(
+                texts,
+                [](const QQuickItem *text) {
+                    return text->isVisible() && text->property("text").toString() == "0.00000, 0.00000";
+                }),
+            1);
         show("place-position", sheet);
         if (QTest::currentTestFailed()) return;
         developer->setVisible(true);
@@ -495,7 +503,7 @@ class TestScreens : public QObject {
         m_gui.navit->add_stop({{stop.x, stop.y}, stop.pro}, "Petrol station", 0);
         QTRY_COMPARE(m_layout->findChild<RouteController *>()->destinations().size(), 2);
         finishAnimations();
-        openPlace(48.1022, 11.5033, "Hafenweg 1, 80331 Alphastadt");
+        openPlace(48.1022, 11.5033, "Hauptstraße 12a, 80331 Alphastadt, Germany");
         show("place-route");
         if (QTest::currentTestFailed()) return;
         clickButton("Add stop");

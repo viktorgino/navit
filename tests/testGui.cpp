@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTimer>
 
 #include "core/core_thread.h"
 #include "core/router.h"
@@ -102,6 +103,11 @@ class TestGui : public QObject {
         m_navit = m_gui.navit.get();
         m_window = m_gui.window;
         m_layout = m_gui.layout;
+
+        /* the names of the places are checked, so the sheet has to wait for them on slow machines too */
+        auto *timer = m_layout->findChild<PlaceController *>()->findChild<QTimer *>();
+        QVERIFY(timer);
+        timer->setInterval(60000);
     }
 
     void showsTheMap() {
@@ -255,11 +261,16 @@ class TestGui : public QObject {
         const QPointF center(m_window->width() * 0.6, m_window->height() * 0.4); /* next to the sheet */
         m_window->grabWindow();
 
-        const auto navigate = [&] {
+        QSemaphore finish;
+        const auto navigate = [&](bool is_blocked) {
             const QPoint selected = controller->coordinate();
             const QQuickItem *button = m_gui.findButton("Navigate");
             QVERIFY(button);
             m_gui.click(button);
+            if (is_blocked) {
+                QVERIFY(controller->isSearching());
+                finish.release();
+            }
             QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
             QVERIFY(!sheet->isVisible());
             QCOMPARE(tapped.size(), 0); /* the map behind the button got nothing */
@@ -277,13 +288,14 @@ class TestGui : public QObject {
         const QPoint empty = coordinate(48.0990, 11.5020);
         QVERIFY(show_at(empty, center));
         QVERIFY(!pin->isVisible());
+        const QSemaphoreReleaser releaser(finish); /* also if something fails before */
+        CoreThread::run([&] { finish.acquire(); });
         QTest::mouseClick(m_window, Qt::RightButton, {}, center.toPoint());
         QVERIFY(sheet->isVisible());
         QVERIFY(pin->isVisible());
         QVERIFY(QLineF(pin_position(), center).length() < 2);
         QVERIFY(QLineF(controller->coordinate(), empty).length() < 20);
-        QVERIFY(controller->isSearching());
-        navigate();
+        navigate(true);
         if (QTest::currentTestFailed()) return;
         const SavedPlace recent = m_navit->getBookmarks().recents().first();
         QVERIFY2(recent.label.startsWith("Near "), qPrintable(recent.label));
@@ -305,7 +317,7 @@ class TestGui : public QObject {
             QVERIFY(sheet->isVisible());
             QCOMPARE(controller->label(), "Zum Löwen");
             QVERIFY(QLineF(pin_position(), center).length() < 10); /* 8 pixels are one unit of the map */
-            navigate();
+            navigate(false);
             if (QTest::currentTestFailed()) return;
             QCOMPARE(m_navit->getBookmarks().recents().first().label, "Zum Löwen");
         }
@@ -367,6 +379,24 @@ class TestGui : public QObject {
         CoreThread::run([] {}, true);
         QVERIFY(!m_navit->isFollowingVehicle());
         follow();
+
+        /* the user is faster than the core, for example because it draws the map */
+        const auto open = [&] {
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(0, 0)), QVariant("Zero")));
+        };
+        open();
+        QTRY_VERIFY(!map->property("followVehicle").toBool());
+        CoreThread::run([] {}, true);
+        QTest::qWait(0);
+        QSemaphore finish;
+        CoreThread::run([&] { finish.acquire(); });
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        open();
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        finish.release();
+        CoreThread::run([] {}, true);
+        QVERIFY(m_navit->isFollowingVehicle());
+        QTRY_VERIFY(map->property("followVehicle").toBool());
     }
 
     /** Buttons of the sheet that don't start the navigation */
@@ -447,6 +477,20 @@ class TestGui : public QObject {
         click("Earlier");
         click("Add stop");
         QTRY_COMPARE(stops(), (QStringList{"Middle", "Late", "End"}));
+        QTRY_COMPARE(route->destinations(), stops());
+
+        /* a stop is passed while a position is chosen, the choice stays the same */
+        open(11.51, "Early");
+        click("Add stop");
+        QCOMPARE(sheet->property("stopPosition").toInt(), 0);
+        click("Later");
+        click("Later");
+        m_navit->remove_waypoint();
+        QTRY_COMPARE(route->destinations(), (QStringList{"Late", "End"}));
+        QCOMPARE(sheet->property("stopPosition").toInt(), 1);
+        click("Add stop");
+        QTRY_COMPARE(route->destinations(), (QStringList{"Late", "Early", "End"}));
+        QCOMPARE(stops(), route->destinations());
 
         /* the route ends while a position is chosen */
         open(11.51, "Too late");
@@ -457,6 +501,31 @@ class TestGui : public QObject {
         QVERIFY(!m_gui.findButton("Add stop"));
         QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
         m_layout->setState("");
+    }
+
+    /** The new route is shown, also if there was another one before */
+    void replacesTheDestination() {
+        struct pcoord first = place(48.1030, 11.5031);
+        const struct pcoord second = place(48.1011, 11.5055);
+        m_navit->set_destination(&first, "First", 1);
+        const QQuickItem *bar = findItem("DestinationDetailsBar");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(bar->property("address").toString(), "First");
+        QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "startButtonClicked"));
+        QCOMPARE(m_layout->state(), "");
+        waitForTheDrawers();
+
+        QVERIFY(
+            QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(second.x, second.y)), QVariant("Second")));
+        m_gui.click(m_gui.findButton("Navigate"));
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(bar->property("address").toString(), "Second");
+        QCOMPARE(bar->property("coordinate").toPoint(), QPoint(second.x, second.y));
+        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_layout->findChild<RouteController *>()->destinations().isEmpty());
+        m_layout->setState("");
+        waitForTheDrawers();
     }
 
     /** What was found can be seen on the map: the search is closed, and the sheet stays open */
@@ -632,7 +701,12 @@ class TestGui : public QObject {
 
         open_menu();
         m_gui.click(entry("Route Details"));
-        const QStringList directions = state->directions();
+        /* the vehicle drives, so the instructions of the route may be others already */
+        const auto *page = GuiFixture::findItems(findItem("MenuDrawer"), "StackView").value(0);
+        QVERIFY(page);
+        const QStringList directions =
+            page->property("currentItem").value<QObject *>()->property("directions").toStringList();
+        QVERIFY(!directions.isEmpty());
         QTRY_VERIFY(entry(qPrintable(directions.first())));
         QVERIFY(entry(qPrintable(directions.last())));
         /* it stays as it is when the route ends */

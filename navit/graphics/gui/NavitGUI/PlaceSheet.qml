@@ -20,6 +20,8 @@ Rectangle {
     property bool choosingStop: false
     //* Index of the new stop among the destinations
     property int stopPosition: 0
+    //* The destinations that the index is for
+    property var stops: []
     readonly property var destinations: route.destinations
 
     //* The user doesn't need the place any more
@@ -32,6 +34,11 @@ Rectangle {
         saved = false;
         copied = false;
         choosingStop = false;
+    }
+
+    function suggestStop() {
+        stops = route.destinations;
+        stopPosition = route.bestStopPosition(place.coordinate);
     }
 
     function start(name) {
@@ -80,8 +87,18 @@ Rectangle {
     Connections {
         // a stop was reached, or the navigation has ended
         function onDestinationsChanged() {
-            __root.stopPosition = __root.route.bestStopPosition(__root.place.coordinate);
-            if (__root.destinations.length === 0)
+            const left = __root.route.destinations;
+            const passed = __root.stops.length - left.length;
+            if (passed >= 0 && left.every((name, i) => {
+                return name === __root.stops[i + passed];
+            })) {
+                // the new stop stays between the same ones
+                __root.stops = left;
+                __root.stopPosition = Math.max(0, __root.stopPosition - passed);
+            } else {
+                __root.suggestStop();
+            }
+            if (left.length === 0)
                 __root.choosingStop = false;
 
         }
@@ -109,7 +126,7 @@ Rectangle {
             Column {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
-                Layout.minimumHeight: metrics.height * 2 + positionLine.implicitHeight
+                Layout.minimumHeight: metrics.height * 2 + positionLine.implicitHeight * 2
 
                 Line {
                     readonly property string stop: __root.destinations[__root.stopPosition - 1] ?? ""
@@ -120,10 +137,10 @@ Rectangle {
 
                 Text {
                     width: parent.width
-                    height: metrics.height * (__root.choosingStop ? 1 : 2)
+                    height: metrics.height * 2
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
-                    maximumLineCount: __root.choosingStop ? 1 : 2
+                    maximumLineCount: 2
                     elide: Text.ElideRight
                     text: __root.place.label
                     color: Theme.foreground
@@ -150,7 +167,8 @@ Rectangle {
                     id: positionLine
 
                     visible: !__root.choosingStop
-                    text: __root.place.position
+                    // it is already the label as long as there is no better one
+                    text: __root.place.label === __root.place.position ? "" : __root.place.position
                 }
 
             }
@@ -183,7 +201,7 @@ Rectangle {
                 visible: __root.destinations.length > 0
                 text: qsTr("Add stop")
                 onClicked: {
-                    __root.stopPosition = __root.route.bestStopPosition(__root.place.coordinate);
+                    __root.suggestStop();
                     __root.choosingStop = true;
                 }
             }

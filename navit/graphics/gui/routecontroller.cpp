@@ -1,11 +1,12 @@
 #include "routecontroller.h"
 
 #include "core/stop_position.h"
+#include "core/translations.h"
 #include "navithelper.h"
 
 DestinationReader::DestinationReader(NavitInterface &navit) : m_navit(navit) {
     connect(&navit.getSignals(), &NavitSignals::destinationChanged, this, &DestinationReader::read);
-    /* a destination that is reached is removed without telling it otherwise */
+    /* the destinations that were saved are used again without telling it otherwise */
     connect(&navit.getSignals(), &NavitSignals::routeChanged, this, &DestinationReader::read);
 }
 
@@ -31,7 +32,9 @@ void RouteController::setNavit(NavitController *navit) {
 
 QStringList RouteController::destinations() const {
     QStringList ret;
-    for (const RouteWaypoint &destination : m_destinations) ret << destination.description;
+    /* like a recent place without a name */
+    for (const RouteWaypoint &destination : m_destinations)
+        ret << (destination.description.isEmpty() ? Translations::translate("Map Point") : destination.description);
     return ret;
 }
 

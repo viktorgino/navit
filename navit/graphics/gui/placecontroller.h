@@ -93,7 +93,7 @@ class PlaceController : public QObject {
     MapCoord m_place;
     QString m_position, m_name, m_address;
     bool m_searching = false;
-    QTimer m_label_timer; /**< Active while somebody waits for labelReady() */
+    QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 
     void search(int request, const std::vector<Map> &maps);
     void showAddress(const QString &address);

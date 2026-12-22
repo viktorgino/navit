@@ -12,6 +12,7 @@
 #include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QPointingDevice>
 #include <memory>
 
@@ -662,6 +663,28 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(removed.size(), 1);
         QCOMPARE(finished.size(), 1);
 
+        /* another destination instead of the one before, and one without a name */
+        added.clear();
+        const struct pcoord first = place(51.5040, 0), other = place(51.5010, 0);
+        route.setDestination("First", point(first));
+        QTRY_COMPARE(route.destinations(), QStringList{"First"});
+        route.setDestination("", point(other));
+        QTRY_COMPARE(route.destinations(), QStringList{"Map Point"});
+        QCOMPARE(added.size(), 2);
+        QCOMPARE(added[1][0].toString(), "Map Point");
+        QVERIFY(QLineF(added[1][1].toPoint(), point(other)).length() < 2);
+
+        /* everybody knows at once that a stop was passed, the new route can take some time */
+        m_navit->add_stop({{first.x, first.y}, first.pro}, "Next", 1);
+        QTRY_COMPARE(route.destinations().size(), 2);
+        QSignalSpy changed(&m_navit->getSignals(), SIGNAL(destinationChanged()));
+        CoreThread::run([this] { m_navit->remove_waypoint(); }, true);
+        QCOMPARE(changed.size(), 1);
+        QTRY_COMPARE(route.destinations(), QStringList{"Next"});
+        QCOMPARE(added.size(), 3);
+        route.cancelNavigation();
+        QTRY_COMPARE(route.destinations(), QStringList());
+
         QCOMPARE(NavigationState::formatDuration(42), "42 seconds");
         QCOMPARE(NavigationState::formatDuration(60), "1 min");
         QCOMPARE(NavigationState::formatDuration(3 * 3600 + 125), "3 h 2 min");
@@ -688,6 +711,9 @@ class TestGraphicsQt : public QObject {
 
         /* somebody waits for the label, only for the place that is selected now */
         QSignalSpy ready(&controller, SIGNAL(labelReady()));
+        auto *timer = controller.findChild<QTimer *>();
+        QVERIFY(timer);
+        timer->setInterval(60000);
         controller.requestLabel();
         QCOMPARE(ready.size(), 0);
         controller.select({c.x, c.y}, "Home");
@@ -706,6 +732,7 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(controller.label(), "First Street");
 
         /* but not forever */
+        timer->setInterval(1);
         QSemaphore finish;
         CoreThread::run([&] { finish.acquire(); });
         controller.select({c.x, c.y});

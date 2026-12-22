@@ -141,7 +141,12 @@ void QNavitQuick_2::setPitch(int pitch) {
 }
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
+    if (!m_navit) return;
     postToNavit([=](NavitInterface &navit) { navit.setFollowVehicle(followVehicle); });
+    /* the core can be busy, and it is read again before that */
+    if (m_followVehicle == followVehicle) return;
+    m_followVehicle = followVehicle;
+    emit propertiesChanged();
 }
 
 void QNavitQuick_2::setTracking(bool tracking) {

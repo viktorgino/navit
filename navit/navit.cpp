@@ -460,7 +460,8 @@ void Navit::add_stop(const MapCoord &place, const QString &name, std::optional<i
         if (!router) return;
         std::vector<RouteWaypoint> stops = router->destinations();
         const int index = position ? *position : best_stop_position(getVehicleState().knownPosition(), stops, place);
-        stops.insert(stops.begin() + std::clamp<int>(index, 0, stops.size()), {place.point, place.pro, name});
+        stops.insert(
+            stops.begin() + std::clamp(index, 0, static_cast<int>(stops.size())), {place.point, place.pro, name});
         m_bookmarks.addRecent({name, to_geo(place.pro, place.point)});
         router->setDestinations(std::move(stops));
         save_destinations();
@@ -512,6 +513,7 @@ void Navit::remove_nth_waypoint(int n) {
         if (m_plugins.getRoute()->destinationCount() > 1) {
             m_plugins.getRoute()->removeNthWaypoint(n);
             save_destinations();
+            emit m_signals.destinationChanged();
         }
         else {
             set_destination(nullptr, nullptr, 0);
@@ -525,6 +527,7 @@ void Navit::remove_waypoint() {
         if (m_plugins.getRoute()->destinationCount() > 1) {
             m_plugins.getRoute()->removeWaypoint();
             save_destinations();
+            emit m_signals.destinationChanged();
         }
         else {
             set_destination(nullptr, nullptr, 0);
@@ -1077,8 +1080,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     if (Router *router = m_plugins.getRoute()) {
         switch (router->destinationReached()) {
             case 1:
-                router->removeWaypoint();
-                save_destinations();
+                remove_waypoint();
                 break;
             case 2:
                 set_destination(nullptr, nullptr, 0);
