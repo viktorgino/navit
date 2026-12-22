@@ -27,6 +27,11 @@ constexpr int kInf = std::numeric_limits<int>::max() / 4;
 constexpr double kRetryDistance = 100.0;
 /** Up to this order the maps have the main roads that aren't motorways or similar to them */
 constexpr int kMainRoadsOrder = 6;
+/** Who wants to avoid these streets doesn't want to go to a place on them. The closest street of a house beside a
+ * motorway isn't the one that leads to it. */
+constexpr RoadKinds kNoDestinations = RoadKind::Toll | RoadKind::Motorway | RoadKind::Ferry;
+/** How much farther away from the destination another street can be then, in meters */
+constexpr double kOtherStreetDistance = 100;
 
 struct DepthRule {
     int order = 18;
@@ -170,12 +175,13 @@ int computeEdgeCost(
 
 std::optional<SnappedEndpoint> snapPointToGraph(
     const RouteGraph &graph, Point2i target, const VehicleProfile &profile, const PenaltyIndex &penalties,
-    const std::optional<ItemRef> &preferredItem = std::nullopt) {
+    const std::optional<ItemRef> &preferredItem = std::nullopt, RoadKinds without = {}) {
     std::optional<SnappedEndpoint> best;
     int bestDistSq = std::numeric_limits<int>::max();
 
     const auto considerEdge = [&](uint32_t eIdx) {
         const RouteGraph::EdgeData &edge = graph.edges[eIdx];
+        if (road_kinds(edge.item.type, edge.flags) & without) return;
         const bool canFwd = profile.allows(edge.flags, true) &&
                             Router::segmentWeightSpeed(profile, edge, penalties.find(edge.item, 1)) > 0;
         const bool canRev = profile.allows(edge.flags, false) &&
@@ -214,6 +220,19 @@ std::optional<SnappedEndpoint> snapPointToGraph(
 
     for (uint32_t i = 0; i < graph.edges.size(); ++i) considerEdge(i);
     return best;
+}
+
+/** The closest street, or another one that is nearly as close if the driver wants to avoid it. The start isn't a matter
+ * of choice, the vehicle is where it is. */
+std::optional<SnappedEndpoint> snapDestination(
+    const RouteGraph &graph, Point2i target, const RouteRequest &request, const PenaltyIndex &penalties) {
+    const auto closest = snapPointToGraph(graph, target, request.profile, penalties);
+    const RoadKinds unwanted = request.options.avoid & kNoDestinations;
+    if (!closest) return closest;
+    const RouteGraph::EdgeData &edge = graph.edges[closest->edgeIdx];
+    if (!(road_kinds(edge.item.type, edge.flags) & unwanted)) return closest;
+    const auto other = snapPointToGraph(graph, target, request.profile, penalties, std::nullopt, unwanted);
+    return other && other->snapDist <= closest->snapDist + kOtherStreetDistance ? other : closest;
 }
 
 PointList extractFullEdgeCoords(const RouteGraph &graph, uint32_t edgeIdx, int dir) {
@@ -542,8 +561,8 @@ std::vector<Point2i> RouteRequest::points() const {
 // ---- RouteGraph
 
 bool RouteGraph::hasMoreStreets(const RouteOptions &options) {
-    /* there are countries where all motorways have a toll */
-    return options.avoid & (RoadKind::Motorway | RoadKind::Toll);
+    /* there are countries where all motorways have a toll, and the way around the water is often a main road */
+    return options.avoid & (RoadKind::Motorway | RoadKind::Toll | RoadKind::Ferry);
 }
 
 bool RouteGraph::isTurnAllowed(uint32_t prevNode, uint32_t viaNode, uint32_t nextNode) const {
@@ -819,7 +838,7 @@ RouteResult Router::solve(const RouteGraph &graph, const RouteRequest &request, 
     for (std::size_t legIdx = 0; legIdx + 1 < points.size(); ++legIdx) {
         if (canceled && canceled->load(std::memory_order_relaxed)) return res;
 
-        const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, points[legIdx + 1], profile, penaltyIndex);
+        const std::optional<SnappedEndpoint> dstEp = snapDestination(graph, points[legIdx + 1], request, penaltyIndex);
         if (!dstEp) {
             res.segments.clear();
             res.status = RouteStatus::NotFound;

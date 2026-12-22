@@ -201,7 +201,7 @@ class TestRouteOptions : public QObject {
         const int read = map->itemsRead();
 
         /* what is in the graph is enough for this */
-        router.setOptions({RoadKind::Ferry}, true);
+        router.setOptions({RoadKind::Unpaved}, true);
         QTRY_VERIFY(!router.isRunning());
         QCOMPARE(router.graph()->edges.size(), std::size_t(5));
 
@@ -217,6 +217,71 @@ class TestRouteOptions : public QObject {
         QTRY_VERIFY(!router.isRunning());
         QCOMPARE(router.result()->segments.size(), std::size_t(3));
         QCOMPARE(router.graph(), graph);
+    }
+
+    /** The large ferries are always in the graph, but the main road around the water isn't */
+    void findsTheWayAroundTheWater() {
+        const auto map = std::make_shared<StreetNetwork>();
+        map->add({.type = type_street_4_land, .coords = {place(48, 11), place(48, 11.02)}});
+        map->add({.type = type_ferry, .coords = {place(48, 11.02), place(48, 14)}});
+        map->add({.type = type_street_4_land, .coords = {place(48, 14), place(48, 14.02)}});
+        const PointList around = {place(48, 11.02), place(48, 11.4), place(48.1, 12.5), place(48, 13.6), place(48, 14)};
+        for (std::size_t i = 1; i < around.size(); ++i)
+            map->add({.type = type_street_4_land, .coords = {around[i - 1], around[i]}, .order = 6});
+        /* the start and the end are too far away from the middle, where smaller streets aren't read */
+        for (const RoadKinds avoid : {RoadKinds(), RoadKinds(RoadKind::Ferry)}) {
+            VehicleProfile slowFerry = m_car;
+            slowFerry.roads[type_ferry] = {.speed = 100, .route_weight = 100};
+            Router router;
+            router.setMapSet(MapSet({Map(map, {})}));
+            router.setProfile(&slowFerry);
+            router.setOptions({avoid});
+            router.setPosition(place(48, 11.01), projection_mg, false);
+            router.setDestination({place(48, 14.01), projection_mg, {}}, false);
+            QCOMPARE(router.result()->roadLengths.kinds(), avoid ? RoadKinds() : RoadKinds(RoadKind::Ferry));
+        }
+    }
+
+    /** The closest street of a destination isn't always the one that leads to it */
+    void doesntEndOnAnUnwantedStreet_data() {
+        QTest::addColumn<ItemType>("type");
+        QTest::addColumn<int>("flags");
+        QTest::addColumn<RoadKind>("kind");
+        QTest::addColumn<double>("distance");
+        QTest::addColumn<bool>("usesOther");
+        const ItemType street = type_street_4_city;
+        /* 0.001 degrees are 111 m */
+        QTest::newRow("motorway") << ItemType(type_highway_land) << AF_ALL << RoadKind::Motorway << 0.0008 << true;
+        QTest::newRow("toll") << street << (AF_ALL | AF_TOLL) << RoadKind::Toll << 0.0008 << true;
+        QTest::newRow("ferry") << ItemType(type_ferry) << AF_ALL << RoadKind::Ferry << 0.0008 << true;
+        QTest::newRow("too far away") << ItemType(type_highway_land) << AF_ALL << RoadKind::Motorway << 0.003 << false;
+        /* people live there */
+        QTest::newRow("unpaved") << street << (AF_ALL | AF_UNPAVED) << RoadKind::Unpaved << 0.0008 << false;
+    }
+    void doesntEndOnAnUnwantedStreet() {
+        QFETCH(const ItemType, type);
+        QFETCH(const int, flags);
+        QFETCH(const RoadKind, kind);
+        QFETCH(const double, distance);
+        QFETCH(const bool, usesOther);
+        auto map = std::make_shared<StreetNetwork>();
+        map->add({.coords = {place(48.1, 11.49), place(48.1, 11.50)}});
+        map->add({.type = type, .coords = {place(48.1, 11.50), place(48.1, 11.53)}, .flags = flags});
+        map->add(
+            {.type = type_street_2_city,
+             .coords = {place(48.1, 11.50), place(48.1 - distance, 11.50), place(48.1 - distance, 11.53)}});
+        const auto last = [&](RouteOptions options) { return route(map, m_car, options)->segments.back().item.id_lo; };
+        QCOMPARE(last({}), 1);
+        QCOMPARE(last({kind}), usesOther ? 2 : 1);
+
+        /* the vehicle is where it is */
+        Router router;
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(&m_car);
+        router.setOptions({kind});
+        router.setPosition(place(48.1, 11.515), projection_mg, false);
+        router.setDestination({place(48.1, 11.495), projection_mg, {}}, false);
+        QCOMPARE(router.result()->segments.front().item.id_lo, 1);
     }
 
     /** The current route is replaced, but it is used until there is another one */
