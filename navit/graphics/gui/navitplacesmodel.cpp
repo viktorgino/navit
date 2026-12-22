@@ -42,10 +42,8 @@ void NavitPlacesModel::setAsDestination(int index) {
     NavitHelper::setDestination(m_navit->getNavit(), m_places[index].label, c.x(), c.y());
 }
 
-void NavitPlacesModel::addStop(int index, int position) {
-    if (!isValid(index)) return;
-    const QPoint c = coordinate(index);
-    NavitHelper::addStop(m_navit->getNavit(), position, m_places[index].label, c.x(), c.y());
+void NavitPlacesModel::addStop(int index) {
+    if (isValid(index)) NavitHelper::addStop(m_navit->getNavit(), m_places[index].label, coordinate(index));
 }
 
 void NavitPlacesModel::setAsPosition(int index) {

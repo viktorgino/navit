@@ -110,8 +110,12 @@ void BookmarksStore::load() {
     read(root.take("work"), m_work);
     read(root.take("center"), m_center);
     const QJsonValue destination = root.take("destination");
-    const QList<GeoCoord> waypoints = read_list<GeoCoord>(destination["waypoints"]);
-    if (!waypoints.isEmpty()) m_destination = {waypoints, destination["label"].toString()};
+    QList<SavedPlace> waypoints = read_list<SavedPlace>(destination["waypoints"]);
+    /* older versions only have saved one name */
+    for (SavedPlace &waypoint : waypoints) {
+        if (waypoint.label.isEmpty()) waypoint.label = destination["label"].toString();
+    }
+    if (!waypoints.isEmpty()) m_destination = {waypoints};
     m_unknown = root;
 }
 
@@ -124,8 +128,8 @@ void BookmarksStore::save() const {
     if (m_work) root["work"] = to_json(*m_work);
     if (m_center) root["center"] = to_json(*m_center);
     if (m_destination)
-        root["destination"] =
-            QJsonObject{{"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->label}};
+        root["destination"] = QJsonObject{
+            {"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->waypoints.last().label}};
 
     /* replaces the old file when everything is on the disk */
     QDir().mkpath(QFileInfo(m_file).path());

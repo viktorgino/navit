@@ -39,7 +39,7 @@ class NavitPOIModel : public QAbstractListModel {
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
-    void addStop(int index, int position);
+    void addStop(int index);
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     void reset();

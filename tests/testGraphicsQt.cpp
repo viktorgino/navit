@@ -634,8 +634,17 @@ class TestGraphicsQt : public QObject {
         QVERIFY(progress.size() > 0);
 
         route.addStop("Stop", point(place(51.5000, 0)), 0);
-        QTRY_COMPARE(route.destinations().size(), 2);
+        QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "End"}));
         QCOMPARE(added.size(), 2);
+        QCOMPARE(added[1][0].toString(), "Stop");
+        const std::optional<SavedDestination> saved = m_navit->getBookmarks().destination();
+        QCOMPARE(saved->waypoints.size(), 2);
+        QCOMPARE(saved->waypoints[0].label, "Stop");
+        QCOMPARE(saved->waypoints[1].label, "End");
+        const struct pcoord between = place(51.5020, 0);
+        QCOMPARE(route.bestStopPosition(point(between)), 1);
+        m_navit->add_stop({{between.x, between.y}, between.pro}, "Shortest", std::nullopt);
+        QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "Shortest", "End"}));
         QCOMPARE(removed.size(), 0);
         RouteController late; /* what exists already isn't new */
         QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString)));

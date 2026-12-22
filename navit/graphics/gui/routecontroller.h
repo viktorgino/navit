@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include <QObject>
 #include <QPoint>
@@ -8,6 +9,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/router.h"
 #include "navigationstate.h"
 #include "navitcontroller.h"
 
@@ -20,7 +22,7 @@ class DestinationReader : public QObject {
     void read();
 
    signals:
-    void destinationsRead(const QStringList &labels);
+    void destinationsRead(const std::vector<RouteWaypoint> &destinations);
 
    private:
     NavitInterface &m_navit;
@@ -39,11 +41,14 @@ class RouteController : public QObject {
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
-    QStringList destinations() const { return m_destinations; }
+    QStringList destinations() const;
 
     /* Coordinates are the ones of the map */
     Q_INVOKABLE void setDestination(const QString &label, QPoint coordinate);
+    /** @param position Index of the stop among the destinations, see bestStopPosition() */
     Q_INVOKABLE void addStop(const QString &label, QPoint coordinate, int position);
+    /** The position for a stop with the shortest detour, see best_stop_position() */
+    Q_INVOKABLE int bestStopPosition(QPoint coordinate) const;
     Q_INVOKABLE void setPosition(QPoint coordinate);
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);
     Q_INVOKABLE void cancelNavigation();
@@ -58,9 +63,9 @@ class RouteController : public QObject {
    private:
     QPointer<NavitController> m_navit;
     std::unique_ptr<DestinationReader, CoreObjectDeleter> m_reader;
-    QStringList m_destinations;
+    std::vector<RouteWaypoint> m_destinations;
     bool m_initialized = false; /**< Destinations that existed before aren't new */
 
-    void setDestinations(const QStringList &destinations);
+    void setDestinations(const std::vector<RouteWaypoint> &destinations);
     void showLastDestination();
 };

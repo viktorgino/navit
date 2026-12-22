@@ -1,6 +1,6 @@
 #include "routecontroller.h"
 
-#include "core/router.h"
+#include "core/stop_position.h"
 #include "navithelper.h"
 
 DestinationReader::DestinationReader(NavitInterface &navit) : m_navit(navit) {
@@ -10,11 +10,8 @@ DestinationReader::DestinationReader(NavitInterface &navit) : m_navit(navit) {
 }
 
 void DestinationReader::read() {
-    QStringList labels;
-    if (const Router *router = m_navit.get_route()) {
-        for (const RouteWaypoint &destination : router->destinations()) labels << destination.description;
-    }
-    emit destinationsRead(labels);
+    const Router *router = m_navit.get_route();
+    emit destinationsRead(router ? router->destinations() : std::vector<RouteWaypoint>());
 }
 
 void RouteController::setNavit(NavitController *navit) {
@@ -32,8 +29,14 @@ void RouteController::setNavit(NavitController *navit) {
     emit navitChanged();
 }
 
-void RouteController::setDestinations(const QStringList &destinations) {
-    const qsizetype old_count = m_destinations.size(), count = destinations.size();
+QStringList RouteController::destinations() const {
+    QStringList ret;
+    for (const RouteWaypoint &destination : m_destinations) ret << destination.description;
+    return ret;
+}
+
+void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinations) {
+    const std::size_t old_count = m_destinations.size(), count = destinations.size();
     const bool initialized = std::exchange(m_initialized, true);
     if (destinations != m_destinations) {
         m_destinations = destinations;
@@ -76,7 +79,14 @@ void RouteController::setPosition(QPoint coordinate) {
 }
 
 void RouteController::addStop(const QString &label, QPoint coordinate, int position) {
-    if (m_navit) NavitHelper::addStop(m_navit->getNavit(), position, label, coordinate.x(), coordinate.y());
+    if (m_navit) NavitHelper::addStop(m_navit->getNavit(), label, coordinate, position);
+}
+
+int RouteController::bestStopPosition(QPoint coordinate) const {
+    if (!m_navit) return 0;
+    NavitInterface &navit = m_navit->getNavit();
+    const MapCoord stop = {{coordinate.x(), coordinate.y()}, navit.get_trans()->pro()};
+    return best_stop_position(navit.getVehicleState().knownPosition(), m_destinations, stop);
 }
 
 void RouteController::addBookmark(const QString &label, QPoint coordinate) {

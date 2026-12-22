@@ -27,7 +27,7 @@ class NavitPlacesModel : public QAbstractListModel {
     Q_INVOKABLE void setAsDestination(int index);
     Q_INVOKABLE void setAsPosition(int index);
     Q_INVOKABLE void addAsBookmark(int index);
-    Q_INVOKABLE void addStop(int index, int position);
+    Q_INVOKABLE void addStop(int index);
     Q_INVOKABLE void remove(int index);
 
    signals:

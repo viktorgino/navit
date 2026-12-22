@@ -58,7 +58,7 @@ ListView {
                         __root.model.setAsPosition(index);
                         break;
                     case "addStop":
-                        __root.model.addStop(index, 0);
+                        __root.model.addStop(index);
                         break;
                     case "setDestination":
                         __root.model.setAsDestination(index);

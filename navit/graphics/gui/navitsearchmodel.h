@@ -59,12 +59,12 @@ class NavitSearchModel : public QAbstractListModel {
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
-    void addStop(int index, int position);
+    void addStop(int index);
     /* the same for what is selected */
     void setAddressAsDestination();
     void setAddressAsPosition();
     void addAddressAsBookmark();
-    void addAddressStop(int position);
+    void addAddressStop();
     void viewAddressOnMap();
     void viewResultOnMap(int index);
     /** Go to the next step with a result. The last step sets the destination. */
@@ -105,7 +105,7 @@ class NavitSearchModel : public QAbstractListModel {
     void setDestination(const std::optional<Place> &place);
     void setPosition(const std::optional<Place> &place);
     void addBookmark(const std::optional<Place> &place);
-    void addStop(const std::optional<Place> &place, int position);
+    void addStop(const std::optional<Place> &place);
     void view(const std::optional<Place> &place);
 
     QString selectedName(SearchType type) const;

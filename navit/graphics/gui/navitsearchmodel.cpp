@@ -182,9 +182,8 @@ void NavitSearchModel::addBookmark(const std::optional<Place> &place) {
         NavitHelper::addBookmark(m_navit->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
 }
 
-void NavitSearchModel::addStop(const std::optional<Place> &place, int position) {
-    if (place)
-        NavitHelper::addStop(m_navit->getNavit(), position, place->label, place->coordinate.x(), place->coordinate.y());
+void NavitSearchModel::addStop(const std::optional<Place> &place) {
+    if (place) NavitHelper::addStop(m_navit->getNavit(), place->label, place->coordinate);
 }
 
 void NavitSearchModel::view(const std::optional<Place> &place) {
@@ -194,12 +193,12 @@ void NavitSearchModel::view(const std::optional<Place> &place) {
 void NavitSearchModel::setAsDestination(int index) { setDestination(resultPlace(index)); }
 void NavitSearchModel::setAsPosition(int index) { setPosition(resultPlace(index)); }
 void NavitSearchModel::addAsBookmark(int index) { addBookmark(resultPlace(index)); }
-void NavitSearchModel::addStop(int index, int position) { addStop(resultPlace(index), position); }
+void NavitSearchModel::addStop(int index) { addStop(resultPlace(index)); }
 void NavitSearchModel::viewResultOnMap(int index) { view(resultPlace(index)); }
 void NavitSearchModel::setAddressAsDestination() { setDestination(selectedPlace()); }
 void NavitSearchModel::setAddressAsPosition() { setPosition(selectedPlace()); }
 void NavitSearchModel::addAddressAsBookmark() { addBookmark(selectedPlace()); }
-void NavitSearchModel::addAddressStop(int position) { addStop(selectedPlace(), position); }
+void NavitSearchModel::addAddressStop() { addStop(selectedPlace()); }
 void NavitSearchModel::viewAddressOnMap() { view(selectedPlace()); }
 
 #pragma endregion

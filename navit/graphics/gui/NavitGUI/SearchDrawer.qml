@@ -463,7 +463,7 @@ Item {
                                     __root.closeDrawer();
                                     break;
                                 case "addStop":
-                                    searchController.addresses.addAddressStop(0);
+                                    searchController.addresses.addAddressStop();
                                     __root.closeDrawer();
                                     break;
                                 case "setDestination":

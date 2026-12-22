@@ -2,6 +2,7 @@
 
 #include <string>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QList>
@@ -36,6 +37,11 @@ struct NavitVehicleState {
     coord_geo position{};
     double direction = 0; /**< In degrees */
     double speed = 0;     /**< In km/h */
+
+    /** Nothing if it isn't known */
+    std::optional<GeoCoord> knownPosition() const {
+        return valid ? std::optional(GeoCoord{.lat = position.lat, .lng = position.lng}) : std::nullopt;
+    }
 };
 
 class NavitInterface {
@@ -68,8 +74,13 @@ class NavitInterface {
     virtual void set_position(struct pcoord *c) = 0;
     virtual int get_destination_count() = 0;
     virtual int get_destinations(struct pcoord *pc, int count) = 0;
-    virtual void add_destination_description(struct pcoord *c, const char *description) = 0;
-    virtual void set_destinations(struct pcoord *c, int count, const char *description, int async) = 0;
+    /**
+     * @brief Add a stop to the route, or a destination if there is none
+     *
+     * @param position Index of the stop among the destinations, the first one is 0. The one with the shortest detour is
+     * used if there is none, see best_stop_position().
+     */
+    virtual void add_stop(const MapCoord &place, const QString &name, std::optional<int> position) = 0;
     virtual void drag_map(struct point *origin, struct point *destination) = 0;
     /**
      * @brief Move, zoom and rotate the map in one step, like with two fingers

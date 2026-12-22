@@ -24,7 +24,9 @@ class NavitHelper {
     static void setPosition(NavitInterface &navit, int x, int y);
     static GeoCoord toGeo(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
-    static void addStop(NavitInterface &navit, int position, QString label, int x, int y);
+    /** @param position See NavitInterface::add_stop() */
+    static void addStop(
+        NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
     /**
      * @brief Get the file of the icon that a layout has for an item
      *
