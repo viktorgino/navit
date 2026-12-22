@@ -13,6 +13,9 @@
 
 #include "core/core_thread.h"
 #include "core/map_transform.h"
+#include "core/route_follower.h"
+#include "core/router.h"
+#include "core/way_ahead.h"
 #include "navit_fixture.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
@@ -1059,6 +1062,63 @@ class TestRenderer3d : public QObject {
         route.setCamera(nullptr);
         route.setPaths(paths, lines.placeOf(progress_after(40)));
         QCOMPARE(route.start().coordinate, start + QPointF(0, 40));
+    }
+
+    /** Without tracking the positions stay as far beside the route as the receiver is wrong */
+    void routeBeginsBesideAVehicleWithoutAStreet_data() {
+        QTest::addColumn<double>("side");
+        for (const double side : {0, 4, 8, 15, -15, 25}) QTest::addRow("%d m", int(side)) << side;
+    }
+    void routeBeginsBesideAVehicleWithoutAStreet() {
+        QFETCH(double, side);
+        const QPointF origin = mercator_from_geo(map_center);
+        const double scale = mercator_scale(origin.y()), speed = 14;
+        const auto on_map = [&](double x, double y) {
+            const QPoint p = (origin + QPointF(x, y) * scale).toPoint();
+            return Point2i{p.x(), p.y()};
+        };
+        RouteResult result;
+        result.number = 1;
+        result.segments.push_back({.coords = {on_map(0, 0), on_map(0, 700), on_map(900, 700)}, .length = 1600});
+        result.finalize();
+        const auto shared = std::make_shared<const RouteResult>(result);
+        const auto lines = std::make_shared<const RouteLines>(result);
+        RouteFollower follower(std::make_shared<const RouteLocator>(shared), {.point = on_map(side, 0)});
+
+        TestCamera controller;
+        controller.setViewport({800, 600});
+        MapRoute route;
+        route.setCamera(&controller);
+        route.setLines(lines, lines->placeOf(follower.progress()));
+        for (int second = 0; second < 90; second++) {
+            const double distance = speed * second;
+            const bool turned = distance > 700;
+            const Point2i position = on_map((turned ? distance - 700 : 0) + side, turned ? 700 : distance);
+            const double direction = turned ? 90 : 0;
+            follower.update({.point = position, .heading = int(direction)});
+            const RouteState state{shared, follower.progress(), RouteStatus::Done};
+            const WayAhead way = find_way_ahead(position, direction, speed * 3.6, &state, nullptr, {});
+            const GeoCoord geo = to_geo(projection_mg, position);
+            route.setProgress(lines->placeOf(state.progress));
+            controller.updateVehicle(NavitVehicleState{
+                .valid = true,
+                .position = {.lng = geo.lng, .lat = geo.lat},
+                .direction = direction,
+                .speed = speed * 3.6,
+                .time = controller.now(),
+                .ahead = way.line,
+                .progress = way.progress,
+                .lead = way.lead});
+            for (int frame = 0; frame < 20; frame++) {
+                controller.tick(1 / 20.0);
+                /* the error is beside the first street, and along the second one */
+                if (std::abs(distance - 700) < 60 + std::abs(side)) continue;
+                const QPointF gap = (controller.vehicleCoordinate() - route.start().coordinate) / scale;
+                QVERIFY2(
+                    is_near(gap, turned ? QPointF(0, 0) : QPointF(side, 0), 1),
+                    qPrintable(QString("%1 s, frame %2: %3, %4").arg(second).arg(frame).arg(gap.x()).arg(gap.y())));
+            }
+        }
     }
 
     /** All of the route means what is still ahead */

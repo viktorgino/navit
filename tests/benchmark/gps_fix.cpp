@@ -230,7 +230,8 @@ class Program {
                 .speed = 50,
                 .time = std::chrono::steady_clock::now(),
                 .ahead = way.line,
-                .progress = way.progress};
+                .progress = way.progress,
+                .lead = way.lead};
             emit m_navit->getSignals().vehicleMoved();
             /* after what the core has sent to the view before */
             QMetaObject::invokeMethod(view.get(), [&] { view->moveTo(vehicle); }, Qt::BlockingQueuedConnection);

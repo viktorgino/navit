@@ -225,7 +225,6 @@ class TestRouteFollowing : public QObject {
         QCOMPARE_GT(beside, 0);
     }
 
-    /** On another street that goes into the same direction, or only matched to it. The distance to the turn goes on. */
     /** The vehicle that is shown is moved along it until there is another position */
     void knowsTheWayAhead() {
         const MapSet maps = openTown();
@@ -262,6 +261,7 @@ class TestRouteFollowing : public QObject {
         QCOMPARE(way.line.size(), 3);
         QCOMPARE(way.line[0], way.progress->position);
         QVERIFY(is_near(way.line[0], {0, 900}) && is_near(way.line[2], {185, 1000}));
+        QVERIFY(std::abs(way.lead - 15) < 1);
         /* turning around, the route stays where it is until that is sure */
         car.drive({0, 880}, 180);
         way = car.wayAhead();
@@ -282,13 +282,24 @@ class TestRouteFollowing : public QObject {
         const auto untracked = [&](Place place, double direction) {
             return find_way_ahead(on_map(place), direction, 50, &state, nullptr, {});
         };
-        QVERIFY(untracked({900, 1003}, 90).progress);
-        QCOMPARE(untracked({900, 1003}, 90).line, way.line);
-        QVERIFY(!untracked({900, 1010}, 90).progress && untracked({900, 1010}, 90).line.empty());
+        QCOMPARE(untracked({900, 1000}, 90).line, way.line);
+        for (const double side : {-25, -8, 3, 8, 25}) {
+            /* the way isn't on the route, but beside it like the position */
+            way = untracked({900, 1000 + side}, 90);
+            QVERIFY(way.progress && std::abs(way.lead) < 1);
+            QCOMPARE(way.line.size(), 1);
+            QVERIFY(is_near(way.line[0], {950, 1000 + side}));
+        }
+        way = untracked({880, 1010}, 90);
+        QVERIFY(way.progress && std::abs(way.lead - 20) < 1);
+        QCOMPARE(way.line.size(), 2);
+        QVERIFY(is_near(way.line[0], {900, 1010}) && is_near(way.line[1], {950, 1010}));
+        QVERIFY(!untracked({900, 1040}, 90).progress && untracked({900, 1040}, 90).line.empty());
         QVERIFY(!untracked({900, 1000}, 270).progress);
         QVERIFY(find_way_ahead(on_map({0, 0}), 0, 50, nullptr, nullptr, {}).line.empty());
     }
 
+    /** On another street that goes into the same direction, or only matched to it. The distance to the turn goes on. */
     void staysOnTheRouteBesideAParallelStreet() {
         Car car(openTown(), this->car());
         car.start(on_map({0, 0}), 0, on_map({900, 1000}));

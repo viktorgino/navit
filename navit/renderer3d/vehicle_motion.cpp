@@ -191,13 +191,8 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
         .speed = std::isfinite(state.speed) ? std::clamp(state.speed / 3.6, 0.0, max_speed) : 0,
         .progress = state.progress};
     for (const Point2i &p : state.ahead) fix.ahead.emplace_back(p.x, p.y);
-    if (fix.progress && !fix.ahead.empty()) {
-        /* it is behind the position on the route, or almost the same: both are rounded */
-        const Point2i p = fix.progress->position;
-        const QPointF line = fix.ahead.front() - fix.position;
-        if (!line.isNull()) fix.lead = QPointF::dotProduct(QPointF(p.x, p.y) - fix.position, line) / length(line);
-    }
     m_scale = mercator_scale(fix.position.y());
+    if (fix.progress) fix.lead = state.lead * m_scale;
 
     /* the vehicle that is shown has got there when the position is received */
     const Sample shown = m_valid ? sample(state.time) : Sample();

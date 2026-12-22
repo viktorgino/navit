@@ -1136,6 +1136,7 @@ void Navit::findWayAhead(NavitVehicleState &state) {
         tracking ? tracking->currentStreetCoords() : std::span<const Point2i>());
     state.ahead = std::move(way.line);
     state.progress = way.progress;
+    state.lead = way.lead;
 }
 
 /** The vehicle takes another way if there is another route. Its next position would be too late for that. */

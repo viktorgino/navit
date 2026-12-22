@@ -47,6 +47,7 @@ struct NavitVehicleState {
     PointList ahead = {};
     /** Where it is on the route, nothing if it doesn't follow one */
     std::optional<RouteProgress> progress = std::nullopt;
+    double lead = 0; /**< How far the position is before the one of the progress, see WayAhead::lead */
 
     /** Nothing if it isn't known */
     std::optional<GeoCoord> knownPosition() const {
