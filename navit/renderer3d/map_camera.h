@@ -21,7 +21,7 @@ struct MapCamera {
     static constexpr double field_of_view = 36; /**< Vertical, in degrees */
     static constexpr double min_zoom = 0;
     static constexpr double max_zoom = 19;
-    static constexpr double max_pitch = 90;
+    static constexpr double max_pitch = 75; /**< What can be chosen in the program, the camera itself can do 90 */
     static constexpr double max_orbit = 75; /**< Highest pitch with the center in the middle of the viewport */
 
     QPointF center;

@@ -245,8 +245,7 @@ class TestMapView : public QObject {
         const Place places[] = {{"flat", {0, 0}, 16.5, 0, 0},       {"flat and far", {100, 50}, 14.3, 77, 0},
                                 {"tilted", {0, 0}, 16.4, -30, 55},  {"slightly tilted", {100, 100}, 15, 40, 35},
                                 {"close", {0, -5}, 17.6, 65, 60},   {"wide", {0, 300}, 13.2, 0, 60},
-                                {"south", {100, 0}, 15.5, 160, 60}, {"horizon", {0, -60}, 16.2, -20, 90},
-                                {"sky", {0, -60}, 16.2, -20, 75}};
+                                {"south", {100, 0}, 15.5, 160, 60}, {"horizon", {0, -60}, 16.2, -20, 75}};
         for (const bool night : {false, true}) {
             const char *layout = night ? "Car-dark" : "Car-Modern";
             CoreThread::run([&] { m_navit.navit().set_layout_by_name(layout); }, true);

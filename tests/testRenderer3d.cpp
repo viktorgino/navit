@@ -245,7 +245,7 @@ class TestRenderer3d : public QObject {
         const double lowest = make_camera(16, 0, MapCamera::max_orbit).scenePosition({}).y();
         QVERIFY(lowest > 0);
         std::optional<QPointF> previous;
-        for (double pitch = 60; pitch <= MapCamera::max_pitch; pitch += 0.5) {
+        for (double pitch = 60; pitch <= 90; pitch += 0.5) {
             const MapCamera camera = make_camera(16, 20, pitch);
             QVERIFY(camera.scenePosition({}).y() >= lowest - 1e-3);
             const std::optional<QPointF> position = camera.groundToScreen(camera.center);
@@ -574,7 +574,7 @@ class TestRenderer3d : public QObject {
         controller.setCenter(map_center);
         controller.setZoomLevel(16);
         controller.changePitch(90);
-        QVERIFY(!controller.isOnMap(400, 200));
+        QVERIFY(!controller.isOnMap(400, 30));
         QVERIFY(controller.isOnMap(400, 500));
         const double view = controller.camera().distance() * 3;
         const auto moved = [&](const auto &function) {
@@ -584,7 +584,7 @@ class TestRenderer3d : public QObject {
             return std::hypot(offset.x(), offset.y());
         };
         QVERIFY(moved([&] {
-                    controller.grab({400, 305});
+                    controller.grab({400, 90});
                     controller.moveGrabbed({400, 550});
                 }) < view);
         /* a finger that goes on into the sky */
@@ -593,10 +593,10 @@ class TestRenderer3d : public QObject {
                     controller.moveGrabbed({400, 10});
                 }) < view);
         QVERIFY(moved([&] {
-                    controller.zoomBy(1, {400, 302});
+                    controller.zoomBy(1, {400, 60});
                     for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
                 }) < view);
-        QVERIFY(moved([&] { controller.transformAt({400, 100}, -1, 10); }) < view);
+        QVERIFY(moved([&] { controller.transformAt({400, 40}, -1, 10); }) < view);
 
         /* a place that is opened isn't shown in the sky, and a far one doesn't count as visible at the horizon */
         const QPoint place = (controller.camera().center + QPointF(0, 90000)).toPoint();
