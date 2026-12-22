@@ -195,13 +195,13 @@ class TestPmtiles : public QObject {
     void readsTheZoomForTheOrder() {
         Archive archive;
         archive.min_zoom = 5;
-        for (int zoom = 5; zoom <= 14; zoom++) {
+        for (const int zoom : {5, 6, 9, 12, 14}) {
             const std::uint32_t shift = 14 - zoom;
             archive.tile({zoom, left.x >> shift, left.y >> shift}) = VectorMap::layer(
                 {{Kind::Points, {{"type", "poi_fuel"}, {"name", qPrintable(QString::number(zoom))}}, {{{10, 10}}}}});
         }
         const Map map = open(archive);
-        for (const auto &[order, zoom] : {std::pair(0, 5), {5, 5}, {9, 9}, {14, 14}, {18, 14}}) {
+        for (const auto &[order, zoom] : {std::pair(0, 5), {5, 5}, {7, 9}, {9, 9}, {10, 12}, {14, 14}, {18, 14}}) {
             const std::vector<ReadItem> items =
                 read(map, {.area = CoordRect{-20000000, -20000000, 20000000, 20000000}, .order = order});
             QCOMPARE(items.size(), 1u);

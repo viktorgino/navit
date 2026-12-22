@@ -101,17 +101,27 @@ QString PmtilesArchive::readHeader() {
     m_leaves = *leaves;
     m_tiles = *tiles;
 
-    m_min_zoom = header[100];
+    const int min_zoom = header[100];
     m_max_zoom = header[101];
-    if (m_min_zoom > m_max_zoom || m_max_zoom > TileAddress::max_zoom)
-        return QStringLiteral("the zoom levels %1 to %2 are not supported").arg(m_min_zoom).arg(m_max_zoom);
+    if (min_zoom > m_max_zoom || m_max_zoom > TileAddress::max_zoom)
+        return QStringLiteral("the zoom levels %1 to %2 are not supported").arg(min_zoom).arg(m_max_zoom);
 
     const auto degrees = [&](int offset) { return qFromLittleEndian<qint32>(header + offset) / 1e7; };
     m_west = degrees(102), m_south = degrees(106), m_east = degrees(110), m_north = degrees(114);
     if (m_west > m_east || m_south > m_north) return QStringLiteral("the borders of the map are wrong");
 
     m_root = readDirectory(root->offset, root->size);
-    return m_root ? QString() : QStringLiteral("the directory is damaged");
+    if (!m_root) return QStringLiteral("the directory is damaged");
+    for (int zoom = min_zoom; zoom <= m_max_zoom; zoom++) {
+        const std::optional<std::uint64_t> tile = nextTile(TileAddress::firstNumber(zoom));
+        if (tile && *tile < TileAddress::firstNumber(zoom + 1)) m_zooms.push_back(zoom);
+    }
+    return m_zooms.empty() ? QStringLiteral("the map is empty") : QString();
+}
+
+int PmtilesArchive::zoomFor(int order) const {
+    const auto zoom = std::ranges::lower_bound(m_zooms, order);
+    return zoom == m_zooms.end() ? m_zooms.back() : *zoom;
 }
 
 TileRange PmtilesArchive::tiles(int zoom) const {

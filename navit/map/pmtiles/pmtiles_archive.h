@@ -52,8 +52,14 @@ class PmtilesArchive {
     /** @param[out] error Why the file can't be used */
     static std::unique_ptr<PmtilesArchive> open(const QString &path, QString &error);
 
-    int minZoom() const { return m_min_zoom; }
-    int maxZoom() const { return m_max_zoom; }
+    /**
+     * @brief Choose the tiles for a level of detail
+     *
+     * A map doesn't need tiles for each zoom, that would make it a lot bigger.
+     *
+     * @return The next zoom that has tiles, the highest one if there is none
+     */
+    int zoomFor(int order) const;
     /** The tiles of the area that the map is made for */
     TileRange tiles(int zoom) const;
 
@@ -93,8 +99,8 @@ class PmtilesArchive {
     Section m_tiles;
     bool m_directories_compressed = false;
     bool m_tiles_compressed = false;
-    int m_min_zoom = 0;
     int m_max_zoom = 0;
+    std::vector<int> m_zooms;                                /**< The ones that have tiles, there is at least one */
     double m_west = 0, m_south = 0, m_east = 0, m_north = 0; /**< In degrees */
     DirectoryPointer m_root;
     mutable std::mutex m_mutex; /**< Protects #m_directories */

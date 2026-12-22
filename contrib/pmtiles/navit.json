@@ -1,0 +1,585 @@
+{
+    "layers": {
+        "area": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "area12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "area",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "area10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "area",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "area8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "area",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "area6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "area",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "area4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "area",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "area2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "area",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "area0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "area",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "water": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "water12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "water",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "water10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "water",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "water8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "water",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "water6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "water",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "water4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "water",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "water2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "water",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "water0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "water",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "building": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "building12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "building",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "building10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "building",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "building8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "building",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "building6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "building",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "building4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "building",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "building2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "building",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "building0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "building",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "waterway": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "waterway12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "waterway",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "waterway10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "waterway",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "waterway8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "waterway",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "waterway6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "waterway",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "waterway4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "waterway",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "waterway2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "waterway",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "waterway0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "waterway",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "line": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "line12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "line",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "line10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "line",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "line8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "line",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "line6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "line",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "line4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "line",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "line2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "line",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "line0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "line",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "street": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "street12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "street",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0
+        },
+        "street10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "street",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0
+        },
+        "street8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "street",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0
+        },
+        "street6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "street",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0
+        },
+        "street4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "street",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0
+        },
+        "street2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "street",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0
+        },
+        "street0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "street",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0
+        },
+        "place": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "place12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "place"
+        },
+        "place10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "place"
+        },
+        "place8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "place"
+        },
+        "place6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "place"
+        },
+        "place4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "place"
+        },
+        "place2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "place"
+        },
+        "place0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "place"
+        },
+        "poi": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "poi12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "poi"
+        },
+        "poi10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "poi"
+        },
+        "poi8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "poi"
+        },
+        "poi6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "poi"
+        },
+        "poi4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "poi"
+        },
+        "poi2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "poi"
+        },
+        "poi0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "poi"
+        },
+        "housenumber": {
+            "minzoom": 14,
+            "maxzoom": 14
+        },
+        "housenumber12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "housenumber"
+        },
+        "housenumber10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "housenumber"
+        },
+        "housenumber8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "housenumber"
+        },
+        "housenumber6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "housenumber"
+        },
+        "housenumber4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "housenumber"
+        },
+        "housenumber2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "housenumber"
+        },
+        "housenumber0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "housenumber"
+        },
+        "sea14": {
+            "minzoom": 14,
+            "maxzoom": 14,
+            "write_to": "water",
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea12": {
+            "minzoom": 12,
+            "maxzoom": 12,
+            "write_to": "water",
+            "simplify_below": 13,
+            "simplify_level": 2.1458e-05,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea10": {
+            "minzoom": 10,
+            "maxzoom": 10,
+            "write_to": "water",
+            "simplify_below": 11,
+            "simplify_level": 8.5831e-05,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea8": {
+            "minzoom": 8,
+            "maxzoom": 8,
+            "write_to": "water",
+            "simplify_below": 9,
+            "simplify_level": 0.000343323,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea6": {
+            "minzoom": 6,
+            "maxzoom": 6,
+            "write_to": "water",
+            "simplify_below": 7,
+            "simplify_level": 0.001373291,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea4": {
+            "minzoom": 4,
+            "maxzoom": 4,
+            "write_to": "water",
+            "simplify_below": 5,
+            "simplify_level": 0.005493164,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea2": {
+            "minzoom": 2,
+            "maxzoom": 2,
+            "write_to": "water",
+            "simplify_below": 3,
+            "simplify_level": 0.021972656,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        },
+        "sea0": {
+            "minzoom": 0,
+            "maxzoom": 0,
+            "write_to": "water",
+            "simplify_below": 1,
+            "simplify_level": 0.087890625,
+            "simplify_ratio": 1.0,
+            "source": "sea.shp",
+            "source_columns": [
+                "type"
+            ]
+        }
+    },
+    "settings": {
+        "minzoom": 0,
+        "maxzoom": 14,
+        "basezoom": 14,
+        "include_ids": false,
+        "combine_below": 14,
+        "compress": "gzip",
+        "name": "Navit",
+        "version": "0.1",
+        "description": "Vector tiles for Navit, from OpenStreetMap (ODbL)"
+    }
+}

@@ -89,8 +89,7 @@ VectorTileCache::TilePointer VectorTileCache::get(const TileAddress &address) {
 
 void PmtilesReader::start(const std::optional<MapSelection> &selection) {
     m_area = selection ? std::make_optional(selection->area) : std::nullopt;
-    m_address.zoom =
-        std::clamp(selection ? selection->order : m_archive.maxZoom(), m_archive.minZoom(), m_archive.maxZoom());
+    m_address.zoom = m_archive.zoomFor(selection ? selection->order : TileAddress::max_zoom);
     m_range = m_archive.tiles(m_address.zoom);
     if (m_area) {
         const Grid grid(m_address.zoom, 1);
