@@ -1016,6 +1016,11 @@ class TestRenderer3d : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(count_colors() > 4, timeout);
 
+        /* the name of the street fades in, and would cover the vehicle */
+        for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
+            if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
+        }
+
         /* another view, with a street from the north to the south */
         controller->setCenter({.lat = 51.5025, .lng = 0});
         controller->setZoomLevel(13);
