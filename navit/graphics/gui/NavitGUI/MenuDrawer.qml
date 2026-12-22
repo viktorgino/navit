@@ -5,6 +5,9 @@ import QtQuick.Controls.Basic
 Item {
     id: __root
 
+    //* Where the instructions come from
+    required property NavigationState route
+
     signal closeMenu()
     signal routeOverview()
     signal cancelRoute()
@@ -25,6 +28,10 @@ Item {
             __root.routeOverview();
             break;
         case "routeDetails":
+            // the page stays as it is while somebody reads it
+            menuStack.push(routeDetailsView, {
+                "directions": __root.route.directions
+            });
             break;
         case "heightProfile":
             break;
@@ -99,42 +106,11 @@ Item {
             property alias model: listView.model
             property string menuName: ""
 
-            Item {
+            PageHeader {
                 id: header
 
-                height: Theme.touchSize
-                anchors.left: parent.left
-                anchors.right: parent.right
-
-                ThemeButton {
-                    id: backButton
-
-                    visible: menuListViewComponent.StackView.index
-                    anchors.left: parent.left
-                    icon: "assets/ionicons/md-arrow-back.svg"
-                    onClicked: menuStack.pop()
-                }
-
-                Text {
-                    text: qsTr(menuListViewComponent.menuName)
-                    color: Theme.foreground
-                    font.pixelSize: Theme.largeTextSize
-                    elide: Text.ElideRight
-                    anchors.leftMargin: Theme.spacing * 2
-                    anchors.left: backButton.right
-                    anchors.rightMargin: Theme.spacing
-                    anchors.right: closeButton.left
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                ThemeButton {
-                    id: closeButton
-
-                    anchors.right: parent.right
-                    icon: "assets/ionicons/md-close.svg"
-                    onClicked: __root.closeMenu()
-                }
-
+                title: qsTr(menuListViewComponent.menuName)
+                hasBack: menuListViewComponent.StackView.index > 0
             }
 
             ListView {
@@ -155,8 +131,8 @@ Item {
                     height: Theme.touchSize
                     radius: Theme.radius / 2
                     color: mouseArea.pressed ? Theme.highlight : Theme.panel
-                    // there is nothing behind some entries yet
-                    enabled: action !== ""
+                    // there is nothing behind some entries yet, and there are only details if there is a route
+                    enabled: action !== "" && (action !== "routeDetails" || __root.route.distance !== "")
 
                     Icon {
                         id: itemImage
@@ -188,6 +164,61 @@ Item {
 
                         anchors.fill: parent
                         onClicked: __root.menuItemClicked(name, action, listView.model, index)
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+    Component {
+        id: routeDetailsView
+
+        Item {
+            id: routeDetails
+
+            property var directions: []
+
+            PageHeader {
+                id: routeHeader
+
+                title: qsTr("Route Details")
+                hasBack: true
+            }
+
+            ListView {
+                id: directionsList
+
+                clip: true
+                anchors.topMargin: Theme.spacing
+                anchors.top: routeHeader.bottom
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                spacing: 1
+                model: routeDetails.directions
+
+                delegate: Rectangle {
+                    required property string modelData
+
+                    width: directionsList.width
+                    height: direction.height + Theme.spacing * 2
+                    color: Theme.surface
+
+                    Text {
+                        id: direction
+
+                        text: parent.modelData
+                        wrapMode: Text.Wrap
+                        color: Theme.foreground
+                        font.pixelSize: Theme.textSize
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: Theme.spacing
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
                 }
@@ -381,6 +412,45 @@ Item {
                 initialItem: menuListView
             }
 
+        }
+
+    }
+
+    component PageHeader: Item {
+        property alias title: titleText.text
+        property alias hasBack: backButton.visible
+
+        height: Theme.touchSize
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        ThemeButton {
+            id: backButton
+
+            anchors.left: parent.left
+            icon: "assets/ionicons/md-arrow-back.svg"
+            onClicked: menuStack.pop()
+        }
+
+        Text {
+            id: titleText
+
+            color: Theme.foreground
+            font.pixelSize: Theme.largeTextSize
+            elide: Text.ElideRight
+            anchors.leftMargin: Theme.spacing * 2
+            anchors.left: backButton.right
+            anchors.rightMargin: Theme.spacing
+            anchors.right: closeButton.left
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        ThemeButton {
+            id: closeButton
+
+            anchors.right: parent.right
+            icon: "assets/ionicons/md-close.svg"
+            onClicked: __root.closeMenu()
         }
 
     }

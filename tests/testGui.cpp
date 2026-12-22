@@ -7,6 +7,7 @@
 #include "core/core_thread.h"
 #include "core/router.h"
 #include "core/track_file.h"
+#include "graphics/gui/navigationstate.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
@@ -532,6 +533,73 @@ class TestGui : public QObject {
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
         m_layout->setState("");
+    }
+
+    /** The buttons and the page of the menu that are about the route */
+    void showsTheRoute() {
+        const auto entry = [this](const char *name) -> QQuickItem * {
+            for (QQuickItem *text : GuiFixture::findItems(findItem("MenuDrawer"), "QQuickText")) {
+                if (text->property("text").toString() == name && text->isVisible()) return text;
+            }
+            return nullptr;
+        };
+        const auto open_menu = [this] {
+            const QQuickItem *menu = findItem("MenuDrawer");
+            m_layout->setState("menuDrawerOpen");
+            QTRY_COMPARE(menu->x() + menu->width(), m_window->width()); /* it is still moving */
+        };
+        waitForTheDrawers();
+        open_menu();
+        QVERIFY(entry("Route Details"));
+        QVERIFY(!entry("Route Details")->isEnabled());
+        m_layout->setState("");
+
+        struct pcoord start = place(48.0970, 11.4993), end = place(48.1030, 11.5031);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "Hafenweg 3", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        const auto *state = m_layout->findChild<NavigationState *>();
+        QTRY_VERIFY(!state->directions().isEmpty());
+        waitForTheDrawers();
+
+        BookmarksStore &store = m_navit->getBookmarks();
+        const qsizetype count = store.favourites().size();
+        m_gui.click(m_gui.findButton("Add as Bookmark"));
+        QCOMPARE(store.favourites().size(), count + 1);
+        const QList<SavedPlace> places = store.favourites();
+        const bool is_saved = std::ranges::any_of(places, [](const SavedPlace &saved) {
+            return saved.label == "Hafenweg 3" && saved.isAt({48.1030, 11.5031});
+        });
+        QVERIFY(is_saved);
+        QVERIFY(m_gui.findButton("Saved") && !m_gui.findButton("Saved")->isEnabled());
+
+        /* the whole route again after the user has looked at something else */
+        const auto is_shown = [&] {
+            CoreThread::run([] {}, true);
+            const Transform &view = *m_navit->get_trans();
+            const std::optional<Point2i> position = view.toScreen(end.pro, {end.x, end.y});
+            return position && QRect(QPoint(), m_window->size()).contains(position->x, position->y);
+        };
+        struct pcoord far_away = place(48.3, 11.9);
+        m_navit->set_center(&far_away, 1);
+        QVERIFY(!is_shown());
+        m_gui.click(m_gui.findButton("Route Overview"));
+        QTRY_VERIFY(is_shown());
+        QCOMPARE(m_layout->state(), "routeOverview");
+
+        open_menu();
+        m_gui.click(entry("Route Details"));
+        const QStringList directions = state->directions();
+        QTRY_VERIFY(entry(qPrintable(directions.first())));
+        QVERIFY(entry(qPrintable(directions.last())));
+        /* it stays as it is when the route ends */
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_VERIFY(state->distance().isEmpty());
+        QVERIFY(entry(qPrintable(directions.first())));
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
     }
 
     /** The timer that hides the buttons on the map has nothing to do with the route, also if the map is moved */

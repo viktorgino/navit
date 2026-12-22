@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/bookmarks_store.h"
 #include "core/router.h"
 #include "navigationstate.h"
 #include "navitcontroller.h"
@@ -56,7 +57,7 @@ class RouteController : public QObject {
    signals:
     void navitChanged();
     void destinationsChanged();
-    void destinationAdded(const QString &destination);
+    void destinationAdded(const QString &destination, QPoint coordinate);
     void destinationRemoved();
     void navigationFinished();
 
@@ -67,5 +68,5 @@ class RouteController : public QObject {
     bool m_initialized = false; /**< Destinations that existed before aren't new */
 
     void setDestinations(const std::vector<RouteWaypoint> &destinations);
-    void showLastDestination();
+    QPoint showLastDestination(const SavedPlace &destination);
 };

@@ -12,6 +12,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "graphics/gui/navigationstate.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/navitcontroller.h"
@@ -627,6 +628,19 @@ class TestScreens : public QObject {
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         QTRY_VERIFY(!item("DestinationBar")->property("distanceLeft").toString().isEmpty());
         show("route");
+        if (QTest::currentTestFailed()) return;
+        clickButton("Add as Bookmark");
+        show("route-saved");
+        if (QTest::currentTestFailed()) return;
+
+        QQuickItem *menu = item("MenuDrawer");
+        QTRY_VERIFY(!m_layout->findChild<NavigationState *>()->directions().isEmpty());
+        m_layout->setState("menuDrawerOpen");
+        show("menu-route", menu);
+        if (QTest::currentTestFailed()) return;
+        click(findText("Route Details"));
+        show("menu-route-details", menu);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
 
         m_layout->setState("routeOverviewPOIs");
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("")));

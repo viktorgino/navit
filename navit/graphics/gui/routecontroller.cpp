@@ -44,9 +44,13 @@ void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinat
     }
     if (!initialized) return;
     if (count > old_count) {
-        showLastDestination();
         const QList<SavedPlace> recents = m_navit->getNavit().getBookmarks().recents();
-        emit destinationAdded(recents.isEmpty() ? QString() : recents.first().label);
+        if (recents.isEmpty())
+            emit destinationAdded({}, {});
+        else {
+            const QPoint coordinate = showLastDestination(recents.first());
+            emit destinationAdded(recents.first().label, coordinate);
+        }
     }
     else if (count < old_count) {
         emit destinationRemoved();
@@ -54,16 +58,15 @@ void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinat
     }
 }
 
-/** Show the place on the map. The route to it isn't known yet. */
-void RouteController::showLastDestination() {
+/** Show the place on the map, and return its coordinate there. The route to it isn't known yet. */
+QPoint RouteController::showLastDestination(const SavedPlace &destination) {
     NavitInterface &navit = m_navit->getNavit();
-    const QList<SavedPlace> recents = navit.getBookmarks().recents();
-    if (recents.isEmpty()) return;
     const enum projection pro = navit.get_trans()->pro();
-    const Point2i position = from_geo(pro, recents.first().geo).value_or(Point2i{});
+    const Point2i position = from_geo(pro, destination.geo).value_or(Point2i{});
     struct pcoord center = {pro, position.x, position.y};
     navit.set_center(&center, 1);
     navit.zoom_level(4, nullptr);
+    return {position.x, position.y};
 }
 
 void RouteController::cancelNavigation() {

@@ -5,6 +5,9 @@ Item {
     id: __root
 
     property alias address: addressText.text
+    //* Map coordinate of the address
+    property point coordinate
+    property bool saved: false
 
     signal routeOverviewClicked()
     signal poisClicked()
@@ -65,7 +68,8 @@ Item {
             ThemeButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                text: qsTr("Add as Bookmark")
+                enabled: __root.address !== "" && !__root.saved
+                text: __root.saved ? qsTr("Saved") : qsTr("Add as Bookmark")
                 onClicked: __root.addBookmarkClicked()
             }
 

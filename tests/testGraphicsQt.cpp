@@ -613,8 +613,9 @@ class TestGraphicsQt : public QObject {
         route.setNavit(navit);
         NavigationState state;
         state.setNavit(navit);
-        QSignalSpy added(&route, SIGNAL(destinationAdded(QString))), removed(&route, SIGNAL(destinationRemoved())),
-            finished(&route, SIGNAL(navigationFinished())), progress(&state, SIGNAL(progressChanged()));
+        QSignalSpy added(&route, SIGNAL(destinationAdded(QString, QPoint))),
+            removed(&route, SIGNAL(destinationRemoved())), finished(&route, SIGNAL(navigationFinished())),
+            progress(&state, SIGNAL(progressChanged()));
         QTRY_COMPARE(state.status(), NavigationState::Idle);
         QCOMPARE(state.distance(), QString());
         QCOMPARE(state.timeLeft(), QString());
@@ -626,6 +627,7 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route.destinations(), QStringList{"End"});
         QCOMPARE(added.size(), 1);
         QCOMPARE(added[0][0].toString(), "End");
+        QVERIFY(QLineF(added[0][1].toPoint(), point(place(51.5040, 0))).length() < 2);
         QTRY_COMPARE(state.status(), NavigationState::Navigating);
         QTRY_COMPARE(state.distance(), "900 meters");
         QVERIFY(!state.timeLeft().isEmpty());
@@ -648,7 +650,7 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "Shortest", "End"}));
         QCOMPARE(removed.size(), 0);
         RouteController late; /* what exists already isn't new */
-        QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString)));
+        QSignalSpy late_added(&late, SIGNAL(destinationAdded(QString, QPoint)));
         late.setNavit(navit);
         QTRY_COMPARE(late.destinations(), route.destinations());
         QCOMPARE(late_added.size(), 0);

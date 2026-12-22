@@ -9,7 +9,6 @@ Item {
     property alias arrivalTime: arrivingTime.text
 
     signal startButtonClicked()
-    signal routeDetailsClicked()
     signal cancelButtonClicked()
 
     Rectangle {

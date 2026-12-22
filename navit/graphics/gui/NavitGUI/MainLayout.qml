@@ -407,9 +407,11 @@ Item {
         id: routeController
 
         navit: NavitController
-        onDestinationAdded: (destination) => {
+        onDestinationAdded: (destination, coordinate) => {
             navigation.routeOverview();
             destinationDetailsBar.address = destination;
+            destinationDetailsBar.coordinate = coordinate;
+            destinationDetailsBar.saved = false;
         }
         onNavigationFinished: mapNavigationBar.setNormalState()
     }
@@ -625,8 +627,6 @@ Item {
             onCancelButtonClicked: {
                 navigation.cancelNavigation();
             }
-            onRouteDetailsClicked: {
-            }
             onStartButtonClicked: {
                 navigation.startNavigation();
             }
@@ -645,9 +645,14 @@ Item {
             // the sheet needs the space
             opacity: placeSheet.visible ? 0 : 1
             enabled: !placeSheet.visible
+            onRouteOverviewClicked: navigation.routeOverview()
             onPoisClicked: {
                 __root.state = "routeOverviewPOIs";
-                searchDrawer.searchPOIs("");
+                searchDrawer.searchPOIs("", qsTr("Points of Interest"));
+            }
+            onAddBookmarkClicked: {
+                routeController.addBookmark(address, coordinate);
+                saved = true;
             }
         }
 
@@ -790,6 +795,7 @@ Item {
             width: parent.width < parent.height ? parent.width * 0.9 : parent.width / 2
             height: parent.height
             visible: false
+            route: navigationState
             onCloseMenu: {
                 navigation.cancelNavigation();
             }
