@@ -716,6 +716,35 @@ class TestRenderer3d : public QObject {
         QVERIFY(MapCameraController::zoomForSpeed(20) > MapCameraController::zoomForSpeed(120));
     }
 
+    /** The frames are prepared at irregular times, but they are shown at regular ones */
+    void vehicleDoesNotJerk() {
+        MapCameraController controller;
+        double now = 1000;
+        controller.setClock([&] {
+            return VehicleMotion::Time(
+                std::chrono::duration_cast<VehicleMotion::Time::duration>(std::chrono::duration<double>(now)));
+        });
+        controller.updateVehicle(map_center, 0, 108);
+        const QPointF start = controller.vehicleCoordinate();
+        const double speed = 30 * mercator_scale(start.y()), interval = 1 / 60.0;
+        QPointF before = start;
+        for (int frame = 1; frame < 110; frame++) {
+            now = 1000 + (frame + (frame % 3 - 1) * 0.3) * interval;
+            controller.tick(interval);
+            const QPointF place = controller.vehicleCoordinate();
+            if (frame > 40) {
+                const double step = (place.y() - before.y()) / (speed * interval);
+                QVERIFY2(step > 0.8 && step < 1.2, qPrintable(QString("%1: %2").arg(frame).arg(step)));
+                QVERIFY(fuzzy(place.y() - start.y(), speed * frame * interval, speed * interval));
+            }
+            before = place;
+        }
+        /* some frames were left out, it is at the right place at once */
+        now += 0.15;
+        controller.tick(interval);
+        QVERIFY(fuzzy(controller.vehicleCoordinate().y() - start.y(), speed * (now - 1000), 0.01));
+    }
+
     /** It still sends its position each second, but nothing has to be drawn for that */
     void parkedVehicleDoesNotMoveAnything() {
         TestCamera controller;

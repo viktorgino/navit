@@ -179,10 +179,12 @@ class MapCameraController : public QObject {
 
     Clock m_clock = &std::chrono::steady_clock::now;
     VehicleMotion m_motion;
-    VehicleMotion::Sample m_vehicle; /**< For the current frame */
-    VehicleMotion::Time m_fix_time;  /**< Of the last position */
-    double m_vehicle_speed = 0;      /**< In km/h, without its fast changes. The automatic zoom follows it. */
-    double m_zoom_duration = 0.5;    /**< Time for the zoom to get to m_target_zoom in seconds */
+    VehicleMotion::Sample m_vehicle;                  /**< For the current frame */
+    VehicleMotion::Time m_fix_time;                   /**< Of the last position */
+    VehicleMotion::Time m_tick_time, m_frame_time;    /**< Of the last frame, see nextFrameTime() */
+    std::chrono::duration<double> m_frame_interval{}; /**< Between two frames on average */
+    double m_vehicle_speed = 0;   /**< In km/h, without its fast changes. The automatic zoom follows it. */
+    double m_zoom_duration = 0.5; /**< Time for the zoom to get to m_target_zoom in seconds */
 
     void setCamera(MapCamera camera);
     void sendCenter() const;
@@ -192,6 +194,7 @@ class MapCameraController : public QObject {
     void followPosition(MapCamera &camera) const;
     void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;
+    VehicleMotion::Time nextFrameTime();
     void showVehicle(const VehicleMotion::Sample &vehicle);
     void readVehicle();
 };

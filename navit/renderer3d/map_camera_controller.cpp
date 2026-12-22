@@ -215,7 +215,7 @@ void MapCameraController::tick(double seconds) {
     bool active = false;
 
     if (m_vehicle.moving) {
-        showVehicle(m_motion.sample(m_clock()));
+        showVehicle(m_motion.sample(nextFrameTime()));
         active = m_vehicle.moving;
     }
     if (vehicleValid() && m_follow_vehicle && m_orientation == -1) m_target_yaw = vehicleHeading();
@@ -361,6 +361,30 @@ void MapCameraController::centerOnPosition() {
     followPosition(camera);
     setCamera(camera);
     if (m_auto_zoom) setTargetZoom(zoomForSpeed(m_vehicle_speed));
+}
+
+/**
+ * Get the time that the next frame is for
+ *
+ * Frames are shown at regular intervals, but it depends on the other work of the thread when each one is prepared. A
+ * fast vehicle would jerk if it was moved by the time that has passed between that.
+ */
+VehicleMotion::Time MapCameraController::nextFrameTime() {
+    constexpr double smoothing = 0.1, max_error = 0.1;
+    const VehicleMotion::Time now = m_clock();
+    const std::chrono::duration<double> passed = now - m_tick_time, error = now - m_frame_time;
+    m_tick_time = now;
+    if (std::abs(error.count()) > max_error) {
+        /* the first frame, or some were left out */
+        m_frame_time = now;
+        m_frame_interval = {};
+        return now;
+    }
+    if (m_frame_interval.count() == 0) m_frame_interval = passed;
+    m_frame_interval += (passed - m_frame_interval) * smoothing;
+    const std::chrono::duration<double> late = error - m_frame_interval;
+    m_frame_time += std::chrono::duration_cast<VehicleMotion::Time::duration>(m_frame_interval + late * smoothing);
+    return m_frame_time;
 }
 
 void MapCameraController::showVehicle(const VehicleMotion::Sample &vehicle) {
