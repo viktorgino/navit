@@ -88,8 +88,7 @@ double MapCamera::rowOfDepth(double depth) const {
 
 QPointF MapCamera::movablePosition(QPointF position) const {
     if (pitch <= 30) return position;
-    const double top = std::max(viewport.height() * 0.15, rowOfDepth(distance() * 3));
-    return QPointF(position.x(), std::max(position.y(), top));
+    return QPointF(position.x(), std::max(position.y(), rowOfDepth(distance() * 3)));
 }
 
 double MapCamera::depth(QPointF coordinate) const {

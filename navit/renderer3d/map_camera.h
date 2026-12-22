@@ -62,7 +62,8 @@ struct MapCamera {
     /**
      * @brief Get the closest position of the viewport that can be used to move the map
      *
-     * A small movement close to the horizon would move the map by kilometers. Positions above that are moved down.
+     * A small movement close to the horizon would move the map by kilometers. Positions above that are moved down,
+     * which can only happen if the pitch is higher than 60 degrees.
      */
     QPointF movablePosition(QPointF position) const;
 

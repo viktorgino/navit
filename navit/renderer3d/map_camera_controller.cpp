@@ -271,14 +271,20 @@ GeoCoord MapCameraController::geoAt(double x, double y) const {
     return geo_from_mercator(m_camera.screenToGround({x, y}).value_or(m_camera.center));
 }
 
+/** Everything above this is too far away to be moved in a useful way */
+static QPointF grab_position(const MapCamera &camera, QPointF position) {
+    if (camera.pitch > 30) position.setY(std::max(position.y(), camera.viewport.height() * 0.15));
+    return camera.movablePosition(position);
+}
+
 void MapCameraController::grab(QPointF position) {
-    m_grabbed = m_camera.screenToGround(m_camera.movablePosition(position)).value_or(m_camera.center);
+    m_grabbed = m_camera.screenToGround(grab_position(m_camera, position)).value_or(m_camera.center);
 }
 
 void MapCameraController::moveGrabbed(QPointF position) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
-    camera.moveTo(m_grabbed, camera.movablePosition(position));
+    camera.moveTo(m_grabbed, grab_position(camera, position));
     setCamera(camera);
 }
 
@@ -293,6 +299,7 @@ void MapCameraController::transformAt(QPointF position, double zoom, double rota
     setCamera(camera);
     m_target_zoom = m_camera.zoom;
     if (rotation != 0) setYaw(m_camera.yaw);
+    if (isVehicleOffPlace()) setAnimating(true);
 }
 
 void MapCameraController::changePitch(double degrees) {
@@ -301,6 +308,8 @@ void MapCameraController::changePitch(double degrees) {
     setCamera(camera);
     m_target_pitch = m_camera.pitch;
     emit settingsChanged();
+    /* a parked vehicle doesn't send its position, and would leave the view */
+    if (isVehicleOffPlace()) setAnimating(true);
 }
 
 void MapCameraController::changeYaw(double degrees) { setYaw(m_camera.yaw + degrees); }
@@ -335,9 +344,18 @@ void MapCameraController::zoomToArea(const QRectF &area) {
     setTargetZoom(14 - std::log2(units * 1.2));
 }
 
+/** Go back to a pitch with the center in the middle of the view, there would be the sky at the place that is needed */
+void MapCameraController::lowerView(MapCamera &camera) {
+    if (camera.pitch <= MapCamera::max_orbit && m_target_pitch <= MapCamera::max_orbit) return;
+    camera.pitch = std::min(camera.pitch, MapCamera::max_orbit);
+    m_target_pitch = std::min(m_target_pitch, MapCamera::max_orbit);
+    emit settingsChanged();
+}
+
 void MapCameraController::centerOn(QPoint coordinate) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
+    lowerView(camera);
     camera.center = coordinate;
     setCamera(camera);
 }
