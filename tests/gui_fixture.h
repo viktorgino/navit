@@ -1,0 +1,139 @@
+#pragma once
+
+#include <QDir>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQmlError>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+#include <functional>
+#include <memory>
+
+#include "config_loader.h"
+#include "core/nmea.h"
+#include "navit.h"
+#include "runtime_paths.h"
+
+/**
+ * Runs the whole program without a screen, like main.cpp does it, on the map search_test.bin
+ *
+ * There can only be one core per process, so that all tests of a program share it.
+ */
+class GuiFixture {
+    NavitConfig m_config;
+
+   public:
+    QTemporaryDir dir;
+    QStringList warnings; /**< Of QML */
+    std::unique_ptr<Navit> navit;
+    std::unique_ptr<QQmlApplicationEngine> engine;
+    QQuickWindow *window = nullptr;
+    QQuickItem *layout = nullptr; /**< MainLayout.qml */
+
+    /** Call this in main() before the application is created */
+    static void prepareEnvironment() {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        qputenv("QT_QUICK_BACKEND", "software");
+        qputenv("QT_FORCE_STDERR_LOGGING", "1");
+    }
+
+    static void prepareApplication(QGuiApplication &app) {
+        app.setApplicationName("Navit");
+        app.setOrganizationName("navit-test");
+#ifdef Q_OS_WIN
+        /* this platform doesn't look for the fonts of Windows */
+        if (QFontDatabase::families().isEmpty()) {
+            const QDir fonts(qEnvironmentVariable("WINDIR", "C:/Windows") + "/Fonts");
+            for (const char *name : {"arial.ttf", "arialbd.ttf"})
+                QFontDatabase::addApplicationFont(fonts.filePath(name));
+        }
+#endif
+    }
+
+    static struct pcoord place(double lat, double lng) {
+        const Point2i c = from_geo(projection_mg, {lat, lng}).value_or(Point2i{});
+        return {projection_mg, c.x, c.y};
+    }
+
+    /** Find an item by the name of its type in QML, also if it isn't visible */
+    static QList<QQuickItem *> findItems(QQuickItem *parent, const QByteArray &type) {
+        QList<QQuickItem *> ret;
+        for (QQuickItem *item : parent->childItems()) {
+            if (QByteArray(item->metaObject()->className()).startsWith(type)) ret << item;
+            ret << findItems(item, type);
+        }
+        return ret;
+    }
+
+    QQuickItem *findItem(const QByteArray &type) const { return findItems(layout, type).value(0); }
+
+    /** Write a file with positions into the temporary folder */
+    void writeTrack(const QString &name, const std::vector<PositionRecord> &records) {
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        for (const PositionRecord &record : records) file.write(to_nmea(record));
+    }
+
+    /**
+     * Check with QTest::currentTestFailed() whether this was successful
+     *
+     * @param change what is different from the default navit.json
+     */
+    void start(const std::function<void(QJsonObject &config)> &change) {
+        QVERIFY(dir.isValid());
+        QStandardPaths::setTestModeEnabled(true); /* the size of the window is stored there */
+        qputenv("NAVIT_USER_DATADIR", dir.path().toLocal8Bit());
+        qputenv("NAVIT_SHAREDIR", dir.path().toLocal8Bit());
+        QVERIFY(QDir().mkdir(dir.filePath("icons")));
+        for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList({"nav_*.svg"}))
+            QVERIFY(QFile::copy(icon.filePath(), dir.filePath("icons/" + icon.fileName())));
+        for (const QString &name : QDir(NAVIT_TEST_CONFIG_DIR).entryList({"*.json"}))
+            QVERIFY(QFile::copy(QString(NAVIT_TEST_CONFIG_DIR "/") + name, dir.filePath(name)));
+        QVERIFY(QFile::copy(NAVIT_TEST_DATA_DIR "/search_test.bin", dir.filePath("map.bin")));
+
+        QFile file(dir.filePath("navit.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
+        file.close();
+        config["center"] = "4806 N 1130 E";
+        config["mapsets"] = QJsonArray{
+            QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
+        };
+        config["speech"] = QJsonObject{{"enabled", false}};
+        change(config);
+        QFile::remove(file.fileName());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(config).toJson());
+        file.close();
+        QVERIFY(QDir::setCurrent(dir.path()));
+
+        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
+        navit = std::make_unique<Navit>(m_config);
+        engine = std::make_unique<QQmlApplicationEngine>();
+        for (const QString &path : NavitPaths::qmlImportPaths()) engine->addImportPath(path);
+        QObject::connect(engine.get(), &QQmlEngine::warnings, engine.get(), [this](const QList<QQmlError> &list) {
+            for (const QQmlError &warning : list) warnings << warning.toString();
+        });
+        engine->load(QUrl("qrc:/mainWindow.qml"));
+        window = qobject_cast<QQuickWindow *>(engine->rootObjects().value(0));
+        QVERIFY2(window, qPrintable(warnings.join('\n')));
+        layout = findItems(window->contentItem(), "MainLayout").value(0);
+        QVERIFY(layout);
+    }
+
+    void stop() {
+        if (navit) navit->shutdown();
+        engine.reset();
+        navit.reset();
+        QDir::setCurrent(QDir::tempPath());
+    }
+};

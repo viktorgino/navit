@@ -51,6 +51,13 @@ Building and testing
 The tests don't need a screen, a GPS receiver or a network connection. ``cmake --build build --target all_qmllint``
 checks the QML files.
 
+``test_screens`` shows all screens of the user interface in several sizes, by day and night. It saves them as pictures if
+``NAVIT_TEST_SCREENSHOTS`` is set to a folder. Compare them before and after a change of the interface:
+
+.. code-block:: sh
+
+    NAVIT_TEST_SCREENSHOTS=before build/test_screens
+
 Options
 =======
 

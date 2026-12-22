@@ -1,48 +1,19 @@
-#include <QDir>
-#include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QQmlApplicationEngine>
-#include <QQmlError>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QSignalSpy>
-#include <QStandardPaths>
-#include <QTemporaryDir>
-#include <QTest>
-#include <memory>
 
-#include "config_loader.h"
-#include "core/nmea.h"
 #include "core/router.h"
 #include "core/track_file.h"
-#include "navit.h"
-#include "runtime_paths.h"
+#include "gui_fixture.h"
 
-/** Runs the whole program without a screen, like main.cpp does it */
+/** The whole program, see GuiFixture */
 class TestGui : public QObject {
     Q_OBJECT
 
-    QTemporaryDir m_dir;
-    NavitConfig m_config;
-    std::unique_ptr<Navit> m_navit;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    GuiFixture m_gui;
+    Navit *m_navit = nullptr;
     QQuickWindow *m_window = nullptr;
     QQuickItem *m_layout = nullptr; /**< MainLayout.qml */
-    QStringList m_warnings;
 
-    /** Find an item by the name of its type in QML, also if it isn't visible */
-    static QList<QQuickItem *> findItems(QQuickItem *parent, const QByteArray &type) {
-        QList<QQuickItem *> ret;
-        for (QQuickItem *item : parent->childItems()) {
-            if (QByteArray(item->metaObject()->className()).startsWith(type)) ret << item;
-            ret << findItems(item, type);
-        }
-        return ret;
-    }
-
-    QQuickItem *findItem(const QByteArray &type) { return findItems(m_layout, type).value(0); }
+    QQuickItem *findItem(const QByteArray &type) const { return m_gui.findItem(type); }
 
     static bool hasContent(const QImage &image) {
         for (int y = 0; y < image.height(); y++) {
@@ -53,10 +24,7 @@ class TestGui : public QObject {
         return false;
     }
 
-    static struct pcoord place(double lat, double lng) {
-        const Point2i c = from_geo(projection_mg, {lat, lng}).value_or(Point2i{});
-        return {projection_mg, c.x, c.y};
-    }
+    static struct pcoord place(double lat, double lng) { return GuiFixture::place(lat, lng); }
 
     /** Drive along Hauptstraße, once per second */
     static std::vector<GeoCoord> track() {
@@ -66,71 +34,37 @@ class TestGui : public QObject {
     }
 
     void writeTrack() {
-        QFile file(m_dir.filePath("track.nmea"));
-        QVERIFY(file.open(QIODevice::WriteOnly));
+        std::vector<PositionRecord> records;
         PositionRecord record;
         record.fix = {.speed = 55, .direction = 73, .valid = true, .timestampSecs = 1700000000};
         for (const GeoCoord &coord : track()) {
             record.fix.coord = coord;
             record.fix.timestampSecs++;
-            file.write(to_nmea(record));
+            records.push_back(record);
         }
+        m_gui.writeTrack("track.nmea", records);
     }
 
    private slots:
     void initTestCase() {
-        QVERIFY(m_dir.isValid());
-        QStandardPaths::setTestModeEnabled(true); /* the size of the window is stored there */
-        qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
-        qputenv("NAVIT_SHAREDIR", m_dir.path().toLocal8Bit());
-        QVERIFY(QDir().mkdir(m_dir.filePath("icons")));
-        for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList({"nav_*.svg"}))
-            QVERIFY(QFile::copy(icon.filePath(), m_dir.filePath("icons/" + icon.fileName())));
-        for (const QString &name : QDir(NAVIT_TEST_CONFIG_DIR).entryList({"*.json"}))
-            QVERIFY(QFile::copy(QString(NAVIT_TEST_CONFIG_DIR "/") + name, m_dir.filePath(name)));
-        QVERIFY(QFile::copy(NAVIT_TEST_DATA_DIR "/search_test.bin", m_dir.filePath("map.bin")));
-
-        QFile file(m_dir.filePath("navit.json"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
-        file.close();
-        config["center"] = "4806 N 1130 E";
-        config["mapsets"] = QJsonArray{
-            QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
-        };
-        config["speech"] = QJsonObject{{"enabled", false}};
         writeTrack();
-        QJsonArray vehicles = config["vehicle"].toArray();
-        vehicles.append(QJsonObject{
-            {"name", "Track"},
-            {"enabled", true},
-            {"profilename", "bike"},
-            {"source", "file:" + m_dir.filePath("track.nmea")},
-            {"interval", 50},
-            {"on_eof", "stop"},
-            {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
+        m_gui.start([this](QJsonObject &config) {
+            QJsonArray vehicles = config["vehicle"].toArray();
+            vehicles.append(QJsonObject{
+                {"name", "Track"},
+                {"enabled", true},
+                {"profilename", "bike"},
+                {"source", "file:" + m_gui.dir.filePath("track.nmea")},
+                {"interval", 50},
+                {"on_eof", "stop"},
+                {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
+            });
+            config["vehicle"] = vehicles;
         });
-        config["vehicle"] = vehicles;
-        QFile::remove(file.fileName());
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(QJsonDocument(config).toJson());
-        file.close();
-        QVERIFY(QDir::setCurrent(m_dir.path()));
-
-        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
-        QString error;
-        QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
-        m_navit = std::make_unique<Navit>(m_config);
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        for (const QString &path : NavitPaths::qmlImportPaths()) m_engine->addImportPath(path);
-        connect(m_engine.get(), &QQmlEngine::warnings, this, [this](const QList<QQmlError> &warnings) {
-            for (const QQmlError &warning : warnings) m_warnings << warning.toString();
-        });
-        m_engine->load(QUrl("qrc:/mainWindow.qml"));
-        m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY2(m_window, qPrintable(m_warnings.join('\n')));
-        m_layout = findItems(m_window->contentItem(), "MainLayout").value(0);
-        QVERIFY(m_layout);
+        if (QTest::currentTestFailed()) return;
+        m_navit = m_gui.navit.get();
+        m_window = m_gui.window;
+        m_layout = m_gui.layout;
     }
 
     void showsTheMap() {
@@ -217,7 +151,7 @@ class TestGui : public QObject {
         QCOMPARE(m_navit->getVehicleProfile()->name, "car");
         m_navit->set_destination(nullptr, nullptr, 0);
 
-        QFile file(m_dir.filePath("log.gpx"));
+        QFile file(m_gui.dir.filePath("log.gpx"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         QString error;
         const std::vector<PositionRecord> log = read_track(file, false, &error);
@@ -257,23 +191,15 @@ class TestGui : public QObject {
         }
     }
 
-    void hasNoWarnings() { QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n'))); }
+    void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
 
-    void cleanupTestCase() {
-        if (m_navit) m_navit->shutdown();
-        m_engine.reset();
-        m_navit.reset();
-        QDir::setCurrent(QDir::tempPath());
-    }
+    void cleanupTestCase() { m_gui.stop(); }
 };
 
 int main(int argc, char **argv) {
-    qputenv("QT_QPA_PLATFORM", "offscreen");
-    qputenv("QT_QUICK_BACKEND", "software");
-    qputenv("QT_FORCE_STDERR_LOGGING", "1");
+    GuiFixture::prepareEnvironment();
     QGuiApplication app(argc, argv);
-    app.setApplicationName("Navit");
-    app.setOrganizationName("navit-test");
+    GuiFixture::prepareApplication(app);
     TestGui test;
     return QTest::qExec(&test, argc, argv);
 }
