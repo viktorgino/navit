@@ -17,7 +17,7 @@ class NavitController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    /** The item to show the map with: "cpu" for NavitMap or "quick3d" for MapView3D */
+    /** The item to show the map with: "cpu" for NavitMap, "quick3d" for MapView3D or "gpu" for MapViewGpu */
     Q_PROPERTY(QString renderer READ renderer CONSTANT)
     /** Name of the layout of the map */
     Q_PROPERTY(QString layout READ layout WRITE setLayout NOTIFY layoutChanged)

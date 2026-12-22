@@ -219,7 +219,7 @@ struct NavitConfig {
     int recent_dest = 0;
     bool drag_bitmap = false;
     QString default_layout;
-    QString renderer = "cpu";        /**< How to draw the map: "cpu" or "quick3d", see getRenderer() */
+    QString renderer = "cpu";        /**< How to draw the map: "cpu", "quick3d" or "gpu", see getRenderer() */
     QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
@@ -258,7 +258,7 @@ struct NavitConfig {
      */
     QString getRenderer() const {
         for (const QString &name : {qEnvironmentVariable("NAVIT_RENDERER"), renderer}) {
-            if (name == "cpu" || name == "quick3d") return name;
+            if (name == "cpu" || name == "quick3d" || name == "gpu") return name;
             if (!name.isEmpty()) qWarning() << "Unknown renderer" << name;
         }
         return "cpu";

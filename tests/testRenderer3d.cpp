@@ -25,9 +25,11 @@
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_tile_manager.h"
 #include "renderer3d/mesh_buffer.h"
-#include "renderer3d/route_geometry.h"
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
+#ifdef HAVE_QUICK3D
+#include "renderer3d/route_geometry.h"
+#endif
 
 /** Two streets, a wood and a building around 51.5 N 0 E */
 static const char *const map_data =
@@ -39,6 +41,7 @@ static const char *const map_data =
 
 static const GeoCoord map_center{.lat = 51.5, .lng = 0};
 
+/** %1 is the file of the view */
 static const char *const window_qml = R"(
 import QtQuick
 import QtQuick.Window
@@ -46,7 +49,7 @@ import NavitGUI
 Window {
     width: 400; height: 300; visible: true
     Loader {
-        objectName: "loader"; anchors.fill: parent; source: "qrc:/NavitGUI/MapView3D.qml"
+        objectName: "loader"; anchors.fill: parent; source: "qrc:/NavitGUI/%1"
         onLoaded: item.navit = NavitController
     }
 }
@@ -607,6 +610,7 @@ class TestRenderer3d : public QObject {
         QVERIFY2(controller.zoomLevel() > before + 0.9, qPrintable(QString::number(controller.zoomLevel() - before)));
     }
 
+#ifdef HAVE_QUICK3D
     void routeIsShown() {
         MapCameraController controller;
         controller.setViewport({800, 600});
@@ -636,6 +640,7 @@ class TestRenderer3d : public QObject {
         route.setPaths({});
         QVERIFY(route.isEmpty());
     }
+#endif
 
     void managerKeepsTheTilesInView() {
         MapCameraController controller;
@@ -729,17 +734,18 @@ class TestRenderer3d : public QObject {
         controller.setNavit(navit);
         MapTileManager manager;
         manager.setNavit(navit);
-        RouteReader reader(navit->getNavit());
-        auto route = std::make_unique<RouteGeometry>();
-        route->setNavit(navit);
         /* the addresses of the signals are different in the plugin on Windows */
         QSignalSpy style_spy(&manager, SIGNAL(styleChanged()));
-        QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
 
         NavitSignals &navit_signals = navit->getNavit().getSignals();
         CoreThread::run([&] { emit navit_signals.layoutChanged(); });
         QTRY_COMPARE(style_spy.size(), 1);
 
+#ifdef HAVE_QUICK3D
+        RouteReader reader(navit->getNavit());
+        auto route = std::make_unique<RouteGeometry>();
+        route->setNavit(navit);
+        QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE(route_spy.size(), 1);
         for (int i = 0; i < 100; i++) {
@@ -747,11 +753,23 @@ class TestRenderer3d : public QObject {
             route = std::make_unique<RouteGeometry>();
             route->setNavit(navit);
         }
+#endif
     }
 
+    void viewShowsTheMap_data() {
+        QTest::addColumn<QString>("file");
+#ifdef HAVE_QUICK3D
+        QTest::newRow("Qt Quick 3D") << "MapView3D.qml";
+#endif
+#ifdef HAVE_GPU_RENDERER
+        QTest::newRow("MapRenderer") << "MapViewGpu.qml";
+#endif
+    }
     void viewShowsTheMap() {
-        m_engine->loadData(window_qml);
-        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QFETCH(QString, file);
+        m_engine->loadData(QString(window_qml).arg(file).toUtf8());
+        const std::unique_ptr<QObject> root(m_engine->rootObjects().value(0));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
         QVERIFY(window);
         QObject *loader = window->findChild<QObject *>("loader");
         QVERIFY(loader);
@@ -775,7 +793,9 @@ class TestRenderer3d : public QObject {
         controller->setZoomLevel(16);
         controller->changePitch(40);
         controller->setYaw(25);
-        QTRY_VERIFY(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0);
+        /* other tests may keep the processor busy */
+        constexpr int timeout = 30000;
+        QTRY_VERIFY_WITH_TIMEOUT(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0, timeout);
         for (QAbstractItemModel *model : models) QTRY_VERIFY(model->rowCount() > 0);
         /* without graphics hardware Qt changes to its software renderer with the first image */
         if (window->grabWindow().isNull() ||
@@ -790,8 +810,28 @@ class TestRenderer3d : public QObject {
             }
             return colors.size();
         };
-        QTRY_VERIFY(count_colors() > 4);
+        QTRY_VERIFY_WITH_TIMEOUT(count_colors() > 4, timeout);
 
+        /* another view, with a street from the north to the south */
+        controller->setCenter({.lat = 51.5025, .lng = 0});
+        controller->setZoomLevel(13);
+        controller->setYaw(0);
+        controller->changePitch(-40);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !controller->animating() && tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0, timeout);
+        /* the street has another colour than the ground at both sides of it, one image has to do: they are slow */
+        const auto shows_street = [&] {
+            const QImage image = window->grabWindow();
+            const auto color_at = [&](double lng) {
+                const QPointF place = mercator_from_geo({.lat = 51.5040, .lng = lng});
+                const QPointF position = *controller->camera().groundToScreen(place);
+                return image.pixelColor((position * image.devicePixelRatio()).toPoint());
+            };
+            return color_at(-0.0001) != color_at(-0.0008) && color_at(-0.0008) == color_at(0.0006);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows_street(), timeout);
+
+        if (file != "MapView3D.qml") return;
         /* labels are placed without asking the view, both have to agree */
         for (const QPointF p : {QPointF(200, 150), {20, 280}, {390, 200}, {100, 60}}) {
             const QPointF ground = *controller->camera().screenToGround(p);

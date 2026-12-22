@@ -17,6 +17,9 @@ Required:
 Optional, CMake uses them if they are installed:
 
 * Qt Quick 3D: the map with a 3D view. Without it, Navit draws the map in 2D. See ``NAVIT_ENABLE_QUICK3D``.
+* Qt Shader Tools and the private headers of Qt Gui, with Qt 6.7 or newer: the map with a 3D view, drawn by Navit itself.
+  Only the program ``qsb`` of Qt Shader Tools is used, and only during the build. Choose it with ``"renderer": "gpu"``, it
+  isn't finished yet.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
 * Qt Linguist Tools: the translations

@@ -134,9 +134,16 @@ class TestGui : public QObject {
     }
 
     void showsTheMap() {
-        QTRY_VERIFY(m_navit->get_width() > 0);
-        QCOMPARE(QSize(m_navit->get_width(), m_navit->get_height()), m_window->size());
-        QVERIFY(findItem("MapView2D"));
+        /* there is a second run with this renderer, see CMakeLists.txt */
+        if (qgetenv("NAVIT_RENDERER") == "gpu") {
+            QVERIFY(findItem("MapViewGpu"));
+            QVERIFY(!findItem("MapView2D"));
+        }
+        else {
+            QTRY_VERIFY(m_navit->get_width() > 0);
+            QCOMPARE(QSize(m_navit->get_width(), m_navit->get_height()), m_window->size());
+            QVERIFY(findItem("MapView2D"));
+        }
         QTRY_VERIFY(hasContent(m_window->grabWindow()));
     }
 

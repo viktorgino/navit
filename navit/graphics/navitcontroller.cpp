@@ -23,11 +23,15 @@ NavitController *NavitController::create(QQmlEngine *, QJSEngine *) {
 }
 
 QString NavitController::renderer() const {
+    const QString renderer = m_navit.getRenderer();
+    /* only what this version of Navit was built with */
 #ifdef HAVE_QUICK3D
-    return m_navit.getRenderer();
-#else
-    return "cpu";
+    if (renderer == "quick3d") return renderer;
 #endif
+#ifdef HAVE_GPU_RENDERER
+    if (renderer == "gpu") return renderer;
+#endif
+    return "cpu";
 }
 
 QString NavitController::layout() const {

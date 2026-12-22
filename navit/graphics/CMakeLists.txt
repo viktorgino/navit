@@ -58,6 +58,7 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/tile_builder.h
                 ../renderer3d/tile_selection.cpp)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    list(APPEND NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapViewBase.qml)
 endif()
 if(NAVIT_USE_QUICK3D)
     target_sources(
@@ -66,7 +67,7 @@ if(NAVIT_USE_QUICK3D)
                 ../renderer3d/route_geometry.h ../renderer3d/vehicle_marker_geometry.cpp
                 ../renderer3d/vehicle_marker_geometry.h)
     target_compile_definitions(graphics_qt PUBLIC HAVE_QUICK3D=1)
-    set(NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapView3D.qml)
+    list(APPEND NAVIT_RENDERER3D_QML_FILES MapView3D.qml)
     foreach(SHADER map.vert map.frag route.vert route.frag)
         set(SHADER_PATH "../renderer3d/shaders/${SHADER}")
         set_source_files_properties("${SHADER_PATH}" PROPERTIES QT_RESOURCE_ALIAS "shaders/${SHADER}")
@@ -74,8 +75,10 @@ if(NAVIT_USE_QUICK3D)
     endforeach()
 endif()
 if(NAVIT_USE_GPU_RENDERER)
-    target_sources(graphics_qt PRIVATE ../renderer3d/map_renderer.cpp ../renderer3d/map_renderer.h)
+    target_sources(graphics_qt PRIVATE ../renderer3d/map_renderer.cpp ../renderer3d/map_renderer.h
+                                       ../renderer3d/map_rhi_item.cpp ../renderer3d/map_rhi_item.h)
     target_compile_definitions(graphics_qt PUBLIC HAVE_GPU_RENDERER=1)
+    list(APPEND NAVIT_RENDERER3D_QML_FILES MapViewGpu.qml)
     qt_add_shaders(
         graphics_qt
         map_shaders

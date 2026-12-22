@@ -365,7 +365,16 @@ Item {
         id: mapLoader
 
         anchors.fill: parent
-        source: NavitController.renderer === "quick3d" ? "MapView3D.qml" : "MapView2D.qml"
+        source: {
+            switch (NavitController.renderer) {
+            case "quick3d":
+                return "MapView3D.qml";
+            case "gpu":
+                return "MapViewGpu.qml";
+            default:
+                return "MapView2D.qml";
+            }
+        }
         onLoaded: item.navit = NavitController
     }
 

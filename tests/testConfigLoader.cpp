@@ -79,6 +79,7 @@ class TestConfigLoader : public QObject {
         QTest::newRow("default") << QString() << QByteArray() << "cpu";
         QTest::newRow("cpu") << "cpu" << QByteArray() << "cpu";
         QTest::newRow("quick3d") << "quick3d" << QByteArray() << "quick3d";
+        QTest::newRow("gpu") << "gpu" << QByteArray() << "gpu";
         QTest::newRow("unknown") << "opengl" << QByteArray() << "cpu";
         QTest::newRow("environment") << "cpu" << QByteArray("quick3d") << "quick3d";
         QTest::newRow("unknown environment") << "quick3d" << QByteArray("opengl") << "quick3d";
