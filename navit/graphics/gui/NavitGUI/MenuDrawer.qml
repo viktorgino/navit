@@ -109,7 +109,7 @@ Item {
             PageHeader {
                 id: header
 
-                title: qsTr(menuListViewComponent.menuName)
+                title: menuListViewComponent.menuName
                 hasBack: menuListViewComponent.StackView.index > 0
             }
 
@@ -239,37 +239,37 @@ Item {
         id: menuModel
 
         ListElement {
-            name: "Cancel Route"
+            name: qsTr("Cancel Route")
             action: "cancelRoute"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-close-circle-outline.svg"
         }
 
         ListElement {
-            name: "Show Route"
+            name: qsTr("Show Route")
             action: "routeOverview"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Route Details"
+            name: qsTr("Route Details")
             action: "routeDetails"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Map Rules"
+            name: qsTr("Map Rules")
             action: "mapRules"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
         }
 
         ListElement {
-            name: "Display Settings"
+            name: qsTr("Display Settings")
             action: "display"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
         }
 
         ListElement {
-            name: "Settings"
+            name: qsTr("Settings")
             action: "settings"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-settings.svg"
         }
@@ -280,19 +280,19 @@ Item {
         id: mapRules
 
         ListElement {
-            name: "Lock on Road"
+            name: qsTr("Lock on Road")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Map follows Vehicle"
+            name: qsTr("Map follows Vehicle")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Plan with Waypoints"
+            name: qsTr("Plan with Waypoints")
             action: ""
             imageUrl: ""
         }
@@ -333,19 +333,19 @@ Item {
         id: menuSettingsModel
 
         ListElement {
-            name: "Maps"
+            name: qsTr("Maps")
             action: "maps"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Vehicle"
+            name: qsTr("Vehicle")
             action: "vehicleProfiles"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Position Source"
+            name: qsTr("Position Source")
             action: "vehicles"
             imageUrl: ""
         }
@@ -356,19 +356,19 @@ Item {
         id: menuDisplaySettingsModel
 
         ListElement {
-            name: "Layout"
+            name: qsTr("Layout")
             action: "layouts"
             imageUrl: ""
         }
 
         ListElement {
-            name: "Fullscreen"
+            name: qsTr("Fullscreen")
             action: ""
             imageUrl: ""
         }
 
         ListElement {
-            name: "Layers"
+            name: qsTr("Layers")
             action: "layers"
             imageUrl: ""
         }

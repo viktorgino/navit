@@ -1972,7 +1972,7 @@ msgid "Set as position (and deactivate vehicle)"
 msgstr "Als Position setzen (und Fahrzeug deaktivieren)"
 
 msgid "POIs"
-msgstr "Interessante Kartenpunkte"
+msgstr "Sonderziele"
 
 msgid "View on map"
 msgstr "Auf der Karte zeigen"
@@ -2565,6 +2565,46 @@ msgstr "Auf der Karte zeigen"
 
 msgid "Points of Interest"
 msgstr "Sonderziele"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Arriving:"
+msgstr "Ankunft:"
+
+msgid "Calculating Route..."
+msgstr "Route wird berechnet..."
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Recent"
+msgstr "Zuletzt"
+
+msgid "Favourites"
+msgstr "Favoriten"
+
+msgid "kilometers away"
+msgstr "Kilometer entfernt"
+
+#. The menu
+msgid "Cancel Route"
+msgstr "Route abbrechen"
+
+msgid "Show Route"
+msgstr "Route zeigen"
+
+msgid "Map Rules"
+msgstr "Verhalten der Karte"
+
+msgid "Display Settings"
+msgstr "Anzeige"
+
+msgid "Lock on Road"
+msgstr "An Straßen ausrichten"
+
+msgid "Position Source"
+msgstr "Positionsquelle"
 
 msgid "Petrol Station"
 msgstr "Tankstelle"
