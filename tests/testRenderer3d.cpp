@@ -608,7 +608,7 @@ class TestRenderer3d : public QObject {
         /* the view stays as it is if the map is at this position */
         controller.changePitch(90);
         controller.showAt(place, {400, 500});
-        QCOMPARE(controller.pitch(), 90.0);
+        QCOMPARE(controller.pitch(), MapCamera::max_pitch);
         QVERIFY(is_near(controller.positionOf(place).toPointF(), {400, 500}, 1e-2));
 
         /* the vehicle can still be seen */
