@@ -126,6 +126,7 @@ struct displayitem {
     int z_order = 0;
     int flags = 0;
     PointList coords;
+    std::optional<std::vector<PointList>> border; /**< The lines around an area, if they aren't the same as `coords` */
 };
 
 /* prototypes */

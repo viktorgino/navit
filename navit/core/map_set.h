@@ -95,6 +95,14 @@ class MapItem {
     std::span<const Point2i> coordsInArea();
     /** The polygons that don't belong to an area */
     std::vector<PointList> holes();
+    /**
+     * @brief The lines around a part of an area that continues in another item
+     *
+     * The border of the part is only a line of the map where the area really ends, see ItemReader::cutAt().
+     *
+     * @return Nothing if this is a whole area, its line is coords()
+     */
+    std::optional<std::vector<PointList>> cutBorder();
 
     /** A text, empty if the item doesn't have the attribute */
     QString text(enum attr_type type);

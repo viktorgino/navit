@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <unordered_map>
 
@@ -41,6 +42,7 @@ struct BuildItem {
     QString icon;
     Ring points;
     std::vector<Ring> holes;
+    std::optional<std::vector<Ring>> border; /**< The lines around it, if they aren't the same as #points */
 };
 
 using ItemMap = std::unordered_map<int, std::vector<BuildItem>>;
@@ -190,7 +192,10 @@ class TileMesher {
                 if (type >= type_area) addPolygon(item, color);
                 break;
             case LayoutElementType::Polyline:
-                if (type >= type_line) addLine(type, item.points, element, color);
+                if (type >= type_area)
+                    addBorder(item, element, color);
+                else if (type >= type_line)
+                    addLine(item.points, element, color);
                 break;
             case LayoutElementType::Arrows:
                 if (type >= type_line) addArrows(item.points, element, color);
@@ -235,9 +240,17 @@ class TileMesher {
         m_ground.addTriangles(triangles.points, triangles.indices);
     }
 
-    void addLine(item_type type, const Ring &points, const MapStyle::Element &element, const QColor &color) {
+    void addBorder(const BuildItem &item, const MapStyle::Element &element, const QColor &color) {
         /* the outline of an area that is only a few pixels big would hide it */
-        if (type >= type_area && ring_extent(points) < 4 * m_pixel) return;
+        if (ring_extent(item.points) < 4 * m_pixel) return;
+        if (!item.border) {
+            addLine(item.points, element, color);
+            return;
+        }
+        for (const Ring &line : *item.border) addLine(line, element, color);
+    }
+
+    void addLine(const Ring &points, const MapStyle::Element &element, const QColor &color) {
         RibbonBuilder::Pen pen;
         /* thin lines would flicker if they were thinner than a pixel far away */
         pen.width = std::max(element.width * m_line_pixel, m_pixel);
@@ -461,6 +474,10 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
         build_item.flags = item->number(attr_flags).value_or(0);
         build_item.label = shorten(item->text(attr_label));
         if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
+        if (const auto border = item->cutBorder()) {
+            build_item.border.emplace();
+            for (const PointList &line : *border) build_item.border->push_back(to_local(line));
+        }
         if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
         for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
         tile->items++;

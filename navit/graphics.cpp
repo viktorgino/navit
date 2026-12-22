@@ -1349,6 +1349,14 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
             default:
                 break;
         }
+        if (di->border && element->getType() == LayoutElementType::Polyline) {
+            for (const PointList &line : *di->border) {
+                dc->trans->toScreen(dc->pro, line, t_coords, mindist, element_width, &width);
+                if (!t_coords.empty())
+                    displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
+            }
+            continue;
+        }
         dc->trans->toScreen(dc->pro, di->coords, t_coords, mindist, element_width, &width);
         /* completely behind the view plane */
         if (t_coords.empty()) continue;

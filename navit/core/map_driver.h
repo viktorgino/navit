@@ -146,6 +146,14 @@ class ItemReader {
      */
     virtual bool attribute(enum attr_type type, std::size_t &position, Attribute &result) = 0;
 
+    /**
+     * @brief Where the current item was cut, if it is a part of an area that continues in another item
+     *
+     * The parts of its border that are outside of the rectangle or on it are only there because of the cut. They are
+     * not to be drawn as a line.
+     */
+    virtual std::optional<CoordRect> cutAt() const { return std::nullopt; }
+
    protected:
     ItemRef m_item;
 };

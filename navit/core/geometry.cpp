@@ -101,6 +101,39 @@ int distance_squared(Point2i a, Point2i b) {
     return is_small(dx) && is_small(dy) ? static_cast<int>(dx * dx + dy * dy) : INT_MAX;
 }
 
+std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area) {
+    std::vector<PointList> ret;
+    bool continues = false; /* the last part ends at the beginning of the segment */
+    for (size_t i = 1; i < line.size(); i++) {
+        const Point2i a = line[i - 1], b = line[i];
+        const double dx = static_cast<double>(b.x) - a.x, dy = static_cast<double>(b.y) - a.y;
+        /* the part of the segment that is inside, from 0 to 1 */
+        double from = 0, to = 1;
+        const auto cut = [&](double begin, double delta, double min, double max) {
+            if (delta == 0) {
+                if (begin <= min || begin >= max) to = -1;
+                return;
+            }
+            const double t0 = (min - begin) / delta, t1 = (max - begin) / delta;
+            from = std::max(from, std::min(t0, t1));
+            to = std::min(to, std::max(t0, t1));
+        };
+        cut(a.x, dx, area.left, area.right);
+        cut(a.y, dy, area.bottom, area.top);
+        if (from >= to) {
+            continues = false;
+            continue;
+        }
+        const auto at = [&](double t) {
+            return Point2i{static_cast<int>(std::lround(a.x + t * dx)), static_cast<int>(std::lround(a.y + t * dy))};
+        };
+        if (!continues || from > 0) ret.push_back({at(from)});
+        ret.back().push_back(at(to));
+        continues = to == 1;
+    }
+    return ret;
+}
+
 static std::optional<ClosestPoint> closest_on_segment(Point2i a, Point2i b, Point2i to) {
     const long long vx = static_cast<long long>(b.x) - a.x, vy = static_cast<long long>(b.y) - a.y;
     const long long wx = static_cast<long long>(to.x) - a.x, wy = static_cast<long long>(to.y) - a.y;

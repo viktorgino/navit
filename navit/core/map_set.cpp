@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "NavitMapPlugin.h"
+#include "core/geometry.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 
@@ -92,6 +93,18 @@ std::vector<PointList> MapItem::holes() {
         const std::span<const Point2i> coords = convert(*hole);
         ret.emplace_back(coords.begin(), coords.end());
     });
+    return ret;
+}
+
+std::optional<std::vector<PointList>> MapItem::cutBorder() {
+    if (!type().isArea()) return std::nullopt;
+    const std::optional<CoordRect> cut = m_reader->cutAt();
+    if (!cut) return std::nullopt;
+    std::vector<PointList> ret = parts_inside(read(), *cut);
+    if (m_map_pro == m_pro) return ret;
+    for (PointList &line : ret) {
+        for (Point2i &c : line) c = convert_projection(c, m_map_pro, m_pro);
+    }
     return ret;
 }
 
