@@ -194,6 +194,8 @@ local function write_point(item, add_layer)
 		Attribute("type", item.name)
 		if item.name == "house_number" then
 			text("housenumber", Find("addr:housenumber"))
+			-- Navit shows it instead of the number
+			text("name", Find("name"))
 		else
 			write_name(item, level)
 		end
