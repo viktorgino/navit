@@ -458,6 +458,50 @@ class TestGui : public QObject {
         m_layout->setState("");
     }
 
+    /** What was found can be seen on the map: the search is closed, and the sheet stays open */
+    void showsAResultOnTheMap() {
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        const auto *place = m_layout->findChild<PlaceController *>();
+        auto *controller = findItem("SearchDrawer")->findChild<SearchController *>();
+        QVERIFY(controller);
+        NavitSearchModel *addresses = controller->addresses();
+        const auto search = [&] {
+            m_layout->setState("searchDrawerSearchActive");
+            findItem("SearchDrawer")->setState("searchOpen");
+            addresses->setSearchType(NavitSearchModel::SearchCountry);
+            addresses->setSearchQuery("Ger");
+            QTRY_VERIFY(addresses->rowCount() > 0);
+            addresses->select(0);
+            addresses->setSearchQuery("Al");
+            QTRY_COMPARE(addresses->data(addresses->index(0), NavitSearchModel::NameRole).toString(), "Alphastadt");
+        };
+        const auto is_shown = [&](const QString &name) {
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(sheet->isVisible());
+            QVERIFY2(place->label().contains(name), qPrintable(place->label()));
+            QVERIFY(findItem("SearchDrawer")->state().isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+            waitForTheDrawers();
+        };
+
+        search();
+        if (QTest::currentTestFailed()) return;
+        addresses->viewResultOnMap(0);
+        is_shown("Alphastadt");
+        if (QTest::currentTestFailed()) return;
+
+        search();
+        if (QTest::currentTestFailed()) return;
+        addresses->select(0);
+        QObject *menu = nullptr;
+        for (QObject *object : findItem("SearchDrawer")->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className()).startsWith("SearchDrawerContextMenu")) menu = object;
+        }
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemClicked", QVariant("view")));
+        is_shown("Alphastadt");
+    }
+
     /** The button with the arrow next to the address that was found so far */
     void navigatesToAnAddress() {
         QQuickItem *drawer = findItem("SearchDrawer");

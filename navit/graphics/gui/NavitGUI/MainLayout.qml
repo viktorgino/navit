@@ -777,6 +777,7 @@ Item {
                 __root.prevState = "";
             }
             onPlaceRequested: (coordinate, label) => {
+                closeDrawer();
                 __root.openPlace(coordinate, label);
             }
         }

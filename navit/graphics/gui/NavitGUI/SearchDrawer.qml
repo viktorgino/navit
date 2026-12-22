@@ -471,12 +471,10 @@ Item {
                                     __root.closeDrawer();
                                     break;
                                 case "view":
-                                    searchController.addresses.viewAddressOnMap();
-                                    __root.closeDrawer();
-                                    break;
                                 case "showResults":
+                                    // this closes it already
                                     searchController.addresses.viewAddressOnMap();
-                                    break;
+                                    return ;
                                 }
                                 __root.closeDrawer();
                             }
