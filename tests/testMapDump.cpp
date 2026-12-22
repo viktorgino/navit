@@ -11,6 +11,8 @@
  * - `NAVIT_MAP_DUMP_ITEMS`: a folder to write all items of each map to as text, to find out what is different if a
  *   hash is.
  *
+ * Broken maps are read by a process of their own each, see read_broken_map().
+ *
  * The benchmarks tell how long it takes to read a map, and how much memory that needs. They are the numbers that a
  * change of a driver is compared with, from the same kind of build on the same computer.
  */
@@ -18,15 +20,20 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QDeadlineTimer>
 #include <QFileInfo>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -61,6 +68,16 @@ constexpr size_t searched_countries = 3;
 constexpr size_t searched_large_towns = 2;
 constexpr size_t searched_other_towns = 3;
 constexpr size_t searched_streets = 8;
+/** A broken map can have the same item again and again, so it is not read further than this */
+constexpr quint64 broken_map_items = 100000;
+/**
+ * After so many milliseconds a process that reads a broken map is stopped. The second one is for the maps where it is
+ * not defined what the driver does, and starts when the other processes have come to an end: every run of the test
+ * waits that long for the ones that never do.
+ */
+constexpr int broken_map_time = 60000;
+constexpr int undefined_map_time = 2000;
+const char broken_map_argument[] = "--read-broken-map";
 
 /**
  * A map for the textfile driver with everything that it reads. It is written to a file by the test, because the ids of
@@ -671,6 +688,163 @@ PeakMemory peak_memory() {
 #endif
 }
 
+/**
+ * Open a map that may be broken and read everything, and print what came of it
+ *
+ * The test starts a process for each broken map with this, because the driver may crash or never come to an end.
+ */
+int read_broken_map(const QString &path) {
+#ifdef Q_OS_WIN
+    /* without the windows that wait for the user after a crash */
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
+    if (!MapFixture::init()) return 2;
+    const MapPtr map = MapFixture::open("binfile", path);
+    if (!map) {
+        std::puts("is not opened");
+        return 0;
+    }
+    const Dump dump = MapReader(map.get(), Values::Binary).read(nullptr, broken_map_items);
+    if (dump.complete)
+        std::puts(dump.total.text().constData());
+    else
+        std::printf("has more than %llu items\n", static_cast<unsigned long long>(broken_map_items));
+    std::fflush(stdout);
+    return 0;
+}
+
+struct BrokenMap {
+    QByteArray name;
+    QByteArray content;
+    /**
+     * Whether the driver does the same with it on every system. Otherwise it reads memory that is not its own, or does
+     * something else that a sanitizer stops the program for.
+     */
+    bool defined;
+};
+
+quint16 number16(const QByteArray &data, qsizetype offset) {
+    return qFromLittleEndian<quint16>(data.constData() + offset);
+}
+
+quint32 number32(const QByteArray &data, qsizetype offset) {
+    return qFromLittleEndian<quint32>(data.constData() + offset);
+}
+
+QByteArray with16(QByteArray data, qsizetype offset, quint16 value) {
+    qToLittleEndian(value, data.data() + offset);
+    return data;
+}
+
+QByteArray with32(QByteArray data, qsizetype offset, quint32 value) {
+    qToLittleEndian(value, data.data() + offset);
+    return data;
+}
+
+/** Where the parts of a member of a zip file are, see zipfile.h */
+struct ZipMember {
+    qsizetype entry;  /**< In the central directory */
+    qsizetype header; /**< The local header */
+    qsizetype data;
+    quint32 size; /**< Of the data in the file */
+
+    static std::vector<ZipMember> read(const QByteArray &file) {
+        std::vector<ZipMember> ret;
+        const qsizetype end_record = file.size() - 22;
+        qsizetype entry = number32(file, end_record + 16);
+        quint64 count = number16(file, end_record + 10);
+        if (count == 0xffff) {
+            /* zip64: a locator before the end record has the offset of another end record */
+            const qsizetype end_record64 = number32(file, end_record - 20 + 8);
+            count = number32(file, end_record64 + 32);
+            entry = number32(file, end_record64 + 48);
+        }
+        for (quint64 i = 0; i < count; i++) {
+            const qsizetype name_size = number16(file, entry + 28);
+            qsizetype header = number32(file, entry + 42);
+            /* zip64: the offset is in the extra field, after its id and its size */
+            if (header == 0xffffffff) header = number32(file, entry + 46 + name_size + 4);
+            ret.push_back(
+                {entry, header, header + 30 + number16(file, header + 26) + number16(file, header + 28),
+                 number32(file, header + 18)});
+            entry += 46 + name_size + number16(file, entry + 30) + number16(file, entry + 32);
+        }
+        return ret;
+    }
+};
+
+/**
+ * Make maps that are cut or have a wrong value
+ *
+ * @param sample sample_test.bin: a tile with two items, and the index with the item that refers to the tile. Nothing
+ * is compressed.
+ * @param compressed search_test.bin
+ */
+std::vector<BrokenMap> broken_maps(const QByteArray &sample, const QByteArray &compressed) {
+    const qsizetype end_record = sample.size() - 22;
+    const std::vector<ZipMember> members = ZipMember::read(sample);
+    const ZipMember &tile = members[0], &index = members[1];
+    /* an item has its size, its type and the size of its coordinates, each attribute its size and its type */
+    const qsizetype attribute = tile.data + 12 + 4 * number32(sample, tile.data + 8);
+    const qsizetype index_attributes = index.data + 12 + 4 * number32(sample, index.data + 8);
+    const qsizetype tile_number = index_attributes + 4 * (1 + number32(sample, index_attributes)) + 8;
+
+    std::vector<BrokenMap> ret;
+    const auto add = [&](const char *name, const QByteArray &content, bool defined) {
+        ret.push_back({name, content, defined});
+    };
+    add("intact", sample, true);
+
+    add("empty", {}, true);
+    add("only 3 bytes", sample.left(3), true);
+    add("cut inside the tile", sample.left(tile.data + 20), true);
+    add("cut inside the central directory", sample.left(members[1].entry + 10), true);
+    add("cut inside the end record", sample.left(end_record + 10), true);
+
+    add("wrong magic number", "XXXX" + sample.mid(4), false);
+    add("magic number of the other byte order", with32(sample, 0, 0x504b0304), true);
+
+    add("end record: wrong signature", with32(sample, end_record, 0), true);
+    add("end record: central directory behind the end", with32(sample, end_record + 16, 0x10000), false);
+    add("end record: central directory larger than the file", with32(sample, end_record + 12, 0x10000), false);
+    add("end record: central directory of size 0", with32(sample, end_record + 12, 0), true);
+
+    add("central directory: wrong signature", with32(sample, tile.entry, 0), true);
+    add("central directory: name longer than the file", with16(sample, tile.entry + 28, 0xffff), true);
+    add("central directory: tile behind the end", with32(sample, tile.entry + 42, 0x10000), false);
+    add("central directory: index behind the end", with32(sample, index.entry + 42, 0x10000), false);
+
+    add("local header: wrong signature", with32(sample, tile.header, 0), false);
+    add("local header: size behind the end",
+        with32(with32(sample, tile.header + 18, 0x10000), tile.header + 22, 0x10000), false);
+    add("local header: larger without compression", with32(sample, tile.header + 22, 0x1000), false);
+    add("local header: smaller without compression", with32(sample, tile.header + 22, 40), false);
+    add("local header: unknown compression", with16(sample, tile.header + 8, 99), false);
+    add("local header: name longer than the file", with16(sample, tile.header + 26, 0xffff), false);
+
+    add("item: behind the end of the tile", with32(sample, tile.data, 0x1000), false);
+    add("item: negative size", with32(sample, tile.data, 0xffffffff), false);
+    add("item: coordinates behind the end of the item", with32(sample, tile.data + 8, 0x1000), false);
+    add("item: attribute behind the end of the item", with32(sample, attribute, 0x1000), false);
+    add("item: attribute of size 0", with32(sample, attribute, 0), false);
+    add("item: negative size of an attribute", with32(sample, attribute, 0xffffffff), false);
+    QByteArray endless = sample;
+    endless[tile.data + tile.size - 1] = 'X';
+    add("item: text without an end", endless, false);
+
+    add("index: tile number behind the end", with32(sample, tile_number, 100), true);
+    add("index: negative tile number", with32(sample, tile_number, 0xffffffff), false);
+    add("index: refers to itself", with32(sample, tile_number, 1), false);
+
+    const std::vector<ZipMember> compressed_members = ZipMember::read(compressed);
+    const ZipMember &largest = *std::ranges::max_element(compressed_members, {}, &ZipMember::size);
+    QByteArray damaged = compressed;
+    for (int i = 0; i < 8; i++) damaged[largest.data + largest.size / 2 + i] = '\xff';
+    add("compressed tile: damaged", damaged, false);
+    return ret;
+}
+
 /** Leaves out the error about the type of the textfile map that doesn't exist, the driver logs it for every read */
 class IgnoreUnknownType {
    public:
@@ -827,6 +1001,61 @@ class TestMapDump : public QObject {
         QBENCHMARK { count = read_all(map.get(), &selection); }
         QVERIFY(count > 0);
     }
+
+    /**
+     * What the driver does with maps that are cut or have wrong values
+     *
+     * Most of them make it read memory behind the data of the file. What happens then is not the same on every
+     * system, so it is only logged, data/README.md has what it was when this test was written.
+     */
+    void brokenMaps() {
+        const auto read_file = [](const char *name) {
+            QFile file(QString(NAVIT_TEST_DATA_DIR "/%1").arg(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray sample = read_file("sample_test.bin"), compressed = read_file("search_test.bin");
+        QVERIFY(!sample.isEmpty() && !compressed.isEmpty());
+        const std::vector<BrokenMap> maps = broken_maps(sample, compressed);
+
+        std::vector<std::unique_ptr<QProcess>> processes;
+        for (size_t i = 0; i < maps.size(); i++) {
+            const QString path = m_dir.filePath(QString("broken_%1.bin").arg(i));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(maps[i].content), maps[i].content.size());
+            file.close();
+            QProcess &process = *processes.emplace_back(std::make_unique<QProcess>());
+            process.start(QCoreApplication::applicationFilePath(), {broken_map_argument, path});
+        }
+
+        /* the processes run at the same time, first wait for the ones that are known to come to an end */
+        std::vector<QByteArray> results(maps.size());
+        for (const bool defined : {true, false}) {
+            const QDeadlineTimer deadline(defined ? broken_map_time : undefined_map_time);
+            for (size_t i = 0; i < maps.size(); i++) {
+                if (maps[i].defined != defined) continue;
+                QProcess &process = *processes[i];
+                QVERIFY2(process.waitForStarted(), qPrintable(process.errorString()));
+                if (process.state() != QProcess::NotRunning &&
+                    !process.waitForFinished(std::max<qint64>(deadline.remainingTime(), 1))) {
+                    process.kill();
+                    process.waitForFinished();
+                    results[i] = "never comes to an end";
+                    continue;
+                }
+                results[i] = process.readAllStandardOutput().trimmed();
+                if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                    results[i] += results[i].isEmpty() ? "crashes" : ", then crashes";
+            }
+        }
+
+        QList<QByteArray> lines;
+        for (size_t i = 0; i < maps.size(); i++) {
+            if (!maps[i].defined) qInfo("%s: %s", maps[i].name.constData(), results[i].constData());
+            lines << maps[i].name + ": " + (maps[i].defined ? results[i] : QByteArray("not defined"));
+        }
+        MapFixture::compareWithGolden(lines, "map_broken_golden.txt");
+    }
 };
 
 int main(int argc, char **argv) {
@@ -834,6 +1063,7 @@ int main(int argc, char **argv) {
     if (!real_maps().isEmpty() && !qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
         qputenv("QTEST_FUNCTION_TIMEOUT", "7200000");
     QCoreApplication app(argc, argv);
+    if (app.arguments().value(1) == broken_map_argument) return read_broken_map(app.arguments().value(2));
     TestMapDump test;
     return QTest::qExec(&test, argc, argv);
 }

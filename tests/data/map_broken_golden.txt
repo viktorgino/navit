@@ -1,0 +1,33 @@
+intact: items=2 coords=3 attrs=2 hash=a7234aa5190bdf0c
+empty: is not opened
+only 3 bytes: is not opened
+cut inside the tile: is not opened
+cut inside the central directory: is not opened
+cut inside the end record: is not opened
+wrong magic number: not defined
+magic number of the other byte order: is not opened
+end record: wrong signature: is not opened
+end record: central directory behind the end: not defined
+end record: central directory larger than the file: not defined
+end record: central directory of size 0: is not opened
+central directory: wrong signature: is not opened
+central directory: name longer than the file: items=0 coords=0 attrs=0 hash=cbf29ce484222325
+central directory: tile behind the end: not defined
+central directory: index behind the end: not defined
+local header: wrong signature: not defined
+local header: size behind the end: not defined
+local header: larger without compression: not defined
+local header: smaller without compression: not defined
+local header: unknown compression: not defined
+local header: name longer than the file: not defined
+item: behind the end of the tile: not defined
+item: negative size: not defined
+item: coordinates behind the end of the item: not defined
+item: attribute behind the end of the item: not defined
+item: attribute of size 0: not defined
+item: negative size of an attribute: not defined
+item: text without an end: not defined
+index: tile number behind the end: items=0 coords=0 attrs=0 hash=cbf29ce484222325
+index: negative tile number: not defined
+index: refers to itself: not defined
+compressed tile: damaged: not defined
