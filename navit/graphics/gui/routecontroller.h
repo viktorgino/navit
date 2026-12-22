@@ -46,8 +46,6 @@ class RouteController : public QObject {
     Q_INVOKABLE void addStop(const QString &label, QPoint coordinate, int position);
     Q_INVOKABLE void setPosition(QPoint coordinate);
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);
-    /** The address that is the closest to a place */
-    Q_INVOKABLE QString getAddress(QPoint coordinate) const;
     Q_INVOKABLE void cancelNavigation();
 
    signals:

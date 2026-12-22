@@ -1,0 +1,6 @@
+{
+    "name": "map_recording",
+    "provides": [
+        "recording"
+    ]
+}

@@ -15,13 +15,12 @@ Item {
      *
      * @param position where the place is on the screen
      * @param coordinate map coordinate of the place
-     * @param label name of the place, its address is used if this is empty
+     * @param label name of the place, its address is searched if this is empty
      */
     function openPinpoint(position, coordinate, label) {
         pinpointPopup.mouseY = position.y - insets.top;
         pinpointPopup.mouseX = position.x - insets.left;
-        pinpointPopup.coordinate = coordinate;
-        pinpointPopup.address = label !== "" ? label : routeController.getAddress(coordinate);
+        placeController.select(coordinate, label);
         pinpointPopup.open();
     }
 
@@ -353,6 +352,12 @@ Item {
             destinationDetailsBar.address = destination;
         }
         onNavigationFinished: mapNavigationBar.setNormalState()
+    }
+
+    PlaceController {
+        id: placeController
+
+        navit: NavitController
     }
 
     WindowInsets {
@@ -725,26 +730,28 @@ Item {
 
             property real mouseX: 0
             property real mouseY: 0
-            property point coordinate
 
+            label: placeController.label
+            position: placeController.position
             width: Math.min(implicitWidth, parent.width)
             horizontalPosition: mouseX + width > parent.width ? "right" : "left"
             verticalPosition: mouseY + height > parent.height ? "bottom" : "top"
             x: horizontalPosition == "right" ? Math.max(0, mouseX - width) : mouseX
             y: verticalPosition == "bottom" ? Math.max(0, mouseY - height) : mouseY
+            onClosed: placeController.clear()
             onMenuItemClicked: (action) => {
                 switch (action) {
                 case "setDestination":
-                    routeController.setDestination(pinpointPopup.address, pinpointPopup.coordinate);
+                    routeController.setDestination(placeController.label, placeController.coordinate);
                     break;
                 case "addStop":
-                    routeController.addStop(pinpointPopup.address, pinpointPopup.coordinate, 0);
+                    routeController.addStop(placeController.label, placeController.coordinate, 0);
                     break;
                 case "setPosition":
-                    routeController.setPosition(pinpointPopup.coordinate);
+                    routeController.setPosition(placeController.coordinate);
                     break;
                 case "bookmark":
-                    routeController.addBookmark(pinpointPopup.address, pinpointPopup.coordinate);
+                    routeController.addBookmark(placeController.label, placeController.coordinate);
                     break;
                 case "pois":
                     break;

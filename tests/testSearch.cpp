@@ -1,3 +1,4 @@
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
@@ -7,6 +8,7 @@
 #include "core/house_numbers.h"
 #include "core/search_service.h"
 #include "map_fixture.h"
+#include "recording_map.h"
 
 /** Runs searches one after the other, like the user interface does */
 class SearchRecorder {
@@ -71,6 +73,8 @@ class TestSearch : public QObject {
     Q_OBJECT
 
     std::vector<Map> m_maps;
+    /** Right at the house with the number 10 */
+    const MapCoord hauptstrasse{*from_geo(projection_mg, {48.1006, 11.5021}), projection_mg};
 
     SearchResult germany() const { return SearchResult::fromCountry(*find_country("DE")); }
 
@@ -290,6 +294,81 @@ class TestSearch : public QObject {
             service.search(m_maps, {SearchLevel::Town, "", true, germany()});
             if (i % 2) QTest::qWait(1);
         }
+    }
+
+    /** All of the map is read by another thread */
+    void serviceFindsAddress() {
+        const auto log = std::make_shared<RecordingMap::Log>();
+        QSemaphore started, go_on;
+        std::atomic<bool> is_first = true;
+        log->beforeItem = [&] {
+            if (!is_first.exchange(false)) return;
+            started.release();
+            go_on.acquire();
+        };
+        const std::vector<Map> maps = {Map(std::make_shared<RecordingMap>(m_maps[0], log), {})};
+        SearchService service;
+        QList<Address> addresses;
+        QThread *thread = nullptr;
+        connect(&service, &SearchService::addressFound, this, [&](const Address &address) {
+            addresses << address;
+            thread = QThread::currentThread();
+        });
+        QSignalSpy finished(&service, &SearchService::finished);
+        service.findAddress(maps, hauptstrasse);
+        started.acquire(); /* the map is read now, and this thread isn't blocked by it */
+        QVERIFY(service.isRunning());
+        QVERIFY(addresses.isEmpty());
+        go_on.release();
+        QVERIFY(finished.wait());
+        QCOMPARE(addresses.size(), 1);
+        QCOMPARE(addresses[0].toString(), "Hauptstra\u00dfe 10, Altstadt, Alphastadt");
+        QCOMPARE(thread, QThread::currentThread());
+        QVERIFY(log->count() > 0);
+        QCOMPARE(log->count(QThread::currentThreadId()), 0);
+
+        /* a place without anything has a result, too */
+        service.findAddress(maps, {{0, 0}, projection_mg});
+        QVERIFY(finished.wait());
+        QCOMPARE(addresses.size(), 2);
+        QCOMPARE(addresses[1].toString(), "");
+    }
+
+    void serviceCancelsAddress() {
+        const auto log = std::make_shared<RecordingMap::Log>();
+        const std::vector<Map> maps = {Map(std::make_shared<RecordingMap>(m_maps[0], log), {})};
+        find_address(maps, {0, 0}, projection_mg);
+        const int nothing_found = log->count();
+
+        SearchService service;
+        QStringList addresses;
+        connect(&service, &SearchService::addressFound, this, [&](const Address &address) {
+            addresses << address.toString();
+        });
+        QSignalSpy finished(&service, &SearchService::finished);
+        /* the first search is stopped while it reads the map, the next ones before they begin */
+        QSemaphore started, go_on;
+        std::atomic<int> items = 0;
+        log->beforeItem = [&] {
+            if (++items != 5) return;
+            started.release();
+            go_on.acquire();
+        };
+        service.findAddress(maps, hauptstrasse);
+        started.acquire();
+        for (int i = 0; i < 10; i++) service.findAddress(maps, hauptstrasse);
+        service.findAddress(maps, {{0, 0}, projection_mg});
+        go_on.release();
+        QVERIFY(finished.wait());
+        QCOMPARE(addresses, QStringList{""});
+        QCOMPARE(items, 5 + nothing_found);
+
+        service.findAddress(maps, hauptstrasse);
+        service.cancel();
+        QVERIFY(!service.isRunning());
+        QTest::qWait(50);
+        QCOMPARE(addresses.size(), 1);
+        QCOMPARE(finished.size(), 1);
     }
 
     void findsPois() {

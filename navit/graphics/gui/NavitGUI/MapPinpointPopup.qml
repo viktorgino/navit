@@ -9,7 +9,10 @@ Popup {
     //* The corner that is at the place
     property string verticalPosition: "top"
     property string horizontalPosition: "left"
-    property alias address: address.text
+    //* The name or the address of the place, or its position again if they aren't known
+    property string label: ""
+    //* Latitude and longitude
+    property string position: ""
     //* Distance between the place and the menu
     readonly property int tipSize: Theme.spacing * 2
 
@@ -30,13 +33,24 @@ Popup {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: address.implicitHeight + Theme.spacing * 2
+            // always the same, the entries below must not move when the address is found
+            implicitHeight: labelMetrics.height * 2 + positionText.implicitHeight + Theme.spacing * 2
             color: Theme.panel
 
-            Text {
-                id: address
+            FontMetrics {
+                id: labelMetrics
 
-                anchors.fill: parent
+                font: labelText.font
+            }
+
+            Text {
+                id: labelText
+
+                anchors.top: parent.top
+                anchors.bottom: positionText.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: Theme.spacing
                 anchors.leftMargin: Theme.spacing
                 anchors.rightMargin: Theme.spacing
                 verticalAlignment: Text.AlignVCenter
@@ -44,9 +58,24 @@ Popup {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
+                text: __root.label
                 color: Theme.foreground
                 font.pixelSize: Theme.textSize
                 font.bold: true
+            }
+
+            Text {
+                id: positionText
+
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottomMargin: Theme.spacing
+                horizontalAlignment: Text.AlignHCenter
+                visible: __root.label !== __root.position
+                text: __root.position
+                color: Theme.secondary
+                font.pixelSize: Theme.smallTextSize
             }
 
         }

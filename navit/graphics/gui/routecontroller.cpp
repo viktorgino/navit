@@ -82,7 +82,3 @@ void RouteController::addStop(const QString &label, QPoint coordinate, int posit
 void RouteController::addBookmark(const QString &label, QPoint coordinate) {
     if (m_navit) NavitHelper::addBookmark(m_navit->getNavit(), label, coordinate.x(), coordinate.y());
 }
-
-QString RouteController::getAddress(QPoint coordinate) const {
-    return m_navit ? NavitHelper::getAddress(m_navit->getNavit(), {coordinate.x(), coordinate.y()}) : QString();
-}

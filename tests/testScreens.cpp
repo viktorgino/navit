@@ -426,11 +426,16 @@ class TestScreens : public QObject {
     }
 
     void placePopup() {
-        const QPoint position(300, 100);
-        QVERIFY(QMetaObject::invokeMethod(
-            m_layout, "openPinpoint", QVariant(position), QVariant(QPoint(0, 0)),
-            QVariant("Hauptstraße 12a, 80331 Alphastadt, Germany")));
-        show("popup", overlay());
+        const std::pair<const char *, const char *> places[] = {
+            {"popup", "Hauptstraße 12a, 80331 Alphastadt, Germany"},
+            {"popup-position", ""}, /* there is no address at this place */
+        };
+        for (const auto &[name, label] : places) {
+            QVERIFY(QMetaObject::invokeMethod(
+                m_layout, "openPinpoint", QVariant(QPoint(300, 100)), QVariant(QPoint(0, 0)), QVariant(label)));
+            show(name, overlay());
+            if (QTest::currentTestFailed()) return;
+        }
     }
 
     void search() {

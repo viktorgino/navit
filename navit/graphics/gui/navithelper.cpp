@@ -13,10 +13,6 @@ std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
     return maps;
 }
 
-QString NavitHelper::getAddress(NavitInterface &navit, struct coord center) {
-    return find_address(mapFiles(navit), to_point2i(center), navit.get_trans()->pro()).toString();
-}
-
 coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
     const Transform *trans = navit.get_trans();
     /* use the center if there is only sky at this place */

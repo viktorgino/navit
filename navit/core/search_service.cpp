@@ -20,8 +20,13 @@ void SearchService::cancel() {
     m_canceled.reset();
 }
 
-template <class Result, class Search>
-void SearchService::start(Search search, void (SearchService::*found)(const QList<Result> &)) {
+/**
+ * @param search Runs on the other thread. Its parameters are a function for each result, one that is called regularly
+ * and tells whether to go on, and the variable that is set when the search is canceled.
+ * @param found Is called with a list of results, on the thread of this object
+ */
+template <class Result, class Search, class Found>
+void SearchService::start(Search search, Found found) {
     cancel();
     m_canceled = std::make_shared<std::atomic<bool>>(false);
     m_pool.start([this, found, search = std::move(search), canceled = m_canceled] {
@@ -38,7 +43,7 @@ void SearchService::start(Search search, void (SearchService::*found)(const QLis
         QElapsedTimer last;
         const auto flush = [&] {
             if (results.isEmpty()) return;
-            post([this, found, batch = std::exchange(results, {})] { emit(this->*found)(batch); });
+            post([found, batch = std::exchange(results, {})] { found(batch); });
             last.start();
         };
         const auto progress = [&] {
@@ -46,7 +51,7 @@ void SearchService::start(Search search, void (SearchService::*found)(const QLis
             return !*canceled;
         };
         if (!progress()) return;
-        search([&](Result result) { results << std::move(result); }, progress);
+        search([&](Result result) { results << std::move(result); }, progress, *canceled);
         flush();
         post([this] {
             m_canceled.reset();
@@ -58,17 +63,26 @@ void SearchService::start(Search search, void (SearchService::*found)(const QLis
 void SearchService::search(std::vector<Map> maps, SearchRequest request) {
     start<SearchResult>(
         [maps = std::move(maps), request = std::move(request)](
-            const std::function<void(SearchResult)> &found, const SearchProgress &progress) {
+            const std::function<void(SearchResult)> &found, const SearchProgress &progress, const auto &) {
             search_maps(maps, request, found, progress);
         },
-        &SearchService::resultsFound);
+        [this](const QList<SearchResult> &results) { emit resultsFound(results); });
 }
 
 void SearchService::searchPois(std::vector<Map> maps, PoiRequest request) {
     start<PoiResult>(
         [maps = std::move(maps), request = std::move(request)](
-            const std::function<void(PoiResult)> &found, const SearchProgress &progress) {
+            const std::function<void(PoiResult)> &found, const SearchProgress &progress, const auto &) {
             search_pois(maps, request, found, progress);
         },
-        &SearchService::poisFound);
+        [this](const QList<PoiResult> &results) { emit poisFound(results); });
+}
+
+void SearchService::findAddress(std::vector<Map> maps, MapCoord place) {
+    start<Address>(
+        [maps = std::move(maps), place](
+            const std::function<void(Address)> &found, const SearchProgress &, const std::atomic<bool> &canceled) {
+            found(find_address(maps, place.point, place.pro, &canceled));
+        },
+        [this](const QList<Address> &result) { emit addressFound(result.first()); });
 }

@@ -70,7 +70,7 @@ endif()
 
 if(TARGET graphics_qt)
     # The whole program, with the main window
-    navit_add_test(test_gui testGui.cpp ../navit/navit.qrc)
+    navit_add_test(test_gui testGui.cpp testMapPlugin.h ../navit/navit.qrc)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set

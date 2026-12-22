@@ -24,6 +24,7 @@
 #include "graphics/gui/navitrecentsmodel.h"
 #include "graphics/gui/navitsearchmodel.h"
 #include "graphics/gui/navitoptionsmodel.h"
+#include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/gui/windowinsets.h"
@@ -648,12 +649,30 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route.destinations(), QStringList());
         QCOMPARE(removed.size(), 1);
         QCOMPARE(finished.size(), 1);
-        QCOMPARE(route.getAddress(point(place(51.4960, 0))).contains("First Street"), true);
 
         QCOMPARE(NavigationState::formatDuration(42), "42 seconds");
         QCOMPARE(NavigationState::formatDuration(60), "1 min");
         QCOMPARE(NavigationState::formatDuration(3 * 3600 + 125), "3 h 2 min");
         QCOMPARE(NavigationState::formatDuration(86400 * 2 + 3600 + 60), "2 day 1 h 1 min");
+    }
+
+    void findsTheAddressOfAPlace() {
+        const struct pcoord c = place(51.4960, 0);
+        PlaceController controller;
+        controller.select({c.x, c.y}); /* without maps nothing is known */
+        QCOMPARE(controller.label(), "");
+        controller.setNavit(m_map->property("navit").value<NavitController *>());
+        controller.select({c.x, c.y});
+        QCOMPARE(controller.coordinate(), QPoint(c.x, c.y));
+        QCOMPARE(controller.position(), "51.49600, 0.00000");
+        QCOMPARE(controller.label(), controller.position());
+        QVERIFY(controller.isSearching());
+        QTRY_COMPARE(controller.address(), "First Street");
+        QCOMPARE(controller.label(), "First Street");
+        QVERIFY(!controller.isSearching());
+        controller.clear();
+        QCOMPARE(controller.label(), "");
+        QCOMPARE(controller.address(), "");
     }
 
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.

@@ -1,8 +1,15 @@
+#include "testMapPlugin.h"
+
+#include <QSemaphore>
 #include <QSignalSpy>
 
+#include "core/core_thread.h"
 #include "core/router.h"
 #include "core/track_file.h"
+#include "graphics/gui/placecontroller.h"
 #include "gui_fixture.h"
+
+Q_IMPORT_PLUGIN(RecordingMapFactory)
 
 /** The whole program, see GuiFixture */
 class TestGui : public QObject {
@@ -60,6 +67,9 @@ class TestGui : public QObject {
                 {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
             });
             config["vehicle"] = vehicles;
+            config["mapsets"] = QJsonArray{
+                QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
+            };
         });
         if (QTest::currentTestFailed()) return;
         m_navit = m_gui.navit.get();
@@ -104,6 +114,70 @@ class TestGui : public QObject {
         m_window->grabWindow();
         QVERIFY(QMetaObject::invokeMethod(search, "close"));
         m_layout->setState("");
+    }
+
+    /** The popup of a place is open at once, its address is searched by another thread */
+    void showsAPlace() {
+        QObject *popup = nullptr;
+        for (QObject *object : m_layout->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className()).startsWith("MapPinpointPopup")) popup = object;
+        }
+        QVERIFY(popup);
+        auto *controller = m_layout->findChild<PlaceController *>();
+        QVERIFY(controller);
+        QSignalSpy changed(controller, SIGNAL(addressChanged()));
+        const auto open = [&](const struct pcoord &c, const char *name = "") {
+            QVERIFY(QMetaObject::invokeMethod(
+                m_layout, "openPinpoint", QVariant(QPoint(100, 100)), QVariant(QPoint(c.x, c.y)), QVariant(name)));
+        };
+        const auto text = [&](const char *name) { return popup->property(name).toString(); };
+
+        /* nobody has to wait if the core is busy, for example because it draws the map */
+        const RecordingMap::Log &log = *RecordingMapFactory::log;
+        const Qt::HANDLE thread = QThread::currentThreadId();
+        QSemaphore started, finish;
+        CoreThread::run([&] {
+            started.release();
+            finish.acquire();
+        });
+        started.acquire();
+        const int before = log.count(thread);
+        open(place(48.1004, 11.502));
+        const bool opened = popup->property("opened").toBool();
+        const QString position = text("position"), label = text("label");
+        finish.release();
+        QVERIFY(opened);
+        QCOMPARE(position, "48.10040, 11.50200");
+        QCOMPARE(label, position);
+        QTRY_VERIFY(text("label").startsWith("Hauptstra\u00dfe"));
+        QCOMPARE(text("position"), position);
+        QCOMPARE(log.count(thread), before);
+
+        /* only the address of the last place is shown */
+        open(place(48.097, 11.4993));
+        open(place(48.1004, 11.502));
+        open(place(48.1504, 11.602));
+        QCOMPARE(text("label"), text("position"));
+        changed.clear();
+        QTRY_VERIFY(text("label").startsWith("Dorfstra\u00dfe"));
+        QCOMPARE(changed.size(), 1);
+
+        /* a place with a name needs no address */
+        open(place(48.097, 11.4993));
+        open(place(48.1, 11.5), "Home");
+        QCOMPARE(text("label"), "Home");
+        QVERIFY(!controller->isSearching());
+
+        /* closing it ends the search */
+        open(place(48.097, 11.4993));
+        QVERIFY(controller->isSearching());
+        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        QVERIFY(!controller->isSearching());
+        QCOMPARE(text("label"), "");
+        changed.clear();
+        CoreThread::run([] {}, true);
+        QTest::qWait(50);
+        QCOMPARE(changed.size(), 0);
     }
 
     void calculatesARoute() {
