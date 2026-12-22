@@ -107,6 +107,9 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
 endif()
 
 if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
+    navit_add_test(test_vehicle_motion testVehicleMotion.cpp)
+    target_link_libraries(test_vehicle_motion PRIVATE graphics_qt)
+
     # What both ways to draw the tiles have in common, and the views of the ones that are available
     navit_add_test(test_renderer3d testRenderer3d.cpp)
     target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
