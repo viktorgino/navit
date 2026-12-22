@@ -490,6 +490,39 @@ class TestGui : public QObject {
         m_layout->setState("");
     }
 
+    /** The timer that hides the buttons on the map has nothing to do with the route, also if the map is moved */
+    void keepsTheRouteOverview() {
+        QObject *timer = nullptr;
+        for (QObject *object : m_layout->findChildren<QObject *>()) {
+            if (object->inherits("QQmlTimer") && object->property("interval").toInt() == 10000) timer = object;
+        }
+        QVERIFY(timer);
+        const auto drag = [this] {
+            QTest::mousePress(m_window, Qt::LeftButton, {}, {500, 250});
+            for (int x = 500; x <= 560; x += 5) QTest::mouseMove(m_window, {x, 250});
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, {560, 250});
+        };
+        struct pcoord end = place(48.1030, 11.5031);
+        m_navit->set_destination(&end, "Destination", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        waitForTheDrawers();
+        QSignalSpy moved(findItem("MapView2D"), SIGNAL(positionChanged()));
+        drag();
+        QVERIFY(!moved.isEmpty());
+        QVERIFY(!timer->property("running").toBool());
+        QCOMPARE(m_layout->state(), "routeOverview");
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        m_layout->setState("");
+        waitForTheDrawers();
+
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, {500, 250});
+        QCOMPARE(m_layout->state(), "mapControlsVisible");
+        QVERIFY(timer->property("running").toBool());
+        m_layout->setState("");
+        QVERIFY(!timer->property("running").toBool());
+    }
+
     void calculatesARoute() {
         struct pcoord start = place(48.0970, 11.4993), end = place(48.1030, 11.5031);
         m_navit->set_position(&start);

@@ -526,7 +526,10 @@ Item {
             }
 
             function restartTimer() {
-                mapControlsTimer.restart();
+                // they stay in the overview of the route
+                if (mapControlsTimer.running)
+                    mapControlsTimer.restart();
+
             }
 
             x: -width
