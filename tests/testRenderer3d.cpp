@@ -174,7 +174,7 @@ class TestRenderer3d : public QObject {
         QTest::addColumn<double>("pitch");
         for (double zoom : {2., 10., 14.5, 18.}) {
             for (double yaw : {0., 77., 250.}) {
-                for (double pitch : {0., 30., 60.})
+                for (double pitch : {0., 30., 60., 75., 82., 90.})
                     QTest::addRow("zoom %g yaw %g pitch %g", zoom, yaw, pitch) << zoom << yaw << pitch;
             }
         }
@@ -184,8 +184,8 @@ class TestRenderer3d : public QObject {
         QFETCH(double, yaw);
         QFETCH(double, pitch);
         const MapCamera camera = make_camera(zoom, yaw, pitch);
-        QVERIFY(is_near(*camera.groundToScreen(camera.center), {400, 300}, 1e-6));
-        for (const QPointF p : {QPointF(400, 300), {10, 590}, {790, 400}, {200, 200}}) {
+        if (pitch <= MapCamera::max_orbit) QVERIFY(is_near(*camera.groundToScreen(camera.center), {400, 300}, 1e-6));
+        for (const QPointF p : {QPointF(400, 340), {10, 590}, {790, 400}, {200, pitch > 60 ? 350. : 200.}}) {
             const std::optional<QPointF> ground = camera.screenToGround(p);
             QVERIFY(ground);
             const std::optional<QPointF> back = camera.groundToScreen(*ground);
@@ -203,7 +203,7 @@ class TestRenderer3d : public QObject {
         const QPointF origin = TileKey::at(camera.center, 15).origin();
         const QMatrix4x4 matrix = camera.viewProjection(origin);
         for (const double height : {0., 40 * camera.resolution()}) {
-            for (const QPointF p : {QPointF(400, 300), {10, 590}, {790, 400}, {200, 200}}) {
+            for (const QPointF p : {QPointF(400, 340), {10, 590}, {790, 400}, {200, pitch > 60 ? 350. : 200.}}) {
                 const QPointF ground = *camera.screenToGround(p);
                 const QPointF offset = ground - origin;
                 const QVector4D clip = matrix * QVector4D(offset.x(), height, -offset.y(), 1);
@@ -213,10 +213,12 @@ class TestRenderer3d : public QObject {
                 if (height == 0) QVERIFY(fuzzy(clip.w() / camera.depth(ground), 1, 1e-4));
             }
         }
-        /* the closest and the furthest place that can be seen, above and below the center */
+        /* the closest and the furthest place that can be seen, along the ground and up from the center */
         for (const auto &[depth, expected] : {std::pair(camera.clipNear(), -1.0), {camera.clipFar(), 1.0}}) {
-            const double height = (camera.distance() - depth) / std::cos(qDegreesToRadians(pitch));
-            const QPointF offset = camera.center - origin;
+            const double p = qDegreesToRadians(pitch), y = qDegreesToRadians(yaw);
+            const double missing = depth - camera.depth(camera.center);
+            const double height = -missing * std::cos(p), ahead = missing * std::sin(p);
+            const QPointF offset = camera.center + QPointF(std::sin(y), std::cos(y)) * ahead - origin;
             const QVector4D clip = matrix * QVector4D(offset.x(), height, -offset.y(), 1);
             QVERIFY(fuzzy(clip.z() / clip.w(), expected, 1e-3));
         }
@@ -236,6 +238,40 @@ class TestRenderer3d : public QObject {
         QVERIFY(up > down);
         /* and high objects reach up */
         QVERIFY(camera.groundToScreen(camera.center, 50)->y() < 300);
+    }
+
+    /** The camera doesn't sink into the ground, and the view doesn't jump where it stops to go around the center */
+    void raisesTheViewToTheHorizon() {
+        const double lowest = make_camera(16, 0, MapCamera::max_orbit).scenePosition({}).y();
+        QVERIFY(lowest > 0);
+        std::optional<QPointF> previous;
+        for (double pitch = 60; pitch <= MapCamera::max_pitch; pitch += 0.5) {
+            const MapCamera camera = make_camera(16, 20, pitch);
+            QVERIFY(camera.scenePosition({}).y() >= lowest - 1e-3);
+            const std::optional<QPointF> position = camera.groundToScreen(camera.center);
+            QVERIFY(position && position->y() < 600);
+            QVERIFY(!previous || std::abs(position->y() - previous->y()) < 12);
+            previous = position;
+        }
+
+        /* the horizon is in the middle, there is nothing above it, and what is too far away isn't drawn */
+        const MapCamera camera = make_camera(16, 0, 90);
+        QVERIFY(!camera.screenToGround({400, 100}));
+        QVERIFY(!camera.screenToGround({400, 300}));
+        QVERIFY(!camera.screenToGround({400, 305}));
+        QVERIFY(camera.screenToGround({400, 340}));
+        QVERIFY(std::abs(camera.groundToScreen(camera.center + QPointF(0, 1e7))->y() - 300) < 0.1);
+        /* a building as high as the camera reaches the horizon */
+        QVERIFY(fuzzy(camera.groundToScreen(camera.center, lowest)->y(), 300, 1e-3));
+
+        for (double pitch : {0., 45., 60., 75., 90.}) {
+            const MapCamera tilted = make_camera(16, 0, pitch);
+            const QPointF position = tilted.movablePosition({400, 0});
+            const std::optional<QPointF> ground = tilted.screenToGround(position);
+            QVERIFY(ground);
+            QVERIFY(tilted.depth(*ground) <= tilted.distance() * 3.001);
+            QCOMPARE(tilted.movablePosition({400, 599}), QPointF(400, 599));
+        }
     }
 
     void movesPlaceToPosition() {
@@ -259,15 +295,16 @@ class TestRenderer3d : public QObject {
 
     void selectedTilesCoverTheView() {
         for (double zoom : {3., 9.4, 14.6, 19.}) {
-            for (double pitch : {0., 30., 60.}) {
+            for (double pitch : {0., 30., 60., 75., 90.}) {
                 const MapCamera camera = make_camera(zoom, 33, pitch);
                 const std::vector<TileKey> tiles = select_tiles(camera);
                 QVERIFY(!tiles.empty());
-                QVERIFY2(tiles.size() <= 30, qPrintable(QString::number(tiles.size())));
+                QVERIFY2(tiles.size() <= (pitch > 60 ? 60 : 30), qPrintable(QString::number(tiles.size())));
                 QVERIFY(!overlap(tiles));
                 /* the first one is the most important one */
                 QVERIFY(tiles.front().contains(TileKey::at(camera.center, TileKey::max_lod)));
-                for (const QPointF p : {QPointF(400, 300), {1, 599}, {799, 599}, {1, 300}, {799, 300}, {400, 200}}) {
+                const double top = pitch > 80 ? 340 : pitch > 60 ? 240 : 200;
+                for (const QPointF p : {QPointF(400, top), {1, 599}, {799, 599}, {1, top}, {799, top}, {400, 450}}) {
                     const TileKey place = TileKey::at(*camera.screenToGround(p), TileKey::max_lod);
                     QVERIFY(std::ranges::any_of(tiles, [&](const TileKey &key) { return key.contains(place); }));
                 }
@@ -528,6 +565,45 @@ class TestRenderer3d : public QObject {
             const QVector3D position = controller.toScene(controller.camera().center);
             QVERIFY(std::abs(position.x()) <= 65536 && std::abs(position.z()) <= 65536);
         }
+    }
+
+    /** What is close to the horizon or above it can't be held, the map would fly away */
+    void controllerMovesTheMapBelowTheHorizon() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        controller.changePitch(90);
+        QVERIFY(!controller.isOnMap(400, 200));
+        QVERIFY(controller.isOnMap(400, 500));
+        const double view = controller.camera().distance() * 3;
+        const auto moved = [&](const auto &function) {
+            const QPointF before = controller.camera().center;
+            function();
+            const QPointF offset = controller.camera().center - before;
+            return std::hypot(offset.x(), offset.y());
+        };
+        QVERIFY(moved([&] {
+                    controller.grab({400, 305});
+                    controller.moveGrabbed({400, 550});
+                }) < view);
+        /* a finger that goes on into the sky */
+        QVERIFY(moved([&] {
+                    controller.grab({400, 550});
+                    controller.moveGrabbed({400, 10});
+                }) < view);
+        QVERIFY(moved([&] {
+                    controller.zoomBy(1, {400, 302});
+                    for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
+                }) < view);
+        QVERIFY(moved([&] { controller.transformAt({400, 100}, -1, 10); }) < view);
+
+        /* the vehicle can still be seen */
+        controller.updateVehicle(map_center, 0, 50);
+        controller.setFollowVehicle(true);
+        for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
+        const QPointF position = *controller.camera().groundToScreen(controller.vehicleCoordinate());
+        QVERIFY(position.y() > 450 && position.y() < 540);
     }
 
     void controllerFollowsTheVehicle() {

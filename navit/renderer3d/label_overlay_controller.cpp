@@ -94,12 +94,12 @@ std::vector<int> LabelOverlayController::selectLabels(
     std::vector<int> ret;
     const QRectF screen(QPointF(0, 0), camera.viewport);
     /* labels would pile up at the horizon */
-    const double max_depth = camera.distance() * 2.5;
+    const double max_depth = camera.distance() * 2.5, max_town_depth = camera.distance() * 4;
     for (size_t i = 0; i < labels.size() && ret.size() < static_cast<size_t>(max_labels); i++) {
         const TileLabel &label = *labels[i];
         const std::optional<QPointF> position = camera.groundToScreen(label.coordinate);
         if (!position || !screen.contains(*position)) continue;
-        if (label.priority >= 200 && camera.depth(label.coordinate) > max_depth) continue;
+        if (camera.depth(label.coordinate) > (label.priority >= 200 ? max_depth : max_town_depth)) continue;
 
         if (label.line) {
             const auto it = streets.constFind(label.text);

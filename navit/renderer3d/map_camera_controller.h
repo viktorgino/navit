@@ -104,6 +104,8 @@ class MapCameraController : public QObject {
     /** Map coordinate at a position of the item */
     Q_INVOKABLE QPoint coordinateAt(double x, double y) const;
     Q_INVOKABLE GeoCoord geoAt(double x, double y) const;
+    /** Whether there is a place at a position of the viewport, and not the sky */
+    Q_INVOKABLE bool isOnMap(double x, double y) const { return m_camera.screenToGround({x, y}).has_value(); }
 
     /** Remember the place at a position of the viewport, moveGrabbed() keeps it below the pointer */
     Q_INVOKABLE void grab(QPointF position);

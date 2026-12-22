@@ -13,19 +13,21 @@
 /**
  * @brief The view on the map
  *
- * The camera looks at #center, which is always in the middle of the viewport. All coordinates are Mercator units with x
- * pointing east and y pointing north.
+ * The camera looks at #center, which is in the middle of the viewport up to a pitch of #max_orbit. It would sink into
+ * the ground if it went on around the center: with a higher pitch it stays where it is and raises its view, until the
+ * horizon is in the middle. All coordinates are Mercator units with x pointing east and y pointing north.
  */
 struct MapCamera {
     static constexpr double field_of_view = 36; /**< Vertical, in degrees */
     static constexpr double min_zoom = 0;
     static constexpr double max_zoom = 19;
-    static constexpr double max_pitch = 60;
+    static constexpr double max_pitch = 90;
+    static constexpr double max_orbit = 75; /**< Highest pitch with the center in the middle of the viewport */
 
     QPointF center;
     double zoom = 14; /**< Same scale as the order of the layouts, which is 14 for one unit per pixel */
     double yaw = 0;   /**< Direction that is up on the screen, in degrees clockwise from north */
-    double pitch = 0; /**< 0 to look straight down, in degrees */
+    double pitch = 0; /**< 0 to look straight down, 90 to look at the horizon, in degrees */
     QSizeF viewport{1, 1};
 
     /** Mercator units per pixel in the middle of the viewport */
@@ -53,9 +55,16 @@ struct MapCamera {
     /**
      * @brief Get the coordinate on the ground that is shown at a position of the viewport
      *
-     * @return Nothing if the position is above the horizon
+     * @return Nothing if there is no map at the position: it is above the horizon, or further away than clipFar()
      */
     std::optional<QPointF> screenToGround(QPointF position) const;
+
+    /**
+     * @brief Get the closest position of the viewport that can be used to move the map
+     *
+     * A small movement close to the horizon would move the map by kilometers. Positions above that are moved down.
+     */
+    QPointF movablePosition(QPointF position) const;
 
     /**
      * @brief Get the position of the viewport where a coordinate is shown
@@ -67,7 +76,10 @@ struct MapCamera {
     /** Distance of a coordinate on the ground from the camera, along the direction it looks to */
     double depth(QPointF coordinate) const;
 
-    /** The corners of the ground that can be seen, clipped to clipFar() */
+    /**
+     * The corners of the ground that can be seen, clipped to clipFar(). With a high pitch also what is below the lower
+     * edge of the viewport: the buildings there reach into the view.
+     */
     std::array<QPointF, 4> visibleGround() const;
 
     /** Move the center so that a coordinate is shown at a position of the viewport */
@@ -77,4 +89,5 @@ struct MapCamera {
 
    private:
     double focalLength() const;
+    double rowOfDepth(double depth) const;
 };
