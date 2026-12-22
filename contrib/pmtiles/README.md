@@ -48,8 +48,8 @@ Layers (Navit reads all of them and only looks at the attribute `type`): `area`,
 | `bridge`, `layer` | lines, 14 | |
 | `height`, `min_height`, `levels`, `min_level` | buildings, 14 | in meters, and number of levels |
 
-Navit doesn't use `lanes`, `bridge`, `layer`, `min_height` and `min_level` yet. Areas below 3 pixels and buildings below
-6 pixels are left out of the lower levels.
+Navit doesn't use `lanes`, `bridge`, `layer`, `min_height` and `min_level` yet. Areas below 3 pixels (6 up to level 8) and
+buildings below 2 pixels are left out of the levels below 14.
 
 ## Licenses
 

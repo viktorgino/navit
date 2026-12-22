@@ -12,7 +12,10 @@ local folder = os.getenv("NAVIT_PMTILES_PROFILE") or "."
 
 -- Areas that are smaller than this at a zoom are left out there, in pixels of the screen
 local MIN_AREA = 3
-local MIN_BUILDING = tonumber(os.getenv("NAVIT_PMTILES_MIN_BUILDING") or 6)
+local MIN_BUILDING = tonumber(os.getenv("NAVIT_PMTILES_MIN_BUILDING") or 2)
+-- A whole country has so many small fields that they are only noise on the map
+local OVERVIEW = 8
+local MIN_AREA_OVERVIEW = 6
 local MAX_ZOOM = 14
 -- Navit uses the next one for the zooms between these. Tiles for each zoom would nearly double the size of the map.
 -- They have to be the same as in make_config.py.
@@ -142,11 +145,11 @@ local function write_name(item, level)
 	if item.name_zoom and level >= item.name_zoom then text("name", Find("name")) end
 end
 
--- The first zoom where an area has a size in pixels. One pixel is a unit of the map at zoom 14, which is 0.62 m here.
-local function zoom_for_area(size, pixels)
-	local units = math.sqrt(size) * 1.6
-	if units <= 0 then return MAX_ZOOM end
-	return math.min(math.max(math.ceil(MAX_ZOOM - math.log(units / pixels) / math.log(2)), 0), MAX_ZOOM)
+-- Whether an area is large enough for a level. One pixel is a unit of the map at zoom 14, which is 0.62 m in Wales.
+local function is_visible(size, level, building)
+	if level == MAX_ZOOM then return true end
+	local pixels = math.sqrt(size) * 1.6 / 2 ^ (MAX_ZOOM - level)
+	return pixels >= (building and MIN_BUILDING or level <= OVERVIEW and MIN_AREA_OVERVIEW or MIN_AREA)
 end
 
 local function write_street(level)
@@ -232,9 +235,9 @@ function way_function()
 			end
 		elseif item.kind == "area" and closed then
 			local building = item.name == "poly_building"
-			local zoom = math.max(item.zoom, zoom_for_area(Area(), building and MIN_BUILDING or MIN_AREA))
+			local size = Area()
 			for _, level in ipairs(LEVELS) do
-				if level < zoom then break end
+				if level < item.zoom or not is_visible(size, level, building) then break end
 				Layer(layer_at(item, level), true)
 				Attribute("type", item.name)
 				if not building then
