@@ -34,6 +34,13 @@ class MapRenderer {
         QPointF coordinate;
         double heading = 0; /**< In degrees clockwise from north */
     };
+    /** The same place with another layout. It is blended with the first picture as a whole. */
+    struct NextPicture {
+        QColor background{};
+        std::vector<TileMeshes> tiles{};
+        /** How much of it can be seen, from 0 to 1. It already gets its buffers while this is 0. */
+        float part = 0;
+    };
     /** What to draw */
     struct Frame {
         MapCamera camera;
@@ -42,6 +49,8 @@ class MapRenderer {
         bool showBuildings = true; /**< Buildings with their height, if the map is tilted */
         /** All tiles in memory. The buffers of the ones that are missing are released. */
         std::vector<TileMeshes> tiles{};
+        /** Replaces the background and the tiles step by step, everything else is a part of both pictures */
+        std::optional<NextPicture> next{};
         /** Tiles that get their buffers in this frame at most, see isWaiting() */
         int uploads = 3;
         std::vector<Route> routes{}; /**< The last one is on top */
@@ -65,8 +74,8 @@ class MapRenderer {
      */
     bool isWaiting() const { return m_waiting; }
 
-    /** Number of tiles that have buffers */
-    size_t tileCount() const { return m_tiles.size(); }
+    /** Number of tiles that have buffers, of both pictures */
+    size_t tileCount() const { return m_tiles.size() + m_next_tiles.size(); }
     /** Number of buffers that were filled since this was created */
     quint64 uploadCount() const { return m_upload_count; }
 
@@ -93,6 +102,7 @@ class MapRenderer {
         Mesh ground;
         Mesh buildings;
     };
+    using Tiles = std::unordered_map<TileKey, Tile>;
     /** Values of a mesh for the shaders, with the layout std140 */
     struct DrawValues {
         float matrix[16];
@@ -114,15 +124,30 @@ class MapRenderer {
         std::vector<Draw> ground;
         std::vector<Draw> routes; /**< On the ground, below the buildings */
         std::vector<Draw> solids; /**< They hide each other, whatever their order is */
+        size_t count() const { return ground.size() + routes.size() + solids.size(); }
+    };
+    struct Picture {
+        QColor background;
+        Draws draws;
+    };
+    /** What is needed to draw a finished picture over another one, only there while two of them are blended */
+    struct Fade {
+        std::unique_ptr<QRhiTexture> picture; /**< A copy, the target is used again for the other one */
+        std::unique_ptr<QRhiSampler> sampler;
+        std::unique_ptr<QRhiShaderResourceBindings> bindings;
+        std::unique_ptr<QRhiGraphicsPipeline> pipeline; /**< `nullptr` if the hardware can't do it */
+        Mesh area;
     };
 
     Frame m_frame;
     bool m_waiting = false;
     quint64 m_upload_count = 0;
     QRhi *m_rhi = nullptr; /**< What the buffers belong to, `nullptr` once it is gone */
-    std::unordered_map<TileKey, Tile> m_tiles;
+    Tiles m_tiles;
+    Tiles m_next_tiles;
     std::unordered_map<std::shared_ptr<const RouteRibbon>, Mesh> m_routes;
     Mesh m_vehicle;
+    std::optional<Fade> m_fade;
 
     std::unique_ptr<QRhiBuffer> m_uniforms; /**< The values of the frame, followed by the ones of each mesh */
     std::unique_ptr<QRhiShaderResourceBindings> m_bindings;
@@ -137,20 +162,27 @@ class MapRenderer {
     bool resizeUniforms(quint32 size);
     void updatePipelines(QRhiRenderTarget *target);
     std::unique_ptr<QRhiGraphicsPipeline> createPipeline(
-        QRhiRenderTarget *target, const QString &shader, const QRhiVertexInputLayout &layout, bool use_depth) const;
+        QRhiRenderTarget *target, const QString &shader, const QRhiVertexInputLayout &layout, bool use_depth,
+        QRhiShaderResourceBindings *bindings, const QRhiGraphicsPipeline::TargetBlend *blend = nullptr) const;
 
     Mesh uploadMesh(const QByteArray &vertices, const QByteArray &indices, QRhiResourceUpdateBatch *updates);
     void updateTiles(QRhiResourceUpdateBatch *updates);
+    int uploadTiles(Tiles &tiles, const std::vector<TileMeshes> &wanted, int limit, QRhiResourceUpdateBatch *updates);
     void updateRoutes(QRhiResourceUpdateBatch *updates);
 
-    Draws collectDraws() const;
-    void addTiles(Draws &draws) const;
+    bool updateFade(const QRhiTexture *picture, QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates);
+
+    float nextPart() const;
+    Draws collectDraws(const Tiles &tiles, const std::vector<TileMeshes> &wanted) const;
+    void addTiles(Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted) const;
     void addRoutes(Draws &draws) const;
     void addVehicle(Draws &draws) const;
     float currentFog() const { return m_frame.horizon.isValid() ? fogStrength(m_frame.camera.pitch) : 0; }
     quint32 uniformStride() const;
-    bool updateUniforms(const Draws &draws, QRhiResourceUpdateBatch *updates);
+    bool updateUniforms(std::span<const Picture> pictures, QRhiResourceUpdateBatch *updates);
     void draw(
         QRhiCommandBuffer *commands, QSize size, QRhiGraphicsPipeline *pipeline, std::span<const Draw> draws,
         quint32 first_uniform) const;
+    void drawPicture(QRhiCommandBuffer *commands, QSize size, const Draws &draws, quint32 first_uniform) const;
+    void drawFade(QRhiCommandBuffer *commands, QSize size, float part) const;
 };

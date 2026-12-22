@@ -108,7 +108,7 @@ class TestMapRenderer : public QObject {
     void init() { Gpu::checkReleases(); }
 
     void shadersAreThere() {
-        for (const char *name : {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag"}) {
+        for (const char *name : {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag", "fade.vert", "fade.frag"}) {
             QFile file(QString(":/NavitGUI/shaders/%1.qsb").arg(name));
             QVERIFY2(file.open(QIODevice::ReadOnly), name);
             QVERIFY2(QShader::fromSerialized(file.readAll()).isValid(), name);
@@ -600,6 +600,119 @@ class TestMapRenderer : public QObject {
             tiles[i + 1] = make_tile(i + 10, parent.child(i), square(parent.child(i), Qt::green));
         QCOMPARE(colors(), QList({green, green, green, red}));
         QCOMPARE(colors(), QList({green, green, green, green}));
+    }
+
+    /** Doesn't need graphics hardware */
+    void nextTilesGetTheirBuffersFirst() {
+        const std::unique_ptr<Canvas> gpu = Canvas::create("null");
+        QVERIFY(gpu);
+        const TileKey key = TileKey::at(map_center, 14);
+        MeshBuffer ground;
+        add_square(ground, key, map_center, 20, Qt::red);
+        std::vector<TileMeshes> tiles, next;
+        for (int i = 0; i < 7; i++) {
+            tiles.push_back(make_tile(i + 1, {key.lod, key.x + i, key.y}, ground));
+            next.push_back(make_tile(i + 11, {key.lod, key.x + i, key.y}, ground));
+        }
+        MapRenderer renderer;
+        const auto draw = [&](const std::vector<TileMeshes> &shown, std::optional<MapRenderer::NextPicture> other) {
+            renderer.setFrame({.camera = make_camera(14), .tiles = shown, .next = std::move(other)});
+            return !gpu->draw(renderer).isNull();
+        };
+        while (draw(tiles, {}) && renderer.isWaiting()) {
+        }
+        QCOMPARE(renderer.uploadCount(), quint64(7 * 2));
+        /* a few with each frame while the first picture is shown */
+        QVERIFY(draw(tiles, {{.tiles = next}}));
+        QCOMPARE(renderer.tileCount(), size_t(10));
+        QVERIFY(renderer.isWaiting());
+        /* nothing may be missing in what is shown, the triangle for it also has two buffers */
+        QVERIFY(draw(tiles, {{.tiles = next, .part = 0.1f}}));
+        QCOMPARE(renderer.tileCount(), size_t(14));
+        QVERIFY(!renderer.isWaiting());
+        QCOMPARE(renderer.uploadCount(), quint64(14 * 2 + 2));
+        /* they keep their buffers when they are the only ones that are left */
+        QVERIFY(draw(next, {}));
+        QCOMPARE(renderer.tileCount(), size_t(7));
+        QCOMPARE(renderer.uploadCount(), quint64(14 * 2 + 2));
+        /* it can also be given up */
+        QVERIFY(draw(next, {{.tiles = tiles}}));
+        QCOMPARE(renderer.tileCount(), size_t(10));
+        QVERIFY(draw(next, {}));
+        QCOMPARE(renderer.tileCount(), size_t(7));
+        QVERIFY(!renderer.isWaiting());
+    }
+
+    void picturesAreBlendedAsAWhole_data() { Gpu::addApis(); }
+    /** Each pixel is a mix of the two finished images, whatever is drawn there */
+    void picturesAreBlendedAsAWhole() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const TileKey key = TileKey::at(map_center, 14);
+        const auto make = [&](quint64 id, double size, const QColor &land, const QColor &street, const QColor &roof) {
+            MeshBuffer ground, buildings;
+            add_square(ground, key, map_center, 700, land);
+            /* several layers on top of each other */
+            add_square(ground, key, map_center + QPointF(20, 0), 6 * size, street);
+            add_square(ground, key, map_center + QPointF(20, 0), 4 * size, land);
+            add_square(ground, key, map_center + QPointF(20, 0), 2 * size, street);
+            add_roof(buildings, key, map_center + QPointF(-60, 0), size, 25, roof);
+            add_roof(buildings, key, map_center + QPointF(-60, 30), 2 * size, 12, street);
+            return make_tile(id, key, ground, buildings);
+        };
+        const TileMeshes day = make(1, 25, Qt::white, Qt::yellow, Qt::red);
+        const TileMeshes night = make(2, 19, Qt::black, Qt::darkBlue, Qt::darkGray);
+        const std::shared_ptr<const RouteRibbon> ribbon =
+            make_ribbon({map_center - QPointF(0, 80), map_center + QPointF(0, 90)});
+        MapRenderer renderer;
+        const auto frame = [&](const TileMeshes &tile, const QColor &background) {
+            return MapRenderer::Frame{
+                .camera = make_camera(16, 20, 45),
+                .background = background,
+                .horizon = QColor(100, 150, 200),
+                .tiles = {tile},
+                .routes = {{ribbon, Qt::blue, Qt::green}},
+                .vehicle = MapRenderer::Vehicle{map_center + QPointF(40, -30), 70}};
+        };
+        for (const int samples : {1, 4, 1}) {
+            if (!gpu->rhi()->supportedSampleCounts().contains(samples)) continue;
+            QVERIFY(gpu->setSamples(samples));
+            renderer.setFrame(frame(day, Qt::lightGray));
+            const QImage first = gpu->draw(renderer);
+            renderer.setFrame(frame(night, Qt::darkCyan));
+            const QImage last = gpu->draw(renderer);
+            QVERIFY(first != last);
+            for (const float part : {0.f, 0.2f, 0.5f, 0.85f, 1.f}) {
+                MapRenderer::Frame both = frame(day, Qt::lightGray);
+                both.next = {.background = Qt::darkCyan, .tiles = {night}, .part = part};
+                renderer.setFrame(both);
+                const QImage image = gpu->draw(renderer);
+                if (part == 0) QCOMPARE(image, first);
+                if (part == 1) QCOMPARE(image, last);
+                int largest = 0;
+                for (int y = 0; y < image.height(); y++) {
+                    for (int x = 0; x < image.width(); x++) {
+                        const QRgb a = first.pixel(x, y), b = last.pixel(x, y), c = image.pixel(x, y);
+                        QCOMPARE(qAlpha(c), 255);
+                        for (const auto &[from, to, mixed] :
+                             {std::array{qRed(a), qRed(b), qRed(c)},
+                              {qGreen(a), qGreen(b), qGreen(c)},
+                              {qBlue(a), qBlue(b), qBlue(c)}})
+                            largest = std::max(largest, qCeil(std::abs(from + (to - from) * part - mixed)));
+                    }
+                }
+                QVERIFY2(largest <= 2, qPrintable(QString("%1, %2").arg(part).arg(largest)));
+            }
+        }
+        /* there is only a background if there is no map */
+        MapRenderer::Frame empty{.camera = make_camera(16), .background = QColor(200, 100, 0)};
+        empty.next = {.background = QColor(100, 200, 50), .part = 0.5f};
+        renderer.setFrame(empty);
+        const QColor color = gpu->draw(renderer).pixelColor(10, 10);
+        QVERIFY2(
+            std::abs(color.red() - 150) <= 1 && std::abs(color.green() - 150) <= 1 && std::abs(color.blue() - 25) <= 1,
+            qPrintable(color.name()));
     }
 
     /** Doesn't need graphics hardware */

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <unordered_set>
 
 #include <QDebug>
@@ -74,6 +75,8 @@ void MapRenderer::setRhi(QRhi *rhi) {
 
 void MapRenderer::releaseResources() {
     m_tiles.clear();
+    m_next_tiles.clear();
+    m_fade.reset();
     m_routes.clear();
     m_vehicle = {};
     m_ground_pipeline.reset();
@@ -110,7 +113,8 @@ bool MapRenderer::resizeUniforms(quint32 size) {
 }
 
 std::unique_ptr<QRhiGraphicsPipeline> MapRenderer::createPipeline(
-    QRhiRenderTarget *target, const QString &shader, const QRhiVertexInputLayout &layout, bool use_depth) const {
+    QRhiRenderTarget *target, const QString &shader, const QRhiVertexInputLayout &layout, bool use_depth,
+    QRhiShaderResourceBindings *bindings, const QRhiGraphicsPipeline::TargetBlend *blend) const {
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(m_rhi->newGraphicsPipeline());
     pipeline->setShaderStages(
         {{QRhiShaderStage::Vertex, load_shader(shader + ".vert.qsb")},
@@ -119,7 +123,11 @@ std::unique_ptr<QRhiGraphicsPipeline> MapRenderer::createPipeline(
     pipeline->setDepthTest(use_depth);
     pipeline->setDepthWrite(use_depth);
     pipeline->setSampleCount(target->sampleCount());
-    pipeline->setShaderResourceBindings(m_bindings.get());
+    if (blend) {
+        pipeline->setTargetBlends({*blend});
+        pipeline->setFlags(QRhiGraphicsPipeline::UsesBlendConstants);
+    }
+    pipeline->setShaderResourceBindings(bindings);
     pipeline->setRenderPassDescriptor(target->renderPassDescriptor());
     if (!pipeline->create()) {
         qWarning() << "The map can't be drawn, the graphics hardware doesn't accept the shaders" << shader;
@@ -134,6 +142,7 @@ void MapRenderer::updatePipelines(QRhiRenderTarget *target) {
     if (m_target_samples == target->sampleCount() && m_target_format == format) return;
     /* also remembered if it fails, it would fail for each frame */
     m_target_format = format;
+    m_fade.reset();
     m_target_samples = target->sampleCount();
 
     QRhiVertexInputLayout mesh;
@@ -148,9 +157,9 @@ void MapRenderer::updatePipelines(QRhiRenderTarget *target) {
          {0, 1, QRhiVertexInputAttribute::Float2, offsetof(RouteRibbon::Vertex, nx)}});
 
     /* the ground is flat, it is drawn in the order of the layout, and the routes on top of it */
-    m_ground_pipeline = createPipeline(target, "tile", mesh, false);
-    m_route_pipeline = createPipeline(target, "ribbon", ribbon, false);
-    m_solid_pipeline = createPipeline(target, "tile", mesh, true);
+    m_ground_pipeline = createPipeline(target, "tile", mesh, false, m_bindings.get());
+    m_route_pipeline = createPipeline(target, "ribbon", ribbon, false, m_bindings.get());
+    m_solid_pipeline = createPipeline(target, "tile", mesh, true, m_bindings.get());
 }
 
 MapRenderer::Mesh MapRenderer::uploadMesh(
@@ -172,23 +181,43 @@ MapRenderer::Mesh MapRenderer::uploadMesh(
  * was built again keeps the old ones until it is its turn.
  */
 void MapRenderer::updateTiles(QRhiResourceUpdateBatch *updates) {
-    std::unordered_set<TileKey> keys;
-    for (const TileMeshes &tile : m_frame.tiles) keys.insert(tile.key);
-    std::erase_if(m_tiles, [&](const auto &entry) { return !keys.contains(entry.first); });
-
-    int uploads = 0;
-    m_waiting = false;
+    /* the next picture has become the first one */
     for (const TileMeshes &tile : m_frame.tiles) {
+        const auto it = m_next_tiles.find(tile.key);
+        if (it == m_next_tiles.end() || it->second.id != tile.id) continue;
+        m_tiles[tile.key] = std::move(it->second);
+        m_next_tiles.erase(it);
+    }
+
+    m_waiting = false;
+    int limit = std::max(m_frame.uploads, 1);
+    /* Nearly all of them are there when the next picture gets visible. The rest can't wait, it would appear later than
+     * everything else. */
+    if (nextPart() > 0) limit = std::numeric_limits<int>::max();
+    limit = uploadTiles(m_tiles, m_frame.tiles, limit, updates);
+    uploadTiles(m_next_tiles, m_frame.next ? m_frame.next->tiles : std::vector<TileMeshes>(), limit, updates);
+}
+
+/** @return How many more tiles can be uploaded in this frame */
+int MapRenderer::uploadTiles(
+    Tiles &tiles, const std::vector<TileMeshes> &wanted, int limit, QRhiResourceUpdateBatch *updates) {
+    std::unordered_set<TileKey> keys;
+    for (const TileMeshes &tile : wanted) keys.insert(tile.key);
+    std::erase_if(tiles, [&](const auto &entry) { return !keys.contains(entry.first); });
+
+    for (const TileMeshes &tile : wanted) {
         if (!tile.visible) continue;
-        if (const auto it = m_tiles.find(tile.key); it != m_tiles.end() && it->second.id == tile.id) continue;
-        if (uploads++ >= std::max(m_frame.uploads, 1)) {
+        if (const auto it = tiles.find(tile.key); it != tiles.end() && it->second.id == tile.id) continue;
+        if (limit <= 0) {
             m_waiting = true;
-            return;
+            return 0;
         }
-        m_tiles[tile.key] = {
+        limit--;
+        tiles[tile.key] = {
             tile.id, uploadMesh(tile.ground.vertices, tile.ground.indices, updates),
             uploadMesh(tile.buildings.vertices, tile.buildings.indices, updates)};
     }
+    return limit;
 }
 
 void MapRenderer::updateRoutes(QRhiResourceUpdateBatch *updates) {
@@ -201,15 +230,68 @@ void MapRenderer::updateRoutes(QRhiResourceUpdateBatch *updates) {
     }
 }
 
-void MapRenderer::addTiles(Draws &draws) const {
-    std::vector<TileKey> wanted;
-    for (const TileMeshes &tile : m_frame.tiles) {
-        if (tile.visible) wanted.push_back(tile.key);
+/** The texture that has the picture after a pass, `nullptr` if it can't be copied, for example the one of a window */
+static QRhiTexture *finished_picture(QRhiRenderTarget *target) {
+    if (target->resourceType() != QRhiResource::TextureRenderTarget) return nullptr;
+    const QRhiTextureRenderTargetDescription description =
+        static_cast<const QRhiTextureRenderTarget *>(target)->description();
+    if (description.cbeginColorAttachments() == description.cendColorAttachments()) return nullptr;
+    const QRhiColorAttachment &color = *description.cbeginColorAttachments();
+    QRhiTexture *ret = color.resolveTexture() ? color.resolveTexture() : color.texture();
+    return ret && ret->flags().testFlag(QRhiTexture::UsedAsTransferSource) ? ret : nullptr;
+}
+
+/** Make a texture for a copy of a picture, and what is needed to draw it */
+bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates) {
+    if (m_fade && m_fade->picture->pixelSize() == picture->pixelSize() &&
+        m_fade->picture->format() == picture->format())
+        return m_fade->pipeline != nullptr;
+    m_fade.emplace();
+    m_fade->picture.reset(m_rhi->newTexture(picture->format(), picture->pixelSize()));
+    m_fade->sampler.reset(m_rhi->newSampler(
+        QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None, QRhiSampler::ClampToEdge,
+        QRhiSampler::ClampToEdge));
+    m_fade->bindings.reset(m_rhi->newShaderResourceBindings());
+    m_fade->bindings->setBindings({QRhiShaderResourceBinding::sampledTexture(
+        0, QRhiShaderResourceBinding::FragmentStage, m_fade->picture.get(), m_fade->sampler.get())});
+    if (!m_fade->picture->create() || !m_fade->sampler->create() || !m_fade->bindings->create()) return false;
+
+    /* a triangle that is larger than the target, with the place in the texture that is drawn there */
+    const bool flipped = m_rhi->isYUpInNDC() != m_rhi->isYUpInFramebuffer();
+    const float first = flipped ? 1 : 0, last = flipped ? -1 : 2;
+    const float corners[] = {-1, -1, 0, first, 3, -1, 2, first, -1, 3, 0, last};
+    const quint32 indices[] = {0, 1, 2};
+    m_fade->area = uploadMesh(
+        QByteArray(reinterpret_cast<const char *>(corners), sizeof(corners)),
+        QByteArray(reinterpret_cast<const char *>(indices), sizeof(indices)), updates);
+    if (!m_fade->area.indexCount) return false;
+
+    QRhiVertexInputLayout layout;
+    layout.setBindings({{4 * sizeof(float)}});
+    layout.setAttributes(
+        {{0, 0, QRhiVertexInputAttribute::Float2, 0}, {0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float)}});
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true;
+    blend.srcColor = QRhiGraphicsPipeline::ConstantColor;
+    blend.dstColor = QRhiGraphicsPipeline::OneMinusConstantColor;
+    blend.srcAlpha = QRhiGraphicsPipeline::One;
+    blend.dstAlpha = QRhiGraphicsPipeline::Zero;
+    m_fade->pipeline = createPipeline(target, "fade", layout, false, m_fade->bindings.get(), &blend);
+    return m_fade->pipeline != nullptr;
+}
+
+/** How much of the next picture can be seen */
+float MapRenderer::nextPart() const { return m_frame.next ? std::clamp(m_frame.next->part, 0.f, 1.f) : 0; }
+
+void MapRenderer::addTiles(Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted) const {
+    std::vector<TileKey> keys;
+    for (const TileMeshes &tile : wanted) {
+        if (tile.visible) keys.push_back(tile.key);
     }
     const float rise = m_frame.showBuildings ? buildingRise(m_frame.camera.pitch) : 0;
     /* while a tile is loaded, one with less details is shown below its neighbours, it is the first one of them */
-    for (const TileKey &key : replace_missing_tiles(wanted, [&](const TileKey &k) { return m_tiles.contains(k); })) {
-        const Tile &tile = m_tiles.at(key);
+    for (const TileKey &key : replace_missing_tiles(keys, [&](const TileKey &k) { return tiles.contains(k); })) {
+        const Tile &tile = tiles.at(key);
         QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(key.origin());
         Draw ground{.mesh = &tile.ground, .indexCount = tile.ground.indexCount};
         copy_matrix(matrix, ground.values.matrix);
@@ -270,9 +352,9 @@ void MapRenderer::addVehicle(Draws &draws) const {
     draws.solids.push_back(draw);
 }
 
-MapRenderer::Draws MapRenderer::collectDraws() const {
+MapRenderer::Draws MapRenderer::collectDraws(const Tiles &tiles, const std::vector<TileMeshes> &wanted) const {
     Draws ret;
-    addTiles(ret);
+    addTiles(ret, tiles, wanted);
     addRoutes(ret);
     addVehicle(ret);
     for (std::vector<Draw> *draws : {&ret.ground, &ret.routes, &ret.solids})
@@ -285,10 +367,12 @@ quint32 MapRenderer::uniformStride() const {
     return m_rhi->ubufAligned(std::max(sizeof(DrawValues), sizeof(FrameValues)));
 }
 
-bool MapRenderer::updateUniforms(const Draws &draws, QRhiResourceUpdateBatch *updates) {
+/** Has to be called once for all pictures, the buffer can't be changed between them */
+bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QRhiResourceUpdateBatch *updates) {
     const quint32 stride = uniformStride();
-    const size_t count = draws.ground.size() + draws.routes.size() + draws.solids.size();
-    if (!count || !resizeUniforms(stride * (count + 1))) return false;
+    size_t count = 0;
+    for (const Picture &picture : pictures) count += picture.draws.count();
+    if (!resizeUniforms(stride * (count + 1))) return false;
 
     FrameValues frame{};
     copy_color(m_frame.horizon, frame.fogColor);
@@ -299,8 +383,10 @@ bool MapRenderer::updateUniforms(const Draws &draws, QRhiResourceUpdateBatch *up
     QByteArray data(stride * (count + 1), 0);
     char *position = data.data();
     std::memcpy(position, &frame, sizeof(frame));
-    for (const std::vector<Draw> *list : {&draws.ground, &draws.routes, &draws.solids}) {
-        for (const Draw &draw : *list) std::memcpy(position += stride, &draw.values, sizeof(draw.values));
+    for (const auto &[background, draws] : pictures) {
+        for (const std::vector<Draw> *list : {&draws.ground, &draws.routes, &draws.solids}) {
+            for (const Draw &draw : *list) std::memcpy(position += stride, &draw.values, sizeof(draw.values));
+        }
     }
     updates->updateDynamicBuffer(m_uniforms.get(), 0, data.size(), data.constData());
     return true;
@@ -323,6 +409,29 @@ void MapRenderer::draw(
     }
 }
 
+void MapRenderer::drawPicture(
+    QRhiCommandBuffer *commands, QSize size, const Draws &draws, quint32 first_uniform) const {
+    for (const auto &[pipeline, list] :
+         {std::pair(m_ground_pipeline.get(), &draws.ground),
+          {m_route_pipeline.get(), &draws.routes},
+          {m_solid_pipeline.get(), &draws.solids}}) {
+        draw(commands, size, pipeline, *list, first_uniform);
+        first_uniform += list->size();
+    }
+}
+
+/** Draw the copy of the first picture over the next one */
+void MapRenderer::drawFade(QRhiCommandBuffer *commands, QSize size, float part) const {
+    commands->setGraphicsPipeline(m_fade->pipeline.get());
+    commands->setViewport(QRhiViewport(0, 0, size.width(), size.height()));
+    const float rest = 1 - part;
+    commands->setBlendConstants(QColor::fromRgbF(rest, rest, rest));
+    commands->setShaderResources(m_fade->bindings.get());
+    const QRhiCommandBuffer::VertexInput input(m_fade->area.vertices.get(), 0);
+    commands->setVertexInput(0, 1, &input, m_fade->area.indices.get(), 0, QRhiCommandBuffer::IndexUInt32);
+    commands->drawIndexed(m_fade->area.indexCount);
+}
+
 void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarget *target) {
     setRhi(rhi);
     QRhiResourceUpdateBatch *updates = rhi->nextResourceUpdateBatch();
@@ -332,22 +441,40 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
         const MeshData marker = vehicle_marker();
         m_vehicle = uploadMesh(marker.vertices, marker.indices, updates);
     }
-    Draws draws = collectDraws();
-    if (updateUniforms(draws, updates))
-        updatePipelines(target);
-    else
-        draws = {};
 
-    const QColor clear = mix(m_frame.background, m_frame.horizon, currentFog());
-    commands->beginPass(target, clear, {1, 0}, updates);
+    /* There is usually only one picture. Two of them are both drawn completely, so that all that is in them is blended
+     * in the same way. The first one is copied for it, another target would need more memory. */
+    const float part = nextPart();
+    QRhiTexture *finished = part > 0 && part < 1 ? finished_picture(target) : nullptr;
+    std::vector<Picture> pictures;
+    if (part <= 0 || finished) pictures.push_back({m_frame.background, collectDraws(m_tiles, m_frame.tiles)});
+    if (part > 0) pictures.push_back({m_frame.next->background, collectDraws(m_next_tiles, m_frame.next->tiles)});
+    if (updateUniforms(pictures, updates)) {
+        updatePipelines(target);
+    }
+    else {
+        for (Picture &picture : pictures) picture.draws = {};
+        finished = nullptr;
+    }
+    /* the next picture is shown at once if it isn't possible */
+    if (!finished || !updateFade(finished, target, updates)) {
+        finished = nullptr;
+        m_fade.reset();
+    }
+
     /* the first values are the ones of the frame */
     quint32 first_uniform = 1;
-    for (const auto &[pipeline, list] :
-         {std::pair(m_ground_pipeline.get(), &draws.ground),
-          {m_route_pipeline.get(), &draws.routes},
-          {m_solid_pipeline.get(), &draws.solids}}) {
-        draw(commands, target->pixelSize(), pipeline, *list, first_uniform);
-        first_uniform += list->size();
+    for (const auto &[background, draws] : pictures) {
+        const bool blended = finished && &background != &pictures.front().background;
+        if (blended) {
+            updates = rhi->nextResourceUpdateBatch();
+            updates->copyTexture(m_fade->picture.get(), finished);
+        }
+        commands->beginPass(target, mix(background, m_frame.horizon, currentFog()), {1, 0}, updates);
+        updates = nullptr;
+        drawPicture(commands, target->pixelSize(), draws, first_uniform);
+        if (blended) drawFade(commands, target->pixelSize(), part);
+        commands->endPass();
+        first_uniform += draws.count();
     }
-    commands->endPass();
 }
