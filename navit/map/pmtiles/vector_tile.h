@@ -42,9 +42,10 @@ class VectorTile {
     struct Item {
         enum item_type type = type_none;
         Box box;
-        std::uint32_t part = 0;      /**< The first one, the ones up to the next item belong to it. See part() */
-        std::uint32_t attribute = 0; /**< The first one, the ones up to the next item belong to it */
-        std::int16_t extent = 0;     /**< How many units the width of the tile has */
+        std::uint32_t part = 0; /**< The first one, the ones up to the next item belong to it. See part() */
+        /** The first one and the one after the last. Items from the same feature share them. */
+        std::uint32_t attribute = 0, attribute_end = 0;
+        std::int16_t extent = 0; /**< How many units the width of the tile has */
     };
     struct TextPlace {
         std::uint32_t offset = 0, size = 0;
@@ -59,7 +60,7 @@ class VectorTile {
      * @brief Decode the content of a tile
      *
      * @param[out] error Why it can't be used
-     * @return `nullptr` if it is damaged
+     * @return `nullptr` if it is damaged, or if it would need too much memory
      */
     static std::shared_ptr<const VectorTile> decode(std::span<const unsigned char> data, const char *&error);
 
@@ -72,7 +73,7 @@ class VectorTile {
         return std::span(m_points).subspan(m_parts[part], m_parts[part + 1] - m_parts[part]);
     }
     std::span<const Property> properties(std::size_t i) const {
-        return std::span(m_properties).subspan(m_items[i].attribute, m_items[i + 1].attribute - m_items[i].attribute);
+        return std::span(m_properties).subspan(m_items[i].attribute, m_items[i].attribute_end - m_items[i].attribute);
     }
     std::string_view text(TextPlace place) const { return std::string_view(m_texts).substr(place.offset, place.size); }
     /** Whether it is an area that can continue in another tile. Its border outside of the tile is not a real one. */

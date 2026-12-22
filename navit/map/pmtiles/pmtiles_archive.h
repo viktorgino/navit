@@ -14,18 +14,6 @@
 #include "core/lru_cache.h"
 #include "tile_address.h"
 
-/** The tiles from the first to the last one, both belong to it */
-struct TileRange {
-    std::int64_t x0 = 0, y0 = 0, x1 = -1, y1 = -1;
-
-    bool isEmpty() const { return x0 > x1 || y0 > y1; }
-    std::int64_t count() const { return isEmpty() ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1); }
-    bool contains(const TileAddress &tile) const {
-        return tile.x >= x0 && tile.x <= x1 && tile.y >= y0 && tile.y <= y1;
-    }
-    TileRange intersected(const TileRange &other) const;
-};
-
 /**
  * @brief The file of a map with vector tiles: a PMTiles archive of version 3
  *

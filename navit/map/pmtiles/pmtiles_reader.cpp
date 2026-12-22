@@ -12,7 +12,7 @@ namespace {
 /** For decoded tiles, in bytes. The ones around the vehicle in the center of a big city need about 5 MB. */
 constexpr std::size_t default_capacity = 16 << 20;
 
-/** For more tiles than this it is better to go through all tiles that the map has */
+/** For more tiles than this it is better to look for the ones that the map has */
 constexpr std::int64_t max_small_range = 64;
 
 /** The width of the world in units of the map */
@@ -109,35 +109,34 @@ void PmtilesReader::start(const std::optional<MapSelection> &selection) {
     m_tile = nullptr;
 }
 
-bool PmtilesReader::nextAddress() {
+ItemReader::Step PmtilesReader::nextAddress() {
     if (m_number) {
-        const std::uint64_t end = TileAddress::firstNumber(m_address.zoom + 1);
-        while ((m_number = m_archive.nextTile(*m_number)) && *m_number < end) {
-            const std::optional<TileAddress> address = TileAddress::fromNumber((*m_number)++);
-            if (!m_range.contains(*address)) continue;
-            m_address = *address;
-            return true;
+        const std::optional<std::uint64_t> number = m_archive.nextTile(*m_number);
+        if (!number || *number >= TileAddress::firstNumber(m_address.zoom + 1)) {
+            m_range = {};
+            m_number.reset();
+            return Step::End;
         }
-        m_range = {};
-        m_number.reset();
-        return false;
+        const std::optional<TileAddress> address = TileAddress::fromNumber(*number);
+        if (!m_range.contains(*address)) {
+            m_number = m_range.skip(*address);
+            return Step::Busy;
+        }
+        m_number = *number + 1;
+        m_address = *address;
+        return Step::Item;
     }
-    if (m_range.isEmpty() || m_y > m_range.y1) return false;
+    if (m_range.isEmpty() || m_y > m_range.y1) return Step::End;
     m_address.x = static_cast<std::uint32_t>(m_x);
     m_address.y = static_cast<std::uint32_t>(m_y);
     if (++m_x > m_range.x1) {
         m_x = m_range.x0;
         m_y++;
     }
-    return true;
+    return Step::Item;
 }
 
-void PmtilesReader::openTile() {
-    m_tile = m_cache.get(m_address);
-    m_next = 0;
-    if (!m_tile || !m_area || !m_tile->size()) return;
-    /* all layers of the maps have the same units */
-    const int extent = m_tile->item(0).extent;
+void PmtilesReader::setBox(int extent) {
     const Grid grid(m_address.zoom, 1);
     const auto unit = [&](double position, std::uint32_t tile, int direction) {
         const double value = std::floor((position - tile) * extent) + direction;
@@ -147,6 +146,7 @@ void PmtilesReader::openTile() {
     m_box = {
         unit(grid.column(m_area->left), m_address.x, -1), unit(grid.row(m_area->top), m_address.y, -1),
         unit(grid.column(m_area->right), m_address.x, 2), unit(grid.row(m_area->bottom), m_address.y, 2)};
+    m_box_extent = extent;
 }
 
 void PmtilesReader::setItem(std::size_t index) {
@@ -160,14 +160,22 @@ void PmtilesReader::setItem(std::size_t index) {
 ItemReader::Step PmtilesReader::next() {
     if (m_tile) {
         for (const std::size_t size = m_tile->size(); m_next < size; m_next++) {
-            if (m_area && !m_tile->item(m_next).box.intersects(m_box)) continue;
+            if (m_area) {
+                /* nearly always the same, but each layer can have its own units */
+                const VectorTile::Item &item = m_tile->item(m_next);
+                if (item.extent != m_box_extent) setBox(item.extent);
+                if (!item.box.intersects(m_box)) continue;
+            }
             setItem(m_next++);
             return Step::Item;
         }
         m_tile = nullptr;
     }
-    if (!nextAddress()) return Step::End;
-    openTile();
+    const Step step = nextAddress();
+    if (step != Step::Item) return step;
+    m_tile = m_cache.get(m_address);
+    m_next = 0;
+    m_box_extent = 0;
     return Step::Busy;
 }
 

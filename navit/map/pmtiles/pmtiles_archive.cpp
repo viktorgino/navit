@@ -22,7 +22,7 @@ constexpr int type_vector = 1;
 
 /** The parts can't be bigger, this prevents that a damaged map needs a lot of memory */
 constexpr int max_tile_size = 32 << 20;
-constexpr int max_directory_size = 64 << 20;
+constexpr int max_directory_size = 8 << 20;
 /** How many directories refer to another one, there is only one level in practice */
 constexpr int max_levels = 4;
 /** For directories that are in memory, in bytes. The one of a tile and its neighbours need less than 0.5 MB. */
@@ -50,10 +50,6 @@ std::optional<int> gzip_data_offset(std::span<const unsigned char> data) {
 }
 
 }  // namespace
-
-TileRange TileRange::intersected(const TileRange &other) const {
-    return {std::max(x0, other.x0), std::max(y0, other.y0), std::min(x1, other.x1), std::min(y1, other.y1)};
-}
 
 bool PmtilesArchive::Section::contains(quint64 part_offset, quint64 part_size) const {
     const auto whole = static_cast<quint64>(size);

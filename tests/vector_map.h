@@ -46,9 +46,11 @@ struct Feature {
     std::vector<std::pair<const char *, Value>> attributes;
     /** Points, lines or rings. Rings aren't closed: the first ring is clockwise on the screen, holes are not. */
     std::vector<PointList> parts;
+    QByteArray encoded; /**< The commands of the geometry, instead of the parts */
 };
 
 inline QByteArray geometry(const Feature &feature) {
+    if (!feature.encoded.isEmpty()) return feature.encoded;
     QByteArray ret;
     Point2i last;
     const auto add = [&](Point2i p) {

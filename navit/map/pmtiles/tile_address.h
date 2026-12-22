@@ -24,3 +24,24 @@ struct TileAddress {
     /** @return Nothing if the zoom would be more than #max_zoom */
     static std::optional<TileAddress> fromNumber(std::uint64_t number);
 };
+
+/** The tiles from the first to the last one, both belong to it */
+struct TileRange {
+    std::int64_t x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+
+    bool isEmpty() const { return x0 > x1 || y0 > y1; }
+    std::int64_t count() const { return isEmpty() ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1); }
+    bool contains(const TileAddress &tile) const {
+        return tile.x >= x0 && tile.x <= x1 && tile.y >= y0 && tile.y <= y1;
+    }
+    TileRange intersected(const TileRange &other) const;
+    /**
+     * @brief Go on after a tile that isn't in the range
+     *
+     * The steps are bigger the further away the range is. That's how few of them are needed, however many tiles a map
+     * has.
+     *
+     * @return The number of a later tile, all tiles before it are outside. It can be the first one of the next zoom.
+     */
+    std::uint64_t skip(const TileAddress &tile) const;
+};

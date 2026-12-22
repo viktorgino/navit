@@ -112,6 +112,38 @@ class TestPmtiles : public QObject {
         QVERIFY(!TileAddress::fromNumber(UINT64_MAX));
     }
 
+    /** The range is found with a few steps, and no tile of it is left out */
+    void skipsWhatIsOutsideOfTheRange() {
+        const std::uint64_t first = TileAddress::firstNumber(8), end = TileAddress::firstNumber(9);
+        for (const TileRange &range :
+             {TileRange{0, 0, 255, 255},
+              {0, 0, 0, 0},
+              {120, 120, 135, 135},
+              {255, 0, 255, 255},
+              {3, 200, 90, 201},
+              {},
+              {300, 300, 310, 310}}) {
+            std::int64_t found = 0;
+            int skipped = 0;
+            for (std::uint64_t number = first; number < end;) {
+                const TileAddress tile = *TileAddress::fromNumber(number);
+                if (range.contains(tile)) {
+                    found++;
+                    number++;
+                    continue;
+                }
+                const std::uint64_t next = range.skip(tile);
+                QVERIFY(next > number && next <= end);
+                number = next;
+                skipped++;
+            }
+            QCOMPARE(found, range.intersected({0, 0, 255, 255}).count());
+            /* 65536 tiles are outside of the empty one */
+            QVERIFY2(skipped <= 1200, qPrintable(QString::number(skipped)));
+        }
+        QCOMPARE(TileRange().skip({8, 17, 4}), end);
+    }
+
     void readsItemsWithTheirAttributes() {
         Archive archive;
         archive.tile(left) = VectorMap::layer({
@@ -244,6 +276,37 @@ class TestPmtiles : public QObject {
         QCOMPARE(read(map, {.area = CoordRect{min, min, max, max}, .order = 18}).size(), read(map).size());
     }
 
+    void readsLayersWithDifferentUnits() {
+        Archive archive;
+        archive.tile(left) = VectorMap::layer({{Kind::Points, {{"type", "poi_fuel"}}, {{{400, 400}}}}}) +
+                             VectorMap::layer({{Kind::Points, {{"type", "poi_bank"}}, {{{400, 400}}}}}, 512);
+        const Map map = open(archive);
+        for (const auto &[type, p] : {std::pair(type_poi_fuel, Point2i{400, 400}), {type_poi_bank, {3200, 3200}}}) {
+            const std::vector<ReadItem> items = read(map, {.area = CoordRect::at(toMap(left, p))});
+            QCOMPARE(items.size(), 1u);
+            QVERIFY(items[0].ref.type == type);
+            QVERIFY(items[0].coords == PointList{toMap(left, p)});
+        }
+    }
+
+    /** A big area is read in the order of the file, without going through all tiles of the map */
+    void readsABigArea() {
+        Archive archive;
+        for (std::uint32_t x = 8000; x < 8100; x++) {
+            for (std::uint32_t y = 5000; y < 5100; y++)
+                archive.tile({14, x, y}) = VectorMap::layer({{Kind::Points, {{"type", "poi_fuel"}}, {{{9, 9}}}}});
+        }
+        const Map map = open(archive);
+        const Point2i first = toMap({14, 8040, 5059}, {9, 9}), last = toMap({14, 8059, 5040}, {9, 9});
+        const std::unique_ptr<ItemReader> reader =
+            map.driver().read(MapSelection{.area = {first.x, first.y, last.x, last.y}, .order = 14});
+        int items = 0, steps = 0;
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End; steps++)
+            items += step == ItemReader::Step::Item;
+        QCOMPARE(items, 400);
+        QVERIFY2(steps < 1200, qPrintable(QString::number(steps)));
+    }
+
     void findsItemsAgain() {
         const Map map = open(twoTiles());
         const std::vector<ReadItem> items = read(map);
@@ -309,6 +372,34 @@ class TestPmtiles : public QObject {
         QVERIFY(Archive::writeFile(path("other.pmtiles"), data));
         QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map"));
         QVERIFY(!MapFixture::open("pmtiles", path("other.pmtiles")));
+    }
+
+    void refusesTilesThatNeedTooMuchMemory_data() {
+        QTest::addColumn<QByteArray>("tile");
+        constexpr int count = 4 << 20;
+        /* each of them is a new item at the same place */
+        QByteArray points;
+        VectorMap::addVarint(points, count << 3 | 1);
+        points += QByteArray(2 * count, '\0');
+        QTest::newRow("points") << VectorMap::layer(
+            {{.kind = Kind::Points,
+              .attributes = {{"type", "poi_fuel"}, {"name", "Fuel"}},
+              .parts = {},
+              .encoded = points}});
+        /* empty values without a feature that uses them */
+        QByteArray layer, tile;
+        for (int i = 0; i < count; i++) layer.append("\x22\0", 2);
+        VectorMap::addBytes(tile, 3, layer);
+        QTest::newRow("values") << tile;
+    }
+    void refusesTilesThatNeedTooMuchMemory() {
+        QFETCH(QByteArray, tile);
+        Archive archive = twoTiles();
+        archive.tile(left) = tile;
+        const Map map = open(archive, qPrintable(QString("%1.pmtiles").arg(QTest::currentDataTag())));
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("is damaged, some parts are missing.*it is too big"));
+        /* only the other tile */
+        QCOMPARE(read(map).size(), 2u);
     }
 
     /** Whatever is in the file, it is read to its end without a crash */

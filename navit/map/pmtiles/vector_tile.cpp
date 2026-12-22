@@ -51,6 +51,10 @@ constexpr double meters_per_level = 3;
 /** Nothing is higher, so it must be a mistake in the map */
 constexpr double max_height = 1000;
 
+/** For the items of a tile, and for the lists of a layer, in bytes. The biggest tile of Wales needs 4 MB. Without a
+ * limit a damaged file of a few kB could need gigabytes, because repeated points and values compress very well. */
+constexpr std::size_t max_memory = 64 << 20;
+
 std::string_view to_text(Bytes data) { return {reinterpret_cast<const char *>(data.data()), data.size()}; }
 
 /** A value of a layer: a text or a number */
@@ -103,17 +107,22 @@ class VectorTileDecoder {
 
     /* the current feature */
     std::vector<Point> m_line;
-    std::size_t m_first_item = 0;
+    std::uint32_t m_first_attribute = 0;
 
     void fail(const char *error) {
         if (!m_error) m_error = error;
+    }
+
+    void checkMemory(std::size_t bytes) {
+        if (bytes > max_memory) fail("it is too big");
     }
 
     VectorTile::Item nextItem(enum item_type type) const {
         VectorTile::Item ret;
         ret.type = type;
         ret.part = static_cast<std::uint32_t>(m_tile->m_parts.size());
-        ret.attribute = static_cast<std::uint32_t>(m_tile->m_properties.size());
+        ret.attribute = m_first_attribute;
+        ret.attribute_end = static_cast<std::uint32_t>(m_tile->m_properties.size());
         ret.extent = static_cast<std::int16_t>(m_extent);
         return ret;
     }
@@ -145,6 +154,9 @@ class VectorTileDecoder {
                 default:
                     layer.skip();
             }
+            checkMemory(
+                features.size() * sizeof(Bytes) + m_keys.size() * sizeof(Key) + m_values.size() * sizeof(LayerValue));
+            if (m_error) return;
         }
         if (layer.failed()) return fail("a layer is damaged");
         /* there has to be room for the overlap */
@@ -233,14 +245,14 @@ class VectorTileDecoder {
         /* it is from a newer map, or from one that isn't made for Navit */
         if (type == type_none || kind != expected) return;
 
-        m_first_item = m_tile->m_items.size();
-        const std::size_t first_property = m_tile->m_properties.size();
+        const std::size_t first_item = m_tile->m_items.size();
+        m_first_attribute = static_cast<std::uint32_t>(m_tile->m_properties.size());
         addProperties(type, values);
         if (kind == 1)
             addPoints(type, geometry);
         else
             addLines(type, geometry);
-        finishFeature(first_property);
+        if (m_tile->m_items.size() == first_item) m_tile->m_properties.resize(m_first_attribute);
     }
 
     void addProperties(ItemType type, const std::array<LayerValue *, keys.size() + 1> &values) {
@@ -281,27 +293,15 @@ class VectorTileDecoder {
             m_tile->m_properties.push_back({attr_height, std::max(to_int(*height), 1)});
     }
 
-    /** Several items can come from the same feature. They all have its attributes, which are only stored once. */
-    void finishFeature(std::size_t first_property) {
-        auto &properties = m_tile->m_properties;
-        const std::size_t count = properties.size() - first_property;
-        if (m_tile->m_items.size() == m_first_item) {
-            properties.resize(first_property);
-            return;
-        }
-        m_tile->m_items[m_first_item].attribute = static_cast<std::uint32_t>(first_property);
-        for (std::size_t i = m_first_item + 1; i < m_tile->m_items.size(); i++) {
-            m_tile->m_items[i].attribute = static_cast<std::uint32_t>(properties.size());
-            for (std::size_t j = 0; j < count; j++) properties.push_back(properties[first_property + j]);
-        }
-    }
-
     /** Add the points of #m_line to the last item */
     void addPart() {
         VectorTile::Item &item = m_tile->m_items.back();
         const bool first = item.part == m_tile->m_parts.size();
         m_tile->m_parts.push_back(static_cast<std::uint32_t>(m_tile->m_points.size()));
         m_tile->m_points.insert(m_tile->m_points.end(), m_line.begin(), m_line.end());
+        checkMemory(
+            m_tile->m_items.size() * sizeof(VectorTile::Item) + m_tile->m_parts.size() * sizeof(std::uint32_t) +
+            m_tile->m_points.size() * sizeof(Point) + m_tile->m_properties.size() * sizeof(VectorTile::Property));
         if (!first) return;
         item.box = {m_line[0].x, m_line[0].y, m_line[0].x, m_line[0].y};
         for (const Point p : m_line) {
@@ -358,7 +358,7 @@ class VectorTileDecoder {
 
     void addPoints(enum item_type type, Bytes geometry) {
         Commands commands(geometry);
-        while (commands.next()) {
+        while (!m_error && commands.next()) {
             const Point p = commands.point();
             /* the other ones are in the tiles beside this one, too */
             if (p.x < 0 || p.y < 0 || p.x >= m_extent || p.y >= m_extent) continue;
@@ -375,7 +375,7 @@ class VectorTileDecoder {
         m_ring_of_area = false;
         m_direction = 0;
         Commands commands(geometry);
-        while (commands.next()) {
+        while (!m_error && commands.next()) {
             if (commands.command() == Commands::Close) continue;
             if (commands.command() == Commands::Move) finishLine(type, area);
             m_line.push_back(commands.point());

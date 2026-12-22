@@ -1,5 +1,6 @@
 #include "tile_address.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -42,4 +43,22 @@ std::optional<TileAddress> TileAddress::fromNumber(std::uint64_t number) {
         rest /= 4;
     }
     return ret;
+}
+
+TileRange TileRange::intersected(const TileRange &other) const {
+    return {std::max(x0, other.x0), std::max(y0, other.y0), std::min(x1, other.x1), std::min(y1, other.y1)};
+}
+
+std::uint64_t TileRange::skip(const TileAddress &tile) const {
+    /* The tiles that have the same parent follow each other on the curve. Find the highest one that is outside. */
+    int levels = 0;
+    while (levels < tile.zoom) {
+        const int shift = levels + 1;
+        const std::int64_t x = tile.x >> shift, y = tile.y >> shift;
+        const TileRange children{x << shift, y << shift, ((x + 1) << shift) - 1, ((y + 1) << shift) - 1};
+        if (!intersected(children).isEmpty()) break;
+        levels = shift;
+    }
+    const std::uint64_t first = TileAddress::firstNumber(tile.zoom);
+    return first + ((((tile.number() - first) >> 2 * levels) + 1) << 2 * levels);
 }

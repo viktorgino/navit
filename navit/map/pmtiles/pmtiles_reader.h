@@ -74,6 +74,7 @@ class PmtilesReader : public ItemReader {
     TileAddress m_address;
     VectorTileCache::TilePointer m_tile; /**< The current one */
     VectorTile::Box m_box;               /**< The part of it to read. Only used if there is an area. */
+    int m_box_extent = 0;                /**< The box is for items with this extent, 0 if there is none yet */
     std::size_t m_next = 0;
 
     /* the current item */
@@ -81,9 +82,9 @@ class PmtilesReader : public ItemReader {
     bool m_has_coords = false;
     PointList m_coords, m_hole;
 
-    /** @return `false` if there are no more in the range */
-    bool nextAddress();
-    void openTile();
+    /** @return Whether there is another tile in the range. `Busy` if it has to be called again. */
+    Step nextAddress();
+    void setBox(int extent);
     void setItem(std::size_t index);
     void convert(std::span<const VectorTile::Point> points, PointList &result) const;
     Attribute toAttribute(const VectorTile::Property &property) const;
