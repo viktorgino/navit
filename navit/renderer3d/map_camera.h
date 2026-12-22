@@ -3,6 +3,7 @@
 #include <array>
 #include <optional>
 
+#include <QMatrix4x4>
 #include <QPointF>
 #include <QSizeF>
 #include <QVector3D>
@@ -38,6 +39,16 @@ struct MapCamera {
     QVector3D scenePosition(QPointF origin) const;
     /** Rotation of the camera in the scene, in degrees */
     QVector3D sceneRotation() const;
+
+    /**
+     * @brief Get the matrix from positions in the scene to the clip space of OpenGL
+     *
+     * What is relative to an origin close to the camera, like the corner of a tile, is as exact as the camera itself:
+     * only the difference between both has the precision of the matrix.
+     *
+     * @param origin The coordinate of the position (0, 0, 0)
+     */
+    QMatrix4x4 viewProjection(QPointF origin) const;
 
     /**
      * @brief Get the coordinate on the ground that is shown at a position of the viewport

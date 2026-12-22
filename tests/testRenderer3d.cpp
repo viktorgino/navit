@@ -10,6 +10,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtMath>
 #include <cmath>
 #include <memory>
 #include <span>
@@ -197,6 +198,34 @@ class TestRenderer3d : public QObject {
             const std::optional<QPointF> back = camera.groundToScreen(*ground);
             QVERIFY(back);
             QVERIFY(is_near(*back, p, 1e-4));
+        }
+    }
+
+    void matrixAgreesWithThePositions_data() { cameraMapsPositions_data(); }
+    void matrixAgreesWithThePositions() {
+        QFETCH(double, zoom);
+        QFETCH(double, yaw);
+        QFETCH(double, pitch);
+        const MapCamera camera = make_camera(zoom, yaw, pitch);
+        const QPointF origin = TileKey::at(camera.center, 15).origin();
+        const QMatrix4x4 matrix = camera.viewProjection(origin);
+        for (const double height : {0., 40 * camera.resolution()}) {
+            for (const QPointF p : {QPointF(400, 300), {10, 590}, {790, 400}, {200, 200}}) {
+                const QPointF ground = *camera.screenToGround(p);
+                const QPointF offset = ground - origin;
+                const QVector4D clip = matrix * QVector4D(offset.x(), height, -offset.y(), 1);
+                const QPointF position(400 + clip.x() / clip.w() * 400, 300 - clip.y() / clip.w() * 300);
+                QVERIFY(is_near(position, *camera.groundToScreen(ground, height), 0.05));
+                QVERIFY(std::abs(clip.z()) < clip.w());
+                if (height == 0) QVERIFY(fuzzy(clip.w() / camera.depth(ground), 1, 1e-4));
+            }
+        }
+        /* the closest and the furthest place that can be seen, above and below the center */
+        for (const auto &[depth, expected] : {std::pair(camera.clipNear(), -1.0), {camera.clipFar(), 1.0}}) {
+            const double height = (camera.distance() - depth) / std::cos(qDegreesToRadians(pitch));
+            const QPointF offset = camera.center - origin;
+            const QVector4D clip = matrix * QVector4D(offset.x(), height, -offset.y(), 1);
+            QVERIFY(fuzzy(clip.z() / clip.w(), expected, 1e-3));
         }
     }
 

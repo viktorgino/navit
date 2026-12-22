@@ -178,6 +178,15 @@ if(NAVIT_ENABLE_QUICK3D)
         set(NAVIT_USE_QUICK3D ON)
     endif()
 endif()
+# MapRenderer draws the map with QRhi, the interface of Qt Gui for the graphics hardware. Only the tool qsb of Qt Shader
+# Tools is used, to compile the shaders during the build. Nothing of it gets into the programs.
+set(NAVIT_USE_GPU_RENDERER OFF)
+find_package(Qt6 OPTIONAL_COMPONENTS GuiPrivate ShaderTools)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7
+   AND TARGET Qt6::GuiPrivate
+   AND TARGET Qt6::qsb)
+    set(NAVIT_USE_GPU_RENDERER ON)
+endif()
 qt_standard_project_setup()
 
 if(CMAKE_USE_PTHREADS_INIT AND NOT ANDROID)
@@ -198,6 +207,7 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY
 message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
 message(STATUS "NAVIT_ENABLE_TRAFFIC: ${NAVIT_ENABLE_TRAFFIC}")
 message(STATUS "Map drawn with Qt Quick 3D: ${NAVIT_USE_QUICK3D} (NAVIT_ENABLE_QUICK3D: ${NAVIT_ENABLE_QUICK3D})")
+message(STATUS "Map drawn with QRhi: ${NAVIT_USE_GPU_RENDERER}")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
 
 include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")

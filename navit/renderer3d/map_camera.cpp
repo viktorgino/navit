@@ -43,6 +43,26 @@ QVector3D MapCamera::scenePosition(QPointF origin) const {
 
 QVector3D MapCamera::sceneRotation() const { return QVector3D(pitch - 90, -yaw, 0); }
 
+QMatrix4x4 MapCamera::viewProjection(QPointF origin) const {
+    const CameraAxes axes(*this);
+    const QPointF offset = origin - center;
+    /* distance of a position from the camera along an axis, in the scene z points south */
+    const auto along = [&](const double(&axis)[3], double scale, double distance) {
+        return QVector4D(
+            axis[0] * scale, axis[2] * scale, -axis[1] * scale,
+            (offset.x() * axis[0] + offset.y() * axis[1] + distance) * scale);
+    };
+    const double z_near = clipNear(), z_far = clipFar();
+    QMatrix4x4 ret;
+    ret.setRow(0, along(axes.right, focalLength() / (viewport.width() / 2), 0));
+    ret.setRow(1, along(axes.up, focalLength() / (viewport.height() / 2), 0));
+    ret.setRow(
+        2,
+        along(axes.forward, (z_far + z_near) / (z_far - z_near), distance() - 2 * z_far * z_near / (z_far + z_near)));
+    ret.setRow(3, along(axes.forward, 1, distance()));
+    return ret;
+}
+
 std::optional<QPointF> MapCamera::screenToGround(QPointF position) const {
     const CameraAxes axes(*this);
     const double right = position.x() - viewport.width() / 2;

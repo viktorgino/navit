@@ -38,10 +38,11 @@ navit_add_plugin(
     QNavitQuick_2.cpp
     ${GUI_QT_QML_QRC})
 
-# The map drawn with Qt Quick 3D, NavitMap is used if it isn't available
+# The map drawn by the graphics hardware, NavitMap is used if it isn't available. There are two ways to draw the same
+# tiles
 set(NAVIT_RENDERER3D_QML_FILES "")
 set(NAVIT_RENDERER3D_SHADERS "")
-if(NAVIT_USE_QUICK3D)
+if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
     target_sources(
         graphics_qt
         PRIVATE ../renderer3d/label_overlay_controller.cpp
@@ -53,16 +54,17 @@ if(NAVIT_USE_QUICK3D)
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
-                ../renderer3d/mesh_geometry.cpp
-                ../renderer3d/mesh_geometry.h
-                ../renderer3d/route_geometry.cpp
-                ../renderer3d/route_geometry.h
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_builder.h
-                ../renderer3d/tile_selection.cpp
-                ../renderer3d/vehicle_marker_geometry.cpp
-                ../renderer3d/vehicle_marker_geometry.h)
+                ../renderer3d/tile_selection.cpp)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+if(NAVIT_USE_QUICK3D)
+    target_sources(
+        graphics_qt
+        PRIVATE ../renderer3d/mesh_geometry.cpp ../renderer3d/mesh_geometry.h ../renderer3d/route_geometry.cpp
+                ../renderer3d/route_geometry.h ../renderer3d/vehicle_marker_geometry.cpp
+                ../renderer3d/vehicle_marker_geometry.h)
     target_compile_definitions(graphics_qt PUBLIC HAVE_QUICK3D=1)
     set(NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapView3D.qml)
     foreach(SHADER map.vert map.frag route.vert route.frag)
@@ -71,10 +73,28 @@ if(NAVIT_USE_QUICK3D)
         list(APPEND NAVIT_RENDERER3D_SHADERS "${SHADER_PATH}")
     endforeach()
 endif()
+if(NAVIT_USE_GPU_RENDERER)
+    target_sources(graphics_qt PRIVATE ../renderer3d/map_renderer.cpp ../renderer3d/map_renderer.h)
+    target_compile_definitions(graphics_qt PUBLIC HAVE_GPU_RENDERER=1)
+    qt_add_shaders(
+        graphics_qt
+        map_shaders
+        PREFIX
+        /NavitGUI/shaders
+        FILES
+        ../renderer3d/shaders/tile.vert
+        ../renderer3d/shaders/tile.frag
+        OUTPUTS
+        tile.vert.qsb
+        tile.frag.qsb)
+endif()
 
 target_link_libraries(graphics_qt PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
 if(NAVIT_USE_QUICK3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
+endif()
+if(NAVIT_USE_GPU_RENDERER)
+    target_link_libraries(graphics_qt PRIVATE Qt6::GuiPrivate)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)
