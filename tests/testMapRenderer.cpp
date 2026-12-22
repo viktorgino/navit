@@ -461,13 +461,13 @@ class TestMapRenderer : public QObject {
         QCOMPARE(draw(make_camera(9, 0, 60), Qt::blue).pixelColor(5, 5), QColor(200, 100, 50));
         QCOMPARE(draw(make_camera(9, 0, 30), Qt::black).pixelColor(5, 5), QColor(100, 50, 25));
         /* its upper edge is further away than the fog begins, but the horizon isn't in view */
-        const MapCamera camera = make_camera(16, 0, 66);
+        const MapCamera camera = make_camera(16, 0, 67.5);
         const QImage image = draw(camera, Qt::blue);
         QCOMPARE(color_at(image, QPointF(100, 500)), QColor(Qt::black));
         for (const double x : {100., 400.}) {
             const QPointF position(x, 0);
             const double depth = camera.depth(*camera.screenToGround(position + QPointF(0.5, 0.5)));
-            const double t = (depth / camera.clipFar() - 0.3) / 0.55, fog = t * t * (3 - 2 * t);
+            const double t = (depth / camera.clipFar() - 0.43) / 0.52, fog = t * t * (3 - 2 * t);
             QVERIFY(fog > 0.3 && fog < 0.7);
             QCOMPARE(color_at(image, position).red(), qRound(200 * fog));
         }

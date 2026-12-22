@@ -276,8 +276,8 @@ bool MapRenderer::updateUniforms(const Draws &draws, QRhiResourceUpdateBatch *up
 
     FrameValues frame{};
     copy_color(m_frame.horizon, frame.fogColor);
-    frame.fogNear = static_cast<float>(m_frame.camera.clipFar() * 0.3);
-    frame.fogFar = static_cast<float>(m_frame.camera.clipFar() * 0.85);
+    frame.fogNear = static_cast<float>(m_frame.camera.clipFar() * 0.43);
+    frame.fogFar = static_cast<float>(m_frame.camera.clipFar() * 0.95);
     frame.fogStrength = currentFog();
 
     QByteArray data(stride * (count + 1), 0);

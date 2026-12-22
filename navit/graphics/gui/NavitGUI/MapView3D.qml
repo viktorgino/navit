@@ -11,8 +11,8 @@ MapViewBase {
     readonly property alias view: view3D
     readonly property vector3d routePosition: Qt.vector3d(routeGeometry.origin.x - root.controller.origin.x, 0, root.controller.origin.y - routeGeometry.origin.y)
     readonly property real fogStrength: Math.max(0, Math.min(1, (root.controller.currentPitch - 20) / 20))
-    readonly property real fogNear: root.controller.clipFar * 0.3
-    readonly property real fogFar: root.controller.clipFar * 0.85
+    readonly property real fogNear: root.controller.clipFar * 0.43
+    readonly property real fogFar: root.controller.clipFar * 0.95
 
     // A material would convert a property with the type color, and it would be darker
     function toVector(value: color) : vector3d {
