@@ -72,9 +72,8 @@ void SearchService::search(std::vector<Map> maps, SearchRequest request) {
 void SearchService::searchPois(std::vector<Map> maps, PoiRequest request) {
     start<PoiResult>(
         [maps = std::move(maps), request = std::move(request)](
-            const std::function<void(PoiResult)> &found, const SearchProgress &progress, const auto &) {
-            search_pois(maps, request, found, progress);
-        },
+            const std::function<void(PoiResult)> &found, const SearchProgress &progress,
+            const std::atomic<bool> &canceled) { search_pois(maps, request, found, progress, &canceled); },
         [this](const QList<PoiResult> &results) { emit poisFound(results); });
 }
 

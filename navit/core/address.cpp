@@ -26,6 +26,9 @@ static constexpr double far_town_margin = 2000;
 static constexpr int order_of_towns = 8;
 static constexpr int order_of_everything = 18;
 
+/** Towns with more inhabitants can have districts and several postal codes */
+static constexpr item_type large_town = type_town_label_2e4;
+
 QString Address::toString() const {
     const auto join = [](const QString &a, const QString &b) {
         return a.isEmpty() || b.isEmpty() ? a + b : a + ' ' + b;
@@ -66,6 +69,7 @@ struct Closest {
 struct Boundary {
     QString name;
     PointList line;
+    const MapDriver *map = nullptr;
     double size = std::numeric_limits<double>::max();
 
     void add(MapItem &item, Point2i place) {
@@ -83,6 +87,7 @@ struct Boundary {
         }
         name = text;
         line = std::move(new_line);
+        map = item.ref().map;
         size = new_size;
     }
 };
@@ -120,29 +125,65 @@ std::optional<AddressFinder::Town> AddressFinder::read(MapItem &item) {
     return ret.name.isEmpty() ? std::nullopt : std::make_optional(std::move(ret));
 }
 
-/**
- * @brief Get the town that a place belongs to most likely
- *
- * A large town reaches further than a small one, so that it isn't always the closest one.
- */
-const AddressFinder::Town *AddressFinder::closest(
-    const std::vector<Town> &towns, Point2i place, enum projection pro, double max_distance, bool districts) {
+/** Below 1 if a place is as close to the center of a town as most of its houses are */
+double AddressFinder::relativeDistance(const Town &town, Point2i place, enum projection pro) {
+    return map_distance(pro, place, town.position) / town_radius(town.item.type);
+}
+
+const AddressFinder::Town *AddressFinder::closestDistrict(
+    const std::vector<Town> &towns, Point2i place, enum projection pro, const QString &name) {
     const Town *ret = nullptr;
-    double best = std::numeric_limits<double>::max();
+    double best = max_town_distance;
     for (const Town &town : towns) {
-        if (town.isDistrict() != districts || (!districts && !has_inhabitants(town.item.type))) continue;
+        if (!town.isDistrict() || (!name.isEmpty() && town.name != name)) continue;
         const double distance = map_distance(pro, place, town.position);
-        if (distance > max_distance) continue;
-        const double relative = districts ? distance : distance / town_radius(town.item.type);
-        if (relative >= best) continue;
-        best = relative;
+        if (distance > best) continue;
+        best = distance;
         ret = &town;
     }
     return ret;
 }
 
-/** Find a town for a place that has none within max_town_distance */
-const AddressFinder::Town *AddressFinder::townFarAway(Point2i place, enum projection pro) {
+/** Get the town that a place belongs to most likely. The next village isn't always the right one if there is a city. */
+const AddressFinder::Town *AddressFinder::likelyTown(
+    const std::vector<Town> &towns, Point2i place, enum projection pro, double max_distance) {
+    const Town *ret = nullptr;
+    double best = std::numeric_limits<double>::max();
+    for (const Town &town : towns) {
+        if (town.isDistrict() || !has_inhabitants(town.item.type)) continue;
+        if (map_distance(pro, place, town.position) > max_distance) continue;
+        const double distance = relativeDistance(town, place, pro);
+        if (distance >= best) continue;
+        best = distance;
+        ret = &town;
+    }
+    return ret;
+}
+
+/**
+ * @brief Check whether a place can belong to the closest district
+ *
+ * @param boundary The one of the town that has the place, empty if it isn't known
+ */
+bool AddressFinder::canHaveDistrict(
+    const Town &district, const std::vector<Town> &towns, std::span<const Point2i> boundary, Point2i place,
+    enum projection pro) {
+    if (!boundary.empty()) return is_inside(boundary, district.position);
+    /* the district may be the one of a city that begins behind the village */
+    const Town *const town = likelyTown(towns, place, pro, map_distance(pro, place, district.position));
+    if (!town || relativeDistance(*town, place, pro) >= relativeDistance(district, place, pro)) return true;
+    return district.town.isEmpty() ? town->item.type >= large_town : town->name == district.town;
+}
+
+/**
+ * @brief Find the town if the map doesn't tell which one it is
+ *
+ * @param nearby The towns within max_town_distance. That isn't enough: the center of the city can be further away than
+ * the one of a hamlet that is a part of it.
+ */
+const AddressFinder::Town *AddressFinder::guessTown(
+    const std::vector<Town> &nearby, Point2i place, enum projection pro) {
+    const Town *const near = likelyTown(nearby, place, pro, max_town_distance);
     const CoordRect needed = area_around(place, pro, max_far_town_distance);
     const CoordRect &known = m_towns.area;
     const bool is_known = pro == m_towns.pro && known.contains({needed.left, needed.bottom}) &&
@@ -159,25 +200,37 @@ const AddressFinder::Town *AddressFinder::townFarAway(Point2i place, enum projec
                 if (std::optional<Town> town = read(*item)) m_towns.towns.push_back(std::move(*town));
             }
         }
-        if (const Town *town = closest(m_towns.towns, place, pro, max_far_town_distance, false)) return town;
+        const Town *const far = likelyTown(m_towns.towns, place, pro, max_far_town_distance);
+        if (near && far) return relativeDistance(*far, place, pro) < relativeDistance(*near, place, pro) ? far : near;
+        if (near || far) return near ? near : far;
     }
     return nullptr;
+}
+
+/** @return The name of the country of a map that has a single one, like most of them. Empty if it has several ones. */
+QString AddressFinder::countryOf(const MapDriver *map) const {
+    const auto ids = m_country_ids.find(map);
+    if (ids == m_country_ids.end()) return {};
+    const int id = ids->second.front();
+    if (std::ranges::any_of(ids->second, [id](int other) { return other != id; })) return {};
+    const Country *country = find_country(id);
+    return country ? country->localName() : QString();
 }
 
 /** @return The name of the country that a town belongs to, empty if the map doesn't tell it */
 QString AddressFinder::country(const Town &town, enum projection pro) {
     const auto known = m_countries.find(town.item);
     if (known != m_countries.end()) return known->second;
-    const auto map = std::ranges::find(m_maps, town.item.map, [](const Map &m) { return &m.driver(); });
-    const auto ids = m_country_ids.find(town.item.map);
-    int id = 0;
-    if (map != m_maps.end() && ids != m_country_ids.end()) {
-        /* most of the maps have a single one */
-        const bool is_single = std::ranges::all_of(ids->second, [&](int i) { return i == ids->second.front(); });
-        id = is_single ? ids->second.front() : findCountry(*map, ids->second, town, pro);
+    QString name = countryOf(town.item.map);
+    if (name.isEmpty()) {
+        const auto map = std::ranges::find(m_maps, town.item.map, [](const Map &m) { return &m.driver(); });
+        const auto ids = m_country_ids.find(town.item.map);
+        if (map != m_maps.end() && ids != m_country_ids.end()) {
+            if (const Country *found = find_country(findCountry(*map, ids->second, town, pro)))
+                name = found->localName();
+        }
     }
-    const Country *found = find_country(id);
-    return m_countries[town.item] = found ? found->localName() : QString();
+    return m_countries[town.item] = name;
 }
 
 /** Look for a town in the index of the map, which has the towns of each country. There is nothing else that tells it.
@@ -245,8 +298,11 @@ Address AddressFinder::find(Point2i place, enum projection pro) {
     ret.house_number = house.text;
     ret.street = house.text.isEmpty() ? street.text : street_of_house;
     ret.near_street = house.text.isEmpty() && street.distance > max_street_distance;
-    const Town *const district = closest(towns, place, pro, max_town_distance, true);
-    ret.district = district && district_boundary.name.isEmpty() ? district->name : district_boundary.name;
+    const Town *district = closestDistrict(towns, place, pro, district_boundary.name);
+    if (district && district_boundary.name.isEmpty() &&
+        !canHaveDistrict(*district, towns, town_boundary.line, place, pro))
+        district = nullptr;
+    ret.district = district ? district->name : district_boundary.name;
 
     /* the label tells more about the town than its name */
     const auto find_label = [&](const auto &matches) {
@@ -266,26 +322,23 @@ Address AddressFinder::find(Point2i place, enum projection pro) {
         const auto is_in_town = [&](const Town &town) { return is_inside(town_boundary.line, town.position); };
         label = find_label([&](const Town &town) { return town.name == ret.town && is_in_town(town); });
         in_country = label ? label : find_label(is_in_town);
+        if (!in_country) ret.country = countryOf(town_boundary.map);
     }
     else if (district && !district->town.isEmpty()) {
         ret.town = district->town;
         in_country = district;
     }
     else {
-        label = closest(towns, place, pro, max_town_distance, false);
-        if (!label) {
-            label = townFarAway(place, pro);
-            ret.near_town = label && map_distance(pro, place, label->position) > town_radius(label->item.type);
-        }
+        label = guessTown(towns, place, pro);
+        ret.near_town = label && relativeDistance(*label, place, pro) > 1;
         if (label) ret.town = label->name;
         in_country = label;
     }
     if (in_country) ret.country = country(*in_country, pro);
 
     if (!house.text.isEmpty()) ret.postal = postal_of_house;
-    /* a town with more inhabitants can have several postal codes, and the map has only one of them */
-    if (ret.postal.isEmpty() && label && !ret.near_town && label->item.type < type_town_label_2e4)
-        ret.postal = label->postal;
+    /* the map has only one of the postal codes of a town */
+    if (ret.postal.isEmpty() && label && !ret.near_town && label->item.type < large_town) ret.postal = label->postal;
     return ret;
 }
 

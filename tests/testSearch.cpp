@@ -83,12 +83,14 @@ static const char *const west_map =
     "10.0012 50.0002 type=house_number house_number=22 postal=10119\n"
     "10.0002 50.0002 type=poi_cafe label=Cafe\n"
     "10.0008 50.0002 type=poi_bank label=Bank house_number=18 street_name=\"City Street\" postal=10118\n"
+    "10.0000 50.0300 type=town_label_2e2 label=Hamlet\n"
     "10.0000 50.0700 type=district_label label=Suburb town_name=Bigtown\n"
     "10.0000 50.0750 type=town_label_2e3 label=Nearby town_postal=10500\n"
     "10.0000 50.2000 type=town_label_2e3 label=Village town_postal=36001\n"
     /* the center of Smallville is further away from its boundary than the one of Hill, which is outside */
     "10.2300 50.2300 type=town_label_2e3 label=Smallville town_postal=36002\n"
     "10.1995 50.2020 type=town_label_2e3 label=Hill town_postal=36003\n"
+    "10.2510 50.2200 type=district_label label=Outskirts\n"
     /* the next country begins at 10.5 */
     "10.3990 50.2000 type=town_label_2e2 label=Border\n"
     "type=countryindex country_id=276\n"
@@ -96,7 +98,8 @@ static const char *const west_map =
     "type=street_1_land label=\"Long Road\"\n10.0000 50.2005\n10.0600 50.2005\n"
     "type=poly_place1 label=Northside\n9.9950 50.0050\n10.0050 50.0050\n10.0050 50.0100\n9.9950 50.0100\n"
     "type=poly_place3 label=Smallville\n10.2000 50.2000\n10.2500 50.2000\n10.2500 50.2400\n10.2000 50.2400\n"
-    "type=poly_place6 label=\"Great County\"\n10.1500 50.1500\n10.3000 50.1500\n10.3000 50.3000\n10.1500 50.3000\n";
+    "type=poly_place6 label=\"Great County\"\n10.1500 50.1500\n10.3000 50.1500\n10.3000 50.3000\n10.1500 50.3000\n"
+    "type=poly_place5 label=Newtown\n10.1000 50.4000\n10.1100 50.4000\n10.1100 50.4100\n10.1000 50.4100\n";
 static const char *const east_map =
     "10.5030 50.2000 type=town_label_2e3 label=Easton town_postal=4020\n"
     "type=countryindex country_id=40\n"
@@ -360,12 +363,17 @@ class TestSearch : public QObject {
         row("closer to a farm than to the city", 50.0002, 10.0035, "City Street, Bigtown, Germany");
         row("near a street", 50.0020, 9.9950, "Near City Street, Bigtown, Germany");
         row("boundary of a district", 50.0080, 10.0000, "Northside, Bigtown, Germany");
-        row("district knows its town", 50.0730, 10.0000, "Suburb, Bigtown, Germany");
+        row("district knows its town", 50.0710, 10.0000, "Suburb, Bigtown, Germany");
+        row("village next to a district", 50.0740, 10.0000, "10500 Nearby, Germany");
+        row("in the city, a hamlet is closer than its center", 50.0270, 10.0000, "Bigtown, Germany");
+        row("in the hamlet", 50.0295, 10.0000, "Hamlet, Germany");
         row("village", 50.2006, 10.0020, "Long Road, 36001 Village, Germany");
         row("village without a street", 50.1930, 10.0000, "36001 Village, Germany");
         row("rural street", 50.2006, 10.0550, "Long Road, Village, Germany");
         row("rural", 50.2400, 10.0000, "Near Village, Germany");
         row("smallest boundary", 50.2020, 10.2005, "36002 Smallville, Germany");
+        row("district outside of the boundary", 50.2200, 10.2490, "36002 Smallville, Germany");
+        row("nothing but a boundary", 50.4050, 10.1050, "Newtown, Germany");
         row("outside of the boundary", 50.2020, 10.1996, "Great County, Germany");
         row("boundary without a label", 50.1600, 10.2900, "Great County, Germany");
         row("only the name of a field", 50.0080, 10.0400, "Bigtown, Germany");
@@ -405,9 +413,12 @@ class TestSearch : public QObject {
             finder.find(*from_geo(projection_mg, {lat, lng}), projection_mg);
             return log->count() - std::exchange(before, log->count());
         };
-        const int once = read(50.0002, 10.0002); /* there is no index, everything is read each time */
+        /* there is no index, everything is read each time. The boundary of the town is known here. */
+        const int once = read(50.2020, 10.2005);
         QVERIFY(once > 20);
-        QCOMPARE(read(50.2020, 10.2005), once); /* the center of the town is far away, but its boundary is known */
+        QCOMPARE(read(50.0710, 10.0000), once); /* the district knows its town */
+        QCOMPARE(read(50.0002, 10.0002), 2 * once);
+        QCOMPARE(read(50.0100, 10.0100), once);
         QCOMPARE(read(50.2400, 10.0000), 2 * once);
         QCOMPARE(read(50.2390, 10.0100), once);
         QCOMPARE(read(50.1000, 10.0000), 2 * once);
@@ -498,6 +509,35 @@ class TestSearch : public QObject {
         QTest::qWait(50);
         QCOMPARE(addresses.size(), 1);
         QCOMPARE(finished.size(), 1);
+    }
+
+    /** Also while it reads the map for the address of a result */
+    void serviceCancelsPois() {
+        const auto log = std::make_shared<RecordingMap::Log>();
+        const std::vector<Map> maps = {Map(std::make_shared<RecordingMap>(m_maps[0], log), {})};
+        const PoiRequest request{{{1278908, 6116704}, projection_mg}, 5000};
+        /* no results, no addresses */
+        search_pois(maps, {request.center, request.distance, {}, 0}, [](const PoiResult &) {}, [] { return true; });
+        const int in_address = log->count() + 5;
+
+        SearchService service;
+        QSemaphore started, go_on;
+        std::atomic<int> items = 0;
+        log->beforeItem = [&] {
+            if (++items != in_address) return;
+            started.release();
+            go_on.acquire();
+        };
+        QSignalSpy finished(&service, &SearchService::finished), found(&service, &SearchService::poisFound);
+        service.searchPois(maps, request);
+        started.acquire();
+        service.cancel();
+        go_on.release();
+        /* begins after the other one has ended */
+        service.findAddress({}, hauptstrasse);
+        QVERIFY(finished.wait());
+        QCOMPARE(items, in_address);
+        QCOMPARE(found.size(), 0);
     }
 
     void findsPois() {

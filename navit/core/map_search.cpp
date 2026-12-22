@@ -203,12 +203,12 @@ void search_maps(
 
 void search_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
-    const SearchProgress &progress) {
+    const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
     const Point2i center = request.center.point;
     std::vector<PoiResult> results;
 
-    MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro});
+    MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro}, canceled);
     while (MapItem *item = cursor.next()) {
         if (!progress()) return;
         const ItemType type = item->type();
@@ -234,7 +234,7 @@ void search_pois(
 
     std::ranges::stable_sort(results, {}, &PoiResult::distance);
     if (results.size() > request.limit) results.resize(request.limit);
-    AddressFinder finder(maps);
+    AddressFinder finder(maps, canceled);
     for (PoiResult &result : results) {
         if (!progress()) return;
         Address address = finder.find(result.position.point, pro);

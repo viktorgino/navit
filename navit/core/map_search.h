@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -82,7 +83,8 @@ struct PoiRequest {
  * @brief Get the points of interest around a position
  *
  * @param found Is called with the results, the closest one is the first. Finding their addresses takes some time.
+ * @param canceled Return as soon as this is set, `progress` is only called now and then
  */
 void search_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
-    const SearchProgress &progress);
+    const SearchProgress &progress, const std::atomic<bool> *canceled = nullptr);
