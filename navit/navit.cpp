@@ -1137,6 +1137,9 @@ void Navit::findWayAhead(NavitVehicleState &state) {
     state.ahead = std::move(way.line);
     state.progress = way.progress;
     state.lead = way.lead;
+    const Navigation *navigation = m_plugins.getNavigation();
+    state.maneuvers = way.progress && navigation ? navigation->placesAhead(*route->route, *way.progress)
+                                                 : std::vector<ManeuverPlace>();
 }
 
 /** The vehicle takes another way if there is another route. Its next position would be too late for that. */

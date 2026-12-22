@@ -779,6 +779,7 @@ class TestGui : public QObject {
         QTRY_VERIFY(m_navit->getVehicleState().valid);
         QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() > 0);
         QTRY_VERIFY(m_navit->getVehicleState().progress && !m_navit->getVehicleState().ahead.empty());
+        QVERIFY(!m_navit->getVehicleState().maneuvers.empty());
         QVERIFY(std::chrono::steady_clock::now() - m_navit->getVehicleState().time < std::chrono::seconds(30));
         m_window->grabWindow();
         m_navit->set_destination(nullptr, nullptr, 0);

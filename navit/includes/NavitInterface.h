@@ -48,6 +48,8 @@ struct NavitVehicleState {
     /** Where it is on the route, nothing if it doesn't follow one */
     std::optional<RouteProgress> progress = std::nullopt;
     double lead = 0; /**< How far the position is before the one of the progress, see WayAhead::lead */
+    /** What the driver has to do next on the route, empty without a progress. See Navigation::placesAhead(). */
+    std::vector<ManeuverPlace> maneuvers = {};
 
     /** Nothing if it isn't known */
     std::optional<GeoCoord> knownPosition() const {

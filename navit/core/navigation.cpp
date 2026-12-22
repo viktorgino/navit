@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <unordered_map>
 #include <utility>
 
@@ -161,6 +162,33 @@ QList<Maneuver> Navigation::maneuvers(std::size_t count) const {
 std::optional<Maneuver> Navigation::nextManeuver() const {
     const QList<Maneuver> next = maneuvers(1);
     return next.isEmpty() ? std::nullopt : std::make_optional(next.first());
+}
+
+std::vector<ManeuverPlace> Navigation::placesAhead(const RouteResult &route, const RouteProgress &progress) const {
+    /* in meters, a vehicle that is shown further behind its position doesn't exist */
+    constexpr int behind = 100;
+    /* the next one, one that is shown together with it, and the same after the next position */
+    constexpr int max_count = 4;
+
+    const std::vector<RouteManeuver> &all = route.maneuvers;
+    const int driven = route.totalDistance - progress.remainingDistance;
+    auto it = std::ranges::partition_point(all, [&](const RouteManeuver &m) { return m.segment < progress.segment; });
+    while (it != all.begin() && std::prev(it)->distanceTo > driven - behind) --it;
+
+    std::vector<ManeuverPlace> ret;
+    for (int count = 0; it != all.end() && count < max_count; ++it) {
+        if (it->onlyTurnAround || it->firstSegment > progress.segment || it->action == ManeuverAction::None ||
+            it->action == ManeuverAction::Straight || it->action == ManeuverAction::MergeLeft ||
+            it->action == ManeuverAction::MergeRight)
+            continue;
+        ret.push_back(
+            {.position =
+                 route.pro == projection_mg ? it->position : convert_projection(it->position, route.pro, projection_mg),
+             .remainingDistance = route.totalDistance - it->distanceTo,
+             .announceDistance = announceThreshold(it->roadType).level1});
+        if (it->segment >= progress.segment) count++;
+    }
+    return ret;
 }
 
 QString Navigation::statusName(NavigationStatus st) {

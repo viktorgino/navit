@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 #include <QList>
 #include <QMetaType>
@@ -105,6 +106,17 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      */
     QList<Maneuver> maneuvers(std::size_t count = std::numeric_limits<std::size_t>::max()) const;
     std::optional<Maneuver> nextManeuver() const;
+    /**
+     * @brief Get the places of the next maneuvers, for a view that comes closer there
+     *
+     * The ones that were just passed are also part of it, because the vehicle that is shown may not be there yet.
+     * Where the driver has nothing to decide is left out: who drives onto a motorway wants to see more of it, and not
+     * less.
+     *
+     * @param route Doesn't have to be the current one any more
+     * @return In the order of the way, only a few of them
+     */
+    std::vector<ManeuverPlace> placesAhead(const RouteResult &route, const RouteProgress &progress) const;
 
     /** Human-readable name for a NavigationStatus */
     static QString statusName(NavigationStatus status);

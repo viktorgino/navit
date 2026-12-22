@@ -66,6 +66,18 @@ struct RouteManeuver {
 };
 
 /**
+ * @brief A maneuver that the map shows from close, see Navigation::placesAhead()
+ */
+struct ManeuverPlace {
+    Point2i position{}; /**< In projection_mg */
+    int remainingDistance =
+        0; /**< From there to the last destination in meters, like RouteProgress::remainingDistance */
+    int announceDistance = 0; /**< AnnounceThreshold::level1, it is shown from there on */
+
+    bool operator==(const ManeuverPlace &) const = default;
+};
+
+/**
  * @brief Find everything that the driver has to do on a route
  *
  * Reads the names of all streets on the way from the map. This takes a while, so it is done where the route is

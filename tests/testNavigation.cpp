@@ -318,13 +318,74 @@ class TestNavigation : public QObject {
         router.setPosition(makePoint(48.1030, 11.5050), projection_mg, false);
         QCOMPARE(actions(), (QList{RoundaboutExit, Arrive}));
         QCOMPARE_LT(nav.nextManeuver()->distance, distance);
+        /* that one isn't shown before, either */
+        QCOMPARE(nav.placesAhead(*router.result(), router.state().progress).size(), size_t(2));
         for (const auto &[lat, lng] : {std::pair(48.1045, 11.5055), std::pair(48.1055, 11.5055)}) {
             router.setPosition(makePoint(lat, lng), projection_mg, false);
             QCOMPARE(actions(), (QList{SlightRight, Arrive}));
             QCOMPARE(nav.nextManeuver()->streetName, "North Road");
+            QCOMPARE_GE(nav.placesAhead(*router.result(), router.state().progress).size(), size_t(2));
         }
         router.setPosition(makePoint(48.1070, 11.5050), projection_mg, false);
         QCOMPARE(actions(), QList{Arrive});
+    }
+
+    /** The view of the map comes closer there */
+    void knowsThePlacesOfTheNextManeuvers() {
+        const SyntheticMap m = openTextMap(
+            "places.txt",
+            "type=street_1_city street_name=\"First Street\"\n11.5000 48.1000\n11.5100 48.1000\n"
+            "type=street_1_city street_name=\"Other Street\"\n11.5100 48.1000\n11.5150 48.1000\n"
+            "type=ramp\n11.5100 48.1000\n11.5100 48.1050\n11.5101 48.1100\n"
+            "type=highway_land street_name_systematic=\"A 1\"\n11.5100 48.0900\n11.5101 48.1100\n"
+            "type=highway_land street_name_systematic=\"A 1\"\n11.5101 48.1100\n11.5101 48.1300\n"
+            "type=highway_land street_name_systematic=\"A 1\"\n11.5101 48.1300\n11.5101 48.1500\n"
+            "type=ramp\n11.5101 48.1300\n11.5130 48.1320\n"
+            "type=street_3_city street_name=\"Last Street\"\n11.5130 48.1320\n11.5100 48.1330\n"
+            "type=street_3_city street_name=\"Last Street\"\n11.5130 48.1320\n11.5160 48.1310\n");
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setAnnounceThreshold(type_highway_land, {300, 1500, 2000});
+        nav.setRouter(&router);
+        router.setPosition(makePoint(48.1000, 11.5010), projection_mg, false);
+        router.setDestination({makePoint(48.1311, 11.5157), projection_mg, {}}, false);
+
+        std::vector<ManeuverPlace> expected;
+        QList<ManeuverAction> actions;
+        for (const Maneuver &maneuver : nav.maneuvers()) {
+            actions << maneuver.action;
+            /* there is nothing to decide where the ramp becomes the motorway */
+            if (maneuver.action != ManeuverAction::MergeLeft && maneuver.action != ManeuverAction::MergeRight) {
+                expected.push_back(
+                    {maneuver.position, router.result()->totalDistance - maneuver.distanceTo,
+                     maneuver.announceAt.level1});
+            }
+        }
+        QCOMPARE(actions.size(), 5);
+        QCOMPARE(expected.size(), size_t(4));
+        const auto places = [&] {
+            const RouteState state = router.state();
+            return nav.placesAhead(*state.route, state.progress);
+        };
+        QCOMPARE(places(), expected);
+        QCOMPARE(expected[0].position, makePoint(48.1000, 11.5100));
+        QCOMPARE(expected[0].announceDistance, 100);
+        QCOMPARE(expected[1].announceDistance, 1500);
+        QCOMPARE(expected[3].remainingDistance, 0);
+        /* the distance to a place is the difference to the one of the vehicle */
+        QCOMPARE(
+            router.state().progress.remainingDistance - expected[0].remainingDistance, nav.nextManeuver()->distance);
+
+        /* the shown vehicle may still be before a maneuver that was passed by the last position */
+        router.setPosition(makePoint(48.1005, 11.5100), projection_mg, false);
+        QCOMPARE(nav.maneuvers().size(), 4);
+        QCOMPARE(places(), expected);
+        router.setPosition(makePoint(48.1015, 11.5100), projection_mg, false);
+        expected.erase(expected.begin());
+        QCOMPARE(places(), expected);
     }
 
     /** The maneuvers belong to the route. A position only changes the distances, and leaves the ones behind it out. */
