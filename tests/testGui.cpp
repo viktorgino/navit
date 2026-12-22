@@ -134,16 +134,11 @@ class TestGui : public QObject {
     }
 
     void showsTheMap() {
-        /* there is a second run with this renderer, see CMakeLists.txt */
-        if (qgetenv("NAVIT_RENDERER") == "gpu") {
-            QVERIFY(findItem("MapViewGpu"));
-            QVERIFY(!findItem("MapView2D"));
-        }
-        else {
-            QTRY_VERIFY(m_navit->get_width() > 0);
-            QCOMPARE(QSize(m_navit->get_width(), m_navit->get_height()), m_window->size());
-            QVERIFY(findItem("MapView2D"));
-        }
+        /* the default one needs graphics hardware, this is used instead */
+        QCOMPARE(m_config.renderer, "gpu");
+        QVERIFY(findItem("MapView2D"));
+        QTRY_VERIFY(m_navit->get_width() > 0);
+        QCOMPARE(QSize(m_navit->get_width(), m_navit->get_height()), m_window->size());
         QTRY_VERIFY(hasContent(m_window->grabWindow()));
     }
 
@@ -256,6 +251,18 @@ class TestGui : public QObject {
             m_window->grabWindow();
         }
     }
+
+#ifdef HAVE_GPU_RENDERER
+    /** It stays empty here, but everything that uses the map has to work with it */
+    void viewForGraphicsHardwareFits() {
+        QQuickItem *loader = findItem("MapView2D")->parentItem();
+        QVERIFY(loader->setProperty("source", QUrl("qrc:/NavitGUI/MapViewGpu.qml")));
+        QVERIFY(findItem("MapViewGpu"));
+        QVERIFY(!findItem("MapView2D"));
+        opensTheMenus();
+        calculatesARoute();
+    }
+#endif
 
     void hasNoWarnings() { QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n'))); }
 

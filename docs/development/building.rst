@@ -17,8 +17,8 @@ Required:
 Optional, CMake uses them if they are installed:
 
 * Qt Shader Tools and the private headers of Qt Gui, with Qt 6.7 or newer: the map with a 3D view, see ``"renderer"`` in
-  the configuration. Only the program ``qsb`` of Qt Shader Tools is used, and only during the build. Without them, Navit
-  draws the map in 2D.
+  the configuration. Only the program ``qsb`` of Qt Shader Tools is used, and only during the build. Without them and
+  without Qt Quick 3D, Navit draws the map in 2D.
 * Qt Quick 3D: another way to draw the same 3D view, only to compare them. See ``NAVIT_ENABLE_QUICK3D``.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
@@ -102,7 +102,8 @@ Navit itself can be a bit faster. The last column is the part for copying the fi
 ``--map`` it draws a generated town, which is the same one on all devices.
 
 The graphics card of a computer can be tested, too. These tests draw the map with all interfaces that are available and
-skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there:
+skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there. The environment variable
+``NAVIT_TEST_GPU`` contains the interfaces that must not be skipped, for example ``NAVIT_TEST_GPU=opengl,vulkan``:
 
 .. code-block:: bash
 

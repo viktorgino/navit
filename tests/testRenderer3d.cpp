@@ -127,21 +127,26 @@ class TestRenderer3d : public QObject {
         m_builder = std::make_shared<TileBuilder>(maps);
     }
 
-    /** Both "gpu" and "quick3d" use the graphics hardware, whichever Navit was built with */
+    /** Both "gpu" and "quick3d" use the graphics hardware if there is some, whichever Navit was built with */
     void selectsAnAvailableRenderer() {
         const auto *navit = m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(navit);
-        QCOMPARE(navit->renderer(), QString("cpu"));
 #ifdef HAVE_GPU_RENDERER
-        const QString gpu = "gpu";
+        QString gpu = "gpu";
 #else
-        const QString gpu = "quick3d";
+        QString gpu = "quick3d";
 #endif
 #ifdef HAVE_QUICK3D
-        const QString quick3d = "quick3d";
+        QString quick3d = "quick3d";
 #else
-        const QString quick3d = "gpu";
+        QString quick3d = "gpu";
 #endif
+        QQuickWindow window;
+        window.resize(10, 10);
+        if (window.grabWindow().isNull() ||
+            !QSGRendererInterface::isApiRhiBased(window.rendererInterface()->graphicsApi()))
+            gpu = quick3d = "cpu";
+        QCOMPARE(navit->renderer(), gpu);
         for (const auto &[configured, expected] :
              {std::pair("cpu", QString("cpu")), {"gpu", gpu}, {"quick3d", quick3d}}) {
             qputenv("NAVIT_RENDERER", configured);

@@ -1,6 +1,7 @@
 #include "navitcontroller.h"
 
 #include <QJSEngine>
+#include <QQuickWindow>
 
 /** There is only one core per process */
 static NavitController *instance = nullptr;
@@ -22,9 +23,16 @@ NavitController *NavitController::create(QQmlEngine *, QJSEngine *) {
     return instance;
 }
 
+/** Qt Quick draws with the processor if the platform has no graphics hardware, a map that needs it would be empty */
+static bool has_graphics_hardware() {
+    /* that is decided when the first window is made, this one is never shown */
+    const QQuickWindow window;
+    return QSGRendererInterface::isApiRhiBased(window.rendererInterface()->graphicsApi());
+}
+
 QString NavitController::renderer() const {
     const QString renderer = m_navit.getRenderer();
-    if (renderer == "cpu") return renderer;
+    if (renderer == "cpu" || !has_graphics_hardware()) return "cpu";
     /* the ones for the graphics hardware show the same map, so the other one is used if Navit was built without it */
 #ifdef HAVE_QUICK3D
     if (renderer == "quick3d") return renderer;

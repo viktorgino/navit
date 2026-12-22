@@ -28,6 +28,17 @@ Window {
 }
 )";
 
+/** The whole user interface, which chooses the view itself */
+static const char *const program_qml = R"(
+import QtQuick
+import QtQuick.Window
+import NavitGUI
+Window {
+    width: 640; height: 480; visible: true
+    MainLayout { anchors.fill: parent }
+}
+)";
+
 /** What the camera shows */
 struct Place {
     const char *name;
@@ -193,9 +204,10 @@ class TestMapView : public QObject {
      *
      * @param persistent Whether it keeps its buffers while it is hidden
      */
-    std::unique_ptr<QQuickWindow> createWindow(const QByteArray &api, bool persistent = true) const {
+    std::unique_ptr<QQuickWindow> createWindow(
+        const QByteArray &api, bool persistent = true, const char *qml = window_qml) const {
         if (!isAvailable(api)) return nullptr;
-        m_navit.engine().loadData(window_qml);
+        m_navit.engine().loadData(qml);
         const QList<QObject *> objects = m_navit.engine().rootObjects();
         std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(objects.value(objects.size() - 1)));
         if (!window) return nullptr;
@@ -363,6 +375,22 @@ class TestMapView : public QObject {
         offscreen->releaseHardware();
     }
 #endif
+
+    void programUsesTheGraphicsHardware_data() { addWindowApis(false); }
+    /** Without a renderer in the configuration or the environment */
+    void programUsesTheGraphicsHardware() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api, true, program_qml);
+        if (!window) QSKIP("There is no graphics hardware");
+        QQuickItem *item = nullptr;
+        for (QQuickItem *child : window->findChildren<QQuickItem *>()) {
+            if (QByteArray(child->metaObject()->className()).startsWith("MapViewGpu")) item = child;
+        }
+        QVERIFY(item);
+        const MapView view(item);
+        QVERIFY(view.show(center_place));
+        QVERIFY(view.isRouteIn(grabMap(*window, view)));
+    }
 
     void windowCanBeHidden_data() { addWindowApis(); }
     void windowCanBeHidden() {

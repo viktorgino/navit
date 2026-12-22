@@ -39,6 +39,7 @@ class TestConfigLoader : public QObject {
         QVERIFY2(ConfigLoader::loadNavit(path, cfg, &err), qPrintable(err));
         QVERIFY(!cfg.plugins.empty());
         QVERIFY(!cfg.default_layout.isEmpty());
+        QCOMPARE(cfg.renderer, "gpu");
         // "center": "5150 N 75 W" -> ~51.8333 N, -1.25 W
         QVERIFY(qAbs(cfg.center.lat - 51.8333) < 0.05);
         QVERIFY(qAbs(cfg.center.lng - (-1.25)) < 0.05);
@@ -76,11 +77,11 @@ class TestConfigLoader : public QObject {
         QTest::addColumn<QByteArray>("environment");
         QTest::addColumn<QString>("expected");
 
-        QTest::newRow("default") << QString() << QByteArray() << "cpu";
+        QTest::newRow("default") << QString() << QByteArray() << "gpu";
         QTest::newRow("cpu") << "cpu" << QByteArray() << "cpu";
         QTest::newRow("quick3d") << "quick3d" << QByteArray() << "quick3d";
         QTest::newRow("gpu") << "gpu" << QByteArray() << "gpu";
-        QTest::newRow("unknown") << "opengl" << QByteArray() << "cpu";
+        QTest::newRow("unknown") << "opengl" << QByteArray() << "gpu";
         QTest::newRow("environment") << "cpu" << QByteArray("quick3d") << "quick3d";
         QTest::newRow("unknown environment") << "quick3d" << QByteArray("opengl") << "quick3d";
     }

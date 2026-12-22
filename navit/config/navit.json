@@ -6,7 +6,7 @@
     "recent_dest": 250,
     "drag_bitmap": 0,
     "default_layout": "Car-Modern",
-    "renderer": "cpu",
+    "renderer": "gpu",
     "debug": [
         {
             "name": "navit",
