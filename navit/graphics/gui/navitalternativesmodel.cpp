@@ -21,18 +21,32 @@ void RouteChoicesReader::read() {
         /* the part behind the vehicle is the same for all of them */
         const int timeDone = state.route->totalTime - state.progress.remainingTime;
         const int distanceDone = state.route->totalDistance - state.progress.remainingDistance;
+        updatePassed(*state.route, state.progress);
         for (const std::shared_ptr<const RouteResult> &route : router->routes()) {
+            const RoadKindLengths roads = route->roadLengths.without(m_passed);
             choices.append(
                 {.number = route->number,
                  .seconds = std::max(route->totalTime - timeDone, 0) / 10,
                  .meters = std::max(route->totalDistance - distanceDone, 0),
-                 .roads = route->roadLengths,
-                 .unavoidable = route->unavoidable(),
+                 .roads = roads,
+                 .unavoidable = roads.kinds() & route->unavoidable(),
                  .current = route == state.route});
         }
     }
     const Navigation *navigation = m_navit.get_navigation();
     emit choicesRead(choices, navigation && navigation->isImperial());
+}
+
+void RouteChoicesReader::updatePassed(const RouteResult &route, const RouteProgress &progress) {
+    if (m_route != route.number || progress.segment < m_segment) {
+        m_route = route.number;
+        m_segment = 0;
+        m_passed = {};
+    }
+    for (; m_segment < progress.segment; ++m_segment) {
+        const RouteSegment &segment = route.segments[m_segment];
+        m_passed.add(road_kinds(segment.item.type, segment.flags), segment.length);
+    }
 }
 
 QHash<int, QByteArray> NavitAlternativesModel::roleNames() const {
@@ -146,7 +160,7 @@ void NavitAlternativesModel::show(const QList<RouteChoice> &choices, bool imperi
     /* a view keeps its position and the item that is touched while the vehicle moves */
     if (std::ranges::equal(choices, m_choices, {}, &RouteChoice::number, &RouteChoice::number)) {
         m_choices = choices;
-        emit dataChanged(index(0), index(count() - 1));
+        if (count()) emit dataChanged(index(0), index(count() - 1));
     }
     else {
         beginResetModel();

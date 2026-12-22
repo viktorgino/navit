@@ -704,6 +704,19 @@ class TestGraphicsQt : public QObject {
         QTRY_VERIFY(get(0, Model::MetersRole).toInt() < 6500);
         QCOMPARE(m_navit->get_route()->routes().size(), std::size_t(1));
 
+        /* the notice for the toll road disappears when it was passed */
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(model.count(), 3);
+        model.select(1);
+        QTRY_COMPARE(model.currentRow(), 1);
+        struct pcoord inside = place(51.5040, 2.025), behind = place(51.5, 2.105);
+        m_navit->set_position(&inside);
+        QTRY_COMPARE(model.count(), 1);
+        QCOMPARE(get(0, Model::NoticesRole).toStringList(), QStringList("Includes a toll road (7.1 km)"));
+        m_navit->set_position(&behind);
+        QTRY_COMPARE(get(0, Model::NoticesRole).toStringList(), QStringList());
+
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(model.count(), 0);
         QCOMPARE(model.currentRow(), -1);

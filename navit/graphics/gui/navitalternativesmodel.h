@@ -8,6 +8,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "core/core_thread.h"
+#include "core/route.h"
 #include "core/route_options.h"
 #include "navitcontroller.h"
 
@@ -16,8 +17,8 @@ struct RouteChoice {
     quint64 number = 0; /**< See RouteResult::number */
     int seconds = 0;    /**< From the vehicle to the destination */
     int meters = 0;
-    RoadKindLengths roads; /**< On the whole route */
-    RoadKinds unavoidable; /**< See RouteResult::unavoidable() */
+    RoadKindLengths roads; /**< Also from the vehicle, but the street where it is counts until its end */
+    RoadKinds unavoidable; /**< See RouteResult::unavoidable(), what the vehicle has passed isn't part of it */
     bool current = false;
 
     bool operator==(const RouteChoice &) const = default;
@@ -40,6 +41,12 @@ class RouteChoicesReader : public QObject {
 
    private:
     NavitInterface &m_navit;
+    /* what the vehicle has passed of the current route, so that not all of it has to be read for each position */
+    quint64 m_route = 0;
+    std::size_t m_segment = 0;
+    RoadKindLengths m_passed;
+
+    void updatePassed(const RouteResult &route, const RouteProgress &progress);
 };
 
 /**

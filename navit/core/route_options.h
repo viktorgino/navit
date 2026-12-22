@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -40,6 +41,13 @@ class RoadKindLengths {
         for (std::size_t i = 0; i < all_road_kinds.size(); ++i) {
             if (kinds.testFlag(all_road_kinds[i])) m_meters[i] += meters;
         }
+    }
+    /** What is left of a route when the vehicle has passed a part of it */
+    RoadKindLengths without(const RoadKindLengths &passed) const {
+        RoadKindLengths ret;
+        for (std::size_t i = 0; i < all_road_kinds.size(); ++i)
+            ret.m_meters[i] = std::max(m_meters[i] - passed.m_meters[i], 0);
+        return ret;
     }
     /** The kinds that aren't 0 */
     RoadKinds kinds() const {
