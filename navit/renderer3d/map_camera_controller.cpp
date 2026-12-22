@@ -382,7 +382,8 @@ void MapCameraController::updateVehicle(const GeoCoord &position, double heading
     m_vehicle_timer.start();
 
     const QPointF jump = coordinate - m_vehicle;
-    const bool jumps = !m_vehicle_valid || std::hypot(jump.x(), jump.y()) > 500 * mercator_scale(coordinate.y());
+    const bool jumps =
+        !m_vehicle_valid || std::hypot(jump.x(), jump.y()) > jump_distance * mercator_scale(coordinate.y());
     if (jumps) {
         /* it didn't drive there */
         m_vehicle = coordinate;

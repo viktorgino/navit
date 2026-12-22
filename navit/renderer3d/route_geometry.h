@@ -30,6 +30,8 @@ class RouteGeometry : public QQuick3DGeometry {
    private:
     QPointer<MapRoute> m_route;
     QPointF m_origin;
+    QByteArray m_vertices; /**< Of the whole route */
 
     void build();
+    void updateStart();
 };

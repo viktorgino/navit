@@ -82,6 +82,25 @@ static double mesh_area(const MeshData &mesh) {
     return mesh_area({vertices, vertex_count}, {indices, index_count});
 }
 
+/** The corners of the triangles that are drawn of a ribbon, and which way they are moved by its width */
+static std::vector<std::pair<QPointF, QPointF>> visible_corners(
+    const RouteRibbon &ribbon, const RouteRibbon::Start &start = {}) {
+    std::vector<std::pair<QPointF, QPointF>> ret;
+    const auto *vertices = reinterpret_cast<const RouteRibbon::Vertex *>(ribbon.vertices.constData());
+    const auto *indices = reinterpret_cast<const quint32 *>(ribbon.indices.constData());
+    for (const RouteRibbon::Part &part : ribbon.parts) {
+        for (quint32 i = std::max(part.firstIndex, start.firstIndex); i < part.firstIndex + part.indexCount; i++) {
+            const RouteRibbon::Vertex &v = vertices[indices[i]];
+            QPointF p = part.origin + QPointF(v.x, -v.z);
+            /* the same as the shader */
+            if (i < start.firstIndex + RouteRibbon::line_size)
+                p += start.direction * std::max(0.0, QPointF::dotProduct(start.coordinate - p, start.direction));
+            ret.emplace_back(p, QPointF(v.nx, -v.nz));
+        }
+    }
+    return ret;
+}
+
 static MapCamera make_camera(double zoom, double yaw, double pitch) {
     /* not on the border of a tile */
     return {
@@ -778,7 +797,8 @@ class TestRenderer3d : public QObject {
              {{9000, 9000}},
              {{8000, 8000}, {9000, 8500}}});
         QVERIFY(!route.isEmpty() && route.ribbon());
-        QCOMPARE(route.paths().size(), size_t(2)); /* a single point can't be drawn */
+        /* a single point can't be drawn */
+        QCOMPARE(visible_corners(*route.ribbon()).size(), size_t((3 * 2 + 2) * 3));
 
         controller.zoomToRoute();
         for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
@@ -817,6 +837,172 @@ class TestRenderer3d : public QObject {
         QVERIFY(has_only(4, 2, {paths[0][1], paths[0][2]}));
         QVERIFY(has_only(6, 2, {paths[1][0], paths[1][1]}));
         QVERIFY(RouteRibbon({}).parts.empty());
+        QCOMPARE(RouteRibbon({}).startAt({}).firstIndex, 0u);
+
+        /* the second line begins after the bend */
+        const RouteRibbon::Start start = ribbon.startAt({0, 1, {6000, 3000}});
+        QCOMPARE(start.firstIndex, 12u);
+        QCOMPARE(start.coordinate, QPointF(6000, 3000));
+        QCOMPARE(start.direction, QPointF(0, 1));
+        /* there is no line at the end of a path */
+        QCOMPARE(ribbon.startAt({0, 2, {6000, 7000}}).firstIndex, 18u);
+        QCOMPARE(ribbon.startAt({1, 0, {8000, 8000}}).firstIndex, 18u);
+        QCOMPARE(ribbon.startAt({1, 1, {9000, 8500}}).firstIndex, 24u);
+        QCOMPARE(ribbon.startAt({2, 0, {}}).firstIndex, 24u);
+    }
+
+    /** What is left of it is the same as a ribbon of what is still ahead */
+    void ribbonStartsAtTheVehicle() {
+        /* with a gap, a point that is there twice, and segments without a line. The end is in another part. */
+        const std::vector<PointList> segments = {
+            {{1000, 2000}, {1500, 2000}, {1500, 2000}, {1500, 2700}},
+            {{1500, 2700}, {1500, 2700}},
+            {},
+            {{1500, 2700}, {900, 2900}},
+            {{5000, 5000}},
+            {{7000, 5000}, {7100, 5100}, {200000, 90000}},
+            {{200000, 90000}, {200000, 91000}, {199000, 91000}},
+        };
+        RouteResult route;
+        for (const PointList &coords : segments) route.segments.push_back({.coords = coords});
+        const RouteLines lines(route);
+        const RouteRibbon ribbon(lines.paths);
+        QCOMPARE(ribbon.parts.size(), size_t(2));
+        int places = 0;
+        for (size_t segment = 0; segment < segments.size(); segment++) {
+            const PointList &coords = segments[segment];
+            for (size_t point = 0; point + 1 < coords.size(); point++) {
+                const Point2i p = coords[point], q = coords[point + 1];
+                for (const int part : {0, 3, 7}) {
+                    const RouteProgress progress{
+                        .segment = segment,
+                        .point = point,
+                        .position = {p.x + (q.x - p.x) / 10 * part, p.y + (q.y - p.y) / 10 * part}};
+                    std::vector<RoutePath> ahead;
+                    for (const PointList &line : route.geometryAhead(progress)) {
+                        ahead.emplace_back();
+                        for (const Point2i &c : line) ahead.back().emplace_back(c.x, c.y);
+                    }
+                    const auto expected = visible_corners(RouteRibbon(ahead));
+                    const auto corners = visible_corners(ribbon, ribbon.startAt(lines.placeOf(progress)));
+                    const QString place = QString("%1 %2 %3").arg(segment).arg(point).arg(part);
+                    QVERIFY2(!expected.empty() && corners.size() == expected.size(), qPrintable(place));
+                    for (size_t i = 0; i < corners.size(); i++) {
+                        QVERIFY2(is_near(corners[i].first, expected[i].first, 0.02), qPrintable(place));
+                        QVERIFY2(is_near(corners[i].second, expected[i].second, 0.02), qPrintable(place));
+                    }
+                    places++;
+                }
+            }
+        }
+        QCOMPARE(places, 3 * 9);
+        const RouteProgress end{.segment = 6, .point = 1, .position = {199000, 91000}};
+        const auto corners = visible_corners(ribbon, ribbon.startAt(lines.placeOf(end)));
+        QVERIFY(std::ranges::all_of(corners, [](const auto &c) { return is_near(c.first, {199000, 91000}, 0.02); }));
+        QVERIFY(RouteLines(RouteResult()).paths.empty());
+    }
+
+    /** The vehicle is moved smoothly to its last position, the route must not begin there before it has arrived */
+    void routeBeginsAtTheVehicleThatIsShown() {
+        const QPointF start = mercator_from_geo(map_center);
+        /* around a block and back on the same street, and then over a bridge across the way before */
+        const RoutePath path = {
+            start,
+            start + QPointF(0, 300),
+            start + QPointF(200, 300),
+            start + QPointF(200, 100),
+            start + QPointF(200, 300),
+            start + QPointF(400, 300),
+            start + QPointF(400, 50),
+            start + QPointF(-3000, 50)};
+        const auto place_after = [&](double distance) {
+            for (size_t i = 0;; i++) {
+                const QPointF line = path[i + 1] - path[i];
+                const double length = std::hypot(line.x(), line.y());
+                if (distance < length || i + 2 == path.size())
+                    return RoutePlace{0, i, path[i] + line * std::min(distance / length, 1.0)};
+                distance -= length;
+            }
+        };
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(16);
+        controller.setFollowVehicle(true);
+        MapRoute route;
+        route.setCamera(&controller);
+        route.setPaths({path});
+        QCOMPARE(route.start(), RouteRibbon::Start());
+        const std::shared_ptr<const RouteRibbon> ribbon = route.ribbon();
+        QSignalSpy built(&route, SIGNAL(routeChanged())), moved(&route, SIGNAL(startChanged()));
+
+        const double speed = 35;
+        quint32 last_index = 0;
+        int frames = 0;
+        for (double distance = 10; distance < 2500; distance += speed) {
+            const RoutePlace place = place_after(distance);
+            /* the core sends both, but not at the same time */
+            const bool route_first = int(distance) % 2;
+            if (route_first) route.setProgress(place);
+            controller.updateVehicle(geo_from_mercator(place.coordinate), 0, 50, 1);
+            if (!route_first) route.setProgress(place);
+            for (int i = 0; i < 20; i++) {
+                controller.tick(1 / 20.0);
+                const QPointF vehicle = controller.vehicleCoordinate(), shown = route.start().coordinate;
+                /* the vehicle cuts the corners, by less than its own size */
+                const bool straight = place_after(distance - speed).point == place.point;
+                const double allowed = distance < speed || !straight ? speed * 0.75 : 0.11;
+                QVERIFY2(
+                    is_near(vehicle, shown, allowed),
+                    qPrintable(QString("%1, frame %2: %3")
+                                   .arg(distance)
+                                   .arg(i)
+                                   .arg(std::hypot(vehicle.x() - shown.x(), vehicle.y() - shown.y()))));
+                QVERIFY(route.start().firstIndex >= last_index);
+                last_index = route.start().firstIndex;
+                frames++;
+            }
+            QVERIFY(is_near(route.start().coordinate, place.coordinate, 0.01));
+            QCOMPARE(route.start().firstIndex, ribbon->startAt(place).firstIndex);
+        }
+        /* that is all that has changed */
+        QCOMPARE(built.size(), 0);
+        QCOMPARE(route.ribbon(), ribbon);
+        QVERIFY(moved.size() > frames / 2);
+
+        /* a vehicle that didn't drive there is shown there at once */
+        const RoutePlace far = place_after(3500);
+        route.setProgress(far);
+        controller.updateVehicle(geo_from_mercator(far.coordinate), 0, 50, 1);
+        QVERIFY(is_near(route.start().coordinate, far.coordinate, 0.01));
+
+        /* another route, the vehicle hasn't got to its position on it yet */
+        const RoutePlace before = place_after(20), next = place_after(60);
+        MapCameraController other;
+        other.updateVehicle(geo_from_mercator(before.coordinate), 0, 50, 1);
+        other.updateVehicle(geo_from_mercator(next.coordinate), 0, 50, 1);
+        route.setCamera(&other);
+        route.setPaths({path}, next);
+        QVERIFY(is_near(route.start().coordinate, before.coordinate, 0.01));
+        other.tick(1);
+        while (other.animating()) other.tick(1);
+        QVERIFY(is_near(route.start().coordinate, next.coordinate, 0.01));
+        /* without a vehicle there is only the position */
+        route.setCamera(nullptr);
+        route.setPaths({path}, before);
+        QCOMPARE(route.start().coordinate, before.coordinate);
+    }
+
+    /** All of the route means what is still ahead */
+    void routeAreaIsAhead() {
+        MapRoute route;
+        const RoutePath path = {{1000, 2000}, {6000, 2000}, {6000, 7000}};
+        route.setPaths({path});
+        QVERIFY(route.routeArea().contains(QPointF(1000, 2000)));
+        route.setProgress({0, 0, {4000, 2000}});
+        QVERIFY(!route.routeArea().contains(QPointF(3990, 2000)));
+        QVERIFY(route.routeArea().contains(QPointF(4000, 2000)) && route.routeArea().contains(QPointF(6000, 7000)));
+        route.setProgress({0, 1, {6000, 5000}});
+        QCOMPARE(route.routeArea(), QRectF(6000, 5000, 1, 2001));
     }
 
     /** The graphics hardware only has 24 bits for a position */
@@ -865,6 +1051,20 @@ class TestRenderer3d : public QObject {
         QCOMPARE(QVector3D(last[0], last[1], last[2]), QVector3D(199000, 0, -88000));
         QCOMPARE(QVector3D(last[3], last[4], last[5]), QVector3D(1, 0, 0));
         QVERIFY(geometry.boundsMax().x() >= 199000 && geometry.boundsMin().z() <= -88000);
+
+        /* what the vehicle has driven isn't part of it */
+        const QByteArray all = geometry.vertexData();
+        route.setProgress({0, 1, {200000, 50000}});
+        QCOMPARE(geometry.indexData().size(), qsizetype(6 * sizeof(quint32)));
+        for (int i = 0; i < 6; i++) {
+            const quint32 index = reinterpret_cast<const quint32 *>(geometry.indexData().constData())[i];
+            const auto *v = reinterpret_cast<const float *>(geometry.vertexData().constData()) + index * 6;
+            QCOMPARE(v[0], 199000);
+            QVERIFY(v[2] == -48000 || v[2] == -88000);
+        }
+        route.setProgress({0, 0, start});
+        QCOMPARE(geometry.vertexData(), all);
+        QCOMPARE(geometry.indexData(), route.ribbon()->indices);
         route.setPaths({});
         QVERIFY(geometry.vertexData().isEmpty());
     }
@@ -972,11 +1172,14 @@ class TestRenderer3d : public QObject {
         RouteReader reader(navit->getNavit());
         auto route = std::make_unique<MapRoute>();
         route->setNavit(navit);
-        QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
+        QSignalSpy route_spy(&reader, SIGNAL(routeRead(std::vector<RoutePath>, RoutePlace)));
+        QSignalSpy progress_spy(&reader, SIGNAL(progressRead(RoutePlace)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 1, timeout);
+        /* all of the route is only read when there is another one */
         CoreThread::run([&] { emit navit_signals.routeProgressChanged(); });
-        QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 2, timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(progress_spy.size(), 1, timeout);
+        QCOMPARE(route_spy.size(), 1);
         for (int i = 0; i < 100; i++) {
             CoreThread::run([&] { emit navit_signals.routeChanged(); });
             route = std::make_unique<MapRoute>();

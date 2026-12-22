@@ -54,6 +54,10 @@ class MapCameraController : public QObject {
     Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
 
    public:
+    /** In meters. A vehicle whose next position is further away than this didn't drive there, it is shown there at
+     * once. Otherwise it moves there, and is behind its position until then. */
+    static constexpr double jump_distance = 500;
+
     explicit MapCameraController(QObject *parent = nullptr);
 
     NavitController *navit() const { return m_navit; }

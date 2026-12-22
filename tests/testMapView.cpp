@@ -61,7 +61,11 @@ class MapView {
         QCoreApplication::processEvents();
         RoutePath path;
         for (const GeoCoord &geo : TownMap::route()) path.push_back(mercator_from_geo(geo));
-        property<MapRoute>("route")->setPaths({path});
+        /* the vehicle is beside it, and has already passed the south of the town */
+        const QPointF crossing = mercator_from_geo(TownMap::place(TownMap::crossing(0, 0)));
+        const auto next = std::ranges::find(path, crossing);
+        const QPointF position = crossing + (*(next - 1) - crossing) * 0.2;
+        property<MapRoute>("route")->setPaths({path}, RoutePlace{0, size_t(next - path.begin() - 1), position});
         camera()->updateVehicle(TownMap::place(TownMap::crossing(0, 0) + QPointF(-15, 25)), 20, 0);
     }
 

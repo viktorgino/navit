@@ -41,12 +41,12 @@ struct RouteRibbon {
         quint32 indexCount = 0;
     };
     /**
-     * Where to begin with drawing. Only the first line has to be shortened for that, its vertices that are behind the
-     * coordinate are moved to it. By default everything is drawn.
+     * Where to begin with drawing. Only the first line has to be shortened for that: its vertices that are behind the
+     * coordinate are moved along the line until they are beside it. By default everything is drawn.
      */
     struct Start {
         quint32 firstIndex = 0; /**< The first one of a line, or the end */
-        QPointF coordinate;     /**< On this line */
+        QPointF coordinate;     /**< On this line, or almost: positions of the core are rounded */
         QPointF direction;      /**< Of this line with a length of 1, or 0 if it is drawn as it is */
 
         bool operator==(const Start &) const = default;
