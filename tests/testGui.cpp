@@ -78,9 +78,8 @@ class TestGui : public QObject {
                 {"name", "Too fast"},
                 {"enabled", true},
                 {"profilename", "car"},
-                {"source", "file:" + m_gui.dir.filePath("limited.nmea")},
+                {"source", "file:" + m_gui.dir.filePath("limited.nmea")}, /* again and again */
                 {"interval", 50},
-                {"on_eof", "stop"},
             });
             config["vehicle"] = vehicles;
             config["mapsets"] = QJsonArray{
