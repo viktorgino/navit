@@ -56,6 +56,8 @@ Rectangle {
             text: __root.street
             color: Theme.foreground
             font.pixelSize: Theme.largeTextSize
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.textSize
         }
 
     }

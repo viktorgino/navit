@@ -16,6 +16,7 @@ static QString street_label(const QString &name, const QString &number) {
 
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     const NavitSignals *signal = &navit.getSignals();
+    connect(signal, &NavitSignals::trackingChanged, this, &NavigationReader::read);
     connect(signal, &NavitSignals::vehicleMoved, this, &NavigationReader::read);
     connect(signal, &NavitSignals::destinationChanged, this, &NavigationReader::read);
     connect(signal, &NavitSignals::routeChanged, this, &NavigationReader::read);
@@ -49,7 +50,9 @@ void NavigationReader::read() {
             ret.seconds = route.totalTime / 10;
         }
     }
-    if (const Tracking *tracking = m_navit.get_tracking()) {
+    /* the tracking keeps its last street if it isn't used or if there is no position any more */
+    if (const Tracking *tracking = m_navit.get_tracking();
+        tracking && m_navit.isTracking() && m_navit.getVehicleState().valid) {
         const TrackingUpdate &update = tracking->current();
         ret.street = street_label(update.streetName, update.streetNameSystematic);
     }

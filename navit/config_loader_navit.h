@@ -236,6 +236,7 @@ struct NavitConfig {
     QString default_layout;
     QString renderer = "cpu";        /**< How to draw the map: "cpu", "quick3d" or "gpu", see getRenderer() */
     QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
+    bool developer = false;          /**< Show what only helps to develop Navit, like the state of the map */
     bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
     std::vector<NavitPluginConfig> plugins;
@@ -318,6 +319,7 @@ struct NavitConfig {
         f.optional("imperial", imperial);
         f.optional("renderer", renderer);
         f.optional("screen_insets", screen_insets);
+        f.optional("developer", developer);
         f.optional("tunnel_nightlayout", tunnel_nightlayout);
         f.optional("sunrise_degrees", sunrise_degrees);
         f.optional("plugins", plugins);

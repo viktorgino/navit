@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
@@ -413,6 +414,17 @@ class TestScreens : public QObject {
 
     void map() { show("map"); }
 
+    /** What is only for developers isn't there otherwise */
+    void developerTexts() {
+        QVERIFY(!item("DebugTexts"));
+        QQuickItem *loader = m_layout->findChild<QQuickItem *>("debugTexts");
+        QVERIFY(loader);
+        loader->setProperty("active", true);
+        QVERIFY(item("DebugTexts"));
+        show("map-developer");
+        loader->setProperty("active", false);
+    }
+
     void mapControls() {
         QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
         show("map-controls");
@@ -515,6 +527,8 @@ class TestScreens : public QObject {
         m_layout->setState("routeOverview");
         QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
         QTRY_VERIFY(item("Instructions")->property("visible").toBool());
+        QCOMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
+        QCOMPARE(item("Instructions")->property("street").toString(), "Hafenweg");
         replace("SpeedGauge", "speedLimit", 50);
         show("navigation");
         replace("SpeedGauge", "speed", 63);
@@ -550,6 +564,28 @@ class TestScreens : public QObject {
             QCOMPARE(sign && sign->isVisible(), state.limit > 0);
         }
         replace("SpeedGauge", "speed", 47);
+    }
+
+    /** The street of the vehicle and the next one of the route */
+    void streets() {
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("MapNavigationBar", "timeLeft", "1 h 22 min");
+        replace("MapNavigationBar", "distanceLeft", "105 km");
+        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "icon", QUrl());
+        const std::tuple<const char *, const char *, const char *> streets[] = {
+            {"street-long", "Bürgermeister-Reuter-Straße", "Donaudampfschifffahrtsweg (B 1)"},
+            {"street-unknown", "", "Turn left"},
+        };
+        for (const auto &[name, current, next] : streets) {
+            replace("StreetLabel", "street", current);
+            replace("Instructions", "street", next);
+            show(name);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(item("StreetLabel")->isVisible(), *current != 0);
+        }
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
     void calculatingRoute() {

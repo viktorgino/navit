@@ -96,6 +96,7 @@ class Navit : public QObject, public NavitInterface {
     void setCenterTimeout(int updates) override { m_config.center_timeout = updates; }
     QString getRenderer() const override { return m_config.getRenderer(); }
     QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
+    bool isDeveloper() const override { return m_config.developer; }
     NavitSpeedWarningConfig getSpeedWarning() const override { return m_config.getSpeedWarning(); }
 
     int set_layout_by_name(const QString &name) override;

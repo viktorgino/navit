@@ -8,6 +8,7 @@
     "default_layout": "Car-Modern",
     "imperial": 0,
     "renderer": "cpu",
+    "developer": false,
     "debug": [
         {
             "name": "navit",

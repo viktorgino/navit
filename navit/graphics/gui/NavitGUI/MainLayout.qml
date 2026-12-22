@@ -424,68 +424,12 @@ Item {
         anchors.rightMargin: insets.right
         anchors.bottomMargin: insets.bottom
 
-        // Only for developers
-        Column {
+        Loader {
             objectName: "debugTexts"
+            active: NavitController.developer
 
-            Text {
-                text: "Zoom Level : " + (navit1 ? navit1.zoomLevel : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-            }
-
-            Text {
-                text: "Pitch : " + (navit1 ? navit1.pitch : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-            }
-
-            Text {
-                text: "Orientation : " + (navit1 ? navit1.orientation : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: navit1.orientation = navit1.orientation === -1 ? 0 : -1
-                }
-
-            }
-
-            Text {
-                text: "Follow Vehicle : " + (navit1 ? navit1.followVehicle : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: navit1.followVehicle = !navit1.followVehicle
-                }
-
-            }
-
-            Text {
-                text: "Tracking : " + (navit1 ? navit1.tracking : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: navit1.tracking = !navit1.tracking
-                }
-
-            }
-
-            Text {
-                text: "Auto Zoom : " + (navit1 ? navit1.autoZoom : "")
-                color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: navit1.autoZoom = !navit1.autoZoom
-                }
-
+            sourceComponent: DebugTexts {
+                map: __root.navit1
             }
 
         }
@@ -568,34 +512,13 @@ Item {
             }
         }
 
-        Rectangle {
+        StreetLabel {
             id: currentStreet
 
-            // rounded up, the text would be cut if it had a tiny bit less than it needs
-            width: Math.min(Math.ceil(currenStreetText.implicitWidth + height), mapNavigationBar.freeWidth - Theme.spacing * 2)
-            // not if there is only space for a few letters
-            visible: navigationState.currentStreet !== "" && width >= Math.min(currenStreetText.implicitWidth + height, height * 4)
-            height: Math.max(parent.height * 0.05, currenStreetText.height * 1.2)
-            color: Theme.surface
-            radius: height / 2
+            maximumWidth: mapNavigationBar.freeWidth - Theme.spacing * 2
             anchors.verticalCenter: destinationBar.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            border.color: Theme.border
-            border.width: 1
-
-            Text {
-                id: currenStreetText
-
-                text: navigationState.currentStreet
-                color: Theme.foreground
-                width: parent.width - parent.height
-                elide: Text.ElideRight
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: Theme.largeTextSize
-            }
-
+            street: navigationState.currentStreet
         }
 
         Instructions {

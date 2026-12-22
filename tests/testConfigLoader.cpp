@@ -318,6 +318,23 @@ class TestConfigLoader : public QObject {
         QTEST(config.imperial, "imperial");
     }
 
+    /** Nobody but a developer sees what is only for them */
+    void parsesDeveloper() {
+        NavitConfig config;
+        QString error;
+        QVERIFY2(
+            ConfigLoader::loadNavit(QStringLiteral(NAVIT_TEST_CONFIG_DIR "/navit.json"), config, &error),
+            qPrintable(error));
+        QVERIFY(!config.developer);
+
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(R"({"zoom":256,"vehicle_tracking":1,"orientation":-1,"developer":true})");
+        file.flush();
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        QVERIFY(config.developer);
+    }
+
     void parsesCoordGeo() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

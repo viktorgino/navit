@@ -133,6 +133,7 @@ if(MINGW)
 endif()
 
 set(NAVIT_GUI_QML_FILES
+    DebugTexts.qml
     DestinationBar.qml
     DestinationDetailsBar.qml
     Instructions.qml
@@ -151,6 +152,7 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerRecentsList.qml
     SearchDrawerSearchResults.qml
     SpeedGauge.qml
+    StreetLabel.qml
     Theme.qml
     ThemeButton.qml
     icons.js

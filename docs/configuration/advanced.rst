@@ -41,6 +41,10 @@ The list ``plugins`` has the plugins that Navit can load. They are loaded when t
 
 The path is either the name of a plugin, or the file of a library: ``"$HOME/navit/libmap_mine.so"``. This list isn't needed if the plugins are a part of the program (``NAVIT_STATIC_PLUGINS``).
 
+Development
+-----------
+``"developer": true`` shows what only helps to develop Navit: the state of the map is in the upper left corner, and some of it can be changed with a click.
+
 Messages
 --------
 The list ``debug`` defines which messages are logged:

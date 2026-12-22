@@ -108,6 +108,8 @@ class NavitInterface {
     virtual QString getRenderer() const = 0;
     /** See NavitConfig::getScreenInsets() */
     virtual QMargins getScreenInsets() const = 0;
+    /** See NavitConfig::developer */
+    virtual bool isDeveloper() const = 0;
     /** See NavitConfig::getSpeedWarning() */
     virtual NavitSpeedWarningConfig getSpeedWarning() const = 0;
 

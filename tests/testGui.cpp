@@ -82,6 +82,7 @@ class TestGui : public QObject {
                 {"interval", 50},
             });
             config["vehicle"] = vehicles;
+            config["developer"] = true;
             config["mapsets"] = QJsonArray{
                 QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
             };
@@ -129,6 +130,23 @@ class TestGui : public QObject {
         m_window->grabWindow();
         QVERIFY(QMetaObject::invokeMethod(search, "close"));
         m_layout->setState("");
+    }
+
+    /** The state of the map can be changed there */
+    void showsTheDebugTexts() {
+        const QQuickItem *texts = findItem("DebugTexts");
+        QVERIFY(texts && texts->isVisible());
+        QQuickItem *tracking = nullptr;
+        for (QQuickItem *text : texts->childItems()) {
+            if (text->property("text").toString() == "Tracking : true") tracking = text;
+        }
+        QVERIFY(tracking);
+        QTRY_VERIFY(!findItem("SearchDrawer")->isVisible()); /* it is still moving away */
+        for (const bool active : {false, true}) {
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, tracking->mapToScene(QPointF(5, 5)).toPoint());
+            QTRY_COMPARE(m_navit->isTracking(), active);
+            QTRY_COMPARE(tracking->property("text").toString(), active ? "Tracking : true" : "Tracking : false");
+        }
     }
 
     /** The popup of a place is open at once, its address is searched by another thread */
@@ -264,15 +282,21 @@ class TestGui : public QObject {
             return gauge->property("speed").toInt() == speed && gauge->property("speedLimit").toInt() == limit &&
                    gauge->property("speedUnit").toString() == unit && gauge->property("tooFast").toBool() == too_fast;
         };
+        m_layout->setState("");
         QVERIFY(m_navit->setVehicle("Too fast"));
         QTRY_VERIFY(shows(55, 30, "km/h", true));
+        const QQuickItem *street = findItem("StreetLabel");
+        QCOMPARE(street->property("street").toString(), "Hafenweg");
+        QTRY_VERIFY(street->isVisible()); /* the bar around it is animated */
 
         /* without the tracking nobody knows which street it is */
         m_navit->setTracking(false);
         QTRY_VERIFY(shows(55, -1, "km/h", false));
+        QTRY_VERIFY(!street->isVisible());
         CoreThread::run([this] { m_navit->get_navigation()->setImperial(true); });
         m_navit->setTracking(true);
         QTRY_VERIFY(shows(34, 19, "mph", true));
+        QTRY_VERIFY(street->isVisible());
 
         CoreThread::run([this] { m_navit->get_navigation()->setImperial(false); });
         QVERIFY(m_navit->setVehicle("Demo"));
