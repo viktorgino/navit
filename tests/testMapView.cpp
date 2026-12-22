@@ -448,8 +448,11 @@ class TestMapView : public QObject {
             const MapView view(window->findChild<QObject *>("map"));
             view.moveTo(center_place);
             QTest::qWait(i * 10);
-            /* all tiles are replaced */
-            if (i % 2) view.tiles()->reloadStyle();
+            if (i % 2) {
+                /* all tiles are replaced, that begins with the next event */
+                view.tiles()->reloadStyle();
+                QCoreApplication::processEvents();
+            }
             building += view.tiles()->pendingTiles() > 0;
             /* the window is also deleted without this, or a bit later */
             if (i % 3) window->close();
