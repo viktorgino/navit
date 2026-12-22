@@ -31,6 +31,8 @@ struct TileLabel {
     int priority = 0;  /**< Labels with a lower number are preferred */
     bool line = false; /**< This is the name of a street or similar. There may be more labels with the same text. */
     bool poi = false;  /**< Can be selected */
+
+    bool operator==(const TileLabel &) const = default;
 };
 
 /**

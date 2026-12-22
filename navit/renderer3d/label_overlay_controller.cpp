@@ -43,7 +43,7 @@ void LabelOverlayController::setTiles(MapTileManager *tiles) {
         connect(tiles, &MapTileManager::tilesChanged, this, &LabelOverlayController::scheduleSelection);
         connect(tiles, &MapTileManager::fadeStarted, this, &LabelOverlayController::beginFade);
         connect(tiles, &MapTileManager::fadeChanged, this, [this] {
-            if (!m_rows.empty()) emit dataChanged(index(0), index(count() - 1), {ColorRole, HaloRole});
+            if (!m_rows.empty()) emit dataChanged(index(0), index(count() - 1), {ColorRole, HaloRole, OpacityRole});
         });
     }
     scheduleSelection();
@@ -129,16 +129,17 @@ std::vector<int> LabelOverlayController::selectLabels(
     return ret;
 }
 
-/** The colours can change while a label is shown */
+/** Everything else can change while a label is shown, for example if there is another layout */
 static bool is_same(const TileLabel &a, const TileLabel &b) {
-    return a.coordinate == b.coordinate && a.text == b.text && a.icon == b.icon && a.textSize == b.textSize;
+    return a.coordinate == b.coordinate && a.text == b.text && a.icon == b.icon;
 }
 
-/** The labels of the next picture replace the current ones now, and get their colours step by step */
+/** The labels of the next picture replace the current ones now, but it can only be seen step by step */
 void LabelOverlayController::beginFade() {
     for (Row &row : m_rows) {
         row.color = row.label.color;
         row.halo = row.label.halo;
+        row.opacity = row.leaving ? 0 : 1;
     }
     updateSelection();
 }
@@ -182,16 +183,22 @@ void LabelOverlayController::updateSelection() {
             continue;
         }
         keep[row] = true;
-        TileLabel &shown = m_rows[row].label;
-        if (shown.color == labels[i]->color && shown.halo == labels[i]->halo) continue;
-        shown.color = labels[i]->color;
-        shown.halo = labels[i]->halo;
-        emit dataChanged(index(row), index(row), {ColorRole, HaloRole});
+        Row &shown = m_rows[row];
+        if (shown.label == *labels[i] && !shown.leaving) continue;
+        shown.label = *labels[i];
+        shown.box = labelBox(shown.label);
+        shown.leaving = false;
+        emit dataChanged(index(row), index(row));
     }
 
     const int previous_count = count();
+    const bool fading = m_tiles->isFading();
     for (int row = previous_count - 1; row >= 0; row--) {
         if (keep[row]) continue;
+        if (fading) {
+            m_rows[row].leaving = true;
+            continue;
+        }
         beginRemoveRows({}, row, row);
         m_rows.erase(m_rows.begin() + row);
         endRemoveRows();
@@ -200,8 +207,12 @@ void LabelOverlayController::updateSelection() {
         beginInsertRows({}, count(), count() + static_cast<int>(added.size()) - 1);
         for (const TileLabel *label : added) {
             m_rows.push_back(
-                {*label, label->color, label->halo, labelBox(*label),
-                 m_camera->camera().groundToScreen(label->coordinate).value_or(QPointF())});
+                {.label = *label,
+                 .box = labelBox(*label),
+                 .position = m_camera->camera().groundToScreen(label->coordinate).value_or(QPointF()),
+                 .color = label->color,
+                 .halo = label->halo,
+                 .opacity = 0});
         }
         endInsertRows();
     }
@@ -218,7 +229,8 @@ void LabelOverlayController::updatePositions() {
 QVariantMap LabelOverlayController::poiAt(double x, double y) const {
     for (const Row &row : m_rows) {
         /* icons are small for a finger */
-        if (!row.label.poi || !row.box.translated(row.position).adjusted(-6, -6, 6, 6).contains(x, y)) continue;
+        if (!row.label.poi || row.leaving || !row.box.translated(row.position).adjusted(-6, -6, 6, 6).contains(x, y))
+            continue;
         return {
             {"text", row.label.text},
             {"coordinate", row.label.coordinate.toPoint()},
@@ -231,11 +243,13 @@ int LabelOverlayController::rowCount(const QModelIndex &parent) const { return p
 
 static QColor color_or(const QColor &color, const QColor &fallback) { return color.isValid() ? color : fallback; }
 
-/** The colour for now, the map may be changing its colours */
+/** The value for now, the map may be changing to its next picture */
+double LabelOverlayController::mix(double from, double to) const {
+    return std::lerp(from, to, m_tiles ? m_tiles->fade().value_or(1) : 1);
+}
+
 QColor LabelOverlayController::mixColor(const QColor &from, const QColor &to) const {
-    const std::optional<double> part = m_tiles ? m_tiles->fade() : std::nullopt;
-    if (!part) return to;
-    const auto mix = [&](float a, float b) { return std::lerp(a, b, static_cast<float>(*part)); };
+    if (from == to || !m_tiles || !m_tiles->isFading()) return to;
     return QColor::fromRgbF(
         mix(from.redF(), to.redF()), mix(from.greenF(), to.greenF()), mix(from.blueF(), to.blueF()),
         mix(from.alphaF(), to.alphaF()));
@@ -265,13 +279,16 @@ QVariant LabelOverlayController::data(const QModelIndex &index, int role) const 
             return mixColor(color_or(row.halo, Qt::white), color_or(row.label.halo, Qt::white));
         case CenteredRole:
             return row.label.icon.isEmpty() && row.label.radius <= 0;
+        case OpacityRole:
+            return mix(row.opacity, row.leaving ? 0 : 1);
         default:
             return {};
     }
 }
 
 QHash<int, QByteArray> LabelOverlayController::roleNames() const {
-    return {{XRole, "labelX"},          {YRole, "labelY"},          {TextRole, "labelText"}, {IconRole, "labelIcon"},
-            {IconSizeRole, "iconSize"}, {TextSizeRole, "textSize"}, {RadiusRole, "radius"},  {ColorRole, "labelColor"},
-            {HaloRole, "haloColor"},    {CenteredRole, "centered"}};
+    return {
+        {XRole, "labelX"},          {YRole, "labelY"},          {TextRole, "labelText"},      {IconRole, "labelIcon"},
+        {IconSizeRole, "iconSize"}, {TextSizeRole, "textSize"}, {RadiusRole, "radius"},       {ColorRole, "labelColor"},
+        {HaloRole, "haloColor"},    {CenteredRole, "centered"}, {OpacityRole, "labelOpacity"}};
 }

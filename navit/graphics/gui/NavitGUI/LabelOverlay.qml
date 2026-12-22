@@ -22,9 +22,13 @@ Item {
             required property color labelColor
             required property color haloColor
             required property bool centered
+            //* Of a label that comes or goes while the map changes to another layout
+            required property double labelOpacity
+            property real appeared: 0
 
             x: Math.round(labelX)
             y: Math.round(labelY)
+            opacity: appeared * labelOpacity
 
             Image {
                 visible: label.iconSize > 0
@@ -59,7 +63,7 @@ Item {
                 y: -height / 2
             }
 
-            NumberAnimation on opacity {
+            NumberAnimation on appeared {
                 from: 0
                 to: 1
                 duration: 150

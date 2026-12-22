@@ -11,6 +11,7 @@
 #include <memory>
 #include <span>
 #include <thread>
+#include <tuple>
 
 #include "core/core_thread.h"
 #include "core/map_transform.h"
@@ -33,13 +34,15 @@
 #include "renderer3d/map_rhi_item.h"
 #endif
 
-/** Two streets, a wood and a building around 51.5 N 0 E */
+/** Two streets, a wood, a building, a town and a station around 51.5 N 0 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n-0.0001 51.4950\n-0.0001 51.5050\n"
     "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
     "type=poly_wood\n0.0010 51.5010\n0.0060 51.5010\n0.0060 51.5040\n0.0010 51.5040\n0.0010 51.5010\n"
     "type=poly_building height=30\n-0.0004 51.4996\n-0.0002 51.4996\n-0.0002 51.4998\n-0.0004 51.4998\n"
-    "-0.0004 51.4996\n";
+    "-0.0004 51.4996\n"
+    "type=town_label_1e4 label=\"Town\"\n-0.0006 51.5003\n"
+    "type=poi_rail_station label=\"Station\"\n0.0008 51.5004\n";
 
 static const GeoCoord map_center{.lat = 51.5, .lng = 0};
 
@@ -1461,12 +1464,22 @@ class TestRenderer3d : public QObject {
         };
         manager.setSource(m_builder, make_style(Qt::white, Qt::black, Qt::white));
         manager.setCamera(&controller);
+        /* they are chosen from time to time, so that some would be missing if they didn't have to wait for all tiles */
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 0 && manager.pendingTiles() == 0, timeout);
         LabelOverlayController labels;
         QAbstractItemModelTester tester(&labels, QAbstractItemModelTester::FailureReportingMode::QtTest);
         labels.setCamera(&controller);
         labels.setTiles(&manager);
-        const auto color = [&](int role) { return labels.data(labels.index(0), role).value<QColor>(); };
-        QTRY_VERIFY_WITH_TIMEOUT(manager.pendingTiles() == 0 && labels.count() > 0, timeout);
+        /** Streets only have a text, the colours of what else there may be are still the same */
+        const auto color = [&](int role) {
+            for (int row = 0; row < labels.count(); row++) {
+                const QModelIndex index = labels.index(row);
+                if (labels.data(index, LabelOverlayController::TextRole) == "Second Street")
+                    return labels.data(index, role).value<QColor>();
+            }
+            return QColor();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(labels.count() > 0, timeout);
         QCOMPARE(color(LabelOverlayController::ColorRole), QColor(Qt::black));
 
         const int count = labels.count();
@@ -1484,6 +1497,106 @@ class TestRenderer3d : public QObject {
         QCOMPARE(color(LabelOverlayController::HaloRole), QColor(Qt::blue));
         QCOMPARE(labels.count(), count);
         QVERIFY(removed.isEmpty());
+    }
+
+    void labelsCanBeDifferentInTheNextPicture_data() {
+        QTest::addColumn<bool>("fading");
+        QTest::newRow("fading") << true;
+        QTest::newRow("at once") << false;
+    }
+    /** The layouts can have other sizes, and texts for other things */
+    void labelsCanBeDifferentInTheNextPicture() {
+        QFETCH(bool, fading);
+        using Labels = LabelOverlayController;
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        const auto make_style = [](const QColor &background, item_type type, int size, int radius) {
+            auto ret = std::make_shared<MapStyle>();
+            ret->background = background;
+            const QColor color = background == QColor(Qt::white) ? Qt::black : Qt::white;
+            for (const item_type shown : {type, type_poi_rail_station}) {
+                ret->groups.push_back(
+                    {.orderMin = 0,
+                     .orderMax = 18,
+                     .types = {shown},
+                     .elements = {
+                         {.type = LayoutElementType::Text,
+                          .color = color,
+                          .halo = background,
+                          .textSize = size,
+                          .radius = radius}}});
+            }
+            return ret;
+        };
+        MapTileManager manager;
+        manager.setProperty("fadeTime", fading ? 400 : 0);
+        manager.setSource(m_builder, make_style(Qt::white, type_street_1_city, 10, 6));
+        manager.setCamera(&controller);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 0 && manager.pendingTiles() == 0, timeout);
+        Labels labels;
+        QAbstractItemModelTester tester(&labels, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        labels.setCamera(&controller);
+        labels.setTiles(&manager);
+        const auto find = [&](const char *text) {
+            for (int row = 0; row < labels.count(); row++) {
+                if (labels.data(labels.index(row), Labels::TextRole) == text) return labels.index(row);
+            }
+            return QModelIndex();
+        };
+        const auto opacity = [&](const char *text) { return labels.data(find(text), Labels::OpacityRole).toDouble(); };
+        const auto color = [&](const char *text) { return labels.data(find(text), Labels::ColorRole).value<QColor>(); };
+        /** The station is in both pictures, but only the first one has a circle for it, with the text beside it */
+        const auto station = [&] {
+            const QModelIndex row = find("Station");
+            const QPointF position(
+                labels.data(row, Labels::XRole).toDouble(), labels.data(row, Labels::YRole).toDouble());
+            const int size = labels.data(row, Labels::TextSizeRole).toInt();
+            const bool centered = labels.data(row, Labels::CenteredRole).toBool();
+            const int radius = labels.data(row, Labels::RadiusRole).toInt();
+            const double left = position.x() - Labels::textSize("Station", 20).width() / 2 + 1;
+            const bool is_text_left = !labels.poiAt(left, position.y()).isEmpty();
+            return std::tuple(size, radius, centered, is_text_left);
+        };
+        const std::tuple first(10, 6, false, false), next(20, 0, true, true);
+        QTRY_VERIFY_WITH_TIMEOUT(find("Station").isValid(), timeout);
+        QVERIFY(find("Second Street").isValid());
+        QVERIFY(!find("Town").isValid());
+        QVERIFY(station() == first);
+
+        manager.setStyle(make_style(Qt::black, type_town_label_1e4, 20, 0));
+        if (fading) {
+            QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+            /* nothing that is only in one of the pictures appears or disappears before the map changes */
+            QVERIFY(station() == next);
+            QCOMPARE(opacity("Station"), 1.);
+            QCOMPARE(color("Station"), QColor(Qt::black));
+            QCOMPARE(opacity("Second Street"), 1.);
+            QVERIFY(find("Town").isValid());
+            QCOMPARE(opacity("Town"), 0.);
+            for (int i = 0; i < 4; i++) manager.tick(0.05);
+            /* also if they are selected again in the meantime */
+            controller.setCenter({.lat = map_center.lat, .lng = 0.0001});
+            QTest::qWait(300);
+            QCOMPARE(opacity("Station"), 1.);
+            QCOMPARE(qRound(color("Station").lightnessF() * 100), 50);
+            QCOMPARE(opacity("Second Street"), 0.5);
+            QCOMPARE(opacity("Town"), 0.5);
+            QCOMPARE(color("Second Street"), QColor(Qt::black));
+            QCOMPARE(color("Town"), QColor(Qt::white));
+            for (int i = 0; i < 5; i++) manager.tick(0.05);
+            QVERIFY(!manager.isFading());
+            QVERIFY(!find("Second Street").isValid() || opacity("Second Street") == 0);
+            QCOMPARE(opacity("Town"), 1.);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(find("Town").isValid() && !find("Second Street").isValid(), timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(station() == next, timeout);
+        QCOMPARE(labels.count(), 2);
+        for (const char *text : {"Station", "Town"}) {
+            QCOMPARE(opacity(text), 1.);
+            QCOMPARE(color(text), QColor(Qt::white));
+        }
     }
 
     void managerCanBeDestroyedWhileLoading() {
