@@ -102,9 +102,12 @@ Navit itself can be a bit faster. The last column is the part for copying the fi
 ``--map`` it draws a generated town, which is the same one on all devices.
 
 The graphics card of a computer can be tested, too. These tests draw the map with all interfaces that are available and
-skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there. The environment variable
-``NAVIT_TEST_GPU`` contains the interfaces that must not be skipped, for example ``NAVIT_TEST_GPU=opengl,vulkan``:
+skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there. Set the environment
+variable ``NAVIT_TEST_GPU`` to the names of some interfaces to use only these. Then the tests fail if one of them isn't
+available. The names are ``d3d11``, ``opengl``, ``gles`` and ``vulkan``, on Windows also ``d3d12`` and ``removable`` for
+the tests with a lost device:
 
 .. code-block:: bash
 
     ctest --test-dir build -R "map_renderer|map_view|renderer3d"
+    NAVIT_TEST_GPU=opengl,vulkan ctest --test-dir build -R "map_renderer|map_view|renderer3d"

@@ -32,7 +32,7 @@ struct FrameTimes {
             if (i >= frames / 10) times.push_back(timer.nsecsElapsed() / 1e6);
         }
         std::ranges::sort(times);
-        return {.median = times[times.size() / 2], .slow = times[(times.size() - 1) * 95 / 100]};
+        return {.median = times[times.size() / 2], .slow = times[times.size() * 95 / 100]};
     }
 };
 

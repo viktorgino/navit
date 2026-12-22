@@ -51,19 +51,19 @@ class Gpu {
     }
 
     /**
-     * The environment variable NAVIT_TEST_GPU can contain the names of interfaces, separated by commas, that have to be
-     * available. Without it nobody would find out that all tests that draw are skipped.
+     * The environment variable NAVIT_TEST_GPU can contain the names of the interfaces to test, separated by commas.
+     * Then only these are used, and it is an error if one of them isn't available. Without it nobody would find out
+     * that all tests that draw are skipped.
      *
      * @param api One of addApis(), "null" for one that doesn't draw, "d3d12", or "removable" for one with a device()
      * @return `nullptr` if the interface isn't available
      */
-    static std::unique_ptr<Gpu> create(const QByteArray &api) { return checked(api, open(api)); }
+    static std::unique_ptr<Gpu> create(const QByteArray &api) { return create(api, true); }
 
     /** Like create(), but only if Qt Quick can use it, too. That depends on the platform, "offscreen" can't. */
     static std::unique_ptr<Gpu> createForQuick(const QByteArray &api) {
-        if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::RhiBasedRendering))
-            return checked(api, nullptr);
-        return create(api);
+        return create(
+            api, QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::RhiBasedRendering));
     }
 
     QRhi *rhi() const { return m_rhi.get(); }
@@ -89,10 +89,13 @@ class Gpu {
 #endif
     std::unique_ptr<QRhi> m_rhi;
 
-    static std::unique_ptr<Gpu> checked(const QByteArray &api, std::unique_ptr<Gpu> gpu) {
-        if (!gpu && qgetenv("NAVIT_TEST_GPU").split(',').contains(api))
-            qFatal("NAVIT_TEST_GPU: There is no graphics hardware for %s", api.constData());
-        return gpu;
+    static std::unique_ptr<Gpu> create(const QByteArray &api, bool usable) {
+        const QByteArray names = qgetenv("NAVIT_TEST_GPU");
+        const bool chosen = names.split(',').contains(api);
+        if (!names.isEmpty() && !chosen && api != "null") return nullptr;
+        std::unique_ptr<Gpu> ret = usable ? open(api) : nullptr;
+        if (!ret && chosen) qFatal("NAVIT_TEST_GPU: There is no graphics hardware for %s", api.constData());
+        return ret;
     }
 
     static std::unique_ptr<Gpu> open(const QByteArray &api) {

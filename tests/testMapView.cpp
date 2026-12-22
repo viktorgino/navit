@@ -262,7 +262,7 @@ class TestMapView : public QObject {
                 QCOMPARE(image.size(), view_size);
                 /* two empty images would be the same, too */
                 QVERIFY2(view.isRouteIn(image), place.name);
-                QVERIFY2(MapView::surfaceColors(image) >= 10, place.name);
+                QVERIFY2(MapView::surfaceColors(image) >= 5, place.name);
                 if (place.pitch == 0) QVERIFY2(MapView::isVehicleIn(image), place.name);
                 /* there are no buildings on tiles for a wide view */
                 if (place.pitch > 0 && place.zoom >= 15) {

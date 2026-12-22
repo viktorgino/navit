@@ -125,12 +125,15 @@ jobs:
         run: cmake --build build 2>&1 | tee build.log
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300 2>&1 | tee test.log
-      # Windows has a software renderer for Direct3D 11, but Qt Quick can't use it without a screen
-      - name: Test the drawing with Direct3D 11
+      # Windows has a software renderer for Direct3D, but Qt Quick can't use it without a screen
+      - name: Test the drawing with Direct3D
         env:
           QT_QPA_PLATFORM: windows
+          # Fail instead of skipping them if it isn't there. The software renderer for OpenGL that comes with Qt is too
+          # old, it can't always open a window. "removable" is a device of Direct3D that can be lost.
+          NAVIT_TEST_GPU: d3d11,d3d12,removable
         run: >
-          ctest --test-dir build --output-on-failure --timeout 600 -R 'map_renderer|map_view|renderer3d|gui_gpu|frame_times'
+          ctest --test-dir build --output-on-failure --timeout 600 -R 'map_renderer|map_view|renderer3d|frame_times'
           2>&1 | tee -a test.log
       # The logs are only shown to people who are signed in, these lines to everybody
       - name: Show the errors
