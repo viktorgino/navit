@@ -19,6 +19,7 @@
  * The route is calculated again after the streets of the ones that are known have become more expensive. Not every
  * route that is found this way is useful, it has to
  *  - take at most 25 % longer than the best one (#max_longer),
+ *  - not use more of the streets that the driver wants to avoid. A short one isn't expensive enough on a long way,
  *  - share less than 75 % of its length with each of the other ones (#max_shared),
  *  - have no needless detours: where it leaves another one and comes back to it, this part mustn't be much worse than
  *    the part it replaces (#max_detour).
@@ -27,7 +28,7 @@
  */
 class NAVIT_CORE_EXPORT RouteAlternatives {
    public:
-    static constexpr int max_longer = 25;  /**< In percent, also for the cost. A road to avoid is no alternative. */
+    static constexpr int max_longer = 25;  /**< In percent, also for the cost and for each kind of streets to avoid */
     static constexpr int max_shared = 75;  /**< In percent */
     static constexpr int max_detour = 50;  /**< In percent, how much more a part may cost than the one it replaces */
     static constexpr int max_attempts = 5; /**< How often the route is calculated again */
@@ -62,6 +63,7 @@ class NAVIT_CORE_EXPORT RouteAlternatives {
         int length = 0;
         int time = 0;
         int64_t cost = 0;
+        RoadKindLengths roads;
     };
 
     std::shared_ptr<RouteSolver> m_solver;

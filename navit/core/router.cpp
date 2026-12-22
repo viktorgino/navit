@@ -133,6 +133,8 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
     const std::optional<RoutePosition> last = std::exchange(m_position, position);
     if (m_waypoints.empty() || !m_profile) return;
     followAlternatives(position);
+    /* who was told that there are other routes() may have changed something */
+    if (m_position != position || m_waypoints.empty() || !m_profile) return;
 
     if (isRunning() && async) {
         /* it is allowed to finish, otherwise there would never be a route if it takes longer than the time between two

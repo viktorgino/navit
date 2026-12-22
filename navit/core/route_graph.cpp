@@ -190,6 +190,7 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
     const projection pro = request.pro;
     const VehicleProfile &profile = request.profile;
     auto graph = std::make_shared<RouteGraph>();
+    graph->maps = maps;
     graph->pro = pro;
 
     const auto getOrAddNode = [&](Point2i p) -> uint32_t {

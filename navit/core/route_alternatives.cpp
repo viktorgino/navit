@@ -37,6 +37,7 @@ RouteAlternatives::Known RouteAlternatives::describe(const RouteSolver::Solution
     ret.length = solution.route.totalDistance;
     ret.time = solution.route.totalTime;
     ret.cost = solution.route.cost;
+    ret.roads = solution.route.roadLengths;
     int64_t cost = 0;
     for (std::size_t i = 0; i < solution.edges.size(); ++i) {
         const uint32_t edge = solution.edges[i];
@@ -103,6 +104,11 @@ bool RouteAlternatives::isUseful(const RouteSolver::Solution &solution, const Kn
     const Known &best = *std::ranges::min_element(m_known, {}, &Known::cost);
     if (int64_t{route.time} * 100 > int64_t{best.time} * (100 + max_longer)) return false;
     if (route.cost * 100 > best.cost * (100 + max_longer)) return false;
+    for (const RoadKind kind : all_road_kinds) {
+        if (m_solver->request().options.avoid.testFlag(kind) &&
+            int64_t{route.roads[kind]} * 100 > int64_t{best.roads[kind]} * (100 + max_longer))
+            return false;
+    }
 
     return std::ranges::all_of(m_known, [&](const Known &other) {
         int64_t shared = 0;

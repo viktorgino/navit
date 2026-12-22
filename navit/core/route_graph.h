@@ -83,6 +83,7 @@ struct NAVIT_CORE_EXPORT RouteGraph {
         bool isOnly = false; /**< false = forbidden ('no'), true = mandatory ('only') */
     };
 
+    std::vector<Map> maps; /**< The streets belong to them, they aren't closed as long as the graph exists */
     projection pro = projection_mg;
     std::vector<Point2i> nodes;
     std::vector<Point2i> coordPool;

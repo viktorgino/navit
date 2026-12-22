@@ -213,6 +213,46 @@ class TestRouteAlternatives : public QObject {
         QCOMPARE(car.router.routes()[1]->options, RouteOptions{RoadKind::Toll});
     }
 
+    /** On a long way, a short toll road isn't too expensive for an alternative. But the driver doesn't want it. */
+    void leavesOutShortUnwantedStreets() {
+        auto streets = valley()->streets();
+        /* the last 30 m of the first street */
+        PointList &line = streets[Short].coords;
+        const Point2i a = line.front(), b = line.back(), toll = {b.x - (b.x - a.x) / 32, b.y - (b.y - a.y) / 32};
+        line.back() = toll;
+        streets.push_back({.type = type_street_4_land, .coords = {toll, b}, .flags = AF_ALL | AF_TOLL});
+        const auto map = std::make_shared<StreetNetwork>();
+        for (const StreetNetwork::Street &street : streets) map->add(street);
+        for (const RoadKinds avoid : {RoadKinds(), RoadKinds(RoadKind::Toll), RoadKinds(RoadKind::Ferry)}) {
+            Car car(m_car);
+            car.router.setMapSet(MapSet({Map(map, {})}));
+            car.router.setOptions({avoid});
+            car.goTo();
+            QCOMPARE(
+                roads(car.router.routes()),
+                avoid == RoadKind::Toll ? std::vector({Direct, Long}) : std::vector({Direct, Short, Long}));
+        }
+    }
+
+    /** They are found after the first route was published. Somebody may have replaced the maps then. */
+    void keepsTheMapOpen() {
+        auto map = valley();
+        const std::weak_ptr<StreetNetwork> opened = map;
+        const RouteRequest request{
+            .start = {place(lat, fork - 0.009)},
+            .waypoints = {{place(lat, join + 0.009), projection_mg, {}}},
+            .profile = m_car};
+        auto solver = std::make_shared<RouteSolver>(RouteGraph::build({Map(std::move(map), {})}, request), request);
+        auto alternatives = std::make_unique<RouteAlternatives>(solver, solver->solve());
+        solver.reset();
+        QVERIFY(!opened.expired());
+        const std::optional<RouteResult> route = alternatives->next();
+        QVERIFY(route);
+        QCOMPARE(find_maneuvers(*route, &alternatives->graph()).back().action, ManeuverAction::Arrive);
+        alternatives.reset();
+        QVERIFY(opened.expired());
+    }
+
     void choosesWithoutCalculation() {
         Car car(m_car);
         car.goTo();
@@ -288,6 +328,30 @@ class TestRouteAlternatives : public QObject {
         QVERIFY(!car.lists.empty());
         QCOMPARE(roadOf(*car.router.result()), static_cast<Road>(TooLong + 1));
         for (const Route &route : routes) QVERIFY(!car.router.chooseRoute(route->number));
+    }
+
+    /** The driver couldn't choose yet, so he still can after the vehicle has left the first route */
+    void findsThemAgainFromSomewhereElse() {
+        Car car(m_car);
+        const Point2i beside = place(lat - 0.002, fork - 0.008);
+        const auto move = [&] {
+            QVERIFY(!car.router.isRunning());
+            QCOMPARE(car.router.routes().size(), std::size_t(1));
+            car.router.setPosition(beside, projection_mg);
+            QVERIFY(car.router.isRunning());
+        };
+        /* the first route is ready, but the other ones aren't known before this was called */
+        connect(
+            &car.router, &Router::progressChanged, this,
+            [&] { QMetaObject::invokeMethod(&car.router, move, Qt::QueuedConnection); }, Qt::SingleShotConnection);
+        car.goTo();
+        QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
+        for (const Route &route : car.router.routes()) QCOMPARE(route->startPos, beside);
+
+        /* now he had the choice */
+        car.router.setPosition(place(lat - 0.002, fork - 0.007), projection_mg);
+        car.wait();
+        QCOMPARE(roads(car.router.routes()), std::vector{Direct});
     }
 
     /** The routes that are being calculated are of no use if there is another request */
@@ -394,6 +458,24 @@ class TestRouteAlternatives : public QObject {
         car.wait();
         QCOMPARE(car.lists.size(), std::size_t(1));
         QCOMPARE(car.router.routes(), std::vector{car.router.result()});
+    }
+
+    /** Somebody sets another position or destination because the other routes have disappeared */
+    void changesTheRequestFromASlot() {
+        Car car(m_car);
+        car.goTo();
+        connect(&car.router, &Router::routesChanged, this, [&] { car.drive(lat, fork + 0.06); });
+        car.drive(lat, fork + 0.03);
+        QCOMPARE(car.router.routes(), std::vector{car.router.result()});
+        QCOMPARE(car.router.state().progress.position, place(lat, fork + 0.06));
+        QVERIFY(car.router.state().progress.onRoute);
+
+        Car other(m_car);
+        other.goTo();
+        connect(&other.router, &Router::routesChanged, this, [&] { other.router.setDestinations({}); });
+        other.drive(lat, fork + 0.03);
+        QVERIFY(!other.router.isRunning());
+        QCOMPARE(other.router.state().status, RouteStatus::NoDestination);
     }
 
     void keepsTheChoiceAtWaypoints() {
