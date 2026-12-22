@@ -152,7 +152,7 @@ static void add_roof(
 }
 
 static TileMeshes make_tile(
-    quint64 id, const TileKey &key, const MeshBuffer &ground, const MeshBuffer &buildings = {}) {
+    quint64 id, const TileKey &key, const MeshBuffer &ground, const MeshBuffer &buildings = MeshBuffer()) {
     return {
         .id = id, .key = key, .visible = true, .ground = to_mesh_data(ground), .buildings = to_mesh_data(buildings)};
 }
@@ -201,7 +201,7 @@ class TestMapRenderer : public QObject {
         MeshBuffer ground;
         add_square(ground, key, map_center, 20, Qt::red);
         std::vector<TileMeshes> tiles = {
-            make_tile(1, key, ground), make_tile(2, key.parent(), ground), make_tile(3, key.child(0), {})};
+            make_tile(1, key, ground), make_tile(2, key.parent(), ground), make_tile(3, key.child(0), MeshBuffer())};
         tiles[1].visible = false;
 
         MapRenderer renderer;
