@@ -333,12 +333,19 @@ class VectorTileDecoder {
             if (m_command == Close) return true;
             m_x += m_data.zigzag();
             m_y += m_data.zigzag();
-            constexpr int limit = std::numeric_limits<std::int16_t>::max();
+            constexpr std::int64_t limit = std::numeric_limits<std::int32_t>::max();
             if (std::abs(m_x) > limit || std::abs(m_y) > limit) m_valid = false;
             return m_valid && !m_data.failed();
         }
         int command() const { return m_command; }
-        Point point() const { return {static_cast<std::int16_t>(m_x), static_cast<std::int16_t>(m_y)}; }
+        /** What is far outside of the tile is moved closer. The center of a large area can be there. */
+        Point point() const {
+            using Limits = std::numeric_limits<std::int16_t>;
+            const auto clamp = [](std::int64_t value) {
+                return static_cast<std::int16_t>(std::clamp<std::int64_t>(value, Limits::min(), Limits::max()));
+            };
+            return {clamp(m_x), clamp(m_y)};
+        }
         bool failed() const { return m_data.failed() || !m_valid; }
 
        private:
@@ -366,6 +373,7 @@ class VectorTileDecoder {
         const bool area = ItemType(type).isArea();
         m_line.clear();
         m_ring_of_area = false;
+        m_direction = 0;
         Commands commands(geometry);
         while (commands.next()) {
             if (commands.command() == Commands::Close) continue;
@@ -385,10 +393,12 @@ class VectorTileDecoder {
     }
 
     bool m_ring_of_area = false; /**< Whether there is an area that a hole can belong to */
+    int m_direction = 0;         /**< 1 or -1 for the direction of the borders of the areas, 0 before the first one */
 
     void addRing(enum item_type type) {
         if (m_line.size() < 3) return;
-        /* the borders of areas and the ones of holes have opposite directions */
+        /* The borders of areas and the ones of holes have opposite directions. Which is which should be the same in all
+         * tiles, but some programs turn simplified areas around. The first ring is never a hole. */
         std::int64_t size = 0;
         for (std::size_t i = 0; i < m_line.size(); i++) {
             const Point p = m_line[i], q = m_line[(i + 1) % m_line.size()];
@@ -397,7 +407,9 @@ class VectorTileDecoder {
         if (!size) return;
         /* like the areas of other maps */
         if (m_line.front() != m_line.back()) m_line.push_back(m_line.front());
-        if (size < 0) {
+        const int direction = size < 0 ? -1 : 1;
+        if (!m_direction) m_direction = direction;
+        if (direction != m_direction) {
             if (m_ring_of_area) addPart();
             return;
         }

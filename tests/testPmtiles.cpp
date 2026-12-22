@@ -127,6 +127,8 @@ class TestPmtiles : public QObject {
             {Kind::Points, {{"type", "unknown_type"}, {"name", "X"}}, {{{50, 60}}}},
             {Kind::Points, {{"name", "without a type"}}, {{{50, 60}}}},
             {Kind::Points, {{"type", "street_1_city"}}, {{{50, 60}}}},
+            /* the center of an area that is much larger than the tile */
+            {Kind::Points, {{"type", "town_label_2e4"}}, {{{-300000, 90000}}}},
         });
         const std::vector<ReadItem> items = read(open(archive));
         QCOMPARE(items.size(), 6u);
@@ -150,6 +152,23 @@ class TestPmtiles : public QObject {
 
         QCOMPARE(items[4].label, QString::fromUtf8("Tref\xc3\xaf"));
         QVERIFY(items[5].coords == PointList({toMap(left, {70, 80})}));
+    }
+
+    /** Tilemaker turns the areas around when it simplifies them */
+    void readsAreasInBothDirections() {
+        std::vector<PointList> rings{
+            {{100, 100}, {200, 100}, {200, 200}, {100, 200}},
+            {{120, 120}, {120, 140}, {140, 140}, {140, 120}},
+            {{300, 300}, {310, 300}, {310, 310}}};
+        for (int i = 0; i < 2; i++) {
+            Archive archive;
+            archive.tile(left) = VectorMap::layer({{Kind::Areas, {{"type", "poly_wood"}}, rings}});
+            const std::vector<ReadItem> items = read(open(archive));
+            QCOMPARE(items.size(), 2u);
+            QCOMPARE(items[0].holes, 1u);
+            QCOMPARE(items[1].holes, 0u);
+            for (auto &ring : rings) std::ranges::reverse(ring);
+        }
     }
 
     void continuesInTheNextTile() {

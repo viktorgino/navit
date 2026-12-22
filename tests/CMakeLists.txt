@@ -93,6 +93,16 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_view testMapView.cpp)
     target_link_libraries(test_map_view PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick Qt6::Svg)
 
+    # Measures how long it takes to build the tiles of the renderer from a map
+    add_executable(navit_tile_times benchmark/tile_times.cpp)
+    target_link_libraries(navit_tile_times PRIVATE navit_plugins navit_core graphics_qt Qt6::Quick)
+    if(WIN32)
+        target_link_libraries(navit_tile_times PRIVATE psapi)
+    endif()
+    target_include_directories(navit_tile_times PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit
+                                                        ${CMAKE_SOURCE_DIR}/navit/includes)
+    target_compile_definitions(navit_tile_times PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
+
     # Measures the graphics hardware, see docs/development/building.rst. The test only checks that it works.
     add_executable(navit_frame_times benchmark/frame_times.cpp)
     target_link_libraries(navit_frame_times PRIVATE navit_plugins navit_core graphics_qt Qt6::GuiPrivate Qt6::Quick
