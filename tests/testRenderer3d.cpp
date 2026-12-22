@@ -907,6 +907,13 @@ class TestRenderer3d : public QObject {
         drive(120);
         QVERIFY(shows(120, 0));
         QVERIFY(fuzzy(vehicle_row(), 0.7, 0.01));
+        /* it is there at once after looking at another place */
+        controller.grab({400, 400});
+        controller.moveGrabbed({450, 450});
+        drive(120);
+        controller.setFollowVehicle(true);
+        controller.centerOnPosition();
+        QVERIFY(fuzzy(vehicle_row(), 0.7, 0.01));
         /* that isn't at the top if north is */
         controller.setOrientation(0);
         drive(120);

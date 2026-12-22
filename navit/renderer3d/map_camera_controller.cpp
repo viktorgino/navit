@@ -369,6 +369,8 @@ QVariant MapCameraController::positionOf(QPoint coordinate) const {
 
 void MapCameraController::centerOnPosition() {
     if (!vehicleValid()) return;
+    /* it has faded away while the vehicle wasn't followed */
+    m_lead = targetLead();
     MapCamera camera = m_camera;
     followPosition(camera);
     setCamera(camera);
