@@ -2,6 +2,8 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 
@@ -220,6 +222,46 @@ class TestMapView : public QObject {
         return window;
     }
 
+    /** The map of the whole user interface */
+    static QQuickItem *findMap(const QQuickWindow &window) {
+        for (QQuickItem *child : window.findChildren<QQuickItem *>()) {
+            if (QByteArray(child->metaObject()->className()).startsWith("MapViewGpu")) return child;
+        }
+        return nullptr;
+    }
+
+    void setLayout(const char *name) {
+        CoreThread::run([&] { m_navit.navit().set_layout_by_name(name); }, true);
+    }
+
+    /** How far an image is on its way from one to another one */
+    static double fadedPart(const QImage &from, const QImage &to, const QImage &image) {
+        double way = 0, all = 0;
+        for (int y = 0; y < image.height(); y++) {
+            for (int x = 0; x < image.width(); x++) {
+                way += qGray(image.pixel(x, y)) - qGray(from.pixel(x, y));
+                all += qGray(to.pixel(x, y)) - qGray(from.pixel(x, y));
+            }
+        }
+        return way / all;
+    }
+
+    /** The largest difference to an image that is mixed from two others */
+    static int largestError(const QImage &from, const QImage &to, const QImage &image, double part) {
+        double ret = 0;
+        for (int y = 0; y < image.height(); y++) {
+            for (int x = 0; x < image.width(); x++) {
+                const QRgb a = from.pixel(x, y), b = to.pixel(x, y), c = image.pixel(x, y);
+                for (const auto &[first, last, mixed] :
+                     {std::array{qRed(a), qRed(b), qRed(c)},
+                      {qGreen(a), qGreen(b), qGreen(c)},
+                      {qBlue(a), qBlue(b), qBlue(c)}})
+                    ret = std::max(ret, std::abs(std::lerp(first, last, part) - mixed));
+            }
+        }
+        return qRound(ret);
+    }
+
     /** Get an image of the window when it has all tiles */
     static QImage grabMap(QQuickWindow &window, const MapView &view) {
         QImage image = window.grabWindow();
@@ -258,7 +300,7 @@ class TestMapView : public QObject {
             const std::unique_ptr<OffscreenView> renderer = createView(*gpu, view_size, "MapViewGpu.qml", smooth);
             QVERIFY(quick3d && renderer);
             const MapView expected_view(quick3d->item()), view(renderer->item());
-            QCOMPARE(view.tiles()->isDark(), night);
+            QCOMPARE(view.tiles()->night(), night ? 1. : 0.);
             for (const Place &place : places) {
                 QVERIFY(expected_view.show(place) && view.show(place));
                 const QImage expected = quick3d->grab(), image = renderer->grab();
@@ -296,6 +338,130 @@ class TestMapView : public QObject {
         CoreThread::run([&] { m_navit.navit().set_layout_by_name("Car-Modern"); }, true);
     }
 #endif
+
+    void layoutFades_data() { Gpu::addApis(); }
+    /** From the day to the night as one picture, and nothing is drawn any more afterwards */
+    void layoutFades() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size);
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        QVERIFY(view.show(center_place));
+        const QImage day = offscreen->grab();
+        QVERIFY(view.isRouteIn(day));
+
+        setLayout("Car-dark");
+        QCoreApplication::processEvents();
+        QVERIFY(view.tiles()->nextStyle());
+        std::vector<QImage> images;
+        QElapsedTimer all, fade;
+        all.start();
+        while (view.tiles()->nextStyle() && !all.hasExpired(timeout)) {
+            const QImage image = offscreen->grabFrame();
+            if (view.tiles()->isFading()) {
+                if (!fade.isValid()) fade.start();
+                images.push_back(image);
+            }
+            else {
+                /* nothing can be seen before all of the new tiles are there */
+                QCOMPARE(image, day);
+            }
+            QTest::qWait(1);
+        }
+        qInfo() << "It took" << all.elapsed() << "ms," << fade.elapsed() << "ms of it to fade with" << images.size()
+                << "frames";
+        const QImage night = offscreen->grab();
+        QVERIFY(!offscreen->isChanged());
+        QTest::qWait(100);
+        QVERIFY(!offscreen->isChanged());
+        const std::unique_ptr<OffscreenView> fresh = createView(*gpu, view_size);
+        QVERIFY(fresh && MapView(fresh->item()).show(center_place));
+        QCOMPARE(night, fresh->grab());
+
+        /* the ground, the buildings, the route, the fog and the background are all at the same point between both */
+        QVERIFY(images.size() >= 3);
+        double last = 0;
+        for (const QImage &image : images) {
+            const double part = fadedPart(day, night, image);
+            QVERIFY2(part >= last && part <= 1, qPrintable(QString("%1 %2").arg(last).arg(part)));
+            last = part;
+            QCOMPARE_LE(largestError(day, night, image, part), 4);
+        }
+        setLayout("Car-Modern");
+    }
+
+    void hardwareCanChangeWhileFading_data() { Gpu::addApis(); }
+    void hardwareCanChangeWhileFading() {
+        QFETCH(QByteArray, api);
+        std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size);
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        QVERIFY(view.show(center_place));
+        const QImage day = offscreen->grab();
+        QImage images[2];
+        for (const bool change : {false, true}) {
+            setLayout("Car-dark");
+            QTRY_VERIFY_WITH_TIMEOUT(view.tiles()->isFading(), timeout);
+            view.tiles()->tick(0.05);
+            offscreen->render();
+            if (change) {
+                offscreen->releaseHardware();
+                gpu.reset();
+                gpu = Gpu::createForQuick(api);
+                QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
+                /* also with another size */
+                QVERIFY(offscreen->resize({500, 300}));
+                offscreen->render();
+                QVERIFY(offscreen->resize(view_size));
+            }
+            /* all of both pictures is there with the first frame */
+            const QImage image = offscreen->grabFrame();
+            QVERIFY(QTest::qWaitFor([&] { return !view.tiles()->isFading(); }, timeout));
+            images[change] = offscreen->grab();
+            QCOMPARE_LE(largestError(day, images[change], image, fadedPart(day, images[change], image)), 4);
+            setLayout("Car-Modern");
+            QTRY_VERIFY_WITH_TIMEOUT(!view.tiles()->nextStyle() && view.tiles()->night() == 0, timeout);
+            QCOMPARE(offscreen->grab(), day);
+        }
+        QCOMPARE(images[0], images[1]);
+        offscreen->releaseHardware();
+    }
+
+    void layoutCanChangeWhileTheWindowIsHidden_data() { addWindowApis(false); }
+    void layoutCanChangeWhileTheWindowIsHidden() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api);
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(window->findChild<QObject *>("map"));
+        QVERIFY(view.show(center_place));
+        const QImage day = grabMap(*window, view);
+        for (const bool minimize : {false, true}) {
+            minimize ? window->showMinimized() : window->hide();
+            QTest::qWait(50);
+            setLayout("Car-dark");
+            /* Qt doesn't notice that a window is minimized with Vulkan. Then nothing moves until it is shown again. */
+            if (!minimize) QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 1., timeout);
+            QTest::qWait(100);
+            window->showNormal();
+            QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 1., timeout);
+            QVERIFY(!view.tiles()->isFading());
+            QTRY_VERIFY_WITH_TIMEOUT(view.isRouteIn(window->grabWindow()), timeout);
+            QVERIFY(window->grabWindow() != day);
+            /* it is hidden in the middle of the change */
+            setLayout("Car-Modern");
+            QTRY_VERIFY_WITH_TIMEOUT(view.tiles()->isFading(), timeout);
+            minimize ? window->showMinimized() : window->hide();
+            if (!minimize) QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 0., timeout);
+            QTest::qWait(100);
+            window->showNormal();
+            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), day, timeout);
+            QVERIFY(!view.tiles()->isFading());
+        }
+    }
 
     void sizeCanChange_data() { Gpu::addApis(); }
     void sizeCanChange() {
@@ -380,16 +546,45 @@ class TestMapView : public QObject {
     }
 #endif
 
+    void interfaceFadesWithTheMap_data() { addWindowApis(false); }
+    /** It keeps its colours while the new tiles are built */
+    void interfaceFadesWithTheMap() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api, true, program_qml);
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(findMap(*window));
+        QVERIFY(view.show(center_place));
+        auto *theme = m_navit.engine().singletonInstance<QObject *>("NavitGUI", "Theme");
+        QVERIFY(theme);
+        const auto surface = [&] { return theme->property("surface").value<QColor>(); };
+        QCOMPARE(surface(), QColor(Qt::white));
+        for (const bool night : {true, false}) {
+            const QColor first = surface();
+            setLayout(night ? "Car-dark" : "Car-Modern");
+            QCoreApplication::processEvents();
+            QVERIFY(view.tiles()->nextStyle());
+            int between = 0;
+            QElapsedTimer timer;
+            timer.start();
+            while (view.tiles()->nextStyle() && !timer.hasExpired(timeout)) {
+                QCOMPARE(theme->property("night").toDouble(), view.tiles()->night());
+                if (!view.tiles()->isFading()) QCOMPARE(surface(), first);
+                between += surface() != first;
+                QTest::qWait(1);
+            }
+            QVERIFY2(between >= 3, qPrintable(QString::number(between)));
+            QCOMPARE(theme->property("dark").toBool(), night);
+            QCOMPARE(surface(), night ? QColor("#20262d") : QColor(Qt::white));
+        }
+    }
+
     void programUsesTheGraphicsHardware_data() { addWindowApis(false); }
     /** Without a renderer in the configuration or the environment */
     void programUsesTheGraphicsHardware() {
         QFETCH(QByteArray, api);
         const std::unique_ptr<QQuickWindow> window = createWindow(api, true, program_qml);
         if (!window) QSKIP("There is no graphics hardware");
-        QQuickItem *item = nullptr;
-        for (QQuickItem *child : window->findChildren<QQuickItem *>()) {
-            if (QByteArray(child->metaObject()->className()).startsWith("MapViewGpu")) item = child;
-        }
+        QQuickItem *item = findMap(*window);
         QVERIFY(item);
         const MapView view(item);
         QVERIFY(view.show(center_place));
@@ -454,7 +649,7 @@ class TestMapView : public QObject {
             QTest::qWait(i * 10);
             if (i % 2) {
                 /* all tiles are replaced, that begins with the next event */
-                view.tiles()->reloadStyle();
+                setLayout(i % 4 == 1 ? "Car-dark" : "Car-Modern");
                 QCoreApplication::processEvents();
             }
             building += view.tiles()->pendingTiles() > 0;
@@ -463,6 +658,7 @@ class TestMapView : public QObject {
             if (i % 3 == 2) QTest::qWait(20);
         }
         QVERIFY(building > 0);
+        setLayout("Car-Modern");
     }
 
 #ifdef Q_OS_WIN

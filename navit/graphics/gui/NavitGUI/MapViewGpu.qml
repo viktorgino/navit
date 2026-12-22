@@ -9,6 +9,8 @@ MapViewBase {
 
     readonly property alias view: scene
 
+    fadeTime: 400
+
     MapRhiItem {
         id: scene
 

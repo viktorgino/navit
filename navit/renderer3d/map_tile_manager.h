@@ -4,6 +4,7 @@
 #include <atomic>
 #include <list>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 
 #include <QAbstractListModel>
@@ -21,6 +22,10 @@
  *
  * Tiles are built by background threads. This is a model of the tiles that are in memory, tiles that aren't in view are
  * kept for a while in case they are needed again.
+ *
+ * The map keeps its colours when the layout changes, until all tiles in view were built with the new one. Then the view
+ * has #fadeTime to change from the old picture to the new one, by calling tick() for each frame while #fading is set.
+ * The tiles are replaced one by one instead if both pictures need more memory than allowed.
  */
 class MapTileManager : public QAbstractListModel {
     Q_OBJECT
@@ -33,6 +38,10 @@ class MapTileManager : public QAbstractListModel {
     Q_PROPERTY(int maxMegabytes MEMBER m_max_megabytes NOTIFY limitsChanged)
     /** Tiles to upload to the graphics memory for each frame */
     Q_PROPERTY(int uploadsPerFrame MEMBER m_uploads_per_frame NOTIFY limitsChanged)
+    /** Time to change to another layout in milliseconds. The tiles are replaced one by one if it is 0. */
+    Q_PROPERTY(int fadeTime MEMBER m_fade_time NOTIFY limitsChanged)
+    /** Whether tick() has to be called */
+    Q_PROPERTY(bool fading READ isFading NOTIFY fadeChanged)
 
     Q_PROPERTY(int visibleTiles READ visibleTiles NOTIFY tilesChanged)
     Q_PROPERTY(int pendingTiles READ pendingTiles NOTIFY tilesChanged)
@@ -41,7 +50,9 @@ class MapTileManager : public QAbstractListModel {
     Q_PROPERTY(int visibleMeshes READ visibleMeshes NOTIFY tilesChanged)
 
     Q_PROPERTY(QColor background READ background NOTIFY styleChanged)
-    Q_PROPERTY(bool dark READ isDark NOTIFY styleChanged)
+    /** 1 if the map has the colours for the night and 0 if not, or between them while it changes. For everything that
+     * has to have the same colours at the same time. */
+    Q_PROPERTY(double night READ night NOTIFY fadeChanged)
 
    public:
     enum Role { GroundRole = Qt::UserRole, BuildingsRole, PositionRole, VisibleRole, LodRole };
@@ -55,23 +66,33 @@ class MapTileManager : public QAbstractListModel {
     void setCamera(MapCameraController *camera);
 
     int visibleTiles() const { return m_visible_count; }
-    int pendingTiles() const { return static_cast<int>(m_jobs.size()); }
+    int pendingTiles() const { return static_cast<int>(m_shown.jobs.size() + m_next.jobs.size()); }
     double megabytes() const { return m_bytes / 1048576.0; }
     int visibleMeshes() const;
-    QColor background() const { return m_style ? m_style->background : QColor(); }
+    QColor background() const { return m_shown.style ? m_shown.style->background : QColor(); }
     int uploadsPerFrame() const { return m_uploads_per_frame; }
-    bool isDark() const { return m_style && m_style->isDark(); }
+    double night() const;
 
-    /** The labels of all visible tiles */
+    bool isFading() const { return m_fade.has_value(); }
+    /** How much of the next picture can be seen, from 0 to 1. There is no value if it isn't fading. */
+    std::optional<double> fade() const { return m_fade; }
+    /** The style of the next picture, `nullptr` if there is none */
+    const MapStyle *nextStyle() const { return m_next.style.get(); }
+
+    /** The labels of all visible tiles, the ones of the next picture as soon as it is fading */
     std::vector<const TileLabel *> visibleLabels() const;
     /** The tiles that are shown, they can overlap while some are loaded, see replace_missing_tiles() */
     std::vector<TileKey> visibleKeys() const;
-    /** The geometry of all tiles in memory */
-    std::vector<TileMeshes> meshes() const;
+    /** The geometry of all tiles in memory, without the ones of the next picture */
+    std::vector<TileMeshes> meshes() const { return meshes(false); }
+    /** The geometry of the next picture. It is given to the renderer before it can be seen. */
+    std::vector<TileMeshes> nextMeshes() const { return meshes(true); }
     /** The order of the layout that a tile was built for, -1 if it isn't in memory */
     int tileDetail(const TileKey &key) const;
     /** The order of the layout that the map is drawn with */
     int currentDetail() const { return m_detail; }
+    /** The style that a tile was built with, `nullptr` if it isn't in memory */
+    const MapStyle *tileStyle(const TileKey &key) const;
 
     /**
      * @brief Get the order of the layout to draw the map with
@@ -88,42 +109,60 @@ class MapTileManager : public QAbstractListModel {
     /** Use a style and maps without an instance of Navit */
     void setSource(std::shared_ptr<TileBuilder> builder, std::shared_ptr<const MapStyle> style);
 
-    /** Build all tiles again because the layout has changed. The current ones are shown until then. */
+    /** Build all tiles with another style, the current ones are shown until then */
+    void setStyle(std::shared_ptr<const MapStyle> style);
+    /** Use the current layout of Navit if it has changed */
     Q_INVOKABLE void reloadStyle();
+    /** Continue with the change to the next picture, to be called for each frame while it is fading */
+    Q_INVOKABLE void tick(double seconds);
 
    signals:
     void navitChanged();
     void cameraChanged();
     void limitsChanged();
     void tilesChanged();
+    /** Another style is the one that is shown */
     void styleChanged();
+    /** The next picture is there and begins to replace the current one, the first tick() follows */
+    void fadeStarted();
+    void fadeChanged();
 
    private:
     struct Tile {
         std::unique_ptr<TileMeshData> data;
         quint64 id = 0; /**< See TileMeshes::id */
         qsizetype bytes = 0;
-        bool visible = false;
+        bool next = false;    /**< Belongs to m_next, and to m_shown otherwise */
+        bool visible = false; /**< In its picture, see isShown() */
         quint64 last_used = 0;
     };
     struct Job {
         std::shared_ptr<std::atomic<bool>> canceled = std::make_shared<std::atomic<bool>>(false);
-        std::shared_ptr<const MapStyle> style;
         int detail = 0;                       /**< The order of the layout it is built for */
         std::unique_ptr<TileMeshData> result; /**< Waits for the upload once it is set */
+    };
+    /** The view with one style */
+    struct Picture {
+        std::shared_ptr<const MapStyle>
+            style; /**< Tiles are built with it. There can still be some with another one. */
+        std::unordered_map<TileKey, int> rows;
+        std::unordered_map<TileKey, Job> jobs;
     };
 
     QPointer<NavitController> m_navit;
     QPointer<MapCameraController> m_camera;
     std::shared_ptr<TileBuilder> m_builder;
-    std::shared_ptr<const MapStyle> m_style;
     int m_max_tiles = 96;
     int m_max_megabytes = 128;
     int m_uploads_per_frame = 3;
+    int m_fade_time = 0;
 
     std::vector<Tile> m_tiles; /**< The rows of the model */
-    std::unordered_map<TileKey, int> m_rows;
-    std::unordered_map<TileKey, Job> m_jobs;
+    Picture m_shown;
+    Picture m_next;                                 /**< Without a style if there is none */
+    std::optional<double> m_fade;                   /**< See fade() */
+    std::shared_ptr<const MapStyle> m_queued_style; /**< Set while fading, this is what comes afterwards */
+    QTimer m_wait_timer;                            /**< The longest time until the next picture has to be shown */
     std::vector<TileKey> m_wanted;
     std::vector<TileKey> m_ahead; /**< Not in view yet, but they will be soon if the camera keeps moving */
     QPointF m_velocity;           /**< Of the center of the camera, in units per second */
@@ -139,17 +178,29 @@ class MapTileManager : public QAbstractListModel {
 
     QThreadPool m_pool;
 
+    /** There is a next picture, but it isn't complete */
+    bool isWaiting() const { return m_next.style && !m_fade; }
+    bool isShown(const Tile &tile) const { return tile.visible && tile.next == isFading(); }
+    std::vector<TileMeshes> meshes(bool next) const;
     void scheduleUpdate();
     void updateTiles();
     std::vector<TileKey> tilesAhead(const MapCamera &camera, const std::vector<TileKey> &wanted);
-    void startJob(const TileKey &key, int priority);
+    bool isCovered(const TileKey &key) const;
+    void requestTile(Picture &picture, const TileKey &key, int priority);
+    void startJob(Picture &picture, const TileKey &key, int priority);
     void finishJob(const TileKey &key, const std::atomic<bool> *job, std::unique_ptr<TileMeshData> data);
+    static void cancelJobs(Picture &picture);
     void cancelJobs();
     void upload();
-    void addTile(std::unique_ptr<TileMeshData> data);
+    void updateNext();
+    void startFade();
+    void finishFade();
+    void showNext(bool replace);
+    void addTile(Picture &picture, std::unique_ptr<TileMeshData> data);
     void removeRow(int row);
     void updateVisibility();
     void evict();
+    bool isTooLarge() const { return m_bytes > qsizetype(m_max_megabytes) * 1048576; }
     void clear();
     void loadStyle();
     void loadMaps();

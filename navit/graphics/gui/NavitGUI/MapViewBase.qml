@@ -24,10 +24,14 @@ Item {
     readonly property alias tileManager: tiles
     readonly property alias route: mapRoute
     readonly property alias labelController: labels
+    //* Milliseconds to change to another layout, only for a scene that can blend the old and the new picture
+    property alias fadeTime: tiles.fadeTime
+    //* 1 if the map has the colours for the night and 0 if not, or between them while it changes
+    readonly property alias night: tiles.night
     //* Colour of what is far away if the map is tilted
-    readonly property color horizonColor: tiles.dark ? "#1d2430" : "#dfe9f2"
-    readonly property color routeColor: tiles.dark ? "#4d8dff" : "#4a90ff"
-    readonly property color routeBorderColor: tiles.dark ? "#0f3d91" : "#1a56c4"
+    readonly property color horizonColor: Theme.mix("#dfe9f2", "#1d2430", night)
+    readonly property color routeColor: Theme.mix("#4a90ff", "#4d8dff", night)
+    readonly property color routeBorderColor: Theme.mix("#1a56c4", "#0f3d91", night)
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
@@ -109,6 +113,11 @@ Item {
     FrameAnimation {
         running: cameraController.animating
         onTriggered: cameraController.tick(frameTime)
+    }
+
+    FrameAnimation {
+        running: tiles.fading
+        onTriggered: tiles.tick(frameTime)
     }
 
     LabelOverlay {

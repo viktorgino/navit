@@ -28,17 +28,23 @@ struct MapStyle {
         int radius = 0;
         QString icon; /**< File of an icon, may contain "%s" */
         int iconSize = 0;
+
+        bool operator==(const Element &) const = default;
     };
     struct Group {
         int orderMin = 0;
         int orderMax = 0;
         std::vector<item_type> types;
         std::vector<Element> elements;
+
+        bool operator==(const Group &) const = default;
     };
 
     QColor background;
     int undergroundAlpha = 255;
     std::vector<Group> groups; /**< The first one is at the bottom */
+
+    bool operator==(const MapStyle &) const = default;
 
     static std::shared_ptr<const MapStyle> fromLayout(Layout &layout);
 
@@ -46,8 +52,8 @@ struct MapStyle {
     std::unordered_set<int> visibleTypes(int lod) const;
     /** Width of the widest line in pixels */
     float maxWidth(int lod) const;
-    /** Whether light text would be needed on the background */
-    bool isDark() const { return background.isValid() && background.lightnessF() < 0.45; }
+    /** Whether light text would be needed on the background. The same as NavitController::isDark(). */
+    bool isDark() const { return background.isValid() && background.lightnessF() < 0.5; }
 
     /**
      * @brief Get the file for the name of an icon. Vector graphics are preferred.

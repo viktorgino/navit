@@ -423,6 +423,14 @@ Item {
         navit: NavitController
     }
 
+    // The map needs some time for another layout, the interface waits for it. NavitMap always changes at once.
+    Binding {
+        target: Theme
+        property: "night"
+        value: __root.navit1 ? __root.navit1.night : 0
+        when: __root.navit1 !== null && __root.navit1.night !== undefined
+    }
+
     WindowInsets {
         id: insets
 

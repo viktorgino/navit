@@ -107,6 +107,12 @@ class OffscreenView {
         m_control.endFrame();
     }
 
+    /** Draw a single frame and get its image, see grab() */
+    QImage grabFrame() {
+        render(After::Read);
+        return m_target->image(m_rhi);
+    }
+
     /** Whether something has changed since the last frame, or needs another one */
     bool isChanged() const { return m_changed; }
 

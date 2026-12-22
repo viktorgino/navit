@@ -41,6 +41,8 @@ MapRenderer::Frame MapRhiItem::frame() const {
     if (m_tiles) {
         frame.background = m_tiles->background();
         frame.tiles = m_tiles->meshes();
+        if (const MapStyle *next = m_tiles->nextStyle())
+            frame.next = {next->background, m_tiles->nextMeshes(), static_cast<float>(m_tiles->fade().value_or(0))};
         frame.uploads = m_tiles->uploadsPerFrame();
     }
     if (m_route && !m_route->isEmpty())
@@ -66,7 +68,7 @@ void MapRhiItem::setTiles(MapTileManager *tiles) {
     m_tiles = tiles;
     if (tiles) {
         connect(tiles, &MapTileManager::tilesChanged, this, &QQuickItem::update);
-        connect(tiles, &MapTileManager::styleChanged, this, &QQuickItem::update);
+        connect(tiles, &MapTileManager::fadeChanged, this, &QQuickItem::update);
     }
     update();
     emit tilesChanged();

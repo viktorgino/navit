@@ -39,7 +39,13 @@ void LabelOverlayController::setTiles(MapTileManager *tiles) {
     if (m_tiles == tiles) return;
     if (m_tiles) disconnect(m_tiles, nullptr, this, nullptr);
     m_tiles = tiles;
-    if (tiles) connect(tiles, &MapTileManager::tilesChanged, this, &LabelOverlayController::scheduleSelection);
+    if (tiles) {
+        connect(tiles, &MapTileManager::tilesChanged, this, &LabelOverlayController::scheduleSelection);
+        connect(tiles, &MapTileManager::fadeStarted, this, &LabelOverlayController::beginFade);
+        connect(tiles, &MapTileManager::fadeChanged, this, [this] {
+            if (!m_rows.empty()) emit dataChanged(index(0), index(count() - 1), {ColorRole, HaloRole});
+        });
+    }
     scheduleSelection();
     emit tilesChanged();
 }
@@ -123,9 +129,18 @@ std::vector<int> LabelOverlayController::selectLabels(
     return ret;
 }
 
+/** The colours can change while a label is shown */
 static bool is_same(const TileLabel &a, const TileLabel &b) {
-    return a.coordinate == b.coordinate && a.text == b.text && a.icon == b.icon && a.textSize == b.textSize &&
-           a.color == b.color && a.halo == b.halo;
+    return a.coordinate == b.coordinate && a.text == b.text && a.icon == b.icon && a.textSize == b.textSize;
+}
+
+/** The labels of the next picture replace the current ones now, and get their colours step by step */
+void LabelOverlayController::beginFade() {
+    for (Row &row : m_rows) {
+        row.color = row.label.color;
+        row.halo = row.label.halo;
+    }
+    updateSelection();
 }
 
 void LabelOverlayController::updateSelection() {
@@ -161,10 +176,17 @@ void LabelOverlayController::updateSelection() {
     std::vector<bool> keep(m_rows.size());
     std::vector<const TileLabel *> added;
     for (int i : selectLabels(labels, m_camera->camera(), m_max_labels)) {
-        if (entries[i].row >= 0)
-            keep[entries[i].row] = true;
-        else
+        const int row = entries[i].row;
+        if (row < 0) {
             added.push_back(labels[i]);
+            continue;
+        }
+        keep[row] = true;
+        TileLabel &shown = m_rows[row].label;
+        if (shown.color == labels[i]->color && shown.halo == labels[i]->halo) continue;
+        shown.color = labels[i]->color;
+        shown.halo = labels[i]->halo;
+        emit dataChanged(index(row), index(row), {ColorRole, HaloRole});
     }
 
     const int previous_count = count();
@@ -178,7 +200,8 @@ void LabelOverlayController::updateSelection() {
         beginInsertRows({}, count(), count() + static_cast<int>(added.size()) - 1);
         for (const TileLabel *label : added) {
             m_rows.push_back(
-                {*label, labelBox(*label), m_camera->camera().groundToScreen(label->coordinate).value_or(QPointF())});
+                {*label, label->color, label->halo, labelBox(*label),
+                 m_camera->camera().groundToScreen(label->coordinate).value_or(QPointF())});
         }
         endInsertRows();
     }
@@ -206,6 +229,18 @@ QVariantMap LabelOverlayController::poiAt(double x, double y) const {
 
 int LabelOverlayController::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : count(); }
 
+static QColor color_or(const QColor &color, const QColor &fallback) { return color.isValid() ? color : fallback; }
+
+/** The colour for now, the map may be changing its colours */
+QColor LabelOverlayController::mixColor(const QColor &from, const QColor &to) const {
+    const std::optional<double> part = m_tiles ? m_tiles->fade() : std::nullopt;
+    if (!part) return to;
+    const auto mix = [&](float a, float b) { return std::lerp(a, b, static_cast<float>(*part)); };
+    return QColor::fromRgbF(
+        mix(from.redF(), to.redF()), mix(from.greenF(), to.greenF()), mix(from.blueF(), to.blueF()),
+        mix(from.alphaF(), to.alphaF()));
+}
+
 QVariant LabelOverlayController::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() >= count()) return {};
     const Row &row = m_rows[index.row()];
@@ -225,9 +260,9 @@ QVariant LabelOverlayController::data(const QModelIndex &index, int role) const 
         case RadiusRole:
             return row.label.icon.isEmpty() ? row.label.radius : 0;
         case ColorRole:
-            return row.label.color.isValid() ? row.label.color : QColor(Qt::black);
+            return mixColor(color_or(row.color, Qt::black), color_or(row.label.color, Qt::black));
         case HaloRole:
-            return row.label.halo.isValid() ? row.label.halo : QColor(Qt::white);
+            return mixColor(color_or(row.halo, Qt::white), color_or(row.label.halo, Qt::white));
         case CenteredRole:
             return row.label.icon.isEmpty() && row.label.radius <= 0;
         default:

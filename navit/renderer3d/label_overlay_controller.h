@@ -15,7 +15,8 @@
  * @brief Chooses the texts and icons to show on top of the map
  *
  * They are placed on the screen, so that they are always upright and sharp. Labels that would overlap a more important
- * one are left out. The positions follow the camera, but what is shown is only updated a few times per second.
+ * one are left out. The positions follow the camera, but what is shown is only updated a few times per second. The
+ * colours change together with the ones of the map, see MapTileManager::fade().
  */
 class LabelOverlayController : public QAbstractListModel {
     Q_OBJECT
@@ -84,6 +85,7 @@ class LabelOverlayController : public QAbstractListModel {
    private:
     struct Row {
         TileLabel label;
+        QColor color, halo; /**< The ones before the map has begun to get other colours */
         QRectF box;
         QPointF position;
     };
@@ -94,6 +96,8 @@ class LabelOverlayController : public QAbstractListModel {
     std::vector<Row> m_rows;
     QTimer m_select_timer;
 
+    QColor mixColor(const QColor &from, const QColor &to) const;
+    void beginFade();
     void updatePositions();
     void updateSelection();
     void scheduleSelection();

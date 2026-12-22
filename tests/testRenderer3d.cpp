@@ -1,4 +1,5 @@
 #include <QAbstractItemModelTester>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -1270,6 +1271,219 @@ class TestRenderer3d : public QObject {
         manager.setSource(m_builder, style);
         QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QTRY_VERIFY_WITH_TIMEOUT(manager.visibleLabels().empty(), timeout);
+    }
+
+    /** Nothing changes until the new tiles are there, and then all of it does */
+    void managerFadesToAnotherStyle() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        manager.setProperty("fadeTime", 400);
+        const auto make_style = [this](const QColor &background) {
+            auto ret = std::make_shared<MapStyle>(*m_style);
+            ret->background = background;
+            return ret;
+        };
+        const std::shared_ptr<const MapStyle> day = make_style(Qt::white), night = make_style(Qt::black);
+        manager.setSource(m_builder, day);
+        manager.setCamera(&controller);
+        QSignalSpy started(&manager, SIGNAL(fadeStarted())), changed(&manager, SIGNAL(styleChanged()));
+        const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+        const auto all_have = [&](const MapStyle *style) {
+            const std::vector<TileKey> wanted = select_tiles(controller.camera());
+            return std::ranges::all_of(wanted, [&](const TileKey &key) { return manager.tileStyle(key) == style; });
+        };
+        const auto finish_fading = [&] {
+            for (int i = 0; i < 100 && manager.isFading(); i++) manager.tick(1 / 60.0);
+            return !manager.isFading();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        QVERIFY(all_have(day.get()));
+
+        manager.setStyle(night);
+        QCOMPARE(manager.night(), 0.);
+        QCOMPARE(manager.nextStyle(), night.get());
+        /* the map is moved to where no tiles are yet: there are no holes, and no colours of the night */
+        controller.setCenter({.lat = map_center.lat, .lng = 0.02});
+        controller.setZoomLevel(15.2);
+        QCoreApplication::processEvents();
+        QVERIFY(manager.pendingTiles() > 0);
+        const auto has_no_holes = [&] {
+            const std::vector<TileKey> keys = manager.visibleKeys();
+            return std::ranges::all_of(select_tiles(controller.camera()), [&](const TileKey &wanted) {
+                return std::ranges::any_of(keys, [&](const TileKey &key) { return key.contains(wanted); });
+            });
+        };
+        bool complete = false;
+        QElapsedTimer timer;
+        timer.start();
+        while (started.isEmpty() && !timer.hasExpired(timeout)) {
+            for (const TileKey &key : manager.visibleKeys()) QCOMPARE(manager.tileStyle(key), day.get());
+            complete |= has_no_holes();
+            QTest::qWait(1);
+        }
+        QVERIFY(complete);
+        QVERIFY(changed.isEmpty());
+        QVERIFY(manager.isFading());
+        QCOMPARE(manager.background(), QColor(Qt::white));
+
+        /* about 400 ms, without a jump if a frame takes long */
+        manager.tick(5);
+        QVERIFY(manager.night() > 0 && manager.night() < 0.2);
+        double last = manager.night();
+        int frames = 0;
+        for (; manager.isFading() && frames < 100; frames++) {
+            manager.tick(1 / 60.0);
+            QVERIFY(manager.night() > last);
+            last = manager.night();
+        }
+        QVERIFY2(frames >= 20 && frames <= 22, qPrintable(QString::number(frames)));
+        QCOMPARE(manager.night(), 1.);
+        QCOMPARE(manager.background(), QColor(Qt::black));
+        QVERIFY(!manager.nextStyle());
+        QVERIFY(manager.nextMeshes().empty());
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(loaded());
+        QVERIFY(all_have(night.get()));
+        /* nothing of the day is left */
+        for (const TileMeshes &tile : manager.meshes()) QCOMPARE(manager.tileStyle(tile.key), night.get());
+
+        /* back and forth before it is there: nothing has to be done */
+        started.clear();
+        manager.setStyle(day);
+        QCoreApplication::processEvents();
+        QVERIFY(manager.pendingTiles() > 0);
+        manager.setStyle(make_style(Qt::black));
+        QVERIFY(!manager.nextStyle());
+        QCoreApplication::processEvents();
+        QCOMPARE(manager.pendingTiles(), 0);
+        QVERIFY(loaded());
+
+        /* while it fades, the other one has to wait for its end. Only the last one counts. */
+        manager.setStyle(day);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+        manager.tick(0.05);
+        manager.setStyle(make_style(Qt::red));
+        manager.setStyle(night);
+        QVERIFY(manager.isFading());
+        QCOMPARE(manager.nextStyle(), day.get());
+        QVERIFY(finish_fading());
+        QCOMPARE(manager.night(), 0.);
+        QCOMPARE(manager.nextStyle(), night.get());
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+        QVERIFY(finish_fading());
+        QCOMPARE(manager.night(), 1.);
+        QVERIFY(!manager.nextStyle());
+
+        /* other tiles come into view while it fades */
+        manager.setStyle(day);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+        manager.tick(0.05);
+        controller.setCenter(map_center);
+        controller.setZoomLevel(17);
+        QCoreApplication::processEvents();
+        QVERIFY(finish_fading());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        QVERIFY(all_have(day.get()));
+
+        /* the maps are replaced */
+        manager.setStyle(night);
+        manager.setSource(m_builder, day);
+        QVERIFY(!manager.nextStyle());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        QVERIFY(all_have(day.get()));
+    }
+
+    /** Both pictures together would need too much memory, or nobody wants to wait */
+    void managerCanChangeTheStyleWithoutFading() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        const auto night = std::make_shared<MapStyle>(*m_style);
+        night->background = Qt::black;
+        for (const bool low_memory : {true, false}) {
+            MapTileManager manager;
+            QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
+            manager.setProperty("fadeTime", low_memory ? 400 : 0);
+            manager.setSource(m_builder, m_style);
+            manager.setCamera(&controller);
+            QSignalSpy started(&manager, SIGNAL(fadeStarted()));
+            const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+            QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+            const int tiles = manager.visibleTiles();
+            const double megabytes = manager.megabytes();
+            if (low_memory) manager.setProperty("maxMegabytes", 0);
+            manager.setStyle(night);
+            QCOMPARE(manager.nextStyle() != nullptr, low_memory);
+            QCoreApplication::processEvents(); /* the tiles are only requested with the next event */
+            QVERIFY(manager.pendingTiles() > 0);
+            double most = 0;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                [&] {
+                    most = std::max(most, manager.megabytes());
+                    /* the old tiles are shown until they are replaced */
+                    if (manager.visibleTiles() < tiles) return true;
+                    return manager.night() == 1 && loaded();
+                }(),
+                timeout);
+            QCOMPARE(manager.visibleTiles(), tiles);
+            QVERIFY(started.isEmpty());
+            QVERIFY(!manager.nextStyle());
+            for (const TileKey &key : manager.visibleKeys()) QCOMPARE(manager.tileStyle(key), night.get());
+            /* not two pictures at once, only the first tiles of the next one */
+            QVERIFY2(most < megabytes * 1.8, qPrintable(QString("%1 %2").arg(most).arg(megabytes)));
+        }
+    }
+
+    /** They keep their places, only the colours change */
+    void labelsFadeWithTheMap() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setProperty("fadeTime", 400);
+        const auto make_style = [this](const QColor &background, const QColor &text, const QColor &halo) {
+            auto ret = std::make_shared<MapStyle>(*m_style);
+            ret->background = background;
+            for (MapStyle::Group &group : ret->groups) {
+                for (MapStyle::Element &element : group.elements) {
+                    if (element.type != LayoutElementType::Text) continue;
+                    element.color = text;
+                    element.halo = halo;
+                }
+            }
+            return ret;
+        };
+        manager.setSource(m_builder, make_style(Qt::white, Qt::black, Qt::white));
+        manager.setCamera(&controller);
+        LabelOverlayController labels;
+        QAbstractItemModelTester tester(&labels, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        labels.setCamera(&controller);
+        labels.setTiles(&manager);
+        const auto color = [&](int role) { return labels.data(labels.index(0), role).value<QColor>(); };
+        QTRY_VERIFY_WITH_TIMEOUT(manager.pendingTiles() == 0 && labels.count() > 0, timeout);
+        QCOMPARE(color(LabelOverlayController::ColorRole), QColor(Qt::black));
+
+        const int count = labels.count();
+        QSignalSpy removed(&labels, SIGNAL(rowsRemoved(QModelIndex, int, int)));
+        manager.setStyle(make_style(Qt::black, Qt::white, Qt::blue));
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+        QCOMPARE(color(LabelOverlayController::ColorRole), QColor(Qt::black));
+        QCOMPARE(color(LabelOverlayController::HaloRole), QColor(Qt::white));
+        for (int i = 0; i < 4; i++) manager.tick(0.05);
+        QCOMPARE(qRound(color(LabelOverlayController::ColorRole).lightnessF() * 100), 50);
+        QCOMPARE(qRound(color(LabelOverlayController::HaloRole).redF() * 100), 50);
+        for (int i = 0; i < 5; i++) manager.tick(0.05);
+        QVERIFY(!manager.isFading());
+        QCOMPARE(color(LabelOverlayController::ColorRole), QColor(Qt::white));
+        QCOMPARE(color(LabelOverlayController::HaloRole), QColor(Qt::blue));
+        QCOMPARE(labels.count(), count);
+        QVERIFY(removed.isEmpty());
     }
 
     void managerCanBeDestroyedWhileLoading() {
