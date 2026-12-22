@@ -83,3 +83,27 @@ Build on the device or in a container for its architecture, or cross-compile wit
           -DCMAKE_TOOLCHAIN_FILE=/path/to/toolchain.cmake -DQT_HOST_PATH=/path/to/qt/of/this/computer
 
 ``QT_HOST_PATH`` is the Qt of the computer that builds Navit, in the same version as the one of the device.
+
+Measuring the graphics hardware
+-------------------------------
+
+The program ``navit_frame_times``, which is built together with the tests, measures how long a device needs to draw the
+map with ``"renderer": "gpu"``: at 1280 x 720 and 1920 x 1080 pixels, without smooth edges (0 samples) and with them
+(4 samples), for the view while driving and for the map from above. Use a build of the type ``Release``, and close other
+programs. It needs a platform with graphics hardware, but nothing is shown:
+
+.. code-block:: bash
+
+    QT_QPA_PLATFORM=eglfs build/navit_frame_times --api gles
+    build/navit_frame_times --api vulkan --map germany.bin --center 48.137,11.575
+
+A frame has to take less than 16.7 ms for 60 frames per second. The program waits for the end of each frame, so that
+Navit itself can be a bit faster. The last column is the part for copying the finished map to the window. Without
+``--map`` it draws a generated town, which is the same one on all devices.
+
+The graphics card of a computer can be tested, too. These tests draw the map with all interfaces that are available and
+skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there:
+
+.. code-block:: bash
+
+    ctest --test-dir build -R "map_renderer|map_view|renderer3d"

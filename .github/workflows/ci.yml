@@ -130,7 +130,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: >
-          ctest --test-dir build --output-on-failure --timeout 600 -R 'map_renderer|map_view|renderer3d|gui_gpu'
+          ctest --test-dir build --output-on-failure --timeout 600 -R 'map_renderer|map_view|renderer3d|gui_gpu|frame_times'
           2>&1 | tee -a test.log
       # The logs are only shown to people who are signed in, these lines to everybody
       - name: Show the errors
