@@ -7,6 +7,7 @@
 #include "config_loader.h"
 #include "core/geometry.h"
 #include "core/route_options.h"
+#include "core/route_solver.h"
 #include "core/router.h"
 #include "core/street_flags.h"
 #include "core/vehicle_profile.h"
@@ -335,12 +336,12 @@ class TestRouteOptions : public QObject {
                 request.waypoints = {{anywhere(), projection_mg, {}}};
                 const std::shared_ptr<const RouteGraph> graph = RouteGraph::build(maps, request);
 
-                const RouteResult route = Router::solve(*graph, request);
+                const RouteResult route = RouteSolver(graph, request).solve().route;
                 RouteRequest forbidden = request, free = request;
                 forbidden.profile = without(m_car, request.options.avoid);
-                const RouteResult other = Router::solve(*graph, forbidden);
+                const RouteResult other = RouteSolver(graph, forbidden).solve().route;
                 free.options = {};
-                const RouteResult fastest = Router::solve(*graph, free);
+                const RouteResult fastest = RouteSolver(graph, free).solve().route;
                 QCOMPARE(route.status, fastest.status);
                 if (route.status != RouteStatus::Done) continue;
 
