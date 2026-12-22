@@ -10,6 +10,9 @@
  * - `NAVIT_UPDATE_GOLDEN`: write the files instead of comparing, only if a change of the behaviour is intended.
  * - `NAVIT_MAP_DUMP_ITEMS`: a folder to write all items of each map to as text, to find out what is different if a
  *   hash is.
+ *
+ * The benchmarks tell how long it takes to read a map, and how much memory that needs. They are the numbers that a
+ * change of a driver is compared with, from the same kind of build on the same computer.
  */
 
 #include <QCoreApplication>
@@ -29,6 +32,14 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+
+#include <psapi.h>
+#else
+#include <sys/resource.h>
+#endif
 
 #include "core/countries.h"
 #include "core/map_search.h"
@@ -543,7 +554,7 @@ struct Query {
     struct map_selection selection;
 };
 
-struct map_selection select(struct coord center, int half_width, int half_height, int order) {
+struct map_selection select_around(struct coord center, int half_width, int half_height, int order) {
     struct map_selection ret{};
     ret.u.c_rect = {{center.x - half_width, center.y + half_height}, {center.x + half_width, center.y - half_height}};
     ret.order = order;
@@ -553,7 +564,7 @@ struct map_selection select(struct coord center, int half_width, int half_height
 
 /** What is on a screen of 1024 x 600 pixels at an order, see Transform */
 struct map_selection screen(struct coord center, int order) {
-    return select(center, (512 << 14) >> order, (300 << 14) >> order, order);
+    return select_around(center, (512 << 14) >> order, (300 << 14) >> order, order);
 }
 
 /** The place of a map where the selections are, its largest town if it has one */
@@ -573,11 +584,11 @@ std::vector<Query> queries(const Dump &everything) {
         ret.push_back({"screen at order " + QByteArray::number(order), screen(center, order)});
     /* like the search for addresses and points of interest, and the routing do */
     for (const int order : {8, 18})
-        ret.push_back({"5000 around at order " + QByteArray::number(order), select(center, 5000, 5000, order)});
+        ret.push_back({"5000 around at order " + QByteArray::number(order), select_around(center, 5000, 5000, order)});
     for (const int order : {0, 8, 18})
-        ret.push_back({"world at order " + QByteArray::number(order), select(world, 20000000, 20000000, order)});
+        ret.push_back({"world at order " + QByteArray::number(order), select_around(world, 20000000, 20000000, order)});
     const int right = everything.bounds ? everything.bounds->rl.x : 0;
-    ret.push_back({"outside at order 18", select({right + 100000, center.y}, 1000, 1000, 18)});
+    ret.push_back({"outside at order 18", select_around({right + 100000, center.y}, 1000, 1000, 18)});
     return ret;
 }
 
@@ -586,8 +597,8 @@ QByteArray describe(const struct map_selection &selection) {
     return QStringLiteral("%1,%2 %3,%4").arg(r.lu.x).arg(r.rl.y).arg(r.rl.x).arg(r.lu.y).toLatin1();
 }
 
-/** Everything that is recorded of a map */
-QList<QByteArray> dump_map(const QString &title, struct map *map, Values values) {
+/** Everything that is recorded of a map. @param[out] center The place where the selections are */
+QList<QByteArray> dump_map(const QString &title, struct map *map, Values values, struct coord *center = nullptr) {
     const QByteArray prefix = "# " + title.toUtf8() + ": ";
     MapReader reader(map, values);
     QList<QByteArray> lines;
@@ -599,6 +610,7 @@ QList<QByteArray> dump_map(const QString &title, struct map *map, Values values)
     }
     const Dump everything = reader.read(nullptr, UINT64_MAX, all.isOpen() ? &all : nullptr);
     lines << prefix + "everything" << reader.describe(everything, true);
+    if (center) *center = focus(everything);
 
     for (Query &query : queries(everything)) {
         const Dump dump = reader.read(&query.selection);
@@ -614,6 +626,49 @@ QList<QByteArray> dump_map(const QString &title, struct map *map, Values values)
     for (const int country : some_of(everything.countries, searched_countries)) search.searchCountry(country);
     lines << search.lines;
     return lines;
+}
+
+/**
+ * Read a selection like the renderer and the router do: all coordinates and attributes, but no text is made of them
+ *
+ * @return The number of items, coordinates and attributes
+ */
+quint64 read_all(struct map *map, struct map_selection *selection) {
+    quint64 ret = 0;
+    struct coord coords[256];
+    struct attr attr{};
+    const MapRectPtr rect(map_rect_new(map, selection));
+    while (struct item *item = rect ? map_rect_get_item(rect.get()) : nullptr) {
+        if (item == &busy_item) continue;
+        ret++;
+        for (int count; (count = item_coord_get(item, coords, 256)) > 0;) ret += count;
+        item_attr_rewind(item);
+        while (item_attr_get(item, attr_any, &attr)) ret++;
+    }
+    return ret;
+}
+
+/** The most memory that the process has needed until now, in bytes */
+struct PeakMemory {
+    quint64 resident = 0;  /**< What was in the memory at the same time, with the parts of mapped files */
+    quint64 allocated = 0; /**< What the process has allocated, only known on Windows */
+};
+
+PeakMemory peak_memory() {
+#if defined(Q_OS_WIN)
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return {};
+    return {counters.PeakWorkingSetSize, counters.PeakPagefileUsage};
+#else
+    struct rusage usage{};
+    getrusage(RUSAGE_SELF, &usage);
+#if defined(Q_OS_DARWIN)
+    return {static_cast<quint64>(usage.ru_maxrss), 0};
+#else
+    return {static_cast<quint64>(usage.ru_maxrss) * 1024, 0};
+#endif
+#endif
 }
 
 /** Leaves out the error about the type of the textfile map that doesn't exist, the driver logs it for every read */
@@ -642,6 +697,20 @@ class TestMapDump : public QObject {
 
     QTemporaryDir m_dir;
     QString m_textfile;
+    QString m_large_textfile;                  /**< For the benchmarks */
+    QHash<QString, QPair<int, int>> m_centers; /**< Where the selections of each map are */
+
+    /** The maps for the benchmarks */
+    void addMaps() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<bool>("real");
+        QTest::newRow("search_test.bin") << "binfile" << "search_test.bin" << false;
+        QTest::newRow("textfile") << "textfile" << m_large_textfile << false;
+        for (const QString &path : real_maps())
+            QTest::newRow(qPrintable(QFileInfo(path).fileName()))
+                << "binfile" << QFileInfo(path).absoluteFilePath() << true;
+    }
 
    private slots:
     void initTestCase() {
@@ -651,6 +720,48 @@ class TestMapDump : public QObject {
         QFile file(m_textfile);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write(textfile_map), qint64(sizeof(textfile_map) - 1));
+
+        m_large_textfile = m_dir.filePath("large.txt");
+        QFile large(m_large_textfile);
+        QVERIFY(large.open(QIODevice::WriteOnly));
+        QByteArray text;
+        for (int i = 0; i < 2000; i++) {
+            const int x = 0x130000 + 97 * i, y = 0x5d0000 + 61 * i;
+            text += QStringLiteral("type=street_2_city label=\"Street %1\" street_name=\"Street %1\" maxspeed=50\n")
+                        .arg(i)
+                        .toUtf8();
+            for (int j = 0; j < 4; j++)
+                text += QStringLiteral("0x%1 0x%2\n").arg(x + 50 * j, 0, 16).arg(y + 20 * j * j, 0, 16).toUtf8();
+        }
+        for (int i = 0; i < 2000; i++)
+            text += QStringLiteral("0x%1 0x%2 type=poi_fuel label=\"Point %3\"\n")
+                        .arg(0x130000 + 89 * i, 0, 16)
+                        .arg(0x5d0000 + 67 * i, 0, 16)
+                        .arg(i)
+                        .toUtf8();
+        QCOMPARE(large.write(text), text.size());
+    }
+
+    void readEverything_data() { addMaps(); }
+
+    /** Comes before the other tests, so that the memory that it needs is not hidden by what they have needed */
+    void readEverything() {
+        QFETCH(const QString, type);
+        QFETCH(const QString, path);
+        QFETCH(const bool, real);
+        const MapPtr map = MapFixture::open(qPrintable(type), path);
+        QVERIFY(map);
+        const PeakMemory before = peak_memory();
+        quint64 count = 0;
+        QBENCHMARK { count = read_all(map.get(), nullptr); }
+        QVERIFY(count > 0);
+        if (!real) return;
+        const PeakMemory after = peak_memory();
+        const double mib = 1024 * 1024;
+        qInfo(
+            "%llu items, coordinates and attributes. Peak memory: %.1f MiB (%.1f MiB before), allocated %.1f MiB "
+            "(%.1f MiB before)",
+            count, after.resident / mib, before.resident / mib, after.allocated / mib, before.allocated / mib);
     }
 
     void mapsOfTheRepositoryMatchGolden() {
@@ -682,7 +793,9 @@ class TestMapDump : public QObject {
 
         QList<QByteArray> lines;
         lines << "# " + info.fileName().toUtf8() + ", " + QByteArray::number(info.size()) + " bytes";
-        lines << dump_map(info.fileName(), map.get(), Values::Binary);
+        struct coord center{};
+        lines << dump_map(info.fileName(), map.get(), Values::Binary, &center);
+        m_centers[info.absoluteFilePath()] = {center.x, center.y};
 
         QVERIFY(QDir(NAVIT_TEST_DATA_DIR).mkpath("local"));
         const QString golden = "local/" + info.fileName() + ".txt";
@@ -694,6 +807,25 @@ class TestMapDump : public QObject {
         }
         MapFixture::compareWithGolden(lines, qPrintable(golden));
         if (is_new) QSKIP(qPrintable("Nothing to compare with yet, the result is in data/" + golden));
+    }
+
+    void readScreen_data() { addMaps(); }
+
+    /** What the renderer reads for a screen with streets, in the largest town of the map */
+    void readScreen() {
+        QFETCH(const QString, type);
+        QFETCH(const QString, path);
+        const MapPtr map = MapFixture::open(qPrintable(type), path);
+        QVERIFY(map);
+        if (!m_centers.contains(path)) {
+            const Values values = type == "textfile" ? Values::Text : Values::Binary;
+            const struct coord center = focus(MapReader(map.get(), values).read(nullptr));
+            m_centers[path] = {center.x, center.y};
+        }
+        struct map_selection selection = screen({m_centers[path].first, m_centers[path].second}, 13);
+        quint64 count = 0;
+        QBENCHMARK { count = read_all(map.get(), &selection); }
+        QVERIFY(count > 0);
     }
 };
 
