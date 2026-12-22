@@ -43,7 +43,7 @@ The path is either the name of a plugin, or the file of a library: ``"$HOME/navi
 
 Development
 -----------
-``"developer": true`` shows what only helps to develop Navit: the state of the map is in the upper left corner, and some of it can be changed with a click.
+``"developer": true`` shows what only helps to develop Navit: the state of the map is in the upper left corner, and some of it can be changed with a click. The sheet of a place on the map also has a button to use it as the position of the vehicle.
 
 Messages
 --------
