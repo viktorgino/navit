@@ -88,6 +88,7 @@ class MapCameraController : public QObject {
     void setTracking(bool tracking);
 
     bool vehicleValid() const { return m_vehicle_valid; }
+    QPointF vehicleCoordinate() const { return m_vehicle; }
     QVector3D vehiclePosition() const { return toScene(m_vehicle); }
     double vehicleHeading() const { return m_vehicle_heading; }
     bool animating() const { return m_animating; }

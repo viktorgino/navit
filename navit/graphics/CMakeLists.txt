@@ -89,9 +89,13 @@ if(NAVIT_USE_GPU_RENDERER)
         PREFIX
         /NavitGUI/shaders
         FILES
+        ../renderer3d/shaders/ribbon.vert
+        ../renderer3d/shaders/ribbon.frag
         ../renderer3d/shaders/tile.vert
         ../renderer3d/shaders/tile.frag
         OUTPUTS
+        ribbon.vert.qsb
+        ribbon.frag.qsb
         tile.vert.qsb
         tile.frag.qsb)
 endif()

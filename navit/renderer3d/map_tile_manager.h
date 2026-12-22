@@ -59,6 +59,7 @@ class MapTileManager : public QAbstractListModel {
     double megabytes() const { return m_bytes / 1048576.0; }
     int visibleMeshes() const;
     QColor background() const { return m_style ? m_style->background : QColor(); }
+    int uploadsPerFrame() const { return m_uploads_per_frame; }
     bool isDark() const { return m_style && m_style->isDark(); }
 
     /** The labels of all visible tiles */

@@ -2,7 +2,7 @@ import NavitGUI
 import QtQuick
 
 /**
- * The map drawn by MapRenderer. The route, the vehicle and the fog are still missing, see MapView3D.
+ * The map drawn by MapRenderer
  */
 MapViewBase {
     id: root
@@ -15,7 +15,12 @@ MapViewBase {
         anchors.fill: parent
         camera: root.controller
         tiles: root.tileManager
+        route: root.route
+        routeColor: root.routeColor
+        routeBorderColor: root.routeBorderColor
+        horizonColor: root.horizonColor
         showBuildings: root.enable3DBuildings
+        sampleCount: root.smoothEdges ? 4 : 1
     }
 
 }

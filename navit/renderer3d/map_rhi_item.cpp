@@ -1,7 +1,5 @@
 #include "map_rhi_item.h"
 
-#include "map_renderer.h"
-
 namespace {
 
 /** Belongs to the thread that renders, like everything in it */
@@ -12,18 +10,13 @@ class MapRhiItemRenderer : public QQuickRhiItemRenderer {
 
     /** The thread of the user interface waits for this */
     void synchronize(QQuickRhiItem *item) override {
-        const auto *map = static_cast<MapRhiItem *>(item);
-        MapRenderer::Frame frame;
-        if (map->camera()) frame.camera = map->camera()->camera();
-        if (map->tiles()) {
-            frame.background = map->tiles()->background();
-            frame.tiles = map->tiles()->meshes();
-        }
-        frame.showBuildings = map->showBuildings();
-        m_renderer.setFrame(std::move(frame));
+        m_renderer.setFrame(static_cast<const MapRhiItem *>(item)->frame());
     }
 
-    void render(QRhiCommandBuffer *commands) override { m_renderer.render(rhi(), commands, renderTarget()); }
+    void render(QRhiCommandBuffer *commands) override {
+        m_renderer.render(rhi(), commands, renderTarget());
+        if (m_renderer.isWaiting()) update();
+    }
 
    private:
     MapRenderer m_renderer;
@@ -31,13 +24,37 @@ class MapRhiItemRenderer : public QQuickRhiItemRenderer {
 
 }  // namespace
 
+MapRhiItem::MapRhiItem(QQuickItem *parent) : QQuickRhiItem(parent) {
+    connect(this, &MapRhiItem::colorsChanged, this, &QQuickItem::update);
+}
+
 QQuickRhiItemRenderer *MapRhiItem::createRenderer() { return new MapRhiItemRenderer; }
+
+MapRenderer::Frame MapRhiItem::frame() const {
+    MapRenderer::Frame frame;
+    frame.horizon = m_horizon_color;
+    frame.showBuildings = m_show_buildings;
+    if (m_camera) {
+        frame.camera = m_camera->camera();
+        if (m_camera->vehicleValid()) frame.vehicle = {m_camera->vehicleCoordinate(), m_camera->vehicleHeading()};
+    }
+    if (m_tiles) {
+        frame.background = m_tiles->background();
+        frame.tiles = m_tiles->meshes();
+        frame.uploads = m_tiles->uploadsPerFrame();
+    }
+    if (m_route && !m_route->isEmpty()) frame.routes = {{m_route->ribbon(), m_route_color, m_route_border_color}};
+    return frame;
+}
 
 void MapRhiItem::setCamera(MapCameraController *camera) {
     if (m_camera == camera) return;
     if (m_camera) disconnect(m_camera, nullptr, this, nullptr);
     m_camera = camera;
-    if (camera) connect(camera, &MapCameraController::cameraChanged, this, &QQuickItem::update);
+    if (camera) {
+        connect(camera, &MapCameraController::cameraChanged, this, &QQuickItem::update);
+        connect(camera, &MapCameraController::vehicleChanged, this, &QQuickItem::update);
+    }
     update();
     emit cameraChanged();
 }
@@ -52,6 +69,15 @@ void MapRhiItem::setTiles(MapTileManager *tiles) {
     }
     update();
     emit tilesChanged();
+}
+
+void MapRhiItem::setRoute(MapRoute *route) {
+    if (m_route == route) return;
+    if (m_route) disconnect(m_route, nullptr, this, nullptr);
+    m_route = route;
+    if (route) connect(route, &MapRoute::routeChanged, this, &QQuickItem::update);
+    update();
+    emit routeChanged();
 }
 
 void MapRhiItem::setShowBuildings(bool show) {

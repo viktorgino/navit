@@ -31,6 +31,9 @@
 #ifdef HAVE_QUICK3D
 #include "renderer3d/route_geometry.h"
 #endif
+#ifdef HAVE_GPU_RENDERER
+#include "renderer3d/map_rhi_item.h"
+#endif
 
 /** Two streets, a wood and a building around 51.5 N 0 E */
 static const char *const map_data =
@@ -829,6 +832,45 @@ class TestRenderer3d : public QObject {
         }
     }
 
+#ifdef HAVE_GPU_RENDERER
+    /** Nothing else changes, so that it has to ask for the next frames itself */
+    void itemDrawsUntilAllTilesAreUploaded() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(15.6);
+        controller.changePitch(60);
+        MapTileManager manager;
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        QTRY_VERIFY(manager.visibleTiles() > 4 && manager.pendingTiles() == 0);
+
+        const auto show = [&](int uploads) {
+            manager.setProperty("uploadsPerFrame", uploads);
+            auto window = std::make_unique<QQuickWindow>();
+            window->setColor(Qt::black);
+            window->resize(800, 600);
+            auto *item = new MapRhiItem(window->contentItem());
+            item->setSize({800, 600});
+            item->setCamera(&controller);
+            item->setTiles(&manager);
+            window->show();
+            return window;
+        };
+        const std::unique_ptr<QQuickWindow> all = show(1000), one_by_one = show(1);
+        if (all->grabWindow().isNull() || !QSGRendererInterface::isApiRhiBased(all->rendererInterface()->graphicsApi()))
+            QSKIP("There is no graphics hardware");
+        QImage expected;
+        const auto has_street = [&] {
+            expected = all->grabWindow();
+            const QPoint center = expected.rect().center();
+            return expected.pixelColor(center) != expected.pixelColor(expected.width() / 4, center.y() / 2 * 3);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(has_street(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(one_by_one->grabWindow(), expected, 30000);
+    }
+#endif
+
     void viewShowsTheMap_data() {
         QTest::addColumn<QString>("file");
 #ifdef HAVE_QUICK3D
@@ -903,6 +945,31 @@ class TestRenderer3d : public QObject {
             return color_at(-0.0001) != color_at(-0.0008) && color_at(-0.0008) == color_at(0.0006);
         };
         QTRY_VERIFY_WITH_TIMEOUT(shows_street(), timeout);
+
+        /* a route on this street, and the vehicle north of it */
+        auto *route = item->property("route").value<MapRoute *>();
+        QVERIFY(route);
+        const QPointF crossing = mercator_from_geo(map_center);
+        route->setPaths({{crossing, mercator_from_geo({.lat = 51.5030, .lng = -0.0001})}});
+        controller->updateVehicle({.lat = 51.5036, .lng = 0}, 0, 0);
+        const auto shows_route = [&] {
+            const QImage image = window->grabWindow();
+            const auto color_at = [&](QPointF place) {
+                const QPointF position = *controller->camera().groundToScreen(place);
+                return image.pixelColor((position * image.devicePixelRatio()).toPoint());
+            };
+            const double pixel = controller->resolution();
+            const QPointF middle = mercator_from_geo({.lat = 51.5012, .lng = -0.00004});
+            return color_at(middle) == item->property("routeColor").value<QColor>() &&
+                   color_at(middle + QPointF(6.5 * pixel, 0)) == item->property("routeBorderColor").value<QColor>() &&
+                   color_at(mercator_from_geo({.lat = 51.5036, .lng = 0}) + QPointF(5 * pixel, 0)) ==
+                       QColor(0x1d, 0x5f, 0xd6);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
+        if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 4);
+        item->setProperty("smoothEdges", false);
+        QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
+        if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 1);
 
         if (file != "MapView3D.qml") return;
         /* labels are placed without asking the view, both have to agree */
