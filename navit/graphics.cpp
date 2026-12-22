@@ -1349,12 +1349,17 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
             default:
                 break;
         }
-        if (di->border && element->getType() == LayoutElementType::Polyline) {
+        const bool is_text = element->getType() == LayoutElementType::Text;
+        if (di->border && (is_text || element->getType() == LayoutElementType::Polyline)) {
             for (const PointList &line : *di->border) {
                 dc->trans->toScreen(dc->pro, line, t_coords, mindist, element_width, &width);
-                if (!t_coords.empty())
+                if (t_coords.empty()) continue;
+                if (is_text)
+                    displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, {});
+                else
                     displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
             }
+            if (is_text) displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), {}, t_holes);
             continue;
         }
         dc->trans->toScreen(dc->pro, di->coords, t_coords, mindist, element_width, &width);

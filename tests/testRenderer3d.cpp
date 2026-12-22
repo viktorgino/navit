@@ -16,6 +16,7 @@
 #include "core/route_follower.h"
 #include "core/router.h"
 #include "core/way_ahead.h"
+#include "map_fixture.h"
 #include "navit_fixture.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
@@ -31,6 +32,7 @@
 #ifdef HAVE_GPU_RENDERER
 #include "renderer3d/map_rhi_item.h"
 #endif
+#include "vector_map.h"
 
 /** Two streets, a wood and a building around 51.5 N 0 E */
 static const char *const map_data =
@@ -463,6 +465,48 @@ class TestRenderer3d : public QObject {
         };
         QVERIFY(has_label("First Street"));
         QVERIFY(has_label("Second Street"));
+    }
+
+    void namesAreNotWhereAnAreaWasCut() {
+        /* it is so big that there are tiles of the renderer that only have the line where it was cut */
+        QTemporaryDir dir;
+        VectorMap::Archive archive;
+        const TileAddress left{14, 8191, 5447}, right{14, 8192, 5447};
+        const auto layer = [](int x0, int x1) {
+            return VectorMap::layer(
+                {{VectorMap::Kind::Areas,
+                  {{"type", "poly_park"}, {"name", "Park"}},
+                  {{{x0, 1000}, {x1, 1000}, {x1, 3000}, {x0, 3000}}}}});
+        };
+        archive.tile(left) = layer(3000, 4116);
+        archive.tile(right) = layer(-20, 1000);
+        QVERIFY(archive.write(dir.filePath("park.pmtiles")));
+        QVERIFY(MapFixture::init());
+        const Map map = MapFixture::open("pmtiles", dir.filePath("park.pmtiles"));
+        QVERIFY(map);
+        MapStyle style;
+        style.groups = {
+            {.orderMin = 0,
+             .orderMax = 18,
+             .types = {type_poly_park},
+             .elements = {{.type = LayoutElementType::Text, .color = Qt::black, .textSize = 10}}}};
+        const std::atomic<bool> canceled = false;
+        int labels = 0;
+        /* the parts meet at the longitude 0 */
+        const double world = 2 * M_PI * earth_radius, unit = world / std::ldexp(4096, 14);
+        const double top = world / 2 - (left.y * 4096. + 1000) * unit;
+        const int first = TileKey::at({0, top - 2000 * unit}, 14).y, last = TileKey::at({0, top}, 14).y;
+        QVERIFY(last - first >= 2);
+        for (int x = -2; x <= 1; x++) {
+            for (int y = first; y <= last; y++) {
+                const auto tile = TileBuilder({map}).build({14, x, y}, std::make_shared<MapStyle>(style), canceled);
+                for (const TileLabel &label : tile->labels) {
+                    labels++;
+                    QVERIFY2(std::abs(label.coordinate.x()) > 10, qPrintable(QString::number(label.coordinate.x())));
+                }
+            }
+        }
+        QVERIFY(labels > 0);
     }
 
     void linesAreAsWideInAllTiles() {

@@ -201,7 +201,13 @@ class TileMesher {
                 if (type >= type_line) addArrows(item.points, element, color);
                 break;
             case LayoutElementType::Text:
-                if (type >= type_line && !item.label.isEmpty()) addLineLabel(type, item, element);
+                if (type >= type_line && !item.label.isEmpty()) {
+                    if (item.border) {
+                        for (const Ring &line : *item.border) addLineLabel(type, line, item.label, element);
+                    }
+                    else
+                        addLineLabel(type, item.points, item.label, element);
+                }
                 [[fallthrough]];
             case LayoutElementType::Circle:
             case LayoutElementType::Icon:
@@ -343,30 +349,30 @@ class TileMesher {
     }
 
     /** Streets consist of many items, only the longest one in the tile gets a label */
-    void addLineLabel(item_type type, const BuildItem &item, const MapStyle::Element &element) {
+    void addLineLabel(item_type type, const Ring &points, const QString &text, const MapStyle::Element &element) {
         if (element.textSize <= 0) return;
         const auto visible = [&](size_t i) {
-            const Position &p = item.points[i], &q = item.points[i + 1];
+            const Position &p = points[i], &q = points[i + 1];
             const auto [from, to] = insideRange(p, q);
             return std::hypot(q[0] - p[0], q[1] - p[1]) * (to - from);
         };
         double length = 0;
-        for (size_t i = 0; i + 1 < item.points.size(); i++) length += visible(i);
-        if (length < std::min<double>(item.label.size() * element.textSize * 0.3, 60) * m_pixel) return;
-        LineLabel &best = m_line_labels[item.label];
+        for (size_t i = 0; i + 1 < points.size(); i++) length += visible(i);
+        if (length < std::min<double>(text.size() * element.textSize * 0.3, 60) * m_pixel) return;
+        LineLabel &best = m_line_labels[text];
         if (length <= best.length) return;
 
         /* the middle of what can be seen */
         double left = length / 2;
         size_t i = 0;
-        while (i + 2 < item.points.size() && left > visible(i)) left -= visible(i++);
-        const Position &p = item.points[i], &q = item.points[i + 1];
+        while (i + 2 < points.size() && left > visible(i)) left -= visible(i++);
+        const Position &p = points[i], &q = points[i + 1];
         const auto [from, to] = insideRange(p, q);
         const double t = from + (to - from) * std::clamp(left / std::max(visible(i), 1e-9), 0.0, 1.0);
         best.length = length;
         best.label = {
             .coordinate = toMercator({p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t}),
-            .text = item.label,
+            .text = text,
             .textSize = element.textSize,
             .color = element.color,
             .halo = element.halo,
