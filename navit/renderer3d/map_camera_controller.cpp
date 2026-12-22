@@ -26,8 +26,25 @@ static constexpr double auto_zoom_step = 0.2;
 /** Time for a change of the automatic zoom in seconds. It is slow, the view must not jump while driving. */
 static constexpr double auto_zoom_duration = 3;
 
+/** Time in milliseconds until the core gets to know that the center has changed */
+static constexpr int center_delay = 200;
+
 /** Part of the way that is covered in a frame, independent of the frame rate */
 static double ease(double seconds, double duration) { return 1 - std::exp(-seconds * 4 / duration); }
+
+MapCameraController::MapCameraController(QObject *parent) : QObject(parent) {
+    m_center_timer.setSingleShot(true);
+    m_center_timer.setInterval(center_delay);
+    connect(&m_center_timer, &QTimer::timeout, this, &MapCameraController::sendCenter);
+}
+
+/** The core searches for places around the center, and the next start of Navit shows it again */
+void MapCameraController::sendCenter() const {
+    if (!m_navit) return;
+    const QPoint center = m_camera.center.toPoint();
+    struct pcoord position = {projection_mg, center.x(), center.y()};
+    m_navit->getNavit().set_center(&position, 0);
+}
 
 void MapCameraController::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
@@ -67,6 +84,7 @@ void MapCameraController::setCamera(MapCamera camera) {
     const double limit = 20000000;
     camera.center = {std::clamp(camera.center.x(), -limit, limit), std::clamp(camera.center.y(), -limit, limit)};
     if (camera == m_camera) return;
+    if (m_navit && camera.center != m_camera.center && !m_center_timer.isActive()) m_center_timer.start();
     m_camera = camera;
 
     const QPointF offset = camera.center - m_origin;

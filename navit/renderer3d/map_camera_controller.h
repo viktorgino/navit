@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QRectF>
+#include <QTimer>
 #include <QVector3D>
 
 #include "map_camera.h"
@@ -52,7 +53,7 @@ class MapCameraController : public QObject {
     Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
 
    public:
-    explicit MapCameraController(QObject *parent = nullptr) : QObject(parent) {}
+    explicit MapCameraController(QObject *parent = nullptr);
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
@@ -147,6 +148,7 @@ class MapCameraController : public QObject {
    private:
     QPointer<NavitController> m_navit;
     MapCamera m_camera;
+    QTimer m_center_timer; /**< Until sendCenter(), so that this isn't done for each frame */
     QPointF m_origin;
 
     double m_target_zoom = 14;
@@ -172,6 +174,7 @@ class MapCameraController : public QObject {
     QElapsedTimer m_vehicle_timer;
 
     void setCamera(MapCamera camera);
+    void sendCenter() const;
     void setAnimating(bool animating);
     void setTargetZoom(double zoom, double duration = 0.5);
     void rotateTo(double yaw);

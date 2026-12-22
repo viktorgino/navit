@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "core/core_thread.h"
+#include "core/map_transform.h"
 #include "navit_fixture.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
@@ -848,6 +849,28 @@ class TestRenderer3d : public QObject {
             route = std::make_unique<MapRoute>();
             route->setNavit(navit);
         }
+    }
+
+    /** The search for places begins there */
+    void coreKnowsTheCenter() {
+        auto *navit = m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
+        QVERIFY(navit);
+        const auto center = [&] {
+            Point2i ret;
+            CoreThread::run([&] { ret = navit->getNavit().get_trans()->center(); }, true);
+            return QPoint(ret.x, ret.y);
+        };
+        MapCameraController controller;
+        controller.setNavit(navit);
+        for (const GeoCoord &geo : {GeoCoord{51.52, 0.03}, {51.48, -0.02}}) {
+            /* the last position counts, not only the first one of a movement */
+            for (int i = 10; i >= 0; i--) controller.setCenter({geo.lat + i * 0.001, geo.lng});
+            QTRY_COMPARE(center(), mercator_from_geo(geo).toPoint());
+        }
+        /* another view of the map begins at the same place */
+        MapCameraController other;
+        other.setNavit(navit);
+        QVERIFY(is_near(other.camera().center, mercator_from_geo({51.48, -0.02}), 1));
     }
 
 #ifdef HAVE_GPU_RENDERER
