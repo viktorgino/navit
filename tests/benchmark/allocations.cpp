@@ -3,7 +3,18 @@
 #include <atomic>
 #include <cstddef>
 
-#if defined(_WIN32)
+/* The sanitizers replace the same functions */
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define HAS_SANITIZER 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+#define HAS_SANITIZER 1
+#endif
+#endif
+
+#if defined(HAS_SANITIZER)
+/* not counted */
+#elif defined(_WIN32)
 #include <windows.h>
 
 #include <psapi.h>
@@ -13,14 +24,9 @@
 #include <cstring>
 #include <span>
 #define COUNT_ALLOCATIONS 1
-#elif defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__)
+#elif defined(__GLIBC__)
 #include <pthread.h>
 #define COUNT_ALLOCATIONS 1
-#if defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#undef COUNT_ALLOCATIONS
-#endif
-#endif
 #endif
 
 #ifdef COUNT_ALLOCATIONS
@@ -82,6 +88,11 @@ struct Replacement {
     void *function;
 };
 
+/** Others, like msvcrt.dll or the one for debugging, have to free their memory themselves */
+bool is_runtime(const char *library) {
+    return _stricmp(library, "ucrtbase.dll") == 0 || _strnicmp(library, "api-ms-win-crt-heap-", 20) == 0;
+}
+
 /** @return How many functions were replaced */
 int replace_imports(HMODULE module, std::span<const Replacement> replacements) {
     auto *const base = reinterpret_cast<std::byte *>(module);
@@ -93,7 +104,7 @@ int replace_imports(HMODULE module, std::span<const Replacement> replacements) {
     int ret = 0;
     const auto *library = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR *>(base + directory.VirtualAddress);
     for (; library->Name; library++) {
-        if (!library->OriginalFirstThunk) continue;
+        if (!library->OriginalFirstThunk || !is_runtime(reinterpret_cast<const char *>(base + library->Name))) continue;
         const auto *import = reinterpret_cast<const IMAGE_THUNK_DATA *>(base + library->OriginalFirstThunk);
         auto *address = reinterpret_cast<IMAGE_THUNK_DATA *>(base + library->FirstThunk);
         for (; import->u1.AddressOfData; import++, address++) {

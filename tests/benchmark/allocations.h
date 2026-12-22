@@ -5,7 +5,7 @@
 /**
  * @brief Counts the memory that is allocated with malloc() and new by all libraries of the program, also Qt
  *
- * Works on Windows and with glibc, but not together with the AddressSanitizer.
+ * Works on Windows and with glibc, but not together with the sanitizers for addresses, threads and memory.
  */
 namespace Allocations {
 
