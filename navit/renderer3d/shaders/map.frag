@@ -8,5 +8,5 @@ void MAIN()
     if (vDash.y < 1.0 && fract(vDash.x) > vDash.y)
         discard;
     float fog = smoothstep(fogNear, fogFar, vDepth) * fogStrength;
-    FRAGCOLOR = vec4(mix(vColor, fogColor.rgb, fog), 1.0);
+    FRAGCOLOR = vec4(mix(vColor, fogColor, fog), 1.0);
 }

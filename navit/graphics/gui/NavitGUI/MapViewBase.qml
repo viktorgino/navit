@@ -2,8 +2,9 @@ import NavitGUI
 import QtQuick
 
 /**
- * Everything of the map drawn by the graphics hardware but the scene itself: the camera, the tiles, the labels and the
- * gestures. Has the same properties, functions and signals as NavitMap. MapViewGpu and MapView3D add the scene.
+ * Everything of the map drawn by the graphics hardware but the scene itself: the camera, the tiles, the route, the
+ * labels, the colours and the gestures. Has the same properties, functions and signals as NavitMap. MapViewGpu and
+ * MapView3D add the scene.
  */
 Item {
     id: root
@@ -17,9 +18,16 @@ Item {
     property alias tracking: cameraController.tracking
     //* Show buildings with their height if the map is tilted
     property bool enable3DBuildings: true
+    //* Smooth edges, can be disabled if the hardware is too slow for it
+    property bool smoothEdges: true
     readonly property alias controller: cameraController
     readonly property alias tileManager: tiles
+    readonly property alias route: mapRoute
     readonly property alias labelController: labels
+    //* Colour of what is far away if the map is tilted
+    readonly property color horizonColor: tiles.dark ? "#1d2430" : "#dfe9f2"
+    readonly property color routeColor: tiles.dark ? "#4d8dff" : "#4a90ff"
+    readonly property color routeBorderColor: tiles.dark ? "#0f3d91" : "#1a56c4"
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
@@ -66,6 +74,13 @@ Item {
 
     MapTileManager {
         id: tiles
+
+        navit: root.navit
+        camera: cameraController
+    }
+
+    MapRoute {
+        id: mapRoute
 
         navit: root.navit
         camera: cameraController

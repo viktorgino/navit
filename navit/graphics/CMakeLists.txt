@@ -50,13 +50,17 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_camera_controller.h
+                ../renderer3d/map_route.cpp
+                ../renderer3d/map_route.h
                 ../renderer3d/map_style.cpp
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/route_ribbon.cpp
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_builder.h
-                ../renderer3d/tile_selection.cpp)
+                ../renderer3d/tile_selection.cpp
+                ../renderer3d/vehicle_marker.cpp)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     list(APPEND NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapViewBase.qml)
 endif()

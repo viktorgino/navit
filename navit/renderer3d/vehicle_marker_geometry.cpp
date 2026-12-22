@@ -1,24 +1,7 @@
 #include "vehicle_marker_geometry.h"
 
-#include "mesh_buffer.h"
+#include "vehicle_marker.h"
 
 VehicleMarkerGeometry::VehicleMarkerGeometry(QQuick3DObject *parent) : MeshGeometry(parent) {
-    MeshBuffer mesh;
-    const auto triangle = [&](const QColor &color, const QVector3D &a, const QVector3D &b, const QVector3D &c) {
-        mesh.setPaint(color);
-        for (const QVector3D &v : {a, b, c}) mesh.addVertex(v);
-    };
-    const auto arrow = [&](float scale, float y, float height, const QColor &left, const QColor &right) {
-        const QVector3D tip(0, y, -0.62f * scale), tail(0, y, 0.3f * scale), ridge(0, y + height, 0.12f * scale);
-        const QVector3D l(-0.48f * scale, y, 0.55f * scale), r(0.48f * scale, y, 0.55f * scale);
-        triangle(left, tip, l, ridge);
-        triangle(left, l, tail, ridge);
-        triangle(right, tip, ridge, r);
-        triangle(right, r, ridge, tail);
-    };
-    /* the first one is a white border */
-    arrow(1.3f, 0.02f, 0, Qt::white, Qt::white);
-    arrow(1, 0.05f, 0.22f, QColor(0x3b, 0x82, 0xf6), QColor(0x1d, 0x5f, 0xd6));
-
-    setMesh({mesh.vertexData(), mesh.indexData(), {-0.7f, 0, -0.9f}, {0.7f, 0.3f, 0.8f}});
+    setMesh(vehicle_marker());
 }

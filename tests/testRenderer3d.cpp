@@ -23,6 +23,7 @@
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
 #include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
 #include "renderer3d/mesh_buffer.h"
 #include "renderer3d/tile_builder.h"
@@ -610,26 +611,21 @@ class TestRenderer3d : public QObject {
         QVERIFY2(controller.zoomLevel() > before + 0.9, qPrintable(QString::number(controller.zoomLevel() - before)));
     }
 
-#ifdef HAVE_QUICK3D
     void routeIsShown() {
         MapCameraController controller;
         controller.setViewport({800, 600});
         controller.setCenter(map_center);
-        RouteGeometry route;
+        MapRoute route;
         route.setCamera(&controller);
-        QVERIFY(route.isEmpty());
+        QVERIFY(route.isEmpty() && !route.ribbon());
 
         const QPointF start(1000, 2000);
         route.setPaths(
             {{start, start + QPointF(5000, 0), start + QPointF(5000, 5000)},
              {{9000, 9000}},
              {{8000, 8000}, {9000, 8500}}});
-        QVERIFY(!route.isEmpty());
+        QVERIFY(!route.isEmpty() && route.ribbon());
         QCOMPARE(route.paths().size(), size_t(2)); /* a single point can't be drawn */
-        /* three segments and one bend */
-        QCOMPARE(route.vertexData().size(), qsizetype((3 * 4 + 4) * 6 * sizeof(float)));
-        QCOMPARE(route.indexData().size(), qsizetype((3 * 2 + 2) * 3 * sizeof(quint32)));
-        QVERIFY(route.boundsMax().x() >= 8000 && route.boundsMin().z() <= -6500);
 
         controller.zoomToRoute();
         for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
@@ -638,7 +634,86 @@ class TestRenderer3d : public QObject {
             QVERIFY(position && QRectF(0, 0, 800, 600).contains(*position));
         }
         route.setPaths({});
+        QVERIFY(route.isEmpty() && !route.ribbon());
+        route.setPaths({{start, start}});
         QVERIFY(route.isEmpty());
+    }
+
+    /** A part of the route is a range of indices */
+    void ribbonIsInTheOrderOfTheRoute() {
+        const std::vector<RoutePath> paths = {{{1000, 2000}, {6000, 2000}, {6000, 7000}}, {{8000, 8000}, {9000, 8500}}};
+        const RouteRibbon ribbon(paths);
+        const auto *vertices = reinterpret_cast<const RouteRibbon::Vertex *>(ribbon.vertices.constData());
+        const auto *indices = reinterpret_cast<const quint32 *>(ribbon.indices.constData());
+        QCOMPARE(ribbon.parts.size(), size_t(1));
+        /* three segments and one bend */
+        QCOMPARE(ribbon.vertices.size(), qsizetype((3 * 4 + 4) * sizeof(RouteRibbon::Vertex)));
+        QCOMPARE(ribbon.indices.size(), qsizetype((3 * 2 + 2) * 3 * sizeof(quint32)));
+        QCOMPARE(ribbon.parts[0].firstIndex, 0u);
+        QCOMPARE(ribbon.parts[0].indexCount, 24u);
+        const auto has_only = [&](int first_triangle, int count, std::initializer_list<QPointF> points) {
+            for (int i = first_triangle * 3; i < (first_triangle + count) * 3; i++) {
+                const RouteRibbon::Vertex &v = vertices[indices[i]];
+                const QPointF p = ribbon.parts[0].origin + QPointF(v.x, -v.z);
+                if (std::ranges::find(points, p) == points.end()) return false;
+            }
+            return true;
+        };
+        QVERIFY(has_only(0, 2, {paths[0][0], paths[0][1]}));
+        QVERIFY(has_only(2, 2, {paths[0][1]}));
+        QVERIFY(has_only(4, 2, {paths[0][1], paths[0][2]}));
+        QVERIFY(has_only(6, 2, {paths[1][0], paths[1][1]}));
+        QVERIFY(RouteRibbon({}).parts.empty());
+    }
+
+    /** The graphics hardware only has 24 bits for a position */
+    void longRouteIsExactAtItsEnd() {
+        RoutePath path;
+        for (int i = 0; i <= 5000; i++) path.emplace_back(-300000.3 + i * 300.1, 6000000.7 + i * 200.3);
+        const RouteRibbon ribbon({path});
+        const auto *vertices = reinterpret_cast<const RouteRibbon::Vertex *>(ribbon.vertices.constData());
+        const auto *indices = reinterpret_cast<const quint32 *>(ribbon.indices.constData());
+        QVERIFY(ribbon.parts.size() > 10 && ribbon.parts.size() < 50);
+        size_t point = 0;
+        quint32 next_index = 0;
+        for (const RouteRibbon::Part &part : ribbon.parts) {
+            QCOMPARE(part.firstIndex, next_index);
+            next_index += part.indexCount;
+            for (quint32 i = part.firstIndex; i < next_index; i++) {
+                const RouteRibbon::Vertex &v = vertices[indices[i]];
+                const QPointF p = part.origin + QPointF(v.x, -v.z);
+                while (point + 1 < path.size() && !is_near(p, path[point], 1)) {
+                    if (point > 0 && is_near(p, path[point - 1], 1)) break;
+                    point++;
+                }
+                const QPointF expected = is_near(p, path[point], 1) ? path[point] : path[point - 1];
+                QVERIFY2(is_near(p, expected, 0.01), qPrintable(QString("%1 %2").arg(p.x()).arg(p.y())));
+            }
+        }
+        QCOMPARE(point, path.size() - 1);
+        QCOMPARE(next_index, quint32(ribbon.indices.size() / sizeof(quint32)));
+    }
+
+#ifdef HAVE_QUICK3D
+    void geometryIsMadeOfTheRibbon() {
+        MapRoute route;
+        RouteGeometry geometry;
+        geometry.setRoute(&route);
+        QVERIFY(geometry.vertexData().isEmpty());
+        /* more than one part */
+        const QPointF start(1000, 2000);
+        route.setPaths({{start, {200000, 2000}, {200000, 90000}}});
+        QCOMPARE(route.ribbon()->parts.size(), size_t(2));
+        QCOMPARE(geometry.origin(), start);
+        QCOMPARE(geometry.indexData(), route.ribbon()->indices);
+        QCOMPARE(geometry.vertexData().size(), qsizetype((2 * 4 + 4) * 6 * sizeof(float)));
+        /* the last corner */
+        const auto *last = reinterpret_cast<const float *>(geometry.vertexData().constData()) + 11 * 6;
+        QCOMPARE(QVector3D(last[0], last[1], last[2]), QVector3D(199000, 0, -88000));
+        QCOMPARE(QVector3D(last[3], last[4], last[5]), QVector3D(1, 0, 0));
+        QVERIFY(geometry.boundsMax().x() >= 199000 && geometry.boundsMin().z() <= -88000);
+        route.setPaths({});
+        QVERIFY(geometry.vertexData().isEmpty());
     }
 #endif
 
@@ -741,19 +816,17 @@ class TestRenderer3d : public QObject {
         CoreThread::run([&] { emit navit_signals.layoutChanged(); });
         QTRY_COMPARE(style_spy.size(), 1);
 
-#ifdef HAVE_QUICK3D
         RouteReader reader(navit->getNavit());
-        auto route = std::make_unique<RouteGeometry>();
+        auto route = std::make_unique<MapRoute>();
         route->setNavit(navit);
         QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE(route_spy.size(), 1);
         for (int i = 0; i < 100; i++) {
             CoreThread::run([&] { emit navit_signals.routeChanged(); });
-            route = std::make_unique<RouteGeometry>();
+            route = std::make_unique<MapRoute>();
             route->setNavit(navit);
         }
-#endif
     }
 
     void viewShowsTheMap_data() {

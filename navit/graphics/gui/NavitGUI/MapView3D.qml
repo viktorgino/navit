@@ -8,21 +8,21 @@ import QtQuick3D
 MapViewBase {
     id: root
 
-    //* Smooth edges, can be disabled if the hardware is too slow for it
-    property bool smoothEdges: true
-    readonly property alias route: routeGeometry
     readonly property alias view: view3D
-    //* Colour of what is far away
-    readonly property color horizonColor: root.tileManager.dark ? "#1d2430" : "#dfe9f2"
+    readonly property vector3d routePosition: Qt.vector3d(routeGeometry.origin.x - root.controller.origin.x, 0, root.controller.origin.y - routeGeometry.origin.y)
     readonly property real fogStrength: Math.max(0, Math.min(1, (root.controller.currentPitch - 20) / 20))
     readonly property real fogNear: root.controller.clipFar * 0.3
     readonly property real fogFar: root.controller.clipFar * 0.85
 
+    // A material would convert a property with the type color, and it would be darker
+    function toVector(value: color) : vector3d {
+        return Qt.vector3d(value.r, value.g, value.b);
+    }
+
     RouteGeometry {
         id: routeGeometry
 
-        navit: root.navit
-        camera: root.controller
+        route: root.route
     }
 
     View3D {
@@ -82,14 +82,14 @@ MapViewBase {
         // Everything opaque is sorted by its distance, the bias makes sure that the route is drawn after the ground
         Model {
             geometry: routeGeometry
-            visible: !routeGeometry.empty
-            position: routeGeometry.position
+            visible: !root.route.empty
+            position: root.routePosition
             depthBias: 1e+15
             castsShadows: false
             receivesShadows: false
 
             materials: RouteMaterial {
-                routeColor: root.tileManager.dark ? "#0f3d91" : "#1a56c4"
+                routeColor: root.toVector(root.routeBorderColor)
                 halfWidth: root.controller.resolution * 8
             }
 
@@ -97,14 +97,14 @@ MapViewBase {
 
         Model {
             geometry: routeGeometry
-            visible: !routeGeometry.empty
-            position: routeGeometry.position
+            visible: !root.route.empty
+            position: root.routePosition
             depthBias: 2e+15
             castsShadows: false
             receivesShadows: false
 
             materials: RouteMaterial {
-                routeColor: root.tileManager.dark ? "#4d8dff" : "#4a90ff"
+                routeColor: root.toVector(root.routeColor)
                 halfWidth: root.controller.resolution * 5
             }
 
@@ -159,7 +159,7 @@ MapViewBase {
 
     component MapMaterial: CustomMaterial {
         property bool flatGround: false
-        property color fogColor: root.horizonColor
+        property vector3d fogColor: root.toVector(root.horizonColor)
         property real fogStrength: root.fogStrength
         property real fogNear: root.fogNear
         property real fogFar: root.fogFar
@@ -171,9 +171,9 @@ MapViewBase {
     }
 
     component RouteMaterial: CustomMaterial {
-        property color routeColor
+        property vector3d routeColor
         property real halfWidth: 1
-        property color fogColor: root.horizonColor
+        property vector3d fogColor: root.toVector(root.horizonColor)
         property real fogStrength: root.fogStrength
         property real fogNear: root.fogNear
         property real fogFar: root.fogFar

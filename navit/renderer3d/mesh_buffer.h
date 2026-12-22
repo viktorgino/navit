@@ -11,7 +11,7 @@
 #include <QVector3D>
 
 /**
- * @brief Triangles for a QQuick3DGeometry
+ * @brief Triangles for the graphics hardware
  *
  * The ground is two dimensional while it is built: x points east and y points north. The scene uses y for the height
  * and z for the south, which is what ends up in the buffers.
@@ -20,7 +20,7 @@ class MeshBuffer {
    public:
     struct Vertex {
         float x;
-        float y; /**< The height. On the ground this is the part of the dash pattern that is drawn, see map.vert. */
+        float y; /**< The height. On the ground this is the part of the dash pattern that is drawn, see tile.vert. */
         float z;
         float u;     /**< Position along a line in units of the dash pattern */
         float color; /**< Red, green and blue as a 24 bit number */

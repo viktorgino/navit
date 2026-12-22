@@ -5,7 +5,7 @@
 #include "mesh_geometry.h"
 
 /**
- * @brief An arrow that points to the north, with a size of about one unit
+ * @brief The arrow of vehicle_marker() for Qt Quick 3D
  */
 class VehicleMarkerGeometry : public MeshGeometry {
     Q_OBJECT
