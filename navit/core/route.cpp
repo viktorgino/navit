@@ -144,9 +144,11 @@ std::optional<RouteProgress> RouteLocator::find(
     if (!found) return std::nullopt;
 
     const RouteSegment &segment = segments[*found];
+    auto point = static_cast<std::size_t>(closest.segment);
+    while (point + 2 < segment.coords.size() && segment.coords[point + 1] == closest.point) ++point;
     double length = 0;
     Point2i previous = closest.point;
-    for (std::size_t i = static_cast<std::size_t>(closest.segment) + 1; i < segment.coords.size(); ++i) {
+    for (std::size_t i = point + 1; i < segment.coords.size(); ++i) {
         length += map_distance(pro, previous, segment.coords[i]);
         previous = segment.coords[i];
     }
@@ -154,7 +156,7 @@ std::optional<RouteProgress> RouteLocator::find(
     return RouteProgress{
         .route = m_route->number,
         .segment = *found,
-        .point = static_cast<std::size_t>(closest.segment),
+        .point = point,
         .position = closest.point,
         .remainingDistance = m_route->totalDistance - segment.distanceTo - segment.length + remaining,
         .remainingTime = m_route->totalTime - segment.durationTo - segment.duration +

@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -60,7 +62,11 @@ class FullSearch {
         m_segments.erase(m_segments.begin(), m_segments.begin() + static_cast<std::ptrdiff_t>(*found));
         RouteSegment &first = m_segments.front();
         PointList rest{closest.point};
-        rest.insert(rest.end(), first.coords.begin() + closest.segment + 1, first.coords.end());
+        /* a line from the position to itself isn't ahead */
+        const auto next = std::find_if(
+            first.coords.begin() + closest.segment + 1, first.coords.end() - 1,
+            [&](Point2i p) { return p != closest.point; });
+        rest.insert(rest.end(), next, first.coords.end());
         first.coords = rest;
         first.length = static_cast<int>(polyline_length(m_pro, rest));
         first.duration = travel_time(first.length, first.speed, first.delay);
@@ -485,6 +491,37 @@ class TestRouting : public QObject {
         }
     }
 
+    /** At a corner the line before it is done, only the one after it is ahead */
+    void leavesTheLineBeforeACornerBehind() {
+        const Point2i start{1278951, 6116744}, corner{1278987, 6116764}, end{1279034, 6116777};
+        RouteResult route;
+        RouteSegment segment;
+        segment.coords = {start, corner, corner, end};
+        segment.length = static_cast<int>(polyline_length(route.pro, segment.coords));
+        segment.speed = 50;
+        segment.duration = travel_time(segment.length, segment.speed, 0);
+        route.segments.push_back(segment);
+        route.finalize();
+        const RouteLocator locator(std::make_shared<const RouteResult>(route));
+
+        const std::optional<RouteProgress> atCorner = locator.find(route.start(), corner, std::nullopt, 50);
+        QVERIFY(atCorner);
+        QCOMPARE(atCorner->position, corner);
+        QCOMPARE(atCorner->point, std::size_t(2));
+
+        const Point2i position{1278983, 6116785};
+        const std::optional<RouteProgress> next = locator.find(*atCorner, position, std::nullopt, 50);
+        QVERIFY(next);
+        QCOMPARE(next->position, closest_point(PointList{corner, end}, position)->point);
+
+        const std::optional<RouteProgress> atEnd = locator.find(*next, end, std::nullopt, 50);
+        QVERIFY(atEnd);
+        QCOMPARE(atEnd->position, end);
+        QCOMPARE(atEnd->point, std::size_t(2));
+        QCOMPARE(atEnd->remainingDistance, 0);
+        QVERIFY(route.geometryAhead(*atEnd).empty());
+    }
+
     void givesAPartOfTheLineAhead() {
         const Point2i a = makePoint(48.1, 11.5);
         const auto point = [&](int meters) { return point_in_direction(a, meters, 90); };
@@ -557,6 +594,79 @@ class TestRouting : public QObject {
         QCOMPARE(router.state().status, RouteStatus::NoDestination);
     }
 
+    /** The old route can still be used while a new one is calculated, but there is no progress on it */
+    void keepsTheRouteDuringACalculation() {
+        const Map map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map);
+        Router router;
+        router.setMapSet(MapSet({map}));
+        router.setProfile(profile("car"));
+        router.setPosition(makePoint(48.1001, 11.5005), projection_mg, false);
+        router.setDestination(makeWaypoint(48.1011, 11.5055), false);
+        const RouteState before = router.state();
+        QCOMPARE(before.status, RouteStatus::Done);
+
+        QStringList signal_order;
+        connect(&router, &Router::statusChanged, this, [&](RouteStatus status) {
+            signal_order << QString("status %1").arg(static_cast<int>(status));
+        });
+        connect(&router, &Router::routeChanged, this, [&](const auto &route) {
+            QCOMPARE(route, router.result());
+            signal_order << "route";
+        });
+        connect(&router, &Router::progressChanged, this, [&](const RouteProgress &progress) {
+            QCOMPARE(progress.route, router.result()->number);
+            signal_order << "progress";
+        });
+        router.setDestination(makeWaypoint(48.1030, 11.5031), true);
+        router.setPosition(makePoint(48.1004, 11.5020), projection_mg, true);
+        const RouteState during = router.state();
+        QCOMPARE(during.route, before.route);
+        QCOMPARE(during.progress, before.progress);
+        QCOMPARE(during.status, RouteStatus::BuildingGraph);
+        QCOMPARE(signal_order, QStringList({"status 13", "status 13"}));
+
+        signal_order.clear();
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(signal_order, QStringList({"status 17", "route", "progress"}));
+        const RouteState after = router.state();
+        QCOMPARE(after.status, RouteStatus::Done);
+        QVERIFY(after.route != before.route);
+        QCOMPARE(after.progress, after.route->start());
+    }
+
+    /** Nobody is left with an old route if a signal is answered with another destination or position */
+    void changesTheRouteFromASlot() {
+        const Map map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map);
+        Router router;
+        router.setMapSet(MapSet({map}));
+        router.setProfile(profile("car"));
+        router.setPosition(makePoint(48.1001, 11.5005), projection_mg, false);
+
+        std::shared_ptr<const RouteResult> last_route;
+        std::optional<RouteProgress> last_progress;
+        connect(&router, &Router::routeChanged, this, [&](const auto &route) { last_route = route; });
+        connect(&router, &Router::progressChanged, this, [&](const RouteProgress &p) { last_progress = p; });
+
+        const RouteWaypoint second = makeWaypoint(48.1030, 11.5031, "Second");
+        const auto once = [&](auto signal, const std::function<void()> &answer) {
+            connect(&router, signal, this, answer, Qt::SingleShotConnection);
+        };
+        once(&Router::statusChanged, [&] { router.setDestination(second, false); });
+        router.setDestination(makeWaypoint(48.1011, 11.5055, "First"), false);
+        QCOMPARE(router.destinationDescription(0), QString("Second"));
+        QCOMPARE(router.result()->waypoints, std::vector{second});
+        QCOMPARE(last_route, router.result());
+        QCOMPARE(last_progress, router.state().progress);
+
+        once(&Router::routeChanged, [&] { router.setPosition(makePoint(48.1004, 11.5020), projection_mg, false); });
+        router.setDestination(makeWaypoint(48.1011, 11.5055, "Third"), false);
+        QCOMPARE(last_route, router.result());
+        QCOMPARE(last_progress, router.state().progress);
+        QVERIFY(last_progress->remainingDistance < last_route->totalDistance - 90);
+    }
+
     /** Multi-waypoint removal, incremental tracking updates, off-route reroute, and destinationReached */
     void multiWaypointTrackingAndOffRoute() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
@@ -599,8 +709,10 @@ class TestRouting : public QObject {
         QCOMPARE(router.destinationDescription(0), QString("Final"));
 
         // Go off-route onto Ringallee south -> triggers full recalculation
+        const std::shared_ptr<const RouteResult> left = router.result();
         tracking.update(VehicleFix{.coord = {48.0970, 11.4993}, .speed = 40, .direction = 350, .valid = true});
         router.setPositionFromTracking(tracking.current(), false);
+        QVERIFY(router.result() != left);
         QCOMPARE(router.result()->status, RouteStatus::Done);
         QVERIFY(router.result()->totalDistance > 600);
 

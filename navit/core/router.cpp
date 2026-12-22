@@ -1076,19 +1076,21 @@ std::shared_ptr<const RouteLocator> Router::prepare(RouteResult route) {
 
 void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph) {
     const std::shared_ptr<const RouteResult> route = locator->route();
-    const RouteProgress progress = route->start();
     m_graphOutdated = false;
     {
         std::lock_guard lock(m_mutex);
         /* the old ones are destroyed later, without the lock */
         m_graph.swap(newGraph);
         m_locator.swap(locator);
-        m_progress = progress;
+        m_progress = route->start();
         m_status = route->status;
     }
     emit statusChanged(route->status);
-    emit routeChanged(route);
-    if (!route->segments.empty()) emit progressChanged(progress);
+    /* Who gets a signal may set another destination or position right away. That was already told to everybody then,
+     * and nobody may get the older one after it. */
+    if (result() == route) emit routeChanged(route);
+    const RouteState current = state();
+    if (current.route == route && !route->segments.empty()) emit progressChanged(current.progress);
 }
 
 void Router::applyEmptyRoute(RouteStatus status) {

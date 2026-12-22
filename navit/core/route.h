@@ -65,7 +65,7 @@ struct RouteSegment {
 struct RouteProgress {
     uint64_t route = 0;        /**< The RouteResult::number of the route that this belongs to */
     std::size_t segment = 0;   /**< Index into RouteResult::segments. The ones before are done. */
-    std::size_t point = 0;     /**< Index into RouteSegment::coords, the last point that is not ahead */
+    std::size_t point = 0;     /**< Index into RouteSegment::coords, the last one that isn't ahead, but never the end */
     Point2i position{};        /**< On the line from this point to the next one */
     int remainingDistance = 0; /**< To the last destination in meters */
     int remainingTime = 0;     /**< To the last destination in tenths of a second */
