@@ -16,7 +16,7 @@ Required:
 
 Optional, CMake uses them if they are installed:
 
-* Qt Quick 3D: the map with a 3D view. Without it, Navit draws the map in 2D.
+* Qt Quick 3D: the map with a 3D view. Without it, Navit draws the map in 2D. See ``NAVIT_ENABLE_QUICK3D``.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
 * Qt Linguist Tools: the translations
@@ -62,6 +62,12 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
+
+``NAVIT_ENABLE_QUICK3D``
+  On by default: Navit uses Qt Quick 3D if it is found. Switch it off for builds that are published. Qt Quick 3D and
+  Qt Shader Tools are offered under GPLv3 or a commercial licence, and Navit is GPLv2 only, so a published Navit must
+  not contain or need them. ``scripts/check_no_quick3d.sh build`` checks a build or a package for them. Without the
+  option, Navit draws the map in 2D.
 
 Embedded Linux
 ==============

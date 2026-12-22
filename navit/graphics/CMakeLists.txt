@@ -41,7 +41,7 @@ navit_add_plugin(
 # The map drawn with Qt Quick 3D, NavitMap is used if it isn't available
 set(NAVIT_RENDERER3D_QML_FILES "")
 set(NAVIT_RENDERER3D_SHADERS "")
-if(TARGET Qt6::Quick3D)
+if(NAVIT_USE_QUICK3D)
     target_sources(
         graphics_qt
         PRIVATE ../renderer3d/label_overlay_controller.cpp
@@ -71,7 +71,7 @@ if(TARGET Qt6::Quick3D)
 endif()
 
 target_link_libraries(graphics_qt PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg)
-if(TARGET Qt6::Quick3D)
+if(NAVIT_USE_QUICK3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()
 
@@ -118,7 +118,7 @@ set_source_files_properties(gui/NavitGUI/Theme.qml PROPERTIES QT_QML_SINGLETON_T
 
 # The modules with the base classes of the C++ types, for qmllint
 set(NAVIT_GUI_QML_DEPENDENCIES QtQuick QtQml.Models)
-if(TARGET Qt6::Quick3D)
+if(NAVIT_USE_QUICK3D)
     list(APPEND NAVIT_GUI_QML_DEPENDENCIES QtQuick3D)
 endif()
 

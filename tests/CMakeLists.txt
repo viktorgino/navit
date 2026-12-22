@@ -75,7 +75,7 @@ if(TARGET graphics_qt)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
 endif()
 
-if(TARGET graphics_qt AND TARGET Qt6::Quick3D)
+if(TARGET graphics_qt AND NAVIT_USE_QUICK3D)
     navit_add_test(test_renderer3d testRenderer3d.cpp)
     target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Quick3D Qt6::Svg)
 endif()

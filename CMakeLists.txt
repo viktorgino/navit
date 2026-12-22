@@ -10,6 +10,8 @@ include_directories("${CMAKE_BINARY_DIR}")
 
 option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(NAVIT_ENABLE_TRAFFIC "Avoid traffic jams and closed roads, needs a plugin for traffic information" OFF)
+# Releases switch it off: Qt Quick 3D is offered under GPLv3 or a commercial licence, Navit is GPLv2 only
+option(NAVIT_ENABLE_QUICK3D "Draw the map with Qt Quick 3D if it is found, otherwise with the CPU" ON)
 if(NAVIT_ENABLE_SANITIZERS)
     if(MSVC)
         message(WARNING "NAVIT_ENABLE_SANITIZERS is only configured for GCC/Clang builds.")
@@ -167,7 +169,15 @@ find_package(Threads)
 
 # Qt 6 detection
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Quick Svg)
-find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning Quick3D TextToSpeech LinguistTools Test)
+find_package(Qt6 OPTIONAL_COMPONENTS QuickControls2 Positioning TextToSpeech LinguistTools Test)
+# Only graphics_qt links Qt Quick 3D. Without it, NavitController.renderer is always "cpu"
+set(NAVIT_USE_QUICK3D OFF)
+if(NAVIT_ENABLE_QUICK3D)
+    find_package(Qt6 OPTIONAL_COMPONENTS Quick3D)
+    if(TARGET Qt6::Quick3D)
+        set(NAVIT_USE_QUICK3D ON)
+    endif()
+endif()
 qt_standard_project_setup()
 
 if(CMAKE_USE_PTHREADS_INIT AND NOT ANDROID)
@@ -187,6 +197,7 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY
 
 message(STATUS "NAVIT_STATIC_PLUGINS: ${NAVIT_STATIC_PLUGINS}")
 message(STATUS "NAVIT_ENABLE_TRAFFIC: ${NAVIT_ENABLE_TRAFFIC}")
+message(STATUS "Map drawn with Qt Quick 3D: ${NAVIT_USE_QUICK3D} (NAVIT_ENABLE_QUICK3D: ${NAVIT_ENABLE_QUICK3D})")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
 
 include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
