@@ -241,7 +241,11 @@ static QRhiTexture *finished_picture(QRhiRenderTarget *target) {
     return ret && ret->flags().testFlag(QRhiTexture::UsedAsTransferSource) ? ret : nullptr;
 }
 
-/** Make a texture for a copy of a picture, and what is needed to draw it */
+/**
+ * @brief Make a texture for a copy of a picture, and what is needed to draw it
+ *
+ * @return Whether it can be used. If not, that is remembered until the end of the fading, it would fail for each frame.
+ */
 bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates) {
     if (m_fade && m_fade->picture->pixelSize() == picture->pixelSize() &&
         m_fade->picture->format() == picture->format())
@@ -256,16 +260,6 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
         0, QRhiShaderResourceBinding::FragmentStage, m_fade->picture.get(), m_fade->sampler.get())});
     if (!m_fade->picture->create() || !m_fade->sampler->create() || !m_fade->bindings->create()) return false;
 
-    /* a triangle that is larger than the target, with the place in the texture that is drawn there */
-    const bool flipped = m_rhi->isYUpInNDC() != m_rhi->isYUpInFramebuffer();
-    const float first = flipped ? 1 : 0, last = flipped ? -1 : 2;
-    const float corners[] = {-1, -1, 0, first, 3, -1, 2, first, -1, 3, 0, last};
-    const quint32 indices[] = {0, 1, 2};
-    m_fade->area = uploadMesh(
-        QByteArray(reinterpret_cast<const char *>(corners), sizeof(corners)),
-        QByteArray(reinterpret_cast<const char *>(indices), sizeof(indices)), updates);
-    if (!m_fade->area.indexCount) return false;
-
     QRhiVertexInputLayout layout;
     layout.setBindings({{4 * sizeof(float)}});
     layout.setAttributes(
@@ -276,8 +270,21 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
     blend.dstColor = QRhiGraphicsPipeline::OneMinusConstantColor;
     blend.srcAlpha = QRhiGraphicsPipeline::One;
     blend.dstAlpha = QRhiGraphicsPipeline::Zero;
-    m_fade->pipeline = createPipeline(target, "fade", layout, false, m_fade->bindings.get(), &blend);
-    return m_fade->pipeline != nullptr;
+    std::unique_ptr<QRhiGraphicsPipeline> pipeline =
+        createPipeline(target, "fade", layout, false, m_fade->bindings.get(), &blend);
+    if (!pipeline) return false;
+
+    /* a triangle that is larger than the target, with the place in the texture that is drawn there */
+    const bool flipped = m_rhi->isYUpInNDC() != m_rhi->isYUpInFramebuffer();
+    const float first = flipped ? 1 : 0, last = flipped ? -1 : 2;
+    const float corners[] = {-1, -1, 0, first, 3, -1, 2, first, -1, 3, 0, last};
+    const quint32 indices[] = {0, 1, 2};
+    m_fade->area = uploadMesh(
+        QByteArray(reinterpret_cast<const char *>(corners), sizeof(corners)),
+        QByteArray(reinterpret_cast<const char *>(indices), sizeof(indices)), updates);
+    if (!m_fade->area.indexCount) return false;
+    m_fade->pipeline = std::move(pipeline);
+    return true;
 }
 
 /** How much of the next picture can be seen */
@@ -457,10 +464,10 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
         finished = nullptr;
     }
     /* the next picture is shown at once if it isn't possible */
-    if (!finished || !updateFade(finished, target, updates)) {
-        finished = nullptr;
+    if (!finished)
         m_fade.reset();
-    }
+    else if (!updateFade(finished, target, updates))
+        finished = nullptr;
 
     /* the first values are the ones of the frame */
     quint32 first_uniform = 1;

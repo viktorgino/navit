@@ -1,6 +1,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QRegularExpression>
 #include <QTest>
 #include <QtMath>
 #include <array>
@@ -97,6 +98,14 @@ static QColor color_at(const QImage &image, std::optional<QPointF> position) {
     if (!position || !image.rect().contains(position->toPoint())) return {};
     return image.pixelColor(position->toPoint());
 }
+
+/** While it exists, the shaders can't be loaded. Pipelines that are already there still work. */
+class MissingShaders {
+   public:
+    MissingShaders() { Q_CLEANUP_RESOURCE(map_shaders); }
+    ~MissingShaders() { Q_INIT_RESOURCE(map_shaders); }
+    Q_DISABLE_COPY_MOVE(MissingShaders)
+};
 
 /**
  * Draws to a texture, without a window and without Qt Quick
@@ -713,6 +722,49 @@ class TestMapRenderer : public QObject {
         QVERIFY2(
             std::abs(color.red() - 150) <= 1 && std::abs(color.green() - 150) <= 1 && std::abs(color.blue() - 25) <= 1,
             qPrintable(color.name()));
+    }
+
+    void fadingIsOptional_data() {
+        Gpu::addApis();
+        QTest::newRow("without hardware") << QByteArray("null");
+    }
+    /** The next picture is shown at once if the hardware rejects what is only needed for the fading */
+    void fadingIsOptional() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const TileKey key = TileKey::at(map_center, 14);
+        MeshBuffer red, blue;
+        add_square(red, key, map_center, 700, Qt::red);
+        add_square(blue, key, map_center, 700, Qt::blue);
+        MapRenderer renderer;
+        MapRenderer::Frame frame{.camera = make_camera(16), .tiles = {make_tile(1, key, red)}};
+        renderer.setFrame(frame);
+        const QImage first = gpu->draw(renderer);
+        QVERIFY(!first.isNull());
+        renderer.setFrame({.camera = make_camera(16), .tiles = {make_tile(2, key, blue)}});
+        const QImage last = gpu->draw(renderer);
+
+        frame.next = {.tiles = {make_tile(2, key, blue)}, .part = 0.3f};
+        {
+            const MissingShaders missing;
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("The map can't be drawn.*fade"));
+            /* it is only tried once */
+            QTest::failOnWarning(QRegularExpression("The map can't be drawn"));
+            for (int i = 0; i < 5; i++) {
+                renderer.setFrame(frame);
+                QCOMPARE(gpu->draw(renderer), last);
+            }
+        }
+        /* the next change begins again */
+        frame.next = {};
+        renderer.setFrame(frame);
+        QCOMPARE(gpu->draw(renderer), first);
+        frame.next = {.tiles = {make_tile(2, key, blue)}, .part = 0.5f};
+        renderer.setFrame(frame);
+        const QImage mixed = gpu->draw(renderer);
+        QVERIFY(!mixed.isNull());
+        if (api != "null") QVERIFY(mixed != first && mixed != last);
     }
 
     /** Doesn't need graphics hardware */
