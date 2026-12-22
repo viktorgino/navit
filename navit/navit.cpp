@@ -98,6 +98,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     m_bookmarks.setRecentsLimit(m_config.recentdest_count);
     if (m_bookmarks.isNew()) import_old_bookmarks(m_bookmarks, qEnvironmentVariable("NAVIT_USER_DATADIR"));
 
+    useRouteOptions(m_bookmarks.routeOptions().value_or(m_config.route.getOptions()));
+
     m_layout_switch_time = 0;
 
     load_layouts();
@@ -1182,6 +1184,23 @@ bool Navit::setVehicleProfile(const QString &name) {
     return false;
 }
 
+/** Has to be called from the core thread, which calculates the route */
+void Navit::useRouteOptions(const RouteOptions &options) {
+    if (getRouteOptions() == options) return;
+    m_route_options = options;
+    if (Router *router = m_plugins.getRoute()) router->setOptions(options);
+    emit m_signals.routeOptionsChanged();
+}
+
+void Navit::setAvoided(RoadKind kind, bool avoid) {
+    CoreThread::run([this, kind, avoid] {
+        RouteOptions options = getRouteOptions();
+        options.avoid.setFlag(kind, avoid);
+        useRouteOptions(options);
+        m_bookmarks.setRouteOptions(options);
+    });
+}
+
 /** Prepare everything for the vehicle of m_plugins, which is new */
 void Navit::use_vehicle() {
     Vehicle *vehicle = m_plugins.getVehicle();
@@ -1194,7 +1213,16 @@ void Navit::use_vehicle() {
             updateVehiclePosition(vehicle, fix);
         });
         set_cursor();
-        if (setVehicleProfile(vehicle->getProfileName())) return;
+        const QString profile = vehicle->getProfileName();
+        if (setVehicleProfile(profile)) return;
+        if (profile == "car_avoid_tolls" && setVehicleProfile("car")) {
+            /* this profile was part of Navit before there were options for the route */
+            qCWarning(lcCore)
+                << "There is no vehicle profile" << profile << "any more, the vehicle" << vehicle->getName()
+                << "uses the profile \"car\". Tolls are avoided by the option \"avoid\" of the route now.";
+            if (!m_bookmarks.routeOptions()) useRouteOptions({getRouteOptions().avoid | RoadKind::Toll});
+            return;
+        }
     }
     if (m_vehicleprofile) return; /* keep the last one */
     if (!setVehicleProfile("car") && !m_vehicleprofiles.empty()) useVehicleProfile(m_vehicleprofiles.front());

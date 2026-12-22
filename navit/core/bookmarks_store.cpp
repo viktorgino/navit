@@ -112,6 +112,8 @@ void BookmarksStore::load() {
     const QJsonValue destination = root.take("destination");
     const QList<GeoCoord> waypoints = read_list<GeoCoord>(destination["waypoints"]);
     if (!waypoints.isEmpty()) m_destination = {waypoints, destination["label"].toString()};
+    const QJsonValue options = root.take("route_options");
+    if (options["avoid"].isString()) m_route_options = RouteOptions::fromNames(options["avoid"].toString());
     m_unknown = root;
 }
 
@@ -123,6 +125,7 @@ void BookmarksStore::save() const {
     if (m_home) root["home"] = to_json(*m_home);
     if (m_work) root["work"] = to_json(*m_work);
     if (m_center) root["center"] = to_json(*m_center);
+    if (m_route_options) root["route_options"] = QJsonObject{{"avoid", m_route_options->names()}};
     if (m_destination)
         root["destination"] =
             QJsonObject{{"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->label}};
@@ -321,6 +324,18 @@ std::optional<GeoCoord> BookmarksStore::center() const {
 void BookmarksStore::setCenter(const GeoCoord &center) {
     std::lock_guard lock(m_mutex);
     m_center = center;
+    save();
+}
+
+std::optional<RouteOptions> BookmarksStore::routeOptions() const {
+    std::lock_guard lock(m_mutex);
+    return m_route_options;
+}
+
+void BookmarksStore::setRouteOptions(const RouteOptions &options) {
+    std::lock_guard lock(m_mutex);
+    if (m_route_options == options) return;
+    m_route_options = options;
     save();
 }
 

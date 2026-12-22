@@ -14,6 +14,7 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/maneuver.h"
+#include "core/route_options.h"
 #include "navit_core_export.h"
 
 /**
@@ -47,12 +48,14 @@ NAVIT_CORE_EXPORT int travel_time(int meters, int kmh, int delay);
  */
 struct RouteSegment {
     ItemRef item;
-    PointList coords;    /**< Ordered polyline coordinates in result.pro */
-    int length = 0;      /**< Segment length in meters */
-    int duration = 0;    /**< Estimated travel time in tenths of a second, the travel_time() for `length` */
-    int speed = 0;       /**< Speed in km/h that is expected for the duration */
-    int delay = 0;       /**< Part of the duration that doesn't depend on the length, because of the traffic */
-    int routeCost = 0;   /**< Routing cost in tenths of a second (using RoadProfile::route_weight) */
+    PointList coords; /**< Ordered polyline coordinates in result.pro */
+    int length = 0;   /**< Segment length in meters */
+    int duration = 0; /**< Estimated travel time in tenths of a second, the travel_time() for `length` */
+    int speed = 0;    /**< Speed in km/h that is expected for the duration */
+    int delay = 0;    /**< Part of the duration that doesn't depend on the length, because of the traffic */
+    /** Routing cost in tenths of a second, using RoadProfile::route_weight. It is much more than the duration if the
+     * street is to be avoided, see RouteOptions. */
+    int routeCost = 0;
     int speedLimit = -1; /**< Road maxspeed in km/h, -1 if unknown */
     int flags = 0;       /**< Street AF_* flags */
     int direction = 1;   /**< +1 = forward along street item, -1 = reverse */
@@ -94,10 +97,15 @@ struct NAVIT_CORE_EXPORT RouteResult {
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
     Point2i startPos{};
     std::vector<RouteWaypoint> waypoints;
+    RouteOptions options;        /**< What the driver wanted when it was calculated */
+    RoadKindLengths roadLengths; /**< How long the special streets on it are, also the ones that needn't be avoided */
     std::vector<RouteManeuver> maneuvers; /**< In the order of the way, added by the router, see find_maneuvers() */
 
     /** Calculate the totals and the distances and durations to the segments, after all segments were added */
     void finalize();
+
+    /** What the driver wanted to avoid, but there is no other way that is acceptable. He should be told. */
+    RoadKinds unavoidable() const { return roadLengths.kinds() & options.avoid; }
 
     /** The progress of a vehicle that is at the start */
     RouteProgress start() const;

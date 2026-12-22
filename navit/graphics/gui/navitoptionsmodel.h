@@ -113,6 +113,23 @@ class NavitVehicleProfilesModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 };
 
+/** @brief The kinds of streets that a route should avoid. They are in the order of #all_road_kinds. */
+class NavitRouteOptionsModel : public NavitOptionsModel {
+    Q_OBJECT
+    QML_ELEMENT
+
+   public:
+    explicit NavitRouteOptionsModel(QObject *parent = nullptr) : NavitOptionsModel(false, parent) {}
+
+   protected:
+    void connectSignals(const NavitSignals &signal) override;
+    QList<Option> read(NavitInterface &navit) override;
+    void apply(NavitInterface &navit, int row, const Option &option) override;
+
+   private:
+    static QString name(RoadKind kind);
+};
+
 /** @brief Where the position comes from */
 class NavitVehiclesModel : public NavitOptionsModel {
     Q_OBJECT

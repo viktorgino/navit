@@ -2291,6 +2291,21 @@ msgstr "NMEA Daten"
 msgid "car_shortest"
 msgstr "Auto kürzeste"
 
+msgid "Avoid tolls"
+msgstr "Maut vermeiden"
+
+msgid "Avoid motorways"
+msgstr "Autobahnen vermeiden"
+
+msgid "Avoid ferries"
+msgstr "Fähren vermeiden"
+
+msgid "Avoid unpaved roads"
+msgstr "Unbefestigte Straßen vermeiden"
+
+msgid "Avoid seasonal roads"
+msgstr "Straßen mit Wintersperre vermeiden"
+
 msgid "car_avoid_tolls"
 msgstr "Auto ohne Maut"
 

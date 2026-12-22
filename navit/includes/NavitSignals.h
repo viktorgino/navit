@@ -30,6 +30,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void mapsChanged();
     /** See NavitInterface::getVehicleProfile() */
     void vehicleProfileChanged();
+    /** See NavitInterface::getRouteOptions() */
+    void routeOptionsChanged();
     /** Another vehicle is used, see NavitInterface::getVehicleName() */
     void vehicleChanged();
     /** The active vehicle has moved, see NavitInterface::getVehicleState() */

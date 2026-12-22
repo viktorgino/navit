@@ -60,6 +60,8 @@ add_library(
     core/route.cpp
     core/route_follower.h
     core/route_follower.cpp
+    core/route_options.h
+    core/route_options.cpp
     core/router.h
     core/router.cpp
     core/search_service.cpp

@@ -278,6 +278,24 @@ class TestConfigLoader : public QObject {
         QVERIFY(!load(R"([{"data":"a.json"}])", invalid, error));
     }
 
+    void parsesRouteOptions() {
+        const auto load = [](const QByteArray &route, NavitConfig &config) {
+            QTemporaryFile file;
+            if (!file.open()) return false;
+            file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1,\"route\":" + route + "}");
+            file.flush();
+            return ConfigLoader::loadNavit(file.fileName(), config);
+        };
+        NavitConfig defaults, avoiding, unknown;
+        QVERIFY(load(R"({"destination_distance": 50})", defaults));
+        QCOMPARE(defaults.route.getOptions(), RouteOptions());
+        QVERIFY(load(R"({"avoid": "tolls, unpaved"})", avoiding));
+        QCOMPARE(avoiding.route.getOptions().avoid, RoadKind::Toll | RoadKind::Unpaved);
+        QVERIFY(load(R"({"avoid": "bumps,ferries"})", unknown));
+        QTest::ignoreMessage(QtWarningMsg, "Routes can't avoid \"bumps\"");
+        QCOMPARE(unknown.route.getOptions().avoid, RoadKinds(RoadKind::Ferry));
+    }
+
     void parsesCoordGeo() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

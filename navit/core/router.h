@@ -18,6 +18,7 @@
 #include "core/map_set.h"
 #include "core/route.h"
 #include "core/route_follower.h"
+#include "core/route_options.h"
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
@@ -34,6 +35,21 @@ struct RouteTrafficPenalty {
     int direction = 0;   /**< +1 = forward only, -1 = reverse only, 0 = both directions */
 
     bool operator==(const RouteTrafficPenalty &) const = default;
+};
+
+/**
+ * @brief Everything that a route depends on, except for the maps
+ */
+struct RouteRequest {
+    projection pro = projection_mg; /**< Of the start and of the route */
+    RoutePosition start = {};
+    std::vector<RouteWaypoint> waypoints = {};
+    VehicleProfile profile = {};
+    RouteOptions options = {};
+    std::vector<RouteTrafficPenalty> penalties = {};
+
+    /** The start and the waypoints */
+    std::vector<Point2i> points() const;
 };
 
 /**
@@ -109,10 +125,18 @@ struct NAVIT_CORE_EXPORT RouteGraph {
     /** Finalize CSR arrays and turn-restriction state tables after adding all nodes and edges */
     void finalize(const std::vector<std::tuple<uint32_t, uint32_t, uint32_t, bool>> &rawRestrictions);
 
-    /** Build a compact CSR road graph from file maps for the given waypoints and profile */
+    /**
+     * @brief Build a compact CSR road graph from file maps
+     *
+     * It has the streets of VehicleProfile::route_depth, and some more if hasMoreStreets() says so.
+     *
+     * @return `nullptr` if it was canceled
+     */
     static std::shared_ptr<RouteGraph> build(
-        const std::vector<Map> &maps, const std::vector<Point2i> &points, projection pro, const VehicleProfile &profile,
-        const std::atomic<bool> *canceled = nullptr);
+        const std::vector<Map> &maps, const RouteRequest &request, const std::atomic<bool> *canceled = nullptr);
+
+    /** Whether the largest streets aren't enough far away from the waypoints, because they are to be avoided */
+    static bool hasMoreStreets(const RouteOptions &options);
 };
 
 /**
@@ -147,6 +171,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void setProjection(projection pro);
     void setProfile(const VehicleProfile *profile);
     const VehicleProfile *profile() const { return m_profile ? &*m_profile : nullptr; }
+
+    /** Use streets that the driver wants to avoid only if it is necessary, also for the current destinations */
+    void setOptions(const RouteOptions &options, bool async = true);
+    const RouteOptions &options() const { return m_options; }
+
     void setDestinationDistance(int meters) { m_destinationDistance = meters; }
     int destinationDistance() const { return m_destinationDistance; }
     projection routeProjection() const { return m_pro; }
@@ -205,7 +234,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool hasPath() const;
     bool isRunning() const { return m_canceled != nullptr; }
 
-    /** Compute effective routing speed (using route_weight) or 0 if impassable */
+    /** Compute effective routing speed (using route_weight) or 0 if impassable. What the driver wants to avoid isn't
+     * slower, see RouteOptions::costFactor(). */
     static int segmentWeightSpeed(
         const VehicleProfile &profile, const RouteGraph::EdgeData &edge, const RouteTrafficPenalty *penalty = nullptr);
 
@@ -215,9 +245,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     /** Pure function solving a route on an existing graph (safe on any thread) */
     static RouteResult solve(
-        const RouteGraph &graph, Point2i startPos, std::optional<ItemRef> startItem, int startStreetDirection,
-        const std::vector<RouteWaypoint> &waypoints, const VehicleProfile &profile,
-        const std::vector<RouteTrafficPenalty> &penalties = {}, const std::atomic<bool> *canceled = nullptr);
+        const RouteGraph &graph, const RouteRequest &request, const std::atomic<bool> *canceled = nullptr);
 
    signals:
     /** The calculation of a route was started, or there is a new one. Is emitted before routeChanged(). It is also
@@ -233,7 +261,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Why a new route is calculated, the most important reason is the last one */
     enum class Reason {
         LeftRoute, /**< The current route would be fine if the vehicle came back */
-        Traffic,   /**< The current route leads to the destinations, but there may be a better one */
+        Costs,     /**< The current route leads to the destinations, but there may be a better one */
         Request,   /**< The current route is for something else */
     };
 
@@ -243,6 +271,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     MapSet m_mapset;
     projection m_pro = projection_mg;
     std::optional<VehicleProfile> m_profile;
+    RouteOptions m_options;
     int m_destinationDistance = 50;
 
     std::optional<RoutePosition> m_position; /**< The latest one of the vehicle */
@@ -266,6 +295,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void setProgress(const RouteProgress &progress);
     void setStatus(RouteStatus status);
     void triggerUpdate(Reason reason, bool rebuildGraph, bool async);
+    /** Everything for a route from the current position. This is where the last calculation has started then. */
+    RouteRequest makeRequest();
     /** Find the maneuvers of a route and make it ready to be shared, on any thread. Reads from the map. */
     std::shared_ptr<const RouteLocator> prepare(
         RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);

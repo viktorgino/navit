@@ -605,6 +605,42 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(route_time(), -1);
     }
 
+    /** The switches change the current route, and are kept for the next start */
+    void changesRouteOptions() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        NavitRouteOptionsModel model;
+        model.setNavit(navit);
+        QVERIFY(!model.isExclusive());
+        QCOMPARE(model.rowCount(), int(all_road_kinds.size()));
+        for (int i = 0; i < model.rowCount(); i++)
+            QVERIFY(!model.data(model.index(i), NavitOptionsModel::NameRole).toString().isEmpty());
+        QCOMPARE(activeOptions(model), QStringList());
+        QVERIFY(!m_navit->getBookmarks().routeOptions());
+
+        struct pcoord start = place(51.4960, 0), end = place(51.5040, 0);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "End", 1);
+        const auto options = [&] { return m_navit->get_route()->result()->options.avoid; };
+        QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
+        QCOMPARE(options(), RoadKinds());
+
+        /* both, even if the first one isn't done yet */
+        selectOption(model, "Avoid tolls");
+        selectOption(model, "Avoid ferries");
+        QTRY_COMPARE(activeOptions(model), QStringList({"Avoid tolls", "Avoid ferries"}));
+        QTRY_COMPARE(options(), RoadKind::Toll | RoadKind::Ferry);
+        QCOMPARE(m_navit->getRouteOptions().avoid, RoadKind::Toll | RoadKind::Ferry);
+        QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), m_navit->getRouteOptions());
+
+        selectOption(model, "Avoid tolls");
+        QTRY_COMPARE(activeOptions(model), QStringList("Avoid ferries"));
+        selectOption(model, "Avoid ferries");
+        QTRY_COMPARE(options(), RoadKinds());
+        QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+    }
+
     void showsRouteAndProgress() {
         auto *navit = m_map->property("navit").value<NavitController *>();
         RouteController route;

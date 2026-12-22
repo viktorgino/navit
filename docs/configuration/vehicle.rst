@@ -104,5 +104,21 @@ The profiles are in the file ``navit_vehicleprofiles.json``:
 
 * **speed**: in km/h, for the arrival time.
 * **route_weight**: streets with a higher value are preferred. The default is the speed.
+* **exclude**: streets that are never used, for example ``"toll,ford"``. Use the options of the route below if they are only to be avoided.
 
 Streets that aren't in the list aren't used. Only the names "car", "bike" and "pedestrian" are translated in the user interface.
+
+Route options
+-------------
+Whatever the vehicle is, a route can avoid some kinds of streets:
+
+.. code-block:: json
+
+  "route": {"destination_distance": 50, "avoid": "tolls,ferries"}
+
+* **destination_distance**: a destination is reached if it is closer than this, in meters.
+* **avoid**: ``tolls``, ``motorways``, ``ferries``, ``unpaved`` and ``seasonal`` (closed in winter). They are only used if there is no other way, or if the other way takes very much longer: 10 minutes for each minute on an unpaved or seasonal street, and 50 minutes for the other ones. If the map doesn't know that a street is seasonal, for example, it can't be avoided.
+
+This is what Navit starts with. What is changed in the program is saved in the file ``bookmarks.json`` of the user, and is used instead from then on.
+
+The vehicle profile ``car_avoid_tolls`` of older versions isn't part of Navit any more. A vehicle that still has it as ``profilename`` uses the profile ``car`` and avoids tolls, as long as nothing else was chosen in the program. A file ``navit_vehicleprofiles.json`` of your own with this profile works as before.

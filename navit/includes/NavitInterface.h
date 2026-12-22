@@ -18,6 +18,7 @@
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
 #include "core/map_set.h"
+#include "core/route_options.h"
 #include "core/vehicle_profile.h"
 
 class Transform;
@@ -51,6 +52,14 @@ class NavitInterface {
     virtual const VehicleProfile *getVehicleProfile() const = 0;
     /** They stay the same as long as this object exists, can be called from any thread */
     virtual const std::vector<VehicleProfile> &getVehicleProfiles() const = 0;
+    /** What the driver wants of a route, in addition to the vehicle profile. Can be called from any thread. */
+    virtual RouteOptions getRouteOptions() const = 0;
+    /**
+     * @brief Avoid a kind of streets or not, also for the current route. It is saved for the next start.
+     *
+     * NavitSignals::routeOptionsChanged() is emitted afterwards if it isn't like that already.
+     */
+    virtual void setAvoided(RoadKind kind, bool avoid) = 0;
     /** The maps that are used, only for the thread of the core */
     virtual MapSet get_mapset() = 0;
     virtual Tracking *get_tracking() = 0;

@@ -110,6 +110,8 @@ class TestGui : public QObject {
             {"on_eof", "stop"},
             {"log", QJsonObject{{"enabled", true}, {"type", "gpx"}, {"data", "log.gpx"}, {"flush_size", 100000}}},
         });
+        vehicles.append(
+            QJsonObject{{"name", "Old"}, {"enabled", true}, {"profilename", "car_avoid_tolls"}, {"source", "demo://"}});
         config["vehicle"] = vehicles;
         QFile::remove(file.fileName());
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -222,6 +224,26 @@ class TestGui : public QObject {
             QCOMPARE(log[i].fix.timestampSecs, 1700000001 + qint64(i));
             QVERIFY(std::abs(log[i].fix.speed - 55) < 0.1);
         }
+    }
+
+    /** The profile "car_avoid_tolls" doesn't exist any more */
+    void replacesTheOldProfileForTolls() {
+        QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
+        QVERIFY(m_navit->setVehicle("Old"));
+        QTRY_COMPARE(m_navit->getRouteOptions().avoid, RoadKinds(RoadKind::Toll));
+        QCOMPARE(m_navit->getVehicleProfile()->name, "car");
+        QVERIFY(!m_navit->getBookmarks().routeOptions());
+
+        /* the user can change it, and that is kept */
+        m_navit->setAvoided(RoadKind::Toll, false);
+        QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
+        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_navit->setVehicle("Old"));
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QTRY_COMPARE(changed.size(), 3);
     }
 
     void switchesTheLayout() {

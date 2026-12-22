@@ -25,6 +25,8 @@ namespace {
 constexpr int kInf = std::numeric_limits<int>::max() / 4;
 /** How far the vehicle has to drive in meters before another route is looked for, if there was none */
 constexpr double kRetryDistance = 100.0;
+/** Up to this order the maps have the main roads that aren't motorways or similar to them */
+constexpr int kMainRoadsOrder = 6;
 
 struct DepthRule {
     int order = 18;
@@ -57,7 +59,7 @@ CoordRect expandRect(CoordRect r, int margin) {
 }
 
 std::vector<std::pair<int, CoordRect>> computeQueryAreas(
-    const std::vector<Point2i> &points, const VehicleProfile &profile) {
+    const std::vector<Point2i> &points, const VehicleProfile &profile, const RouteOptions &options) {
     std::vector<std::pair<int, CoordRect>> areas;
     if (points.empty()) return areas;
 
@@ -65,7 +67,9 @@ std::vector<std::pair<int, CoordRect>> computeQueryAreas(
     for (std::size_t i = 1; i < points.size(); ++i) bounds.extend(points[i]);
     const int span = std::max(bounds.width(), bounds.height());
 
-    for (const DepthRule &rule : parseRouteDepth(profile.route_depth)) {
+    const int minOrder = RouteGraph::hasMoreStreets(options) ? kMainRoadsOrder : 0;
+    for (DepthRule rule : parseRouteDepth(profile.route_depth)) {
+        rule.order = std::max(rule.order, minOrder);
         if (rule.relative) {
             const int margin = static_cast<int>((static_cast<int64_t>(span) * rule.value) / 100);
             areas.emplace_back(rule.order, expandRect(bounds, margin));
@@ -147,14 +151,19 @@ bool checkAccessRestrictions(const VehicleProfile &profile, const RouteGraph::Ed
     return true;
 }
 
+/** Never less than the time for the length with the highest RoadProfile::route_weight, because A* relies on it */
 int computeEdgeCost(
-    const VehicleProfile &profile, const RouteGraph::EdgeData &edge, int lenMeters, int dir,
-    const PenaltyIndex &penalties) {
+    const VehicleProfile &profile, const RouteOptions &options, const RouteGraph::EdgeData &edge, int lenMeters,
+    int dir, const PenaltyIndex &penalties) {
     if (!profile.allows(edge.flags, dir > 0)) return kInf;
     const RouteTrafficPenalty *pen = penalties.find(edge.item, dir);
     const int speed = Router::segmentWeightSpeed(profile, edge, pen);
     if (speed <= 0) return kInf;
     int cost = travel_time(lenMeters, speed, pen ? pen->delay : 0);
+    /* the delay isn't increased, the traffic is bad enough */
+    if (const int factor = options.costFactor(edge.item.type, edge.flags); factor > 1)
+        cost = static_cast<int>(
+            std::min<int64_t>(cost + int64_t{travel_time(lenMeters, speed, 0)} * (factor - 1), kInf - 1));
     if (edge.flags & AF_THROUGH_TRAFFIC_LIMIT) cost += profile.through_traffic_penalty;
     return cost;
 }
@@ -298,9 +307,13 @@ struct LegSolution {
 
 LegSolution solveLeg(
     const RouteGraph &graph, const SnappedEndpoint &startEp, int startStreetDir, const SnappedEndpoint &dstEp,
-    int legIndex, const VehicleProfile &profile, const PenaltyIndex &penalties, int maxWeightSpeed,
+    int legIndex, const RouteRequest &request, const PenaltyIndex &penalties, int maxWeightSpeed,
     const std::atomic<bool> *canceled) {
     LegSolution sol;
+    const VehicleProfile &profile = request.profile;
+    const auto edgeCost = [&](const RouteGraph::EdgeData &edge, int length, int dir) {
+        return computeEdgeCost(profile, request.options, edge, length, dir, penalties);
+    };
     const RouteGraph::EdgeData &startEdge = graph.edges[startEp.edgeIdx];
     const RouteGraph::EdgeData &dstEdge = graph.edges[dstEp.edgeIdx];
 
@@ -312,7 +325,7 @@ LegSolution solveLeg(
     if (startEp.edgeIdx == dstEp.edgeIdx) {
         if (dstEp.lenFromStart >= startEp.lenFromStart) {
             const int len = dstEp.lenFromStart - startEp.lenFromStart;
-            int cost = computeEdgeCost(profile, startEdge, len, 1, penalties);
+            int cost = edgeCost(startEdge, len, 1);
             if (cost < kInf && startStreetDir == -1) cost += profile.turn_around_penalty;
             if (cost < bestTotalCost) {
                 bestTotalCost = cost;
@@ -322,7 +335,7 @@ LegSolution solveLeg(
         }
         if (startEp.lenFromStart >= dstEp.lenFromStart) {
             const int len = startEp.lenFromStart - dstEp.lenFromStart;
-            int cost = computeEdgeCost(profile, startEdge, len, -1, penalties);
+            int cost = edgeCost(startEdge, len, -1);
             if (cost < kInf && startStreetDir == 1) cost += profile.turn_around_penalty;
             if (cost < bestTotalCost) {
                 bestTotalCost = cost;
@@ -351,7 +364,7 @@ LegSolution solveLeg(
     };
 
     const auto seedInitial = [&](uint32_t targetNode, uint32_t prevNode, int len, int8_t dir) {
-        int cost = computeEdgeCost(profile, startEdge, len, dir, penalties);
+        int cost = edgeCost(startEdge, len, dir);
         if (cost >= kInf) return;
         if (startStreetDir != 0 && startStreetDir != dir) cost += profile.turn_around_penalty;
         const uint32_t st = enteringStateId(graph, prevNode, targetNode, startEp.edgeIdx);
@@ -371,8 +384,8 @@ LegSolution solveLeg(
     seedInitial(startEdge.startNode, startEdge.endNode, startEp.lenFromStart, -1);
 
     // Goal completion costs when arriving at dstEdge.startNode (dir=+1) or dstEdge.endNode (dir=-1)
-    const int dstCostFromStart = computeEdgeCost(profile, dstEdge, dstEp.lenFromStart, 1, penalties);
-    const int dstCostFromEnd = computeEdgeCost(profile, dstEdge, dstEp.lenToEnd, -1, penalties);
+    const int dstCostFromStart = edgeCost(dstEdge, dstEp.lenFromStart, 1);
+    const int dstCostFromEnd = edgeCost(dstEdge, dstEp.lenToEnd, -1);
 
     uint32_t bestGoalState = std::numeric_limits<uint32_t>::max();
     int8_t bestGoalDir = 1;
@@ -427,7 +440,7 @@ LegSolution solveLeg(
             if (restricted && !graph.isTurnAllowed(prevNode, u, he.toNode)) continue;
 
             const RouteGraph::EdgeData &edge = graph.edges[he.edgeIdx];
-            const int w = computeEdgeCost(profile, edge, edge.length, he.dir, penalties);
+            const int w = edgeCost(edge, edge.length, he.dir);
             if (w >= kInf) continue;
 
             const int nextG = curG + w;
@@ -453,7 +466,7 @@ LegSolution solveLeg(
         seg.item = edge.item;
         seg.coords = std::move(coords);
         seg.length = len;
-        seg.routeCost = computeEdgeCost(profile, edge, len, dir, penalties);
+        seg.routeCost = edgeCost(edge, len, dir);
         const RouteTrafficPenalty *penalty = penalties.find(edge.item, dir);
         seg.speed = Router::segmentEtaSpeed(profile, edge, penalty);
         seg.delay = penalty ? penalty->delay : 0;
@@ -517,7 +530,21 @@ LegSolution solveLeg(
 
 }  // namespace
 
+// ---- RouteRequest
+
+std::vector<Point2i> RouteRequest::points() const {
+    std::vector<Point2i> ret{start.point};
+    for (const RouteWaypoint &waypoint : waypoints)
+        ret.push_back(waypoint.pro == pro ? waypoint.point : convert_projection(waypoint.point, waypoint.pro, pro));
+    return ret;
+}
+
 // ---- RouteGraph
+
+bool RouteGraph::hasMoreStreets(const RouteOptions &options) {
+    /* there are countries where all motorways have a toll */
+    return options.avoid & (RoadKind::Motorway | RoadKind::Toll);
+}
 
 bool RouteGraph::isTurnAllowed(uint32_t prevNode, uint32_t viaNode, uint32_t nextNode) const {
     const uint32_t begin = restrictionOffsets[viaNode];
@@ -598,8 +625,9 @@ void RouteGraph::finalize(const std::vector<std::tuple<uint32_t, uint32_t, uint3
 }
 
 std::shared_ptr<RouteGraph> RouteGraph::build(
-    const std::vector<Map> &maps, const std::vector<Point2i> &points, projection pro, const VehicleProfile &profile,
-    const std::atomic<bool> *canceled) {
+    const std::vector<Map> &maps, const RouteRequest &request, const std::atomic<bool> *canceled) {
+    const projection pro = request.pro;
+    const VehicleProfile &profile = request.profile;
     auto graph = std::make_shared<RouteGraph>();
     graph->pro = pro;
 
@@ -613,7 +641,7 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
     std::unordered_set<EdgeKey, EdgeKeyHash> seenEdges;
     std::vector<std::tuple<uint32_t, uint32_t, uint32_t, bool>> rawRestrictions;
 
-    const auto areas = computeQueryAreas(points, profile);
+    const auto areas = computeQueryAreas(request.points(), profile, request.options);
     for (const auto &[order, area] : areas) {
         if (canceled && canceled->load(std::memory_order_relaxed)) return nullptr;
 
@@ -737,39 +765,34 @@ int Router::segmentEtaSpeed(
     return speed;
 }
 
-RouteResult Router::solve(
-    const RouteGraph &graph, Point2i startPos, std::optional<ItemRef> startItem, int startStreetDirection,
-    const std::vector<RouteWaypoint> &waypoints, const VehicleProfile &profile,
-    const std::vector<RouteTrafficPenalty> &penalties, const std::atomic<bool> *canceled) {
+RouteResult Router::solve(const RouteGraph &graph, const RouteRequest &request, const std::atomic<bool> *canceled) {
+    const VehicleProfile &profile = request.profile;
+    const std::vector<Point2i> points = request.points();
     RouteResult res;
     res.pro = graph.pro;
-    res.startPos = startPos;
-    res.waypoints = waypoints;
+    res.startPos = request.start.point;
+    res.waypoints = request.waypoints;
+    res.options = request.options;
 
-    if (waypoints.empty()) {
+    if (points.size() < 2) {
         res.status = RouteStatus::NoDestination;
         return res;
     }
 
     // Off-road direct mode
     if (profile.mode == route_mode_offroad) {
-        Point2i cur = startPos;
         int speed = 5;
         for (const auto &[type, rp] : profile.roads) speed = std::max(speed, rp.speed);
-        for (std::size_t i = 0; i < waypoints.size(); ++i) {
-            const Point2i dst = waypoints[i].pro == graph.pro
-                                    ? waypoints[i].point
-                                    : convert_projection(waypoints[i].point, waypoints[i].pro, graph.pro);
-            const int len = static_cast<int>(map_distance(graph.pro, cur, dst));
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const int len = static_cast<int>(map_distance(graph.pro, points[i], points[i + 1]));
             RouteSegment seg;
-            seg.coords = {cur, dst};
+            seg.coords = {points[i], points[i + 1]};
             seg.length = len;
             seg.speed = speed;
             seg.duration = travel_time(len, speed, 0);
             seg.routeCost = seg.duration;
             seg.legIndex = static_cast<int>(i);
             res.segments.push_back(std::move(seg));
-            cur = dst;
         }
         res.finalize();
         res.status = RouteStatus::Done;
@@ -781,24 +804,22 @@ RouteResult Router::solve(
         return res;
     }
 
-    const PenaltyIndex penaltyIndex(penalties);
+    const PenaltyIndex penaltyIndex(request.penalties);
     int maxWeightSpeed = 0;
     for (const auto &[type, rp] : profile.roads) maxWeightSpeed = std::max(maxWeightSpeed, rp.route_weight);
 
-    std::optional<SnappedEndpoint> curEp = snapPointToGraph(graph, startPos, profile, penaltyIndex, startItem);
+    std::optional<SnappedEndpoint> curEp =
+        snapPointToGraph(graph, points.front(), profile, penaltyIndex, request.start.street);
     if (!curEp) {
         res.status = RouteStatus::NotFound;
         return res;
     }
 
-    int curDir = startStreetDirection;
-    for (std::size_t legIdx = 0; legIdx < waypoints.size(); ++legIdx) {
+    int curDir = request.start.streetDirection;
+    for (std::size_t legIdx = 0; legIdx + 1 < points.size(); ++legIdx) {
         if (canceled && canceled->load(std::memory_order_relaxed)) return res;
 
-        const Point2i dstPt = waypoints[legIdx].pro == graph.pro
-                                  ? waypoints[legIdx].point
-                                  : convert_projection(waypoints[legIdx].point, waypoints[legIdx].pro, graph.pro);
-        const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, dstPt, profile, penaltyIndex);
+        const std::optional<SnappedEndpoint> dstEp = snapPointToGraph(graph, points[legIdx + 1], profile, penaltyIndex);
         if (!dstEp) {
             res.segments.clear();
             res.status = RouteStatus::NotFound;
@@ -806,7 +827,7 @@ RouteResult Router::solve(
         }
 
         LegSolution leg = solveLeg(
-            graph, *curEp, curDir, *dstEp, static_cast<int>(legIdx), profile, penaltyIndex, maxWeightSpeed, canceled);
+            graph, *curEp, curDir, *dstEp, static_cast<int>(legIdx), request, penaltyIndex, maxWeightSpeed, canceled);
         if (canceled && canceled->load(std::memory_order_relaxed)) return res;
         if (!leg.found) {
             res.segments.clear();
@@ -871,16 +892,24 @@ void Router::setProfile(const VehicleProfile *profile) {
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
+void Router::setOptions(const RouteOptions &options, bool async) {
+    if (m_options == options) return;
+    const bool needsMoreStreets = RouteGraph::hasMoreStreets(options) && !RouteGraph::hasMoreStreets(m_options);
+    m_options = options;
+    if (!m_waypoints.empty() && m_position && m_profile)
+        triggerUpdate(Reason::Costs, needsMoreStreets || !hasGraph(), async);
+}
+
 void Router::setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async) {
     if (penalties == m_penalties) return;
     m_penalties = std::move(penalties);
-    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Traffic, false, async);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Costs, false, async);
 }
 
 void Router::clearTrafficPenalties(bool async) {
     if (m_penalties.empty()) return;
     m_penalties.clear();
-    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Traffic, false, async);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Costs, false, async);
 }
 
 void Router::setPosition(Point2i pos, projection pro, bool async) {
@@ -1006,23 +1035,24 @@ void Router::computeSync() {
         return;
     }
 
-    m_start = *m_position;
-    std::vector<Point2i> queryPts;
-    queryPts.reserve(1 + m_waypoints.size());
-    queryPts.push_back(m_start.point);
-    for (const RouteWaypoint &wp : m_waypoints) {
-        queryPts.push_back(wp.pro == m_pro ? wp.point : convert_projection(wp.point, wp.pro, m_pro));
-    }
-
-    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
-    const std::shared_ptr<const RouteGraph> g = RouteGraph::build(maps, queryPts, m_pro, *m_profile, nullptr);
+    const RouteRequest request = makeRequest();
+    const std::shared_ptr<const RouteGraph> g = RouteGraph::build(m_mapset.maps(MapUse::Route), request);
     if (!g) {
         applyEmptyRoute(RouteStatus::NotFound);
         return;
     }
-    RouteResult res = solve(
-        *g, m_start.point, m_start.street, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
-    applyRoute(prepare(std::move(res), g.get()), g);
+    applyRoute(prepare(solve(*g, request), g.get()), g);
+}
+
+RouteRequest Router::makeRequest() {
+    m_start = *m_position;
+    return {
+        .pro = m_pro,
+        .start = m_start,
+        .waypoints = m_waypoints,
+        .profile = *m_profile,
+        .options = m_options,
+        .penalties = m_penalties};
 }
 
 void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
@@ -1040,47 +1070,27 @@ void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
     auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
 
-    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
-    const VehicleProfile profile = *m_profile;
-    const projection pro = m_pro;
-    const RoutePosition start = m_start = *m_position;
-    const std::vector<RouteWaypoint> waypoints = m_waypoints;
-    const std::vector<RouteTrafficPenalty> penalties = m_penalties;
     std::shared_ptr<const RouteGraph> existingGraph = rebuildGraph ? nullptr : graph();
 
     setStatus(rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
-    m_pool.start([this, canceled, maps, profile, pro, start, waypoints, penalties, existingGraph] {
+    m_pool.start([this, canceled, existingGraph, maps = m_mapset.maps(MapUse::Route), request = makeRequest()] {
         if (canceled->load(std::memory_order_relaxed)) return;
 
         std::shared_ptr<const RouteGraph> g = existingGraph;
         if (!g) {
-            std::vector<Point2i> queryPts;
-            queryPts.reserve(1 + waypoints.size());
-            queryPts.push_back(start.point);
-            for (const RouteWaypoint &wp : waypoints) {
-                queryPts.push_back(wp.pro == pro ? wp.point : convert_projection(wp.point, wp.pro, pro));
-            }
-            g = RouteGraph::build(maps, queryPts, pro, profile, canceled.get());
+            g = RouteGraph::build(maps, request, canceled.get());
             if (!g || canceled->load(std::memory_order_relaxed)) return;
         }
 
-        RouteResult res =
-            solve(*g, start.point, start.street, start.streetDirection, waypoints, profile, penalties, canceled.get());
+        RouteResult res = solve(*g, request, canceled.get());
         if (canceled->load(std::memory_order_relaxed)) return;
 
         // If solving against a reused graph failed because vehicle moved outside graph bounds, rebuild once
         if (res.status == RouteStatus::NotFound && existingGraph) {
-            std::vector<Point2i> queryPts;
-            queryPts.reserve(1 + waypoints.size());
-            queryPts.push_back(start.point);
-            for (const RouteWaypoint &wp : waypoints) {
-                queryPts.push_back(wp.pro == pro ? wp.point : convert_projection(wp.point, wp.pro, pro));
-            }
-            g = RouteGraph::build(maps, queryPts, pro, profile, canceled.get());
+            g = RouteGraph::build(maps, request, canceled.get());
             if (!g || canceled->load(std::memory_order_relaxed)) return;
-            res = solve(
-                *g, start.point, start.street, start.streetDirection, waypoints, profile, penalties, canceled.get());
+            res = solve(*g, request, canceled.get());
             if (canceled->load(std::memory_order_relaxed)) return;
         }
 

@@ -70,6 +70,8 @@ class TestBookmarks : public QObject {
             store.addRecent(harbour);
             store.setDestination(SavedDestination{{zoo.geo, park.geo}, "Tour"});
             store.setCenter({1.25, -2.5});
+            QVERIFY(!store.routeOptions());
+            store.setRouteOptions({RoadKind::Ferry | RoadKind::Toll});
         }
         const BookmarksStore store(m_file);
         QVERIFY(!store.isNew());
@@ -81,6 +83,13 @@ class TestBookmarks : public QObject {
         QCOMPARE(store.destination()->label, "Tour");
         QCOMPARE(store.destination()->waypoints, (QList<GeoCoord>{zoo.geo, park.geo}));
         QVERIFY(store.center() == (GeoCoord{1.25, -2.5}));
+        QCOMPARE(store.routeOptions(), RouteOptions{RoadKind::Ferry | RoadKind::Toll});
+    }
+
+    /** Nothing is to be avoided, that isn't the same as nothing was chosen */
+    void keepsEmptyRouteOptions() {
+        BookmarksStore(m_file).setRouteOptions({});
+        QCOMPARE(BookmarksStore(m_file).routeOptions(), RouteOptions());
     }
 
     void changesFavourites() {

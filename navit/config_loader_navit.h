@@ -7,6 +7,7 @@
 #include <QVector>
 
 #include "config_loader_layout.h"
+#include "core/route_options.h"
 
 /**
  * @file
@@ -116,11 +117,20 @@ struct NavitTrackingConfig {
 
 struct NavitRouteConfig {
     int destination_distance = 0;
+    QString avoid; /**< The streets to avoid until the user changes it in the program, see getOptions() */
+
+    RouteOptions getOptions() const {
+        QString unknown;
+        const RouteOptions ret = RouteOptions::fromNames(avoid, &unknown);
+        if (!unknown.isEmpty()) qWarning() << "Routes can't avoid" << unknown;
+        return ret;
+    }
 
     static constexpr const char *configName = "NavitRouteConfig";
     template <class Fields>
     void describe(Fields &f) {
         f.optional("destination_distance", destination_distance);
+        f.optional("avoid", avoid);
     }
 };
 

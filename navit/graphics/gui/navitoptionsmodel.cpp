@@ -138,6 +138,40 @@ void NavitVehicleProfilesModel::apply(NavitInterface &navit, int, const Option &
 }
 
 #pragma endregion
+#pragma region Route options
+
+QString NavitRouteOptionsModel::name(RoadKind kind) {
+    switch (kind) {
+        case RoadKind::Toll:
+            return tr("Avoid tolls");
+        case RoadKind::Motorway:
+            return tr("Avoid motorways");
+        case RoadKind::Ferry:
+            return tr("Avoid ferries");
+        case RoadKind::Unpaved:
+            return tr("Avoid unpaved roads");
+        case RoadKind::Seasonal:
+            return tr("Avoid seasonal roads");
+    }
+    return {};
+}
+
+void NavitRouteOptionsModel::connectSignals(const NavitSignals &signal) {
+    connect(&signal, &NavitSignals::routeOptionsChanged, this, &NavitRouteOptionsModel::update);
+}
+
+QList<NavitOptionsModel::Option> NavitRouteOptionsModel::read(NavitInterface &navit) {
+    QList<Option> ret;
+    const RouteOptions options = navit.getRouteOptions();
+    for (const RoadKind kind : all_road_kinds) ret.append({name(kind), options.avoid.testFlag(kind)});
+    return ret;
+}
+
+void NavitRouteOptionsModel::apply(NavitInterface &navit, int row, const Option &option) {
+    navit.setAvoided(all_road_kinds[row], !option.active);
+}
+
+#pragma endregion
 #pragma region Vehicles
 
 void NavitVehiclesModel::connectSignals(const NavitSignals &signal) {

@@ -84,7 +84,8 @@
         "cdf_histsize": 0
     },
     "route": {
-        "destination_distance": 50
+        "destination_distance": 50,
+        "avoid": ""
     },
     "navigation": {
         "announce": [
