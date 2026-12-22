@@ -334,8 +334,8 @@ class TestScreens : public QObject {
                     {"follow", 1},
                     {"profilename", "car"},
                     {"source", "file:" + m_gui.dir.filePath("parked.nmea")},
-                    {"interval", 50},
-                    {"on_eof", "stop"}},
+                    /* again and again, because the position is forgotten after 10 seconds */
+                    {"interval", 1000}},
                 QJsonObject{
                     {"name", "Demo"}, {"enabled", true}, {"profilename", "car"}, {"source", "demo://"}, {"follow", 1}},
             };
@@ -527,7 +527,7 @@ class TestScreens : public QObject {
         m_layout->setState("routeOverview");
         QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
         QTRY_VERIFY(item("Instructions")->property("visible").toBool());
-        QCOMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
+        QTRY_COMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
         QCOMPARE(item("Instructions")->property("street").toString(), "Hafenweg");
         replace("SpeedGauge", "speedLimit", 50);
         show("navigation");

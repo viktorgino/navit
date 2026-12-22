@@ -286,7 +286,7 @@ class TestGui : public QObject {
         QVERIFY(m_navit->setVehicle("Too fast"));
         QTRY_VERIFY(shows(55, 30, "km/h", true));
         const QQuickItem *street = findItem("StreetLabel");
-        QCOMPARE(street->property("street").toString(), "Hafenweg");
+        QTRY_COMPARE(street->property("street").toString(), "Hafenweg");
         QTRY_VERIFY(street->isVisible()); /* the bar around it is animated */
 
         /* without the tracking nobody knows which street it is */
