@@ -2,6 +2,7 @@
 
 #include <QImage>
 #include <QOffscreenSurface>
+#include <QRegularExpression>
 #include <QTest>
 #if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
 /* Qt has only a part of the classes without this header, even if it was built with Vulkan itself */
@@ -39,10 +40,62 @@ class Gpu {
     }
 
     /**
+     * @brief Let the test fail if hardware is lost before everything that belongs to it was released
+     *
+     * Has to be called by init() of the test, it is only for the next function.
+     */
+    static void checkReleases() {
+        /* Qt only looks for it with this, unless it was built for debugging */
+        qputenv("QT_RHI_LEAK_CHECK", "1");
+        QTest::failOnWarning(QRegularExpression("unreleased"));
+    }
+
+    /**
+     * The environment variable NAVIT_TEST_GPU can contain the names of interfaces, separated by commas, that have to be
+     * available. Without it nobody would find out that all tests that draw are skipped.
+     *
      * @param api One of addApis(), "null" for one that doesn't draw, "d3d12", or "removable" for one with a device()
      * @return `nullptr` if the interface isn't available
      */
-    static std::unique_ptr<Gpu> create(const QByteArray &api) {
+    static std::unique_ptr<Gpu> create(const QByteArray &api) { return checked(api, open(api)); }
+
+    /** Like create(), but only if Qt Quick can use it, too. That depends on the platform, "offscreen" can't. */
+    static std::unique_ptr<Gpu> createForQuick(const QByteArray &api) {
+        if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::RhiBasedRendering))
+            return checked(api, nullptr);
+        return create(api);
+    }
+
+    QRhi *rhi() const { return m_rhi.get(); }
+#ifdef NAVIT_TEST_VULKAN
+    /** A window that is drawn with Vulkan needs it */
+    QVulkanInstance *vulkanInstance() const { return m_instance.get(); }
+#endif
+#ifdef Q_OS_WIN
+    RemovableDevice *device() const { return m_device.get(); }
+#endif
+
+   private:
+    /* released in the opposite order */
+#ifdef Q_OS_WIN
+    std::unique_ptr<RemovableDevice> m_device;
+#endif
+#ifdef NAVIT_TEST_VULKAN
+    std::unique_ptr<QVulkanInstance> m_instance;
+#endif
+    std::unique_ptr<QOffscreenSurface> m_surface;
+#if QT_CONFIG(opengl)
+    std::unique_ptr<QOpenGLContext> m_context;
+#endif
+    std::unique_ptr<QRhi> m_rhi;
+
+    static std::unique_ptr<Gpu> checked(const QByteArray &api, std::unique_ptr<Gpu> gpu) {
+        if (!gpu && qgetenv("NAVIT_TEST_GPU").split(',').contains(api))
+            qFatal("NAVIT_TEST_GPU: There is no graphics hardware for %s", api.constData());
+        return gpu;
+    }
+
+    static std::unique_ptr<Gpu> open(const QByteArray &api) {
         auto ret = std::make_unique<Gpu>();
         if (api == "null") {
             QRhiInitParams params;
@@ -84,36 +137,6 @@ class Gpu {
         if (!ret->m_rhi) return nullptr;
         return ret;
     }
-
-    /** Like create(), but only if Qt Quick can use it, too. That depends on the platform, "offscreen" can't. */
-    static std::unique_ptr<Gpu> createForQuick(const QByteArray &api) {
-        if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::RhiBasedRendering))
-            return nullptr;
-        return create(api);
-    }
-
-    QRhi *rhi() const { return m_rhi.get(); }
-#ifdef NAVIT_TEST_VULKAN
-    /** A window that is drawn with Vulkan needs it */
-    QVulkanInstance *vulkanInstance() const { return m_instance.get(); }
-#endif
-#ifdef Q_OS_WIN
-    RemovableDevice *device() const { return m_device.get(); }
-#endif
-
-   private:
-    /* released in the opposite order */
-#ifdef Q_OS_WIN
-    std::unique_ptr<RemovableDevice> m_device;
-#endif
-#ifdef NAVIT_TEST_VULKAN
-    std::unique_ptr<QVulkanInstance> m_instance;
-#endif
-    std::unique_ptr<QOffscreenSurface> m_surface;
-#if QT_CONFIG(opengl)
-    std::unique_ptr<QOpenGLContext> m_context;
-#endif
-    std::unique_ptr<QRhi> m_rhi;
 
 #if QT_CONFIG(opengl)
     void createOpenGL(const QSurfaceFormat &format) {

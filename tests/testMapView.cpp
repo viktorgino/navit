@@ -74,17 +74,31 @@ class MapView {
 
     /** Whether something of the route can be seen in an image */
     bool isRouteIn(const QImage &image) const {
-        const QColor color = m_item->property("routeColor").value<QColor>();
-        for (int y = 0; y < image.height(); y++) {
-            for (int x = 0; x < image.width(); x++) {
-                if (image.pixelColor(x, y) == color) return true;
-            }
-        }
-        return false;
+        return countPixels(image).contains(m_item->property("routeColor").value<QColor>().rgb());
+    }
+
+    /** Whether something of the vehicle can be seen in an image */
+    static bool isVehicleIn(const QImage &image) {
+        const QHash<QRgb, int> pixels = countPixels(image);
+        return pixels.contains(qRgb(0x3b, 0x82, 0xf6)) && pixels.contains(qRgb(0x1d, 0x5f, 0xd6));
+    }
+
+    /** The number of colours of surfaces in an image, not only of edges */
+    static int surfaceColors(const QImage &image) {
+        const QHash<QRgb, int> pixels = countPixels(image);
+        return std::ranges::count_if(pixels, [](int count) { return count > 100; });
     }
 
    private:
     QObject *m_item;
+
+    static QHash<QRgb, int> countPixels(const QImage &image) {
+        QHash<QRgb, int> ret;
+        for (int y = 0; y < image.height(); y++) {
+            for (int x = 0; x < image.width(); x++) ret[image.pixel(x, y)]++;
+        }
+        return ret;
+    }
 
     template <typename T>
     T *property(const char *name) const {
@@ -203,6 +217,8 @@ class TestMapView : public QObject {
     }
 
    private slots:
+    void init() { Gpu::checkReleases(); }
+
     void initTestCase() {
         const QString error = m_navit.start(TownMap().data());
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -232,7 +248,19 @@ class TestMapView : public QObject {
                 const QImage expected = quick3d->grab(), image = renderer->grab();
                 QCOMPARE(expected.size(), view_size);
                 QCOMPARE(image.size(), view_size);
+                /* two empty images would be the same, too */
                 QVERIFY2(view.isRouteIn(image), place.name);
+                QVERIFY2(MapView::surfaceColors(image) >= 10, place.name);
+                if (place.pitch == 0) QVERIFY2(MapView::isVehicleIn(image), place.name);
+                /* there are no buildings on tiles for a wide view */
+                if (place.pitch > 0 && place.zoom >= 15) {
+                    renderer->item()->setProperty("enable3DBuildings", false);
+                    const Difference buildings(image, renderer->grab());
+                    renderer->item()->setProperty("enable3DBuildings", true);
+                    QVERIFY2(
+                        buildings.surfaces > 5000,
+                        qPrintable(QString("%1: %2").arg(place.name).arg(buildings.surfaces)));
+                }
                 const Difference difference(expected, image);
                 const QString message = QString("%1, %2: %3 pixels are different, %4 of them strongly, %5 not at edges")
                                             .arg(layout, place.name)

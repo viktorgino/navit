@@ -105,6 +105,8 @@ class TestMapRenderer : public QObject {
     Q_OBJECT
 
    private slots:
+    void init() { Gpu::checkReleases(); }
+
     void shadersAreThere() {
         for (const char *name : {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag"}) {
             QFile file(QString(":/NavitGUI/shaders/%1.qsb").arg(name));
@@ -458,15 +460,15 @@ class TestMapRenderer : public QObject {
         QCOMPARE(draw(make_camera(9, 0, 0), Qt::blue).pixelColor(5, 5), QColor(Qt::blue));
         QCOMPARE(draw(make_camera(9, 0, 60), Qt::blue).pixelColor(5, 5), QColor(200, 100, 50));
         QCOMPARE(draw(make_camera(9, 0, 30), Qt::black).pixelColor(5, 5), QColor(100, 50, 25));
-        /* a high view, its upper edge is further away than the fog begins */
-        MapCamera camera = make_camera(16, 0, 60);
+        /* its upper edge is further away than the fog begins, more than in a view that can be chosen in the program */
+        const MapCamera camera = make_camera(16, 0, 66);
         const QImage image = draw(camera, Qt::blue);
         QCOMPARE(color_at(image, QPointF(100, 500)), QColor(Qt::black));
         for (const double x : {100., 400.}) {
             const QPointF position(x, 0);
             const double depth = camera.depth(*camera.screenToGround(position + QPointF(0.5, 0.5)));
             const double t = (depth / camera.clipFar() - 0.3) / 0.55, fog = t * t * (3 - 2 * t);
-            QVERIFY(fog > 0);
+            QVERIFY(fog > 0.3 && fog < 0.7);
             QCOMPARE(color_at(image, position).red(), qRound(200 * fog));
         }
     }
