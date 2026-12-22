@@ -57,7 +57,21 @@ float MapRenderer::buildingRise(double pitch) {
 
 float MapRenderer::fogStrength(double pitch) { return static_cast<float>(std::clamp((pitch - 20) / 20, 0.0, 1.0)); }
 
-/** The previous QRhi doesn't exist any more, it has released what belonged to it */
+MapRenderer::~MapRenderer() { setRhi(nullptr); }
+
+/** The buffers have to be released before their QRhi is destroyed, which can be earlier than this */
+void MapRenderer::setRhi(QRhi *rhi) {
+    if (m_rhi == rhi) return;
+    if (m_rhi) m_rhi->removeCleanupCallback(this);
+    releaseResources();
+    m_rhi = rhi;
+    if (!rhi) return;
+    rhi->addCleanupCallback(this, [this](QRhi *) {
+        releaseResources();
+        m_rhi = nullptr;
+    });
+}
+
 void MapRenderer::releaseResources() {
     m_tiles.clear();
     m_routes.clear();
@@ -294,10 +308,7 @@ void MapRenderer::draw(
 }
 
 void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarget *target) {
-    if (m_rhi != rhi) {
-        releaseResources();
-        m_rhi = rhi;
-    }
+    setRhi(rhi);
     QRhiResourceUpdateBatch *updates = rhi->nextResourceUpdateBatch();
     updateTiles(updates);
     updateRoutes(updates);

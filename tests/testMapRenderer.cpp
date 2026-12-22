@@ -674,6 +674,35 @@ class TestMapRenderer : public QObject {
             QCOMPARE(colors.size() > 2, samples > 1);
         }
     }
+
+    /** The buffers belong to the graphics hardware that is lost, everything has to be there again with the next one */
+    void hardwareCanChange_data() { addApis(); }
+    void hardwareCanChange() {
+        QFETCH(QByteArray, api);
+        const MapCamera camera = make_camera(16, 0, 40);
+        const TileKey key = TileKey::at(map_center, 16);
+        const QPointF left = map_center - QPointF(40, 0), right = map_center + QPointF(40, 0);
+        MeshBuffer ground;
+        add_square(ground, key, left, 20, Qt::red);
+        MapRenderer renderer;
+        renderer.setFrame(
+            {.camera = camera,
+             .background = Qt::white,
+             .tiles = {make_tile(1, key, ground)},
+             .routes = {{make_ribbon({right, right + QPointF(40, 0)}), Qt::blue, Qt::darkBlue}},
+             .vehicle = MapRenderer::Vehicle{map_center, 0}});
+        /* several times, a new one may get the address of the previous one */
+        for (int i = 0; i < 5; i++) {
+            const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+            if (!gpu) QSKIP("There is no graphics hardware");
+            const QImage image = gpu->draw(renderer);
+            QCOMPARE(color_at(image, camera.groundToScreen(left)), QColor(Qt::red));
+            QCOMPARE(color_at(image, camera.groundToScreen(right + QPointF(20, 0))), QColor(Qt::blue));
+            QCOMPARE(
+                color_at(image, camera.groundToScreen(map_center + QPointF(5 * camera.resolution(), 0))),
+                QColor(0x1d, 0x5f, 0xd6));
+        }
+    }
 };
 
 QTEST_MAIN(TestMapRenderer)

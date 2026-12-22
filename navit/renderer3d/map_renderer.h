@@ -47,6 +47,11 @@ class MapRenderer {
         std::optional<Vehicle> vehicle{};
     };
 
+    MapRenderer() = default;
+    ~MapRenderer();
+    MapRenderer(const MapRenderer &) = delete;
+    MapRenderer &operator=(const MapRenderer &) = delete;
+
     void setFrame(Frame frame) { m_frame = std::move(frame); }
 
     /** Record the pass that draws the frame. The target may be another one each time. */
@@ -111,7 +116,7 @@ class MapRenderer {
     Frame m_frame;
     bool m_waiting = false;
     quint64 m_upload_count = 0;
-    QRhi *m_rhi = nullptr;
+    QRhi *m_rhi = nullptr; /**< What the buffers belong to, `nullptr` once it is gone */
     std::unordered_map<TileKey, Tile> m_tiles;
     std::unordered_map<std::shared_ptr<const RouteRibbon>, Mesh> m_routes;
     Mesh m_vehicle;
@@ -124,6 +129,7 @@ class MapRenderer {
     QList<quint32> m_target_format; /**< Of the target that the pipelines were made for */
     int m_target_samples = 0;
 
+    void setRhi(QRhi *rhi);
     void releaseResources();
     bool resizeUniforms(quint32 size);
     void updatePipelines(QRhiRenderTarget *target);
