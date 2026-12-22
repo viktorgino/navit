@@ -178,6 +178,15 @@ void MapCameraController::followPosition(MapCamera &camera) const {
     camera.moveTo(m_vehicle, {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + 0.25 * t)});
 }
 
+/** Whether the vehicle isn't shown where it belongs, by more than can be seen */
+bool MapCameraController::isVehicleOffPlace() const {
+    if (!m_vehicle_valid || !m_follow_vehicle) return false;
+    MapCamera camera = m_camera;
+    followPosition(camera);
+    const QPointF distance = camera.center - m_camera.center;
+    return std::hypot(distance.x(), distance.y()) > 0.01 * camera.resolution();
+}
+
 void MapCameraController::tick(double seconds) {
     if (!m_animating) return;
     seconds = std::clamp(seconds, 0.0, 0.25);
@@ -191,7 +200,14 @@ void MapCameraController::tick(double seconds) {
         /* turn faster than the position changes, corners would be cut otherwise */
         m_vehicle_heading =
             normalize_angle(m_heading_from + angle_difference(m_heading_from, m_heading_to) * std::min(1.0, t * 2));
-        active |= m_vehicle_time < m_vehicle_interval;
+        if (m_vehicle_time < m_vehicle_interval) {
+            active = true;
+        }
+        else {
+            /* without rounding, so that a parked vehicle is found out */
+            m_vehicle = m_vehicle_to;
+            m_vehicle_heading = m_heading_to;
+        }
         emit vehicleChanged();
     }
     if (m_vehicle_valid && m_follow_vehicle && m_orientation == -1) m_target_yaw = m_vehicle_heading;
@@ -323,7 +339,8 @@ void MapCameraController::updateVehicle(const GeoCoord &position, double heading
     m_vehicle_timer.start();
 
     const QPointF jump = coordinate - m_vehicle;
-    if (!m_vehicle_valid || std::hypot(jump.x(), jump.y()) > 500 * mercator_scale(coordinate.y())) {
+    const bool jumps = !m_vehicle_valid || std::hypot(jump.x(), jump.y()) > 500 * mercator_scale(coordinate.y());
+    if (jumps) {
         /* it didn't drive there */
         m_vehicle = coordinate;
         m_vehicle_heading = normalize_angle(heading);
@@ -334,16 +351,18 @@ void MapCameraController::updateVehicle(const GeoCoord &position, double heading
     m_vehicle_to = coordinate;
     m_heading_from = m_vehicle_heading;
     m_heading_to = normalize_angle(heading);
+    const bool moves = m_vehicle_from != m_vehicle_to || m_heading_from != m_heading_to;
     /* The speed of a position isn't exact, the one of the demo vehicle changes by up to 10 km/h from one position to
      * the next. The zoom would go back and forth if it followed that. */
     m_vehicle_speed += (speed - m_vehicle_speed) * (1 - std::exp(-m_vehicle_interval / zoom_speed_time));
-    m_vehicle_time = 0;
+    m_vehicle_time = moves ? 0 : m_vehicle_interval;
     if (m_auto_zoom && m_follow_vehicle) {
         const double zoom = zoomForSpeed(m_vehicle_speed);
         if (std::abs(zoom - m_target_zoom) > auto_zoom_step) setTargetZoom(zoom, auto_zoom_duration);
     }
-    emit vehicleChanged();
-    setAnimating(true);
+    if (jumps || moves) emit vehicleChanged();
+    /* a parked vehicle also sends its position, the view would be drawn all the time */
+    if (moves || isVehicleOffPlace()) setAnimating(true);
 }
 
 void MapCameraController::readVehicle() {

@@ -176,5 +176,6 @@ class MapCameraController : public QObject {
     void setTargetZoom(double zoom, double duration = 0.5);
     void rotateTo(double yaw);
     void followPosition(MapCamera &camera) const;
+    bool isVehicleOffPlace() const;
     void readVehicle();
 };

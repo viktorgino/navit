@@ -572,6 +572,47 @@ class TestRenderer3d : public QObject {
         QVERIFY(MapCameraController::zoomForSpeed(20) > MapCameraController::zoomForSpeed(120));
     }
 
+    /** It still sends its position each second, but nothing has to be drawn for that */
+    void parkedVehicleDoesNotMoveAnything() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(16);
+        controller.changePitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        QSignalSpy vehicle_spy(&controller, SIGNAL(vehicleChanged()));
+        const GeoCoord place{.lat = map_center.lat + 0.0003, .lng = map_center.lng + 0.0007};
+        const auto settle = [&] {
+            for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
+        };
+        controller.updateVehicle(map_center, 0, 30, 1);
+        QCOMPARE(vehicle_spy.size(), 1);
+        settle();
+        controller.updateVehicle(place, 33.3, 0, 1);
+        settle();
+        QCOMPARE(controller.vehicleCoordinate(), mercator_from_geo(place));
+        QCOMPARE(controller.vehicleHeading(), 33.3);
+
+        vehicle_spy.clear();
+        QSignalSpy camera_spy(&controller, SIGNAL(cameraChanged()));
+        for (int i = 0; i < 10; i++) {
+            controller.updateVehicle(place, 33.3, 0, 1);
+            QVERIFY(!controller.animating());
+        }
+        QCOMPARE(vehicle_spy.size(), 0);
+        QCOMPARE(camera_spy.size(), 0);
+
+        /* it stays at its place on the screen if the size of the view changes */
+        controller.setViewport({600, 800});
+        controller.updateVehicle(place, 33.3, 0, 1);
+        settle();
+        const std::optional<QPointF> position = controller.camera().groundToScreen(controller.vehicleCoordinate());
+        QVERIFY(position && fuzzy(position->x(), 300, 0.5) && position->y() > 450);
+
+        controller.updateVehicle(map_center, 33.3, 30, 1);
+        QVERIFY(controller.animating());
+    }
+
     void automaticZoomIgnoresTheNoiseOfTheSpeed() {
         MapCameraController controller;
         controller.setViewport({800, 600});
@@ -868,6 +909,77 @@ class TestRenderer3d : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(has_street(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(one_by_one->grabWindow(), expected, 30000);
+
+        /* and not longer, also if a parked vehicle sends its position */
+        controller.updateVehicle(map_center, 0, 0, 1);
+        while (controller.animating()) controller.tick(1);
+        all->grabWindow();
+        QTest::qWait(300);
+        std::atomic<int> frames = 0;
+        connect(all.get(), &QQuickWindow::afterRendering, this, [&] { frames++; }, Qt::DirectConnection);
+        controller.updateVehicle(map_center, 0, 0, 1);
+        QTest::qWait(300);
+        const int drawn = frames;
+        disconnect(all.get(), &QQuickWindow::afterRendering, this, nullptr);
+        QCOMPARE(drawn, 0);
+    }
+
+    /** The buffers are lost with the window that they were made for */
+    void itemCanLoseItsWindow() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(15.6);
+        MapTileManager manager;
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        MapRoute route;
+        const QPointF center = controller.camera().center;
+        route.setPaths({{center, center + QPointF(100, 0)}});
+        QTRY_VERIFY(manager.visibleTiles() > 0 && manager.pendingTiles() == 0);
+
+        const auto make_window = [] {
+            auto window = std::make_unique<QQuickWindow>();
+            window->setPersistentSceneGraph(false);
+            window->setPersistentGraphics(false);
+            window->resize(800, 600);
+            return window;
+        };
+        std::unique_ptr<QQuickWindow> first = make_window(), second = make_window();
+        MapRhiItem item;
+        item.setProperty("routeColor", QColor(Qt::red));
+        item.setSize({800, 600});
+        item.setCamera(&controller);
+        item.setTiles(&manager);
+        item.setRoute(&route);
+        item.setParentItem(first->contentItem());
+        first->show();
+        if (first->grabWindow().isNull() ||
+            !QSGRendererInterface::isApiRhiBased(first->rendererInterface()->graphicsApi()))
+            QSKIP("There is no graphics hardware");
+        const auto shows_route = [&](QQuickWindow *window) {
+            const QImage image = window->grabWindow();
+            return image.pixelColor(image.rect().center() + QPoint(20, 0)) == QColor(Qt::red);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows_route(first.get()), 30000);
+        const QImage expected = first->grabWindow();
+        first->hide();
+        QTest::qWait(100);
+        first->show();
+        QTRY_COMPARE_WITH_TIMEOUT(first->grabWindow(), expected, 30000);
+
+        second->show();
+        item.setParentItem(second->contentItem());
+        QTRY_COMPARE_WITH_TIMEOUT(second->grabWindow(), expected, 30000);
+        first.reset();
+        item.setSize({400, 300});
+        controller.setViewport({400, 300});
+        item.setSampleCount(4);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            second->grabWindow().pixelColor((QPointF(220, 150) * second->devicePixelRatio()).toPoint()) ==
+                QColor(Qt::red),
+            30000);
+        item.setParentItem(nullptr);
     }
 #endif
 
