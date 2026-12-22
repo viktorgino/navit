@@ -71,8 +71,10 @@ class NAVIT_CORE_EXPORT RouteFollower {
     double m_start_distance = 0; /**< How far away the start is from the route, until the vehicle is on it */
     bool m_joined = false;       /**< Was on the route */
     int m_misses = 0;            /**< Number of positions in a row that weren't on the route */
+    int m_later = 0;             /**< How many of the last ones were on a part of the route that comes much later */
 
     double distanceTo(const RouteProgress &progress, Point2i point) const;
+    double distanceToWaypoint() const;
     std::optional<RouteProgress> find(const RoutePosition &position, double ahead) const;
     bool isJustBehind(const RoutePosition &position) const;
     std::optional<int> headingAt(const RouteProgress &progress) const;

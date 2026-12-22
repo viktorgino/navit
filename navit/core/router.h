@@ -225,7 +225,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void statusChanged(RouteStatus status);
     /** There is another route, or none any more. The position on it follows with progressChanged(). */
     void routeChanged(const std::shared_ptr<const RouteResult> &route);
-    /** There is a new position on the current route. Isn't emitted if the route has no segments. */
+    /** There is a new position on the current route. Isn't emitted if the route has no segments, or if the vehicle had
+     * already left it when it was ready. Another one is calculated then. */
     void progressChanged(const RouteProgress &progress);
 
    private:

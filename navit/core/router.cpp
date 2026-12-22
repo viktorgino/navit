@@ -1125,8 +1125,12 @@ void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared
      * and nobody may get the older one after it. */
     if (result() == route) emit routeChanged(route);
     const RouteState current = state();
-    if (current.route == route && !route->segments.empty()) emit progressChanged(current.progress);
-    if (hasLeft && result() == route && !m_pending) triggerUpdate(Reason::LeftRoute, false, true);
+    if (current.route != route || route->segments.empty()) return;
+    /* it is shown until there is a better one, but the next maneuver may be far behind the vehicle */
+    if (hasLeft && !m_pending && m_profile)
+        triggerUpdate(Reason::LeftRoute, false, true);
+    else
+        emit progressChanged(current.progress);
 }
 
 void Router::applyEmptyRoute(RouteStatus status) {
@@ -1168,7 +1172,8 @@ int Router::destinationReached() const {
     const auto current = segments.begin() + static_cast<std::ptrdiff_t>(m_progress.segment);
     const auto nextLeg =
         std::partition_point(current, segments.end(), [](const RouteSegment &seg) { return seg.legIndex == 0; });
-    if (nextLeg == current) return 0;
+    /* the vehicle has passed it, but there was no position that was near enough */
+    if (nextLeg == current) return 1;
     const RouteSegment &legEnd = *std::prev(nextLeg);
     if (legEnd.coords.empty()) return 0;
 

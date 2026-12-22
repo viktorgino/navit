@@ -37,35 +37,37 @@ RouteFollower::State RouteFollower::update(const RoutePosition &position) {
         m_progress = progress;
         m_joined = true;
         m_start_distance = 0;
-        m_misses = 0;
+        m_misses = m_later = 0;
         return State::OnRoute;
     };
     const double moved = distanceTo(m_progress, position.point);
     if (const auto found = find(position, possible_way(moved))) return follow(*found);
     if (m_joined && !position.certain && isJustBehind(position)) {
         m_progress.onRoute = true;
-        m_misses = 0;
+        m_misses = m_later = 0;
         return State::OnRoute;
     }
 
     ++m_misses;
+    const bool isElsewhere = position.certain || moved > jump_distance + m_start_distance;
     /* a street that the route uses much later can also be a crossing one, it is a shortcut if the vehicle stays there
      */
-    if (position.certain || m_misses >= max_misses) {
-        if (const auto found = find(position, kAnywhere)) return follow(*found);
-    }
+    const std::optional<RouteProgress> later = find(position, kAnywhere);
+    m_later = later ? m_later + 1 : 0;
+    if (later && (isElsewhere || m_later >= max_misses)) return follow(*later);
     m_progress.onRoute = false;
-    if (position.certain || moved > jump_distance + m_start_distance) return State::Left;
+    if (isElsewhere) return State::Left;
 
     const double radius = 100 + m_start_distance;
-    const std::optional<RouteProgress> closest = m_locator->find(m_progress, position.point, std::nullopt, radius);
+    const std::optional<RouteProgress> closest = m_locator->find(
+        m_progress, position.point, std::nullopt, radius, 0, std::min(possible_way(moved), distanceToWaypoint()));
     const double distance = closest ? distanceTo(*closest, position.point) : radius;
     const std::optional<int> heading = closest ? headingAt(*closest) : std::nullopt;
     const bool sameDirection = position.heading && heading && angle_between(*position.heading, *heading) <= max_angle;
 
     if (m_misses >= max_misses && distance > max_distance + m_start_distance) return State::Left;
     const bool leadsAway = position.heading && !sameDirection && distance >= min_leaving_distance;
-    if (m_joined && leadsAway && position.confidence >= min_confidence) return State::Left;
+    if (m_joined && leadsAway && !later && position.confidence >= min_confidence) return State::Left;
 
     if (sameDirection && distance <= max_distance &&
         m_progress.remainingDistance - closest->remainingDistance <= possible_way(moved)) {
@@ -79,13 +81,37 @@ double RouteFollower::distanceTo(const RouteProgress &progress, Point2i point) c
     return map_distance(m_locator->route()->pro, progress.position, point);
 }
 
-/** Find the position on the part of the route that is ahead, but not farther than some meters */
+/** A bit less, so that the first street after the waypoint isn't included. The last destination is no waypoint. */
+double RouteFollower::distanceToWaypoint() const {
+    const RouteResult &route = *m_locator->route();
+    const auto current = route.segments.begin() + static_cast<std::ptrdiff_t>(m_progress.segment);
+    const auto next = std::partition_point(
+        current, route.segments.end(), [&](const RouteSegment &s) { return s.legIndex == current->legIndex; });
+    if (next == route.segments.end()) return kAnywhere;
+    return next->distanceTo - (route.totalDistance - m_progress.remainingDistance) - 0.5;
+}
+
+/**
+ * Find the position on the part of the route that is ahead, but not farther than some meters
+ *
+ * The way to a waypoint and the one from it often use the same street. Who turns around before the waypoint hasn't
+ * been there, so what comes after it is only used if the vehicle can have driven through.
+ */
 std::optional<RouteProgress> RouteFollower::find(const RoutePosition &position, double ahead) const {
+    const RouteResult &route = *m_locator->route();
     /* a route that doesn't use streets goes straight to the destination */
-    const bool hasStreets = m_locator->route()->segments.front().item.map != nullptr;
+    const bool hasStreets = route.segments.front().item.map != nullptr;
     const std::optional<ItemRef> street = hasStreets ? position.street : std::nullopt;
-    return m_locator->find(
-        m_progress, position.point, street, tolerance(street), hasStreets ? position.streetDirection : 0, ahead);
+    const auto search = [&](double distance) {
+        return m_locator->find(
+            m_progress, position.point, street, tolerance(street), hasStreets ? position.streetDirection : 0, distance);
+    };
+
+    const double toWaypoint = distanceToWaypoint();
+    if (const std::optional<RouteProgress> ret = search(std::min(ahead, toWaypoint))) return ret;
+    if (ahead == kAnywhere || ahead < toWaypoint) return std::nullopt;
+    const std::optional<RouteProgress> ret = search(ahead);
+    return ret && m_progress.remainingDistance - ret->remainingDistance <= ahead ? ret : std::nullopt;
 }
 
 /**

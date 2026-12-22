@@ -1,5 +1,6 @@
 #include <QFile>
 #include <QMutex>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -343,6 +344,118 @@ class TestRouteFollowing : public QObject {
         QVERIFY(car.progress().onRoute);
     }
 
+    /** One position on a street that the route uses later doesn't bring the vehicle back to it */
+    void crossesTheRouteAfterLeavingIt() {
+        const MapSet maps = openMap(
+            {{"West", {{0, 0}, {0, 1500}}}, {"North", {{0, 1500}, {400, 1500}}}, {"East", {{400, 1500}, {400, 0}}}});
+        Car car(maps, this->car());
+        car.start(on_map({0, 0}), 0, on_map({400, 10}));
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        QCOMPARE(route->segments.size(), std::size_t{3});
+        const RoutePosition start{.point = route->startPos};
+        RouteFollower follower(std::make_shared<const RouteLocator>(route), start);
+        const auto drive = [&](double east) { return follower.update({.point = on_map({east, 250}), .heading = 90}); };
+        using enum RouteFollower::State;
+        for (int north = 10; north <= 250; north += 10)
+            QCOMPARE(follower.update({.point = on_map({0, double(north)}), .heading = 0}), OnRoute);
+        for (int east = 40; east < 120; east += 40) QCOMPARE(drive(east), Beside);
+        for (int east = 120; east < 370; east += 40) QCOMPARE(drive(east), Left);
+        QCOMPARE(drive(380), Left);
+        QVERIFY(!follower.progress().onRoute);
+        QCOMPARE(drive(400), Left);
+        QCOMPARE(drive(420), OnRoute); /* the third one that is near the street, so it is used */
+        QCOMPARE(follower.progress().segment, std::size_t{2});
+    }
+
+    /** The way to a waypoint and the one from it use the same street. Who turns around before hasn't been there. */
+    void turnsAroundBeforeAWaypoint_data() {
+        QTest::addColumn<int>("at");
+        /* the last one is so near that the beginning of the way back is there, too */
+        for (const int at : {200, 600, 890}) QTest::addRow("%d m before", 1000 - at) << at;
+    }
+    void turnsAroundBeforeAWaypoint() {
+        QFETCH(int, at);
+        const MapSet maps = openMap({{"Dead End", {{0, 0}, {0, 1000}}}, {"Main Road", {{0, 0}, {-1000, 0}}}});
+        Car car(maps, this->car());
+        car.start(on_map({-500, 0}), 90, on_map({-900, 0}));
+        car.router.setDestinations(
+            {{on_map({0, 1000}), projection_mg, "Stop"}, {on_map({-900, 0}), projection_mg, "End"}}, false);
+        car.routes = 0;
+        for (int east = -490; east < 0; east += 10) car.drive({double(east), 0}, 90);
+        for (int north = 0; north <= at; north += 10) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.routes, 0);
+        /* a slow vehicle doesn't know its direction */
+        for (int i = 0; i < 5; i++) car.drive({0, at + i * 1.5}, 180, 1.5);
+        QCOMPARE(car.routes, 0);
+        QCOMPARE(car.router.state().route->segments[car.progress().segment].legIndex, 0);
+
+        int positions = 0;
+        for (int north = at; !car.routes && north > 0; north -= 10, positions++) car.drive({0, double(north)}, 180);
+        QCOMPARE_LE(positions, 5);
+        QCOMPARE(car.router.destinationCount(), 2);
+        QCOMPARE(car.router.destinationReached(), 0);
+        /* the new route still goes there */
+        QCOMPARE(car.router.result()->segments.back().legIndex, 1);
+        QCOMPARE(car.router.destinationReached(), 0);
+    }
+
+    /** The way after the waypoint isn't the one to it, so this is a wrong turn */
+    void leavesOutAWaypoint() {
+        const MapSet maps = openMap(
+            {{"South", {{0, 0}, {0, 500}}}, {"East", {{0, 500}, {500, 500}}}, {"West", {{0, 500}, {-1000, 500}}}});
+        Car car(maps, this->car());
+        car.start(on_map({0, 10}), 0, on_map({-900, 500}));
+        car.router.setDestinations(
+            {{on_map({400, 500}), projection_mg, "Stop"}, {on_map({-900, 500}), projection_mg, "End"}}, false);
+        car.routes = 0;
+        for (int north = 20; north < 500; north += 10) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.routes, 0);
+        int positions = 0;
+        for (int west = 0; !car.routes && west < 900; west += 10, positions++) car.drive({-double(west), 500}, 270);
+        QCOMPARE_LE(positions, 5);
+        QCOMPARE(car.router.destinationReached(), 0);
+    }
+
+    /** There was no position near the waypoint, for example because it is in a tunnel */
+    void passesAWaypoint() {
+        const MapSet maps = openMap({{"One", {{0, 0}, {0, 500}}}, {"Two", {{0, 500}, {0, 1500}}}});
+        Car car(maps, this->car());
+        car.start(on_map({0, 0}), 0, on_map({0, 1400}));
+        car.router.setDestinations(
+            {{on_map({0, 700}), projection_mg, "Stop"}, {on_map({0, 1400}), projection_mg, "End"}}, false);
+        car.routes = 0;
+        for (int north = 10; north <= 600; north += 10) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.router.destinationReached(), 0);
+        car.drive({0, 800}, 0);
+        QCOMPARE(car.routes, 0);
+        QCOMPARE(car.router.destinationReached(), 1);
+        car.router.removeWaypoint(false);
+        QCOMPARE(car.router.destinationReached(), 0);
+        for (int north = 810; north <= 1390; north += 10) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.router.destinationReached(), 2);
+    }
+
+    /** A line of a route can be very long, for example the one of a ferry */
+    void followsALongLine() {
+        Router router;
+        VehicleProfile profile = *car();
+        profile.mode = route_mode_offroad;
+        router.setProfile(&profile);
+        router.setPosition(on_map({0, 0}), projection_mg, false);
+        router.setDestination({on_map({0, 60000}), projection_mg, {}}, false);
+        const std::shared_ptr<const RouteResult> route = router.result();
+        QCOMPARE(route->segments.size(), std::size_t{1});
+        for (int north = 1000; north < 60000; north += 1000) {
+            TrackingUpdate position;
+            position.snappedMapCoord = on_map({10, double(north)});
+            router.setPositionFromTracking(position, false);
+            QCOMPARE(router.result(), route);
+            QVERIFY(router.state().progress.onRoute);
+            const double driven = map_distance(projection_mg, route->startPos, position.snappedMapCoord);
+            QCOMPARE_LE(std::abs(router.state().progress.remainingDistance + driven - route->totalDistance), 100);
+        }
+    }
+
     /** Another place needs a new route at once */
     void jumps() {
         Car car(openTown(), this->car());
@@ -392,6 +505,8 @@ class TestRouteFollowing : public QObject {
     void finishesALongCalculation() {
         const auto map = std::make_shared<SlowMap>(100);
         Router router;
+        /* otherwise the router would wait forever if the test fails */
+        const auto end = qScopeGuard([&] { map->setStopped(false); });
         router.setMapSet(MapSet({Map(map, {})}));
         router.setProfile(car());
         Navigation navigation;
@@ -441,10 +556,60 @@ class TestRouteFollowing : public QObject {
         QCOMPARE(router.result()->startPos, position(15).snappedMapCoord);
     }
 
+    /** Nobody is told to turn off where the vehicle isn't any more when the route is ready */
+    void isSilentIfTheRouteWasLeftDuringTheCalculation() {
+        const auto map = std::make_shared<SlowMap>(100);
+        Router router;
+        /* otherwise the router would wait forever if the test fails */
+        const auto end = qScopeGuard([&] { map->setStopped(false); });
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(car());
+        Navigation navigation;
+        navigation.setRouter(&router);
+        QSignalSpy route(&router, &Router::routeChanged), progress(&router, &Router::progressChanged);
+        QSignalSpy speech(&navigation, &Navigation::announceRequested);
+        const Point2i start = on_map({0, 0});
+        const auto drive = [&](int streets) {
+            TrackingUpdate position;
+            position.snappedMapCoord = {start.x - streets * RoadMap::street_length, start.y};
+            router.setPositionFromTracking(position);
+        };
+        drive(0);
+        map->setStopped(true);
+        router.setDestination({{start.x + 1500, start.y + 1500}, projection_mg, {}});
+        for (int i = 1; i <= 8; i++) drive(i);
+        /* the second calculation begins with the graph of the first one, but reads the names again */
+        connect(&router, &Router::routeChanged, &router, [&] { map->setStopped(true); }, Qt::SingleShotConnection);
+        map->setStopped(false);
+        QTRY_COMPARE(route.size(), 1);
+        QVERIFY(router.isRunning());
+        QCOMPARE(speech.size(), 0);
+        QCOMPARE(progress.size(), 0);
+        QCOMPARE(navigation.status(), NavigationStatus::Calculating);
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(route.size(), 2);
+        QCOMPARE(speech.size(), 1);
+        QCOMPARE(progress.size(), 1);
+        QCOMPARE(navigation.status(), NavigationStatus::Routing);
+
+        /* there is nothing to calculate without a profile */
+        map->setStopped(true);
+        router.setDestination({{start.x + 1500, start.y + 1500}, projection_mg, {}});
+        drive(0);
+        drive(-8);
+        router.setProfile(nullptr);
+        drive(8);
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+    }
+
     /** The route that was left is used again if the vehicle comes back before there is another one */
     void comesBackDuringTheCalculation() {
         const auto map = std::make_shared<SlowMap>(100);
         Router router;
+        /* otherwise the router would wait forever if the test fails */
+        const auto end = qScopeGuard([&] { map->setStopped(false); });
         router.setMapSet(MapSet({Map(map, {})}));
         router.setProfile(car());
         Navigation navigation;
@@ -495,6 +660,8 @@ class TestRouteFollowing : public QObject {
     void reachesAWaypointOnce() {
         const auto map = std::make_shared<SlowMap>(100);
         Router router;
+        /* otherwise the router would wait forever if the test fails */
+        const auto end = qScopeGuard([&] { map->setStopped(false); });
         router.setMapSet(MapSet({Map(map, {})}));
         router.setProfile(car());
         const Point2i start = on_map({0, 0});
