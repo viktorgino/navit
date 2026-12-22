@@ -60,6 +60,14 @@ class NavitInterface {
      * NavitSignals::routeOptionsChanged() is emitted afterwards if it isn't like that already.
      */
     virtual void setAvoided(RoadKind kind, bool avoid) = 0;
+    /**
+     * @brief Use another one of Router::routes()
+     *
+     * NavitSignals::routeChanged() is emitted afterwards. Nothing happens if the route isn't available any more.
+     *
+     * @param number The RouteResult::number
+     */
+    virtual void chooseRoute(quint64 number) = 0;
     /** The maps that are used, only for the thread of the core */
     virtual MapSet get_mapset() = 0;
     virtual Tracking *get_tracking() = 0;

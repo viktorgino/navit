@@ -18,6 +18,7 @@
 #include "core/core_thread.h"
 #include "graphics/graphics_qt.h"
 #include "graphics/gui/navigationstate.h"
+#include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitfavouritesmodel.h"
 #include "graphics/gui/navithelper.h"
 #include "graphics/gui/navitpoimodel.h"
@@ -30,7 +31,7 @@
 #include "navit.h"
 #include "runtime_paths.h"
 
-/** Two streets, a wood and two cafes around 51.5 N 0 E */
+/** Two streets, a wood and two cafes around 51.5 N 0 E, and three roads between two villages around 51.5 N 2 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n0.0000 51.4950\n0.0000 51.5050\n"
     "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
@@ -38,7 +39,12 @@ static const char *const map_data =
     "type=poi_cafe label=\"Far Cafe\"\n0.0050 51.5000\n"
     "type=poi_cafe label=\"Near Cafe\"\n0.0005 51.5000\n"
     "type=poi_bank label=\"Bank\"\n0.0020 51.5000\n"
-    "type=poi_cafe label=\"Other Town\"\n1.0000 51.5000\n";
+    "type=poi_cafe label=\"Other Town\"\n1.0000 51.5000\n"
+    "type=street_4_land label=\"West Village\"\n1.9900 51.5000\n2.0000 51.5000\n"
+    "type=street_4_land label=\"East Village\"\n2.1000 51.5000\n2.1100 51.5000\n"
+    "type=street_4_land label=\"Valley Road\"\n2.0000 51.5000\n2.1000 51.5000\n"
+    "type=street_4_land label=\"Hill Road\" flags=67109888\n2.0000 51.5000\n2.0500 51.5080\n2.1000 51.5000\n"
+    "type=street_4_land label=\"Forest Road\"\n2.0000 51.5000\n2.0500 51.4860\n2.1000 51.5000\n";
 
 static const char *const window_qml = R"(
 import QtQuick
@@ -639,6 +645,69 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+    }
+
+    /** The first route is the best one, and the other ones can be chosen */
+    void showsAlternatives() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        NavitAlternativesModel model;
+        QAbstractItemModelTester tester(&model);
+        model.setNavit(navit);
+        QSignalSpy counts(&model, SIGNAL(countChanged())), rows(&model, SIGNAL(currentRowChanged()));
+        QCOMPARE(model.count(), 0);
+        QCOMPARE(model.currentRow(), -1);
+
+        struct pcoord start = place(51.5, 1.991), end = place(51.5, 2.109);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(model.count(), 3);
+        QVERIFY(counts.size() >= 1);
+        QCOMPARE(model.currentRow(), 0);
+        const auto get = [&](int row, int role) { return model.data(model.index(row), role); };
+        using Model = NavitAlternativesModel;
+        QCOMPARE(get(0, Model::DistanceRole).toString(), "8.2 km");
+        QCOMPARE(get(0, Model::TimeDifferenceRole).toString(), QString());
+        QCOMPARE(get(0, Model::DistanceDifferenceRole).toString(), QString());
+        QCOMPARE(get(0, Model::NoticesRole).toStringList(), QStringList());
+        QVERIFY(get(0, Model::CurrentRole).toBool());
+        for (int row = 1; row < 3; row++) {
+            QVERIFY(!get(row, Model::CurrentRole).toBool());
+            const int seconds = get(row, Model::SecondsDifferenceRole).toInt();
+            QCOMPARE(seconds, get(row, Model::SecondsRole).toInt() - get(0, Model::SecondsRole).toInt());
+            QVERIFY(seconds > 0);
+            QCOMPARE(get(row, Model::TimeDifferenceRole).toString(), "+" + NavigationState::formatDuration(seconds));
+            QVERIFY(get(row, Model::MetersDifferenceRole).toInt() > 0);
+            QVERIFY(get(row, Model::DistanceDifferenceRole).toString().startsWith("+"));
+        }
+
+        QCOMPARE(get(1, Model::NoticesRole).toStringList(), QStringList("Includes a toll road (7.1 km)"));
+        QVERIFY(!get(1, Model::UnwantedRole).toBool());
+
+        const std::shared_ptr<const RouteResult> first = m_navit->get_route()->result();
+        rows.clear();
+        model.select(2);
+        QTRY_COMPARE(model.currentRow(), 2);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(model.count(), 3);
+        QVERIFY(m_navit->get_route()->result() != first);
+        NavigationState state;
+        state.setNavit(navit);
+        QTRY_COMPARE(state.distance(), get(2, Model::DistanceRole).toString());
+
+        /* the vehicle has taken the last one */
+        for (const double part : {0.2, 0.4, 0.6, 0.8}) {
+            struct pcoord p = place(51.5 - 0.014 * part, 2.0 + 0.05 * part);
+            m_navit->set_position(&p);
+        }
+        QTRY_COMPARE(model.count(), 1);
+        QCOMPARE(model.currentRow(), 0);
+        QTRY_VERIFY(get(0, Model::MetersRole).toInt() < 6500);
+        QCOMPARE(m_navit->get_route()->routes().size(), std::size_t(1));
+
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(model.count(), 0);
+        QCOMPARE(model.currentRow(), -1);
+        model.setNavit(nullptr);
     }
 
     void showsRouteAndProgress() {

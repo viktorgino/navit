@@ -114,9 +114,10 @@ Whatever the vehicle is, a route can avoid some kinds of streets:
 
 .. code-block:: json
 
-  "route": {"destination_distance": 50, "avoid": "tolls,ferries"}
+  "route": {"destination_distance": 50, "alternatives": 2, "avoid": "tolls,ferries"}
 
 * **destination_distance**: a destination is reached if it is closer than this, in meters.
+* **alternatives**: how many other ways are offered for a new destination, 0 to 2. They take at most 25 % longer than the best one, and are different on more than a quarter of the way.
 * **avoid**: ``tolls``, ``motorways``, ``ferries``, ``unpaved`` and ``seasonal`` (closed in winter). They are only used if there is no other way, or if the other way takes very much longer: 10 minutes for each minute on an unpaved or seasonal street, and 50 minutes for the other ones. A destination next to a motorway, a toll road or a ferry that is to be avoided is reached by another street, if there is one that is at most 100 m farther away. If the map doesn't know that a street is seasonal, for example, it can't be avoided.
 
 This is what Navit starts with. What is changed in the program is saved in the file ``bookmarks.json`` of the user, and is used instead from then on.

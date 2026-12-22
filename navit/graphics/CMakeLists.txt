@@ -21,6 +21,8 @@ navit_add_plugin(
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
     gui/navithelper.cpp
+    gui/navitalternativesmodel.h
+    gui/navitalternativesmodel.cpp
     gui/navitoptionsmodel.h
     gui/navitoptionsmodel.cpp
     gui/navitplacesmodel.h

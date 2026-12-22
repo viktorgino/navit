@@ -61,6 +61,7 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     RouteOptions getRouteOptions() const override { return m_route_options; }
     void setAvoided(RoadKind kind, bool avoid) override;
+    void chooseRoute(quint64 number) override;
     MapSet get_mapset() override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;

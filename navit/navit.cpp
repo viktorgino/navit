@@ -644,6 +644,7 @@ int Navit::init() {
             [this](const std::shared_ptr<const RouteResult> &route) { m_displaylist.set_route(route); },
             Qt::DirectConnection);
         connect(router, &Router::progressChanged, this, &Navit::onRouteProgressChanged, Qt::DirectConnection);
+        connect(router, &Router::routesChanged, &m_signals, &NavitSignals::routesChanged, Qt::DirectConnection);
     }
     if (Navigation *nav = m_plugins.getNavigation()) nav->setImperial(m_config.imperial != 0);
     qCInfo(lcCore, "Setting Center");
@@ -1190,6 +1191,13 @@ void Navit::useRouteOptions(const RouteOptions &options) {
     m_route_options = options;
     if (Router *router = m_plugins.getRoute()) router->setOptions(options);
     emit m_signals.routeOptionsChanged();
+}
+
+void Navit::chooseRoute(quint64 number) {
+    CoreThread::run([this, number] {
+        Router *router = m_plugins.getRoute();
+        if (router && !router->chooseRoute(number)) qCInfo(lcCore) << "The chosen route isn't available any more";
+    });
 }
 
 void Navit::setAvoided(RoadKind kind, bool avoid) {

@@ -286,14 +286,20 @@ class TestConfigLoader : public QObject {
             file.flush();
             return ConfigLoader::loadNavit(file.fileName(), config);
         };
-        NavitConfig defaults, avoiding, unknown;
+        NavitConfig defaults, avoiding, unknown, none, many;
         QVERIFY(load(R"({"destination_distance": 50})", defaults));
         QCOMPARE(defaults.route.getOptions(), RouteOptions());
+        QCOMPARE(defaults.route.getAlternatives(), 2);
         QVERIFY(load(R"({"avoid": "tolls, unpaved"})", avoiding));
         QCOMPARE(avoiding.route.getOptions().avoid, RoadKind::Toll | RoadKind::Unpaved);
         QVERIFY(load(R"({"avoid": "bumps,ferries"})", unknown));
         QTest::ignoreMessage(QtWarningMsg, "Routes can't avoid \"bumps\"");
         QCOMPARE(unknown.route.getOptions().avoid, RoadKinds(RoadKind::Ferry));
+        QVERIFY(load(R"({"alternatives": 0})", none));
+        QCOMPARE(none.route.getAlternatives(), 0);
+        QVERIFY(load(R"({"alternatives": 7})", many));
+        QTest::ignoreMessage(QtWarningMsg, "There can't be 7 alternatives, using 2");
+        QCOMPARE(many.route.getAlternatives(), 2);
     }
 
     void parsesCoordGeo() {

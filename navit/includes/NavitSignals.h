@@ -39,6 +39,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void destinationChanged();
     /** The status of the route calculation or the destinations of the route have changed */
     void routeChanged();
+    /** The driver can choose from other routes than before, see Router::routes() */
+    void routesChanged();
     /** The vehicle has moved on the route, or it is at the start of a new one. See Router::state(). */
     void routeProgressChanged();
 };

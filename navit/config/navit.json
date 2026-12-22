@@ -85,6 +85,7 @@
     },
     "route": {
         "destination_distance": 50,
+        "alternatives": 2,
         "avoid": ""
     },
     "navigation": {
