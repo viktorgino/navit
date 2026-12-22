@@ -16,7 +16,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QLoggingCategory>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
@@ -31,6 +30,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/countries.h"
+#include "core/map_search.h"
 #include "core/map_set.h"
 #include "map_fixture.h"
 
@@ -42,6 +43,13 @@ using MapFixture::MapPtr;
 constexpr qsizetype listed_items = 100;
 /** About so many items of a map are read again by their id */
 constexpr size_t sampled_items = 500;
+/** So many results of a search are in the golden file as text */
+constexpr qsizetype listed_results = 20;
+/** The search is recorded for so many countries, towns of a country and streets of a town */
+constexpr size_t searched_countries = 3;
+constexpr size_t searched_large_towns = 2;
+constexpr size_t searched_other_towns = 3;
+constexpr size_t searched_streets = 8;
 
 /**
  * A map for the textfile driver with everything that it reads. It is written to a file by the test, because the ids of
@@ -423,6 +431,113 @@ class MapReader {
     }
 };
 
+/** Get some of the elements, with the same distance between them */
+template <class T>
+std::vector<T> some_of(const std::vector<T> &all, size_t count) {
+    if (all.size() <= count) return all;
+    std::vector<T> ret;
+    for (size_t i = 0; i < count; i++) ret.push_back(all[i * (all.size() - 1) / (count - 1)]);
+    return ret;
+}
+
+/** Searches like the user interface does, with core/map_search.h, and records the results */
+class SearchDump {
+   public:
+    QList<QByteArray> lines;
+
+    SearchDump(struct map *map, MapReader &reader) : m_maps{Map(map)}, m_reader(reader) {}
+
+    /** Search for towns, some of their streets and the house numbers of those */
+    void searchCountry(int id) {
+        const Country *country = find_country(id);
+        if (!country) {
+            lines << "## the country " + QByteArray::number(id) + " is not known";
+            return;
+        }
+        const QByteArray country_name(country->name.data(), static_cast<qsizetype>(country->name.size()));
+        const SearchResult parent = SearchResult::fromCountry(*country);
+        const std::vector<SearchResult> towns = search("towns of " + country_name, SearchLevel::Town, "", true, parent);
+        for (const SearchResult &town : someTowns(towns)) {
+            const QByteArray town_name = town.name.toUtf8() + " (" + id_text(town.item) + ")";
+            search("towns of " + country_name, SearchLevel::Town, town.name.left(3), true, parent);
+            search("towns of " + country_name, SearchLevel::Town, town.name, false, parent);
+            const std::vector<SearchResult> streets =
+                search("streets of " + town_name, SearchLevel::Street, "", true, town);
+            for (const SearchResult &street : some_of(streets, searched_streets)) {
+                const QByteArray street_name = street.name.toUtf8() + " (" + id_text(street.item) + ")";
+                search("streets of " + town_name, SearchLevel::Street, street.name, false, town);
+                const std::vector<SearchResult> houses =
+                    search("house numbers of " + street_name, SearchLevel::HouseNumber, "", true, street);
+                if (!houses.empty())
+                    search("house numbers of " + street_name, SearchLevel::HouseNumber, houses[0].name, false, street);
+            }
+        }
+    }
+
+   private:
+    std::vector<Map> m_maps;
+    MapReader &m_reader;
+
+    static QByteArray id_text(const ItemRef &item) {
+        return QByteArray::number(static_cast<quint32>(item.id_hi), 16) + ":" +
+               QByteArray::number(static_cast<quint32>(item.id_lo), 16);
+    }
+
+    QByteArray describe(const SearchResult &result) {
+        QByteArray ret = result.name.toUtf8();
+        const auto add = [&](const char *name, const QString &text) {
+            if (!text.isEmpty()) ret += QByteArray(" ") + name + "=" + text.toUtf8();
+        };
+        add("district", result.district);
+        add("postal", result.postal);
+        add("municipality", result.municipality);
+        add("county", result.county);
+        add("state", result.state);
+        ret += ", " + QByteArray::fromStdString(m_reader.itemName(result.item.type)) + " " + id_text(result.item);
+        if (result.position)
+            ret += " at " + QByteArray::number(result.position->point.x) + "," +
+                   QByteArray::number(result.position->point.y);
+        return ret;
+    }
+
+    std::vector<SearchResult> search(
+        const QByteArray &where, SearchLevel level, const QString &text, bool partial, const SearchResult &parent) {
+        std::vector<SearchResult> results;
+        search_maps(
+            m_maps, {level, text, partial, parent}, [&](SearchResult result) { results.push_back(std::move(result)); },
+            [] { return true; });
+
+        quint64 hash = hash_text({});
+        QList<QByteArray> listed;
+        for (const SearchResult &result : results) {
+            const QByteArray line = describe(result);
+            hash = hash_combine(hash, hash_text(line.toStdString()));
+            if (listed.size() < listed_results) listed << "  " + line;
+        }
+        lines << "## " + where + (partial ? " that start with '" : " with the name '") + text.toUtf8() + "'";
+        lines
+            << QStringLiteral("results=%1 hash=%2").arg(results.size()).arg(hash, 16, 16, QLatin1Char('0')).toLatin1();
+        lines << listed;
+        if (results.size() > static_cast<size_t>(listed.size()))
+            lines << "  " + QByteArray::number(results.size() - listed.size()) + " more results";
+        return results;
+    }
+
+    /** The largest towns, which have the most streets, and some of the other ones */
+    static std::vector<SearchResult> someTowns(const std::vector<SearchResult> &all) {
+        if (all.size() <= searched_large_towns + searched_other_towns) return all;
+        /* the types of the towns and of the districts are in the order of the number of people that live there */
+        const auto size = [](const SearchResult &town) { return static_cast<quint32>(town.item.type) & 0xff; };
+        std::vector<SearchResult> ret = all;
+        std::ranges::stable_sort(ret, std::ranges::greater(), size);
+        ret.resize(searched_large_towns);
+        for (const SearchResult &town : some_of(all, searched_other_towns)) {
+            if (std::ranges::find(ret, town.item, &SearchResult::item) == ret.end()) ret.push_back(town);
+        }
+        return ret;
+    }
+};
+
 struct Query {
     QByteArray name;
     struct map_selection selection;
@@ -491,8 +606,30 @@ QList<QByteArray> dump_map(const QString &title, struct map *map, Values values)
     }
 
     lines << prefix + "by id" << reader.readById(everything);
+
+    QByteArray countries;
+    for (const int country : everything.countries) countries += " " + QByteArray::number(country);
+    lines << prefix + "search in the countries" + countries;
+    SearchDump search(map, reader);
+    for (const int country : some_of(everything.countries, searched_countries)) search.searchCountry(country);
+    lines << search.lines;
     return lines;
 }
+
+/** Leaves out the error about the type of the textfile map that doesn't exist, the driver logs it for every read */
+class IgnoreUnknownType {
+   public:
+    IgnoreUnknownType() { m_previous = qInstallMessageHandler(handle); }
+    ~IgnoreUnknownType() { qInstallMessageHandler(m_previous); }
+    Q_DISABLE_COPY_MOVE(IgnoreUnknownType)
+
+   private:
+    static inline QtMessageHandler m_previous = nullptr;
+
+    static void handle(QtMsgType type, const QMessageLogContext &context, const QString &message) {
+        if (!message.contains("no_such_type")) m_previous(type, context, message);
+    }
+};
 
 QStringList real_maps() {
     return qEnvironmentVariable("NAVIT_TEST_REAL_MAP").split(QDir::listSeparator(), Qt::SkipEmptyParts);
@@ -525,10 +662,8 @@ class TestMapDump : public QObject {
         }
         const MapPtr map = MapFixture::open("textfile", m_textfile);
         QVERIFY(map);
-        /* the driver reports the type that doesn't exist each time */
-        QLoggingCategory::setFilterRules("navit.map.critical=false");
+        const IgnoreUnknownType ignore;
         lines << dump_map("textfile", map.get(), Values::Text);
-        QLoggingCategory::setFilterRules({});
         MapFixture::compareWithGolden(lines, "map_dump_golden.txt");
     }
 
