@@ -13,9 +13,6 @@
 #include "core/map_driver.h"
 #include "point2i.h"
 
-/** What the maps are needed for, each of them can be disabled separately */
-enum class MapUse { Any, Display, Route, Search };
-
 /**
  * @brief A map that was opened by a plugin
  *
@@ -40,7 +37,7 @@ class Map {
     const MapOptions &options() const { return m_state->options; }
 
     /** @brief Whether the map is enabled for a use. For `Route` and `Search` that is the same as for `Display`, unless
-     * it is set. */
+     * it is set. It never is if the map has no data for the use, see MapDriver::supports(). */
     bool isActive(MapUse use = MapUse::Display) const;
     void setActive(bool active, MapUse use = MapUse::Display);
 

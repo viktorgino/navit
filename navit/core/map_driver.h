@@ -24,6 +24,9 @@
  * The rest of Navit uses the classes of core/map_set.h, which are based on these.
  */
 
+/** What the maps are needed for, each of them can be disabled separately */
+enum class MapUse { Any, Display, Route, Search };
+
 /** @brief The place of an item in its map. What the numbers mean is up to the driver. */
 struct ItemId {
     int hi = 0;
@@ -181,6 +184,14 @@ class MapDriver {
 
     /** Of all coordinates of the map */
     virtual enum projection projection() const { return projection_mg; }
+
+    /**
+     * @brief Whether the map has the data for a use
+     *
+     * It isn't used for the others. Streets that aren't connected would not only be useless for a route: it could begin
+     * on one of them, although another map has the same street.
+     */
+    virtual bool supports(MapUse) const { return true; }
 
     /**
      * @brief Read items

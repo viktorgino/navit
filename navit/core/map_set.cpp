@@ -25,6 +25,7 @@ Map Map::open(const MapOptions &options) {
 }
 
 bool Map::isActive(MapUse use) const {
+    if (use != MapUse::Any && !driver().supports(use)) return false;
     switch (use) {
         case MapUse::Any:
             return true;

@@ -23,6 +23,8 @@ class PmtilesMap : public MapDriver {
         ret->start(selection);
         return ret;
     }
+    /** The streets aren't split at junctions, but at the borders of the tiles, and there is no index for the search */
+    bool supports(MapUse use) const override { return use == MapUse::Any || use == MapUse::Display; }
 
    private:
     std::unique_ptr<PmtilesArchive> m_archive;

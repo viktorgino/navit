@@ -9,14 +9,25 @@
 #include <set>
 #include <thread>
 
+#include "config_loader.h"
 #include "core/map_set.h"
+#include "core/router.h"
 #include "core/street_flags.h"
+#include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "vector_map.h"
 
 using VectorMap::Archive;
 using VectorMap::Feature;
 using VectorMap::Kind;
+
+/** The tile with a coordinate of the map */
+static TileAddress tileAt(Point2i p, int zoom) {
+    const double world = 2 * M_PI * earth_radius, unit = world / std::ldexp(1, zoom);
+    return {
+        zoom, static_cast<std::uint32_t>((p.x + world / 2) / unit),
+        static_cast<std::uint32_t>((world / 2 - p.y) / unit)};
+}
 
 /** The coordinate of the map for a place in the units of a tile */
 static Point2i toMap(const TileAddress &tile, Point2i p) {
@@ -305,6 +316,45 @@ class TestPmtiles : public QObject {
             items += step == ItemReader::Step::Item;
         QCOMPARE(items, 400);
         QVERIFY2(steps < 1200, qPrintable(QString::number(steps)));
+    }
+
+    /** They would only be in the way of a map that has the data */
+    void isNotUsedForRoutes() {
+        const auto point = [](double lat, double lng) { return *from_geo(projection_mg, {lat, lng}); };
+        const Point2i from = point(48.0970, 11.4993), to = point(48.1030, 11.5031);
+        const TileAddress tile = tileAt(from, 14);
+        /* a street that is next to the position, but not connected with anything */
+        const Point2i corner = toMap(tile, {0, 0});
+        const double unit = toMap(tile, {4096, 0}).x - corner.x;
+        const int x = std::lround((from.x - corner.x) * 4096 / unit),
+                  y = std::lround((corner.y - from.y) * 4096 / unit);
+        Archive archive;
+        archive.tile(tile) = VectorMap::layer({{Kind::Lines, {{"type", "street_1_city"}}, {{{x - 5, y}, {x + 5, y}}}}});
+        const Map tiles = open(archive);
+        QCOMPARE(read(tiles, {.area = CoordRect::at(from)}).size(), 1u);
+        const MapSet maps({MapFixture::open("binfile", "search_test.bin"), tiles});
+        QCOMPARE(maps.maps().size(), 2u);
+        QCOMPARE(maps.maps(MapUse::Route).size(), 1u);
+        QCOMPARE(maps.maps(MapUse::Search).size(), 1u);
+        Map(tiles).setActive(true, MapUse::Route);
+        QCOMPARE(maps.maps(MapUse::Route).size(), 1u);
+
+        NavitVehicleProfilesConfig config;
+        QString error;
+        QVERIFY2(
+            ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config, &error),
+            qPrintable(error));
+        const std::vector<VehicleProfile> profiles = VehicleProfile::fromConfig(config);
+        const auto car = std::ranges::find(profiles, "car", &VehicleProfile::name);
+        QVERIFY(car != profiles.end());
+
+        Router router;
+        router.setMapSet(maps);
+        router.setProfile(&*car);
+        router.setPosition(from, projection_mg);
+        router.setDestination({to, projection_mg, "End"});
+        router.waitForIdle();
+        QTRY_VERIFY(!router.isRunning() && router.result()->status == RouteStatus::Done);
     }
 
     void findsItemsAgain() {
