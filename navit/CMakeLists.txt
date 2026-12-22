@@ -39,6 +39,8 @@ add_library(
     core/bookmarks_store.cpp
     core/item_type.cpp
     core/logging.cpp
+    core/maneuver.h
+    core/maneuver.cpp
     core/map_search.cpp
     core/map_set.cpp
     core/map_transform.cpp
@@ -51,6 +53,10 @@ add_library(
     core/position_vehicle.h
     core/position_vehicle.cpp
     core/indexed_heap.h
+    core/route.h
+    core/route.cpp
+    core/route_follower.h
+    core/route_follower.cpp
     core/router.h
     core/router.cpp
     core/search_service.cpp

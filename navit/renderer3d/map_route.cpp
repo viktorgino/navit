@@ -7,6 +7,7 @@
 
 RouteReader::RouteReader(NavitInterface &navit) : m_navit(navit) {
     connect(&navit.getSignals(), &NavitSignals::routeChanged, this, &RouteReader::read);
+    connect(&navit.getSignals(), &NavitSignals::routeProgressChanged, this, &RouteReader::read);
 }
 
 void RouteReader::read() {
@@ -67,10 +68,8 @@ QRectF MapRoute::routeArea() const {
 
 std::vector<RoutePath> MapRoute::readRoute(const Router &router) {
     std::vector<RoutePath> ret;
-    const RouteResult res = router.result();
-    ret.reserve(res.geometry.size());
-    for (const PointList &poly : res.geometry) {
-        if (poly.size() < 2) continue;
+    const RouteState state = router.state();
+    for (const PointList &poly : state.route->geometryAhead(state.progress)) {
         RoutePath path;
         path.reserve(poly.size());
         for (const Point2i &c : poly) path.emplace_back(c.x, c.y);

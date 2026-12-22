@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -12,7 +13,7 @@
 #include "core/core_thread.h"
 #include "core/map_set.h"
 #include "core/map_transform.h"
-#include "core/router.h"
+#include "core/route.h"
 
 #include "coord.h"
 #include "core/item_type.h"
@@ -58,8 +59,10 @@ class GraphicsDisplayList {
      * @param async Return right away, and load the map while there is nothing else to do
      */
     void load_mapset(const MapSet &mapset, const Transform &trans, Layout *layout, int async, int flags);
-    /** Set the route geometry to draw directly without a virtual route map layer */
-    void set_route(const RouteResult &route);
+    /** Set the route to draw directly without a virtual route map layer */
+    void set_route(const std::shared_ptr<const RouteResult> &route);
+    /** Only the part of the route that is ahead of the vehicle is drawn */
+    void set_route_progress(const RouteProgress &progress);
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
@@ -87,7 +90,8 @@ class GraphicsDisplayList {
     std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
 
     // Direct route geometry overlay (rendered without a virtual map layer)
-    RouteResult m_route;
+    std::shared_ptr<const RouteResult> m_route; /**< `nullptr` before the first route */
+    RouteProgress m_route_progress;
 
     void set_transform(const Transform &trans);
     void update_types();

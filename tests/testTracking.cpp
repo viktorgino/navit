@@ -239,6 +239,44 @@ class TestTracking : public QObject {
         QCOMPARE(tracking.current().streetName, QString("Loop Street"));
     }
 
+    /** A match is only sure if everything fits, a new route may be calculated because of it */
+    void confidence() {
+        const SyntheticMap m = openTextMap(
+            "confidence.txt",
+            "type=street_2_city street_name=\"First\"\n"
+            "11.5000 48.1000\n"
+            "11.5040 48.1000\n"
+            "type=street_2_city street_name=\"Second\"\n"
+            "11.5040 48.1000\n"
+            "11.5080 48.1000\n"
+            "type=street_2_city street_name=\"Beside\"\n"
+            "11.5080 48.1003\n"
+            "11.5120 48.1003\n");
+        QVERIFY(m.map);
+        Tracking tracking;
+        tracking.setMapSet(m.mapset);
+        tracking.setProfile(profile("car"));
+        const auto confidence = [&](const VehicleFix &fix) {
+            tracking.update(fix);
+            return tracking.current().confidence;
+        };
+
+        QCOMPARE(confidence(makeFix(48.1000, 11.5010, 40.0, 90.0)), 0.0); /* it wasn't on this street before */
+        QCOMPARE(confidence(makeFix(48.1000, 11.5015, 40.0, 90.0)), 1.0);
+        QCOMPARE(confidence(makeFix(48.1000, 11.5020, 40.0, 285.0)), 1.0); /* the other direction of the street */
+        QCOMPARE(confidence(makeFix(48.1000, 11.5024, 40.0, 130.0)), 0.0);
+        QCOMPARE(confidence(makeFix(48.1000, 11.5028, 8.0, 90.0)), 0.0);
+        QCOMPARE(confidence(makeFix(48.10015, 11.5032, 40.0, 90.0)), 0.0); /* 17 m beside the street */
+        QCOMPARE(tracking.current().streetName, QString("First"));
+        QCOMPARE(confidence(makeFix(48.10005, 11.5045, 40.0, 90.0)), 1.0); /* the next street */
+        QCOMPARE(tracking.current().streetName, QString("Second"));
+        QCOMPARE(confidence(makeFix(48.1003, 11.5085, 40.0, 90.0)), 0.0); /* no connection */
+        QCOMPARE(tracking.current().streetName, QString("Beside"));
+        QCOMPARE(confidence(makeFix(48.1003, 11.5090, 40.0, 90.0)), 1.0);
+        QCOMPARE(confidence(makeFix(48.1100, 11.5090, 40.0, 90.0)), 0.0);
+        QVERIFY(!tracking.current().matchedItem);
+    }
+
     /** Tunnel segment (AF_UNDERGROUND): sets inTunnel and extrapolates when GPS fix is lost */
     void tunnelDetectionAndExtrapolation() {
         const SyntheticMap m = openTextMap(

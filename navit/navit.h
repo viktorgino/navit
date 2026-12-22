@@ -135,7 +135,7 @@ class Navit : public QObject, public NavitInterface {
     int get_blocked();
     void predraw();
     void onRouteStatusChanged(RouteStatus status);
-    void onRouteUpdated(const RouteResult &result);
+    void onRouteProgressChanged(const RouteProgress &progress);
 
    private:
     NavitSignals m_signals;

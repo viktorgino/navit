@@ -52,17 +52,19 @@ void VehicleDemo::setPosition(Point2i position) {
 }
 
 void VehicleDemo::timer() {
-    int len = static_cast<int>((m_config_speed * m_interval / 1000.0) / 3.6);
+    double len = (m_config_speed * m_interval / 1000.0) / 3.6;
     qCDebug(lcVehicle, "###### Entering simulation loop");
     if (!m_config_speed) return;
     Router *router = m_router ? m_router.data() : (m_navit ? m_navit->get_route() : nullptr);
-    const RouteResult res = router ? router->result() : RouteResult{};
 
-    // Flatten the route geometry into a contiguous point list
+    // The part of the route that is reached until the next update, or a bit more, as a contiguous point list
     PointList points;
-    for (const PointList &poly : res.geometry) {
-        for (const Point2i &p : poly) {
-            if (points.empty() || points.back() != p) points.push_back(p);
+    if (router) {
+        const RouteState state = router->state();
+        for (const PointList &poly : state.route->geometryAhead(state.progress, len + 1)) {
+            for (const Point2i &p : poly) {
+                if (points.empty() || points.back() != p) points.push_back(p);
+            }
         }
     }
 
@@ -89,7 +91,7 @@ void VehicleDemo::timer() {
 
     for (std::size_t i = 1; i < points.size(); ++i) {
         const Point2i c = points[i];
-        const int slen = static_cast<int>(map_distance(projection_mg, pos, c));
+        const double slen = map_distance(projection_mg, pos, c);
         if (slen < len) {
             len -= slen;
             pos = c;
@@ -106,8 +108,8 @@ void VehicleDemo::timer() {
         else {
             Point2i ci;
             if (slen > 0 && (i + 1 < points.size() || len < slen)) {
-                ci.x = pos.x + (c.x - pos.x) * len / slen;
-                ci.y = pos.y + (c.y - pos.y) * len / slen;
+                ci.x = static_cast<int>(pos.x + (c.x - pos.x) * len / slen);
+                ci.y = static_cast<int>(pos.y + (c.y - pos.y) * len / slen);
                 m_direction = bearing(pos, c);
                 m_speed = m_config_speed + ((rand() % 5 + 1) * (rand() % 2 == 0 ? -1 : 1));
                 m_height = m_height + ((rand() % 50 + 1) * (rand() % 2 == 0 ? -1 : 1));

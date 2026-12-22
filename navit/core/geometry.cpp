@@ -93,7 +93,17 @@ int distance_squared(Point2i a, Point2i b) {
 static std::optional<ClosestPoint> closest_on_segment(Point2i a, Point2i b, Point2i to) {
     const long long vx = static_cast<long long>(b.x) - a.x, vy = static_cast<long long>(b.y) - a.y;
     const long long wx = static_cast<long long>(to.x) - a.x, wy = static_cast<long long>(to.y) - a.y;
-    if (!is_small(vx) || !is_small(vy) || !is_small(wx) || !is_small(wy)) return std::nullopt;
+    if (!is_small(vx) || !is_small(vy)) {
+        /* a ferry, or a route that doesn't use streets */
+        const double x = static_cast<double>(vx), y = static_cast<double>(vy);
+        const double part =
+            std::clamp((x * static_cast<double>(wx) + y * static_cast<double>(wy)) / (x * x + y * y), 0.0, 1.0);
+        const Point2i point{
+            a.x + static_cast<int>(std::lround(x * part)), a.y + static_cast<int>(std::lround(y * part))};
+        const int distance = distance_squared(point, to);
+        return distance == INT_MAX ? std::nullopt : std::make_optional(ClosestPoint{point, distance, 0});
+    }
+    if (!is_small(wx) || !is_small(wy)) return std::nullopt;
 
     Point2i point = b;
     const long long part = vx * wx + vy * wy, all = vx * vx + vy * vy;

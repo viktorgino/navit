@@ -3,9 +3,12 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "benchmark/allocations.h"
 #include "config_loader.h"
 #include "core/coordinates.h"
 #include "core/navigation.h"
@@ -14,6 +17,7 @@
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "road_map.h"
 
 #include "core/item_type.h"
 #include "core/street_flags.h"
@@ -67,6 +71,19 @@ class TestNavigation : public QObject {
         return {map, MapSet({map})};
     }
 
+    /** All points of the road, but not of the streets beside it */
+    static PointList roadOf(const std::shared_ptr<const RoadMap> &map) {
+        PointList ret;
+        MapCursor cursor({Map(map, {})});
+        while (MapItem *item = cursor.next()) {
+            if (item->text(attr_street_name) == "Side street") continue;
+            for (const Point2i &p : item->coords()) {
+                if (ret.empty() || ret.back() != p) ret.push_back(p);
+            }
+        }
+        return ret;
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid());
@@ -97,7 +114,7 @@ class TestNavigation : public QObject {
         Navigation nav;
         nav.setRouter(&router);
 
-        QSignalSpy maneuversSpy(&nav, &Navigation::maneuversUpdated);
+        QSignalSpy maneuversSpy(&nav, &Navigation::maneuversChanged);
         QSignalSpy nextSpy(&nav, &Navigation::nextManeuverChanged);
         QSignalSpy announceSpy(&nav, &Navigation::announceRequested);
 
@@ -239,6 +256,156 @@ class TestNavigation : public QObject {
         const QString nowPhrase = announceSpy.last().first().toString();
         QVERIFY2(!nowPhrase.startsWith(QStringLiteral("In ")), qPrintable(nowPhrase));
         QVERIFY2(nowPhrase.contains(QStringLiteral("Turn Street")), qPrintable(nowPhrase));
+    }
+
+    /** The maneuvers are the same everywhere on a street, also at its very end */
+    void noManeuverAtTheEndOfAStreet() {
+        const SyntheticMap m = openTextMap(
+            "straight.txt",
+            "type=street_3_city street_name=\"West Road\"\n11.5000 48.1000\n11.5050 48.1000\n"
+            "type=street_3_city street_name=\"East Road\"\n11.5050 48.1000\n11.5100 48.1000\n"
+            "type=street_3_city street_name=\"Side Street\"\n11.5050 48.1000\n11.5050 48.1050\n");
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+        router.setPosition(makePoint(48.1000, 11.5010), projection_mg, false);
+        router.setDestination({makePoint(48.1000, 11.5090), projection_mg, {}}, false);
+        const int length = nav.maneuvers().last().distance;
+        QCOMPARE(length, router.result()->totalDistance);
+
+        for (const double lng : {11.5010, 11.5030, 11.5050, 11.5070}) {
+            router.setPosition(makePoint(48.1000, lng), projection_mg, false);
+            const QList<Maneuver> list = nav.maneuvers();
+            QCOMPARE(list.size(), 1);
+            QCOMPARE(list[0].action, ManeuverAction::Arrive);
+            QCOMPARE(list[0].distance, router.state().progress.remainingDistance);
+            QCOMPARE(list[0].duration, router.state().progress.remainingTime);
+        }
+        QVERIFY(nav.maneuvers().last().distance < length / 2);
+    }
+
+    /** The way out of a roundabout is a part of the maneuver at its entry, except for those who are already inside */
+    void showsTheExitInsideOfARoundabout() {
+        const QByteArray roundabout =
+            "type=street_3_city flags=" + QByteArray::number(AF_ALL | AF_ONEWAY | AF_ROUNDABOUT);
+        const SyntheticMap m = openTextMap(
+            "inside.txt",
+            "type=street_3_city street_name=\"South Road\"\n11.5050 48.1010\n11.5050 48.1040\n"
+            "type=street_3_city street_name=\"East Road\"\n11.5060 48.1050\n11.5090 48.1050\n"
+            "type=street_3_city street_name=\"North Road\"\n11.5050 48.1060\n11.5050 48.1090\n" +
+                roundabout + "\n11.5050 48.1040\n11.5060 48.1050\n" + roundabout +
+                "\n11.5060 48.1050\n11.5050 48.1060\n" + roundabout + "\n11.5050 48.1060\n11.5050 48.1040\n");
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+        router.setPosition(makePoint(48.1015, 11.5050), projection_mg, false);
+        router.setDestination({makePoint(48.1085, 11.5050), projection_mg, {}}, false);
+
+        const auto actions = [&] {
+            QList<ManeuverAction> ret;
+            for (const Maneuver &maneuver : nav.maneuvers()) ret << maneuver.action;
+            return ret;
+        };
+        using enum ManeuverAction;
+        QCOMPARE(actions(), (QList{RoundaboutExit, Arrive}));
+        const int distance = nav.nextManeuver()->distance;
+        router.setPosition(makePoint(48.1030, 11.5050), projection_mg, false);
+        QCOMPARE(actions(), (QList{RoundaboutExit, Arrive}));
+        QCOMPARE_LT(nav.nextManeuver()->distance, distance);
+        for (const auto &[lat, lng] : {std::pair(48.1045, 11.5055), std::pair(48.1055, 11.5055)}) {
+            router.setPosition(makePoint(lat, lng), projection_mg, false);
+            QCOMPARE(actions(), (QList{SlightRight, Arrive}));
+            QCOMPARE(nav.nextManeuver()->streetName, "North Road");
+        }
+        router.setPosition(makePoint(48.1070, 11.5050), projection_mg, false);
+        QCOMPARE(actions(), QList{Arrive});
+    }
+
+    /** The maneuvers belong to the route. A position only changes the distances, and leaves the ones behind it out. */
+    void countsDownTheDistances() {
+        const auto map = std::make_shared<const RoadMap>(50);
+        Router router;
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(profile("car"));
+        const PointList road = roadOf(map);
+        router.setPosition(road.front(), projection_mg, false);
+        router.setDestination({road.back(), projection_mg, {}}, false);
+
+        /* also if the route is older than the navigation */
+        Navigation nav;
+        nav.setRouter(&router);
+        QCOMPARE(nav.status(), NavigationStatus::Routing);
+        QSignalSpy changed(&nav, &Navigation::maneuversChanged);
+        QSignalSpy next(&nav, &Navigation::nextManeuverChanged);
+        const QList<Maneuver> all = nav.maneuvers();
+        QCOMPARE(all.size(), 5); /* four crossings and the arrival */
+        QCOMPARE(all.last().distance, router.result()->totalDistance);
+
+        int positions = 0;
+        for (std::size_t i = 1; i < road.size(); i += 3) {
+            router.setPosition(road[i], projection_mg, false);
+            positions++;
+            const RouteProgress progress = router.state().progress;
+            const int driven = router.result()->totalDistance - progress.remainingDistance;
+            const int time = router.result()->totalTime - progress.remainingTime;
+            const QList<Maneuver> ahead = nav.maneuvers();
+            QVERIFY(!ahead.isEmpty());
+            for (qsizetype j = 0; j < ahead.size(); j++) {
+                const Maneuver &old = all[all.size() - ahead.size() + j];
+                QCOMPARE(ahead[j].position, old.position);
+                QCOMPARE(ahead[j].distance, old.distance - driven);
+                QCOMPARE(ahead[j].duration, old.duration - time);
+                QCOMPARE(ahead[j].announceAt, nav.announceThreshold(type_street_3_city));
+            }
+            /* everything that was left out is behind the vehicle */
+            for (qsizetype j = 0; j < all.size() - ahead.size(); j++) QCOMPARE_LE(all[j].distance, driven);
+            QCOMPARE_GE(ahead.first().distance, 0);
+            QCOMPARE(nav.nextManeuver(), ahead.first());
+            QCOMPARE(next.last().first().value<Maneuver>(), ahead.first());
+            QCOMPARE(nav.maneuvers(2), ahead.first(std::min(ahead.size(), qsizetype{2})));
+        }
+        QCOMPARE(nav.maneuvers().size(), 1);
+        QCOMPARE(next.size(), positions);
+        QCOMPARE(changed.size(), 0);
+
+        router.setDestinations({}, false);
+        QCOMPARE(nav.maneuvers(), QList<Maneuver>());
+        QCOMPARE_GT(changed.size(), 0);
+    }
+
+    /** What a position costs doesn't depend on the length of the route, and the map isn't read for it */
+    void costsTheSameOnLongRoutes() {
+        const auto cost = [&](int segments) -> std::optional<Allocations::Count> {
+            const auto map = std::make_shared<const RoadMap>(segments);
+            Router router;
+            router.setMapSet(MapSet({Map(map, {})}));
+            router.setProfile(profile("car"));
+            Navigation nav;
+            nav.setRouter(&router);
+            const PointList road = roadOf(map);
+            router.setPosition(road.front(), projection_mg, false);
+            router.setDestination({road.back(), projection_mg, {}}, false);
+            if (router.result()->segments.size() != static_cast<std::size_t>(segments)) return std::nullopt;
+            if (map->found() != segments) return std::nullopt; /* once for the names of the route */
+
+            const bool counted = Allocations::start();
+            for (std::size_t i = 1; i < 45; i++) router.setPosition(road[i], projection_mg, false);
+            const Allocations::Count count = counted ? Allocations::stop() : Allocations::Count();
+            /* two crossings were passed */
+            if (map->found() != segments || nav.maneuvers().size() != segments / 10 - 2) return std::nullopt;
+            return count;
+        };
+        const std::optional<Allocations::Count> shortRoute = cost(50), longRoute = cost(5000);
+        QVERIFY(shortRoute);
+        QVERIFY(longRoute);
+        QCOMPARE(longRoute->calls, shortRoute->calls);
+        QCOMPARE(longRoute->bytes, shortRoute->bytes);
     }
 
     /** Load navit.json announce config and verify upstream bicycle/pedestrian thresholds */

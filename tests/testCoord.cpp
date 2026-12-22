@@ -343,7 +343,16 @@ class TestCoord : public QObject {
         }
         QVERIFY(!closest_point({}, berlin));
         QVERIFY(!closest_point(std::array{berlin}, berlin));
-        QVERIFY(!closest_point(std::array{berlin, sydney}, berlin));
+        QVERIFY(!closest_point(std::array{sydney, sydney}, berlin));
+        /* only the distance has to be short, not the line */
+        QCOMPARE(closest_point(std::array{berlin, sydney}, berlin)->point, berlin);
+        const Point2i ferry[] = {berlin, {berlin.x + 200000, berlin.y + 100000}};
+        const std::optional<ClosestPoint> middle =
+            closest_point(ferry, {berlin.x + 100000 - 10, berlin.y + 50000 + 20});
+        QVERIFY(middle);
+        QCOMPARE(middle->point, Point2i(berlin.x + 100000, berlin.y + 50000));
+        QCOMPARE(middle->distance_squared, 500);
+        QVERIFY(!closest_point(ferry, {berlin.x + 100000, berlin.y - 100000}));
         const Point2i same[] = {berlin, berlin};
         QCOMPARE(closest_point(same, {berlin.x + 3, berlin.y + 4})->distance_squared, 25);
     }

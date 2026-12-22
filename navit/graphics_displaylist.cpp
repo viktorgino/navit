@@ -119,41 +119,48 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
 #pragma endregion
 #pragma region Draw
 
-void GraphicsDisplayList::set_route(const RouteResult &route) { m_route = route; }
+void GraphicsDisplayList::set_route(const std::shared_ptr<const RouteResult> &route) {
+    m_route = route;
+    m_route_progress = route->start();
+}
+
+void GraphicsDisplayList::set_route_progress(const RouteProgress &progress) {
+    if (m_route && m_route->number == progress.route) m_route_progress = progress;
+}
 
 void GraphicsDisplayList::append_route_items() {
-    if (!m_trans) return;
+    if (!m_trans || !m_route) return;
     const projection dstPro = m_trans->pro();
     const auto toView = [&](Point2i p) {
-        return m_route.pro == dstPro ? p : convert_projection(p, m_route.pro, dstPro);
+        return m_route->pro == dstPro ? p : convert_projection(p, m_route->pro, dstPro);
     };
+    const std::vector<PointList> geometry = m_route->geometryAhead(m_route_progress);
 
     if (std::vector<displayitem> *items = get_items(type_street_route)) {
-        for (const PointList &poly : m_route.geometry) {
-            if (poly.size() < 2) continue;
+        for (const PointList &poly : geometry) {
             displayitem &di = items->emplace_back();
             di.item.type = type_street_route;
             di.coords.reserve(poly.size());
             for (const Point2i &p : poly) di.coords.push_back(toView(p));
         }
     }
-    if (!m_route.geometry.empty() && !m_route.geometry.front().empty()) {
-        const enum item_type startType = m_route.startReverse ? type_route_start_reverse : type_route_start;
+    if (!geometry.empty()) {
+        const enum item_type startType = m_route_progress.turnAround ? type_route_start_reverse : type_route_start;
         if (std::vector<displayitem> *items = get_items(startType)) {
             displayitem &di = items->emplace_back();
             di.item.type = startType;
-            di.coords.push_back(toView(m_route.geometry.front().front()));
+            di.coords.push_back(toView(geometry.front().front()));
         }
         if (std::vector<displayitem> *items = get_items(type_route_end)) {
             displayitem &di = items->emplace_back();
             di.item.type = type_route_end;
-            di.coords.push_back(toView(m_route.geometry.back().back()));
+            di.coords.push_back(toView(geometry.back().back()));
         }
     }
-    if (m_route.waypoints.size() > 1) {
+    if (m_route->waypoints.size() > 1) {
         if (std::vector<displayitem> *items = get_items(type_waypoint)) {
-            for (std::size_t i = 0; i + 1 < m_route.waypoints.size(); ++i) {
-                const RouteWaypoint &wp = m_route.waypoints[i];
+            for (std::size_t i = 0; i + 1 < m_route->waypoints.size(); ++i) {
+                const RouteWaypoint &wp = m_route->waypoints[i];
                 displayitem &di = items->emplace_back();
                 di.item.type = type_waypoint;
                 di.coords.push_back(wp.pro == dstPro ? wp.point : convert_projection(wp.point, wp.pro, dstPro));

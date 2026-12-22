@@ -63,7 +63,7 @@ class TestTraffic : public QObject {
     MapSet m_mapset;
     std::unique_ptr<Router> m_router;
     std::unique_ptr<TrafficService> m_traffic;
-    RouteResult m_base;
+    std::shared_ptr<const RouteResult> m_base;
 
     const std::vector<GeoCoord> m_directLine{{48.1, 11.5}, {48.1, 11.51}};
 
@@ -88,11 +88,11 @@ class TestTraffic : public QObject {
     int additionalTime() {
         m_router->waitForIdle();
         if (!QTest::qWaitFor([this] { return !m_router->isRunning(); })) return -1;
-        return m_router->result().totalTime - m_base.totalTime;
+        return m_router->result()->totalTime - m_base->totalTime;
     }
     bool usesDetour() {
         additionalTime();
-        return m_router->result().totalDistance > m_base.totalDistance + 300;
+        return m_router->result()->totalDistance > m_base->totalDistance + 300;
     }
 
    private slots:
@@ -127,8 +127,8 @@ class TestTraffic : public QObject {
         m_router->setPosition(makePoint(48.1, 11.4975), projection_mg, false);
         m_router->setDestination({makePoint(48.1, 11.5125), projection_mg, {}}, false);
         m_base = m_router->result();
-        QCOMPARE(m_base.status, RouteStatus::DoneNew);
-        QCOMPARE(m_base.segments.size(), std::size_t(3));
+        QCOMPARE(m_base->status, RouteStatus::Done);
+        QCOMPARE(m_base->segments.size(), std::size_t(3));
 
         m_traffic = std::make_unique<TrafficService>(*m_router);
         m_traffic->setMapSet(m_mapset);
@@ -151,7 +151,7 @@ class TestTraffic : public QObject {
         jam.delaySeconds = 10;
         m_traffic->update({{jam}, {}});
         QCOMPARE(additionalTime(), 100);
-        QCOMPARE(m_router->result().totalDistance, m_base.totalDistance);
+        QCOMPARE(m_router->result()->totalDistance, m_base->totalDistance);
         QCOMPARE(m_traffic->events().size(), std::size_t(1));
 
         m_traffic->update({{}, {"1"}});
@@ -204,11 +204,11 @@ class TestTraffic : public QObject {
         closed.closed = true;
         m_traffic->update({{closed}, {}});
         QCOMPARE(usesDetour(), affected);
-        QCOMPARE(m_router->result().status, RouteStatus::DoneNew);
+        QCOMPARE(m_router->result()->status, RouteStatus::Done);
     }
 
     void matchesKnownStreet() {
-        TrafficEvent closed{.id = "1", .location = {.line = {}, .street = m_base.segments[1].item}, .closed = true};
+        TrafficEvent closed{.id = "1", .location = {.line = {}, .street = m_base->segments[1].item}, .closed = true};
         m_traffic->update({{closed}, {}});
         QVERIFY(usesDetour());
         closed.location.direction = Direction::Backward;
@@ -225,7 +225,7 @@ class TestTraffic : public QObject {
         closed.closed = true;
         m_traffic->update({{closed}, {}});
         QVERIFY(usesDetour()); /* End isn't closed, otherwise there would be no route */
-        QCOMPARE(m_router->result().segments.back().item, m_base.segments.back().item);
+        QCOMPARE(m_router->result()->segments.back().item, m_base->segments.back().item);
     }
 
     /** The delay is only counted once if several streets are affected */
@@ -234,7 +234,7 @@ class TestTraffic : public QObject {
         jam.delaySeconds = 20;
         m_traffic->update({{jam}, {}});
         const int additional = additionalTime();
-        QCOMPARE(m_router->result().totalDistance, m_base.totalDistance);
+        QCOMPARE(m_router->result()->totalDistance, m_base->totalDistance);
         QVERIFY2(qAbs(additional - 200) <= 2, QByteArray::number(additional));
     }
 
@@ -264,7 +264,7 @@ class TestTraffic : public QObject {
         slow.maxspeed = maxspeed;
         m_traffic->update({{slow}, {}});
         additionalTime();
-        const RouteSegment &before = m_base.segments.back(), after = m_router->result().segments.back();
+        const RouteSegment &before = m_base->segments.back(), after = m_router->result()->segments.back();
         QCOMPARE(after.item, before.item);
         QCOMPARE(after.duration, expected ? after.length * 36 / expected : before.duration);
     }
@@ -334,7 +334,7 @@ class TestTraffic : public QObject {
         m_router->setProfile(profile("pedestrian"));
         m_traffic->refresh();
         additionalTime();
-        QCOMPARE(m_router->result().status, RouteStatus::DoneNew);
+        QCOMPARE(m_router->result()->status, RouteStatus::Done);
         m_router->setProfile(profile("car"));
         m_traffic->refresh();
         QVERIFY(usesDetour());

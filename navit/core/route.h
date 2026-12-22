@@ -1,0 +1,166 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <unordered_map>
+#include <vector>
+
+#include <QMetaType>
+#include <QString>
+
+#include "core/coordinates.h"
+#include "core/item_type.h"
+#include "core/maneuver.h"
+#include "navit_core_export.h"
+
+/**
+ * @brief Status of route calculation (integer values align with legacy attr_route_status)
+ */
+enum class RouteStatus {
+    NoDestination = 0,
+    DestinationSet = 1,
+    NotFound = 3,
+    BuildingPath = 5,
+    BuildingGraph = 13,
+    Done = 17,
+};
+
+/**
+ * @brief A destination or intermediate waypoint along a route
+ */
+struct RouteWaypoint {
+    Point2i point{};
+    projection pro = projection_mg;
+    QString description;
+
+    bool operator==(const RouteWaypoint &) const = default;
+};
+
+/** Get the time for a distance in tenths of a second, at least 1. `delay` is added to it. */
+NAVIT_CORE_EXPORT int travel_time(int meters, int kmh, int delay);
+
+/**
+ * @brief One street segment in a solved route
+ */
+struct RouteSegment {
+    ItemRef item;
+    PointList coords;    /**< Ordered polyline coordinates in result.pro */
+    int length = 0;      /**< Segment length in meters */
+    int duration = 0;    /**< Estimated travel time in tenths of a second, the travel_time() for `length` */
+    int speed = 0;       /**< Speed in km/h that is expected for the duration */
+    int delay = 0;       /**< Part of the duration that doesn't depend on the length, because of the traffic */
+    int routeCost = 0;   /**< Routing cost in tenths of a second (using RoadProfile::route_weight) */
+    int speedLimit = -1; /**< Road maxspeed in km/h, -1 if unknown */
+    int flags = 0;       /**< Street AF_* flags */
+    int direction = 1;   /**< +1 = forward along street item, -1 = reverse */
+    int legIndex = 0;    /**< 0-based waypoint leg this segment belongs to */
+    int distanceTo = 0;  /**< From the start of the route to the start of the segment in meters */
+    int durationTo = 0;  /**< From the start of the route to the start of the segment in tenths of a second */
+};
+
+/**
+ * @brief How far the vehicle has got on a route. This is all that changes with a new position.
+ */
+struct RouteProgress {
+    uint64_t route = 0;        /**< The RouteResult::number of the route that this belongs to */
+    std::size_t segment = 0;   /**< Index into RouteResult::segments. The ones before are done. */
+    std::size_t point = 0;     /**< Index into RouteSegment::coords, the last one that isn't ahead, but never the end */
+    Point2i position{};        /**< On the line from this point to the next one */
+    int remainingDistance = 0; /**< To the last destination in meters */
+    int remainingTime = 0;     /**< To the last destination in tenths of a second */
+    bool turnAround = false;   /**< The vehicle points into the wrong direction, and hasn't moved on the route yet */
+    /** Whether the vehicle is on the line of the route. If not, it is beside it and may be about to leave it, or it
+     * hasn't reached the start yet. The position is the last one or the one next to the vehicle then. */
+    bool onRoute = true;
+
+    bool operator==(const RouteProgress &) const = default;
+};
+
+/**
+ * @brief Complete output of a route computation
+ *
+ * It doesn't change any more when the router has published it, so that all readers share it, also from other threads.
+ */
+struct NAVIT_CORE_EXPORT RouteResult {
+    uint64_t number = 0; /**< Different for each route of a router, 0 if it wasn't published by one */
+    RouteStatus status = RouteStatus::NoDestination;
+    projection pro = projection_mg;
+    std::vector<RouteSegment> segments;
+    int totalDistance = 0;     /**< In meters */
+    int totalTime = 0;         /**< In tenths of a second */
+    bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
+    Point2i startPos{};
+    std::vector<RouteWaypoint> waypoints;
+    std::vector<RouteManeuver> maneuvers; /**< In the order of the way, added by the router, see find_maneuvers() */
+
+    /** Calculate the totals and the distances and durations to the segments, after all segments were added */
+    void finalize();
+
+    /** The progress of a vehicle that is at the start */
+    RouteProgress start() const;
+
+    /**
+     * @brief Get the line from the vehicle to the destination
+     *
+     * @param distance Only up to the first point that is at least so many meters away
+     * @return Usually one line, but there may be gaps. Each one has at least two points.
+     */
+    std::vector<PointList> geometryAhead(
+        const RouteProgress &progress, std::optional<double> distance = std::nullopt) const;
+
+    /**
+     * @brief Get what the driver still has to do, the next maneuver first
+     *
+     * Doesn't go through the ones that were passed.
+     *
+     * @param count Not more than this
+     * @return They exist as long as the route
+     */
+    std::vector<const RouteManeuver *> maneuversAhead(
+        const RouteProgress &progress, std::size_t count = std::numeric_limits<std::size_t>::max()) const;
+};
+
+/**
+ * @brief Finds streets and positions on a route without going through all of it
+ *
+ * Doesn't change, so that it can be used by several threads.
+ */
+class NAVIT_CORE_EXPORT RouteLocator {
+   public:
+    explicit RouteLocator(std::shared_ptr<const RouteResult> route);
+
+    /** Is never `nullptr` */
+    const std::shared_ptr<const RouteResult> &route() const { return m_route; }
+
+    /** Whether a street is part of the route that is still ahead, or the one where the vehicle is */
+    bool isAhead(const ItemRef &street, const RouteProgress &progress) const;
+
+    /**
+     * @brief Find the closest position on the part of the route that is ahead
+     *
+     * The first one is used if the route passes the same place more than once.
+     *
+     * @param last What is behind it isn't searched
+     * @param street Only on this street, if it is known
+     * @param distance In meters, the result is closer than this to the position
+     * @param direction Only where the route uses the street in this direction (1 or -1), 0 for both
+     * @param ahead Only on segments that begin at most so many meters after `last`
+     * @return Nothing if the vehicle isn't on the route
+     */
+    std::optional<RouteProgress> find(
+        const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance,
+        int direction = 0, double ahead = std::numeric_limits<double>::infinity()) const;
+
+   private:
+    std::shared_ptr<const RouteResult> m_route;
+    /** The segments of each street. The route may use a street several times. */
+    std::unordered_multimap<ItemRef, std::size_t, ItemRefHash> m_streets;
+    /** The areas around a fixed number of consecutive segments */
+    std::vector<CoordRect> m_areas;
+};
+
+Q_DECLARE_METATYPE(RouteStatus)
+Q_DECLARE_METATYPE(RouteProgress)

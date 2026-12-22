@@ -852,6 +852,8 @@ class TestRenderer3d : public QObject {
         QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 1, timeout);
+        CoreThread::run([&] { emit navit_signals.routeProgressChanged(); });
+        QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 2, timeout);
         for (int i = 0; i < 100; i++) {
             CoreThread::run([&] { emit navit_signals.routeChanged(); });
             route = std::make_unique<MapRoute>();

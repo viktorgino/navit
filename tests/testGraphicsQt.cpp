@@ -579,8 +579,8 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(active(), QStringList{"car"});
 
         const auto route_time = [&] {
-            const RouteResult res = m_navit->get_route()->result();
-            return res.segments.empty() ? -1L : long(res.totalTime);
+            const std::shared_ptr<const RouteResult> res = m_navit->get_route()->result();
+            return res->segments.empty() ? -1L : long(res->totalTime);
         };
         struct pcoord start = place(51.4960, 0), end = place(51.5040, 0);
         m_navit->set_position(&start);
@@ -656,6 +656,33 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(NavigationState::formatDuration(86400 * 2 + 3600 + 60), "2 day 1 h 1 min");
     }
 
+    void hidesTheDrivenPartOfTheRoute() {
+        struct pcoord start = place(51.4960, -0.0001), middle = place(51.5000, -0.0001), end = place(51.5040, -0.0001);
+        CoreThread::run([&] { m_navit->zoom_level(4, nullptr); }, true);
+        m_navit->set_center(&middle, 0);
+        /* Streets are white and the route is blue. It goes through the middle of the map, where the labels are. Its
+         * left edge is there, so that this looks a bit further to the right. */
+        const auto showsRoute = [&](bool top) {
+            const QImage map = m_graphics->frame().map;
+            if (map.isNull()) return false;
+            return map.pixelColor(map.width() / 2 + 4, top ? 5 : map.height() - 5).hslSaturation() > 200;
+        };
+
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "End", 1);
+        QTRY_VERIFY(showsRoute(true) && showsRoute(false));
+        const std::shared_ptr<const RouteResult> route = m_navit->get_route()->result();
+        m_navit->set_position(&middle);
+        QTRY_VERIFY(showsRoute(true) && !showsRoute(false));
+
+        /* it is still the same route */
+        const RouteState state = m_navit->get_route()->state();
+        QCOMPARE(state.route, route);
+        QVERIFY(state.progress.remainingDistance < route->totalDistance * 0.6);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+    }
+
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.
      */
     void usesTrafficInformation() {
@@ -663,19 +690,16 @@ class TestGraphicsQt : public QObject {
         m_navit->set_position(&start);
         m_navit->set_destination(&end, "End", 1);
         const auto result = [&] { return m_navit->get_route()->result(); };
-        const auto done = [&] {
-            const RouteStatus status = result().status;
-            return status == RouteStatus::DoneNew || status == RouteStatus::DoneIncremental;
-        };
+        const auto done = [&] { return m_navit->get_route()->state().status == RouteStatus::Done; };
 #ifdef NAVIT_ENABLE_TRAFFIC
-        QTRY_VERIFY(done() && result().totalTime > 60000);
+        QTRY_VERIFY(done() && result()->totalTime > 60000);
 #else
         QTRY_VERIFY(done());
-        QVERIFY(result().totalTime < 60000);
+        QVERIFY(result()->totalTime < 60000);
 #endif
-        QCOMPARE(result().segments.size(), std::size_t(1));
+        QCOMPARE(result()->segments.size(), std::size_t(1));
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_VERIFY(result().segments.empty());
+        QTRY_VERIFY(result()->segments.empty());
     }
 
     void cleanupTestCase() {

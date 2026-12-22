@@ -1,0 +1,82 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <vector>
+
+#include <QMetaType>
+#include <QString>
+
+#include "core/coordinates.h"
+#include "core/item_type.h"
+#include "navit_core_export.h"
+
+struct RouteGraph;
+struct RouteResult;
+
+/**
+ * @brief Turn-by-turn maneuver classification
+ */
+enum class ManeuverAction {
+    None = 0,
+    Straight,
+    SlightLeft,
+    Left,
+    SharpLeft,
+    SlightRight,
+    Right,
+    SharpRight,
+    KeepLeft,
+    KeepRight,
+    ExitLeft,
+    ExitRight,
+    MergeLeft,
+    MergeRight,
+    UTurnLeft,
+    UTurnRight,
+    RoundaboutExit,
+    Waypoint,
+    Arrive,
+};
+
+/**
+ * @brief What the driver has to do at one place of a route
+ *
+ * It doesn't depend on the position of the vehicle, see RouteResult::maneuversAhead() for that.
+ */
+struct RouteManeuver {
+    ManeuverAction action = ManeuverAction::None;
+    std::size_t segment = 0; /**< Index into RouteResult::segments, the last one before the maneuver */
+    /** Isn't shown before the vehicle is on this segment. Who enters a roundabout is only told which exit to take, the
+     * turn at the exit is for those who are already in it. */
+    std::size_t firstSegment = 0;
+    bool onlyTurnAround = false;       /**< Only if the vehicle points into the wrong direction at the start */
+    int distanceTo = 0;                /**< From the start of the route in meters */
+    int durationTo = 0;                /**< From the start of the route in tenths of a second */
+    int segmentLength = 0;             /**< Length of the road segment after this maneuver in meters */
+    QString streetName = {};           /**< Target street name */
+    QString streetNameSystematic = {}; /**< Target road ref/number (e.g. "B 1") */
+    QString destination = {};          /**< Motorway/ramp signpost text */
+    int exitNumber = 0;                /**< 1-based exit number for RoundaboutExit */
+    bool roundaboutLeft = false;       /**< True for clockwise / left-hand traffic roundabouts */
+    Point2i position{};                /**< Map coordinate of the maneuver */
+    ItemType roadType = type_none;     /**< Approaching road type (used for announce thresholds) */
+
+    bool operator==(const RouteManeuver &) const = default;
+};
+
+/**
+ * @brief Find everything that the driver has to do on a route
+ *
+ * Reads the names of all streets on the way from the map. This takes a while, so it is done where the route is
+ * calculated and only once for each route.
+ *
+ * @param route Complete, see RouteResult::finalize()
+ * @param graph The one of the route. All places are taken for crossings without it.
+ * @param canceled The result isn't needed any more if this is set
+ * @return In the order of the way, the last one is the arrival. Empty if the route has no segments.
+ */
+NAVIT_CORE_EXPORT std::vector<RouteManeuver> find_maneuvers(
+    const RouteResult &route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
+
+Q_DECLARE_METATYPE(ManeuverAction)

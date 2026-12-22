@@ -15,7 +15,6 @@
 /** @brief What NavigationState shows. It doesn't point to anything of the core. */
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
-    QStringList directions;
     QString nextTurn, nextTurnDistance;
     QUrl nextTurnIcon;
     int distance = -1; /**< To the destination in meters, negative if there is no route */
@@ -52,8 +51,6 @@ class NavigationState : public QObject {
     QML_ELEMENT
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
-    /** All instructions up to the destination */
-    Q_PROPERTY(QStringList directions READ directions NOTIFY directionsChanged)
     Q_PROPERTY(QString nextTurn READ nextTurn NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ nextTurnDistance NOTIFY nextTurnChanged)
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
@@ -85,7 +82,6 @@ class NavigationState : public QObject {
     void setNavit(NavitController *navit);
 
     Status status() const { return static_cast<Status>(m_state.status); }
-    QStringList directions() const { return m_state.directions; }
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
     QUrl nextTurnIcon() const { return m_state.nextTurnIcon; }
@@ -96,12 +92,15 @@ class NavigationState : public QObject {
     int speed() const { return m_state.speed; }
     int speedLimit() const { return m_state.speedLimit; }
 
+    /** All instructions up to the destination, with the distances from the current position. This isn't a property,
+     * because the whole list would have to be made again each time the vehicle moves. */
+    Q_INVOKABLE QStringList directions() const;
+
     static QString formatDuration(int seconds);
 
    signals:
     void navitChanged();
     void statusChanged();
-    void directionsChanged();
     void nextTurnChanged();
     void progressChanged();
     void vehicleChanged();
