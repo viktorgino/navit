@@ -14,7 +14,8 @@ namespace MapFixture {
 
 /** Has to be called once, before maps are opened */
 inline bool init() {
-    return PluginRegistry::instance().add("map_binfile") && PluginRegistry::instance().add("map_textfile");
+    PluginRegistry &plugins = PluginRegistry::instance();
+    return plugins.add("map_binfile") && plugins.add("map_textfile") && plugins.add("map_pmtiles");
 }
 
 /** @param path Relative to the folder data if it isn't absolute */

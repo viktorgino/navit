@@ -2,6 +2,7 @@ include(GenerateExportHeader)
 
 add_subdirectory(graphics)
 add_subdirectory(map/binfile)
+add_subdirectory(map/pmtiles)
 add_subdirectory(map/textfile)
 add_subdirectory(vehicle/demo)
 add_subdirectory(vehicle/file)
@@ -138,6 +139,7 @@ add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_
 
 target_link_libraries(graphics_qt PRIVATE navit_core)
 target_link_libraries(map_binfile PRIVATE navit_core)
+target_link_libraries(map_pmtiles PRIVATE navit_core)
 target_link_libraries(map_textfile PRIVATE navit_core)
 target_link_libraries(vehicle_demo navit_core)
 if(NAVIT_ENABLE_TRAFFIC)
