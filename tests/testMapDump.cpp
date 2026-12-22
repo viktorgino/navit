@@ -155,9 +155,9 @@ quint64 hash_combine(quint64 hash, quint64 next) {
     return hash;
 }
 
-void append_number(std::string &text, long long number, int base = 10) {
+void append_number(std::string &text, long long number) {
     char buffer[24];
-    text.append(buffer, std::to_chars(buffer, buffer + sizeof(buffer), number, base).ptr);
+    text.append(buffer, std::to_chars(buffer, buffer + sizeof(buffer), number).ptr);
 }
 
 void append_hex(std::string &text, quint32 number) {
@@ -199,7 +199,6 @@ struct Counts {
             .arg(hash, 16, 16, QLatin1Char('0'))
             .toLatin1();
     }
-    bool operator==(const Counts &) const = default;
 };
 
 /** An item that is read again by its id */
@@ -217,10 +216,10 @@ struct Dump {
     bool complete = true;        /**< False if there were more items than the limit */
     std::vector<Sample> samples; /**< Every item of which the number is a multiple of sample_step */
     quint64 sample_step = 1;
-    std::vector<int> countries;                   /**< The ones that have an index for the search */
-    std::optional<struct coord> town;             /**< The largest one */
-    enum item_type town_type = type_none;         /**< Of the largest town */
-    std::optional<struct coord_rect> bounds = {}; /**< Around the first coordinate of each item */
+    std::vector<int> countries;              /**< The ones that have an index for the search */
+    std::optional<struct coord> town;        /**< The largest one */
+    enum item_type town_type = type_none;    /**< Of the largest town */
+    std::optional<struct coord_rect> bounds; /**< Around the first coordinate of each item */
 };
 
 /** Reads the items of a map as text */
@@ -275,7 +274,7 @@ class MapReader {
                 ret.complete = false;
                 break;
             }
-            /* read these before the id, a driver may change it while the item is read */
+            /* get these before the item is read, a driver may change them then */
             const int id_hi = item->id_hi, id_lo = item->id_lo;
             const enum item_type type = item->type;
             const ItemText &text = describe(item);
@@ -332,12 +331,13 @@ class MapReader {
         QByteArray different;
         for (const Sample &sample : dump.samples) {
             struct item *item = rect ? map_rect_get_item_byid(rect.get(), sample.id_hi, sample.id_lo) : nullptr;
-            const QByteArray text = item ? QByteArray::fromStdString(describe(item).text) : QByteArray("not found");
-            if (item && hash_text(text.toStdString()) == sample.hash)
+            const ItemText *text = item ? &describe(item) : nullptr;
+            if (text && hash_text(text->text) == sample.hash)
                 same++;
             else if (different.isEmpty())
                 different = ", the first other one is " + QByteArray::number(sample.id_hi, 16) + ":" +
-                            QByteArray::number(sample.id_lo, 16) + " -> " + text;
+                            QByteArray::number(sample.id_lo, 16) + " -> " +
+                            (text ? QByteArray::fromStdString(text->text) : QByteArray("not found"));
         }
         return QByteArray::number(same) + " of " + QByteArray::number(dump.samples.size()) +
                " items are the same when they are read by id" + different;
@@ -539,7 +539,7 @@ class SearchDump {
         QList<QByteArray> listed;
         for (const SearchResult &result : results) {
             const QByteArray line = describe(result);
-            hash = hash_combine(hash, hash_text(line.toStdString()));
+            hash = hash_combine(hash, hash_text({line.constData(), static_cast<size_t>(line.size())}));
             if (listed.size() < listed_results) listed << "  " + line;
         }
         lines << "## " + where + (partial ? " that start with '" : " with the name '") + text.toUtf8() + "'";
@@ -799,7 +799,7 @@ std::vector<BrokenMap> broken_maps(const QByteArray &sample, const QByteArray &c
     add("empty", {}, true);
     add("only 3 bytes", sample.left(3), true);
     add("cut inside the tile", sample.left(tile.data + 20), true);
-    add("cut inside the central directory", sample.left(members[1].entry + 10), true);
+    add("cut inside the central directory", sample.left(index.entry + 10), true);
     add("cut inside the end record", sample.left(end_record + 10), true);
 
     add("wrong magic number", "XXXX" + sample.mid(4), false);
@@ -1025,6 +1025,8 @@ class TestMapDump : public QObject {
             QCOMPARE(file.write(maps[i].content), maps[i].content.size());
             file.close();
             QProcess &process = *processes.emplace_back(std::make_unique<QProcess>());
+            /* not a pipe, nothing reads it while the test waits for another process */
+            process.setStandardErrorFile(path + ".log");
             process.start(QCoreApplication::applicationFilePath(), {broken_map_argument, path});
         }
 
@@ -1053,6 +1055,11 @@ class TestMapDump : public QObject {
         for (size_t i = 0; i < maps.size(); i++) {
             if (!maps[i].defined) qInfo("%s: %s", maps[i].name.constData(), results[i].constData());
             lines << maps[i].name + ": " + (maps[i].defined ? results[i] : QByteArray("not defined"));
+            /* what the process has logged tells why */
+            QFile log(m_dir.filePath(QString("broken_%1.bin.log").arg(i)));
+            if (maps[i].defined && !results[i].startsWith("is not opened") && !results[i].startsWith("items=") &&
+                log.open(QIODevice::ReadOnly))
+                qInfo("%s: %s\n%s", maps[i].name.constData(), results[i].constData(), log.readAll().constData());
         }
         MapFixture::compareWithGolden(lines, "map_broken_golden.txt");
     }
