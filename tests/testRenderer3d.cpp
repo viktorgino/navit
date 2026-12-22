@@ -111,6 +111,22 @@ static MapCamera make_camera(double zoom, double yaw, double pitch) {
         .viewport = {800, 600}};
 }
 
+/** Its clock only goes on with each frame */
+class TestCamera : public MapCameraController {
+   public:
+    TestCamera() {
+        setClock([this] { return m_time; });
+    }
+    VehicleMotion::Time now() const { return m_time; }
+    void tick(double seconds) {
+        m_time += std::chrono::duration_cast<VehicleMotion::Time::duration>(std::chrono::duration<double>(seconds));
+        MapCameraController::tick(seconds);
+    }
+
+   private:
+    VehicleMotion::Time m_time{std::chrono::hours(1)};
+};
+
 static bool overlap(const std::vector<TileKey> &tiles) {
     for (size_t i = 0; i < tiles.size(); i++) {
         for (size_t j = 0; j < tiles.size(); j++) {
@@ -588,7 +604,7 @@ class TestRenderer3d : public QObject {
 
     /** What is close to the horizon or above it can't be held, the map would fly away */
     void controllerMovesTheMapBelowTheHorizon() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setCenter(map_center);
         controller.setZoomLevel(16);
@@ -656,7 +672,7 @@ class TestRenderer3d : public QObject {
 
     /** It doesn't send its position any more, and would leave the view at the lower edge */
     void parkedVehicleStaysInViewWhileTheMapIsTilted() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setZoomLevel(16);
         controller.updateVehicle(map_center, 0, 0);
@@ -673,7 +689,7 @@ class TestRenderer3d : public QObject {
     }
 
     void controllerFollowsTheVehicle() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setZoomLevel(16);
         controller.updateVehicle(map_center, 0, 50);
@@ -686,7 +702,7 @@ class TestRenderer3d : public QObject {
         settle();
         /* close enough to have been driven there */
         const GeoCoord next{.lat = map_center.lat, .lng = 0.001};
-        controller.updateVehicle(next, 90, 50);
+        controller.updateVehicle(next, 90, 0);
         settle();
         QVERIFY(!controller.animating());
         const std::optional<QPointF> position = controller.camera().groundToScreen(mercator_from_geo(next));
@@ -702,7 +718,7 @@ class TestRenderer3d : public QObject {
 
     /** It still sends its position each second, but nothing has to be drawn for that */
     void parkedVehicleDoesNotMoveAnything() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setZoomLevel(16);
         controller.changePitch(45);
@@ -713,10 +729,10 @@ class TestRenderer3d : public QObject {
         const auto settle = [&] {
             for (int i = 0; i < 1000 && controller.animating(); i++) controller.tick(1 / 60.0);
         };
-        controller.updateVehicle(map_center, 0, 30, 1);
+        controller.updateVehicle(map_center, 0, 30);
         QCOMPARE(vehicle_spy.size(), 1);
         settle();
-        controller.updateVehicle(place, 33.3, 0, 1);
+        controller.updateVehicle(place, 33.3, 0);
         settle();
         QCOMPARE(controller.vehicleCoordinate(), mercator_from_geo(place));
         QCOMPARE(controller.vehicleHeading(), 33.3);
@@ -724,7 +740,7 @@ class TestRenderer3d : public QObject {
         vehicle_spy.clear();
         QSignalSpy camera_spy(&controller, SIGNAL(cameraChanged()));
         for (int i = 0; i < 10; i++) {
-            controller.updateVehicle(place, 33.3, 0, 1);
+            controller.updateVehicle(place, 33.3, 0);
             QVERIFY(!controller.animating());
         }
         QCOMPARE(vehicle_spy.size(), 0);
@@ -732,17 +748,17 @@ class TestRenderer3d : public QObject {
 
         /* it stays at its place on the screen if the size of the view changes */
         controller.setViewport({600, 800});
-        controller.updateVehicle(place, 33.3, 0, 1);
+        controller.updateVehicle(place, 33.3, 0);
         settle();
         const std::optional<QPointF> position = controller.camera().groundToScreen(controller.vehicleCoordinate());
         QVERIFY(position && fuzzy(position->x(), 300, 0.5) && position->y() > 450);
 
-        controller.updateVehicle(map_center, 33.3, 30, 1);
+        controller.updateVehicle(map_center, 33.3, 30);
         QVERIFY(controller.animating());
     }
 
     void automaticZoomIgnoresTheNoiseOfTheSpeed() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setZoomLevel(17);
         GeoCoord place = map_center;
@@ -754,7 +770,7 @@ class TestRenderer3d : public QObject {
         const auto drive = [&](double speed, int seconds) {
             for (int i = 0; i < seconds; i++) {
                 place.lng += 0.0001;
-                controller.updateVehicle(place, 90, speed + (i % 2 ? 5 : -5), 1);
+                controller.updateVehicle(place, 90, speed + (i % 2 ? 5 : -5));
                 if (i == seconds / 2) lowest = highest = controller.zoomLevel();
                 for (int frame = 0; frame < 60; frame++) {
                     const double before = controller.zoomLevel();
@@ -903,57 +919,70 @@ class TestRenderer3d : public QObject {
         QVERIFY(RouteLines(RouteResult()).paths.empty());
     }
 
-    /** The vehicle is moved smoothly to its last position, the route must not begin there before it has arrived */
+    /** The vehicle that is shown is ahead of its last position in most cases */
     void routeBeginsAtTheVehicleThatIsShown() {
-        const QPointF start = mercator_from_geo(map_center);
-        /* around a block and back on the same street, and then over a bridge across the way before */
-        const RoutePath path = {
-            start,
-            start + QPointF(0, 300),
-            start + QPointF(200, 300),
-            start + QPointF(200, 100),
-            start + QPointF(200, 300),
-            start + QPointF(400, 300),
-            start + QPointF(400, 50),
-            start + QPointF(-3000, 50)};
-        const auto place_after = [&](double distance) {
-            for (size_t i = 0;; i++) {
-                const QPointF line = path[i + 1] - path[i];
-                const double length = std::hypot(line.x(), line.y());
-                if (distance < length || i + 2 == path.size())
-                    return RoutePlace{0, i, path[i] + line * std::min(distance / length, 1.0)};
-                distance -= length;
+        const QPointF start = mercator_from_geo(map_center).toPoint();
+        /* around a block and back on the same street, over a bridge across the way before, and a gap */
+        const std::vector<RoutePath> paths = {
+            {start, start + QPointF(0, 300), start + QPointF(200, 300), start + QPointF(200, 100),
+             start + QPointF(200, 300), start + QPointF(400, 300), start + QPointF(400, 50),
+             start + QPointF(-1000, 50)},
+            {start + QPointF(-1100, 50), start + QPointF(-3000, 50)}};
+        const RouteLines lines(paths);
+        const auto progress_after = [&](double distance) {
+            for (size_t path = 0;; path++) {
+                for (size_t i = 0; i + 1 < paths[path].size(); i++) {
+                    const QPointF line = paths[path][i + 1] - paths[path][i];
+                    const double length = std::hypot(line.x(), line.y());
+                    if (distance < length) {
+                        const QPoint p = (paths[path][i] + line * (distance / length)).toPoint();
+                        return RouteProgress{.segment = path, .point = i, .position = {p.x(), p.y()}};
+                    }
+                    distance -= length;
+                }
             }
         };
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setZoomLevel(16);
         controller.setFollowVehicle(true);
+        const auto state = [&](const RouteProgress &progress, double speed) {
+            const GeoCoord geo = geo_from_mercator(QPointF(progress.position.x, progress.position.y));
+            NavitVehicleState ret{
+                .valid = true, .position = {.lng = geo.lng, .lat = geo.lat}, .speed = speed, .time = controller.now()};
+            for (size_t path = progress.segment; path < paths.size(); path++) {
+                for (size_t i = path == progress.segment ? progress.point + 1 : 0; i < paths[path].size(); i++) {
+                    const QPoint p = paths[path][i].toPoint();
+                    ret.ahead.push_back({p.x(), p.y()});
+                }
+            }
+            ret.progress = progress;
+            return ret;
+        };
         MapRoute route;
         route.setCamera(&controller);
-        route.setPaths({path});
+        route.setPaths(paths);
         QCOMPARE(route.start(), RouteRibbon::Start());
         const std::shared_ptr<const RouteRibbon> ribbon = route.ribbon();
         QSignalSpy built(&route, SIGNAL(routeChanged())), moved(&route, SIGNAL(startChanged()));
 
-        const double speed = 35;
+        const double step = 35, speed = step / mercator_scale(start.y()) * 3.6;
         quint32 last_index = 0;
         int frames = 0;
-        for (double distance = 10; distance < 2500; distance += speed) {
-            const RoutePlace place = place_after(distance);
+        for (double distance = 10; distance < 2350; distance += step) {
+            const RouteProgress progress = progress_after(distance);
             /* the core sends both, but not at the same time */
             const bool route_first = int(distance) % 2;
-            if (route_first) route.setProgress(place);
-            controller.updateVehicle(geo_from_mercator(place.coordinate), 0, 50, 1);
-            if (!route_first) route.setProgress(place);
+            if (route_first) route.setProgress(lines.placeOf(progress));
+            /* sometimes it is further than expected, or not as far */
+            controller.updateVehicle(state(progress, speed * (int(distance) % 3 ? 1.1 : 0.8)));
+            if (!route_first) route.setProgress(lines.placeOf(progress));
             for (int i = 0; i < 20; i++) {
                 controller.tick(1 / 20.0);
                 const QPointF vehicle = controller.vehicleCoordinate(), shown = route.start().coordinate;
-                /* the vehicle cuts the corners, by less than its own size */
-                const bool straight = place_after(distance - speed).point == place.point;
-                const double allowed = distance < speed || !straight ? speed * 0.75 : 0.11;
+                if (vehicle.x() < start.x() - 1000) continue; /* the gap */
                 QVERIFY2(
-                    is_near(vehicle, shown, allowed),
+                    is_near(vehicle, shown, 1),
                     qPrintable(QString("%1, frame %2: %3")
                                    .arg(distance)
                                    .arg(i)
@@ -962,35 +991,41 @@ class TestRenderer3d : public QObject {
                 last_index = route.start().firstIndex;
                 frames++;
             }
-            QVERIFY(is_near(route.start().coordinate, place.coordinate, 0.01));
-            QCOMPARE(route.start().firstIndex, ribbon->startAt(place).firstIndex);
+            QVERIFY(is_near(route.start().coordinate, controller.vehicleCoordinate(), 1));
         }
         /* that is all that has changed */
         QCOMPARE(built.size(), 0);
         QCOMPARE(route.ribbon(), ribbon);
         QVERIFY(moved.size() > frames / 2);
+        /* the next line begins behind the gap, it isn't shortened there */
+        const auto start_at = [&](double distance) {
+            controller.updateVehicle(state(progress_after(distance), 0));
+            return route.start();
+        };
+        const double gap = 300 + 200 + 200 + 200 + 200 + 250 + 1400;
 
         /* a vehicle that didn't drive there is shown there at once */
-        const RoutePlace far = place_after(3500);
-        route.setProgress(far);
-        controller.updateVehicle(geo_from_mercator(far.coordinate), 0, 50, 1);
-        QVERIFY(is_near(route.start().coordinate, far.coordinate, 0.01));
+        const RouteRibbon::Start far = start_at(gap + 1500);
+        QCOMPARE(far.coordinate, start + QPointF(-2600, 50));
+        QCOMPARE(far, ribbon->startAt({1, 0, far.coordinate}));
 
-        /* another route, the vehicle hasn't got to its position on it yet */
-        const RoutePlace before = place_after(20), next = place_after(60);
-        MapCameraController other;
-        other.updateVehicle(geo_from_mercator(before.coordinate), 0, 50, 1);
-        other.updateVehicle(geo_from_mercator(next.coordinate), 0, 50, 1);
-        route.setCamera(&other);
-        route.setPaths({path}, next);
-        QVERIFY(is_near(route.start().coordinate, before.coordinate, 0.01));
-        other.tick(1);
-        while (other.animating()) other.tick(1);
-        QVERIFY(is_near(route.start().coordinate, next.coordinate, 0.01));
+        /* It has left the route, which begins where that was. The other position isn't on it any more. */
+        const RouteProgress left = progress_after(20);
+        NavitVehicleState off = state(left, 0);
+        off.progress.reset();
+        off.ahead.clear();
+        controller.updateVehicle(off);
+        route.setProgress(lines.placeOf(left));
+        QCOMPARE(route.start().coordinate, start + QPointF(0, 20));
+        /* the vehicle is already on a route that isn't there yet */
+        off.progress = progress_after(60);
+        off.progress->route = 5;
+        controller.updateVehicle(off);
+        QCOMPARE(route.start().coordinate, start + QPointF(0, 20));
         /* without a vehicle there is only the position */
         route.setCamera(nullptr);
-        route.setPaths({path}, before);
-        QCOMPARE(route.start().coordinate, before.coordinate);
+        route.setPaths(paths, lines.placeOf(progress_after(40)));
+        QCOMPARE(route.start().coordinate, start + QPointF(0, 40));
     }
 
     /** All of the route means what is still ahead */
@@ -1173,7 +1208,7 @@ class TestRenderer3d : public QObject {
         RouteReader reader(navit->getNavit());
         auto route = std::make_unique<MapRoute>();
         route->setNavit(navit);
-        QSignalSpy route_spy(&reader, SIGNAL(routeRead(std::vector<RoutePath>, RoutePlace)));
+        QSignalSpy route_spy(&reader, SIGNAL(routeRead(std::shared_ptr<const RouteLines>, RoutePlace)));
         QSignalSpy progress_spy(&reader, SIGNAL(progressRead(RoutePlace)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
         QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 1, timeout);
@@ -1213,7 +1248,7 @@ class TestRenderer3d : public QObject {
 #ifdef HAVE_GPU_RENDERER
     /** Nothing else changes, so that it has to ask for the next frames itself */
     void itemDrawsUntilAllTilesAreUploaded() {
-        MapCameraController controller;
+        TestCamera controller;
         controller.setViewport({800, 600});
         controller.setCenter(map_center);
         controller.setZoomLevel(15.6);
@@ -1248,13 +1283,13 @@ class TestRenderer3d : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(one_by_one->grabWindow(), expected, timeout);
 
         /* and not longer, also if a parked vehicle sends its position */
-        controller.updateVehicle(map_center, 0, 0, 1);
+        controller.updateVehicle(map_center, 0, 0);
         while (controller.animating()) controller.tick(1);
         all->grabWindow();
         QTest::qWait(300);
         std::atomic<int> frames = 0;
         connect(all.get(), &QQuickWindow::afterRendering, this, [&] { frames++; }, Qt::DirectConnection);
-        controller.updateVehicle(map_center, 0, 0, 1);
+        controller.updateVehicle(map_center, 0, 0);
         QTest::qWait(300);
         const int drawn = frames;
         disconnect(all.get(), &QQuickWindow::afterRendering, this, nullptr);

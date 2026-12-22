@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QtQml/qqmlregistration.h>
-#include <QElapsedTimer>
+#include <functional>
+#include <optional>
+
 #include <QObject>
 #include <QPointer>
 #include <QRectF>
@@ -11,6 +13,7 @@
 
 #include "map_camera.h"
 #include "navitcontroller.h"
+#include "vehicle_motion.h"
 
 /**
  * @brief Controls the view of the 3D map
@@ -54,10 +57,6 @@ class MapCameraController : public QObject {
     Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
 
    public:
-    /** In meters. A vehicle whose next position is further away than this didn't drive there, it is shown there at
-     * once. Otherwise it moves there, and is behind its position until then. */
-    static constexpr double jump_distance = 500;
-
     explicit MapCameraController(QObject *parent = nullptr);
 
     NavitController *navit() const { return m_navit; }
@@ -93,10 +92,12 @@ class MapCameraController : public QObject {
     bool tracking() const { return m_tracking; }
     void setTracking(bool tracking);
 
-    bool vehicleValid() const { return m_vehicle_valid; }
-    QPointF vehicleCoordinate() const { return m_vehicle; }
-    QVector3D vehiclePosition() const { return toScene(m_vehicle); }
-    double vehicleHeading() const { return m_vehicle_heading; }
+    bool vehicleValid() const { return m_motion.isValid(); }
+    /** The vehicle that is shown, see VehicleMotion */
+    const VehicleMotion::Sample &vehicle() const { return m_vehicle; }
+    QPointF vehicleCoordinate() const { return m_vehicle.position; }
+    QVector3D vehiclePosition() const { return toScene(m_vehicle.position); }
+    double vehicleHeading() const { return m_vehicle.heading; }
     bool animating() const { return m_animating; }
 
     QVector3D toScene(QPointF coordinate) const {
@@ -134,13 +135,15 @@ class MapCameraController : public QObject {
     /** Show an area, with some space around it */
     void zoomToArea(const QRectF &area);
 
-    /**
-     * @brief Set the position of the vehicle that is approached within the time between two updates
-     *
-     * @param speed In km/h
-     * @param interval Seconds since the last position, it is measured if this is negative
-     */
-    void updateVehicle(const GeoCoord &position, double heading, double speed, double interval = -1);
+    /** Use the next position of the vehicle, see VehicleMotion */
+    void updateVehicle(const NavitVehicleState &state);
+    /** @brief The same for a position that is received now, without a street or a route
+     * @param speed In km/h */
+    void updateVehicle(const GeoCoord &position, double heading, double speed);
+
+    using Clock = std::function<VehicleMotion::Time()>;
+    /** Use another clock for the vehicle than the one of NavitVehicleState::time, for tests */
+    void setClock(Clock clock) { m_clock = std::move(clock); }
 
     /** The zoom to use while driving with a speed in km/h */
     static double zoomForSpeed(double speed);
@@ -174,14 +177,12 @@ class MapCameraController : public QObject {
     bool m_tracking = true;
     bool m_animating = false;
 
-    bool m_vehicle_valid = false;
-    QPointF m_vehicle, m_vehicle_from, m_vehicle_to;
-    double m_vehicle_heading = 0, m_heading_from = 0, m_heading_to = 0;
-    double m_vehicle_speed = 0;    /**< In km/h, without its fast changes. The automatic zoom follows it. */
-    double m_zoom_duration = 0.5;  /**< Time for the zoom to get to m_target_zoom in seconds */
-    double m_vehicle_time = 0;     /**< Since the last update in seconds */
-    double m_vehicle_interval = 1; /**< Expected time between two updates in seconds */
-    QElapsedTimer m_vehicle_timer;
+    Clock m_clock = &std::chrono::steady_clock::now;
+    VehicleMotion m_motion;
+    VehicleMotion::Sample m_vehicle; /**< For the current frame */
+    VehicleMotion::Time m_fix_time;  /**< Of the last position */
+    double m_vehicle_speed = 0;      /**< In km/h, without its fast changes. The automatic zoom follows it. */
+    double m_zoom_duration = 0.5;    /**< Time for the zoom to get to m_target_zoom in seconds */
 
     void setCamera(MapCamera camera);
     void sendCenter() const;
@@ -191,5 +192,6 @@ class MapCameraController : public QObject {
     void followPosition(MapCamera &camera) const;
     void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;
+    void showVehicle(const VehicleMotion::Sample &vehicle);
     void readVehicle();
 };

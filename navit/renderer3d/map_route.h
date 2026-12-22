@@ -25,7 +25,10 @@ class RouteLines {
    public:
     RouteLines() = default;
     explicit RouteLines(const RouteResult &route);
+    /** Without a route of the core, each path is a segment */
+    explicit RouteLines(std::vector<RoutePath> paths);
 
+    uint64_t number = 0; /**< The RouteResult::number */
     /** There is usually one, but a route may have gaps */
     std::vector<RoutePath> paths;
 
@@ -53,21 +56,21 @@ class RouteReader : public QObject {
 
    signals:
     /** There is another route, or none any more. It comes with the position of the vehicle on it. */
-    void routeRead(const std::vector<RoutePath> &paths, const RoutePlace &progress);
+    void routeRead(const std::shared_ptr<const RouteLines> &lines, const RoutePlace &progress);
     /** Another position on the same route */
     void progressRead(const RoutePlace &progress);
 
    private:
     NavitInterface &m_navit;
-    std::optional<uint64_t> m_route; /**< The RouteResult::number of what was read last */
-    RouteLines m_lines;              /**< Without the paths, they aren't needed any more */
+    std::shared_ptr<const RouteLines> m_lines; /**< What was read last, `nullptr` if there was no router */
 };
 
 /**
  * @brief The active route, for a view of the map
  *
- * The ribbon is built once for a route. Its start() is moved along with the vehicle that the camera shows, which is a
- * bit behind the last position, so that there is neither a gap in front of the vehicle nor something left behind it.
+ * The ribbon is built once for a route. Its start() is moved along with the vehicle that the camera shows, which is
+ * usually ahead of the last position, so that there is neither a gap in front of the vehicle nor something left behind
+ * it. If the vehicle doesn't follow the route, it begins where the vehicle has left it.
  *
  * Also shows all of it if the camera is asked to do so, see MapCameraController::zoomToRoute().
  */
@@ -94,9 +97,11 @@ class MapRoute : public QObject {
      * @param progress The last position of the vehicle, all of the route is shown without it
      */
     void setPaths(std::vector<RoutePath> paths, const std::optional<RoutePlace> &progress = std::nullopt);
+    /** Set a route, `lines` must not be `nullptr` */
+    void setLines(std::shared_ptr<const RouteLines> lines, const std::optional<RoutePlace> &progress);
     /** Set the last position of the vehicle on the same route */
     void setProgress(const RoutePlace &progress);
-    const std::vector<RoutePath> &paths() const { return m_paths; }
+    const std::vector<RoutePath> &paths() const { return m_lines->paths; }
     /** What is drawn, `nullptr` if there is no route */
     std::shared_ptr<const RouteRibbon> ribbon() const { return m_ribbon; }
     /** Where to begin with drawing it */
@@ -115,18 +120,15 @@ class MapRoute : public QObject {
    private:
     QPointer<NavitController> m_navit;
     QPointer<MapCameraController> m_camera;
-    std::vector<RoutePath> m_paths;
+    std::shared_ptr<const RouteLines> m_lines = std::make_shared<const RouteLines>();
     std::shared_ptr<const RouteRibbon> m_ribbon;
     std::optional<RoutePlace> m_progress; /**< The last position of the vehicle */
-    RoutePlace m_shown;                   /**< Not after m_progress, the vehicle that is shown has got there */
     RouteRibbon::Start m_start;
     std::unique_ptr<RouteReader, CoreObjectDeleter> m_reader;
 
     void showRoute();
-    bool isBefore(const RoutePlace &a, const RoutePlace &b) const;
-    RoutePlace behind(const RoutePlace &place, double distance) const;
-    RoutePlace closest(const RoutePlace &from, const RoutePlace &to, QPointF position) const;
-    void useProgress(const RoutePlace &progress);
-    RouteRibbon::Start findStart();
+    RoutePlace ahead(RoutePlace place, double distance) const;
+    RoutePlace behind(RoutePlace place, double distance) const;
+    RouteRibbon::Start findStart() const;
     void updateStart();
 };

@@ -18,6 +18,7 @@
 #include "core/navigation.h"
 #include "core/router.h"
 #include "core/tracking.h"
+#include "core/way_ahead.h"
 #include "gui/navigationstate.h"
 #include "navit.h"
 #include "road_map.h"
@@ -143,8 +144,8 @@ class DrivingView : public QObject {
     }
 
     /** Use the next position and draw the first frame after it */
-    void moveTo(Point2i position) {
-        m_camera.updateVehicle(geo_from_mercator(QPointF(position.x, position.y)), 0, 50, 1);
+    void moveTo(const NavitVehicleState &vehicle) {
+        m_camera.updateVehicle(vehicle);
         m_camera.tick(1 / 60.0);
         m_renderer.setFrame(m_item.frame());
         QRhi *rhi = m_gpu->rhi();
@@ -220,10 +221,19 @@ class Program {
         const std::unique_ptr<NavigationReader, CoreObjectDeleter> reader(new NavigationReader(*m_navit));
         CoreThread::adopt(reader.get());
         const Fix fix{.after = [&](const TrackingUpdate &update) {
+            const RouteState state = m_navit->get_route()->state();
+            const WayAhead way = find_way_ahead(update.snappedMapCoord, 0, 0, &state, nullptr, {});
+            const GeoCoord geo = to_geo(projection_mg, update.snappedMapCoord);
+            const NavitVehicleState vehicle{
+                .valid = true,
+                .position = {.lng = geo.lng, .lat = geo.lat},
+                .speed = 50,
+                .time = std::chrono::steady_clock::now(),
+                .ahead = way.line,
+                .progress = way.progress};
             emit m_navit->getSignals().vehicleMoved();
             /* after what the core has sent to the view before */
-            QMetaObject::invokeMethod(
-                view.get(), [&] { view->moveTo(update.snappedMapCoord); }, Qt::BlockingQueuedConnection);
+            QMetaObject::invokeMethod(view.get(), [&] { view->moveTo(vehicle); }, Qt::BlockingQueuedConnection);
         }};
         QJsonObject ret;
         QEventLoop loop;
