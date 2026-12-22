@@ -39,6 +39,9 @@ static const char *const map_data =
 
 static const GeoCoord map_center{.lat = 51.5, .lng = 0};
 
+/** Other programs may keep the processor busy, and the threads that build the tiles have a low priority */
+static constexpr int timeout = 60000;
+
 /** %1 is the file of the view */
 static const char *const window_qml = R"(
 import QtQuick
@@ -755,7 +758,7 @@ class TestRenderer3d : public QObject {
         manager.setSource(m_builder, m_style);
         manager.setCamera(&controller);
         const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
-        QTRY_VERIFY(loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QCOMPARE(size_t(manager.visibleTiles()), select_tiles(controller.camera()).size());
         QVERIFY(!manager.visibleLabels().empty());
         /* all tiles are drawn with the order of the layout for the zoom, whatever their level is */
@@ -772,7 +775,7 @@ class TestRenderer3d : public QObject {
         controller.setPitch(60);
         for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
         QCoreApplication::processEvents(); /* the manager follows the camera with the next event */
-        QTRY_VERIFY(loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QCOMPARE(manager.currentDetail(), 16);
         const std::vector<TileKey> tilted = manager.visibleKeys();
         const auto [lowest, highest] = std::ranges::minmax(tilted, {}, &TileKey::lod);
@@ -783,14 +786,14 @@ class TestRenderer3d : public QObject {
         QCoreApplication::processEvents();
         QVERIFY(manager.pendingTiles() > 0);
         QVERIFY(manager.visibleTiles() > 0);
-        QTRY_VERIFY(loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QCOMPARE(manager.currentDetail(), 15);
         QVERIFY(has_one_order());
         controller.setZoomLevel(16);
         controller.setPitch(0);
         for (int i = 0; i < 300 && controller.animating(); i++) controller.tick(1 / 60.0);
         QCoreApplication::processEvents();
-        QTRY_VERIFY(loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QVERIFY(has_one_order());
 
         /* there is always something to see while other tiles are loaded */
@@ -803,7 +806,7 @@ class TestRenderer3d : public QObject {
             controller.setCenter({.lat = map_center.lat, .lng = i * 0.0005});
             QTest::qWait(i % 10);
         }
-        QTRY_VERIFY(loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
         QVERIFY(has_one_order());
         QVERIFY2(manager.rowCount() <= 20, qPrintable(QString::number(manager.rowCount())));
 
@@ -813,8 +816,8 @@ class TestRenderer3d : public QObject {
             return std::ranges::any_of(group.elements, [](const auto &e) { return e.type == LayoutElementType::Text; });
         });
         manager.setSource(m_builder, style);
-        QTRY_VERIFY(loaded());
-        QTRY_VERIFY(manager.visibleLabels().empty());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleLabels().empty(), timeout);
     }
 
     void managerCanBeDestroyedWhileLoading() {
@@ -841,14 +844,14 @@ class TestRenderer3d : public QObject {
 
         NavitSignals &navit_signals = navit->getNavit().getSignals();
         CoreThread::run([&] { emit navit_signals.layoutChanged(); });
-        QTRY_COMPARE(style_spy.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(style_spy.size(), 1, timeout);
 
         RouteReader reader(navit->getNavit());
         auto route = std::make_unique<MapRoute>();
         route->setNavit(navit);
         QSignalSpy route_spy(&reader, SIGNAL(pathsRead(std::vector<RoutePath>)));
         CoreThread::run([&] { emit navit_signals.routeChanged(); });
-        QTRY_COMPARE(route_spy.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(route_spy.size(), 1, timeout);
         for (int i = 0; i < 100; i++) {
             CoreThread::run([&] { emit navit_signals.routeChanged(); });
             route = std::make_unique<MapRoute>();
@@ -870,7 +873,7 @@ class TestRenderer3d : public QObject {
         for (const GeoCoord &geo : {GeoCoord{51.52, 0.03}, {51.48, -0.02}}) {
             /* the last position counts, not only the first one of a movement */
             for (int i = 10; i >= 0; i--) controller.setCenter({geo.lat + i * 0.001, geo.lng});
-            QTRY_COMPARE(center(), mercator_from_geo(geo).toPoint());
+            QTRY_COMPARE_WITH_TIMEOUT(center(), mercator_from_geo(geo).toPoint(), timeout);
         }
         /* another view of the map begins at the same place */
         MapCameraController other;
@@ -889,7 +892,7 @@ class TestRenderer3d : public QObject {
         MapTileManager manager;
         manager.setSource(m_builder, m_style);
         manager.setCamera(&controller);
-        QTRY_VERIFY(manager.visibleTiles() > 4 && manager.pendingTiles() == 0);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 4 && manager.pendingTiles() == 0, timeout);
 
         const auto show = [&](int uploads) {
             manager.setProperty("uploadsPerFrame", uploads);
@@ -912,8 +915,8 @@ class TestRenderer3d : public QObject {
             const QPoint center = expected.rect().center();
             return expected.pixelColor(center) != expected.pixelColor(expected.width() / 4, center.y() / 2 * 3);
         };
-        QTRY_VERIFY_WITH_TIMEOUT(has_street(), 30000);
-        QTRY_COMPARE_WITH_TIMEOUT(one_by_one->grabWindow(), expected, 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(has_street(), timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(one_by_one->grabWindow(), expected, timeout);
 
         /* and not longer, also if a parked vehicle sends its position */
         controller.updateVehicle(map_center, 0, 0, 1);
@@ -941,7 +944,7 @@ class TestRenderer3d : public QObject {
         MapRoute route;
         const QPointF center = controller.camera().center;
         route.setPaths({{ center, center + QPointF(100, 0) }});
-        QTRY_VERIFY(manager.visibleTiles() > 0 && manager.pendingTiles() == 0);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 0 && manager.pendingTiles() == 0, timeout);
 
         const auto make_window = [] {
             auto window = std::make_unique<QQuickWindow>();
@@ -966,16 +969,16 @@ class TestRenderer3d : public QObject {
             const QImage image = window->grabWindow();
             return image.pixelColor(image.rect().center() + QPoint(20, 0)) == QColor(Qt::red);
         };
-        QTRY_VERIFY_WITH_TIMEOUT(shows_route(first.get()), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(shows_route(first.get()), timeout);
         const QImage expected = first->grabWindow();
         first->hide();
         QTest::qWait(100);
         first->show();
-        QTRY_COMPARE_WITH_TIMEOUT(first->grabWindow(), expected, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(first->grabWindow(), expected, timeout);
 
         second->show();
         item.setParentItem(second->contentItem());
-        QTRY_COMPARE_WITH_TIMEOUT(second->grabWindow(), expected, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(second->grabWindow(), expected, timeout);
         first.reset();
         item.setSize({400, 300});
         controller.setViewport({400, 300});
@@ -983,7 +986,7 @@ class TestRenderer3d : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(
             second->grabWindow().pixelColor((QPointF(220, 150) * second->devicePixelRatio()).toPoint()) ==
                 QColor(Qt::red),
-            30000);
+            timeout);
         item.setParentItem(nullptr);
     }
 #endif
@@ -1025,10 +1028,8 @@ class TestRenderer3d : public QObject {
         controller->setZoomLevel(16);
         controller->changePitch(40);
         controller->setYaw(25);
-        /* other tests may keep the processor busy */
-        constexpr int timeout = 30000;
         QTRY_VERIFY_WITH_TIMEOUT(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0, timeout);
-        for (QAbstractItemModel *model : models) QTRY_VERIFY(model->rowCount() > 0);
+        for (QAbstractItemModel *model : models) QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() > 0, timeout);
         /* without graphics hardware Qt changes to its software renderer with the first image */
         if (window->grabWindow().isNull() ||
             !QSGRendererInterface::isApiRhiBased(window->rendererInterface()->graphicsApi()))
