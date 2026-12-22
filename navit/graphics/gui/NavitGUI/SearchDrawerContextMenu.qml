@@ -6,7 +6,7 @@ Menu {
 
     property alias setDestination: setDestination.visible
     property alias addStop: addStop.visible
-    property alias setPosition: setPosition.visible
+    readonly property alias setPosition: setPosition.visible
     property alias addBookmark: addBookmark.visible
     property alias view: view.visible
 
@@ -31,6 +31,7 @@ Menu {
     Entry {
         id: setPosition
 
+        visible: NavitController.developer
         text: qsTr("Set as position")
         onClicked: __root.itemClicked("setPosition")
     }

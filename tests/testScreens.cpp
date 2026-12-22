@@ -303,6 +303,7 @@ class TestScreens : public QObject {
         for (QObject *menu : text->parentItem()->findChildren<QObject *>()) {
             if (!menu->inherits("QQuickMenu")) continue;
             QVERIFY(menu->property("opened").toBool());
+            QVERIFY2(!menu->property("setPosition").toBool(), "This is only for developers");
             QVERIFY2(
                 menu->property("height").toReal() >= menu->property("implicitHeight").toReal(),
                 "The last entries can't be seen");
