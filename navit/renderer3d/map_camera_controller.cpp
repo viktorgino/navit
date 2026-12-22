@@ -298,6 +298,8 @@ void MapCameraController::transformAt(QPointF position, double zoom, double rota
 }
 
 void MapCameraController::changePitch(double degrees) {
+    /* a gesture that only rotates the map also calls this */
+    if (degrees == 0) return;
     MapCamera camera = m_camera;
     camera.pitch += degrees;
     setCamera(camera);

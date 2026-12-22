@@ -924,6 +924,14 @@ class TestRenderer3d : public QObject {
         drive(120);
         QVERIFY(shows(120, 65));
 
+        /* a gesture that only rotates doesn't tilt it */
+        controller.changeYaw(20);
+        controller.changePitch(0);
+        controller.setOrientation(-1);
+        drive(20);
+        QVERIFY(shows(25, 45));
+        drive(120);
+
         /* nothing changes with a zoom of the user */
         controller.zoomBy(0.5, {400, 300});
         drive(20);
@@ -2028,6 +2036,68 @@ class TestRenderer3d : public QObject {
                 Q_ARG(QVector3D, controller->toScene(ground))));
             QVERIFY2(
                 is_near(position.toPointF(), p, 0.5), qPrintable(QString("%1 %2").arg(position.x()).arg(position.y())));
+        }
+    }
+
+    void gesturesRotateAndTiltTheMap_data() { viewShowsTheMap_data(); }
+    /** Rotating doesn't change the pitch, it wouldn't follow the speed any more after that */
+    void gesturesRotateAndTiltTheMap() {
+        QFETCH(QString, file);
+        m_navit.engine().loadData(QString(window_qml).arg(file).toUtf8());
+        const std::unique_ptr<QObject> root(m_navit.engine().rootObjects().value(0));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        const auto *item = window->findChild<QObject *>("loader")->property("item").value<QObject *>();
+        QVERIFY(item);
+        auto *controller = item->property("controller").value<MapCameraController *>();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        controller->setPitch(45);
+        QTRY_VERIFY_WITH_TIMEOUT(controller->currentPitch() == 45 && !controller->animating(), timeout);
+
+        /* a quick movement of the hand isn't exactly horizontal */
+        const auto drag = [&](QPoint way) {
+            const QPoint start(200, 150);
+            QTest::mousePress(window, Qt::LeftButton, Qt::ShiftModifier, start);
+            for (int i = 1; i <= 20; i++) {
+                QMouseEvent move(
+                    QEvent::MouseMove, start + way * i / 20, window->mapToGlobal(start + way * i / 20), Qt::NoButton,
+                    Qt::LeftButton, Qt::ShiftModifier);
+                QCoreApplication::sendEvent(window, &move);
+            }
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::ShiftModifier, start + way);
+        };
+        for (const QPoint way : {QPoint(150, 0), {150, 15}, {-150, -30}}) {
+            const double yaw = controller->yaw();
+            drag(way);
+            QVERIFY(std::abs(std::remainder(controller->yaw() - yaw, 360)) > 20);
+            QCOMPARE(controller->pitch(), 45.);
+            QCOMPARE(controller->currentPitch(), 45.);
+        }
+        drag({10, -100});
+        QVERIFY2(controller->pitch() > 60, qPrintable(QString::number(controller->pitch())));
+        drag({80, 80});
+        QVERIFY2(controller->pitch() < 60, qPrintable(QString::number(controller->pitch())));
+
+        /* the same with two fingers, which don't move by exactly the same way */
+        const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
+        const auto turn = [&](double degrees, double scale, QPointF way) {
+            const auto finger = [&](int i, double part) {
+                const double angle = qDegreesToRadians(degrees * part), distance = 60 * std::pow(scale, part);
+                const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
+                return (QPointF(200, 150) + way * part + (i ? offset : -offset)).toPoint();
+            };
+            QTest::touchEvent(window, screen.get()).press(0, finger(0, 0)).press(1, finger(1, 0));
+            for (int i = 1; i <= 20; i++)
+                QTest::touchEvent(window, screen.get()).move(0, finger(0, i / 20.0)).move(1, finger(1, i / 20.0));
+            QTest::touchEvent(window, screen.get()).release(0, finger(0, 1)).release(1, finger(1, 1));
+        };
+        const double pitch = controller->pitch();
+        for (const QPointF way : {QPointF(0, 0), {30, 0}, {5, 12}, {0, -40}}) {
+            const double yaw = controller->yaw(), zoom = controller->zoomLevel();
+            turn(70, 1.6, way);
+            QVERIFY(std::abs(std::remainder(controller->yaw() - yaw, 360)) > 20);
+            QVERIFY(controller->zoomLevel() > zoom + 0.2);
+            QCOMPARE(controller->pitch(), pitch);
         }
     }
 

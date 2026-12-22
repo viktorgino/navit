@@ -150,18 +150,29 @@ Item {
     // Rotate and tilt with the mouse
     DragHandler {
         property point last
+        // nobody moves the mouse exactly sideways, and a pitch that was set by hand doesn't follow the speed any more
+        property bool tilting: false
 
         target: null
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.ShiftModifier
         maximumPointCount: 1
-        onActiveChanged: last = centroid.position
+        onActiveChanged: {
+            last = centroid.position;
+            tilting = false;
+        }
         onCentroidChanged: {
             if (!active)
                 return ;
 
             cameraController.changeYaw((centroid.position.x - last.x) * 0.3);
-            cameraController.changePitch((last.y - centroid.position.y) * 0.3);
+            const moved = Qt.point(centroid.position.x - centroid.pressPosition.x, centroid.position.y - centroid.pressPosition.y);
+            if (Math.abs(moved.y) > Math.max(2 * dragThreshold, Math.abs(moved.x) / 3))
+                tilting = true;
+
+            if (tilting)
+                cameraController.changePitch((last.y - centroid.position.y) * 0.3);
+
             last = centroid.position;
             root.positionChanged();
         }
