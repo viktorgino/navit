@@ -81,6 +81,8 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
+    core/way_ahead.h
+    core/way_ahead.cpp
     graphics.cpp
     graphics_displaylist.cpp
     linguistics.cpp

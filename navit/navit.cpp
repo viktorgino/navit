@@ -19,6 +19,7 @@
 
 #define _USE_MATH_DEFINES 1
 #include "config.h"
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
@@ -36,6 +37,7 @@
 #include "core/plugin_registry.h"
 #include "core/stop_position.h"
 #include "core/sun.h"
+#include "core/way_ahead.h"
 #include "runtime_paths.h"
 
 #include "core/attribute_type.h"
@@ -164,6 +166,7 @@ void Navit::draw_displaylist() {
 
 void Navit::onRouteStatusChanged(RouteStatus status) {
     if (status == RouteStatus::Done || status == RouteStatus::NoDestination || status == RouteStatus::NotFound) {
+        updateWayAhead();
         emit m_signals.routeChanged();
     }
     if (m_ready != 3) return;
@@ -1040,6 +1043,7 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
  * This is done on the core thread, which draws the vehicle and calculates the route.
  */
 void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
+    const auto time = std::chrono::steady_clock::now();
     struct pcoord cursor_pc;
     Tracking *tracking = getActiveTracking(vehicle);
     std::vector<struct pcoord> destinations;
@@ -1061,6 +1065,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid;
         m_vehicle_state.speed = 0;
         m_vehicle_state.valid = valid;
+        m_vehicle_state.time = time;
         lock.unlock();
         if (changed) emit m_signals.vehicleMoved();
         return;
@@ -1092,9 +1097,15 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
             vehicle->setFollowCursor(vehicle->getFollow());
     }
     {
-        const NavitVehicleState state{true, getPosition(vehicle), getDirection(vehicle), getSpeed(vehicle)};
+        NavitVehicleState state{
+            .valid = true,
+            .position = getPosition(vehicle),
+            .direction = getDirection(vehicle),
+            .speed = getSpeed(vehicle),
+            .time = time};
+        findWayAhead(state);
         std::lock_guard lock(m_vehicle_state_mutex);
-        m_vehicle_state = state;
+        m_vehicle_state = std::move(state);
     }
     emit m_signals.vehicleMoved();
 
@@ -1109,6 +1120,37 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
                 break;
         }
     }
+}
+
+/** Has to be called from the core thread, after the route and the tracking have got the position */
+void Navit::findWayAhead(NavitVehicleState &state) {
+    const std::optional<Point2i> position =
+        from_geo(projection_mg, {.lat = state.position.lat, .lng = state.position.lng});
+    if (!position) return;
+    const Router *router = m_plugins.getRoute();
+    const std::optional<RouteState> route = router ? std::optional(router->state()) : std::nullopt;
+    Vehicle *vehicle = m_plugins.getVehicle();
+    const Tracking *tracking = vehicle ? getActiveTracking(vehicle) : nullptr;
+    WayAhead way = find_way_ahead(
+        *position, state.direction, state.speed, route ? &*route : nullptr, tracking ? &tracking->current() : nullptr,
+        tracking ? tracking->currentStreetCoords() : std::span<const Point2i>());
+    state.ahead = std::move(way.line);
+    state.progress = way.progress;
+}
+
+/** The vehicle takes another way if there is another route. Its next position would be too late for that. */
+void Navit::updateWayAhead() {
+    /* only this thread changes it */
+    NavitVehicleState state = getVehicleState();
+    if (!state.valid) return;
+    const std::optional<RouteProgress> progress = state.progress;
+    findWayAhead(state);
+    if (state.progress == progress) return;
+    {
+        std::lock_guard lock(m_vehicle_state_mutex);
+        m_vehicle_state = std::move(state);
+    }
+    emit m_signals.vehicleMoved();
 }
 
 /**

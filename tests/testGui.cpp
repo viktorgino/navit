@@ -767,6 +767,8 @@ class TestGui : public QObject {
         /* the vehicle of the demo plugin drives along the route */
         QTRY_VERIFY(m_navit->getVehicleState().valid);
         QTRY_VERIFY(findItem("SpeedGauge")->property("speed").toInt() > 0);
+        QTRY_VERIFY(m_navit->getVehicleState().progress && !m_navit->getVehicleState().ahead.empty());
+        QVERIFY(std::chrono::steady_clock::now() - m_navit->getVehicleState().time < std::chrono::seconds(30));
         m_window->grabWindow();
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <functional>
 #include <optional>
@@ -19,6 +20,7 @@
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
 #include "core/map_set.h"
+#include "core/route.h"
 #include "core/route_options.h"
 #include "core/vehicle_profile.h"
 
@@ -38,6 +40,13 @@ struct NavitVehicleState {
     coord_geo position{};
     double direction = 0; /**< In degrees */
     double speed = 0;     /**< In km/h */
+    /** When the position was received. The vehicle has moved on since then. */
+    std::chrono::steady_clock::time_point time{};
+    /** The way that it will probably take, in projection_mg and without the position itself: at most 300 m of the
+     * route, or of the street if it isn't on the route. Empty if nothing is known, see find_way_ahead(). */
+    PointList ahead = {};
+    /** Where it is on the route, nothing if it doesn't follow one */
+    std::optional<RouteProgress> progress = std::nullopt;
 
     /** Nothing if it isn't known */
     std::optional<GeoCoord> knownPosition() const {

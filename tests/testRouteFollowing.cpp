@@ -23,6 +23,7 @@
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
+#include "core/way_ahead.h"
 #include "map_fixture.h"
 #include "road_map.h"
 
@@ -119,6 +120,14 @@ class TestRouteFollowing : public QObject {
             driveTo(on_map(place), heading, speed, noise);
         }
         RouteProgress progress() const { return router.state().progress; }
+        /** What the view of the map gets to know */
+        WayAhead wayAhead() const {
+            const TrackingUpdate &position = tracking.current();
+            const RouteState state = router.state();
+            return find_way_ahead(
+                position.snappedMapCoord, position.direction, position.speed, &state, &position,
+                tracking.currentStreetCoords());
+        }
     };
 
     struct Street {
@@ -217,6 +226,69 @@ class TestRouteFollowing : public QObject {
     }
 
     /** On another street that goes into the same direction, or only matched to it. The distance to the turn goes on. */
+    /** The vehicle that is shown is moved along it until there is another position */
+    void knowsTheWayAhead() {
+        const MapSet maps = openTown();
+        Car car(maps, this->car());
+        const auto is_near = [](Point2i p, Place place) { return map_distance(projection_mg, p, on_map(place)) < 2; };
+        /* without a route only the street is known, in the direction of the vehicle */
+        car.drive({0, 800}, 0);
+        WayAhead way = car.wayAhead();
+        QVERIFY(!way.progress);
+        QCOMPARE(way.line.size(), 1);
+        QVERIFY(is_near(way.line[0], {0, 1000}));
+        car.drive({0, 790}, 180);
+        way = car.wayAhead();
+        QCOMPARE(way.line.size(), 1);
+        /* not all of the street */
+        QVERIFY(is_near(way.line[0], {0, 490}));
+
+        car.start(on_map({0, 10}), 0, on_map({950, 1000}));
+        for (int north = 25; north < 900; north += 10) {
+            car.drive({0, double(north)}, 0);
+            way = car.wayAhead();
+            QCOMPARE(way.progress, car.progress());
+            QCOMPARE(way.line.size(), north < 700 ? 1 : 2);
+            QVERIFY(is_near(way.line[0], {0, std::min(1000.0, north + 300.0)}));
+        }
+        car.drive({0, 900}, 0);
+        way = car.wayAhead();
+        QCOMPARE(way.line.size(), 2);
+        QVERIFY(is_near(way.line[1], {200, 1000}));
+        /* the position on the route doesn't go back, but the way begins at the one of the vehicle */
+        car.drive({0, 885}, 0);
+        way = car.wayAhead();
+        QVERIFY(way.progress);
+        QCOMPARE(way.line.size(), 3);
+        QCOMPARE(way.line[0], way.progress->position);
+        QVERIFY(is_near(way.line[0], {0, 900}) && is_near(way.line[2], {185, 1000}));
+        /* turning around, the route stays where it is until that is sure */
+        car.drive({0, 880}, 180);
+        way = car.wayAhead();
+        QVERIFY(!way.progress);
+        QCOMPARE(way.line.size(), 1);
+        QVERIFY(way.line[0].y < on_map({0, 880}).y);
+
+        /* the route ends at the destination */
+        for (int north = 900; north <= 1000; north += 10) car.drive({0, double(north)}, 0);
+        for (int east = 10; east <= 900; east += 10) car.drive({double(east), 1000}, 90);
+        way = car.wayAhead();
+        QVERIFY(way.progress);
+        QCOMPARE(way.line.size(), 1);
+        QVERIFY(is_near(way.line[0], {950, 1000}));
+
+        /* without tracking there is only the route */
+        const RouteState state = car.router.state();
+        const auto untracked = [&](Place place, double direction) {
+            return find_way_ahead(on_map(place), direction, 50, &state, nullptr, {});
+        };
+        QVERIFY(untracked({900, 1003}, 90).progress);
+        QCOMPARE(untracked({900, 1003}, 90).line, way.line);
+        QVERIFY(!untracked({900, 1010}, 90).progress && untracked({900, 1010}, 90).line.empty());
+        QVERIFY(!untracked({900, 1000}, 270).progress);
+        QVERIFY(find_way_ahead(on_map({0, 0}), 0, 50, nullptr, nullptr, {}).line.empty());
+    }
+
     void staysOnTheRouteBesideAParallelStreet() {
         Car car(openTown(), this->car());
         car.start(on_map({0, 0}), 0, on_map({900, 1000}));

@@ -179,6 +179,8 @@ class Navit : public QObject, public NavitInterface {
 
     void requestDraw();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
+    void findWayAhead(NavitVehicleState &state);
+    void updateWayAhead();
     void load_layouts();
 
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);
