@@ -91,10 +91,14 @@ class TestVehicleProfiles : public QObject {
         m_profiles = VehicleProfile::fromConfig(config);
         QStringList names;
         for (const VehicleProfile &profile : m_profiles) names << profile.name;
-        QCOMPARE(
-            names,
-            (QStringList{
-                "car", "car_shortest", "car_avoid_tolls", "car_pedantic", "bike", "pedestrian", "horse", "Truck"}));
+        QCOMPARE(names, (QStringList{"car", "car_shortest", "car_pedantic", "bike", "pedestrian", "horse", "Truck"}));
+
+        /* it was part of Navit before RouteOptions, and people still have it in their own files */
+        const std::vector<VehicleProfile> own = load(R"({"profiles": [{
+            "name": "car_avoid_tolls", "access": "car", "exclude": "toll", "roads": [
+                {"item_types": "street_3_city", "speed": 40}]}]})");
+        QCOMPARE(own.size(), size_t(1));
+        m_profiles.push_back(own.front());
     }
 
     // ---- the configuration

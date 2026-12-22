@@ -93,6 +93,12 @@ class TestGui : public QObject {
                 {"source", "file:" + m_gui.dir.filePath("limited.nmea")}, /* again and again */
                 {"interval", 50},
             });
+            vehicles.append(QJsonObject{
+                {"name", "Old"},
+                {"enabled", true},
+                {"profilename", "car_avoid_tolls"},
+                {"source", "demo://"},
+            });
             config["vehicle"] = vehicles;
             config["developer"] = true;
             config["mapsets"] = QJsonArray{
@@ -835,6 +841,26 @@ class TestGui : public QObject {
         CoreThread::run([this] { m_navit->get_navigation()->setImperial(false); });
         QVERIFY(m_navit->setVehicle("Demo"));
         QTRY_COMPARE(gauge->property("speedUnit").toString(), "km/h");
+    }
+
+    /** The profile "car_avoid_tolls" doesn't exist any more */
+    void replacesTheOldProfileForTolls() {
+        QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
+        QVERIFY(m_navit->setVehicle("Old"));
+        QTRY_COMPARE(m_navit->getRouteOptions().avoid, RoadKinds(RoadKind::Toll));
+        QCOMPARE(m_navit->getVehicleProfile()->name, "car");
+        QVERIFY(!m_navit->getBookmarks().routeOptions());
+
+        /* the user can change it, and that is kept */
+        m_navit->setAvoided(RoadKind::Toll, false);
+        QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
+        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_navit->setVehicle("Old"));
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QTRY_COMPARE(changed.size(), 3);
     }
 
     void switchesTheLayout() {

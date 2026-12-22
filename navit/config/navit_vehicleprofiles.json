@@ -47,29 +47,6 @@
             ]
         },
         {
-            "name": "car_avoid_tolls",
-            "access": "car",
-            "exclude": "toll",
-            "static_speed": 5,
-            "static_distance": 25,
-            "roads": [
-                {"item_types": "street_0,street_1_city,living_street,street_service,track_gravelled,track_unpaved,street_parking_lane", "speed": 10},
-                {"item_types": "street_2_city,track_paved", "speed": 30},
-                {"item_types": "street_3_city", "speed": 40},
-                {"item_types": "street_4_city", "speed": 50},
-                {"item_types": "highway_city", "speed": 80},
-                {"item_types": "street_1_land", "speed": 60},
-                {"item_types": "street_2_land", "speed": 65},
-                {"item_types": "street_3_land", "speed": 70},
-                {"item_types": "street_4_land", "speed": 80},
-                {"item_types": "street_n_lanes", "speed": 120},
-                {"item_types": "highway_land", "speed": 120},
-                {"item_types": "ramp", "speed": 40},
-                {"item_types": "roundabout", "speed": 10},
-                {"item_types": "ferry", "speed": 40}
-            ]
-        },
-        {
             "name": "car_pedantic",
             "access": "car",
             "route_depth": "18:25%,18:40000",

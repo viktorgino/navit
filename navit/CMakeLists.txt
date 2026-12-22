@@ -55,8 +55,16 @@ add_library(
     core/indexed_heap.h
     core/route.h
     core/route.cpp
+    core/route_alternatives.h
+    core/route_alternatives.cpp
     core/route_follower.h
     core/route_follower.cpp
+    core/route_graph.h
+    core/route_graph.cpp
+    core/route_options.h
+    core/route_options.cpp
+    core/route_solver.h
+    core/route_solver.cpp
     core/router.h
     core/router.cpp
     core/search_service.cpp

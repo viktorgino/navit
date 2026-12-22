@@ -2291,6 +2291,36 @@ msgstr "NMEA Daten"
 msgid "car_shortest"
 msgstr "Auto kürzeste"
 
+msgid "Includes a toll road (%1)"
+msgstr "Enthält eine Mautstraße (%1)"
+
+msgid "Includes a motorway (%1)"
+msgstr "Enthält eine Autobahn (%1)"
+
+msgid "Includes a ferry (%1)"
+msgstr "Enthält eine Fähre (%1)"
+
+msgid "Includes an unpaved road (%1)"
+msgstr "Enthält eine unbefestigte Straße (%1)"
+
+msgid "Includes a road that may be closed in winter (%1)"
+msgstr "Enthält eine Straße, die im Winter gesperrt sein kann (%1)"
+
+msgid "Avoid tolls"
+msgstr "Maut vermeiden"
+
+msgid "Avoid motorways"
+msgstr "Autobahnen vermeiden"
+
+msgid "Avoid ferries"
+msgstr "Fähren vermeiden"
+
+msgid "Avoid unpaved roads"
+msgstr "Unbefestigte Straßen vermeiden"
+
+msgid "Avoid seasonal roads"
+msgstr "Straßen mit Wintersperre vermeiden"
+
 msgid "car_avoid_tolls"
 msgstr "Auto ohne Maut"
 

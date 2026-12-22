@@ -30,6 +30,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void mapsChanged();
     /** See NavitInterface::getVehicleProfile() */
     void vehicleProfileChanged();
+    /** See NavitInterface::getRouteOptions() */
+    void routeOptionsChanged();
     /** Another vehicle is used, see NavitInterface::getVehicleName() */
     void vehicleChanged();
     /** The active vehicle has moved, see NavitInterface::getVehicleState() */
@@ -37,6 +39,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void destinationChanged();
     /** The status of the route calculation or the destinations of the route have changed */
     void routeChanged();
+    /** The driver can choose from other routes than before, see Router::routes() */
+    void routesChanged();
     /** The vehicle has moved on the route, or it is at the start of a new one. See Router::state(). */
     void routeProgressChanged();
 };

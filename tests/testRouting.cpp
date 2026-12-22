@@ -733,7 +733,10 @@ class TestRouting : public QObject {
         const std::vector<Map> files = mapset.maps(MapUse::Route);
         QVERIFY(
             RouteGraph::build(
-                files, {makePoint(48.0970, 11.4993), makePoint(48.1030, 11.5031)}, projection_mg, *profile("car"),
+                files,
+                {.start = {.point = makePoint(48.0970, 11.4993)},
+                 .waypoints = {makeWaypoint(48.1030, 11.5031)},
+                 .profile = *profile("car")},
                 &alreadyCanceled) == nullptr);
 
         // 2. Rapidly replace destinations asynchronously: only the final destination's route must win

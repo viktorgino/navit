@@ -96,6 +96,7 @@ void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
 
 void PluginLoader::loadRoute(NavitRouteConfig &route) {
     m_current_route = std::make_unique<Router>(route.destination_distance > 0 ? route.destination_distance : 50);
+    m_current_route->setAlternatives(route.getAlternatives());
 }
 
 void PluginLoader::loadNavigation(NavitNavigationConfig &navigation) {

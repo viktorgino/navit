@@ -9,6 +9,7 @@
 #include <QString>
 
 #include "core/geo_coord.h"
+#include "core/route_options.h"
 #include "navit_core_export.h"
 
 /** @brief A place with a name that was given by the user */
@@ -26,7 +27,8 @@ struct SavedDestination {
 };
 
 /**
- * @brief The places of the user: favourites, home and work, recent destinations and the current destination
+ * @brief The places of the user: favourites, home and work, recent destinations and the current destination. Also what
+ * the user wants of a route.
  *
  * Every change is written to a file right away, in a way that a power failure can't damage it. All functions can be
  * called by any thread.
@@ -75,6 +77,10 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<GeoCoord> center() const;
     void setCenter(const GeoCoord &center);
 
+    /** Nothing if the user hasn't changed them, the ones of the configuration are used then */
+    std::optional<RouteOptions> routeOptions() const;
+    void setRouteOptions(const RouteOptions &options);
+
     /** Add places of an older version, only writes the file once. The signals are emitted if there are any. */
     void import(
         const QList<SavedPlace> &favourites, const QList<SavedPlace> &recents,
@@ -99,6 +105,7 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<SavedPlace> m_work;
     std::optional<SavedDestination> m_destination;
     std::optional<GeoCoord> m_center;
+    std::optional<RouteOptions> m_route_options;
 
     void load();
     void save() const;

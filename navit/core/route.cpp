@@ -42,11 +42,13 @@ int travel_time(int meters, int kmh, int delay) {
 void RouteResult::finalize() {
     totalDistance = 0;
     totalTime = 0;
+    roadLengths = {};
     for (RouteSegment &segment : segments) {
         segment.distanceTo = totalDistance;
         segment.durationTo = totalTime;
         totalDistance += segment.length;
         totalTime += segment.duration;
+        roadLengths.add(road_kinds(segment.item.type, segment.flags), segment.length);
     }
 }
 

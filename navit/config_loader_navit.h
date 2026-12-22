@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <vector>
 
 #include <QDebug>
@@ -7,6 +8,7 @@
 #include <QVector>
 
 #include "config_loader_layout.h"
+#include "core/route_options.h"
 
 /**
  * @file
@@ -116,11 +118,28 @@ struct NavitTrackingConfig {
 
 struct NavitRouteConfig {
     int destination_distance = 0;
+    int alternatives = 2; /**< How many other routes the driver can choose from, see getAlternatives() */
+    QString avoid;        /**< The streets to avoid until the user changes it in the program, see getOptions() */
+
+    RouteOptions getOptions() const {
+        QString unknown;
+        const RouteOptions ret = RouteOptions::fromNames(avoid, &unknown);
+        if (!unknown.isEmpty()) qWarning() << "Routes can't avoid" << unknown;
+        return ret;
+    }
+
+    int getAlternatives() const {
+        const int ret = std::clamp(alternatives, 0, 2);
+        if (ret != alternatives) qWarning() << "There can't be" << alternatives << "alternatives, using" << ret;
+        return ret;
+    }
 
     static constexpr const char *configName = "NavitRouteConfig";
     template <class Fields>
     void describe(Fields &f) {
         f.optional("destination_distance", destination_distance);
+        f.optional("alternatives", alternatives);
+        f.optional("avoid", avoid);
     }
 };
 
