@@ -7,7 +7,7 @@ extern "C" {
 #include "item.h"
 }
 
-struct map;
+class MapDriver;
 
 /**
  * @brief The type of an item of the map, for example a street or a restaurant
@@ -50,7 +50,7 @@ struct ItemRef {
     ItemType type;
     int id_hi = 0;
     int id_lo = 0;
-    struct map *map = nullptr;
+    const MapDriver *map = nullptr;
 
     bool operator==(const ItemRef &) const = default;
 };
@@ -59,7 +59,7 @@ struct ItemRefHash {
     std::size_t operator()(const ItemRef &r) const noexcept {
         const std::size_t h1 = std::hash<int>{}(r.id_hi);
         const std::size_t h2 = std::hash<int>{}(r.id_lo);
-        const std::size_t h3 = std::hash<void *>{}(r.map);
+        const std::size_t h3 = std::hash<const void *>{}(r.map);
         return h1 ^ (h2 << 1) ^ (h3 << 2);
     }
 };

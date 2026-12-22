@@ -59,8 +59,8 @@ class TestTraffic : public QObject {
 
     QTemporaryDir m_dir;
     std::vector<VehicleProfile> m_profiles;
-    MapFixture::MapPtr m_map;
-    MapFixture::MapsetPtr m_mapset;
+    Map m_map;
+    MapSet m_mapset;
     std::unique_ptr<Router> m_router;
     std::unique_ptr<TrafficService> m_traffic;
     RouteResult m_base;
@@ -117,12 +117,12 @@ class TestTraffic : public QObject {
         QVERIFY(!path.isEmpty());
         m_map = MapFixture::open("textfile", path);
         QVERIFY(m_map);
-        m_mapset = MapFixture::mapset({m_map.get()});
+        m_mapset = MapSet({m_map});
     }
 
     void init() {
         m_router = std::make_unique<Router>();
-        m_router->setMapSet(MapSet(m_mapset.get()));
+        m_router->setMapSet(m_mapset);
         m_router->setProfile(profile("car"));
         m_router->setPosition(makePoint(48.1, 11.4975), projection_mg, false);
         m_router->setDestination({makePoint(48.1, 11.5125), projection_mg, {}}, false);
@@ -131,7 +131,7 @@ class TestTraffic : public QObject {
         QCOMPARE(m_base.segments.size(), std::size_t(3));
 
         m_traffic = std::make_unique<TrafficService>(*m_router);
-        m_traffic->setMapSet(MapSet(m_mapset.get()));
+        m_traffic->setMapSet(m_mapset);
     }
 
     void cleanup() {

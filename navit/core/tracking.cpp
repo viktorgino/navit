@@ -14,7 +14,6 @@ extern "C" {
 #include "attr.h"
 #include "config.h"
 #include "item.h"
-#include "map.h"
 }
 
 namespace {
@@ -161,17 +160,13 @@ void Tracking::refreshStreetMetadata(const std::optional<ItemRef> &ref) {
     m_cachedSpeedLimit = -1;
     m_cachedCountryId = 0;
 
-    if (!ref || !ref->map) return;
-
-    const MapRectPtr mr(map_rect_new(ref->map, nullptr));
-    if (!mr) return;
-    if (struct item *item = map_rect_get_item_byid(mr.get(), ref->id_hi, ref->id_lo)) {
-        MapItem mi(item, m_pro);
-        m_cachedStreetName = mi.text(attr_street_name);
-        m_cachedStreetNameSystematic = mi.text(attr_street_name_systematic);
-        if (const std::optional<int> ms = mi.number(attr_maxspeed)) m_cachedSpeedLimit = *ms;
-        if (const std::optional<int> cid = mi.number(attr_country_id)) m_cachedCountryId = *cid;
-    }
+    if (!ref) return;
+    SingleItem item(*ref, m_pro);
+    if (!item) return;
+    m_cachedStreetName = item->text(attr_street_name);
+    m_cachedStreetNameSystematic = item->text(attr_street_name_systematic);
+    m_cachedSpeedLimit = item->number(attr_maxspeed).value_or(m_cachedSpeedLimit);
+    m_cachedCountryId = item->number(attr_country_id).value_or(m_cachedCountryId);
 }
 
 int Tracking::angleDelta(int vehicleAngle, int streetAngle, int streetFlags) const {

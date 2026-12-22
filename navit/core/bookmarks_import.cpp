@@ -1,7 +1,5 @@
 #include "core/bookmarks_import.h"
 
-#include <memory>
-
 #include <QDir>
 #include <QFile>
 
@@ -9,28 +7,8 @@
 #include "core/logging.h"
 #include "core/map_set.h"
 
-extern "C" {
-#include "attr.h"
-#include "map.h"
-}
-
-namespace {
-struct MapDeleter {
-    void operator()(struct map *map) const { map_destroy(map); }
-};
-using MapPtr = std::unique_ptr<struct map, MapDeleter>;
-}  // namespace
-
-static MapPtr open_textfile(const QString &path) {
-    if (!QFile::exists(path)) return nullptr;
-    QByteArray type_text = "textfile", data_text = path.toUtf8();
-    struct attr type{}, data{};
-    type.type = attr_type;
-    type.u.str = type_text.data();
-    data.type = attr_data;
-    data.u.str = data_text.data();
-    struct attr *attrs[] = {&type, &data, nullptr};
-    return MapPtr(map_new(nullptr, attrs));
+static Map open_textfile(const QString &path) {
+    return QFile::exists(path) ? Map::open({.type = "textfile", .path = path}) : Map();
 }
 
 /** The last line tells if the navigation was stopped */
@@ -45,8 +23,8 @@ void import_old_bookmarks(BookmarksStore &store, const QString &folder) {
     QList<SavedPlace> favourites, recents;
     std::optional<SavedDestination> destination;
 
-    if (const MapPtr map = open_textfile(dir.filePath("bookmark.txt"))) {
-        MapCursor cursor({Map(map.get())});
+    if (const Map map = open_textfile(dir.filePath("bookmark.txt"))) {
+        MapCursor cursor({map});
         while (MapItem *item = cursor.next()) {
             const std::optional<Point2i> position = item->position();
             if (item->type() == type_bookmark && position)
@@ -55,8 +33,8 @@ void import_old_bookmarks(BookmarksStore &store, const QString &folder) {
     }
 
     const QString destinations = dir.filePath("destination.txt");
-    if (const MapPtr map = open_textfile(destinations)) {
-        MapCursor cursor({Map(map.get())});
+    if (const Map map = open_textfile(destinations)) {
+        MapCursor cursor({map});
         while (MapItem *item = cursor.next()) {
             const ItemType type = item->type();
             if (type == type_former_destination) {

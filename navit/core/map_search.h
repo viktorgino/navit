@@ -10,9 +10,6 @@
 #include "core/countries.h"
 #include "core/map_set.h"
 
-/** What is searched for. Each one needs a result of the level before. */
-enum class SearchLevel { Country, Town, Street, HouseNumber };
-
 /** @brief A country, town, street or house that was found */
 struct SearchResult {
     SearchLevel level = SearchLevel::Country;
@@ -57,7 +54,7 @@ using SearchProgress = std::function<bool()>;
 /**
  * @brief Search in maps
  *
- * @param maps See MapSet::files(), they can be read by several threads
+ * @param maps They can be read by several threads, see MapSet::maps()
  * @param found Is called with each result, before others are searched
  */
 void search_maps(

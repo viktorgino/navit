@@ -17,10 +17,7 @@ extern "C" {
 
 #include "coord.h"
 #include "attr.h"
-#include "map.h"
 #include "transform.h"
-
-#include "mapset.h"
 
 #include "callback.h"
 }

@@ -51,10 +51,6 @@ QString format_address(const std::vector<SearchResult> &path) {
 
 namespace {
 
-struct MapSearchDeleter {
-    void operator()(struct map_search *search) const { map_search_destroy(search); }
-};
-
 struct HouseNumberAttribute {
     enum attr_type type;
     int increment;
@@ -71,17 +67,6 @@ constexpr HouseNumberAttribute house_number_attributes[] = {
     {attr_house_number_interpolation_no_ends_incrmt_2, 2, false},
 };
 
-enum attr_type attribute(SearchLevel level) {
-    switch (level) {
-        case SearchLevel::Town:
-            return attr_town_or_district_name;
-        case SearchLevel::Street:
-            return attr_street_name;
-        default:
-            return attr_house_number;
-    }
-}
-
 std::optional<MapCoord> to_position(const std::optional<Point2i> &point, enum projection pro) {
     return point ? std::make_optional(MapCoord{*point, pro}) : std::nullopt;
 }
@@ -91,34 +76,30 @@ class ItemSearch {
    public:
     ItemSearch(
         const SearchRequest &request, const std::function<void(SearchResult)> &found, const SearchProgress &progress)
-        : m_request(request), m_found(found), m_progress(progress), m_text(request.text.toUtf8()) {}
+        : m_request(request), m_found(found), m_progress(progress) {}
 
     /** @return Whether the search should go on */
     bool search(const Map &map) {
-        const ItemRef &parent_ref = m_request.parent->item;
-        struct item parent{};
-        parent.type = parent_ref.type;
-        parent.id_hi = parent_ref.id_hi;
-        parent.id_lo = parent_ref.id_lo;
-        parent.map = parent_ref.map;
-        struct attr attr{};
-        attr.type = attribute(m_request.level);
-        attr.u.str = m_text.data();
-        const std::unique_ptr<struct map_search, MapSearchDeleter> search(
-            map_search_new(map.handle(), &parent, &attr, m_request.partial));
-        while (struct item *item = search ? map_search_get_item(search.get()) : nullptr) {
+        const ItemRef &parent = m_request.parent->item;
+        const std::unique_ptr<ItemReader> reader = map.driver().search(
+            {.level = m_request.level,
+             .parent = {parent.id_hi, parent.id_lo},
+             .text = m_request.text.toStdString(),
+             .partial = m_request.partial});
+        if (!reader) return true;
+        MapItem item(*reader, map.projection(), map.projection());
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
             if (!m_progress()) return false;
-            if (item == &busy_item) continue;
-            MapItem map_item(item, map.projection());
+            if (step == ItemReader::Step::Busy) continue;
             switch (m_request.level) {
                 case SearchLevel::Town:
-                    addTown(map_item, map);
+                    addTown(item, map);
                     break;
                 case SearchLevel::Street:
-                    addStreet(map_item, map);
+                    addStreet(item, map);
                     break;
                 default:
-                    addHouseNumbers(map_item, map);
+                    addHouseNumbers(item, map);
                     break;
             }
         }
@@ -129,17 +110,18 @@ class ItemSearch {
     const SearchRequest &m_request;
     const std::function<void(SearchResult)> &m_found;
     const SearchProgress &m_progress;
-    QByteArray m_text;
-    std::set<std::tuple<struct map *, int, int>> m_known; /**< Items that were already found */
+    std::set<std::tuple<const MapDriver *, int, int>> m_known; /**< Items that were already found */
 
     bool isKnown(const ItemRef &item) { return !m_known.emplace(item.map, item.id_hi, item.id_lo).second; }
 
     void addTown(MapItem &item, const Map &map) {
         ItemRef unique = item.ref();
         /* a town can have more than one name */
-        item.forEach(attr_town_streets_item, [&](const struct attr &attr) {
-            unique.id_hi = attr.u.item->id_hi;
-            unique.id_lo = attr.u.item->id_lo;
+        item.forEach(attr_town_streets_item, [&](const Attribute &attribute) {
+            const auto *streets = std::get_if<ItemLink>(&attribute.value);
+            if (!streets) return;
+            unique.id_hi = streets->id.hi;
+            unique.id_lo = streets->id.lo;
         });
         if (isKnown(unique)) return;
 
@@ -214,7 +196,7 @@ void search_maps(
     ItemSearch search(request, found, progress);
     for (const Map &map : maps) {
         /* the streets of a town are in the same map */
-        if (request.level != SearchLevel::Town && request.parent->item.map != map.handle()) continue;
+        if (request.level != SearchLevel::Town && request.parent->item.map != &map.driver()) continue;
         if (!search.search(map)) return;
     }
 }

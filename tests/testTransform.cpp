@@ -16,7 +16,6 @@ extern "C" {
 #include "coord.h"
 #include "file.h"
 #include "item.h"
-#include "map.h"
 #include "projection.h"
 #include "transform.h"
 #include "zipfile.h"
@@ -161,37 +160,17 @@ class TestTransform : public QObject {
 
         const QString fixturePath = QStringLiteral(NAVIT_TEST_DATA_DIR "/sample_test.bin");
         QVERIFY2(QFile::exists(fixturePath), qPrintable(fixturePath));
-        QByteArray dataBytes = fixturePath.toLocal8Bit();
-        char typeStr[] = "binfile";
-
-        struct attr typeAt{};
-        typeAt.type = attr_type;
-        typeAt.u.str = typeStr;
-        struct attr dataAt{};
-        dataAt.type = attr_data;
-        dataAt.u.str = dataBytes.data();
-        struct attr *attrs[] = {&typeAt, &dataAt, nullptr};
-
-        struct map *m = map_new(nullptr, attrs);
-        QVERIFY2(m != nullptr, "map_new failed for sample_test.bin");
-
-        struct map_rect *mr = map_rect_new(m, nullptr);
-        QVERIFY(mr != nullptr);
+        const Map map = Map::open({"binfile", fixturePath});
+        QVERIFY(map);
 
         bool foundStreet = false;
         bool foundCharger = false;
-        while (struct item *it = map_rect_get_item(mr)) {
-            struct attr label{};
-            if (it->type == type_street_1_city && item_attr_get(it, attr_label, &label)) {
-                if (QString::fromUtf8(label.u.str) == QStringLiteral("Test Street")) foundStreet = true;
-            }
-            if (it->type == type_poi_charging_station && item_attr_get(it, attr_label, &label)) {
-                if (QString::fromUtf8(label.u.str) == QStringLiteral("Test EV Charger")) foundCharger = true;
-            }
+        MapCursor cursor({map});
+        while (MapItem *item = cursor.next()) {
+            if (item->type() == type_street_1_city && item->text(attr_label) == "Test Street") foundStreet = true;
+            if (item->type() == type_poi_charging_station && item->text(attr_label) == "Test EV Charger")
+                foundCharger = true;
         }
-
-        map_rect_destroy(mr);
-        map_destroy(m);
 
         QVERIFY2(foundStreet, "Expected type_street_1_city 'Test Street' in sample_test.bin");
         QVERIFY2(foundCharger, "Expected type_poi_charging_station 'Test EV Charger' in sample_test.bin");

@@ -53,8 +53,8 @@ class TestNavigation : public QObject {
     }
 
     struct SyntheticMap {
-        MapFixture::MapPtr map;
-        MapFixture::MapsetPtr mapset;
+        Map map;
+        MapSet mapset;
     };
 
     SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
@@ -63,10 +63,9 @@ class TestNavigation : public QObject {
         if (!file.open(QIODevice::WriteOnly)) return {};
         file.write(content);
         file.close();
-        MapFixture::MapPtr map = MapFixture::open("textfile", path);
+        Map map = MapFixture::open("textfile", path);
         if (!map) return {};
-        MapFixture::MapsetPtr ms = MapFixture::mapset({map.get()});
-        return {std::move(map), std::move(ms)};
+        return {map, MapSet({map})};
     }
 
    private slots:
@@ -87,13 +86,12 @@ class TestNavigation : public QObject {
 
     /** Maneuver sequence on search_test.bin (Ringallee -> Hauptstraße -> Hafenweg + reverse + pedestrian) */
     void maneuverSequenceOnSearchTest() {
-        const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");
-        QVERIFY(map != nullptr);
-        const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
-        QVERIFY(mapset != nullptr);
+        const Map map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map);
+        const MapSet mapset({map});
 
         Router router;
-        router.setMapSet(MapSet(mapset.get()));
+        router.setMapSet(mapset);
         router.setProjection(projection_mg);
         router.setProfile(profile("car"));
 
@@ -159,11 +157,11 @@ class TestNavigation : public QObject {
             rbFlags + "\n11.5040 48.1050\n11.5050 48.1040\n";
 
         const SyntheticMap m = openTextMap("roundabout.txt", mapContent);
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         const auto checkExit = [&](double dstLat, double dstLng, int expectedExit, const QString &expectedStreet) {
             Router router;
-            router.setMapSet(MapSet(m.mapset.get()));
+            router.setMapSet(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             nav.setRouter(&router);
@@ -193,10 +191,10 @@ class TestNavigation : public QObject {
             "type=street_3_city street_name=\"Long Road\"\n11.5000 48.1000\n11.5000 48.1090\n"
             "type=street_3_city street_name=\"Turn Street\"\n11.5000 48.1090\n11.5050 48.1090\n"
             "type=street_3_city street_name=\"Straight On\"\n11.5000 48.1090\n11.5000 48.1120\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         Router router;
-        router.setMapSet(MapSet(m.mapset.get()));
+        router.setMapSet(m.mapset);
         router.setProfile(profile("car"));
 
         Navigation nav;

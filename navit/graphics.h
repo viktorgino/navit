@@ -58,7 +58,6 @@ struct container;
 struct graphics_font;
 struct graphics_image;
 struct display_list;
-struct mapset;
 
 /* This enum must be synchronized with the constants in NavitGraphics.java. */
 
@@ -144,7 +143,6 @@ struct graphics_image;
 struct item;
 struct itemgra;
 struct layout;
-struct mapset;
 struct point;
 struct point_rect;
 

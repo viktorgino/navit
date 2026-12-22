@@ -1,6 +1,7 @@
 #include <QObject>
 
 #include "NavitMapPlugin.h"
+#include "core/c_map_driver.h"
 
 extern "C" struct map_priv *map_new_binfile(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
 
@@ -10,8 +11,8 @@ class BinfileMapPlugin : public QObject, public NavitMapFactory {
     Q_INTERFACES(NavitMapFactory)
 
    public:
-    struct map_priv *create(struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) override {
-        return map_new_binfile(meth, attrs, cbl);
+    MapOpenResult open(const MapOptions &options) override {
+        return open_c_map(map_new_binfile, CMapValues::Binary, options);
     }
 };
 

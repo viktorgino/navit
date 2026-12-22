@@ -67,9 +67,8 @@ class TestDisplayList : public QObject {
         std::vector<displayitem> items;
         const PointList coords = {{1, 2}, {3, 4}};
 
-        TestItem source{{{attr_label, "Main Street"}, {attr_flags, nullptr, AF_ONEWAY}}};
-        source.item.type = type_street_1_city;
-        MapItem street(&source.item);
+        TestItem source(type_street_1_city, {{attr_label, "Main Street"}, {attr_flags, AF_ONEWAY}});
+        MapItem street(source);
         dl.display_add(items, street, coords);
         QCOMPARE(items.size(), size_t(1));
         QCOMPARE(items[0].label, "Main Street");
@@ -80,46 +79,34 @@ class TestDisplayList : public QObject {
         QVERIFY(items[0].coords[1] == (Point2i{3, 4}));
 
         // the icon doesn't end up in the label, regardless of the order of the attributes
-        TestItem poi{{{attr_label, "My POI"}, {attr_icon_src, "shop.svg"}}};
-        poi.item.type = type_poi_custom0;
-        MapItem custom(&poi.item);
+        TestItem poi(type_poi_custom0, {{attr_label, "My POI"}, {attr_icon_src, "shop.svg"}});
+        MapItem custom(poi);
         dl.display_add(items, custom, std::span(coords).first(1));
         QCOMPARE(items[1].label, "My POI");
         QCOMPARE(items[1].icon_src, "shop.svg");
     }
 
    private:
-    /** An item with a list of attributes, that can only be read forward like the ones of a map */
-    struct TestItem {
-        struct Attribute {
-            enum attr_type type;
-            const char *text;
-            int number = 0;
-        };
-        std::vector<Attribute> attributes;
-        size_t position = 0;
-        struct item_methods methods{};
-        struct item item{};
-
-        explicit TestItem(std::vector<Attribute> attributes) : attributes(std::move(attributes)) {
-            methods.item_attr_rewind = [](void *data) { static_cast<TestItem *>(data)->position = 0; };
-            methods.item_attr_get = [](void *data, enum attr_type type, struct attr *attr) {
-                auto *self = static_cast<TestItem *>(data);
-                while (self->position < self->attributes.size()) {
-                    const Attribute &current = self->attributes[self->position++];
-                    if (current.type != type) continue;
-                    attr->type = type;
-                    if (current.text)
-                        attr->u.str = const_cast<char *>(current.text);
-                    else
-                        attr->u.num = current.number;
-                    return 1;
-                }
-                return 0;
-            };
-            item.meth = &methods;
-            item.priv_data = this;
+    /** An item with a list of attributes */
+    class TestItem : public ItemReader {
+       public:
+        TestItem(ItemType type, std::vector<Attribute> attributes)
+            : ItemReader(nullptr), m_attributes(std::move(attributes)) {
+            m_item.type = type;
         }
+        Step next() override { return Step::End; }
+        bool find(ItemId) override { return false; }
+        std::span<const Point2i> coords() override { return {}; }
+        bool attribute(enum attr_type type, std::size_t &position, Attribute &result) override {
+            while (position < m_attributes.size()) {
+                result = m_attributes[position++];
+                if (type == attr_any || result.type == type) return true;
+            }
+            return false;
+        }
+
+       private:
+        std::vector<Attribute> m_attributes;
     };
 
     /** Only for operations that never use the graphics */

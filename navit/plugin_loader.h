@@ -19,8 +19,6 @@
 
 extern "C" {
 #include "debug.h"
-#include "mapset.h"
-#include "map.h"
 }
 
 class PluginLoader : public QObject {
@@ -41,9 +39,9 @@ class PluginLoader : public QObject {
     TrafficService *getTraffic();
 #endif
     Vehicle *getVehicle();
-    mapset *getMapset();
-
-    const std::vector<MapSetPtr> &getMapsets() const;
+    /** The last one of the configuration is used, it is empty if there is none */
+    MapSet getMapset() const { return m_mapsets.empty() ? MapSet() : m_mapsets.back(); }
+    const std::vector<MapSet> &getMapsets() const { return m_mapsets; }
 
     /** Get the vehicles that are enabled, only one of them exists. They belong to the configuration. */
     QList<const NavitVehicleConfig *> vehicleConfigs() const;
@@ -58,10 +56,9 @@ class PluginLoader : public QObject {
     NavitInterface &m_navit;
 
     /* The order matters, because the last one is destroyed first: the vehicle has to close its connection before
-     * anything that it reports to is gone, and everything that reads the maps has to be gone before they are closed. */
+     * anything that it reports to is gone. */
     std::unique_ptr<SpeechService> m_current_speech;
-    std::vector<MapSetPtr> m_mapsets;
-    mapset *m_current_mapset = nullptr; /**< One of m_mapsets */
+    std::vector<MapSet> m_mapsets;
     std::unique_ptr<Tracking> m_current_tracking;
     std::unique_ptr<Router> m_current_route;
     std::unique_ptr<Navigation> m_current_navigation;

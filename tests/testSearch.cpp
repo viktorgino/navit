@@ -70,7 +70,6 @@ class SearchRecorder {
 class TestSearch : public QObject {
     Q_OBJECT
 
-    MapFixture::MapPtr m_map;
     std::vector<Map> m_maps;
 
     SearchResult germany() const { return SearchResult::fromCountry(*find_country("DE")); }
@@ -78,11 +77,10 @@ class TestSearch : public QObject {
    private slots:
     void initTestCase() {
         QVERIFY(MapFixture::init());
-        m_map = MapFixture::open("binfile", "search_test.bin");
-        QVERIFY(m_map);
-        m_maps = {Map(m_map.get())};
+        const Map map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map);
+        m_maps = {map};
     }
-    void cleanupTestCase() { m_map.reset(); }
 
     /** The results are the same as the ones of the C code that was used before, except for the rounding of positions */
     void matchesGolden() {

@@ -50,7 +50,6 @@ extern "C" {
     struct attr_iter;
     struct callback;
     struct coord_rect;
-    struct mapset;
     struct transformation;
     struct item;
 
@@ -79,7 +78,7 @@ class Navit : public QObject, public NavitInterface {
     const VehicleProfile *getVehicleProfile() const override { return m_vehicleprofile; }
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) override;
-    struct mapset *get_mapset() override;
+    MapSet get_mapset() override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
     int set_attr(struct attr *attr) override;
@@ -113,8 +112,8 @@ class Navit : public QObject, public NavitInterface {
     Layout *getCurrentLayout() override;
     std::vector<Layout *> getLayouts() override;
     void setLayerActive(const QString &name, bool active) override;
-    const QVector<map *> getMaps() override;
-    void setMapActive(struct map *map, bool active) override;
+    std::vector<Map> getMaps() override;
+    void setMapActive(Map map, bool active) override;
 
     bool setVehicle(const QString &name) override;
     QString getVehicleName() const override;

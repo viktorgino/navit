@@ -52,14 +52,11 @@ extern "C" {
 #include "callback.h"
 #include "item.h"
 #include "projection.h"
-#include "map.h"
-#include "mapset.h"
 #include "coord.h"
 #include "point.h"
 #include "transform.h"
 #include "file.h"
 #include "navit_nls.h"
-#include "map.h"
 #include "util.h"
 #include "attr.h"
 #ifdef HAVE_API_WIN32_BASE
@@ -149,23 +146,10 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 #endif
 }
 
-// m_plugins.getMapset()
-
-/**
- * @brief Get the current mapset
- *
- * @param this_ The navit instance
- *
- * @return A pointer to the current mapset
- */
-struct mapset *Navit::get_mapset() {
-    if (m_plugins.getMapsets().size() > 0) {
-        return m_plugins.getMapset();
-    }
-    else {
+MapSet Navit::get_mapset() {
+    if (m_plugins.getMapsets().empty())
         qCCritical(lcCore, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
-    }
-    return nullptr;
+    return m_plugins.getMapset();
 }
 
 Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
@@ -289,10 +273,13 @@ int Navit::restrict_to_range(int value, int min, int max) {
     return value;
 }
 
+/** The largest distance from the center of the world to the edge of a map, in projection_mg */
+static constexpr int world_half_size = 20000000;
+
 Point2i Navit::restrict_map_center_to_world_boundingbox(Point2i center) {
     return {
-        restrict_to_range(center.x, WORLD_BOUNDINGBOX_MIN_X, WORLD_BOUNDINGBOX_MAX_X),
-        restrict_to_range(center.y, WORLD_BOUNDINGBOX_MIN_Y, WORLD_BOUNDINGBOX_MAX_Y)};
+        restrict_to_range(center.x, -world_half_size, world_half_size),
+        restrict_to_range(center.y, -world_half_size, world_half_size)};
 }
 
 /**
@@ -746,35 +733,28 @@ void Navit::load_dynamic_mapsets() {
         exit(1);
     }
 
-    struct mapset *mapset = m_plugins.getMapset();
+    const MapSet mapset = m_plugins.getMapset();
     if (Router *router = m_plugins.getRoute()) {
-        router->setMapSet(MapSet(mapset));
+        router->setMapSet(mapset);
         router->setProjection(m_trans.pro());
     }
     if (Tracking *tracking = m_plugins.getTracking()) {
-        tracking->setMapSet(MapSet(mapset));
+        tracking->setMapSet(mapset);
         if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
 #ifdef NAVIT_ENABLE_TRAFFIC
-    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMapSet(MapSet(mapset));
+    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMapSet(mapset);
 #endif
 
     resume_navigation();
 }
 
-const QVector<map *> Navit::getMaps() {
-    QVector<map *> ret;
-    for (const Map &map : MapSet(m_plugins.getMapset()).maps(MapUse::Any)) ret.append(map.handle());
-    return ret;
-}
+std::vector<Map> Navit::getMaps() { return m_plugins.getMapset().maps(MapUse::Any); }
 
-void Navit::setMapActive(struct map *map, bool active) {
-    CoreThread::run([this, map, active] {
-        struct attr attr{};
-        attr.type = attr_active;
-        attr.u.num = active;
-        map_set_attr(map, &attr);
+void Navit::setMapActive(Map map, bool active) {
+    CoreThread::run([this, map, active]() mutable {
+        map.setActive(active);
         emit m_signals.mapsChanged();
         requestDraw();
     });
@@ -1196,16 +1176,6 @@ int Navit::get_attr(enum attr_type type, struct attr *attr, struct attr_iter *it
             if (!m_plugins.getVehicle()) return 0;
             if (!m_plugins.getVehicle()) return 0;
             attr->u.num = m_plugins.getVehicle()->getFollowCursor();
-            break;
-        case attr_mapset:
-            if (m_plugins.getMapsets().size() > 0) {
-                attr->u.mapset = m_plugins.getMapset();
-                ret = 1;
-            }
-            else {
-                qCWarning(lcCore) << "No mapsets";
-                return 0;
-            }
             break;
         case attr_orientation:
             attr->u.num = m_config.orientation;
@@ -1734,20 +1704,6 @@ Navit::~Navit() {
     qCDebug(lcCore, "enter %p", this);
     shutdown();
     m_displaylist.draw_cancel();
-
-    for (const MapSetPtr &mapset : m_plugins.getMapsets()) {
-        /* Remove the traffic maps (identified by the `attr_traffic` attribute), if any */
-        for (const Map &map : MapSet(mapset.get()).maps(MapUse::Any)) {
-            struct attr attr;
-            if (!map_get_attr(map.handle(), attr_traffic, &attr, nullptr)) continue;
-            attr.type = attr_map;
-            attr.u.map = map.handle();
-            mapset_remove_attr(mapset.get(), &attr);
-            attr_free_content(&attr);
-        }
-    }
-
-    // attr_list_free(m_navit_object.attrs);
 
     m_bookmarks.setCenter(to_geo(m_trans.pro(), m_trans.center()));
 }

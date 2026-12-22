@@ -306,7 +306,7 @@ std::vector<TrafficService::Match> TrafficService::matchPoint(Point2i point) con
     const double tolerance = kPointTolerance * mercator_scale(point.y);
     double best = tolerance * tolerance;
     const std::vector<Street> streets =
-        read_streets(m_mapset.files(MapUse::Route), profile, std::span(&sample, 1), kPointTolerance);
+        read_streets(m_mapset.maps(MapUse::Route), profile, std::span(&sample, 1), kPointTolerance);
     const Street *nearest = nullptr;
     for (const Street &street : streets) {
         if (!profile.allows(street.flags, true) && !profile.allows(street.flags, false)) continue;
@@ -328,7 +328,7 @@ std::vector<TrafficService::Match> TrafficService::matchLine(const PointList &li
     };
 
     const VehicleProfile &profile = *m_router.profile();
-    const std::vector<Map> maps = m_mapset.files(MapUse::Route);
+    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
     const double line_length = polyline_length(projection_mg, line);
     const std::vector<Sample> samples = make_samples(line, line_length);
     if (samples.empty()) return {};

@@ -275,7 +275,10 @@ extern "C" {
 
     struct map_selection;
     struct pcoord;
-    struct map *map_new(struct attr *parent, struct attr **attrs);
+    struct callback_list;
+    typedef struct map_priv *(*map_create_function)(
+        struct map_methods *meth, struct attr **attrs, struct callback_list *cbl);
+    struct map *map_new(map_create_function create, struct attr **attrs);
     struct map *map_ref(struct map *m);
     void map_unref(struct map *m);
     int map_get_attr(struct map *this_, enum attr_type type, struct attr *attr, struct attr_iter *iter);

@@ -26,7 +26,6 @@
 #include <math.h>
 #include "config.h"
 #include "debug.h"
-#include "plugin.h"
 #include "projection.h"
 #include "item.h"
 #include "map.h"

@@ -6,8 +6,6 @@
 
 #include "navitcontroller.h"
 
-struct map;
-
 /**
  * @brief The base of the models for menus with options that can be active
  *
@@ -99,7 +97,7 @@ class NavitMapsModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 
    private:
-    QList<struct map *> m_maps; /**< They exist as long as Navit */
+    std::vector<Map> m_maps;
 };
 
 class NavitVehicleProfilesModel : public NavitOptionsModel {

@@ -9,7 +9,7 @@
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
     std::vector<Map> maps;
-    CoreThread::run([&] { maps = MapSet(navit.get_mapset()).files(use); }, true);
+    CoreThread::run([&] { maps = navit.get_mapset().maps(use); }, true);
     return maps;
 }
 

@@ -4,11 +4,6 @@
 
 #include "core/core_thread.h"
 
-extern "C" {
-#include "attr.h"
-#include "map.h"
-}
-
 QHash<int, QByteArray> NavitOptionsModel::roleNames() const {
     return {{NameRole, "name"}, {ActionRole, "action"}, {ImageUrlRole, "imageUrl"}, {ActiveRole, "active"}};
 }
@@ -104,16 +99,6 @@ void NavitLayersModel::apply(NavitInterface &navit, int, const Option &option) {
 #pragma endregion
 #pragma region Maps
 
-static QString map_label(struct map *map) {
-    struct attr attr;
-    if (map_get_attr(map, attr_description, &attr, nullptr)) return QString::fromUtf8(attr.u.str);
-    QStringList parts;
-    for (enum attr_type type : {attr_type, attr_data}) {
-        if (map_get_attr(map, type, &attr, nullptr)) parts << QString::fromUtf8(attr.u.str);
-    }
-    return parts.join(':');
-}
-
 void NavitMapsModel::connectSignals(const NavitSignals &signal) {
     connect(&signal, &NavitSignals::mapsChanged, this, &NavitMapsModel::update);
 }
@@ -124,11 +109,7 @@ QList<NavitOptionsModel::Option> NavitMapsModel::read(NavitInterface &navit) {
     CoreThread::run(
         [&] {
             m_maps = navit.getMaps();
-            for (struct map *map : m_maps) {
-                struct attr active;
-                map_get_attr(map, attr_active, &active, nullptr);
-                ret.append({map_label(map), active.u.num != 0});
-            }
+            for (const Map &map : m_maps) ret.append({map.options().type + ':' + map.options().path, map.isActive()});
         },
         true);
     return ret;

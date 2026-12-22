@@ -32,6 +32,7 @@ add_library(
     attr.c
     callback.c
     core/c_collections.cpp
+    core/c_map_driver.cpp
     core/c_memory.cpp
     core/coord_c.cpp
     core/coordinates.cpp
@@ -75,7 +76,6 @@ add_library(
     item.c
     map.c
     linguistics.cpp
-    mapset.c
     navit.cpp
     navit_object.c
     core/geo_coord.h

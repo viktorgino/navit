@@ -9,14 +9,9 @@
 #include "NavitSpeechPlugin.h"
 #include "NavitTrafficPlugin.h"
 #include "config_loader.h"
+#include "core/map_set.h"
 #include "core/plugin_registry.h"
 #include "runtime_paths.h"
-
-extern "C" {
-#include "attr.h"
-#include "map.h"
-#include "plugin.h"
-}
 
 #if defined(Q_OS_WIN)
 #define SUFFIX ".dll"
@@ -25,16 +20,6 @@ extern "C" {
 #else
 #define SUFFIX ".so"
 #endif
-
-static int s_opened = 0;
-
-static void destroy_test_map(struct map_priv *) { s_opened--; }
-
-static struct map_priv *new_test_map(struct map_methods *meth, struct attr **, struct callback_list *) {
-    meth->map_destroy = destroy_test_map;
-    s_opened++;
-    return reinterpret_cast<struct map_priv *>(&s_opened);
-}
 
 class TestPlugins : public QObject {
     Q_OBJECT
@@ -48,15 +33,7 @@ class TestPlugins : public QObject {
         return ret;
     }
 
-    static struct map *open_map(const char *type) {
-        struct attr type_attr, data_attr;
-        type_attr.type = attr_type;
-        type_attr.u.str = const_cast<char *>(type);
-        data_attr.type = attr_data;
-        data_attr.u.str = const_cast<char *>("does_not_exist");
-        struct attr *attrs[] = {&type_attr, &data_attr, nullptr};
-        return map_new(nullptr, attrs);
-    }
+    static Map open_map(const char *type) { return Map::open({type, "does_not_exist"}); }
 
    private slots:
     void initTestCase() {
@@ -142,19 +119,10 @@ class TestPlugins : public QObject {
         QCOMPARE(registry.types<NavitMapFactory>(), types);
         QCOMPARE(registry.find<NavitMapFactory>("textfile"), factory);
 
-        struct map *map = open_map("textfile");
+        const Map map = open_map("textfile");
         QVERIFY(map);
-        map_destroy(map);
+        QCOMPARE(map.options().type, "textfile");
         QVERIFY(!open_map("binfile")); /* there is no such file */
-    }
-
-    void coreProvidesMaps() {
-        map_type_register("test", new_test_map);
-        struct map *map = open_map("test");
-        QVERIFY(map);
-        QCOMPARE(s_opened, 1);
-        map_destroy(map);
-        QCOMPARE(s_opened, 0);
     }
 };
 

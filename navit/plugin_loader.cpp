@@ -5,10 +5,6 @@
 #include <QStandardPaths>
 #include <algorithm>
 
-extern "C" {
-#include "navit_object.h"
-}
-
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface &navit, QObject *parent)
     : QObject(parent), m_navitConfig(navitConfig), m_navit(navit) {
     loadDebug(m_navitConfig.debug);
@@ -141,48 +137,23 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 }
 
 void PluginLoader::loadMapsets(const std::vector<NavitMapset> &mapsets) {
-    for (const NavitMapset &mapset : mapsets) {
-        struct attr *empty_attrs[] = {nullptr};
-        MapSetPtr ms(mapset_new(nullptr, empty_attrs));
-        if (!ms) continue;
-
-        for (const NavitMap &map : mapset.maps) {
+    for (const NavitMapset &config : mapsets) {
+        MapSet &mapset = m_mapsets.emplace_back();
+        for (const NavitMap &map : config.maps) {
             if (!map.enabled) continue;
 
-            QString resolvedData = map.data;
-            if (resolvedData.contains("$NAVIT_USER_DATADIR")) {
+            MapOptions options{.type = map.type, .path = map.data};
+            if (options.path.contains("$NAVIT_USER_DATADIR")) {
                 QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
                 if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-                resolvedData.replace("$NAVIT_USER_DATADIR", dataDir);
+                options.path.replace("$NAVIT_USER_DATADIR", dataDir);
             }
-
-            if (map.type.isEmpty() || resolvedData.isEmpty()) {
+            if (options.type.isEmpty() || options.path.isEmpty()) {
                 qCWarning(lcConfig) << "Skipping map with empty type or data path";
                 continue;
             }
-
-            QByteArray typeBytes = map.type.toLocal8Bit();
-            QByteArray dataBytes = resolvedData.toLocal8Bit();
-
-            struct attr map_attr{};
-            struct attr type_at{};
-            struct attr data_at{};
-            type_at.type = attr_type;
-            type_at.u.str = typeBytes.data();
-            data_at.type = attr_data;
-            data_at.u.str = dataBytes.data();
-
-            struct attr *map_attrs[] = {&type_at, &data_at, nullptr};
-
-            map_attr.type = attr_map;
-            map_attr.u.map = map_new(nullptr, map_attrs);
-            if (map_attr.u.map) {
-                mapset_add_attr(ms.get(), &map_attr);
-                navit_object_unref(reinterpret_cast<navit_object *>(map_attr.u.map)); /* it belongs to the mapset */
-            }
+            if (Map opened = Map::open(options)) mapset.add(std::move(opened));
         }
-        m_current_mapset = ms.get();
-        m_mapsets.push_back(std::move(ms));
     }
 }
 
@@ -199,9 +170,5 @@ TrafficService *PluginLoader::getTraffic() { return m_current_traffic.get(); }
 #endif
 
 Vehicle *PluginLoader::getVehicle() { return m_vehicle.get(); }
-
-const std::vector<MapSetPtr> &PluginLoader::getMapsets() const { return m_mapsets; }
-
-mapset *PluginLoader::getMapset() { return m_current_mapset; }
 
 void PluginLoader::destroyVehicle() { m_vehicle.reset(); }

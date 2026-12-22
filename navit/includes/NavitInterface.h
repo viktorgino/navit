@@ -17,6 +17,7 @@
 #include "includes/common.h"
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
+#include "core/map_set.h"
 #include "core/vehicle_profile.h"
 
 /** The position in the attributes that exist more than once, see NavitInterface::get_attr() */
@@ -55,7 +56,8 @@ class NavitInterface {
     /** They stay the same as long as this object exists, can be called from any thread */
     virtual const std::vector<VehicleProfile> &getVehicleProfiles() const = 0;
     virtual int get_attr(enum attr_type type, struct attr *attr, struct attr_iter *iter) = 0;
-    virtual struct mapset *get_mapset() = 0;
+    /** The maps that are used, only for the thread of the core */
+    virtual MapSet get_mapset() = 0;
     virtual Tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
     virtual int set_attr(struct attr *attr) = 0;
@@ -119,9 +121,10 @@ class NavitInterface {
     virtual std::vector<Layout *> getLayouts() = 0;
     /** Show or hide a layer of the current layout, NavitSignals::layersChanged() is emitted afterwards */
     virtual void setLayerActive(const QString &name, bool active) = 0;
-    virtual const QVector<map *> getMaps() = 0;
+    /** All maps, also the ones that are not active */
+    virtual std::vector<Map> getMaps() = 0;
     /** Use a map or not, NavitSignals::mapsChanged() is emitted afterwards */
-    virtual void setMapActive(struct map *map, bool active) = 0;
+    virtual void setMapActive(Map map, bool active) = 0;
 
     static struct attr_iter *attr_iter_new() { return new struct attr_iter; }
 

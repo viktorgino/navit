@@ -1,7 +1,6 @@
 #include "core/plugin_registry.h"
 
 #include <algorithm>
-#include <map>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -10,7 +9,6 @@
 #include "NavitMapPlugin.h"
 #include "NavitSpeechPlugin.h"
 #include "core/logging.h"
-#include "plugin.h"
 #include "runtime_paths.h"
 
 PluginRegistry &PluginRegistry::instance() {
@@ -80,24 +78,4 @@ QStringList PluginRegistry::types(const char *iid) const {
         if (plugin.iid == iid) ret += plugin.types;
     }
     return ret;
-}
-
-/* Interface for C, see plugin.h */
-
-/** The maps that are created by the core, like the one of the route */
-static std::map<QByteArray, map_type_function> &core_map_types() {
-    static std::map<QByteArray, map_type_function> types;
-    return types;
-}
-
-void map_type_register(const char *type, map_type_function function) { core_map_types()[type] = function; }
-
-struct map_priv *map_type_new(
-    const char *type, struct map_methods *meth, struct attr **attrs, struct callback_list *cbl) {
-    const auto it = core_map_types().find(type);
-    if (it != core_map_types().end()) return it->second(meth, attrs, cbl);
-    if (auto *factory = PluginRegistry::instance().find<NavitMapFactory>(QString::fromUtf8(type)))
-        return factory->create(meth, attrs, cbl);
-    qCCritical(lcMap) << "There is no plugin for maps of the type" << type;
-    return nullptr;
 }

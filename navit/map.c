@@ -23,8 +23,7 @@
  *
  * This file contains the code that makes navit able to load maps. Because
  * navit is able to open maps in different formats, this code does not handle
- * any map format itself. This is done by map plugins which register to this
- * code by calling map_type_register(), or implement NavitMapFactory.
+ * any map format itself. This is done by map plugins, see core/c_map_driver.h.
  *
  * When opening a new map, the map plugin will return a pointer to a map_priv
  * struct, which can be defined by the map plugin and contains whatever private
@@ -46,7 +45,6 @@
 #include "item.h"
 #include "map.h"
 #include "transform.h"
-#include "plugin.h"
 #include "callback.h"
 #include "navit_object.h"
 
@@ -65,31 +63,17 @@ struct map_rect {
 /**
  * @brief Opens a new map
  *
- * This function opens a new map based on the attributes passed. This function
- * takes the attribute "attr_type" to determine which type of map to open and passes
- * all attributes to the map plugin's function that was specified in the
- * map_type_register() call, or to find the plugin that implements NavitMapFactory.
- *
- * Note that every plugin should accept an attribute of type "attr_data" to be passed
- * with the filename of the map to be opened as value.
- *
- * @param attrs Attributes specifying which map to open, see description
+ * @param create The function of the driver
+ * @param attrs Attributes for the driver, attr_data is the location of the map
  * @return The opened map or NULL on failure
  */
-struct map *map_new(struct attr *parent, struct attr **attrs) {
-    struct map *m;
-    struct attr *type = attr_search(attrs, attr_type);
-
-    if (!type) {
-        dbg(lvl_error, "missing type");
-        return NULL;
-    }
-    m = c_new0(struct map, 1);
+struct map *map_new(map_create_function create, struct attr **attrs) {
+    struct map *m = c_new0(struct map, 1);
     m->attrs = attr_list_dup(attrs);
     m->func = &map_func;
     navit_object_ref((struct navit_object *)m);
     m->attr_cbl = callback_list_new();
-    m->priv = map_type_new(type->u.str, &m->meth, attrs, m->attr_cbl);
+    m->priv = create(&m->meth, attrs, m->attr_cbl);
     if (!m->priv) {
         map_destroy(m);
         m = NULL;
@@ -439,7 +423,7 @@ int map_priv_is(struct map *map, struct map_priv *priv) { return (map->priv == p
 
 struct object_func map_func = {
     attr_map,
-    (object_func_new)map_new,
+    (object_func_new)NULL,
     (object_func_get_attr)map_get_attr,
     (object_func_iter_new)NULL,
     (object_func_iter_destroy)NULL,

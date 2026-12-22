@@ -60,8 +60,8 @@ class TestTracking : public QObject {
     }
 
     struct SyntheticMap {
-        MapFixture::MapPtr map;
-        MapFixture::MapsetPtr mapset;
+        Map map;
+        MapSet mapset;
     };
 
     SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
@@ -70,10 +70,9 @@ class TestTracking : public QObject {
         if (!file.open(QIODevice::WriteOnly)) return {};
         file.write(content);
         file.close();
-        MapFixture::MapPtr map = MapFixture::open("textfile", path);
+        Map map = MapFixture::open("textfile", path);
         if (!map) return {};
-        MapFixture::MapsetPtr ms = MapFixture::mapset({map.get()});
-        return {std::move(map), std::move(ms)};
+        return {map, MapSet({map})};
     }
 
    private slots:
@@ -92,13 +91,12 @@ class TestTracking : public QObject {
 
     /** Verifies exact regression parity with legacy track.c on search_test.bin */
     void goldenTrace() {
-        const MapFixture::MapPtr map = MapFixture::open("binfile", "search_test.bin");
-        QVERIFY(map != nullptr);
-        const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
-        QVERIFY(mapset != nullptr);
+        const Map map = MapFixture::open("binfile", "search_test.bin");
+        QVERIFY(map);
+        const MapSet mapset({map});
 
         Tracking tracking;
-        tracking.setMapSet(MapSet(mapset.get()));
+        tracking.setMapSet(mapset);
         tracking.setProfile(profile("car"));
         tracking.setProjection(projection_mg);
 
@@ -165,10 +163,10 @@ class TestTracking : public QObject {
                 "\n"
                 "11.5000 48.1000\n"
                 "11.5050 48.1000\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setMapSet(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Fix offset ~8 m north of the east-west road centerline
@@ -200,10 +198,10 @@ class TestTracking : public QObject {
                 "\n"
                 "11.5000 48.10012\n"
                 "11.5050 48.10012\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setMapSet(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Midpoint between both carriageways, heading east -> must snap to Eastbound
@@ -224,10 +222,10 @@ class TestTracking : public QObject {
                              "\n"
                              "11.5000 48.1000\n"
                              "11.5040 48.1000\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setMapSet(m.mapset);
         tracking.setProfile(profile("car"));
 
         tracking.update(makeFix(48.1000, 11.5015, 35.0, 90.0));
@@ -259,12 +257,12 @@ class TestTracking : public QObject {
                               "\n"
                               "11.5060 48.1000\n"
                               "11.5080 48.1000\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         TrackingConfig cfg;
         cfg.tunnelExtrapolation = 10;  // 1.0 s step
         Tracking tracking(cfg);
-        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setMapSet(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Surface approach
@@ -297,12 +295,12 @@ class TestTracking : public QObject {
                              "\n"
                              "11.5000 48.1000\n"
                              "11.5000 48.1050\n");
-        QVERIFY(m.map && m.mapset);
+        QVERIFY(m.map);
 
         TrackingConfig cfg;
         cfg.cdfHistSize = 4;
         Tracking tracking(cfg);
-        tracking.setMapSet(MapSet(m.mapset.get()));
+        tracking.setMapSet(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Feed oscillating headings around North (0 deg): 350, 10, 352, 8 -> circular mean ~0 deg

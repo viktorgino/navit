@@ -27,7 +27,7 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     explicit SearchService(QObject *parent = nullptr);
     ~SearchService() override;
 
-    /** @param maps See MapSet::files() */
+    /** @param maps See MapSet::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
     void searchPois(std::vector<Map> maps, PoiRequest request);
     void cancel();

@@ -57,10 +57,10 @@ class TestVehicleProfiles : public QObject {
             street + "\n0.0000 51.5000\n0.0100 51.5000\n");
         file.close();
 
-        const MapFixture::MapPtr map = MapFixture::open("textfile", file.fileName());
-        const MapFixture::MapsetPtr mapset = MapFixture::mapset({map.get()});
+        const Map map = MapFixture::open("textfile", file.fileName());
+        const MapSet mapset({map});
         Router router;
-        router.setMapSet(MapSet(mapset.get()));
+        router.setMapSet(mapset);
         router.setProjection(projection_mg);
         router.setProfile(&profile);
         if (!router.profile()) return {};

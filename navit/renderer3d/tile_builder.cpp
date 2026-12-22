@@ -25,8 +25,6 @@ extern "C" {
 #include "attr.h"
 #include "coord.h"
 #include "item.h"
-#include "map.h"
-#include "mapset.h"
 #include "projection.h"
 #include "transform.h"
 }

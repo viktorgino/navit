@@ -31,7 +31,6 @@
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -54,8 +53,6 @@
 #include "map_fixture.h"
 
 namespace {
-
-using MapFixture::MapPtr;
 
 /** So many items of a selection are in the golden file as text, there is only a hash of the other ones */
 constexpr qsizetype listed_items = 100;
@@ -165,18 +162,12 @@ void append_hex(std::string &text, quint32 number) {
     text.append(buffer, std::to_chars(buffer, buffer + sizeof(buffer), number, 16).ptr);
 }
 
-/** How a driver hands out the values of the attributes */
-enum class Values {
-    Binary, /**< As they are in a binfile */
-    Text,   /**< A number for the attributes that are of the type int, a text for all other ones */
-};
-
 /** An item as text, and what is counted of it */
 struct ItemText {
     std::string text; /**< `type id_hi:id_lo x,y x,y name=value name=value` */
     quint64 coords = 0;
     quint64 attrs = 0;
-    std::optional<struct coord> first;
+    std::optional<Point2i> first;
 };
 
 struct Counts {
@@ -203,8 +194,7 @@ struct Counts {
 
 /** An item that is read again by its id */
 struct Sample {
-    int id_hi;
-    int id_lo;
+    ItemId id;
     quint64 hash;
 };
 
@@ -216,70 +206,63 @@ struct Dump {
     bool complete = true;        /**< False if there were more items than the limit */
     std::vector<Sample> samples; /**< Every item of which the number is a multiple of sample_step */
     quint64 sample_step = 1;
-    std::vector<int> countries;              /**< The ones that have an index for the search */
-    std::optional<struct coord> town;        /**< The largest one */
-    enum item_type town_type = type_none;    /**< Of the largest town */
-    std::optional<struct coord_rect> bounds; /**< Around the first coordinate of each item */
+    std::vector<int> countries;      /**< The ones that have an index for the search */
+    std::optional<Point2i> town;     /**< The largest one */
+    ItemType town_type;              /**< Of the largest town */
+    std::optional<CoordRect> bounds; /**< Around the first coordinate of each item */
 };
 
 /** Reads the items of a map as text */
 class MapReader {
    public:
-    MapReader(struct map *map, Values values) : m_map(map), m_values(values) {}
+    explicit MapReader(const Map &map) : m_map(map) {}
 
-    const std::string &itemName(enum item_type type) {
+    const std::string &itemName(ItemType type) {
         return name(m_item_names, static_cast<quint32>(type), [&] { return item_to_name(type); });
     }
 
-    const ItemText &describe(struct item *item) {
+    const ItemText &describe(ItemReader &reader) {
         ItemText &ret = m_item;
-        ret.text = itemName(item->type);
+        ret.text = itemName(reader.item().type);
         ret.text += ' ';
-        append_hex(ret.text, static_cast<quint32>(item->id_hi));
-        ret.text += ':';
-        append_hex(ret.text, static_cast<quint32>(item->id_lo));
+        appendId(ret.text, {reader.item().id_hi, reader.item().id_lo}, ':');
 
-        ret.coords = 0;
-        ret.first.reset();
-        struct coord coords[256];
-        item_coord_rewind(item);
-        for (int count; (count = item_coord_get(item, coords, 256)) > 0;) {
-            if (!ret.coords) ret.first = coords[0];
-            ret.coords += count;
-            for (int i = 0; i < count; i++) appendCoord(ret.text, coords[i].x, coords[i].y);
-        }
+        const std::span<const Point2i> coords = reader.coords();
+        ret.coords = coords.size();
+        ret.first = coords.empty() ? std::nullopt : std::make_optional(coords.front());
+        for (const Point2i &c : coords) appendCoord(ret.text, c);
 
         ret.attrs = 0;
-        struct attr attr{};
-        item_attr_rewind(item);
-        while (item_attr_get(item, attr_any, &attr)) {
+        Attribute attribute;
+        for (size_t position = 0; reader.attribute(attr_any, position, attribute);) {
             ret.attrs++;
             ret.text += ' ';
-            appendAttr(ret.text, attr);
+            appendAttribute(ret.text, attribute);
         }
         return ret;
     }
 
     /**
-     * @param selection Everything if it is `nullptr`
+     * @param selection Everything if it is not set
      * @param limit Stop after so many items, for maps that never come to an end
      * @param all Every item is written to it as a line
      */
-    Dump read(struct map_selection *selection, quint64 limit = UINT64_MAX, QIODevice *all = nullptr) {
+    Dump read(
+        const std::optional<MapSelection> &selection = std::nullopt, quint64 limit = UINT64_MAX,
+        QIODevice *all = nullptr) {
         Dump ret;
-        const MapRectPtr rect(map_rect_new(m_map, selection));
-        while (struct item *item = rect ? map_rect_get_item(rect.get()) : nullptr) {
-            if (item == &busy_item) continue;
+        const std::unique_ptr<ItemReader> reader = m_map.driver().read(selection);
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
+            if (step == ItemReader::Step::Busy) continue;
             if (ret.total.items >= limit) {
                 ret.complete = false;
                 break;
             }
-            /* get these before the item is read, a driver may change them then */
-            const int id_hi = item->id_hi, id_lo = item->id_lo;
-            const enum item_type type = item->type;
-            const ItemText &text = describe(item);
+            const ItemType type = reader->item().type;
+            const ItemText &text = describe(*reader);
             const quint64 hash = hash_text(text.text);
-            if (ret.total.items % ret.sample_step == 0) addSample(ret, {id_hi, id_lo, hash});
+            if (ret.total.items % ret.sample_step == 0)
+                addSample(ret, {{reader->item().id_hi, reader->item().id_lo}, hash});
             if (ret.listed.size() < listed_items) ret.listed << QByteArray::fromStdString(text.text);
             if (all) {
                 all->write(text.text.data(), static_cast<qint64>(text.text.size()));
@@ -289,21 +272,18 @@ class MapReader {
             ret.types[static_cast<quint32>(type)].add(text, hash);
 
             if (text.first) {
-                if (!ret.bounds) ret.bounds = {*text.first, *text.first};
-                struct coord_rect &bounds = *ret.bounds;
-                bounds.lu.x = std::min(bounds.lu.x, text.first->x);
-                bounds.rl.x = std::max(bounds.rl.x, text.first->x);
-                bounds.rl.y = std::min(bounds.rl.y, text.first->y);
-                bounds.lu.y = std::max(bounds.lu.y, text.first->y);
+                if (!ret.bounds) ret.bounds = CoordRect::at(*text.first);
+                ret.bounds->extend(*text.first);
                 if (type >= type_town_label && type <= type_town_label_1e7 && (!ret.town || type > ret.town_type)) {
                     ret.town = text.first;
                     ret.town_type = type;
                 }
             }
             if (type == type_countryindex) {
-                struct attr attr{};
-                item_attr_rewind(item);
-                if (item_attr_get(item, attr_country_id, &attr)) ret.countries.push_back(static_cast<int>(attr.u.num));
+                Attribute country;
+                size_t position = 0;
+                if (reader->attribute(attr_country_id, position, country))
+                    ret.countries.push_back(country.number().value_or(0));
             }
         }
         std::ranges::sort(ret.countries);
@@ -326,17 +306,16 @@ class MapReader {
 
     /** Read the samples again, each one by its id */
     QByteArray readById(const Dump &dump) {
-        const MapRectPtr rect(map_rect_new(m_map, nullptr));
+        const std::unique_ptr<ItemReader> reader = m_map.driver().read(std::nullopt);
         quint64 same = 0;
         QByteArray different;
         for (const Sample &sample : dump.samples) {
-            struct item *item = rect ? map_rect_get_item_byid(rect.get(), sample.id_hi, sample.id_lo) : nullptr;
-            const ItemText *text = item ? &describe(item) : nullptr;
+            const ItemText *text = reader->find(sample.id) ? &describe(*reader) : nullptr;
             if (text && hash_text(text->text) == sample.hash)
                 same++;
             else if (different.isEmpty())
-                different = ", the first other one is " + QByteArray::number(sample.id_hi, 16) + ":" +
-                            QByteArray::number(sample.id_lo, 16) + " -> " +
+                different = ", the first other one is " + QByteArray::number(sample.id.hi, 16) + ":" +
+                            QByteArray::number(sample.id.lo, 16) + " -> " +
                             (text ? QByteArray::fromStdString(text->text) : QByteArray("not found"));
         }
         return QByteArray::number(same) + " of " + QByteArray::number(dump.samples.size()) +
@@ -344,8 +323,7 @@ class MapReader {
     }
 
    private:
-    struct map *m_map;
-    Values m_values;
+    Map m_map;
     ItemText m_item;
     /* attr_to_name() and item_to_name() go through all names, that takes too long for every item of a large map */
     std::unordered_map<quint32, std::string> m_item_names, m_attr_names;
@@ -372,90 +350,68 @@ class MapReader {
         dump.sample_step *= 2;
     }
 
-    static void appendCoord(std::string &text, int x, int y) {
+    static void appendCoord(std::string &text, Point2i c) {
         text += ' ';
-        append_number(text, x);
+        append_number(text, c.x);
         text += ',';
-        append_number(text, y);
+        append_number(text, c.y);
     }
 
-    static qint32 number(const void *data, int index) {
-        return qFromLittleEndian<qint32>(static_cast<const uchar *>(data) + 4 * index);
+    static void appendId(std::string &text, ItemId id, char separator) {
+        append_hex(text, static_cast<quint32>(id.hi));
+        text += separator;
+        append_hex(text, static_cast<quint32>(id.lo));
     }
 
-    static void appendNumbers(std::string &text, const void *data, int count) {
-        for (int i = 0; i < count; i++) {
-            if (i) text += ',';
-            append_hex(text, static_cast<quint32>(number(data, i)));
-        }
-    }
-
-    static void appendDouble(std::string &text, const void *data) {
-        double value;
-        std::memcpy(&value, data, sizeof(value));
+    static void appendDouble(std::string &text, double value) {
         text += QByteArray::number(value, 'g', 17).constData();
     }
 
-    void appendAttr(std::string &text, const struct attr &attr) {
-        text += name(m_attr_names, static_cast<quint32>(attr.type), [&] { return attr_to_name(attr.type); });
+    void appendAttribute(std::string &text, const Attribute &attribute) {
+        text += name(m_attr_names, static_cast<quint32>(attribute.type), [&] { return attr_to_name(attribute.type); });
         text += '=';
-        appendValue(text, attr);
+        std::visit([&](const auto &value) { append(text, value); }, attribute.value);
     }
 
-    /** The size of a value is only known from its type, so there is no text for the types that no map has */
-    void appendValue(std::string &text, const struct attr &attr) {
-        const enum attr_type type = attr.type;
-        const auto is = [type](enum attr_type begin, enum attr_type end) { return type >= begin && type <= end; };
-        if (is(attr_type_int_begin, attr_type_int_end)) {
-            append_number(text, static_cast<int>(attr.u.num));
-            return;
+    static void append(std::string &text, std::monostate) { text += '?'; }
+    static void append(std::string &text, int value) { append_number(text, value); }
+    static void append(std::string &text, long long value) { append_number(text, value); }
+    static void append(std::string &text, double value) { appendDouble(text, value); }
+    static void append(std::string &text, std::string_view value) { text += value; }
+    void append(std::string &text, ItemType value) { text += itemName(value); }
+    static void append(std::string &text, const AttributeRange &value) {
+        append_number(text, value.min);
+        text += '-';
+        append_number(text, value.max);
+    }
+    static void append(std::string &text, const GeoCoord &value) {
+        appendDouble(text, value.lng);
+        text += ',';
+        appendDouble(text, value.lat);
+    }
+    static void append(std::string &text, const ItemId &value) { appendId(text, value, ','); }
+    static void append(std::string &text, const ItemLink &value) {
+        append_hex(text, static_cast<quint32>(value.type));
+        text += ',';
+        appendId(text, value.id, ',');
+    }
+    static void append(std::string &text, const TileBlock &value) {
+        appendId(text, {value.tile, value.offset}, ',');
+        text += ',';
+        append_hex(text, static_cast<quint32>(value.size));
+    }
+    static void append(std::string &text, std::span<const Point2i> coords) {
+        append_number(text, static_cast<long long>(coords.size()));
+        text += ':';
+        for (const Point2i &c : coords) appendCoord(text, c);
+    }
+    void append(std::string &text, const AttributeGroup &group) {
+        text += '{';
+        for (const Attribute &part : group) {
+            if (&part != group.first) text += ' ';
+            appendAttribute(text, part);
         }
-        if (m_values == Values::Text || is(attr_type_string_begin, attr_type_string_end)) {
-            text += attr.u.str ? attr.u.str : "(null)";
-            return;
-        }
-        if (is(attr_type_item_type_begin, attr_type_item_type_end)) {
-            text += itemName(static_cast<enum item_type>(attr.u.num));
-            return;
-        }
-        if (type == attr_order || type == attr_sequence_range || type == attr_angle_range || type == attr_speed_range) {
-            append_number(text, attr.u.range.min);
-            text += '-';
-            append_number(text, attr.u.range.max);
-            return;
-        }
-        const void *data = attr.u.data;
-        if (!data)
-            text += "(null)";
-        else if (is(attr_type_int64_begin, attr_type_int64_end))
-            append_number(text, qFromLittleEndian<qint64>(data));
-        else if (is(attr_type_double_begin, attr_type_double_end))
-            appendDouble(text, data);
-        else if (is(attr_type_coord_geo_begin, attr_type_coord_geo_end)) {
-            appendDouble(text, data);
-            text += ',';
-            appendDouble(text, static_cast<const uchar *>(data) + sizeof(double));
-        }
-        else if (is(attr_type_item_begin, attr_type_item_end) || type == attr_zipfile_ref_block)
-            appendNumbers(text, data, 3); /* of an item this is the type and the id */
-        else if (type == attr_item_id)
-            appendNumbers(text, data, 2);
-        else if (type == attr_poly_hole) {
-            const qint32 count = number(data, 0);
-            append_number(text, count);
-            text += ':';
-            for (qint32 i = 0; i < count; i++) appendCoord(text, number(data, 1 + 2 * i), number(data, 2 + 2 * i));
-        }
-        else if (is(attr_type_group_begin, attr_type_group_end)) {
-            text += '{';
-            for (const struct attr *part = attr.u.attrs; part->type != attr_none; part++) {
-                if (part != attr.u.attrs) text += ' ';
-                appendAttr(text, *part);
-            }
-            text += '}';
-        }
-        else
-            text += '?';
+        text += '}';
     }
 };
 
@@ -473,7 +429,7 @@ class SearchDump {
    public:
     QList<QByteArray> lines;
 
-    SearchDump(struct map *map, MapReader &reader) : m_maps{Map(map)}, m_reader(reader) {}
+    SearchDump(const Map &map, MapReader &reader) : m_maps{map}, m_reader(reader) {}
 
     /** Search for towns, some of their streets and the house numbers of those */
     void searchCountry(int id) {
@@ -568,34 +524,30 @@ class SearchDump {
 
 struct Query {
     QByteArray name;
-    struct map_selection selection;
+    MapSelection selection;
 };
 
-struct map_selection select_around(struct coord center, int half_width, int half_height, int order) {
-    struct map_selection ret{};
-    ret.u.c_rect = {{center.x - half_width, center.y + half_height}, {center.x + half_width, center.y - half_height}};
-    ret.order = order;
-    ret.range = item_range_all;
-    return ret;
+MapSelection select_around(Point2i center, int half_width, int half_height, int order) {
+    return {{center.x - half_width, center.y - half_height, center.x + half_width, center.y + half_height}, order};
 }
 
 /** What is on a screen of 1024 x 600 pixels at an order, see Transform */
-struct map_selection screen(struct coord center, int order) {
+MapSelection screen(Point2i center, int order) {
     return select_around(center, (512 << 14) >> order, (300 << 14) >> order, order);
 }
 
 /** The place of a map where the selections are, its largest town if it has one */
-struct coord focus(const Dump &everything) {
+Point2i focus(const Dump &everything) {
     if (everything.town) return *everything.town;
     if (!everything.bounds) return {0, 0};
-    const struct coord_rect &bounds = *everything.bounds;
-    return {(bounds.lu.x + bounds.rl.x) / 2, (bounds.lu.y + bounds.rl.y) / 2};
+    const CoordRect &bounds = *everything.bounds;
+    return {(bounds.left + bounds.right) / 2, (bounds.bottom + bounds.top) / 2};
 }
 
 /** The selections that are read from each map. The drivers choose the tiles with the rectangle and the order. */
 std::vector<Query> queries(const Dump &everything) {
-    const struct coord center = focus(everything);
-    const struct coord world{0, 0};
+    const Point2i center = focus(everything);
+    const Point2i world{0, 0};
     std::vector<Query> ret;
     for (const int order : {4, 7, 10, 13, 16, 18})
         ret.push_back({"screen at order " + QByteArray::number(order), screen(center, order)});
@@ -604,20 +556,20 @@ std::vector<Query> queries(const Dump &everything) {
         ret.push_back({"5000 around at order " + QByteArray::number(order), select_around(center, 5000, 5000, order)});
     for (const int order : {0, 8, 18})
         ret.push_back({"world at order " + QByteArray::number(order), select_around(world, 20000000, 20000000, order)});
-    const int right = everything.bounds ? everything.bounds->rl.x : 0;
+    const int right = everything.bounds ? everything.bounds->right : 0;
     ret.push_back({"outside at order 18", select_around({right + 100000, center.y}, 1000, 1000, 18)});
     return ret;
 }
 
-QByteArray describe(const struct map_selection &selection) {
-    const struct coord_rect &r = selection.u.c_rect;
-    return QStringLiteral("%1,%2 %3,%4").arg(r.lu.x).arg(r.rl.y).arg(r.rl.x).arg(r.lu.y).toLatin1();
+QByteArray describe(const MapSelection &selection) {
+    const CoordRect &r = selection.area;
+    return QStringLiteral("%1,%2 %3,%4").arg(r.left).arg(r.bottom).arg(r.right).arg(r.top).toLatin1();
 }
 
 /** Everything that is recorded of a map. @param[out] center The place where the selections are */
-QList<QByteArray> dump_map(const QString &title, struct map *map, Values values, struct coord *center = nullptr) {
+QList<QByteArray> dump_map(const QString &title, const Map &map, Point2i *center = nullptr) {
     const QByteArray prefix = "# " + title.toUtf8() + ": ";
-    MapReader reader(map, values);
+    MapReader reader(map);
     QList<QByteArray> lines;
 
     QFile all;
@@ -625,12 +577,12 @@ QList<QByteArray> dump_map(const QString &title, struct map *map, Values values,
         all.setFileName(QDir(folder).filePath(title + ".items.txt"));
         if (!all.open(QIODevice::WriteOnly)) qWarning("Can't write %s", qPrintable(all.fileName()));
     }
-    const Dump everything = reader.read(nullptr, UINT64_MAX, all.isOpen() ? &all : nullptr);
+    const Dump everything = reader.read(std::nullopt, UINT64_MAX, all.isOpen() ? &all : nullptr);
     lines << prefix + "everything" << reader.describe(everything, true);
     if (center) *center = focus(everything);
 
-    for (Query &query : queries(everything)) {
-        const Dump dump = reader.read(&query.selection);
+    for (const Query &query : queries(everything)) {
+        const Dump dump = reader.read(query.selection);
         lines << prefix + query.name + " (" + describe(query.selection) + ")" << reader.describe(dump, false);
     }
 
@@ -650,17 +602,14 @@ QList<QByteArray> dump_map(const QString &title, struct map *map, Values values,
  *
  * @return The number of items, coordinates and attributes
  */
-quint64 read_all(struct map *map, struct map_selection *selection) {
+quint64 read_all(const Map &map, const std::optional<MapSelection> &selection = std::nullopt) {
     quint64 ret = 0;
-    struct coord coords[256];
-    struct attr attr{};
-    const MapRectPtr rect(map_rect_new(map, selection));
-    while (struct item *item = rect ? map_rect_get_item(rect.get()) : nullptr) {
-        if (item == &busy_item) continue;
-        ret++;
-        for (int count; (count = item_coord_get(item, coords, 256)) > 0;) ret += count;
-        item_attr_rewind(item);
-        while (item_attr_get(item, attr_any, &attr)) ret++;
+    Attribute attribute;
+    const std::unique_ptr<ItemReader> reader = map.driver().read(selection);
+    for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
+        if (step == ItemReader::Step::Busy) continue;
+        ret += 1 + reader->coords().size();
+        for (size_t position = 0; reader->attribute(attr_any, position, attribute);) ret++;
     }
     return ret;
 }
@@ -700,12 +649,12 @@ int read_broken_map(const QString &path) {
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
     if (!MapFixture::init()) return 2;
-    const MapPtr map = MapFixture::open("binfile", path);
+    const Map map = MapFixture::open("binfile", path);
     if (!map) {
         std::puts("is not opened");
         return 0;
     }
-    const Dump dump = MapReader(map.get(), Values::Binary).read(nullptr, broken_map_items);
+    const Dump dump = MapReader(map).read(std::nullopt, broken_map_items);
     if (dump.complete)
         std::puts(dump.total.text().constData());
     else
@@ -871,8 +820,8 @@ class TestMapDump : public QObject {
 
     QTemporaryDir m_dir;
     QString m_textfile;
-    QString m_large_textfile;                  /**< For the benchmarks */
-    QHash<QString, QPair<int, int>> m_centers; /**< Where the selections of each map are */
+    QString m_large_textfile;          /**< For the benchmarks */
+    QHash<QString, Point2i> m_centers; /**< Where the selections of each map are */
 
     /** The maps for the benchmarks */
     void addMaps() {
@@ -923,11 +872,11 @@ class TestMapDump : public QObject {
         QFETCH(const QString, type);
         QFETCH(const QString, path);
         QFETCH(const bool, real);
-        const MapPtr map = MapFixture::open(qPrintable(type), path);
+        const Map map = MapFixture::open(qPrintable(type), path);
         QVERIFY(map);
         const PeakMemory before = peak_memory();
         quint64 count = 0;
-        QBENCHMARK { count = read_all(map.get(), nullptr); }
+        QBENCHMARK { count = read_all(map); }
         QVERIFY(count > 0);
         if (!real) return;
         const PeakMemory after = peak_memory();
@@ -941,14 +890,14 @@ class TestMapDump : public QObject {
     void mapsOfTheRepositoryMatchGolden() {
         QList<QByteArray> lines;
         for (const char *name : {"sample_test.bin", "search_test.bin"}) {
-            const MapPtr map = MapFixture::open("binfile", name);
+            const Map map = MapFixture::open("binfile", name);
             QVERIFY2(map, name);
-            lines << dump_map(name, map.get(), Values::Binary);
+            lines << dump_map(name, map);
         }
-        const MapPtr map = MapFixture::open("textfile", m_textfile);
+        const Map map = MapFixture::open("textfile", m_textfile);
         QVERIFY(map);
         const IgnoreUnknownType ignore;
-        lines << dump_map("textfile", map.get(), Values::Text);
+        lines << dump_map("textfile", map);
         MapFixture::compareWithGolden(lines, "map_dump_golden.txt");
     }
 
@@ -962,14 +911,14 @@ class TestMapDump : public QObject {
         QFETCH(const QString, path);
         const QFileInfo info(path);
         QVERIFY2(info.isFile(), qPrintable(path));
-        const MapPtr map = MapFixture::open("binfile", info.absoluteFilePath());
+        const Map map = MapFixture::open("binfile", info.absoluteFilePath());
         QVERIFY2(map, qPrintable(path));
 
         QList<QByteArray> lines;
         lines << "# " + info.fileName().toUtf8() + ", " + QByteArray::number(info.size()) + " bytes";
-        struct coord center{};
-        lines << dump_map(info.fileName(), map.get(), Values::Binary, &center);
-        m_centers[info.absoluteFilePath()] = {center.x, center.y};
+        Point2i center{};
+        lines << dump_map(info.fileName(), map, &center);
+        m_centers[info.absoluteFilePath()] = center;
 
         QVERIFY(QDir(NAVIT_TEST_DATA_DIR).mkpath("local"));
         const QString golden = "local/" + info.fileName() + ".txt";
@@ -989,16 +938,12 @@ class TestMapDump : public QObject {
     void readScreen() {
         QFETCH(const QString, type);
         QFETCH(const QString, path);
-        const MapPtr map = MapFixture::open(qPrintable(type), path);
+        const Map map = MapFixture::open(qPrintable(type), path);
         QVERIFY(map);
-        if (!m_centers.contains(path)) {
-            const Values values = type == "textfile" ? Values::Text : Values::Binary;
-            const struct coord center = focus(MapReader(map.get(), values).read(nullptr));
-            m_centers[path] = {center.x, center.y};
-        }
-        struct map_selection selection = screen({m_centers[path].first, m_centers[path].second}, 13);
+        if (!m_centers.contains(path)) m_centers[path] = focus(MapReader(map).read());
+        const MapSelection selection = screen(m_centers[path], 13);
         quint64 count = 0;
-        QBENCHMARK { count = read_all(map.get(), &selection); }
+        QBENCHMARK { count = read_all(map, selection); }
         QVERIFY(count > 0);
     }
 

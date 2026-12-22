@@ -10,79 +10,62 @@
 
 #include "core/coordinates.h"
 #include "core/item_type.h"
+#include "core/map_driver.h"
 #include "point2i.h"
 
-extern "C" {
-#include "attr.h"
-#include "map.h"
-}
-
-struct mapset;
-struct mapset_handle;
-
-struct MapRectDeleter {
-    void operator()(struct map_rect *rect) const { map_rect_destroy(rect); }
-};
-
-/** @brief A query of a map of the C interface, from `map_rect_new()`. The map has to exist longer. */
-using MapRectPtr = std::unique_ptr<struct map_rect, MapRectDeleter>;
-
-struct MapSetHandleDeleter {
-    void operator()(struct mapset_handle *handle) const;
-};
-
-/** @brief Goes through the maps of a mapset of the C interface, from `mapset_open()` */
-using MapSetHandlePtr = std::unique_ptr<struct mapset_handle, MapSetHandleDeleter>;
+/** What the maps are needed for, each of them can be disabled separately */
+enum class MapUse { Any, Display, Route, Search };
 
 /**
- * @brief A map that is opened by a plugin or created by the core
+ * @brief A map that was opened by a plugin
  *
- * This doesn't own the map, it exists as long as the mapset that it belongs to.
+ * Copies of it refer to the same map, which is closed with the last one. Its items can be read by several threads at
+ * the same time, but it can only be enabled and disabled on the thread of the core.
  */
 class Map {
    public:
-    explicit Map(struct map *map = nullptr) : m_map(map) {}
+    /** No map */
+    Map() = default;
+    Map(std::shared_ptr<const MapDriver> driver, MapOptions options);
 
-    struct map *handle() const { return m_map; }
-    enum projection projection() const { return map_projection(m_map); }
-    /** The type in the configuration, for example `binfile` */
-    QString type() const;
-    /**
-     * @brief Whether the map is read from a file
-     *
-     * Such a map can be read by several threads at the same time. The other ones are made by the core (like the one of
-     * the route), and can only be used on its thread.
-     */
-    bool isFile() const;
+    /** @brief Open a map with the plugin for its type. The reason is logged if that isn't possible. */
+    static Map open(const MapOptions &options);
 
+    explicit operator bool() const { return m_state != nullptr; }
     bool operator==(const Map &) const = default;
 
+    /** It exists as long as this map */
+    const MapDriver &driver() const { return *m_state->driver; }
+    enum projection projection() const { return driver().projection(); }
+    const MapOptions &options() const { return m_state->options; }
+
+    /** @brief Whether the map is enabled for a use. For `Route` and `Search` that is the same as for `Display`, unless
+     * it is set. */
+    bool isActive(MapUse use = MapUse::Display) const;
+    void setActive(bool active, MapUse use = MapUse::Display);
+
    private:
-    struct map *m_map;
+    struct State {
+        std::shared_ptr<const MapDriver> driver;
+        MapOptions options;
+        bool display = true;
+        std::optional<bool> route = std::nullopt, search = std::nullopt;
+    };
+    std::shared_ptr<State> m_state;
 };
 
-/** What the maps are needed for, each of them can be disabled separately */
-enum class MapUse { Any = 0, Display = 1, Route = 2, Search = 3 };
-
-/** Gives up a reference to a mapset. The mapset is destroyed, and its maps are closed, with the last reference. */
-struct MapSetUnref {
-    void operator()(struct mapset *mapset) const;
-};
-
-/** @brief Keeps a mapset of the C interface alive, the counterpart of `mapset_new()` */
-using MapSetPtr = std::unique_ptr<struct mapset, MapSetUnref>;
-
-/** @brief The maps that are used together. It doesn't own them, and can only be used on the thread of the core. */
+/** @brief The maps that are used together. A copy has the same maps. Can only be used on the thread of the core. */
 class MapSet {
    public:
-    explicit MapSet(struct mapset *mapset = nullptr) : m_mapset(mapset) {}
+    MapSet() = default;
+    explicit MapSet(std::vector<Map> maps) : m_maps(std::move(maps)) {}
 
+    void add(Map map) { m_maps.push_back(std::move(map)); }
+    /** The maps that are enabled. Other threads can read them, also when the map set doesn't exist any more. */
     std::vector<Map> maps(MapUse use = MapUse::Display) const;
-    /** The ones that other threads can read, see Map::isFile() */
-    std::vector<Map> files(MapUse use = MapUse::Display) const;
 
    private:
-    struct mapset *m_mapset;
+    std::vector<Map> m_maps;
 };
 
 /**
@@ -93,14 +76,16 @@ class MapSet {
 class MapItem {
    public:
     /**
-     * @param item An item of the C interface, only needed as long as this is used
-     * @param selection The area for coordsInArea(), in the projection of the map
+     * @param reader The item is its current one. Only needed as long as this is used.
+     * @param area For coordsInArea(), in the projection of the map
      */
     explicit MapItem(
-        struct item *item, enum projection pro = projection_mg, const struct map_selection *selection = nullptr);
+        ItemReader &reader, enum projection map_pro = projection_mg, enum projection pro = projection_mg,
+        const std::optional<CoordRect> &area = std::nullopt)
+        : m_reader(&reader), m_map_pro(map_pro), m_pro(pro), m_area(area) {}
 
-    ItemType type() const { return m_item->type; }
-    ItemRef ref() const { return {m_item->type, m_item->id_hi, m_item->id_lo, m_item->map}; }
+    ItemType type() const { return m_reader->item().type; }
+    const ItemRef &ref() const { return m_reader->item(); }
 
     /** The position of a point, or the first one of a line or an area */
     std::optional<Point2i> position();
@@ -119,25 +104,19 @@ class MapItem {
     /** Get all values of an attribute that can exist more than once */
     template <class Function>
     void forEach(enum attr_type type, Function function) {
-        struct attr attr{};
-        item_attr_rewind(m_item);
-        while (item_attr_get(m_item, type, &attr)) function(attr);
+        Attribute attribute;
+        for (std::size_t position = 0; m_reader->attribute(type, position, attribute);) function(attribute);
     }
 
    private:
-    friend class MapCursor;
-    struct item *m_item = nullptr;
-    enum projection m_pro;
+    ItemReader *m_reader;
     enum projection m_map_pro;
-    const struct map_selection *m_selection;
-    std::vector<struct coord> m_coords; /**< In the projection of the map, reused for the next item */
-    PointList m_points;
+    enum projection m_pro;
+    std::optional<CoordRect> m_area;
+    PointList m_points; /**< Only for another projection than the one of the map */
 
-    explicit MapItem(enum projection pro) : m_pro(pro), m_map_pro(pro), m_selection(nullptr) {}
-    void set(struct item *item, enum projection map_pro, const struct map_selection *selection);
-    void read(std::size_t max);
-    std::span<const Point2i> convert();
-    Point2i convert(const struct coord &c) const;
+    std::span<const Point2i> read();
+    std::span<const Point2i> convert(std::span<const Point2i> coords);
 };
 
 /** Which items should be read */
@@ -152,8 +131,6 @@ struct MapQuery {
  *
  *     MapCursor cursor(mapset.maps(), {.area = area});
  *     while (MapItem *item = cursor.next()) ...
- *
- * The maps have to exist until it is destroyed.
  */
 class MapCursor {
    public:
@@ -168,26 +145,37 @@ class MapCursor {
     /** @return The next item, which is valid until the next call. `nullptr` if there are no more. */
     MapItem *next();
 
-    enum class Step {
-        Item, /**< There is another item, see item() */
-        Busy, /**< The map is being downloaded, try again later */
-        End,
-    };
-    /** Like next(), but never waits for a download */
+    using Step = ItemReader::Step;
+    /** Like next(), but it also returns if nothing was found yet */
     Step step();
-    MapItem &item() { return m_item; }
+    MapItem &item() { return *m_item; }
 
    private:
     std::vector<Map> m_maps;
     std::size_t m_next_map = 0;
     MapQuery m_query;
     const std::atomic<bool> *m_canceled;
-    struct map_selection m_selection{}; /**< For the current map, which has a pointer to it */
-    MapRectPtr m_rect;
-    MapItem m_item;
+    std::unique_ptr<ItemReader> m_reader; /**< For the current map */
+    std::optional<MapItem> m_item;        /**< Exists as long as the reader */
 
     bool openNextMap();
 };
 
-/** Get a text of a map, converted from its character set */
-QString map_text(struct map *map, const char *text);
+/**
+ * @brief Reads a single item again
+ *
+ *     SingleItem item(ref);
+ *     if (item) ... item->text(attr_label) ...
+ */
+class SingleItem {
+   public:
+    /** @param ref The map has to exist until this is destroyed */
+    explicit SingleItem(const ItemRef &ref, enum projection pro = projection_mg);
+
+    explicit operator bool() const { return m_item.has_value(); }
+    MapItem *operator->() { return &*m_item; }
+
+   private:
+    std::unique_ptr<ItemReader> m_reader;
+    std::optional<MapItem> m_item;
+};

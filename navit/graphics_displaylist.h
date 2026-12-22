@@ -20,8 +20,6 @@ extern "C" {
 #include "point.h"
 #include "transform.h"
 #include "debug.h"
-#include "map.h"
-#include "mapset.h"
 }
 
 class GraphicsDisplayList {
@@ -63,7 +61,7 @@ class GraphicsDisplayList {
      *
      * @param async Return right away, and load the map while there is nothing else to do
      */
-    void load_mapset(struct mapset *mapset, const Transform &trans, Layout *layout, int async, int flags);
+    void load_mapset(const MapSet &mapset, const Transform &trans, Layout *layout, int async, int flags);
     /** Set the route geometry to draw directly without a virtual route map layer */
     void set_route(const RouteResult &route);
     void xdisplay_draw(Layout *layout, int order);
@@ -78,14 +76,14 @@ class GraphicsDisplayList {
     int busy = 0;
     int m_workload = 0;
     QElapsedTimer m_load_timer;
-    /* The layouts and the mapset are not owned. They belong to Navit and its plugins, which exist longer than this. */
+    /* The layouts are not owned. They belong to Navit and its plugins, which exist longer than this. */
     Layout *m_layout = nullptr;
     Layout *m_layout_hashed = nullptr;
     std::optional<Transform> m_trans; /**< The view that the map was loaded or drawn for */
     display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
-    struct mapset *m_mapset = nullptr;
+    MapSet m_mapset;
     std::optional<MapCursor> m_cursor; /**< Only while the map is being loaded */
     int m_flags = 0;                   /**< For drawing the map when it is loaded */
     CoreTimer m_load_step{[this] { do_draw(0, m_flags); }};

@@ -71,7 +71,7 @@ class TileBuilder {
     /** How many levels a tile may load more than it is made for. Further away the smallest items can't be seen. */
     static constexpr int max_extra_detail = 2;
 
-    /** @param maps They are used by other threads, see MapSet::files() */
+    /** @param maps They are used by other threads, see MapSet::maps() */
     explicit TileBuilder(std::vector<Map> maps) : m_maps(std::move(maps)) {}
 
     /**

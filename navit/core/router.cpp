@@ -17,7 +17,6 @@
 extern "C" {
 #include "attr.h"
 #include "item.h"
-#include "map.h"
 }
 
 namespace {
@@ -79,10 +78,9 @@ std::vector<std::pair<int, CoordRect>> computeQueryAreas(
 struct EdgeKey {
     uint32_t startNode;
     uint32_t endNode;
-    struct map *map;
+    const MapDriver *map;
     int idHi;
     int idLo;
-    int offset;
 
     bool operator==(const EdgeKey &) const = default;
 };
@@ -91,10 +89,9 @@ struct EdgeKeyHash {
     std::size_t operator()(const EdgeKey &k) const noexcept {
         std::size_t h = std::hash<uint32_t>{}(k.startNode);
         h ^= std::hash<uint32_t>{}(k.endNode) + 0x9e3779b9 + (h << 6) + (h >> 2);
-        h ^= std::hash<void *>{}(k.map) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        h ^= std::hash<const void *>{}(k.map) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<int>{}(k.idHi) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<int>{}(k.idLo) + 0x9e3779b9 + (h << 6) + (h >> 2);
-        h ^= std::hash<int>{}(k.offset) + 0x9e3779b9 + (h << 6) + (h >> 2);
         return h;
     }
 };
@@ -649,62 +646,43 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
             const projection mapPro = m.projection();
             const CoordRect mapArea = mapPro == pro ? area : convert_area(area, pro, mapPro);
 
-            struct map_selection sel{};
-            sel.u.c_rect = mapArea.toMap();
-            sel.order = order;
-            sel.range.min = route_item_first;
-            sel.range.max = route_item_last;
-
-            const MapRectPtr mr(map_rect_new(m.handle(), &sel));
-            if (!mr) continue;
-
-            std::vector<struct coord> rawCoords;
-            std::vector<bool> isNodeFlags;
+            const std::unique_ptr<ItemReader> reader = m.driver().read(MapSelection{.area = mapArea, .order = order});
+            if (!reader) continue;
+            MapItem item(*reader, mapPro, pro);
 
             uint32_t itemCounter = 0;
-            while (struct item *item = map_rect_get_item(mr.get())) {
+            for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
                 if ((++itemCounter & 255u) == 0 && canceled && canceled->load(std::memory_order_relaxed))
                     return nullptr;
-                if (item == &busy_item) continue;
+                if (step == ItemReader::Step::Busy) continue;
+                const ItemType type = item.type();
 
                 // Turn restrictions (3-node items: from -> via -> to)
-                if (item->type == type_street_turn_restriction_no || item->type == type_street_turn_restriction_only) {
-                    struct coord c[5];
-                    item_coord_rewind(item);
-                    const int count = item_coord_get(item, c, 5);
-                    if (count == 3) {
-                        const auto cvt = [&](const struct coord &pt) {
-                            return mapPro == pro ? to_point2i(pt) : convert_projection(to_point2i(pt), mapPro, pro);
-                        };
-                        const uint32_t n0 = getOrAddNode(cvt(c[0]));
-                        const uint32_t n1 = getOrAddNode(cvt(c[1]));
-                        const uint32_t n2 = getOrAddNode(cvt(c[2]));
-                        rawRestrictions.emplace_back(n0, n1, n2, item->type == type_street_turn_restriction_only);
+                if (type == type_street_turn_restriction_no || type == type_street_turn_restriction_only) {
+                    const std::span<const Point2i> c = item.coords();
+                    if (c.size() == 3) {
+                        const uint32_t n0 = getOrAddNode(c[0]);
+                        const uint32_t n1 = getOrAddNode(c[1]);
+                        const uint32_t n2 = getOrAddNode(c[2]);
+                        rawRestrictions.emplace_back(n0, n1, n2, type == type_street_turn_restriction_only);
                     }
                     continue;
                 }
 
                 // Routable street check
-                if (!profile.road(item->type)) continue;
+                if (!profile.road(type)) continue;
 
                 int flags = AF_ALL;
-                if (const int *defFlags = item_get_default_flags(item->type)) flags = *defFlags;
-                struct attr attr{};
-                item_attr_rewind(item);
-                if (item_attr_get(item, attr_flags, &attr)) flags = static_cast<int>(attr.u.num);
-                const bool segmented = (flags & AF_SEGMENTED) != 0;
+                if (const int *defFlags = item_get_default_flags(type)) flags = *defFlags;
+                flags = item.number(attr_flags).value_or(flags);
 
                 int maxspeed = -1;
-                if (flags & AF_SPEED_LIMIT) {
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_maxspeed, &attr)) maxspeed = static_cast<int>(attr.u.num);
-                }
+                if (flags & AF_SPEED_LIMIT) maxspeed = item.number(attr_maxspeed).value_or(maxspeed);
 
                 int dangerousGoods = 0;
                 if (flags & AF_DANGEROUS_GOODS) {
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_dangerous_goods, &attr))
-                        dangerousGoods = static_cast<int>(attr.u.num);
+                    if (const std::optional<int> goods = item.number(attr_vehicle_dangerous_goods))
+                        dangerousGoods = *goods;
                     else
                         flags &= ~AF_DANGEROUS_GOODS;
                 }
@@ -712,98 +690,39 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
                 std::optional<SizeWeightLimit> sizeWeight;
                 if (flags & AF_SIZE_OR_WEIGHT_LIMIT) {
                     SizeWeightLimit sw;
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_width, &attr)) sw.width = static_cast<int>(attr.u.num);
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_height, &attr)) sw.height = static_cast<int>(attr.u.num);
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_length, &attr)) sw.length = static_cast<int>(attr.u.num);
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_weight, &attr)) sw.weight = static_cast<int>(attr.u.num);
-                    item_attr_rewind(item);
-                    if (item_attr_get(item, attr_vehicle_axle_weight, &attr))
-                        sw.axleWeight = static_cast<int>(attr.u.num);
+                    sw.width = item.number(attr_vehicle_width).value_or(sw.width);
+                    sw.height = item.number(attr_vehicle_height).value_or(sw.height);
+                    sw.length = item.number(attr_vehicle_length).value_or(sw.length);
+                    sw.weight = item.number(attr_vehicle_weight).value_or(sw.weight);
+                    sw.axleWeight = item.number(attr_vehicle_axle_weight).value_or(sw.axleWeight);
                     sizeWeight = sw;
                 }
 
-                // Read coordinates (preserving item_coord_is_node for AF_SEGMENTED streets)
-                rawCoords.clear();
-                isNodeFlags.clear();
-                item_coord_rewind(item);
-                if (!segmented) {
-                    struct coord buf[128];
-                    while (true) {
-                        const int n = item_coord_get(item, buf, 128);
-                        if (n <= 0) break;
-                        rawCoords.insert(rawCoords.end(), buf, buf + n);
-                        if (n < 128) break;
-                    }
-                }
-                else {
-                    struct coord c{};
-                    while (true) {
-                        const bool isNode = item_coord_is_node(item) != 0;
-                        if (item_coord_get(item, &c, 1) <= 0) break;
-                        rawCoords.push_back(c);
-                        isNodeFlags.push_back(isNode);
-                    }
-                }
+                const std::span<const Point2i> coords = item.coords();
+                if (coords.size() < 2) continue;
 
-                if (rawCoords.size() < 2) continue;
+                const uint32_t sNode = getOrAddNode(coords.front());
+                const uint32_t eNode = getOrAddNode(coords.back());
+                const ItemRef &ref = item.ref();
+                if (!seenEdges.insert({sNode, eNode, ref.map, ref.id_hi, ref.id_lo}).second) continue;
 
-                const auto toPro = [&](const struct coord &c) {
-                    return mapPro == pro ? to_point2i(c) : convert_projection(to_point2i(c), mapPro, pro);
-                };
+                double len = 0.0;
+                for (std::size_t i = 1; i < coords.size(); ++i) len += map_distance(pro, coords[i - 1], coords[i]);
 
-                const auto emitEdge = [&](std::size_t segStart, std::size_t segEnd, int offset) {
-                    const Point2i pStart = toPro(rawCoords[segStart]);
-                    const Point2i pEnd = toPro(rawCoords[segEnd]);
-                    const uint32_t sNode = getOrAddNode(pStart);
-                    const uint32_t eNode = getOrAddNode(pEnd);
-
-                    const EdgeKey key{sNode, eNode, item->map, item->id_hi, item->id_lo, offset};
-                    if (!seenEdges.insert(key).second) return;
-
-                    const auto coordOffset = static_cast<uint32_t>(graph->coordPool.size());
-                    double len = 0.0;
-                    Point2i prev = pStart;
-                    graph->coordPool.push_back(pStart);
-                    for (std::size_t i = segStart + 1; i <= segEnd; ++i) {
-                        const Point2i cur = toPro(rawCoords[i]);
-                        len += map_distance(pro, prev, cur);
-                        graph->coordPool.push_back(cur);
-                        prev = cur;
-                    }
-
-                    EdgeData ed;
-                    ed.item = {item->type, item->id_hi, item->id_lo, item->map};
-                    ed.startNode = sNode;
-                    ed.endNode = eNode;
-                    ed.length = static_cast<int>(len);
-                    ed.flags = flags;
-                    ed.maxspeed = maxspeed;
-                    ed.dangerousGoods = dangerousGoods;
-                    ed.offset = offset;
-                    ed.sizeWeight = sizeWeight;
-                    ed.coordOffset = coordOffset;
-                    ed.coordCount = static_cast<uint32_t>(segEnd - segStart + 1);
-                    graph->edges.push_back(ed);
-                };
-
-                if (!segmented) {
-                    emitEdge(0, rawCoords.size() - 1, 1);
-                }
-                else {
-                    std::size_t segStart = 0;
-                    int offset = 1;
-                    for (std::size_t i = 1; i + 1 < rawCoords.size(); ++i) {
-                        if (isNodeFlags[i]) {
-                            emitEdge(segStart, i, offset++);
-                            segStart = i;
-                        }
-                    }
-                    emitEdge(segStart, rawCoords.size() - 1, offset);
-                }
+                EdgeData ed;
+                ed.item = ref;
+                ed.startNode = sNode;
+                ed.endNode = eNode;
+                ed.length = static_cast<int>(len);
+                ed.flags = flags;
+                ed.maxspeed = maxspeed;
+                ed.dangerousGoods = dangerousGoods;
+                ed.offset = 1;
+                ed.sizeWeight = sizeWeight;
+                ed.coordOffset = static_cast<uint32_t>(graph->coordPool.size());
+                ed.coordCount = static_cast<uint32_t>(coords.size());
+                graph->coordPool.insert(graph->coordPool.end(), coords.begin(), coords.end());
+                graph->edges.push_back(ed);
             }
         }
     }
@@ -1166,7 +1085,7 @@ RouteResult Router::computeSync() {
         queryPts.push_back(wp.pro == m_pro ? wp.point : convert_projection(wp.point, wp.pro, m_pro));
     }
 
-    const std::vector<Map> maps = m_mapset.files(MapUse::Route);
+    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
     std::shared_ptr<RouteGraph> g = RouteGraph::build(maps, queryPts, m_pro, *m_profile, nullptr);
     RouteResult res;
     if (g) {
@@ -1196,7 +1115,7 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
     auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
 
-    const std::vector<Map> maps = m_mapset.files(MapUse::Route);
+    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
     const VehicleProfile profile = *m_profile;
     const projection pro = m_pro;
     const StartState start = m_start;

@@ -11,7 +11,6 @@
 
 extern "C" {
 #include "debug.h"
-#include "map.h"
 #include "transform.h"
 }
 

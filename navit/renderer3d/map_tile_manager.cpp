@@ -60,7 +60,7 @@ void MapTileManager::setSource(std::shared_ptr<TileBuilder> builder, std::shared
 
 void MapTileManager::loadMaps() {
     std::vector<Map> maps;
-    CoreThread::run([&] { maps = MapSet(m_navit->getNavit().get_mapset()).files(); }, true);
+    CoreThread::run([&] { maps = m_navit->getNavit().get_mapset().maps(); }, true);
     m_builder = std::make_shared<TileBuilder>(std::move(maps));
 }
 

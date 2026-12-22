@@ -12,7 +12,6 @@
 extern "C" {
 #include "attr.h"
 #include "item.h"
-#include "map.h"
 }
 
 namespace {
@@ -43,18 +42,14 @@ struct StreetMeta {
 
 StreetMeta readStreetMeta(const ItemRef &ref, int direction) {
     StreetMeta meta;
-    if (!ref.map) return meta;
-    const MapRectPtr mr(map_rect_new(ref.map, nullptr));
-    if (!mr) return meta;
-    if (struct item *it = map_rect_get_item_byid(mr.get(), ref.id_hi, ref.id_lo)) {
-        MapItem mi(it);
-        meta.name = mi.text(attr_street_name);
-        meta.systematic = mi.text(attr_street_name_systematic);
-        meta.destination = mi.text(attr_street_destination);
-        if (meta.destination.isEmpty()) {
-            meta.destination =
-                mi.text(direction >= 0 ? attr_street_destination_forward : attr_street_destination_backward);
-        }
+    SingleItem item(ref);
+    if (!item) return meta;
+    meta.name = item->text(attr_street_name);
+    meta.systematic = item->text(attr_street_name_systematic);
+    meta.destination = item->text(attr_street_destination);
+    if (meta.destination.isEmpty()) {
+        meta.destination =
+            item->text(direction >= 0 ? attr_street_destination_forward : attr_street_destination_backward);
     }
     return meta;
 }
