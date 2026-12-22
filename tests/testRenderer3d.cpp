@@ -1285,6 +1285,7 @@ class TestRenderer3d : public QObject {
         MapTileManager manager;
         QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
         manager.setProperty("fadeTime", 400);
+        manager.setProperty("maxWait", timeout);
         const auto make_style = [this](const QColor &background) {
             auto ret = std::make_shared<MapStyle>(*m_style);
             ret->background = background;
@@ -1442,6 +1443,49 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    /** The next picture may never be complete, for example if the map is always moved to other places */
+    void managerDoesNotWaitForever() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        const auto night = std::make_shared<MapStyle>(*m_style);
+        night->background = Qt::black;
+        MapTileManager manager;
+        QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        constexpr int max_wait = 300;
+        manager.setProperty("fadeTime", 400);
+        manager.setProperty("maxWait", max_wait);
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+
+        QSignalSpy started(&manager, SIGNAL(fadeStarted())), changed(&manager, SIGNAL(styleChanged()));
+        const int tiles = manager.visibleTiles();
+        const QVariant uploads = manager.property("uploadsPerFrame");
+        manager.setProperty("uploadsPerFrame", 0);
+        QElapsedTimer timer;
+        timer.start();
+        manager.setStyle(night);
+        while (manager.nextStyle() && !timer.hasExpired(timeout)) {
+            QCOMPARE(manager.night(), 0.);
+            QTest::qWait(1);
+        }
+        QVERIFY2(timer.elapsed() >= max_wait * 0.9, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY(!manager.nextStyle());
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(manager.night(), 1.);
+        /* the old tiles are shown until the new ones follow */
+        QCOMPARE(manager.visibleTiles(), tiles);
+        QVERIFY(manager.pendingTiles() > 0);
+        manager.setProperty("uploadsPerFrame", uploads);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        for (const TileKey &key : select_tiles(controller.camera())) QCOMPARE(manager.tileStyle(key), night.get());
+        QVERIFY(started.isEmpty());
+        QVERIFY(!manager.isFading());
+    }
+
     /** They keep their places, only the colours change */
     void labelsFadeWithTheMap() {
         MapCameraController controller;
@@ -1450,6 +1494,7 @@ class TestRenderer3d : public QObject {
         controller.setZoomLevel(16);
         MapTileManager manager;
         manager.setProperty("fadeTime", 400);
+        manager.setProperty("maxWait", timeout);
         const auto make_style = [this](const QColor &background, const QColor &text, const QColor &halo) {
             auto ret = std::make_shared<MapStyle>(*m_style);
             ret->background = background;
@@ -1532,6 +1577,7 @@ class TestRenderer3d : public QObject {
         };
         MapTileManager manager;
         manager.setProperty("fadeTime", fading ? 400 : 0);
+        manager.setProperty("maxWait", timeout);
         manager.setSource(m_builder, make_style(Qt::white, type_street_1_city, 10, 6));
         manager.setCamera(&controller);
         QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 0 && manager.pendingTiles() == 0, timeout);

@@ -25,7 +25,8 @@
  *
  * The map keeps its colours when the layout changes, until all tiles in view were built with the new one. Then the view
  * has #fadeTime to change from the old picture to the new one, by calling tick() for each frame while #fading is set.
- * The tiles are replaced one by one instead if both pictures need more memory than allowed.
+ * The tiles are replaced one by one instead if both pictures need more memory than allowed, or if it takes too long to
+ * build them, see #maxWait.
  */
 class MapTileManager : public QAbstractListModel {
     Q_OBJECT
@@ -40,6 +41,9 @@ class MapTileManager : public QAbstractListModel {
     Q_PROPERTY(int uploadsPerFrame MEMBER m_uploads_per_frame NOTIFY limitsChanged)
     /** Time to change to another layout in milliseconds. The tiles are replaced one by one if it is 0. */
     Q_PROPERTY(int fadeTime MEMBER m_fade_time NOTIFY limitsChanged)
+    /** The longest time in milliseconds to keep the colours of the last layout until the fading begins. The new tiles
+     * may never be complete while the map is moved, and a slow computer shouldn't dazzle the driver for longer. */
+    Q_PROPERTY(int maxWait MEMBER m_max_wait NOTIFY limitsChanged)
     /** Whether tick() has to be called */
     Q_PROPERTY(bool fading READ isFading NOTIFY fadeChanged)
 
@@ -156,13 +160,14 @@ class MapTileManager : public QAbstractListModel {
     int m_max_megabytes = 128;
     int m_uploads_per_frame = 3;
     int m_fade_time = 0;
+    int m_max_wait = 3000;
 
     std::vector<Tile> m_tiles; /**< The rows of the model */
     Picture m_shown;
     Picture m_next;                                 /**< Without a style if there is none */
     std::optional<double> m_fade;                   /**< See fade() */
     std::shared_ptr<const MapStyle> m_queued_style; /**< Set while fading, this is what comes afterwards */
-    QTimer m_wait_timer;                            /**< The longest time until the next picture has to be shown */
+    QTimer m_wait_timer;                            /**< Ends the waiting or the fading if it takes too long */
     std::vector<TileKey> m_wanted;
     std::vector<TileKey> m_ahead; /**< Not in view yet, but they will be soon if the camera keeps moving */
     QPointF m_velocity;           /**< Of the center of the camera, in units per second */

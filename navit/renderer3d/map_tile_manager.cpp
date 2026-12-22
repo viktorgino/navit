@@ -9,9 +9,8 @@
 #include "core/core_thread.h"
 #include "tile_selection.h"
 
-/** Time to wait for the next picture in milliseconds, it may never be complete while the map is moved. Also the longest
- * time for the fading, there are no frames if the window can't be seen. */
-static constexpr int max_wait = 10000;
+/** The longest time for the fading in milliseconds, there are no frames if the window can't be seen */
+static constexpr int max_fading = 5000;
 /** The longest step of the fading in seconds, it would be a jump if a frame takes too long */
 static constexpr double max_fade_step = 0.05;
 
@@ -22,7 +21,6 @@ MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
     m_upload_timer.setInterval(16);
     connect(&m_upload_timer, &QTimer::timeout, this, &MapTileManager::upload);
     m_wait_timer.setSingleShot(true);
-    m_wait_timer.setInterval(max_wait);
     connect(&m_wait_timer, &QTimer::timeout, this, [this] { m_fade ? finishFade() : showNext(false); });
     connect(this, &MapTileManager::styleChanged, this, &MapTileManager::fadeChanged);
 }
@@ -124,7 +122,7 @@ void MapTileManager::setStyle(std::shared_ptr<const MapStyle> style) {
     if (!m_shown.style || *style != *m_shown.style) {
         if (m_fade_time > 0 && m_visible_count > 0) {
             m_next.style = std::move(style);
-            m_wait_timer.start();
+            m_wait_timer.start(m_max_wait);
             return;
         }
         m_shown.style = std::move(style);
@@ -314,7 +312,7 @@ void MapTileManager::updateNext() {
 }
 
 void MapTileManager::startFade() {
-    m_wait_timer.start();
+    m_wait_timer.start(max_fading);
     cancelJobs(m_shown);
     m_fade = 0;
     updateVisibility();

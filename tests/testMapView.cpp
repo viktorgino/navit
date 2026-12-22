@@ -58,6 +58,8 @@ class MapView {
         for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
             if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
         }
+        /* the change to another layout has to fade, also if other programs keep the processor busy */
+        tiles()->setProperty("maxWait", timeout);
         /* the route of the navigation is read first, there is none */
         CoreThread::run([] {}, true);
         QCoreApplication::processEvents();
