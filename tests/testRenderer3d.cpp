@@ -1,14 +1,9 @@
 #include <QAbstractItemModelTester>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QtMath>
 #include <cmath>
@@ -16,10 +11,8 @@
 #include <span>
 #include <thread>
 
-#include "config_loader.h"
 #include "core/core_thread.h"
-#include "navit.h"
-#include "runtime_paths.h"
+#include "navit_fixture.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
 #include "renderer3d/map_camera_controller.h"
@@ -110,35 +103,9 @@ static bool overlap(const std::vector<TileKey> &tiles) {
 class TestRenderer3d : public QObject {
     Q_OBJECT
 
-    QTemporaryDir m_dir;
-    NavitConfig m_config;
-    std::unique_ptr<Navit> m_navit;
-    std::unique_ptr<QQmlApplicationEngine> m_engine; /**< Only one engine can use the object Navit */
+    NavitFixture m_navit;
     std::shared_ptr<const MapStyle> m_style;
     std::shared_ptr<TileBuilder> m_builder;
-
-    void writeFile(const QString &name, const QByteArray &content) {
-        QFile file(m_dir.filePath(name));
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(content);
-    }
-
-    void writeConfig() {
-        QFile file(NAVIT_TEST_CONFIG_DIR "/navit.json");
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
-        QVERIFY(!config.isEmpty());
-        config["speech"] = QJsonObject{{"enabled", false}, {"type", "null"}}; /* is slow without an audio device */
-        config["center"] = "5130 N 0000 E";
-        config["plugins"] = QJsonArray{
-            QJsonObject{{"path", "graphics_qt"}, {"active", true}},
-            QJsonObject{{"path", "map_textfile"}, {"active", true}},
-        };
-        config["mapsets"] = QJsonArray{
-            QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},
-        };
-        writeFile("navit.json", QJsonDocument(config).toJson());
-    }
 
     std::unique_ptr<TileMeshData> build(int lod) const {
         const std::atomic<bool> canceled = false;
@@ -148,26 +115,13 @@ class TestRenderer3d : public QObject {
 
    private slots:
     void initTestCase() {
-        QVERIFY(m_dir.isValid());
-        qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
-        writeFile("map.txt", map_data);
-        QVERIFY(QFile::copy(
-            NAVIT_TEST_CONFIG_DIR "/navit_layout_car_modern.json", m_dir.filePath("navit_layout_car_modern.json")));
-        writeConfig();
-        QVERIFY(QDir::setCurrent(m_dir.path()));
-
-        NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
-
-        QString error;
-        QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
-        m_navit = std::make_unique<Navit>(m_config);
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        for (const QString &path : NavitPaths::qmlImportPaths()) m_engine->addImportPath(path);
-        Layout *layout = m_navit->getCurrentLayout();
+        const QString error = m_navit.start(QByteArray(map_data));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        Layout *layout = m_navit.navit().getCurrentLayout();
         QVERIFY(layout);
         m_style = MapStyle::fromLayout(*layout);
         QVERIFY(!m_style->groups.empty());
-        const std::vector<Map> maps = m_navit->get_mapset().maps();
+        const std::vector<Map> maps = m_navit.navit().get_mapset().maps();
         QCOMPARE(maps.size(), size_t(1));
         m_builder = std::make_shared<TileBuilder>(maps);
     }
@@ -847,7 +801,7 @@ class TestRenderer3d : public QObject {
     }
 
     void followsChangesOfNavit() {
-        auto *navit = m_engine->singletonInstance<NavitController *>("NavitGUI", "NavitController");
+        auto *navit = m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(navit);
         MapCameraController controller;
         controller.setNavit(navit);
@@ -994,8 +948,8 @@ class TestRenderer3d : public QObject {
     }
     void viewShowsTheMap() {
         QFETCH(QString, file);
-        m_engine->loadData(QString(window_qml).arg(file).toUtf8());
-        const std::unique_ptr<QObject> root(m_engine->rootObjects().value(0));
+        m_navit.engine().loadData(QString(window_qml).arg(file).toUtf8());
+        const std::unique_ptr<QObject> root(m_navit.engine().rootObjects().value(0));
         auto *window = qobject_cast<QQuickWindow *>(root.get());
         QVERIFY(window);
         QObject *loader = window->findChild<QObject *>("loader");
@@ -1098,10 +1052,7 @@ class TestRenderer3d : public QObject {
 
     void cleanupTestCase() {
         m_builder.reset();
-        m_engine.reset();
-        if (m_navit) m_navit->shutdown();
-        m_navit.reset();
-        QDir::setCurrent(QDir::tempPath());
+        m_navit.stop();
     }
 };
 

@@ -86,6 +86,9 @@ endif()
 if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_renderer testMapRenderer.cpp)
     target_link_libraries(test_map_renderer PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
+
+    navit_add_test(test_map_view testMapView.cpp)
+    target_link_libraries(test_map_view PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick Qt6::Svg)
 endif()
 
 if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))

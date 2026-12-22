@@ -1,16 +1,13 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
-#include <QOffscreenSurface>
 #include <QTest>
-#if QT_CONFIG(vulkan)
-#include <QVulkanInstance>
-#endif
 #include <QtMath>
 #include <array>
 #include <cmath>
 #include <memory>
 
+#include "gpu_fixture.h"
 #include "renderer3d/map_renderer.h"
 #include "renderer3d/mesh_buffer.h"
 
@@ -18,105 +15,37 @@ static constexpr QSize image_size(800, 600);
 static const QPointF map_center(10000, 6000000);
 
 /** Graphics hardware with a texture to draw to */
-class Gpu {
+class Canvas {
    public:
     /** @return `nullptr` if the interface isn't available */
-    static std::unique_ptr<Gpu> create(const QByteArray &api) {
-        auto ret = std::make_unique<Gpu>();
-        if (api == "null") {
-            QRhiInitParams params;
-            ret->m_rhi.reset(QRhi::create(QRhi::Null, &params));
-        }
-#if QT_CONFIG(opengl)
-        if (api == "opengl") {
-            ret->m_surface.reset(QRhiGles2InitParams::newFallbackSurface());
-            QRhiGles2InitParams params;
-            params.fallbackSurface = ret->m_surface.get();
-            ret->m_rhi.reset(QRhi::create(QRhi::OpenGLES2, &params));
-        }
-#endif
-#if QT_CONFIG(vulkan)
-        if (api == "vulkan") {
-            ret->m_instance = std::make_unique<QVulkanInstance>();
-            /* reports mistakes if it is installed */
-            ret->m_instance->setLayers({"VK_LAYER_KHRONOS_validation"});
-            ret->m_instance->setExtensions(QRhiVulkanInitParams::preferredInstanceExtensions());
-            if (!ret->m_instance->create()) return nullptr;
-            QRhiVulkanInitParams params;
-            params.inst = ret->m_instance.get();
-            ret->m_rhi.reset(QRhi::create(QRhi::Vulkan, &params));
-        }
-#endif
-#ifdef Q_OS_WIN
-        if (api == "d3d11") {
-            QRhiD3D11InitParams params;
-            ret->m_rhi.reset(QRhi::create(QRhi::D3D11, &params));
-        }
-#endif
-        if (!ret->m_rhi || !ret->setSamples(1)) return nullptr;
+    static std::unique_ptr<Canvas> create(const QByteArray &api) {
+        auto ret = std::make_unique<Canvas>();
+        ret->m_gpu = Gpu::create(api);
+        if (!ret->m_gpu || !ret->setSamples(1)) return nullptr;
         return ret;
     }
 
-    ~Gpu() { releaseTarget(); }
-
     /** Make another target, which has a different format if the number of samples is another one */
     bool setSamples(int samples) {
-        releaseTarget();
-        m_texture.reset(m_rhi->newTexture(
-            QRhiTexture::RGBA8, image_size, 1, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
-        m_depth.reset(m_rhi->newRenderBuffer(QRhiRenderBuffer::DepthStencil, image_size, samples));
-        if (!m_texture->create() || !m_depth->create()) return false;
-        QRhiColorAttachment color(m_texture.get());
-        if (samples > 1) {
-            m_color.reset(m_rhi->newRenderBuffer(QRhiRenderBuffer::Color, image_size, samples));
-            if (!m_color->create()) return false;
-            color = QRhiColorAttachment(m_color.get());
-            color.setResolveTexture(m_texture.get());
-        }
-        m_target.reset(m_rhi->newTextureRenderTarget(QRhiTextureRenderTargetDescription(color, m_depth.get())));
-        m_pass.reset(m_target->newCompatibleRenderPassDescriptor());
-        m_target->setRenderPassDescriptor(m_pass.get());
-        return m_target->create();
+        m_target = TextureTarget::create(rhi(), image_size, samples);
+        return m_target != nullptr;
     }
 
-    QRhi *rhi() const { return m_rhi.get(); }
+    QRhi *rhi() const { return m_gpu->rhi(); }
 
     /** @return The image, or an empty one if it couldn't be drawn */
     QImage draw(MapRenderer &renderer) {
         QRhiCommandBuffer *commands = nullptr;
-        if (m_rhi->beginOffscreenFrame(&commands) != QRhi::FrameOpSuccess) return {};
-        renderer.render(m_rhi.get(), commands, m_target.get());
-        QRhiReadbackResult result;
-        QRhiResourceUpdateBatch *updates = m_rhi->nextResourceUpdateBatch();
-        updates->readBackTexture(QRhiReadbackDescription(m_texture.get()), &result);
-        commands->resourceUpdate(updates);
-        if (m_rhi->endOffscreenFrame() != QRhi::FrameOpSuccess) return {};
-        const QImage image(
-            reinterpret_cast<const uchar *>(result.data.constData()), result.pixelSize.width(),
-            result.pixelSize.height(), QImage::Format_RGBA8888);
-        return m_rhi->isYUpInFramebuffer() ? image.mirrored() : image.copy();
+        if (rhi()->beginOffscreenFrame(&commands) != QRhi::FrameOpSuccess) return {};
+        renderer.render(rhi(), commands, m_target->target());
+        m_target->read(rhi(), commands);
+        if (rhi()->endOffscreenFrame() != QRhi::FrameOpSuccess) return {};
+        return m_target->image(rhi());
     }
 
    private:
-    /* released in the opposite order */
-#if QT_CONFIG(vulkan)
-    std::unique_ptr<QVulkanInstance> m_instance;
-#endif
-    std::unique_ptr<QOffscreenSurface> m_surface;
-    std::unique_ptr<QRhi> m_rhi;
-    std::unique_ptr<QRhiTexture> m_texture;
-    std::unique_ptr<QRhiRenderBuffer> m_depth;
-    std::unique_ptr<QRhiRenderBuffer> m_color;
-    std::unique_ptr<QRhiRenderPassDescriptor> m_pass;
-    std::unique_ptr<QRhiTextureRenderTarget> m_target;
-
-    void releaseTarget() {
-        m_target.reset();
-        m_pass.reset();
-        m_color.reset();
-        m_depth.reset();
-        m_texture.reset();
-    }
+    std::unique_ptr<Gpu> m_gpu;
+    std::unique_ptr<TextureTarget> m_target; /**< Released first */
 };
 
 static MapCamera make_camera(double zoom, double yaw = 0, double pitch = 0) {
@@ -175,15 +104,6 @@ static QColor color_at(const QImage &image, std::optional<QPointF> position) {
 class TestMapRenderer : public QObject {
     Q_OBJECT
 
-    static void addApis() {
-        QTest::addColumn<QByteArray>("api");
-#ifdef Q_OS_WIN
-        QTest::newRow("Direct3D 11") << QByteArray("d3d11");
-#endif
-        QTest::newRow("OpenGL") << QByteArray("opengl");
-        QTest::newRow("Vulkan") << QByteArray("vulkan");
-    }
-
    private slots:
     void shadersAreThere() {
         for (const char *name : {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag"}) {
@@ -201,7 +121,7 @@ class TestMapRenderer : public QObject {
 
     /** Doesn't need graphics hardware */
     void buffersBelongToTheTilesInMemory() {
-        const std::unique_ptr<Gpu> gpu = Gpu::create("null");
+        const std::unique_ptr<Canvas> gpu = Canvas::create("null");
         QVERIFY(gpu);
         const TileKey key = TileKey::at(map_center, 16);
         MeshBuffer ground;
@@ -234,10 +154,10 @@ class TestMapRenderer : public QObject {
         QCOMPARE(renderer.tileCount(), size_t(0));
     }
 
-    void placesAreWhereTheCameraShowsThem_data() { addApis(); }
+    void placesAreWhereTheCameraShowsThem_data() { Gpu::addApis(); }
     void placesAreWhereTheCameraShowsThem() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         MapRenderer renderer;
         quint64 id = 0;
@@ -278,10 +198,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void groundIsDrawnInOrder_data() { addApis(); }
+    void groundIsDrawnInOrder_data() { Gpu::addApis(); }
     void groundIsDrawnInOrder() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const MapCamera camera = make_camera(16, 0, 40);
         const TileKey key = TileKey::at(map_center, 16);
@@ -308,10 +228,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void dashedLinesHaveGaps_data() { addApis(); }
+    void dashedLinesHaveGaps_data() { Gpu::addApis(); }
     void dashedLinesHaveGaps() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const MapCamera camera = make_camera(16);
         const TileKey key = TileKey::at(map_center, 14);
@@ -331,10 +251,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void buildingsHaveAHeight_data() { addApis(); }
+    void buildingsHaveAHeight_data() { Gpu::addApis(); }
     void buildingsHaveAHeight() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const TileKey key = TileKey::at(map_center, 16);
         const QPointF far_place = map_center + QPointF(0, 30);
@@ -372,10 +292,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void routesHaveAWidthOnTheScreen_data() { addApis(); }
+    void routesHaveAWidthOnTheScreen_data() { Gpu::addApis(); }
     void routesHaveAWidthOnTheScreen() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const TileKey key = TileKey::at(map_center, 14);
         MeshBuffer ground;
@@ -410,10 +330,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void routesAreBetweenTheGroundAndTheBuildings_data() { addApis(); }
+    void routesAreBetweenTheGroundAndTheBuildings_data() { Gpu::addApis(); }
     void routesAreBetweenTheGroundAndTheBuildings() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const MapCamera camera = make_camera(16, 0, 50);
         const TileKey key = TileKey::at(map_center, 14);
@@ -438,10 +358,10 @@ class TestMapRenderer : public QObject {
         QCOMPARE(color_at(image, camera.groundToScreen(map_center + west * 2.5 + north)), QColor(Qt::white));
     }
 
-    void longRouteIsExactAtItsEnd_data() { addApis(); }
+    void longRouteIsExactAtItsEnd_data() { Gpu::addApis(); }
     void longRouteIsExactAtItsEnd() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         /* 1500 km with a street that leads to the center from the south */
         RoutePath path;
@@ -466,10 +386,10 @@ class TestMapRenderer : public QObject {
         QCOMPARE(color_at(image, QPointF(400, 298)), QColor(Qt::white));
     }
 
-    void vehiclePointsToItsHeading_data() { addApis(); }
+    void vehiclePointsToItsHeading_data() { Gpu::addApis(); }
     void vehiclePointsToItsHeading() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const QColor left(0x3b, 0x82, 0xf6), right(0x1d, 0x5f, 0xd6);
         MapRenderer renderer;
@@ -512,10 +432,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void whatIsFarAwayGetsTheColorOfTheHorizon_data() { addApis(); }
+    void whatIsFarAwayGetsTheColorOfTheHorizon_data() { Gpu::addApis(); }
     void whatIsFarAwayGetsTheColorOfTheHorizon() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         QCOMPARE(MapRenderer::fogStrength(0), 0.f);
         QCOMPARE(MapRenderer::fogStrength(30), 0.5f);
@@ -553,7 +473,7 @@ class TestMapRenderer : public QObject {
 
     /** Doesn't need graphics hardware */
     void newTilesWaitForTheirTurn() {
-        const std::unique_ptr<Gpu> gpu = Gpu::create("null");
+        const std::unique_ptr<Canvas> gpu = Canvas::create("null");
         QVERIFY(gpu);
         const TileKey key = TileKey::at(map_center, 14);
         MeshBuffer ground;
@@ -579,10 +499,10 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void thereAreNoHolesWhileTilesWait_data() { addApis(); }
+    void thereAreNoHolesWhileTilesWait_data() { Gpu::addApis(); }
     void thereAreNoHolesWhileTilesWait() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const MapCamera camera = make_camera(16);
         const TileKey parent = TileKey::at(map_center, 15);
@@ -623,7 +543,7 @@ class TestMapRenderer : public QObject {
 
     /** Doesn't need graphics hardware */
     void routeKeepsItsBuffers() {
-        const std::unique_ptr<Gpu> gpu = Gpu::create("null");
+        const std::unique_ptr<Canvas> gpu = Canvas::create("null");
         QVERIFY(gpu);
         MapRenderer renderer;
         MapRenderer::Frame frame;
@@ -649,10 +569,40 @@ class TestMapRenderer : public QObject {
         QCOMPARE(uploads(), quint64(6));
     }
 
-    void targetCanChange_data() { addApis(); }
+    void manyMeshesHaveTheirOwnValues_data() { Gpu::addApis(); }
+    /** Direct3D 11 can only use 64 KB of a buffer at once, it has to be told which part */
+    void manyMeshesHaveTheirOwnValues() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const MapCamera camera = make_camera(12);
+        const TileKey first = TileKey::at(*camera.screenToGround({50, 550}), 18);
+        constexpr int columns = 19, rows = 14;
+        std::vector<TileMeshes> tiles;
+        const auto color = [](int x, int y) { return QColor(x * 12, y * 12, 77); };
+        for (int x = 0; x < columns; x++) {
+            for (int y = 0; y < rows; y++) {
+                const TileKey key{first.lod, first.x + x, first.y + y};
+                MeshBuffer ground;
+                add_square(ground, key, key.center(), key.size() / 2, color(x, y));
+                tiles.push_back(make_tile(tiles.size() + 1, key, ground));
+            }
+        }
+        MapRenderer renderer;
+        renderer.setFrame({.camera = camera, .background = Qt::white, .tiles = tiles, .uploads = columns * rows});
+        const QImage image = gpu->draw(renderer);
+        for (int x = 0; x < columns; x++) {
+            for (int y = 0; y < rows; y++) {
+                const std::optional<QPointF> position = camera.groundToScreen(tiles[x * rows + y].key.center());
+                QCOMPARE(color_at(image, position), color(x, y));
+            }
+        }
+    }
+
+    void targetCanChange_data() { Gpu::addApis(); }
     void targetCanChange() {
         QFETCH(QByteArray, api);
-        const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const TileKey key = TileKey::at(map_center, 16);
         MeshBuffer ground;
@@ -676,7 +626,7 @@ class TestMapRenderer : public QObject {
     }
 
     /** The buffers belong to the graphics hardware that is lost, everything has to be there again with the next one */
-    void hardwareCanChange_data() { addApis(); }
+    void hardwareCanChange_data() { Gpu::addApis(); }
     void hardwareCanChange() {
         QFETCH(QByteArray, api);
         const MapCamera camera = make_camera(16, 0, 40);
@@ -693,7 +643,7 @@ class TestMapRenderer : public QObject {
              .vehicle = MapRenderer::Vehicle{map_center, 0}});
         /* several times, a new one may get the address of the previous one */
         for (int i = 0; i < 5; i++) {
-            const std::unique_ptr<Gpu> gpu = Gpu::create(api);
+            const std::unique_ptr<Canvas> gpu = Canvas::create(api);
             if (!gpu) QSKIP("There is no graphics hardware");
             const QImage image = gpu->draw(renderer);
             QCOMPARE(color_at(image, camera.groundToScreen(left)), QColor(Qt::red));

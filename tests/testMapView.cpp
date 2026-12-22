@@ -1,0 +1,439 @@
+#include <QGuiApplication>
+#include <QSignalSpy>
+#include <QTest>
+#include <algorithm>
+#include <cstdlib>
+#include <memory>
+
+#include "core/core_thread.h"
+#include "navit_fixture.h"
+#include "offscreen_view.h"
+#include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_route.h"
+#include "renderer3d/map_tile_manager.h"
+#include "town_map.h"
+
+static constexpr QSize view_size(640, 480);
+/** Other tests may keep the processor busy */
+static constexpr int timeout = 60000;
+
+/** A window with the view of the map */
+static const char *const window_qml = R"(
+import QtQuick
+import QtQuick.Window
+import NavitGUI
+Window {
+    width: 640; height: 480; visible: true
+    MapViewGpu { objectName: "map"; anchors.fill: parent; navit: NavitController }
+}
+)";
+
+/** What the camera shows */
+struct Place {
+    const char *name;
+    QPointF position; /**< In meters from the center of the town */
+    double zoom, yaw, pitch;
+};
+
+static const Place center_place{"center", {0, 0}, 16.4, -30, 55};
+
+/** The part of the map below the item MapViewGpu or MapView3D */
+class MapView {
+   public:
+    explicit MapView(QObject *item) : m_item(item) {
+        /* the labels are the same ones for all renderers, and they fade in */
+        for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
+            if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
+        }
+        /* the route of the navigation is read first, there is none */
+        CoreThread::run([] {}, true);
+        QCoreApplication::processEvents();
+        RoutePath path;
+        for (const GeoCoord &geo : TownMap::route()) path.push_back(mercator_from_geo(geo));
+        property<MapRoute>("route")->setPaths({path});
+        camera()->updateVehicle(TownMap::place(TownMap::crossing(0, 0) + QPointF(-15, 25)), 20, 0);
+    }
+
+    MapCameraController *camera() const { return property<MapCameraController>("controller"); }
+    MapTileManager *tiles() const { return property<MapTileManager>("tileManager"); }
+
+    void moveTo(const Place &place) const {
+        camera()->setCenter(TownMap::place(place.position));
+        camera()->setZoomLevel(place.zoom);
+        camera()->setYaw(place.yaw);
+        camera()->changePitch(place.pitch - camera()->currentPitch());
+        for (int i = 0; i < 1000 && camera()->animating(); i++) camera()->tick(0.05);
+    }
+
+    /** @return Whether all tiles are there */
+    bool show(const Place &place) const {
+        moveTo(place);
+        QCoreApplication::processEvents(); /* the tiles follow the camera with the next event */
+        return QTest::qWaitFor([&] { return tiles()->visibleTiles() > 0 && tiles()->pendingTiles() == 0; }, timeout);
+    }
+
+    /** Whether something of the route can be seen in an image */
+    bool isRouteIn(const QImage &image) const {
+        const QColor color = m_item->property("routeColor").value<QColor>();
+        for (int y = 0; y < image.height(); y++) {
+            for (int x = 0; x < image.width(); x++) {
+                if (image.pixelColor(x, y) == color) return true;
+            }
+        }
+        return false;
+    }
+
+   private:
+    QObject *m_item;
+
+    template <typename T>
+    T *property(const char *name) const {
+        return m_item->property(name).value<T *>();
+    }
+};
+
+/** What is different in two images of the same size */
+struct Difference {
+    int pixels = 0;
+    int strong = 0;   /**< Not only slightly */
+    int surfaces = 0; /**< The strong ones where neither image has an edge */
+
+    Difference(const QImage &a, const QImage &b) {
+        for (int y = 0; y < a.height(); y++) {
+            for (int x = 0; x < a.width(); x++) {
+                const QRgb p = a.pixel(x, y), q = b.pixel(x, y);
+                if (p == q) continue;
+                pixels++;
+                if (std::max(
+                        {std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)),
+                         std::abs(qBlue(p) - qBlue(q))}) <= 16)
+                    continue;
+                strong++;
+                surfaces += !isEdge(a, x, y) && !isEdge(b, x, y);
+            }
+        }
+    }
+
+   private:
+    static bool isEdge(const QImage &image, int x, int y) {
+        for (int i = std::max(x - 1, 0); i <= std::min(x + 1, image.width() - 1); i++) {
+            for (int j = std::max(y - 1, 0); j <= std::min(y + 1, image.height() - 1); j++) {
+                if (image.pixel(i, j) != image.pixel(x, y)) return true;
+            }
+        }
+        return false;
+    }
+};
+
+/**
+ * The whole view of the map with a generated town, as the program shows it. There is no need for a real map or a
+ * screen, but for graphics hardware.
+ */
+class TestMapView : public QObject {
+    Q_OBJECT
+
+    NavitFixture m_navit;
+
+    QVariantMap properties(const QVariantMap &other = {}) const {
+        QVariantMap ret = other;
+        ret["navit"] =
+            QVariant::fromValue(m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController"));
+        return ret;
+    }
+
+    std::unique_ptr<OffscreenView> createView(
+        const Gpu &gpu, QSize size, const QString &file = "MapViewGpu.qml", bool smooth = true) const {
+        return OffscreenView::create(
+            gpu, m_navit.engine(), "qrc:/NavitGUI/" + file, size, properties({{"smoothEdges", smooth}}));
+    }
+
+    /** The ones that Qt Quick can use for a window. See createWindow() for "persistent". */
+    static void addWindowApis(bool released = true) {
+        QTest::addColumn<QByteArray>("api");
+        QTest::addColumn<bool>("persistent");
+        for (const bool persistent : {true, false}) {
+            if (!persistent && !released) continue;
+            const char *text = persistent ? "" : ", released";
+#ifdef Q_OS_WIN
+            QTest::addRow("Direct3D 11%s", text) << QByteArray("d3d11") << persistent;
+#endif
+            QTest::addRow("OpenGL%s", text) << QByteArray("opengl") << persistent;
+            QTest::addRow("Vulkan%s", text) << QByteArray("vulkan") << persistent;
+        }
+    }
+
+    /** Let Qt Quick use an interface for new windows, it would end the program if there is no hardware for it */
+    static bool isAvailable(const QByteArray &api) {
+        static QHash<QByteArray, QSGRendererInterface::GraphicsApi> apis;
+        if (!apis.contains(api)) {
+            const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+            apis[api] = gpu ? OffscreenView::graphicsApi(*gpu->rhi()) : QSGRendererInterface::Null;
+        }
+        if (apis[api] == QSGRendererInterface::Null) return false;
+        QQuickWindow::setGraphicsApi(apis[api]);
+        return true;
+    }
+
+    /**
+     * @brief Open a window on the screen, it chooses the graphics hardware itself
+     *
+     * @param persistent Whether it keeps its buffers while it is hidden
+     */
+    std::unique_ptr<QQuickWindow> createWindow(const QByteArray &api, bool persistent = true) const {
+        if (!isAvailable(api)) return nullptr;
+        m_navit.engine().loadData(window_qml);
+        const QList<QObject *> objects = m_navit.engine().rootObjects();
+        std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(objects.value(objects.size() - 1)));
+        if (!window) return nullptr;
+        window->setPersistentSceneGraph(persistent);
+        window->setPersistentGraphics(persistent);
+        return window;
+    }
+
+    /** Get an image of the window when it has all tiles */
+    static QImage grabMap(QQuickWindow &window, const MapView &view) {
+        QImage image = window.grabWindow();
+        for (int i = 0; i < 20; i++) {
+            QTest::qWait(20);
+            const QImage next = window.grabWindow();
+            if (next == image && view.isRouteIn(image)) break;
+            image = next;
+        }
+        return image;
+    }
+
+   private slots:
+    void initTestCase() {
+        const QString error = m_navit.start(TownMap().data());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+
+#ifdef HAVE_QUICK3D
+    void bothRenderersDrawTheSame_data() { Gpu::addApis(); }
+    void bothRenderersDrawTheSame() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const Place places[] = {{"flat", {0, 0}, 16.5, 0, 0},      {"flat and far", {100, 50}, 14.3, 77, 0},
+                                {"tilted", {0, 0}, 16.4, -30, 55}, {"slightly tilted", {100, 100}, 15, 40, 35},
+                                {"close", {0, -5}, 17.6, 65, 60},  {"wide", {0, 300}, 13.2, 0, 60},
+                                {"south", {100, 0}, 15.5, 160, 60}};
+        for (const bool night : {false, true}) {
+            const char *layout = night ? "Car-dark" : "Car-Modern";
+            CoreThread::run([&] { m_navit.navit().set_layout_by_name(layout); }, true);
+            const bool smooth = !night;
+            const std::unique_ptr<OffscreenView> quick3d = createView(*gpu, view_size, "MapView3D.qml", smooth);
+            const std::unique_ptr<OffscreenView> renderer = createView(*gpu, view_size, "MapViewGpu.qml", smooth);
+            QVERIFY(quick3d && renderer);
+            const MapView expected_view(quick3d->item()), view(renderer->item());
+            QCOMPARE(view.tiles()->isDark(), night);
+            for (const Place &place : places) {
+                QVERIFY(expected_view.show(place) && view.show(place));
+                const QImage expected = quick3d->grab(), image = renderer->grab();
+                QCOMPARE(expected.size(), view_size);
+                QCOMPARE(image.size(), view_size);
+                QVERIFY2(view.isRouteIn(image), place.name);
+                const Difference difference(expected, image);
+                const QString message = QString("%1, %2: %3 pixels are different, %4 of them strongly, %5 not at edges")
+                                            .arg(layout, place.name)
+                                            .arg(difference.pixels)
+                                            .arg(difference.strong)
+                                            .arg(difference.surfaces);
+                qInfo().noquote() << message;
+                /* both round the positions in another way, how much of it can be seen depends on the hardware */
+                const int all = view_size.width() * view_size.height();
+                if (difference.pixels > all / 200 || difference.strong > all / 2000 || difference.surfaces) {
+                    expected.save(QDir::temp().filePath("navit_quick3d.png"));
+                    image.save(QDir::temp().filePath("navit_renderer.png"));
+                    QFAIL(qPrintable(message + ". The images are in " + QDir::tempPath()));
+                }
+            }
+        }
+        CoreThread::run([&] { m_navit.navit().set_layout_by_name("Car-Modern"); }, true);
+    }
+#endif
+
+    void sizeCanChange_data() { Gpu::addApis(); }
+    void sizeCanChange() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> resized = createView(*gpu, view_size);
+        QVERIFY(resized);
+        const MapView view(resized->item());
+        QVERIFY(view.show(center_place));
+        QVERIFY(view.isRouteIn(resized->grab()));
+        for (const QSize size : {QSize(1, 1), {1000, 40}, {37, 700}, {1920, 1080}, {333, 251}}) {
+            QVERIFY(resized->resize(size));
+            /* without the time to build the tiles for it */
+            QCOMPARE(resized->grab().size(), size);
+            if (size.width() < 300) continue;
+            QVERIFY(view.show(center_place));
+            const std::unique_ptr<OffscreenView> fresh = createView(*gpu, size);
+            QVERIFY(fresh && MapView(fresh->item()).show(center_place));
+            const QImage image = resized->grab();
+            QVERIFY(view.isRouteIn(image));
+            QCOMPARE(image, fresh->grab());
+        }
+        /* an item without a size isn't drawn, but it has to come back */
+        QVERIFY(resized->resize(view_size) && view.show(center_place));
+        const QImage expected = resized->grab();
+        resized->item()->setSize({0, 0});
+        QVERIFY(!view.isRouteIn(resized->grab()));
+        resized->item()->setSize(view_size);
+        QVERIFY(view.show(center_place));
+        QCOMPARE(resized->grab(), expected);
+    }
+
+    void hardwareCanChange_data() { Gpu::addApis(); }
+    void hardwareCanChange() {
+        QFETCH(QByteArray, api);
+        std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size);
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        QVERIFY(view.show(center_place));
+        const QImage expected = offscreen->grab();
+        QVERIFY(view.isRouteIn(expected));
+        for (int i = 0; i < 3; i++) {
+            offscreen->releaseHardware();
+            gpu.reset();
+            gpu = Gpu::createForQuick(api);
+            QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
+            QCOMPARE(offscreen->grab(), expected);
+        }
+        offscreen->releaseHardware();
+    }
+
+#ifdef Q_OS_WIN
+    /** Qt Quick finds out with the next frame, until then everything fails */
+    void deviceCanBeRemoved() {
+        std::unique_ptr<Gpu> gpu = Gpu::createForQuick("removable");
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size);
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        QVERIFY(view.show(center_place));
+        const QImage expected = offscreen->grab();
+        QVERIFY(view.isRouteIn(expected));
+        /* another place needs new buffers, and another number of samples needs new pipelines */
+        gpu->device()->remove();
+        QVERIFY(gpu->device()->isRemoved());
+        QVERIFY(view.show({"other", {300, 300}, 15.2, 0, 0}));
+        offscreen->render();
+        offscreen->item()->setProperty("smoothEdges", false);
+        offscreen->render();
+        offscreen->releaseHardware();
+
+        gpu.reset();
+        gpu = Gpu::createForQuick("removable");
+        QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
+        offscreen->item()->setProperty("smoothEdges", true);
+        QVERIFY(view.show(center_place));
+        QCOMPARE(offscreen->grab(), expected);
+        offscreen->releaseHardware();
+    }
+#endif
+
+    void windowCanBeHidden_data() { addWindowApis(); }
+    void windowCanBeHidden() {
+        QFETCH(QByteArray, api);
+        QFETCH(bool, persistent);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api, persistent);
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(window->findChild<QObject *>("map"));
+        const Place other_place{"other", {30, -60}, 15.3, 100, 20};
+        QImage images[2];
+        for (const bool other : {true, false}) {
+            QVERIFY(view.show(other ? other_place : center_place));
+            images[other] = grabMap(*window, view);
+            QVERIFY(view.isRouteIn(images[other]));
+        }
+        QVERIFY(images[0] != images[1]);
+        /* the map moves on while nothing is drawn */
+        for (const bool minimize : {false, true}) {
+            minimize ? window->showMinimized() : window->hide();
+            QTest::qWait(50);
+            QVERIFY(view.show(other_place));
+            window->showNormal();
+            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), images[1], timeout);
+            QVERIFY(view.show(center_place));
+            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), images[0], timeout);
+        }
+    }
+
+    void windowCanBeResized_data() { addWindowApis(false); }
+    void windowCanBeResized() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api);
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(window->findChild<QObject *>("map"));
+        QVERIFY(view.show(center_place));
+        const QImage expected = grabMap(*window, view);
+        QVERIFY(view.isRouteIn(expected));
+        /* like somebody who drags the corner of the window */
+        for (int i = 0; i < 25; i++) {
+            window->resize(view_size + QSize(i * 13 % 400, i * 29 % 300));
+            QTest::qWait(i % 4 * 5);
+        }
+        window->resize(view_size);
+        QVERIFY(view.show(center_place));
+        QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), expected, timeout);
+    }
+
+    void windowCanBeClosedWhileTilesAreBuilt_data() { addWindowApis(false); }
+    void windowCanBeClosedWhileTilesAreBuilt() {
+        QFETCH(QByteArray, api);
+        int building = 0;
+        for (int i = 0; i < 9; i++) {
+            const std::unique_ptr<QQuickWindow> window = createWindow(api);
+            if (!window) QSKIP("There is no graphics hardware");
+            const MapView view(window->findChild<QObject *>("map"));
+            view.moveTo(center_place);
+            QTest::qWait(i * 10);
+            /* all tiles are replaced */
+            if (i % 2) view.tiles()->reloadStyle();
+            building += view.tiles()->pendingTiles() > 0;
+            /* the window is also deleted without this, or a bit later */
+            if (i % 3) window->close();
+            if (i % 3 == 2) QTest::qWait(20);
+        }
+        QVERIFY(building > 0);
+    }
+
+#ifdef Q_OS_WIN
+    /** Like after an update of the driver. Only Direct3D 12 has a function for it. */
+    void windowRecoversFromALostDevice() {
+        const std::unique_ptr<QQuickWindow> window = createWindow("d3d12");
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(window->findChild<QObject *>("map"));
+        QVERIFY(view.show(center_place));
+        const QImage expected = grabMap(*window, view);
+        if (!view.isRouteIn(expected)) QSKIP("Qt needs dxcompiler.dll and dxil.dll of the Windows SDK for this");
+        for (int i = 0; i < 2; i++) {
+            auto *device = static_cast<ID3D12Device *>(
+                window->rendererInterface()->getResource(window.get(), QSGRendererInterface::DeviceResource));
+            QVERIFY(device);
+            ID3D12Device5 *removable = nullptr;
+            QVERIFY(SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&removable))));
+            QSignalSpy lost(window.get(), &QQuickWindow::sceneGraphInvalidated);
+            removable->RemoveDevice();
+            removable->Release();
+            /* Qt Quick only notices it when a frame gets to the screen */
+            window->update();
+            QTRY_COMPARE_WITH_TIMEOUT(lost.size(), 1, timeout);
+            /* there is new hardware with the next frame, grabWindow() of Qt 6.9 crashes until then */
+            QSignalSpy shown(window.get(), &QQuickWindow::frameSwapped);
+            window->update();
+            QTRY_VERIFY_WITH_TIMEOUT(!shown.isEmpty(), timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), expected, timeout);
+        }
+    }
+#endif
+
+    void cleanupTestCase() { m_navit.stop(); }
+};
+
+QTEST_MAIN(TestMapView)
+#include "testMapView.moc"
