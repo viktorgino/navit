@@ -29,9 +29,7 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_library(
     navit_core
     ${NAVIT_LIBRARY_TYPE}
-    core/c_collections.cpp
-    core/c_memory.cpp
-    core/coord_c.cpp
+    core/cached_file.cpp
     core/coordinates.cpp
     core/countries.cpp
     core/attribute_type.cpp
@@ -68,14 +66,11 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
-    file.cpp
-    geom.cpp
     graphics.cpp
     graphics_displaylist.cpp
     linguistics.cpp
     navit.cpp
     core/geo_coord.h
-    util.cpp
     vehicle.cpp
     includes/NavitSignals.h
     config_loader.cpp
@@ -96,18 +91,13 @@ generate_export_header(navit_core EXPORT_MACRO_NAME NAVIT_CORE_EXPORT EXPORT_FIL
                        "${CMAKE_BINARY_DIR}/navit_core_export.h")
 
 if(MSVC)
-    target_compile_options(navit_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4>)
+    target_compile_options(navit_core PRIVATE /W4)
 else()
-    target_compile_options(navit_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-unused-parameter>
-                                              $<$<COMPILE_LANGUAGE:C>:-Wall>)
+    target_compile_options(navit_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
-if(WIN32)
-    target_compile_definitions(navit_core PUBLIC HAVE_API_WIN32_BASE=1 HAVE_API_WIN32=1)
-    if(MINGW)
-        target_link_options(navit_core PRIVATE -Wl,--export-all-symbols)
-    endif()
-    target_link_libraries(navit_core ws2_32 winmm)
+if(MINGW)
+    target_link_options(navit_core PRIVATE -Wl,--export-all-symbols)
 endif()
 
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)

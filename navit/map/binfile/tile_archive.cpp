@@ -2,17 +2,21 @@
 
 #include <climits>
 #include <cstring>
-#include <type_traits>
+#include <utility>
 
 #include "core/logging.h"
-#include "runtime_paths.h"
-
-#include "file.h"
-#include "zipfile.h"
 
 namespace {
 
-/* the parts of a zip file without the texts that follow them, see zipfile.h for the signatures */
+/* what the parts of a zip file begin with */
+constexpr quint32 local_header_signature = 0x04034b50;
+constexpr quint32 split_signature = 0x08074b50;
+constexpr quint32 entry_signature = 0x02014b50;
+constexpr quint32 end_record_signature = 0x06054b50;
+constexpr quint32 end_record64_signature = 0x06064b50;
+constexpr quint32 end_locator64_signature = 0x07064b50;
+
+/* the sizes of the parts without the texts that follow them */
 constexpr int local_header_size = 30;
 constexpr int entry_size = 46;
 constexpr int end_record_size = 22;
@@ -20,6 +24,8 @@ constexpr int end_record64_size = 56;
 constexpr int end_locator64_size = 20;
 /** The field that is added to an entry if the offset of the tile needs 64 bits: id, size, offset */
 constexpr int offset64_size = 12;
+constexpr int offset64_id = 1;
+constexpr quint32 offset64_placeholder = 0xffffffff;
 
 constexpr char index_name[] = "index";
 constexpr int index_name_size = sizeof(index_name) - 1;
@@ -27,20 +33,16 @@ constexpr int index_name_size = sizeof(index_name) - 1;
 /** A part of a file, with numbers in little endian. The caller has to know that it is large enough for them. */
 class FilePart {
    public:
-    FilePart(struct file *file, qint64 offset, int size)
-        : m_file(file), m_data(offset < 0 || size < 0 ? nullptr : file_data_read(file, offset, size)) {}
-    ~FilePart() { file_data_free(m_file, m_data); }
-    Q_DISABLE_COPY_MOVE(FilePart)
+    FilePart(const CachedFile &file, qint64 offset, int size) : m_data(file.read(offset, size)) {}
 
-    explicit operator bool() const { return m_data != nullptr; }
-    const unsigned char *at(int offset) const { return m_data + offset; }
+    explicit operator bool() const { return bool(m_data); }
+    const unsigned char *at(int offset) const { return m_data.bytes() + offset; }
     quint16 number16(int offset) const { return qFromLittleEndian<quint16>(at(offset)); }
     quint32 number32(int offset) const { return qFromLittleEndian<quint32>(at(offset)); }
     quint64 number64(int offset) const { return qFromLittleEndian<quint64>(at(offset)); }
 
    private:
-    struct file *m_file;
-    unsigned char *m_data;
+    CachedFile::Data m_data;
 };
 
 /**
@@ -51,9 +53,9 @@ class FilePart {
 bool is_possible_size(quint32 size, quint32 compressed, int method) {
     if (size > INT_MAX || compressed > INT_MAX) return false;
     switch (method) {
-        case ZIP_COMPRESSION_STORED:
+        case CachedFile::stored:
             return size == compressed;
-        case ZIP_COMPRESSION_DEFLATE:
+        case CachedFile::deflate:
             /* the best compression of a block is 1032:1 */
             return size / 1032 <= compressed;
         default:
@@ -63,17 +65,9 @@ bool is_possible_size(quint32 size, quint32 compressed, int method) {
 
 }  // namespace
 
-void Tile::Release::operator()(unsigned char *data) const { file_data_free(file, data); }
-
-void TileArchive::FileDeleter::operator()(struct file *file) const { file_destroy(file); }
-
-TileArchive::File TileArchive::openFile(const QString &path) {
-    return File(file_create(NavitPaths::encode(path).constData()));
-}
-
 std::unique_ptr<TileArchive> TileArchive::open(const QString &path, QString &error) {
     std::unique_ptr<TileArchive> ret(new TileArchive(path));
-    File file = openFile(path);
+    std::unique_ptr<CachedFile> file = CachedFile::open(path);
     if (!file) {
         error = QStringLiteral("the file can't be read");
         return nullptr;
@@ -85,35 +79,35 @@ std::unique_ptr<TileArchive> TileArchive::open(const QString &path, QString &err
         error = QStringLiteral("the file is empty");
         return nullptr;
     }
-    switch (static_cast<int>(magic.number32(0))) {
-        case zip_lfh_sig:
-        case zip_split_sig:
-        case zip_cd_sig:
-        case zip64_eoc_sig:
+    switch (magic.number32(0)) {
+        case local_header_signature:
+        case split_signature:
+        case entry_signature:
+        case end_record64_signature:
             error = ret->readDirectory();
             if (!error.isEmpty()) return nullptr;
             break;
-        case zip_lfh_sig_rev:
-        case zip_split_sig_rev:
-        case zip_cd_sig_rev:
-        case zip64_eoc_sig_rev:
+        case qbswap(local_header_signature):
+        case qbswap(split_signature):
+        case qbswap(entry_signature):
+        case qbswap(end_record64_signature):
             error = QStringLiteral("the map has the wrong byte order");
             return nullptr;
         default:
             /* a single tile, it can be too large for the cache */
-            if (ret->main()->size > INT_MAX) {
+            if (ret->main().size() > INT_MAX) {
                 error = QStringLiteral("the file is not a map");
                 return nullptr;
             }
-            file_mmap(ret->main());
+            ret->main().map();
     }
     return ret;
 }
 
 QString TileArchive::readDirectory() {
-    const qint64 end = file_size(main()) - end_record_size;
+    const qint64 end = main().size() - end_record_size;
     const FilePart end_record(main(), end, end_record_size);
-    if (!end_record || end_record.number32(0) != zip_eoc_sig)
+    if (!end_record || end_record.number32(0) != end_record_signature)
         return QStringLiteral("the end is missing, the file is not complete");
     const int disk = end_record.number16(4);
     if (disk != end_record.number16(6)) return QStringLiteral("the parts of the map don't belong together");
@@ -122,9 +116,9 @@ QString TileArchive::readDirectory() {
 
     /* the same with 64 bits, a locator before the end record tells where it is */
     const FilePart locator(main(), end - end_locator64_size, end_locator64_size);
-    if (locator && locator.number32(0) == zip64_eocl_sig) {
+    if (locator && locator.number32(0) == end_locator64_signature) {
         const FilePart end_record64(main(), static_cast<qint64>(locator.number64(8)), end_record64_size);
-        if (end_record64 && end_record64.number32(0) == zip64_eoc_sig) {
+        if (end_record64 && end_record64.number32(0) == end_record64_signature) {
             m_directory_size = static_cast<qint64>(end_record64.number64(40));
             m_directory = static_cast<qint64>(end_record64.number64(48));
         }
@@ -145,10 +139,10 @@ QString TileArchive::readDirectory() {
 /** The parts of a split map have the extensions b01, b02 and so on, only the last one has the name of the map */
 QString TileArchive::openOtherFiles(int count) {
     if (count <= 1 || m_path.size() <= 3) return {};
-    std::vector<File> files;
+    std::vector<std::unique_ptr<CachedFile>> files;
     for (int i = 1; i < count; i++) {
         const QString path = m_path.chopped(3) + QStringLiteral("b%1").arg(i, 2, 10, QLatin1Char('0'));
-        File file = openFile(path);
+        std::unique_ptr<CachedFile> file = CachedFile::open(path);
         if (!file) return path + QStringLiteral(" can't be read");
         files.push_back(std::move(file));
     }
@@ -163,7 +157,7 @@ std::optional<TileArchive::Entry> TileArchive::readEntry(qint64 offset) const {
     const qint64 left = m_directory_size - offset;
     const int size = m_entry_size && m_entry_size <= left ? m_entry_size : entry_size;
     const FilePart fixed(main(), m_directory + offset, size);
-    if (!fixed || fixed.number32(0) != zip_cd_sig) return std::nullopt;
+    if (!fixed || fixed.number32(0) != entry_signature) return std::nullopt;
 
     const int name_size = fixed.number16(28), extra_size = fixed.number16(30);
     Entry ret;
@@ -173,13 +167,13 @@ std::optional<TileArchive::Entry> TileArchive::readEntry(qint64 offset) const {
 
     if (m_entry_size && static_cast<qint64>(ret.length) > left) return std::nullopt;
 
-    const bool has_offset64 = ret.header == zip_size_64bit_placeholder && extra_size == offset64_size;
+    const bool has_offset64 = ret.header == offset64_placeholder && extra_size == offset64_size;
     if (!has_offset64 && name_size != index_name_size) return ret;
     if (static_cast<qint64>(ret.length) > left) return std::nullopt;
     const auto read_rest = [&](const FilePart &all) {
         ret.is_index = name_size == index_name_size && !std::memcmp(all.at(entry_size), index_name, index_name_size);
         const int extra = entry_size + name_size;
-        if (has_offset64 && all.number16(extra) == zip_extra_header_id_zip64 && all.number16(extra + 2) == 8)
+        if (has_offset64 && all.number16(extra) == offset64_id && all.number16(extra + 2) == 8)
             ret.header = static_cast<qint64>(all.number64(extra + 4));
     };
     if (static_cast<int>(ret.length) <= size) {
@@ -208,10 +202,10 @@ std::optional<qint64> TileArchive::findIndex() const {
 
 std::optional<Tile> TileArchive::read(int number) const {
     if (!isZip()) {
-        const int size = static_cast<int>(main()->size);
-        unsigned char *data = number == 0 ? file_data_read(main(), 0, size) : nullptr;
+        const int size = static_cast<int>(main().size());
+        CachedFile::Data data = number == 0 ? main().read(0, size) : CachedFile::Data();
         if (!data) return std::nullopt;
-        return Tile(number, main(), data, static_cast<std::size_t>(size) / 4);
+        return Tile(number, std::move(data), static_cast<std::size_t>(size) / 4);
     }
 
     const auto damaged = [&](const char *problem) {
@@ -222,21 +216,20 @@ std::optional<Tile> TileArchive::read(int number) const {
     if (!entry) return damaged("it doesn't exist");
     const std::size_t disk = m_files.size() > 1 ? static_cast<std::size_t>(entry->disk) : 0;
     if (disk >= m_files.size()) return damaged("the file that has it doesn't exist");
-    struct file *file = m_files[disk].get();
+    const CachedFile &file = *m_files[disk];
 
     const FilePart header(file, entry->header, local_header_size);
-    if (!header || header.number32(0) != zip_lfh_sig) return damaged("its header is missing");
+    if (!header || header.number32(0) != local_header_signature) return damaged("its header is missing");
     const int method = header.number16(8);
     const quint32 compressed = header.number32(18), size = header.number32(22);
     /* a tile that was removed from the map, for example because it is outside of the region */
     if (!size) return std::nullopt;
     if (!is_possible_size(size, compressed, method)) return damaged("its size is wrong");
     const qint64 offset = entry->header + local_header_size + header.number16(26) + header.number16(28);
-    if (offset > file_size(file) - static_cast<qint64>(compressed)) return damaged("it is not inside the file");
-    unsigned char *data =
-        file_data_read_method(file, offset, static_cast<int>(compressed), static_cast<int>(size), method);
+    if (offset > file.size() - static_cast<qint64>(compressed)) return damaged("it is not inside the file");
+    CachedFile::Data data = file.read(offset, static_cast<int>(compressed), static_cast<int>(size), method);
     if (!data) return damaged("it can't be uncompressed");
-    return Tile(number, file, data, size / 4);
+    return Tile(number, std::move(data), size / 4);
 }
 
 void TileArchive::reportDamage(int tile, const char *problem) const {

@@ -682,7 +682,7 @@ QByteArray with32(QByteArray data, qsizetype offset, quint32 value) {
     return data;
 }
 
-/** Where the parts of a member of a zip file are, see zipfile.h */
+/** Where the parts of a member of a zip file are */
 struct ZipMember {
     qsizetype entry;  /**< In the central directory */
     qsizetype header; /**< The local header */

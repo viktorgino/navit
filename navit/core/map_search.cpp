@@ -153,8 +153,8 @@ class ItemSearch {
     }
 
     void addHouseNumbers(MapItem &item, const Map &map) {
-        const QByteArray street = item.text(attr_street_name).toUtf8();
-        if (!street.isEmpty() && !linguistics_name_match(street, m_request.parent->name.toUtf8())) return;
+        const std::string street = item.text(attr_street_name).toStdString();
+        if (!street.empty() && !linguistics_name_match(street, m_request.parent->name.toStdString())) return;
 
         const auto add = [&](const QString &number, const std::optional<Point2i> &position) {
             m_found({

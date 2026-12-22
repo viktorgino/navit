@@ -20,8 +20,6 @@
 #include "navit.h"
 #include "runtime_paths.h"
 
-#include "file.h"
-
 /** Runs the whole program without a screen, like main.cpp does it */
 class TestGui : public QObject {
     Q_OBJECT
@@ -120,7 +118,6 @@ class TestGui : public QObject {
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
         NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
-        file_init();
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
         m_navit = std::make_unique<Navit>(m_config);

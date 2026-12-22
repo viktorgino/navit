@@ -154,13 +154,12 @@ void BinfileReader::enterSubmap() {
 void BinfileReader::enterCountry() {
     const std::optional<Attribute> country = first(attr_country_id), tile = first(attr_zipfile_ref);
     if (!country || country->number() != m_country->id || !tile || !tile->number()) return;
-    const char *text = m_country->first_letters.c_str();
+    const std::string &text = m_country->first_letters;
     const std::optional<Attribute> first_key = first(attr_first_key), last_key = first(attr_last_key);
     if (first_key && first_key->text().data() &&
-        linguistics_compare(first_key->text().data(), text, linguistics_cmp_partial) > 0)
+        linguistics_compare(first_key->text(), text, linguistics_cmp_partial) > 0)
         return;
-    if (last_key && last_key->text().data() &&
-        linguistics_compare(last_key->text().data(), text, linguistics_cmp_partial) < 0)
+    if (last_key && last_key->text().data() && linguistics_compare(last_key->text(), text, linguistics_cmp_partial) < 0)
         return;
     openTile(*tile->number());
 }
@@ -242,7 +241,7 @@ AttributeValue BinfileReader::value(enum attr_type type, std::span<const std::in
     if (is_string_attribute(type)) {
         const std::string_view text(reinterpret_cast<const char *>(data.data()), 4 * size);
         const std::size_t end = text.find('\0');
-        /* the C functions for texts need the end */
+        /* otherwise the map is damaged */
         if (end != std::string_view::npos) return text.substr(0, end);
     }
     else if (is_int_attribute(type)) {

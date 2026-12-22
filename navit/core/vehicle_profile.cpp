@@ -79,13 +79,6 @@ int flags(const FlagName (&names)[count], const QString &list, QString &unknown)
 
 }  // namespace
 
-VehicleProfile::VehicleProfile() : vehicleprofile{} {
-    static_speed = 3;
-    static_distance = 10;
-    width = height = length = weight = axle_weight = -1;
-    through_traffic_penalty = 9000;
-}
-
 std::optional<VehicleProfile> VehicleProfile::fromConfig(const NavitVehicleProfileConfig &config, QString *error) {
     const auto fail = [&](const QString &message) {
         if (error) *error = QStringLiteral("Vehicle profile '%1': %2").arg(config.name, message);
@@ -175,12 +168,4 @@ const RoadProfile *VehicleProfile::road(enum item_type type) const {
 
 bool VehicleProfile::allows(int street_flags, bool forward) const {
     return (street_flags & (forward ? flags_forward_mask : flags_reverse_mask)) == flags;
-}
-
-const struct roadprofile *vehicleprofile_get_roadprofile(const struct vehicleprofile *profile, enum item_type type) {
-    return static_cast<const VehicleProfile *>(profile)->road(type);
-}
-
-const char *vehicleprofile_get_route_depth(const struct vehicleprofile *profile) {
-    return static_cast<const VehicleProfile *>(profile)->route_depth.constData();
 }

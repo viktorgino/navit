@@ -1,29 +1,26 @@
-#include <QDateTime>
-#include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <atomic>
-#include <cstring>
 #include <memory>
 #include <thread>
 #include <vector>
 
 #include <zlib.h>
 
-#include "core/attribute_type.h"
-#include "file.h"
-#include "zipfile.h"
+#include "config.h"
+#include "core/cached_file.h"
 
-#include "core/c_memory.h"
+#ifdef HAVE_LZMA
+#include <lzma.h>
+#endif
 
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <winioctl.h>
 #endif
-
-using File = std::unique_ptr<struct file, decltype(&file_destroy)>;
 
 /** The access to the files of the maps */
 class TestFile : public QObject {
@@ -31,23 +28,19 @@ class TestFile : public QObject {
 
     QTemporaryDir m_dir;
 
-    QByteArray path(const char *name) const { return m_dir.filePath(QString::fromUtf8(name)).toUtf8(); }
+    QString path(const QString &name) const { return m_dir.filePath(name); }
 
-    QByteArray write(const char *name, const QByteArray &content) const {
-        QFile file(QString::fromUtf8(path(name)));
+    QString write(const QString &name, const QByteArray &content) const {
+        QFile file(path(name));
         if (!file.open(QFile::WriteOnly) || file.write(content) != content.size()) qFatal("can't write the file");
         return path(name);
     }
 
-    static File open(const QByteArray &name, bool cache = true) { return File(file_create(name, cache), file_destroy); }
-
-    /** Read data and free it */
-    static QByteArray read(const File &file, long long offset, int size) {
-        unsigned char *data = file_data_read(file.get(), offset, size);
-        if (!data) return QByteArray();
-        const QByteArray ret(reinterpret_cast<const char *>(data), size);
-        file_data_free(file.get(), data);
-        return ret;
+    static QByteArray bytes(const CachedFile::Data &data, int size) {
+        return data ? QByteArray(reinterpret_cast<const char *>(data.bytes()), size) : QByteArray();
+    }
+    static QByteArray read(const CachedFile &file, qint64 offset, int size) {
+        return bytes(file.read(offset, size), size);
     }
 
     static QByteArray deflated(const QByteArray &data) {
@@ -65,134 +58,120 @@ class TestFile : public QObject {
     }
 
    private slots:
-    void initTestCase() { file_init(); }
-    void cleanupTestCase() { file_deinit(); }
-
     void init() {
         QVERIFY(m_dir.isValid());
-        file_set_cache_size(1 << 20);
+        FileCache::instance()->setCapacity(1 << 20);
     }
 
     void reads_data() {
-        QTest::addColumn<bool>("cache");
         QTest::addColumn<bool>("map");
-        QTest::newRow("cache") << true << false;
-        QTest::newRow("no cache") << false << false;
-        QTest::newRow("mapped") << true << true;
+        QTest::newRow("cache") << false;
+        QTest::newRow("mapped") << true;
     }
 
     void reads() {
-        QFETCH(bool, cache);
         QFETCH(bool, map);
-        const File file = open(write("read", "0123456789"), cache);
+        const auto file = CachedFile::open(write("read", "0123456789"));
         QVERIFY(file);
-        QCOMPARE(file_size(file.get()), 10);
-        QVERIFY(QByteArray(file->name).endsWith("/read"));
-        QVERIFY(!map || file_mmap(file.get()));
-        QCOMPARE(read(file, 0, 10), "0123456789");
-        QCOMPARE(read(file, 3, 2), "34");
-        QCOMPARE(read(file, 3, 2), "34");
-        QCOMPARE(read(file, 8, 5), QByteArray()); /* there isn't enough */
-        QCOMPARE(read(file, 100, 1), QByteArray());
-        QCOMPARE(read(file, -1, 1), QByteArray());
-
-        unsigned char *data = file_data_read(file.get(), 0, 4);
-        data[0] = 'x';
-        file_data_remove(file.get(), data);
-        if (!map) QCOMPARE(read(file, 0, 4), "0123");
+        QCOMPARE(file->size(), 10);
+        QVERIFY(!map || file->map());
+        QCOMPARE(read(*file, 0, 10), "0123456789");
+        QCOMPARE(read(*file, 3, 2), "34");
+        QCOMPARE(read(*file, 3, 2), "34");
+        QVERIFY(file->read(10, 0));
+        QVERIFY(!file->read(8, 5)); /* there isn't enough */
+        QVERIFY(!file->read(100, 1));
+        QVERIFY(!file->read(-1, 1));
+        QVERIFY(!file->read(1, -1));
     }
 
     void missingFiles() {
-        QVERIFY(!open(path("missing")));
-        QVERIFY(!open(m_dir.path().toUtf8()));
+        QVERIFY(!CachedFile::open(path("missing")));
+        QVERIFY(!CachedFile::open(m_dir.path()));
     }
 
     /** The old functions could only use names that the code page of Windows has */
     void unicodeNames() {
-        const QByteArray name = write("Zürich 東京 Москва.bin", "map");
-        const File file = open(name);
+        const auto file = CachedFile::open(write(QStringLiteral("Zürich 東京 Москва.bin"), "map"));
         QVERIFY(file);
-        QCOMPARE(read(file, 0, 3), "map");
-        QVERIFY(file_exists(name));
-        QVERIFY(file_is_reg(name));
+        QCOMPARE(read(*file, 0, 3), "map");
     }
 
     void cacheIsShared() {
-        const File file = open(write("shared", QByteArray(100, 'a')));
-        const File same = open(path("shared"));
-        unsigned char *first = file_data_read(file.get(), 10, 20);
-        unsigned char *second = file_data_read(same.get(), 10, 20);
-        QCOMPARE(first, second);
-        file_data_free(file.get(), first);
+        const auto file = CachedFile::open(write("shared", QByteArray(100, 'a')));
+        const auto same = CachedFile::open(path("shared"));
+        CachedFile::Data first = file->read(10, 20);
+        CachedFile::Data second = same->read(10, 20);
+        QCOMPARE(first.bytes(), second.bytes());
+        first = {};
+        QVERIFY(!first);
         /* it's still in use, so it has to remain valid */
-        for (int i = 0; i < 100; i++) read(file, i, 1);
-        file_set_cache_size(0);
-        QCOMPARE(second[19], 'a');
-        file_data_free(same.get(), second);
+        for (int i = 0; i < 100; i++) read(*file, i, 1);
+        FileCache::instance()->setCapacity(0);
+        const CachedFile::Data moved = std::move(second);
+        QCOMPARE(bytes(moved, 20), QByteArray(20, 'a'));
     }
 
     /** Data of the old file was used if a map was replaced */
     void changedFileIsRead() {
-        const QByteArray name = write("changed", "old content");
-        QCOMPARE(read(open(name), 0, 3), "old");
+        const QString name = write("changed", "old content");
+        QCOMPARE(read(*CachedFile::open(name), 0, 3), "old");
         write("changed", "new content!");
-        QCOMPARE(read(open(name), 0, 3), "new");
-    }
-
-    void contents() {
-        write("contents", "HELLO world");
-        unsigned char *content;
-        int size;
-        QVERIFY(file_get_contents(path("contents"), &content, &size));
-        QCOMPARE(QByteArray(reinterpret_cast<char *>(content), size), "HELLO world");
-        c_free(content);
-        QVERIFY(!file_get_contents(path("missing"), &content, &size));
+        QCOMPARE(read(*CachedFile::open(name), 0, 3), "new");
     }
 
     void uncompresses() {
         QByteArray plain;
         for (int i = 0; i < 5000; i++) plain += QByteArray::number(i);
         const QByteArray compressed = deflated(plain);
-        QVERIFY(compressed.size() < plain.size());
-        const File file = open(write("compressed", "head" + compressed + plain));
-        const auto read_method = [&](long long offset, int size, int plain_size, int method) {
-            unsigned char *data = file_data_read_method(file.get(), offset, size, plain_size, method);
-            if (!data) return QByteArray();
-            const QByteArray ret(reinterpret_cast<char *>(data), plain_size);
-            file_data_free(file.get(), data);
-            return ret;
-        };
-        QCOMPARE(read_method(4, compressed.size(), plain.size(), ZIP_COMPRESSION_DEFLATE), plain);
-        QCOMPARE(read_method(4, compressed.size(), plain.size(), ZIP_COMPRESSION_DEFLATE), plain);
-        QCOMPARE(read_method(4 + compressed.size(), plain.size(), plain.size(), ZIP_COMPRESSION_STORED), plain);
+        const int size = static_cast<int>(compressed.size()), plain_size = static_cast<int>(plain.size());
+        QVERIFY(size < plain_size);
+        const auto file = CachedFile::open(write("compressed", "head" + compressed + plain));
+        for (int i = 0; i < 2; i++)
+            QCOMPARE(bytes(file->read(4, size, plain_size, CachedFile::deflate), plain_size), plain);
+        QCOMPARE(bytes(file->read(4 + size, plain_size, plain_size, CachedFile::stored), plain_size), plain);
         /* compressed data must not be confused with the same part that was read without uncompressing it */
-        QCOMPARE(read(file, 4, compressed.size()), compressed);
+        QCOMPARE(read(*file, 4, size), compressed);
+        QVERIFY(!file->read(4, 1 << 20, plain_size, CachedFile::deflate));
+
         QTest::ignoreMessage(QtCriticalMsg, "uncompress failed");
-        QVERIFY(read_method(0, compressed.size(), plain.size(), ZIP_COMPRESSION_DEFLATE).isNull());
-        QVERIFY(read_method(4, 1 << 20, plain.size(), ZIP_COMPRESSION_DEFLATE).isNull());
+        QVERIFY(!file->read(0, size, plain_size, CachedFile::deflate));
+        /* new: another size must not get the data that is in the cache, it would be read behind its end */
+        QTest::ignoreMessage(QtCriticalMsg, "uncompress failed");
+        QVERIFY(!file->read(4, size, plain_size + 1, CachedFile::deflate));
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("isn't the uncompressed size"));
+        QVERIFY(!file->read(4, 10, 20, CachedFile::stored));
+        QTest::ignoreMessage(QtCriticalMsg, "unsupported compression method 99");
+        QVERIFY(!file->read(4, 10, 10, 99));
     }
 
-    /** The changes of the byte order must not be written to the map */
-    void mappedDataIsPrivate() {
-        const QByteArray name = write("private", "0123456789");
-        {
-            const File file = open(name);
-            QVERIFY(file_mmap(file.get()));
-            unsigned char *data = file_data_read(file.get(), 2, 2);
-            QCOMPARE(data, file->begin + 2);
-            data[0] = 'x';
-            file_data_free(file.get(), data);
-            QCOMPARE(read(file, 0, 4), "01x3");
-        }
-        QCOMPARE(read(open(name), 0, 4), "0123");
+    void uncompressesLzma() {
+#ifdef HAVE_LZMA
+        const QByteArray plain("The data of a map that is compressed with LZMA, LZMA, LZMA");
+        QByteArray compressed(plain.size() + 128, '\0');
+        std::size_t size = 0;
+        QCOMPARE(
+            lzma_easy_buffer_encode(
+                LZMA_PRESET_DEFAULT, LZMA_CHECK_CRC64, nullptr, reinterpret_cast<const uint8_t *>(plain.constData()),
+                static_cast<std::size_t>(plain.size()), reinterpret_cast<uint8_t *>(compressed.data()), &size,
+                static_cast<std::size_t>(compressed.size())),
+            LZMA_OK);
+        const auto file = CachedFile::open(write("lzma", compressed.first(static_cast<qsizetype>(size))));
+        const int plain_size = static_cast<int>(plain.size());
+        QCOMPARE(bytes(file->read(0, static_cast<int>(size), plain_size, CachedFile::lzma), plain_size), plain);
+        QTest::ignoreMessage(QtCriticalMsg, "lzma uncompress failed");
+        QVERIFY(!file->read(0, static_cast<int>(size), plain_size + 1, CachedFile::lzma));
+#else
+        QSKIP("Navit is built without LZMA");
+#endif
     }
 
     /** Offsets that need more than 32 bits. The file is sparse, it doesn't use that much space */
     void largeFile() {
         constexpr long long far_offset = 5LL << 30;
-        const QByteArray name = path("large");
+        const QString name = path("large");
         {
-            QFile file(QString::fromUtf8(name));
+            QFile file(name);
             QVERIFY(file.open(QFile::WriteOnly));
 #ifdef Q_OS_WIN
             file.close();
@@ -211,43 +190,18 @@ class TestFile : public QObject {
             QVERIFY(file.seek(far_offset));
             QCOMPARE(file.write("far"), 3);
         }
-        const File file = open(name);
+        const auto file = CachedFile::open(name);
         QVERIFY(file);
-        QCOMPARE(file_size(file.get()), far_offset + 100);
-        QCOMPARE(read(file, 100, 4), "near");
-        QCOMPARE(read(file, far_offset, 3), "far");
+        QCOMPARE(file->size(), far_offset + 100);
+        QCOMPARE(read(*file, 100, 4), "near");
+        QCOMPARE(read(*file, far_offset, 3), "far");
         /* the same offset in the low 32 bits */
-        QCOMPARE(read(file, far_offset & 0xffffffff, 3), QByteArray(3, '\0'));
+        QCOMPARE(read(*file, far_offset & 0xffffffff, 3), QByteArray(3, '\0'));
         if (sizeof(void *) < 8) return;
-        QVERIFY(file_mmap(file.get()));
-        QCOMPARE(file->end - file->begin, far_offset + 100);
-        QCOMPARE(read(file, 100, 4), "near");
-        QCOMPARE(read(file, far_offset, 3), "far");
-        QCOMPARE(read(file, far_offset + 99, 2), QByteArray());
-    }
-
-    void folders() {
-        const QByteArray nested = path("a/b/c");
-        QVERIFY(file_mkdir(nested, 0));
-        QCOMPARE(file_mkdir(nested, 2), 0);
-        QVERIFY(file_is_dir(path("a/b")));
-        QVERIFY(!file_exists(nested));
-        QCOMPARE(file_mkdir(nested, 1), 0);
-        QVERIFY(file_is_dir(nested));
-        QCOMPARE(file_mkdir(nested, 0), 0);
-        QVERIFY(!file_is_reg(nested));
-        QVERIFY(!file_exists(nullptr));
-    }
-
-    void wordexp() {
-        write("x1.map", "");
-        write("x2.map", "");
-        const QByteArray pattern = path("x?.map");
-        struct file_wordexp *found = file_wordexp_new(pattern);
-        QCOMPARE(file_wordexp_get_count(found), 2);
-        QCOMPARE(QByteArray(file_wordexp_get_array(found)[1]), path("x2.map"));
-        QVERIFY(!file_wordexp_get_array(found)[2]);
-        file_wordexp_destroy(found);
+        QVERIFY(file->map());
+        QCOMPARE(read(*file, 100, 4), "near");
+        QCOMPARE(read(*file, far_offset, 3), "far");
+        QVERIFY(!file->read(far_offset + 99, 2));
     }
 
     /** Several threads read the same file with a cache that is much too small */
@@ -255,20 +209,19 @@ class TestFile : public QObject {
         QByteArray content;
         for (int i = 0; i < 20000; i++) content += char(i * 7 % 251);
         const QByteArray compressed = deflated(content);
-        const File file = open(write("threads", content + compressed));
-        file_set_cache_size(30000);
+        const auto file = CachedFile::open(write("threads", content + compressed));
+        const int size = static_cast<int>(compressed.size()), plain_size = static_cast<int>(content.size());
+        FileCache::instance()->setCapacity(30000);
         std::atomic<int> errors = 0;
         std::vector<std::thread> threads;
         for (int thread = 0; thread < 4; thread++) {
             threads.emplace_back([&, thread] {
                 for (int i = 0; i < 5000; i++) {
                     const int offset = (i * 37 + thread * 11) % 19000;
-                    if (read(file, offset, 1000) != content.mid(offset, 1000)) errors++;
+                    if (read(*file, offset, 1000) != content.mid(offset, 1000)) errors++;
                     if (i % 50) continue;
-                    unsigned char *data = file_data_read_method(
-                        file.get(), content.size(), compressed.size(), content.size(), ZIP_COMPRESSION_DEFLATE);
-                    if (!data || memcmp(data, content.constData(), content.size())) errors++;
-                    file_data_free(file.get(), data);
+                    if (bytes(file->read(plain_size, size, plain_size, CachedFile::deflate), plain_size) != content)
+                        errors++;
                 }
             });
         }

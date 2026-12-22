@@ -69,7 +69,7 @@ class Navit : public QObject, public NavitInterface {
     void set_destination(struct pcoord *c, const char *description, int async) override;
     int get_width() override;
     int get_height() override;
-    struct transformation *get_trans() override;
+    Transform *get_trans() override;
     void set_position(struct pcoord *c) override;
     int get_destination_count() override;
     int get_destinations(struct pcoord *pc, int count) override;
@@ -119,7 +119,6 @@ class Navit : public QObject, public NavitInterface {
     void set_timeout();
     void zoom_in_cursor(int factor);
     void zoom_out_cursor(int factor);
-    char *get_destination_description(int n);
     void remove_nth_waypoint(int n);
     void remove_waypoint();
     int check_route();
@@ -138,8 +137,6 @@ class Navit : public QObject, public NavitInterface {
     void onRouteStatusChanged(RouteStatus status);
     void onRouteUpdated(const RouteResult &result);
 
-    static char *get_user_data_directory(int create);
-
    private:
     NavitSignals m_signals;
     NavitConfig &m_config;
@@ -151,8 +148,8 @@ class Navit : public QObject, public NavitInterface {
     GraphicsDisplayList m_displaylist;
     Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
 
-    struct transformation m_trans;        /**< The view on the map */
-    struct transformation m_trans_cursor; /**< The view of the last time the map was drawn */
+    Transform m_trans;        /**< The view on the map */
+    Transform m_trans_cursor; /**< The view of the last time the map was drawn */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */

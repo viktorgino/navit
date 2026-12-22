@@ -17,14 +17,9 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifndef NAVIT_COORD_H
-#define NAVIT_COORD_H
+#pragma once
 
-#include <stdio.h>
-#include "config.h"
 #include "projection.h"
-
-#define coord_is_equal(a, b) ((a).x == (b).x && (a).y == (b).y)
 
 /*! A integer mercator coordinate */
 struct coord {
@@ -44,25 +39,12 @@ struct coord_rect {
     struct coord rl;
 };
 
-typedef double navit_float;
-
-//! A double mercator coordinate
-struct coord_d {
-    double x; /*!< X-Value */
-    double y; /*!< Y-Value */
-};
+using navit_float = double;
 
 //! A WGS84 coordinate
 struct coord_geo {
     navit_float lng; /*!< Longitude */
     navit_float lat; /*!< Latitude */
-};
-
-//! A cartesian coordinate
-struct coord_geo_cart {
-    navit_float x; /*!< X-Value */
-    navit_float y; /*!< Y-Value */
-    navit_float z; /*!< Z-Value */
 };
 
 /**
@@ -100,14 +82,3 @@ enum coord_format {
      */
     DEGREES_MINUTES_SECONDS_BRIEF
 };
-
-/**
- * @brief Read a coordinate at the beginning of a text, see parse_coordinate() for the formats
- *
- * @return The length of the coordinate, or 0 if there is none. The result isn't changed then.
- */
-int coord_parse(const char *text, enum projection pro, struct coord *result);
-int coord_rect_overlap(struct coord_rect *r1, struct coord_rect *r2);
-int coord_rect_contains(struct coord_rect *r, struct coord *c);
-void coord_rect_extend(struct coord_rect *r, struct coord *c);
-#endif

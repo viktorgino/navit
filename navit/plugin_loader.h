@@ -17,8 +17,6 @@
 #endif
 #include "vehicle.h"
 
-#include "debug.h"
-
 class PluginLoader : public QObject {
     Q_OBJECT
    public:

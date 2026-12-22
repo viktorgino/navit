@@ -3,12 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cstdarg>
-#include <cstdio>
 #include <mutex>
-#include <shared_mutex>
-#include <string_view>
-#include <unordered_map>
 #include <utility>
 
 #include <QDir>
@@ -40,64 +35,11 @@ Q_LOGGING_CATEGORY(lcTraffic, "navit.traffic", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcConfig, "navit.config", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcProfile, "navit.profile", QtWarningMsg)
 
-dbg_level max_debug_level = lvl_warning;
-
 namespace {
 using CategoryFunction = const QLoggingCategory &(*)();
 
 constexpr std::array categories = {lcCore,  lcGraphics,   lcGui,    lcMap,     lcVehicle, lcTrack,
                                    lcRoute, lcNavigation, lcSearch, lcTraffic, lcConfig,  lcProfile};
-
-struct SourceName {
-    std::string_view name;
-    CategoryFunction category;
-};
-
-/* Beginnings of paths below the source directory, the first one that matches is used */
-constexpr SourceName sources[] = {
-    {"graphics/gui/", lcGui},
-    {"gui/", lcGui},
-    {"graphics", lcGraphics},
-    {"renderer3d/", lcGraphics},
-    {"map/", lcMap},
-    {"map.", lcMap},
-    {"maps.", lcMap},
-    {"mapset", lcMap},
-    {"maptype", lcMap},
-    {"file.", lcMap},
-    {"cache.", lcMap},
-    {"vehicle", lcVehicle},
-    {"track.", lcTrack},
-    {"route.", lcRoute},
-    {"navigation.", lcNavigation},
-    {"announcement", lcNavigation},
-    {"speech", lcNavigation},
-    {"search", lcSearch},
-    {"country", lcSearch},
-    {"linguistics", lcSearch},
-    {"traffic", lcTraffic},
-    {"config", lcConfig},
-    {"xmlconfig", lcConfig},
-    {"plugin", lcConfig},
-    {"runtime_paths", lcConfig},
-};
-
-const QLoggingCategory &find_category(std::string_view path) {
-    /* the part below the last directory that is called navit, the ones above can have any name */
-    std::string_view name = path;
-    for (size_t i = 0; i + 1 < path.size(); i++) {
-        constexpr std::string_view directory = "navit";
-        const bool separator = path[i] == '/' || path[i] == '\\';
-        if (separator && i >= directory.size() && path.substr(i - directory.size(), directory.size()) == directory)
-            name = path.substr(i + 1);
-    }
-    const auto same = [](char a, char b) { return a == b || (a == '/' && b == '\\'); };
-    for (const SourceName &source : sources) {
-        if (name.size() >= source.name.size() && std::equal(source.name.begin(), source.name.end(), name.begin(), same))
-            return source.category();
-    }
-    return lcCore();
-}
 
 /** Get the pattern of a name in the configuration, empty if it is unknown */
 QString category_pattern(const QString &name) {
@@ -157,7 +99,6 @@ UniqueFd open_log_file(const QString &path) {
 std::atomic<int> log_file = -1;
 std::mutex log_file_mutex;
 QtMessageHandler previous_handler = nullptr;
-QLoggingCategory::CategoryFilter previous_filter = nullptr;
 
 void write_log_file(const QByteArray &text) {
     std::lock_guard lock(log_file_mutex);
@@ -176,41 +117,7 @@ void handle_message(QtMsgType type, const QMessageLogContext &context, const QSt
     if (type == QtFatalMsg) CrashHandler::writeBacktrace();
 }
 
-dbg_level level_of(const QLoggingCategory &category) {
-    if (category.isDebugEnabled()) return lvl_debug;
-    if (category.isInfoEnabled()) return lvl_info;
-    if (category.isWarningEnabled()) return lvl_warning;
-    return category.isCriticalEnabled() ? lvl_error : lvl_unset;
-}
-
-/** This is called for all categories each time the rules are changed, by whatever that was done */
-void filter_category(QLoggingCategory *category) {
-    if (previous_filter) previous_filter(category);
-    static std::array<dbg_level, categories.size()> levels = [] {
-        std::array<dbg_level, categories.size()> ret;
-        ret.fill(lvl_warning);
-        return ret;
-    }();
-    for (size_t i = 0; i < categories.size(); i++) {
-        if (&categories[i]() == category) levels[i] = level_of(*category);
-    }
-    max_debug_level = std::ranges::max(levels);
-}
 }  // namespace
-
-const QLoggingCategory &NavitLogging::categoryOfFile(const char *path) {
-    /* the paths are literals, so that it is enough to compare the pointers */
-    static std::shared_mutex mutex;
-    static std::unordered_map<const char *, const QLoggingCategory *> known;
-    {
-        std::shared_lock lock(mutex);
-        if (const auto it = known.find(path); it != known.end()) return *it->second;
-    }
-    const QLoggingCategory &category = find_category(path);
-    std::lock_guard lock(mutex);
-    known.emplace(path, &category);
-    return category;
-}
 
 void NavitLogging::init() {
     static bool initialized = false;
@@ -219,9 +126,6 @@ void NavitLogging::init() {
 
     setTimestamps(false);
     previous_handler = qInstallMessageHandler(handle_message);
-    for (CategoryFunction category : categories) category();
-    /* this calls the filter for all categories, the previous one has been applied to them before */
-    previous_filter = QLoggingCategory::installFilter(filter_category);
     setCrashHandler(true);
 
     const QString path = qEnvironmentVariable("NAVIT_LOGFILE");
@@ -275,51 +179,3 @@ bool NavitLogging::setLogFile(const QString &path) {
 }
 
 void NavitLogging::setCrashHandler(bool enabled) { CrashHandler::setEnabled(enabled); }
-
-#pragma region C interface
-
-void debug_vprintf(
-    dbg_level level, const char *file, int line, const char *function, const char *format, va_list args) {
-    const QLoggingCategory &category = NavitLogging::categoryOfFile(file);
-    if (level_of(category) < level) return;
-
-    std::array<char, 1024> buffer;
-    QByteArray long_text;
-    const char *text = buffer.data();
-    va_list again;
-    va_copy(again, args);
-    const int size = vsnprintf(buffer.data(), buffer.size(), format, args);
-    if (size >= static_cast<int>(buffer.size())) {
-        long_text.resize(size + 1);
-        vsnprintf(long_text.data(), long_text.size(), format, again);
-        text = long_text.constData();
-    }
-    va_end(again);
-    if (size < 0) text = format;
-
-    const QMessageLogger logger(file, line, function, category.categoryName());
-    switch (level) {
-        case lvl_debug:
-            return logger.debug("%s", text);
-        case lvl_info:
-            return logger.info("%s", text);
-        case lvl_warning:
-            return logger.warning("%s", text);
-        default:
-            return logger.critical("%s", text);
-    }
-}
-
-void debug_printf(dbg_level level, const char *file, int line, const char *function, const char *format, ...) {
-    va_list args;
-    va_start(args, format);
-    debug_vprintf(level, file, line, function, format, args);
-    va_end(args);
-}
-
-void debug_assert_fail(const char *file, int line, const char *function, const char *expression) {
-    QMessageLogger(file, line, function, NavitLogging::categoryOfFile(file).categoryName())
-        .fatal("%s:%d assertion failed: %s", file, line, expression);
-}
-
-#pragma endregion

@@ -19,19 +19,9 @@
 
 #define _USE_MATH_DEFINES 1
 #include "config.h"
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif
-#include <stdio.h>
-#include <errno.h>
-#include <stdlib.h>
-#include <signal.h>
-#include <string.h>
-#include <fcntl.h>
-#include <math.h>
-#include <time.h>
-
+#include <cmath>
 #include <cstdlib>
+#include <ctime>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -40,7 +30,6 @@
 
 #include "navit.h"
 #include "core/bookmarks_import.h"
-#include "core/c_memory.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
 #include "core/map_set.h"
@@ -51,12 +40,8 @@
 #include "core/attribute_type.h"
 #include "core/item_type.h"
 #include "coord.h"
-#include "file.h"
-#include "navit_nls.h"
 #include "point.h"
 #include "projection.h"
-#include "transform.h"
-#include "util.h"
 
 /**
  * @defgroup navit The navit core instance
@@ -78,9 +63,9 @@ static NavitGraphicsFactory &graphics_factory() {
     return *factory;
 }
 
-static transformation initial_transform(const NavitConfig &config) {
+static Transform initial_transform(const NavitConfig &config) {
     const std::optional<Point2i> center = from_geo(projection_mg, {config.center.lat, config.center.lng});
-    return transformation(
+    return Transform(
         {center.value_or(Point2i{}), projection_mg}, 256, config.orientation != -1 ? config.orientation : 0);
 }
 
@@ -111,7 +96,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     m_layout_before_tunnel = "";
 
     m_bookmarks.setRecentsLimit(m_config.recentdest_count);
-    if (m_bookmarks.isNew()) import_old_bookmarks(m_bookmarks, get_user_data_directory(false));
+    if (m_bookmarks.isNew()) import_old_bookmarks(m_bookmarks, qEnvironmentVariable("NAVIT_USER_DATADIR"));
 
     m_layout_switch_time = 0;
 
@@ -140,29 +125,6 @@ MapSet Navit::get_mapset() {
 }
 
 Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
-
-/**
- * @brief	Get the user data directory.
- * @param[in]	 create	- create the directory if it does not exist
- *
- * @return	char * to the data directory string.
- *
- * returns the directory used to store user data files (center.txt,
- * destination.txt, bookmark.txt, ...)
- *
- */
-char *Navit::get_user_data_directory(int create) {
-    char *dir;
-    dir = getenv("NAVIT_USER_DATADIR");
-    if (create && !file_exists(dir)) {
-        qCDebug(lcCore, "creating dir %s", dir);
-        if (file_mkdir(dir, 1)) {
-            qCCritical(lcCore, "failed creating dir %s", dir);
-            return nullptr;
-        }
-    }
-    return dir;
-}
 
 void Navit::draw_async(int async) {
     CoreThread::run([this, async] {
@@ -570,12 +532,6 @@ int Navit::get_destination_count() {
     return m_plugins.getRoute()->destinationCount();
 }
 
-char *Navit::get_destination_description(int n) {
-    if (!m_plugins.getRoute()) return nullptr;
-    const QByteArray utf8 = m_plugins.getRoute()->destinationDescription(n).toUtf8();
-    return utf8.isEmpty() ? nullptr : c_string(utf8.toStdString());
-}
-
 void Navit::remove_nth_waypoint(int n) {
     CoreThread::run([this, n]() mutable {
         if (!m_plugins.getRoute()) return;
@@ -853,11 +809,11 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
 }
 
 coord Navit::get_vehicle_cursor_coords(Vehicle *vehicle) {
-    coord cursorPosition;
-    coord_geo position = getPosition(vehicle);
-    transform_from_geo(m_trans.pro(), &position, &cursorPosition);
-    return cursorPosition;
+    const coord_geo position = getPosition(vehicle);
+    const Point2i p = from_geo(m_trans.pro(), {.lat = position.lat, .lng = position.lng}).value_or(Point2i{});
+    return {p.x, p.y};
 }
+
 /**
  * @brief Recalculates the map view so that the vehicle cursor is visible
  *
@@ -1260,7 +1216,7 @@ QStringList Navit::getVehicleNames() const {
     return ret;
 }
 
-struct transformation *Navit::get_trans() { return &m_trans; }
+Transform *Navit::get_trans() { return &m_trans; }
 
 Router *Navit::get_route() { return m_plugins.getRoute(); }
 

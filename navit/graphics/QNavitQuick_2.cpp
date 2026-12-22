@@ -18,24 +18,13 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif
-
-#include "config.h"
 #include "core/item_type.h"
 #include "navit.h"
-
-#include "debug.h"
 
 #include "point.h" /* needs to be before graphics.h */
 
 #include "graphics.h"
-#include "keys.h"
 
-#if defined(WINDOWS) || defined(WIN32) || defined(HAVE_API_WIN32_CE)
-#include <windows.h>
-#endif
 #include "QNavitQuick_2.h"
 #include "graphics_qt.h"
 #include "core/core_thread.h"

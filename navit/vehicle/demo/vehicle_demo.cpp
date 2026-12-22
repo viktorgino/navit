@@ -21,6 +21,7 @@
 
 #include <QDateTime>
 
+#include "core/geometry.h"
 #include "core/logging.h"
 #include "core/street_flags.h"
 
@@ -44,6 +45,11 @@ VehicleDemo::VehicleDemo(NavitInterface *navit, QObject *parent) : QObject(paren
 }
 
 VehicleDemo::~VehicleDemo() { m_timer.stop(); }
+
+void VehicleDemo::setPosition(Point2i position) {
+    const GeoCoord geo = to_geo(projection_mg, position);
+    m_geo = {.lng = geo.lng, .lat = geo.lat};
+}
 
 void VehicleDemo::timer() {
     int len = static_cast<int>((m_config_speed * m_interval / 1000.0) / 3.6);
@@ -73,8 +79,8 @@ void VehicleDemo::timer() {
     }
 
     m_position_set = 0;
-    struct coord pos{points[0].x, points[0].y};
-    if (m_last.x == pos.x && m_last.y == pos.y && m_speed != 0) {
+    Point2i pos = points[0];
+    if (m_last == pos && m_speed != 0) {
         qCWarning(lcVehicle, "endless loop");
         m_speed = 0;
         emit positionChanged(m_geo);
@@ -82,14 +88,14 @@ void VehicleDemo::timer() {
     m_last = pos;
 
     for (std::size_t i = 1; i < points.size(); ++i) {
-        struct coord c{points[i].x, points[i].y};
-        const int slen = static_cast<int>(transform_distance(projection_mg, &pos, &c));
+        const Point2i c = points[i];
+        const int slen = static_cast<int>(map_distance(projection_mg, pos, c));
         if (slen < len) {
             len -= slen;
             pos = c;
             if (i + 1 == points.size()) {
                 m_speed = 0;
-                transform_to_geo(projection_mg, &pos, &m_geo);
+                setPosition(pos);
                 if (!m_valid) {
                     m_valid = true;
                     emit positionValidChanged(true);
@@ -98,11 +104,11 @@ void VehicleDemo::timer() {
             }
         }
         else {
-            struct coord ci{};
+            Point2i ci;
             if (slen > 0 && (i + 1 < points.size() || len < slen)) {
                 ci.x = pos.x + (c.x - pos.x) * len / slen;
                 ci.y = pos.y + (c.y - pos.y) * len / slen;
-                m_direction = transform_get_angle_delta(&pos, &c, 0);
+                m_direction = bearing(pos, c);
                 m_speed = m_config_speed + ((rand() % 5 + 1) * (rand() % 2 == 0 ? -1 : 1));
                 m_height = m_height + ((rand() % 50 + 1) * (rand() % 2 == 0 ? -1 : 1));
             }
@@ -111,7 +117,7 @@ void VehicleDemo::timer() {
                 m_speed = 0;
                 qCDebug(lcVehicle, "destination reached");
             }
-            transform_to_geo(projection_mg, &ci, &m_geo);
+            setPosition(ci);
             if (!m_valid) {
                 m_valid = true;
                 emit positionValidChanged(true);

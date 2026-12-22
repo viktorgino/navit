@@ -44,18 +44,7 @@
 #include "projection.h"
 #include "core/item_type.h"
 #include "coord.h"
-#include "transform.h"
-#include "util.h"
-#include "file.h"
-
-namespace {
-struct WordexpDeleter {
-    void operator()(struct file_wordexp *wordexp) const { file_wordexp_destroy(wordexp); }
-};
-
-/** The files that match a pattern, from `file_wordexp_new()` */
-using WordexpPtr = std::unique_ptr<struct file_wordexp, WordexpDeleter>;
-}  // namespace
+#include "runtime_paths.h"
 
 constexpr QColor COLOR_WHITE_ = QColor(0xff, 0xff, 0xff, 0xff);
 constexpr QColor COLOR_BLACK_ = QColor(0x00, 0x00, 0x00, 0xff);
@@ -410,11 +399,7 @@ const graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, i
     image->height = h;
     image->width = w;
 
-    const WordexpPtr we(file_wordexp_new(path.toLocal8Bit().data()));
-    char **paths = file_wordexp_get_array(we.get());
-
-    for (int i = 0; i < file_wordexp_get_count(we.get()) && !image->priv; i++) {
-        const QString file = QString::fromLocal8Bit(paths[i]);
+    for (const QString &file : NavitPaths::expand(path)) {
         ImagePath parts = ImagePath::parse(file);
         /* If exact h and w values were given as function parameters, they take precedence over values guessed from the
          * image name */
@@ -422,6 +407,7 @@ const graphics_image *Graphics::image_new_scaled_rotated(QString &path, int w, i
         if (h != IMAGE_W_H_UNSET) parts.height = h;
 
         image_new_helper(image.get(), file, parts.name, parts.width, parts.height, rotate);
+        if (image->priv) break;
     }
 
     if (!image->priv) {
@@ -1114,11 +1100,7 @@ graphics_font *Graphics::get_font(int size) {
  * @param directory The directory of the resource in the shared directory of Navit
  */
 static QString resource_path(QString name, const QString &directory) {
-    if (name.contains("$")) {
-        const WordexpPtr wordexp(file_wordexp_new(name.toLocal8Bit().data()));
-        if (file_wordexp_get_count(wordexp.get()))
-            name = QString::fromLocal8Bit(file_wordexp_get_array(wordexp.get())[0]);
-    }
+    if (name.contains("$")) name = NavitPaths::expand(name).first();
     if (name.contains("/")) return name;
 #ifdef HAVE_API_ANDROID
     if (directory == "icons") return "res/drawable/" + name;

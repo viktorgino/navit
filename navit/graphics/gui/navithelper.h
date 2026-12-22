@@ -10,11 +10,9 @@
 #include "navit.h"
 #include "navitcontroller.h"
 
-#include "config.h"
 #include "core/item_type.h"
 
 #include "coord.h"
-#include "transform.h"
 
 class NavitHelper {
    public:

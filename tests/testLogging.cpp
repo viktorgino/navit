@@ -27,11 +27,11 @@ crash() {
 static int run_child(const QByteArray &action) {
     NavitLogging::init();
     if (action == "crash") crash();
-    if (action == "assert") dbg_assert(1 + 1 == 3);
+    if (action == "fatal") qFatal("fatal error");
     if (action == "log") {
         NavitLogging::setLevels({{"navit.core", lvl_warning}});
-        dbg(lvl_debug, "debug of dbg");
-        dbg(lvl_error, "error of dbg");
+        qCDebug(lcCore) << "debug of core";
+        qCCritical(lcCore) << "error of core";
         qCDebug(lcMap) << "debug of map";
     }
     return 0;
@@ -76,52 +76,16 @@ class TestLogging : public QObject {
     }
     void init() { NavitLogging::setLevels({{"navit", lvl_warning}}); }
 
-    void findsCategoryOfSourceFiles_data() {
-        QTest::addColumn<QByteArray>("path");
-        QTest::addColumn<QByteArray>("category");
-        const auto add = [](const char *path, const char *category) {
-            QTest::newRow(path) << QByteArray(path) << QByteArray(category);
-        };
-        add("/home/me/navit/navit/route.c", "navit.route");
-        add("/home/me/navit/map/navit/navit/track.c", "navit.track");
-        add("/home/me/navit/navit/map/binfile/binfile.cpp", "navit.map");
-        add("C:\\src\\navit\\navit\\map\\binfile\\binfile.cpp", "navit.map");
-        add("C:\\src\\navit\\navit\\graphics\\gui\\navithelper.cpp", "navit.gui");
-        add("C:/src/navit/navit/graphics/graphics_qt.cpp", "navit.graphics");
-        add("/src/navit/graphics_displaylist.cpp", "navit.graphics");
-        add("/src/navit/mapset.c", "navit.map");
-        add("/src/navit/vehicle/demo/vehicle_demo.cpp", "navit.vehicle");
-        add("/src/navit/vehicle_wrapper.cpp", "navit.vehicle");
-        add("/src/navit/search.c", "navit.search");
-        add("/src/navit/navigation.c", "navit.navigation");
-        add("/src/navit/traffic/mock/traffic_mock.cpp", "navit.traffic");
-        add("/src/navit/config_loader.cpp", "navit.config");
-        add("/src/navit/navit.cpp", "navit.core");
-        add("route.c", "navit.route");
-        add("", "navit.core");
-    }
-    void findsCategoryOfSourceFiles() {
-        QFETCH(QByteArray, path);
-        QTEST(QByteArray(NavitLogging::categoryOfFile(path.constData()).categoryName()), "category");
-    }
-
     void setsLevels() {
         QVERIFY(!lcMap().isInfoEnabled() && lcMap().isWarningEnabled());
-        QCOMPARE(max_debug_level, lvl_warning);
 
         NavitLogging::setLevels({{"map_binfile", lvl_debug}, {"global", lvl_error}, {"route", lvl_info}});
         QVERIFY(lcMap().isDebugEnabled());
         QVERIFY(lcRoute().isInfoEnabled() && !lcRoute().isDebugEnabled());
         QVERIFY(lcCore().isCriticalEnabled() && !lcCore().isWarningEnabled());
-        QCOMPARE(max_debug_level, lvl_debug);
 
         NavitLogging::setLevels({{"navit", lvl_error}});
         QVERIFY(!lcMap().isWarningEnabled());
-        QCOMPARE(max_debug_level, lvl_error);
-
-        /* also if it is changed by something else */
-        QLoggingCategory::setFilterRules("navit.search.debug=true");
-        QCOMPARE(max_debug_level, lvl_debug);
     }
 
     void doesNotChangeOtherCategories() {
@@ -136,23 +100,6 @@ class TestLogging : public QObject {
         const QStringList messages = logged([] { NavitLogging::setLevels({{"navit:do_draw", lvl_debug}}); });
         QCOMPARE(messages.size(), 1);
         QVERIFY(messages[0].contains("navit:do_draw"));
-    }
-
-    void dbgUsesCategories() {
-        const auto log = [] {
-            debug_printf(lvl_debug, "/x/navit/map.c", 1, "f", "%s %d", "text", 5);
-            debug_printf(lvl_error, "/x/navit/route.c", 1, "f", "%s", QByteArray(5000, 'x').constData());
-            debug_printf(lvl_info, "/x/navit/route.c", 1, "f", "hidden");
-        };
-        const QString long_message = "navit.route " + QString(5000, 'x');
-        QCOMPARE(logged(log), QStringList({long_message}));
-        NavitLogging::setLevels({{"navit.map", lvl_debug}});
-        QCOMPARE(logged(log), QStringList({"navit.map text 5", long_message}));
-
-        int evaluated = 0;
-        NavitLogging::setLevels({{"navit", lvl_error}});
-        dbg(lvl_debug, "%d", ++evaluated);
-        QCOMPARE(evaluated, 0);
     }
 
     void measuresTime() {
@@ -215,11 +162,11 @@ class TestLogging : public QObject {
         QTemporaryDir directory;
         const QString path = directory.filePath("log.txt");
         const QByteArray normal = start_child("log");
-        QVERIFY2(normal.contains("error of dbg"), normal);
+        QVERIFY2(normal.contains("error of core"), normal);
         QVERIFY2(!normal.contains("debug of"), normal);
         const QByteArray output =
             start_child("log", {{"QT_LOGGING_RULES", "navit.*.debug=true"}, {"NAVIT_LOGFILE", path}});
-        QVERIFY2(output.contains("debug of dbg") && output.contains("debug of map"), output);
+        QVERIFY2(output.contains("debug of core") && output.contains("debug of map"), output);
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(file.readAll().contains("debug of map"));
@@ -228,7 +175,7 @@ class TestLogging : public QObject {
     void logsCrashes_data() {
         QTest::addColumn<QByteArray>("action");
         QTest::newRow("crash") << QByteArray("crash");
-        QTest::newRow("assert") << QByteArray("assert");
+        QTest::newRow("fatal") << QByteArray("fatal");
     }
     void logsCrashes() {
         QFETCH(QByteArray, action);
@@ -243,7 +190,7 @@ class TestLogging : public QObject {
         /* the function that crashed is in this program */
         QVERIFY2(text.contains("test_logging"), text);
         QVERIFY2(output.contains("test_logging"), output);
-        if (action == "assert") QVERIFY2(text.contains("1 + 1 == 3"), text);
+        if (action == "fatal") QVERIFY2(text.contains("fatal error"), text);
     }
 };
 

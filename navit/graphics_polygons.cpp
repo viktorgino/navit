@@ -1,6 +1,7 @@
 
 #include "graphics_polygons.h"
 
+#include <cmath>
 #include <optional>
 
 static const struct circle {
@@ -32,6 +33,9 @@ static std::optional<Point2i> intersection(Point2i a1, int adx, int ady, Point2i
     if (n == 0) return std::nullopt;
     return Point2i{a1.x + a * adx / n, a1.y + a * ady / n};
 }
+
+/** The square of a long line doesn't fit into an int, but into an unsigned one */
+static unsigned int uint_sqrt(unsigned int n) { return static_cast<unsigned int>(std::sqrt(double(n))); }
 
 static int fowler(int dy, int dx) {
     int adx, ady; /* Absolute Values of Dx and Dy */

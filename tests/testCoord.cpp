@@ -12,7 +12,6 @@
 #include "core/map_transform.h"
 
 #include "coord.h"
-#include "transform.h"
 
 /**
  * The results of the original C implementation. These ones were wrong there and have been corrected, there are separate
@@ -301,10 +300,6 @@ class TestCoord : public QObject {
     void rejectsCoordinatesThatDoNotExist() {
         for (const char *text : {"91,0", "-90.1,5", "0,361", "9130 N 0 E", "1e300,0", "nan,nan", "inf 0"}) {
             QVERIFY2(!parse_coordinate(text), text);
-            struct coord c = {5, 6};
-            QCOMPARE(coord_parse(text, projection_mg, &c), 0);
-            QCOMPARE(c.x, 5);
-            QCOMPARE(c.y, 6);
         }
         QVERIFY(!from_geo(projection_utm, {.lat = 1, .lng = 2}));
         /* no undefined behavior */

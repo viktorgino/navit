@@ -1,70 +1,35 @@
-#include <cstring>
+#include <optional>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
-#include <QTemporaryFile>
 #include <QTest>
 
 #include <graphics_polygons.h>
 #include <graphics.h>
 #include "core/plugin_registry.h"
+#include "core/coordinates.h"
 #include "core/map_transform.h"
 
 #include "core/attribute_type.h"
-#include "config.h"
 #include "coord.h"
-#include "file.h"
 #include "core/item_type.h"
 #include "projection.h"
-#include "transform.h"
-#include "zipfile.h"
-
-#ifdef HAVE_LZMA
-#include <lzma.h>
-#endif
 
 class TestTransform : public QObject {
     Q_OBJECT
 
    private slots:
-    void initTestCase() { file_init(); }
-    void cleanupTestCase() { file_deinit(); }
-
     void mercatorGarminUtmRoundTrip() {
-        const coord_geo orig{48.137154, 11.576124};
-
-        // Mercator
-        struct coord cMg{};
-        coord_geo outMg{};
-        transform_from_geo(projection_mg, &orig, &cMg);
-        transform_to_geo(projection_mg, &cMg, &outMg);
-        QVERIFY(qAbs(outMg.lat - orig.lat) < 0.001);
-        QVERIFY(qAbs(outMg.lng - orig.lng) < 0.001);
-
-        // Garmin
-        struct coord cGa{};
-        coord_geo outGa{};
-        transform_from_geo(projection_garmin, &orig, &cGa);
-        transform_to_geo(projection_garmin, &cGa, &outGa);
-        QVERIFY(qAbs(outGa.lat - orig.lat) < 0.01);
-        QVERIFY(qAbs(outGa.lng - orig.lng) < 0.01);
-
-        // UTM (parse sanity)
-        struct coord cUtm{};
-        QVERIFY(coord_parse("utm: 500000 5000000", projection_mg, &cUtm) > 0);
-    }
-
-    void degenerateCoordRectsAndWideRouteRect() {
-        struct coord_rect bad1 = {{100, 100}, {50, 50}};
-        struct coord_rect bad2 = {{0, 10}, {100, 50}};
-        struct coord_rect good = {{0, 100}, {100, 0}};
-        struct coord pt = {50, 50};
-
-        QCOMPARE(coord_rect_overlap(&bad1, &good), 0);
-        QCOMPARE(coord_rect_overlap(&good, &bad2), 0);
-        QCOMPARE(coord_rect_contains(&bad1, &pt), 0);
-        QCOMPARE(coord_rect_contains(&bad2, &pt), 0);
-        QCOMPARE(coord_rect_contains(&good, &pt), 1);
+        const GeoCoord orig{.lat = 11.576124, .lng = 48.137154};
+        for (const auto &[pro, tolerance] : {std::pair(projection_mg, 0.001), std::pair(projection_garmin, 0.01)}) {
+            const std::optional<Point2i> c = from_geo(pro, orig);
+            QVERIFY(c);
+            const GeoCoord geo = to_geo(pro, *c);
+            QVERIFY(qAbs(geo.lat - orig.lat) < tolerance);
+            QVERIFY(qAbs(geo.lng - orig.lng) < tolerance);
+        }
+        QVERIFY(parse_coordinate("utm: 500000 5000000"));
     }
 
     void transformPoints2DAnd3D() {
@@ -98,51 +63,6 @@ class TestTransform : public QObject {
 
         // Far behind the viewer, there is no matching point on the screen
         QVERIFY(!trans.toScreen(projection_mg, {1288000, 6129000 - 1000000}).has_value());
-    }
-
-    void fileDataReadStoredAndLzma() {
-        const QByteArray payload("Navit Phase 1b binfile compression smoke payload!");
-
-        {
-            QTemporaryFile tmp;
-            QVERIFY(tmp.open());
-            tmp.write(payload);
-            tmp.flush();
-            QByteArray pathBytes = tmp.fileName().toLocal8Bit();
-            struct file *f = file_create(pathBytes.data());
-            QVERIFY(f != nullptr);
-            unsigned char *data = file_data_read_method(f, 0, payload.size(), payload.size(), ZIP_COMPRESSION_STORED);
-            QVERIFY(data != nullptr);
-            QCOMPARE(std::memcmp(data, payload.constData(), static_cast<size_t>(payload.size())), 0);
-            file_data_free(f, data);
-            file_destroy(f);
-        }
-
-#ifdef HAVE_LZMA
-        {
-            QByteArray compressed(payload.size() + 128, '\0');
-            size_t outPos = 0;
-            lzma_ret rc = lzma_easy_buffer_encode(
-                LZMA_PRESET_DEFAULT, LZMA_CHECK_CRC64, nullptr, reinterpret_cast<const uint8_t *>(payload.constData()),
-                static_cast<size_t>(payload.size()), reinterpret_cast<uint8_t *>(compressed.data()), &outPos,
-                static_cast<size_t>(compressed.size()));
-            QCOMPARE(rc, LZMA_OK);
-
-            QTemporaryFile tmp;
-            QVERIFY(tmp.open());
-            tmp.write(compressed.constData(), static_cast<qint64>(outPos));
-            tmp.flush();
-            QByteArray pathBytes = tmp.fileName().toLocal8Bit();
-            struct file *f = file_create(pathBytes.data());
-            QVERIFY(f != nullptr);
-            unsigned char *data =
-                file_data_read_method(f, 0, static_cast<int>(outPos), payload.size(), ZIP_COMPRESSION_LZMA);
-            QVERIFY(data != nullptr);
-            QCOMPARE(std::memcmp(data, payload.constData(), static_cast<size_t>(payload.size())), 0);
-            file_data_free(f, data);
-            file_destroy(f);
-        }
-#endif
     }
 
     void iconPathAndChargingStationPoi() {

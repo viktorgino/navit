@@ -26,7 +26,6 @@
 #include "coord.h"
 #include "core/item_type.h"
 #include "projection.h"
-#include "transform.h"
 
 namespace {
 

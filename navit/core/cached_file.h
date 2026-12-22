@@ -1,0 +1,143 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+#include <QFile>
+#include <QString>
+
+#include "core/lru_cache.h"
+
+/**
+ * @brief The data that was read from the files last
+ *
+ * All files share one, so that the maps share its capacity. It can be used by several threads.
+ */
+class FileCache {
+   public:
+    struct Key {
+        qint64 offset;
+        int size;       /**< In the file */
+        int file;       /**< See fileId() */
+        int plain_size; /**< If it was uncompressed, otherwise -1 */
+
+        bool operator==(const Key &) const = default;
+    };
+    using Buffer = std::unique_ptr<unsigned char[]>;
+
+    /** @return The one of the program. It exists as long as something uses it. */
+    static std::shared_ptr<FileCache> instance();
+
+    /** How many bytes the data may need, data that is in use is kept in any case */
+    void setCapacity(std::size_t capacity);
+
+    /** @return A number for a file. It is another one if the file has changed, so that no old data is found. */
+    int fileId(const QString &path, qint64 size, qint64 modified);
+
+   private:
+    friend class CachedFile;
+    struct KeyHash {
+        std::size_t operator()(const Key &key) const;
+    };
+    using Cache = LruCache<Key, Buffer, KeyHash>;
+
+    FileCache();
+
+    /** @return `nullptr` if there is no data. Otherwise it has to be released. */
+    Cache::Entry *find(const Key &key);
+    Cache::Entry *insert(const Key &key, Buffer data, std::size_t size);
+    void release(Cache::Entry *entry);
+
+    std::mutex m_mutex;
+    Cache m_cache;
+    std::unordered_map<std::string, int> m_ids;
+};
+
+/**
+ * @brief A file that is read by offset, it is never changed
+ *
+ * Several threads can read at the same time.
+ */
+class CachedFile {
+   public:
+    /* The compression methods of a zip file */
+    static constexpr int stored = 0;
+    static constexpr int deflate = 8;
+    static constexpr int lzma = 14; /**< Only if Navit is built with it */
+
+    /** @brief A part of the file, must not exist longer than the file */
+    class Data {
+       public:
+        Data() = default;
+        Data(Data &&other) noexcept { swap(other); }
+        Data &operator=(Data &&other) noexcept {
+            Data(std::move(other)).swap(*this);
+            return *this;
+        }
+        ~Data() {
+            if (m_entry) m_cache->release(m_entry);
+        }
+
+        /** Whether it could be read */
+        explicit operator bool() const { return m_bytes != nullptr; }
+        const unsigned char *bytes() const { return m_bytes; }
+
+       private:
+        friend class CachedFile;
+        explicit Data(const unsigned char *mapped) : m_bytes(mapped) {}
+        Data(FileCache &cache, FileCache::Cache::Entry *entry)
+            : m_bytes(entry->value.get()), m_cache(&cache), m_entry(entry) {}
+        void swap(Data &other) noexcept {
+            std::swap(m_bytes, other.m_bytes);
+            std::swap(m_cache, other.m_cache);
+            std::swap(m_entry, other.m_entry);
+        }
+
+        const unsigned char *m_bytes = nullptr;
+        FileCache *m_cache = nullptr;
+        FileCache::Cache::Entry *m_entry = nullptr;
+    };
+
+    /** @return `nullptr` if the file can't be read */
+    static std::unique_ptr<CachedFile> open(const QString &path);
+
+    qint64 size() const { return m_size; }
+
+    /**
+     * @brief Map the file to the memory, so that read() doesn't need to copy its data
+     *
+     * Has to be called before other threads use the file.
+     *
+     * @return `false` if that isn't possible, for example because the address space is too small. The file can still be
+     * read.
+     */
+    bool map();
+
+    /** @return Nothing if the file doesn't have that much data */
+    Data read(qint64 offset, int size) const;
+
+    /**
+     * @brief Read data and uncompress it
+     *
+     * @param size Size of the data in the file
+     * @param plain_size Size of the data that is returned
+     * @param method One of the methods above
+     */
+    Data read(qint64 offset, int size, int plain_size, int method) const;
+
+   private:
+    CachedFile() = default;
+    bool contains(qint64 offset, int size) const { return offset >= 0 && size >= 0 && offset <= m_size - size; }
+    bool readAt(qint64 offset, unsigned char *data, int size) const;
+
+    std::shared_ptr<FileCache> m_cache;
+    mutable std::mutex m_mutex; /**< Protects the position of #m_file */
+    mutable QFile m_file;
+    qint64 m_size = 0;
+    const unsigned char *m_mapped = nullptr;
+    int m_id = 0;
+};

@@ -20,6 +20,7 @@
 #include "core/map_set.h"
 #include "core/vehicle_profile.h"
 
+class Transform;
 class BookmarksStore;
 class Navigation;
 class Router;
@@ -61,7 +62,7 @@ class NavitInterface {
     virtual void set_destination(struct pcoord *c, const char *description, int async) = 0;
     virtual int get_width() = 0;
     virtual int get_height() = 0;
-    virtual struct transformation *get_trans() = 0;
+    virtual Transform *get_trans() = 0;
     virtual void draw() = 0;
     virtual void set_position(struct pcoord *c) = 0;
     virtual int get_destination_count() = 0;

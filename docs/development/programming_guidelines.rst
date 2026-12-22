@@ -9,10 +9,10 @@ Enforced guidelines via CircleCI
 ================================
 
 The 1st step of the checks enforced after a PR is created or updated is what we call "sanity checks".
-Those enforce the coding style for our C and Java files. During this phase we have several steps:
+Those enforce the coding style for our C++ and Java files. During this phase we have several steps:
  * verification that the modified files don't contain trailing spaces.
    You can use `sed 's/\s*$//' -i "$f"` if you want to clean your files before pushing your PR.
- * verification that the style of our C and C++  code is respected using `astyle`
+ * verification that the style of our C++ code is respected using `astyle`
    (to the exception of the folder `navit/traffic/permanentrestrictions/`).
    You can use the following command on the files you are modifying (replacing `$f` by your file name):
    `astyle --indent=spaces=4 --style=attach -n --max-code-length=120 -xf -xh "${f}"`
@@ -32,11 +32,11 @@ We try to follow those simple rules:
  * the open brackets should be at the end of the line (on the same line as the function name or the if/for/while statement)
  * out line length is of 120 characters
 
-To help us keeping a coherent indentation, we use astyle on C, C++ and java files. Usage example:
+To help us keeping a coherent indentation, we use astyle on C++ and java files. Usage example:
 
 .. code-block:: C
 
-  astyle --indent=spaces=4 --style=attach -n --max-code-length=120 -xf -xh my_file.c
+  astyle --indent=spaces=4 --style=attach -n --max-code-length=120 -xf -xh my_file.cpp
 
 
 .. note::
@@ -50,75 +50,16 @@ Character encoding and line breaks
 
 All non-ascii-strings must be utf-8 encoded. Line breaks consist of a linefeed (no carriage return).
 
-C Standard
-----------
+C++ standard
+------------
 
-C95. That means:
- * No inline declarations of variables
-
-Instead of
-
-.. code-block:: C
-
-  {
-     do_something();
-     int a=do_something_else();
-  }
-
-use
-
-.. code-block:: C
-
-  {
-     int a;
-     do_something();
-     a=do_something_else();
-  }
-
- * No dynamic arrays
-
-Instead of
-
-.. code-block:: C
-
-  void myfunc(int count) {
-     struct mystruct x[count]
-  }
-
-use
-
-.. code-block:: C
-
-  void myfunc(int count) {
-     struct mystruct *x=g_alloca(count*sizeof(struct mystruct));
-  }
-
- * No empty initializers
-
-Instead of
-
-.. code-block:: C
-
-  struct mystruct m={};
-
-use
-
-.. code-block:: C
-
-  struct mystruct m={0,};
-
-* Use `/*` and `*/` for comments instead of `//`
-
-.. note::
-
-  The restriction to C95 exists mainly to help the [[WinCE]] port, which uses a compiler without full support for C99. Once all platforms supported by Navit use a compiler capable of C99, this decision may be reconsidered.
-
+Navit is written in C++20, there is no C code. The compiler warns about casts and null pointers in the style of C, please don't add new ones.
 
 Use of libraries
 ----------------
 
  * Navit uses Qt 6 and the C++ standard library. New code should use these, and not add other libraries without a discussion.
- * Navit doesn't use GLib. The remaining C code uses the functions of `core/c_memory.h` and `core/c_collections.h`, for example `c_new()`, `c_free()` and `c_strdup()`.
+ * Navit doesn't use GLib, and it has no C code any more. Memory belongs to containers and smart pointers, `new`, `delete`, `malloc()` and `free()` aren't needed.
 
 Comments
 --------

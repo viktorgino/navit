@@ -68,7 +68,7 @@ struct RouteSegment {
     PointList coords;     /**< Ordered polyline coordinates in result.pro */
     int length = 0;       /**< Segment length in meters */
     int duration = 0;     /**< Estimated travel time in tenths of a second (upstream ETA model) */
-    int routeCost = 0;    /**< Routing cost in tenths of a second (using roadprofile route_weight) */
+    int routeCost = 0;    /**< Routing cost in tenths of a second (using RoadProfile::route_weight) */
     int speedLimit = -1;  /**< Road maxspeed in km/h, -1 if unknown */
     int flags = 0;        /**< Street AF_* flags */
     int direction = 1;    /**< +1 = forward along street item, -1 = reverse */

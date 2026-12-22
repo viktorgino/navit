@@ -6,8 +6,6 @@
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 
-#include "transform.h"
-
 /** The origin moves in steps of the size of the biggest tile that is built from exact numbers */
 static constexpr double origin_step = 1 << 14;
 

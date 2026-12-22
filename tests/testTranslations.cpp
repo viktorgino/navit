@@ -3,7 +3,6 @@
 #include <QTest>
 
 #include "core/translations.h"
-#include "navit_nls.h"
 
 /** The translations that are made from po/, they are in the folder of the build */
 class TestTranslations : public QObject {
@@ -20,56 +19,52 @@ class TestTranslations : public QObject {
     }
 
     void original() {
-        const char *text = "Germany";
-        QCOMPARE(static_cast<const void *>(navit_nls_gettext(text)), static_cast<const void *>(text));
-        QCOMPARE(QByteArray(navit_nls_ngettext("one mile", "%d miles", 1)), "one mile");
-        QCOMPARE(QByteArray(navit_nls_ngettext("one mile", "%d miles", 2)), "%d miles");
+        QCOMPARE(Translations::translate("Germany"), "Germany");
+        QCOMPARE(Translations::translate("one mile", "%d miles", 1), "one mile");
+        QCOMPARE(Translations::translate("one mile", "%d miles", 2), "%d miles");
         QCOMPARE(Translations::translate("one", "many", 5), "many");
     }
 
     void german() {
         QVERIFY(load("de"));
-        const char *kept = _("Germany"); /* the C code can keep the pointer */
-        QCOMPARE(QByteArray(kept), "Deutschland");
-        QCOMPARE(QByteArray(_("Austria")), "Österreich");
-        QCOMPARE(QByteArray(_("There is no translation")), "There is no translation");
-        QCOMPARE(QByteArray(_("")), "");
-        QCOMPARE(QByteArray(navit_nls_ngettext("one mile", "%d miles", 1)), "eine Meile");
-        QCOMPARE(QByteArray(navit_nls_ngettext("one mile", "%d miles", 7)), "%d Meilen");
+        QCOMPARE(Translations::translate("Austria"), "Österreich");
+        QCOMPARE(Translations::translate("There is no translation"), "There is no translation");
+        QCOMPARE(Translations::translate(""), "");
+        QCOMPARE(Translations::translate("one mile", "%d miles", 1), "eine Meile");
+        QCOMPARE(Translations::translate("one mile", "%d miles", 7), "%d Meilen");
         QCOMPARE(Translations::translate("Germany"), "Deutschland");
         /* qsTr() and tr() have the file or the class as context */
         QCOMPARE(QCoreApplication::translate("SearchDrawer", "Country"), "Land");
         QVERIFY(load("fr"));
-        QCOMPARE(QByteArray(_("Germany")), "Allemagne");
-        QCOMPARE(QByteArray(kept), "Deutschland");
+        QCOMPARE(Translations::translate("Germany"), "Allemagne");
     }
 
     void pluralForms() {
         QVERIFY(load("ru"));
-        const QByteArray one = navit_nls_ngettext("one mile", "%d miles", 1);
-        const QByteArray few = navit_nls_ngettext("one mile", "%d miles", 3);
-        const QByteArray many = navit_nls_ngettext("one mile", "%d miles", 5);
+        const QString one = Translations::translate("one mile", "%d miles", 1);
+        const QString few = Translations::translate("one mile", "%d miles", 3);
+        const QString many = Translations::translate("one mile", "%d miles", 5);
         QVERIFY(one != few);
         QVERIFY(few != many);
-        QCOMPARE(QByteArray(navit_nls_ngettext("one mile", "%d miles", 22)), few);
+        QCOMPARE(Translations::translate("one mile", "%d miles", 22), few);
     }
 
     void variants() {
         QVERIFY(load("de_AT")); /* there is only "de" */
-        QCOMPARE(QByteArray(_("Germany")), "Deutschland");
+        QCOMPARE(Translations::translate("Germany"), "Deutschland");
         QVERIFY(load("pt_BR"));
         QVERIFY(load("pms_IT")); /* Qt doesn't know this language */
         QVERIFY(!load("is"));
-        QCOMPARE(QByteArray(_("Germany")), "Germany");
+        QCOMPARE(Translations::translate("Germany"), "Germany");
     }
 
     /** Upstream has lost some translations, they were kept when its files were taken over */
     void keptTexts() {
         QVERIFY(load("es"));
-        QCOMPARE(QByteArray(_("then enter the roundabout")), "luego entre en la rotonda");
-        QCOMPARE(QByteArray(_("feet")), "pies");
+        QCOMPARE(Translations::translate("then enter the roundabout"), "luego entre en la rotonda");
+        QCOMPARE(Translations::translate("feet"), "pies");
         QVERIFY(load("ka"));
-        QVERIFY(qstrcmp(_("Germany"), "Germany"));
+        QVERIFY(Translations::translate("Germany") != "Germany");
     }
 
     void allLanguagesCanBeLoaded() {
@@ -84,16 +79,16 @@ class TestTranslations : public QObject {
     void languagesOfTheUser() {
         qputenv("LANG", "de_CH.UTF-8");
         QCOMPARE(Translations::languages(), QStringList{"de_CH"});
-        QCOMPARE(QByteArray(navit_nls_country()), "CH");
+        QCOMPARE(Translations::country(), "CH");
         qputenv("LC_ALL", "C.UTF-8");
         QCOMPARE(Translations::languages(), QStringList{"C"});
-        QVERIFY(!navit_nls_country());
+        QVERIFY(Translations::country().isEmpty());
         qputenv("LC_ALL", "POSIX");
         QCOMPARE(Translations::languages(), QStringList{"C"});
         qputenv("LC_ALL", "de");
-        QVERIFY(!navit_nls_country());
+        QVERIFY(Translations::country().isEmpty());
         qputenv("LC_ALL", "de_AT@euro");
-        QCOMPARE(QByteArray(navit_nls_country()), "AT");
+        QCOMPARE(Translations::country(), "AT");
         qunsetenv("LC_ALL");
         qunsetenv("LANG");
         QVERIFY(!Translations::languages().isEmpty());

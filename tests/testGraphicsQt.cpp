@@ -30,8 +30,6 @@
 #include "navit.h"
 #include "runtime_paths.h"
 
-#include "file.h"
-
 /** Two streets, a wood and two cafes around 51.5 N 0 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n0.0000 51.4950\n0.0000 51.5050\n"
@@ -161,7 +159,6 @@ class TestGraphicsQt : public QObject {
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
         NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
-        file_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

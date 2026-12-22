@@ -28,9 +28,6 @@
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
 
-#include "debug.h"
-#include "file.h"
-
 /** Two streets, a wood and a building around 51.5 N 0 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n-0.0001 51.4950\n-0.0001 51.5050\n"
@@ -152,7 +149,6 @@ class TestRenderer3d : public QObject {
         QVERIFY(QDir::setCurrent(m_dir.path()));
 
         NavitPaths::initEnvironment(QCoreApplication::applicationFilePath());
-        file_init();
 
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));

@@ -1,15 +1,12 @@
 #include "linguistics.h"
 
 #include <algorithm>
-#include <cstring>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include <QString>
-
-#include "core/c_memory.h"
 
 /* To have linguistics_casefold(linguistics_expand_special(s,i)) equal to
  * linguistics_expand_special(linguistics_casefold(s),i), please always specify here lower case expansions for special
@@ -326,29 +323,6 @@ const char *const *find_special(std::string_view character) {
 /** Whether there are combining diacritical marks (U+0300 to U+036F), like in the names that macOS uses */
 bool has_combining_marks(std::string_view text) { return text.find_first_of("\xcc\xcd") != text.npos; }
 
-std::string casefold(std::string_view text) {
-    QByteArray composed;
-    if (has_combining_marks(text)) {
-        composed = QString::fromUtf8(text.data(), text.size()).normalized(QString::NormalizationForm_C).toUtf8();
-        text = {composed.constData(), size_t(composed.size())};
-    }
-    std::string ret;
-    ret.reserve(text.size());
-    while (!text.empty()) {
-        if (is_ascii(text.front())) {
-            const char character = text.front();
-            ret += character >= 'A' && character <= 'Z' ? char(character - 'A' + 'a') : character;
-            text.remove_prefix(1);
-            continue;
-        }
-        const std::string_view character = first_character(text);
-        const auto lower = lower_case().find(character);
-        ret += lower == lower_case().end() ? character : lower->second;
-        text.remove_prefix(character.size());
-    }
-    return ret;
-}
-
 /** @return Whether something has been replaced */
 bool expand_special(std::string_view text, int mode, std::string &expanded) {
     bool found = false;
@@ -367,19 +341,15 @@ bool expand_special(std::string_view text, int mode, std::string &expanded) {
     return found;
 }
 
-const char *next_word(const char *text) {
-    text += std::strcspn(text, LINGUISTICS_WORD_SEPARATORS_ASCII);
-    return text[0] && text[1] ? text + 1 : nullptr;
-}
-
 /** @return 0 if a word matches, otherwise the result for the last one */
-int compare_words(const char *text, const char *search, size_t search_length, int mode) {
-    int ret = 0;
-    for (const char *word = text; word; word = next_word(word)) {
-        ret = mode & linguistics_cmp_partial ? std::strncmp(word, search, search_length) : std::strcmp(word, search);
-        if (!ret || !(mode & linguistics_cmp_words)) break;
+int compare_words(std::string_view text, std::string_view search, int mode) {
+    for (;;) {
+        const int ret = (mode & linguistics_cmp_partial ? text.substr(0, search.size()) : text).compare(search);
+        if (!ret || !(mode & linguistics_cmp_words)) return ret;
+        const std::size_t separator = text.find_first_of(LINGUISTICS_WORD_SEPARATORS_ASCII);
+        if (separator == text.npos || separator + 1 == text.size()) return ret;
+        text.remove_prefix(separator + 1);
     }
-    return ret;
 }
 
 std::vector<std::string_view> split_words(std::string_view text) {
@@ -415,70 +385,54 @@ bool same_name(std::string_view text1, std::string_view text2) {
 
 }  // namespace
 
-/**
- * @brief Prepare an utf-8 string for case insensitive comparison.
- * @param in String to prepeare.
- * @return String prepared for case insensitive search. Result shoud be c_free()d after use.
- */
-char *linguistics_casefold(const char *in) { return c_string(casefold(in)); }
-
-/**
- * @brief Compare two strings, trying to replace special characters (e.g. umlauts) in first string with plain letters.
- *
- * @param s1 First string to process, for example, an item name from the map. Will be linguistics_casefold()ed before
- * comparison.
- * @param s2 Second string to process, usually user supplied search string. Should be linguistics_casefold()ed before
- * calling this function.
- * @param mode set to composition of linguistics_cmp_mode flags to have s1 linguistics_expand_special()ed, allow matches
- * shorter than whole s1, or
- * @param let matches start from any word boundary within s1
- * @returns 0 when strings are equal
- */
-int linguistics_compare(const char *s1, const char *s2, int mode) {
-    /* The order of casefold() and expand_special() doesn't matter, see the table */
-    const std::string text = casefold(s1);
-    const size_t length = std::strlen(s2);
-    int ret = compare_words(text.c_str(), s2, length, mode);
-    if (!(mode & linguistics_cmp_expand)) return ret;
-    std::string expanded;
-    for (int i = 1; ret && i < 3; i++)
-        if (expand_special(text, i, expanded)) ret = compare_words(expanded.c_str(), s2, length, mode);
+std::string linguistics_casefold(std::string_view text) {
+    QByteArray composed;
+    if (has_combining_marks(text)) {
+        composed = QString::fromUtf8(text.data(), text.size()).normalized(QString::NormalizationForm_C).toUtf8();
+        text = {composed.constData(), size_t(composed.size())};
+    }
+    std::string ret;
+    ret.reserve(text.size());
+    while (!text.empty()) {
+        if (is_ascii(text.front())) {
+            const char character = text.front();
+            ret += character >= 'A' && character <= 'Z' ? char(character - 'A' + 'a') : character;
+            text.remove_prefix(1);
+            continue;
+        }
+        const std::string_view character = first_character(text);
+        const auto lower = lower_case().find(character);
+        ret += lower == lower_case().end() ? character : lower->second;
+        text.remove_prefix(character.size());
+    }
     return ret;
 }
 
-/**
- * @brief Find out whether two names mean the same street
- *
- * House numbers have the name of their street, but often without its direction, like "Alamo Place" for "East Alamo
- * Place". Other additional words mean another street, like "Alte Hauptstraße" and "Hauptstraße".
- *
- * @return Whether the names are the same, except for directions, the case, special characters and the word separators
- */
-int linguistics_name_match(const char *s1, const char *s2) {
-    if (!s1 || !s2) return 0;
-    if (!std::strcmp(s1, s2)) return 1;
-    const std::string text1 = casefold(s1), text2 = casefold(s2);
-    if (same_name(text1, text2)) return 1;
+int linguistics_compare(std::string_view name, std::string_view search, int mode) {
+    /* The order of linguistics_casefold() and expand_special() doesn't matter, see the table */
+    const std::string text = linguistics_casefold(name);
+    int ret = compare_words(text, search, mode);
+    if (!(mode & linguistics_cmp_expand)) return ret;
+    std::string expanded;
+    for (int i = 1; ret && i < 3; i++)
+        if (expand_special(text, i, expanded)) ret = compare_words(expanded, search, mode);
+    return ret;
+}
+
+bool linguistics_name_match(std::string_view name1, std::string_view name2) {
+    if (name1 == name2) return true;
+    const std::string text1 = linguistics_casefold(name1), text2 = linguistics_casefold(name2);
+    if (same_name(text1, text2)) return true;
     std::string expanded1, expanded2;
     for (int i = 1; i < 3; i++) {
         const bool found1 = expand_special(text1, i, expanded1), found2 = expand_special(text2, i, expanded2);
-        if ((found1 || found2) && same_name(expanded1, expanded2)) return 1;
+        if ((found1 || found2) && same_name(expanded1, expanded2)) return true;
     }
-    return 0;
+    return false;
 }
 
-/**
- * @brief Replace special characters in string (e.g. umlauts) with plain letters.
- * This is useful e.g. to canonicalize a string for comparison.
- *
- * @param str string to process
- * @param mode Replacement mode. 0=do nothing, 1=replace with single
- * UTF character, 2=replace with multiple letters if the commonly used
- * replacement has multitple letter (e.g. a-umlaut -> ae)
- * @returns copy of string, with characters replaced. nullptr if there was nothing to replace and the mode isn't 0
- */
-char *linguistics_expand_special(const char *str, int mode) {
-    if (!mode) return c_string(str);
+std::optional<std::string> linguistics_expand_special(std::string_view text, int mode) {
     std::string expanded;
-    return expand_special(str, mode, expanded) ? c_string(expanded) : nullptr;
+    if (!expand_special(text, mode, expanded)) return std::nullopt;
+    return expanded;
 }

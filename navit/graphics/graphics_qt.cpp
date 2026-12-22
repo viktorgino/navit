@@ -17,14 +17,9 @@
  * Boston, MA  02110-1301, USA.
  */
 
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif
-#include "config.h"
 #include "core/item_type.h"
 
 #include "point.h" /* needs to be before graphics.h */
-#include "transform.h"
 
 #include "graphics_qt.h"
 #include "core/logging.h"
@@ -46,10 +41,6 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QElapsedTimer>
-
-#if defined(WINDOWS) || defined(WIN32) || defined(HAVE_API_WIN32_CE)
-#include <windows.h>
-#endif
 
 GraphicsQt::GraphicsQt(NavitInterface &navit, std::function<void(int, int)> resized, QObject *parent)
     : QObject(parent), m_parent(nullptr), m_root(*this), m_resized(std::move(resized)), m_size(200, 200) {
@@ -307,7 +298,7 @@ void GraphicsQt::end_draw() {
         emit navitController.overlayUpdated();
     }
     else {
-        struct transformation *trans = navitController.getNavit().get_trans();
+        Transform *trans = navitController.getNavit().get_trans();
         emit navitController.mapUpdated(trans ? trans->scale() : 0);
     }
 }

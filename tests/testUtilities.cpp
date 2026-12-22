@@ -4,27 +4,16 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-#include <climits>
 #include <clocale>
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "core/lru_cache.h"
 #include "core/sun.h"
 #include "runtime_paths.h"
 
-#include "geom.h"
 #include "linguistics.h"
-#include "util.h"
-
-#include "core/c_collections.h"
-#include "core/c_memory.h"
-
-using String = std::unique_ptr<char, decltype(&c_free)>;
-
-static QString text(char *string) {
-    const String owned(string, c_free);
-    return QString::fromUtf8(string);
-}
 
 /**
  * The utilities that the core and the plugins share. The expected values are the results of the C code that they
@@ -154,61 +143,6 @@ class TestUtilities : public QObject {
         QVERIFY(america.is_up(23));
     }
 
-    // ---- geometry
-
-    void polygonAreaAndCentroid() {
-        struct coord square[] = {{0, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}};
-        const long long area = geom_poly_area(square, 5);
-        QCOMPARE(qAbs(area), 100);
-        geom_coord_revert(square, 5);
-        QCOMPARE(geom_poly_area(square, 5), -area);
-        struct coord center;
-        QVERIFY(geom_poly_centroid(square, 5, &center));
-        QCOMPARE(center.x, 5);
-        QCOMPARE(center.y, 5);
-        struct coord inside = {1, 9}, outside = {11, 5};
-        QVERIFY(geom_poly_point_inside(square, 5, &inside));
-        QVERIFY(!geom_poly_point_inside(square, 5, &outside));
-        struct coord closest;
-        geom_poly_closest_point(square, 5, &outside, &closest);
-        QCOMPARE(closest.x, 10);
-        QCOMPARE(closest.y, 5);
-        struct coord line[] = {{0, 0}, {10, 0}};
-        QVERIFY(!geom_poly_centroid(line, 2, &center));
-    }
-
-    void middleOfLine() {
-        struct coord line[] = {{0, 0}, {10, 0}, {10, 20}};
-        struct coord middle;
-        QCOMPARE(geom_line_middle(line, 3, &middle), 1);
-        QCOMPARE(middle.x, 10);
-        QCOMPARE(middle.y, 5);
-        QCOMPARE(geom_line_middle(line, 1, &middle), 0);
-        QCOMPARE(middle.x, 0);
-    }
-
-    void clipsLines() {
-        struct rect area = {{0, 0}, {100, 100}};
-        struct coord a = {-50, 50}, b = {150, 50};
-        QCOMPARE(geom_clip_line_code(&a, &b, &area), 7); /* visible, both ends have changed */
-        QCOMPARE(a.x, 0);
-        QCOMPARE(b.x, 100);
-        a = {10, 10}, b = {20, 20};
-        QCOMPARE(geom_clip_line_code(&a, &b, &area), 1);
-        a = {-10, 10}, b = {-20, 20};
-        QCOMPARE(geom_clip_line_code(&a, &b, &area), 0);
-    }
-
-    /** New: the multiplication had an overflow for long lines */
-    void intersectsLongEdges() {
-        struct rect area = {{0, 0}, {1000000, 1000000}};
-        struct coord a = {-1000000, 0}, b = {3000000, 2000000}, result;
-        geom_poly_intersection(&a, &b, &area, 1, &result);
-        QCOMPARE(result.x, 1000000);
-        QCOMPARE(result.y, 1000000);
-        QVERIFY(geom_is_inside(&result, &area, 1));
-    }
-
     // ---- text
 
     void casefold_data() {
@@ -237,11 +171,14 @@ class TestUtilities : public QObject {
         QFETCH(QString, folded);
         QFETCH(QString, letters);
         QFETCH(QString, more_letters);
-        const QByteArray result = text(linguistics_casefold(in.toUtf8())).toUtf8();
-        QCOMPARE(QString::fromUtf8(result), folded);
-        QCOMPARE(text(linguistics_expand_special(result, 0)), folded);
-        QCOMPARE(text(linguistics_expand_special(result, 1)), letters);
-        QCOMPARE(text(linguistics_expand_special(result, 2)), more_letters);
+        const std::string result = linguistics_casefold(in.toStdString());
+        const auto expanded = [&](int mode) {
+            const std::optional<std::string> text = linguistics_expand_special(result, mode);
+            return text ? QString::fromStdString(*text) : QString();
+        };
+        QCOMPARE(QString::fromStdString(result), folded);
+        QCOMPARE(expanded(1), letters);
+        QCOMPARE(expanded(2), more_letters);
     }
 
     void comparesNames() {
@@ -258,10 +195,6 @@ class TestUtilities : public QObject {
         QVERIFY(linguistics_compare("Saint-Étienne", "tienne", all));
         QVERIFY(linguistics_compare("a", "b", 0) < 0);
         QVERIFY(linguistics_compare("B", "a", 0) > 0);
-        QVERIFY(!navit_utf8_strcasecmp("Straße", "STRASSE"));
-        QVERIFY(!navit_utf8_strcasecmp("Москва", "МОСКВА"));
-        QVERIFY(navit_utf8_strcasecmp("a", "B") < 0);
-        QVERIFY(navit_utf8_strcasecmp("x", "") > 0);
     }
 
     void matchesStreetNames() {
@@ -285,53 +218,6 @@ class TestUtilities : public QObject {
         QCOMPARE(match("Mill Road", "Mill Road Bridge"), 0);
         QCOMPARE(match("West", "North West"), 0);
         QCOMPARE(match("", "West"), 0);
-        QCOMPARE(match(nullptr, "West"), 0);
-    }
-
-    void escapes() {
-        const char *in = "a \"b\" & <c>'d'</c> \\";
-        QCOMPARE(text(str_escape(escape_mode_none, in)), in);
-        QCOMPARE(text(str_escape(escape_mode_string, in)), "\"a \\\"b\\\" & <c>'d'</c> \\\\\"");
-        QCOMPARE(text(str_escape(escape_mode_quote, in)), "a \\\"b\\\" & <c>'d'</c> \\\\");
-        QCOMPARE(text(str_escape(escape_mode_html, in)), "a &quot;b&quot; &amp; &lt;c&gt;&apos;d&apos;&lt;/c&gt; \\");
-    }
-
-    void comparesRoadNumbers() {
-        QCOMPARE(compare_name_systematic("A 4", "A4"), 0);
-        QCOMPARE(compare_name_systematic("a-042", "A 42"), 0);
-        QCOMPARE(compare_name_systematic("42A", "A42"), 0);
-        QCOMPARE(compare_name_systematic("A 4;B 12", "B12"), 0);
-        QCOMPARE(compare_name_systematic("A4", "B4"), 50);
-        QCOMPARE(compare_name_systematic("I-51", "SP526"), MAX_MISMATCH);
-        QCOMPARE(compare_name_systematic("", nullptr), 0);
-        QCOMPARE(compare_name_systematic("A4", nullptr), MAX_MISMATCH);
-    }
-
-    void formats() {
-        QCOMPARE(text(g_strconcat_printf(nullptr, "%d %s", 5, "km")), "5 km");
-        QCOMPARE(text(g_strconcat_printf(c_strdup("in "), "%d %s", 5, "km")), "in 5 km");
-        char label[] = "The quick brown fox jumps over the lazy dog and runs away from everything";
-        square_shape_str(label);
-        QCOMPARE(QString(label), "The quick brown\nfox jumps over\nthe lazy dog\nand runs away\nfrom everything");
-        QCOMPARE(uint_sqrt(0), 0u);
-        QCOMPARE(uint_sqrt(99), 9u);
-        QCOMPARE(uint_sqrt(100), 10u);
-        QCOMPARE(uint_sqrt(UINT_MAX), 65535u);
-    }
-
-    void times() {
-        QCOMPARE(iso8601_to_secs("2024-06-20T03:43:10Z"), 1718854990u);
-        QCOMPARE(iso8601_to_secs("1999-12-31T23:59:59Z"), 946684799u);
-        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10+02:00"), 1718847790);
-        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10-0330"), 1718867590);
-        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10+05"), 1718836990);
-        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10"), 1718854990); /* UTC, not the time zone of the computer */
-        /* new: incomplete times used uninitialized memory */
-        QCOMPARE(iso8601_to_time("garbage"), 0);
-        QCOMPARE(iso8601_to_time(""), 0);
-        QCOMPARE(iso8601_to_time("2024-06-20T03:43:10.500+02:00"), 1718847790);
-        QCOMPARE(text(time_to_iso8601(1718867590)), "2024-06-20T07:13:10Z");
-        QVERIFY(qAbs(iso8601_to_time(String(current_to_iso8601(), c_free).get()) - time(nullptr)) <= 1);
     }
 
     // ---- paths
@@ -478,88 +364,6 @@ class TestUtilities : public QObject {
         QCOMPARE(value("NAVIT_LIBDIR"), "/custom");
         QCOMPARE(value("NAVIT_LOCALEDIR"), "/custom/../locale");
         QCOMPARE(value("NAVIT_USER_DATADIR"), "/my/data");
-    }
-
-    // ---- what the C code uses
-
-    void lists() {
-        int values[4] = {};
-        const auto content = [&](c_list *list) {
-            QString ret;
-            for (c_list *link = list, *previous = nullptr; link; previous = link, link = link->next) {
-                if (link->prev != previous) return QString("wrong link");
-                ret += QChar('0' + int(static_cast<int *>(link->data) - values));
-            }
-            return ret;
-        };
-        c_list *list = nullptr;
-        for (int i : {1, 2, 1, 3}) list = c_list_append(list, &values[i]);
-        list = c_list_prepend(list, &values[0]);
-        QCOMPARE(content(list), "01213");
-        c_list *copy = c_list_copy(list);
-        list = c_list_remove(list, &values[1]);
-        QCOMPARE(content(list), "0213");
-        list = c_list_remove(list, &values[0]);
-        QCOMPARE(content(list), "213");
-        list = c_list_delete_link(list, c_list_find(list, &values[3]));
-        QCOMPARE(content(list), "21");
-        QVERIFY(!c_list_find(list, &values[3]));
-        QCOMPARE(content(copy), "01213");
-        copy = c_list_remove_all(copy, &values[1]);
-        QCOMPARE(content(copy), "023");
-        c_list_free(copy, nullptr);
-        c_list_free(list, [](void *value) { ++*static_cast<int *>(value); });
-        QCOMPARE(values[1], 1);
-        QCOMPARE(values[0], 0);
-    }
-
-    void hashTables() {
-        static int freed;
-        freed = 0;
-        c_hash *hash = c_hash_new(c_hash_string, c_hash_string_equal, [](void *key) {
-            freed++;
-            c_free(key);
-        });
-        int a = 0, b = 0;
-        c_hash_insert(hash, c_strdup("a"), &a);
-        c_hash_insert(hash, c_strdup("b"), &a);
-        c_hash_insert(hash, c_strdup("b"), &b);
-        QCOMPARE(freed, 1);
-        QCOMPARE(c_hash_lookup(hash, "a"), &a);
-        QCOMPARE(c_hash_lookup(hash, "b"), &b);
-        QCOMPARE(c_hash_lookup(hash, "c"), nullptr);
-        QVERIFY(c_hash_remove(hash, "a"));
-        QVERIFY(!c_hash_remove(hash, "a"));
-        QCOMPARE(freed, 2);
-        c_hash_destroy(hash);
-        QCOMPARE(freed, 3);
-    }
-
-    void convertsText() {
-        QCOMPARE(
-            text(c_convert(
-                "Stra\xdf"
-                "e",
-                "utf-8", "iso8859-1")),
-            "Straße");
-        QCOMPARE(
-            QByteArray(String(c_convert("Straße", "iso8859-1", "utf-8"), c_free).get()),
-            "Stra\xdf"
-            "e");
-        QCOMPARE(c_convert("a", "utf-8", "unknown"), nullptr);
-        QCOMPARE(c_convert("\xff", "utf-8", "utf-8"), nullptr);
-        QVERIFY(c_strcasecmp("Yes", "yES") == 0);
-        QVERIFY(c_strcasecmp("a", "b") < 0);
-        QVERIFY(c_strcasecmp("ab", "a") > 0);
-        QCOMPARE(text(c_strdup_printf("%s %d%%", "a", 5)), "a 5%");
-        QCOMPARE(c_strdup(nullptr), nullptr);
-    }
-
-    void encodesPaths() {
-        for (const QString path : {"C:/maps/plain.bin", "C:/maps/Zürich.bin", "/карта/日本.bin"})
-            QCOMPARE(NavitPaths::decode(NavitPaths::encode(path)), path);
-        QCOMPARE(NavitPaths::decode("Z\xc3\xbcrich"), "Zürich");
-        QCOMPARE(NavitPaths::decode(nullptr), QString());
     }
 };
 

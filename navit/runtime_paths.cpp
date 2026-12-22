@@ -232,16 +232,6 @@ QStringList qmlImportPaths() {
     return paths;
 }
 
-QString decode(const char *path) {
-    const QByteArrayView bytes(path);
-    return bytes.isValidUtf8() ? QString::fromUtf8(bytes) : QString::fromLocal8Bit(bytes);
-}
-
-QByteArray encode(const QString &path) {
-    QByteArray local = path.toLocal8Bit();
-    return QString::fromLocal8Bit(local) == path ? local : path.toUtf8();
-}
-
 QStringList expand(const QString &path) {
     const QString expanded = expandVariables(path);
     if (!hasWildcard(expanded)) return {expanded};

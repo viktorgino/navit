@@ -22,21 +22,11 @@
 
 #include "config_loader.h"
 #include "core/logging.h"
-#include "file.h"
+#include "core/translations.h"
 #include "navit.h"
-#include "navit_nls.h"
 #include "runtime_paths.h"
 
 namespace {
-
-/** The cache of the files of the maps exists as long as this does */
-class FileCache {
-   public:
-    FileCache() { file_init(); }
-    ~FileCache() { file_deinit(); }
-    FileCache(const FileCache &) = delete;
-    FileCache &operator=(const FileCache &) = delete;
-};
 
 int run(QGuiApplication &app) {
     NavitConfig navitConfig;
@@ -74,9 +64,8 @@ int main(int argc, char **argv) {
 
     NavitLogging::init();
     NavitPaths::initEnvironment(QString::fromLocal8Bit(argv[0]));
-    navit_nls_main_init();
+    Translations::loadForUser();
 
-    const FileCache files;
     const int ret = run(app);
     qCDebug(lcCore) << "Finished with : " << ret;
     return ret;

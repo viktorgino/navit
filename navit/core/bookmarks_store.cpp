@@ -13,8 +13,7 @@
 #include <QThread>
 
 #include "core/logging.h"
-
-#include "navit_nls.h"
+#include "core/translations.h"
 
 #pragma region Conversion
 
@@ -268,7 +267,7 @@ void BookmarksStore::addRecent(const SavedPlace &place) {
             recent.label = known->label;
             m_recents.erase(known);
         }
-        if (recent.label.isEmpty()) recent.label = QString::fromUtf8(_("Map Point"));
+        if (recent.label.isEmpty()) recent.label = Translations::translate("Map Point");
         m_recents.prepend(recent);
         limitRecents();
         save();

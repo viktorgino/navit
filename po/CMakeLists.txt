@@ -30,15 +30,15 @@ message(STATUS "Translations: ${TRANSLATION_COUNT} languages")
 # "cmake --build . --target navit.pot" collects the texts for new translations
 find_program(XGETTEXT xgettext)
 if(XGETTEXT)
-    file(GLOB C_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/navit/*.c
-         ${PROJECT_SOURCE_DIR}/navit/*.cpp ${PROJECT_SOURCE_DIR}/navit/core/*.cpp)
+    file(GLOB CXX_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/navit/*.cpp
+         ${PROJECT_SOURCE_DIR}/navit/core/*.cpp)
     file(GLOB_RECURSE QML_SOURCES RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS
          ${PROJECT_SOURCE_DIR}/navit/graphics/gui/*.qml)
     set(TEMPLATE ${CMAKE_CURRENT_BINARY_DIR}/navit.pot)
     add_custom_target(
         navit.pot
-        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --add-comments --keyword=_ --keyword=_n
-                --keyword=navit_nls_gettext --keyword=navit_nls_ngettext:1,2 --output ${TEMPLATE} ${C_SOURCES}
+        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --add-comments --keyword=_n
+                --keyword=translate:1,1t --keyword=translate:1,2,3t --output ${TEMPLATE} ${CXX_SOURCES}
         COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --language=JavaScript --keyword=qsTr --join-existing
                 --output ${TEMPLATE} ${QML_SOURCES}
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}

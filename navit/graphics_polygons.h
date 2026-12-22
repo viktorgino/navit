@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "point2i.h"
-#include "util.h"
 
 struct draw_polyline_shape {
     int wi;

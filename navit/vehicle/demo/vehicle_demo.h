@@ -9,9 +9,6 @@
 #include "core/tracking.h"
 #include <cmath>
 
-#include "debug.h"
-#include "transform.h"
-
 class VehicleDemoFactory : public QObject, public NavitVehicleFactory {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID NavitVehicleFactory_iid FILE "vehicle_demo.json")
@@ -42,13 +39,15 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     void positionChanged(const coord_geo &position);
 
    private:
+    void setPosition(Point2i position);
+
     NavitInterface *m_navit = nullptr;
 
     int m_interval = 1000;
     int m_position_set = 0;
     QPointer<Router> m_router; /**< Not owned */
     struct coord_geo m_geo{};
-    struct coord m_last{};
+    Point2i m_last;
     double m_config_speed = 40;
     double m_speed = 0;
     double m_direction = 0;

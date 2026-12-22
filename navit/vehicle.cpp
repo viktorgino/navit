@@ -35,18 +35,10 @@
 
 #include "core/logging.h"
 
-#include <stdio.h>
-#include <string.h>
-#include <time.h>
-#include <math.h> /* for sqrt from coord.h */
-#include "config.h"
 #include "coord.h"
 #include "core/item_type.h"
-#include "transform.h"
-#include "util.h"
 #include "projection.h"
 #include "point.h"
-#include "navit_nls.h"
 
 Vehicle::Vehicle(NavitInterface &navit, const NavitVehicleConfig &config, NavitVehicleFactory &factory)
     : m_config(config), m_log(TrackLog::create(config.log)), m_plugin(factory.instantiate(&navit, config)) {

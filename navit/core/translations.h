@@ -6,7 +6,7 @@
 /**
  * @brief The translations of the texts, from the files navit_<language>.qm
  *
- * They are made from the gettext catalogues in po/. The functions in navit_nls.h and the ones of Qt (tr() in C++,
+ * They are made from the gettext catalogues in po/. The functions here and the ones of Qt (tr() in C++,
  * qsTr() in QML) use them. The functions are thread-safe with the exception of load().
  */
 namespace Translations {
@@ -26,6 +26,12 @@ QStringList languages();
  * @return Whether there are any. The original texts (English) are used otherwise.
  */
 bool load(const QString &language, const QString &folder = QString());
+
+/** Load the translations for the language of the user */
+void loadForUser();
+
+/** @return The ISO 3166 code ("DE") of the country the user has selected in the system, empty if there is none */
+QString country();
 
 /** Get the translation of a text, or the text itself */
 QString translate(const char *text);

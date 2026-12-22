@@ -147,10 +147,9 @@ class TestVehicleProfiles : public QObject {
         QCOMPARE(speeds("Truck", type_street_1_city), std::pair(10, 5));
 
         const VehicleProfile &car = *profile("car"), &truck = *profile("Truck");
-        QCOMPARE(vehicleprofile_get_roadprofile(&car, type_ramp), car.road(type_ramp));
-        QCOMPARE(vehicleprofile_get_roadprofile(&car, type_footway), nullptr);
-        QCOMPARE(vehicleprofile_get_route_depth(&car), "4:25%,8:40000,18:10000");
-        QCOMPARE(vehicleprofile_get_route_depth(profile("bike")), "18:25%,18:40000");
+        QCOMPARE(car.road(type_footway), nullptr);
+        QCOMPARE(car.route_depth, "4:25%,8:40000,18:10000");
+        QCOMPARE(profile("bike")->route_depth, "18:25%,18:40000");
         QCOMPARE(car.height, -1);
         QCOMPARE(QList({truck.width, truck.height, truck.length}), QList({274, 411, 2134}));
         QCOMPARE(QList({truck.weight, truck.axle_weight}), QList({36287, 15422}));
@@ -191,7 +190,7 @@ class TestVehicleProfiles : public QObject {
         QCOMPARE(most.road(type_steps)->speed, 3);
 
         const VehicleProfile copy = VehicleProfile(profiles[1]);
-        QCOMPARE(vehicleprofile_get_route_depth(&copy), "8:10%");
+        QCOMPARE(copy.route_depth, "8:10%");
         QCOMPARE(copy.road(type_steps)->speed, 3);
     }
 

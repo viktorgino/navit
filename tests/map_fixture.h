@@ -9,14 +9,11 @@
 #include "core/map_set.h"
 #include "core/plugin_registry.h"
 
-#include "file.h"
-
 /** Maps for the tests, see data/README.md */
 namespace MapFixture {
 
 /** Has to be called once, before maps are opened */
 inline bool init() {
-    file_init();
     return PluginRegistry::instance().add("map_binfile") && PluginRegistry::instance().add("map_textfile");
 }
 

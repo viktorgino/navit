@@ -2,10 +2,7 @@
 
 #include <algorithm>
 
-#include "core/c_memory.h"
-
 #include "core/attribute_type.h"
-#include "geom.h"
 #include "linguistics.h"
 
 namespace {
@@ -17,9 +14,7 @@ constexpr int street_size = 400;
 /** The distance between a street and its house numbers */
 constexpr int house_distance = 100;
 
-const char *c_text(const std::optional<Attribute> &attribute) {
-    return attribute && attribute->text().data() ? attribute->text().data() : nullptr;
-}
+bool has_text(const std::optional<Attribute> &attribute) { return attribute && attribute->text().data(); }
 
 /** @return Half of the size of the area where the streets of a town are */
 int town_size(ItemType town) {
@@ -60,7 +55,7 @@ BinfileSearch::BinfileSearch(const MapDriver *map, const TileArchive &archive, c
     : ItemReader(map),
       m_archive(archive),
       m_level(query.level),
-      m_text(CPtr<char>(linguistics_casefold(query.text.c_str())).get()),
+      m_text(linguistics_casefold(query.text)),
       m_compare_mode(query.partial ? linguistics_cmp_partial : 0),
       m_reader(map, archive) {}
 
@@ -266,8 +261,7 @@ bool BinfileSearch::matchesHouseNumber() {
 }
 
 bool BinfileSearch::isEqual(const std::optional<Attribute> &name, int flags) const {
-    const char *text = c_text(name);
-    return text && !linguistics_compare(text, m_text.c_str(), m_compare_mode | flags);
+    return has_text(name) && !linguistics_compare(name->text(), m_text, m_compare_mode | flags);
 }
 
 /** Items with the same key are found only once: the text of an attribute, and the next coordinate that isn't used yet
@@ -310,5 +304,5 @@ bool BinfileSearch::isInTown() {
 bool BinfileSearch::isInStreet() {
     if (m_has_index) return true;
     const std::optional<Attribute> name = m_reader.first(attr_street_name);
-    return !m_street.empty() && c_text(name) && linguistics_name_match(c_text(name), m_street.c_str());
+    return !m_street.empty() && has_text(name) && linguistics_name_match(name->text(), m_street);
 }

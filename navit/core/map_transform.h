@@ -99,9 +99,3 @@ class Transform {
     Vector unproject(Point2i screen, double depth) const;
     Point2i fromPlane(const Vector &v) const;
 };
-
-/** The opaque type for the parts of Navit that are written in C */
-struct transformation final : Transform {
-    using Transform::Transform;
-    explicit transformation(const Transform &other) : Transform(other) {}
-};

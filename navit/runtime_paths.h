@@ -45,12 +45,6 @@ QStringList pluginSearchRoots();
  */
 QStringList qmlImportPaths();
 
-/** Get a path from the C code: it is encoded in UTF-8 (like the configuration) or in the encoding of the system */
-QString decode(const char *path);
-
-/** Encode a path for the C code, in the encoding of the system if that has all characters and in UTF-8 otherwise */
-QByteArray encode(const QString &path);
-
 /**
  * Replace variables ("$NAVIT_SHAREDIR/...", "${HOME}"), a leading "~" and the wildcards "*" and "?" in a path.
  *

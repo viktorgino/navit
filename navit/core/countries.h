@@ -9,7 +9,7 @@
 /**
  * @brief A country with its codes, an empty text means that there is none
  *
- * The texts are literals: they exist as long as the program, and `data()` ends with a 0 for the C interface.
+ * The texts are literals: they exist as long as the program, and `data()` ends with a 0.
  */
 struct Country {
     int id;                /**< ISO 3166-1 numeric, which is used by the maps */

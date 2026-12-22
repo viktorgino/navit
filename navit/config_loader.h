@@ -6,7 +6,6 @@
 #include "config_loader_profiles.h"
 
 #include "core/item_type.h"
-#include "transform.h"
 #include "projection.h"
 
 /**

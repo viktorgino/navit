@@ -17,8 +17,6 @@
 #include "coord.h"
 #include "core/item_type.h"
 #include "point.h"
-#include "transform.h"
-#include "debug.h"
 
 class GraphicsDisplayList {
    public:

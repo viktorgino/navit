@@ -7,9 +7,7 @@
 #include <QLoggingCategory>
 #include <QString>
 
-#include "debug.h"
-
-/* The categories are called navit.core, navit.graphics and so on. The C code uses them too, see dbg(). */
+/* The categories are called navit.core, navit.graphics and so on */
 Q_DECLARE_LOGGING_CATEGORY(lcCore)
 Q_DECLARE_LOGGING_CATEGORY(lcGraphics)
 Q_DECLARE_LOGGING_CATEGORY(lcGui)
@@ -22,6 +20,14 @@ Q_DECLARE_LOGGING_CATEGORY(lcSearch)
 Q_DECLARE_LOGGING_CATEGORY(lcTraffic)
 Q_DECLARE_LOGGING_CATEGORY(lcConfig)
 Q_DECLARE_LOGGING_CATEGORY(lcProfile) /**< Results of ScopedTimer */
+
+/** What is logged, everything before a level is included */
+enum dbg_level {
+    lvl_error,   /**< Something did not work */
+    lvl_warning, /**< Something may not have worked */
+    lvl_info,    /**< Should make sense to people who don't write programs */
+    lvl_debug    /**< (Almost) anything goes */
+};
 
 namespace NavitLogging {
 
@@ -36,7 +42,7 @@ struct Level {
 };
 
 /**
- * @brief Set up the format of the messages and connect dbg() with the categories
+ * @brief Set up the format of the messages and what is done with them
  *
  * Messages are also written to the file that is set with the environment variable NAVIT_LOGFILE.
  */
@@ -63,9 +69,6 @@ bool setLogFile(const QString &path);
 
 /** Log where the program was if it crashes. The crash is still handled by the system afterwards. */
 void setCrashHandler(bool enabled);
-
-/** The category that is used for the messages of a source file */
-const QLoggingCategory &categoryOfFile(const char *path);
 
 }  // namespace NavitLogging
 

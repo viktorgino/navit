@@ -3,8 +3,7 @@
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/tracking.h"
-
-#include "navit_nls.h"
+#include "core/translations.h"
 
 /** In ms, there is no search for every letter while the user is typing */
 static constexpr int search_delay = 200;
@@ -125,8 +124,7 @@ void NavitSearchModel::selectDefaultCountry() {
         },
         true);
     const Country *country = find_country(id);
-    const char *code = navit_nls_country();
-    if (!country && code) country = find_country(code);
+    if (!country) country = find_country(Translations::country().toStdString());
     if (country)
         m_selected[SearchCountry] = SearchResult::fromCountry(*country);
     else

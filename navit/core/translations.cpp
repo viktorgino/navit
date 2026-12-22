@@ -1,9 +1,6 @@
 #include "core/translations.h"
 
 #include <memory>
-#include <mutex>
-#include <string>
-#include <unordered_set>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -14,7 +11,6 @@
 #include <QTranslator>
 
 #include "core/logging.h"
-#include "navit_nls.h"
 
 namespace {
 
@@ -33,14 +29,6 @@ QReadWriteLock translator_lock;
 QString find(const char *text, int number) {
     QReadLocker lock(&translator_lock);
     return translator && *text ? translator->translate("", text, nullptr, number) : QString();
-}
-
-/** The C code expects that the texts are never freed. There is a limited number of them */
-const char *keep(const QString &text) {
-    static std::mutex mutex;
-    static std::unordered_set<std::string> texts;
-    std::lock_guard lock(mutex);
-    return texts.insert(text.toStdString()).first->c_str();
 }
 
 QStringList folders() {
@@ -94,26 +82,16 @@ QString Translations::translate(const char *singular, const char *plural, int nu
     return ret.isEmpty() ? QString::fromUtf8(number == 1 ? singular : plural) : ret;
 }
 
-const char *navit_nls_gettext(const char *msgid) {
-    const QString text = find(msgid, -1);
-    return text.isEmpty() ? msgid : keep(text);
+void Translations::loadForUser() {
+    for (const QString &language : languages())
+        if (load(language) || language == QLatin1String("en")) return;
 }
 
-const char *navit_nls_ngettext(const char *msgid, const char *msgid_plural, unsigned long int n) {
-    const QString text = find(msgid, int(n % 1000000));
-    return text.isEmpty() ? (n == 1 ? msgid : msgid_plural) : keep(text);
-}
-
-const char *navit_nls_country(void) {
+QString Translations::country() {
     const QStringList languages = Translations::languages();
     const QLocale locale(languages.isEmpty() ? QStringLiteral("C") : languages.first());
     /* QLocale would guess the most likely country otherwise */
-    if (locale.language() == QLocale::C || !languages.first().contains(QLatin1Char('_'))) return nullptr;
+    if (locale.language() == QLocale::C || !languages.first().contains(QLatin1Char('_'))) return {};
     const QString code = QLocale::territoryToCode(locale.territory());
-    return code.size() == 2 ? keep(code) : nullptr;
-}
-
-void navit_nls_main_init(void) {
-    for (const QString &language : Translations::languages())
-        if (Translations::load(language) || language == QLatin1String("en")) return;
+    return code.size() == 2 ? code : QString();
 }

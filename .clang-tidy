@@ -1,13 +1,9 @@
-# Keeps the idioms of C out of the C++ code. GCC and Clang warn about most of them anyway, see the top CMakeLists.txt.
+# Keeps the idioms of C out of the code. GCC and Clang warn about most of them anyway, see the top CMakeLists.txt.
 # Run it for one file with:  clang-tidy -p <build directory> navit/navit.cpp
 Checks: >
   -*,
   modernize-use-nullptr,
   modernize-use-using,
   cppcoreguidelines-pro-type-cstyle-cast
-# Only the directories that have no headers of the C code
-HeaderFilterRegex: 'navit[/\\](core|graphics|renderer3d|includes)[/\\]'
+HeaderFilterRegex: '[/\\](navit|tests)[/\\]'
 ExcludeHeaderFilterRegex: 'third_party'
-CheckOptions:
-  # the C headers are also read by C
-  modernize-use-using.IgnoreExternC: true

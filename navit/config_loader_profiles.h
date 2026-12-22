@@ -25,7 +25,7 @@ struct NavitVehicleProfileConfig {
     QString exclude;     /**< Streets that are never used, for example "toll,ford" */
     bool oneway = true;  /**< Whether the direction of one-way streets has to be respected */
     QString route_mode;  /**< "auto", "onroad" or "offroad" */
-    QString route_depth; /**< See vehicleprofile_get_route_depth() */
+    QString route_depth; /**< See VehicleProfile::route_depth */
     int max_speed = 0;   /**< Limits the speed on all streets, in km/h. 0 for no limit */
     int static_speed = -1;
     int static_distance = -1;

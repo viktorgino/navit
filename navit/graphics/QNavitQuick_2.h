@@ -29,7 +29,6 @@
 #include <QtMath>
 #include <functional>
 
-#include "config.h"
 #include "core/item_type.h"
 
 #include "graphics_qt.h"

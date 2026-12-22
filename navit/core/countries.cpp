@@ -2,10 +2,11 @@
 
 #include <algorithm>
 
-#include "core/c_memory.h"
-
+#include "core/translations.h"
 #include "linguistics.h"
-#include "navit_nls.h"
+
+/** Marks a text that is translated later, for xgettext */
+static constexpr std::string_view _n(std::string_view text) { return text; }
 
 /* If you update this list, look at country_table in maptool/osm.c of upstream Navit also */
 static constexpr Country country_table[] = {
@@ -263,7 +264,7 @@ static constexpr Country country_table[] = {
     {999, "*", "*", "*", _n("* Unknown, add is_in tags to those cities")},
 };
 
-QString Country::localName() const { return QString::fromUtf8(navit_nls_gettext(name.data())); }
+QString Country::localName() const { return Translations::translate(name.data()); }
 
 std::span<const Country> countries() { return country_table; }
 
@@ -278,16 +279,15 @@ const Country *find_country(std::string_view code) {
 }
 
 std::vector<const Country *> search_countries(const QString &text, bool partial) {
-    const CString query(linguistics_casefold(text.toUtf8().constData()));
+    const std::string query = linguistics_casefold(text.toStdString());
     const int mode = linguistics_cmp_expand | linguistics_cmp_words | (partial ? linguistics_cmp_partial : 0);
-    /* all of them end with a 0: they are either literals or come from gettext */
     const auto matches = [&](std::string_view name) {
-        return !name.empty() && !linguistics_compare(name.data(), query.get(), mode);
+        return !name.empty() && !linguistics_compare(name, query, mode);
     };
     std::vector<const Country *> ret;
     for (const Country &country : country_table) {
         if (matches(country.iso3) || matches(country.iso2) || matches(country.car) ||
-            matches(navit_nls_gettext(country.name.data())))
+            matches(country.localName().toStdString()))
             ret.push_back(&country);
     }
     return ret;

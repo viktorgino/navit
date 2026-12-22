@@ -6,12 +6,13 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <QString>
 #include <QtEndian>
 
-struct file;
+#include "core/cached_file.h"
 
 /**
  * @brief The data of a tile
@@ -21,9 +22,11 @@ struct file;
  */
 class Tile {
    public:
-    /** @param data Is released by the tile, see file_data_free() */
-    Tile(int number, struct file *file, unsigned char *data, std::size_t size)
-        : m_data(data, {file}), m_words(reinterpret_cast<const std::int32_t *>(data), size), m_number(number) {}
+    /** @param size The number of words */
+    Tile(int number, CachedFile::Data data, std::size_t size)
+        : m_data(std::move(data)),
+          m_words(reinterpret_cast<const std::int32_t *>(m_data.bytes()), size),
+          m_number(number) {}
 
     int number() const { return m_number; }
     /** Not converted to the byte order of the computer, see word() */
@@ -32,11 +35,7 @@ class Tile {
     static int word(const std::int32_t *data) { return qFromLittleEndian(*data); }
 
    private:
-    struct Release {
-        struct file *file;
-        void operator()(unsigned char *data) const;
-    };
-    std::unique_ptr<unsigned char, Release> m_data;
+    CachedFile::Data m_data;
     std::span<const std::int32_t> m_words;
     int m_number;
 };
@@ -69,11 +68,6 @@ class TileArchive {
     void reportDamage(int tile, const char *problem) const;
 
    private:
-    struct FileDeleter {
-        void operator()(struct file *file) const;
-    };
-    using File = std::unique_ptr<struct file, FileDeleter>;
-
     /** An entry of the central directory */
     struct Entry {
         bool is_index = false;
@@ -83,8 +77,9 @@ class TileArchive {
     };
 
     QString m_path;
-    std::vector<File> m_files; /**< A map can be split, the last file has the central directory */
-    qint64 m_directory = 0;    /**< Offset of the central directory */
+    std::vector<std::unique_ptr<CachedFile>>
+        m_files;            /**< A map can be split, the last file has the central directory */
+    qint64 m_directory = 0; /**< Offset of the central directory */
     qint64 m_directory_size = 0;
     int m_entry_size = 0; /**< Of each entry of the central directory, 0 if the map isn't a zip file */
     int m_index = 0;
@@ -92,8 +87,7 @@ class TileArchive {
 
     explicit TileArchive(const QString &path) : m_path(path) {}
 
-    static File openFile(const QString &path);
-    struct file *main() const { return m_files.back().get(); }
+    CachedFile &main() const { return *m_files.back(); }
 
     /** @return Why the file can't be used, empty if it can */
     QString readDirectory();
