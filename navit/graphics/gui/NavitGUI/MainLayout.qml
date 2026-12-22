@@ -560,8 +560,10 @@ Item {
         Rectangle {
             id: currentStreet
 
-            width: Math.min(currenStreetText.implicitWidth + height, mapNavigationBar.freeWidth - Theme.spacing * 2)
-            visible: navigationState.currentStreet !== "" && width > height
+            // rounded up, the text would be cut if it had a tiny bit less than it needs
+            width: Math.min(Math.ceil(currenStreetText.implicitWidth + height), mapNavigationBar.freeWidth - Theme.spacing * 2)
+            // not if there is only space for a few letters
+            visible: navigationState.currentStreet !== "" && width >= Math.min(currenStreetText.implicitWidth + height, height * 4)
             height: Math.max(parent.height * 0.05, currenStreetText.height * 1.2)
             color: Theme.surface
             radius: height / 2
@@ -689,7 +691,7 @@ Item {
         SpeedGauge {
             id: speedGauge
 
-            x: parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
             anchors.verticalCenterOffset: parent.height / 4 - height / 2
             anchors.verticalCenter: parent.verticalCenter
             speed: navigationState.speed

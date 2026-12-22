@@ -101,13 +101,28 @@ class TestScreens : public QObject {
         return most == count.cend() ? foreground : QColor(most.key());
     }
 
-    /** The part of an item that isn't outside of the window or of an item that cuts it, empty if it isn't shown */
-    static QRectF visiblePart(const QQuickItem *item) {
+    /** The highest contrast that something in this part of a picture has */
+    static double bestContrast(const QImage &picture, const QRect &area, const QColor &behind) {
+        double ret = 1;
+        for (int y = area.top(); y <= area.bottom(); y++) {
+            for (int x = area.left(); x <= area.right(); x++)
+                ret = std::max(ret, contrast(picture.pixelColor(x, y), behind));
+        }
+        return ret;
+    }
+
+    /** The part of an item that isn't outside of an item that cuts it, also if it is outside of the window */
+    static QRectF clippedPart(const QQuickItem *item) {
         QRectF rect = item->mapRectToScene(QRectF(QPointF(), item->size()));
         for (const QQuickItem *parent = item->parentItem(); parent; parent = parent->parentItem()) {
             if (parent->clip()) rect &= parent->mapRectToScene(parent->boundingRect());
         }
-        return rect & QRectF(QPointF(), item->window()->size());
+        return rect;
+    }
+
+    /** The part of an item that can be seen if nothing is above it, empty if there is none */
+    static QRectF visiblePart(const QQuickItem *item) {
+        return clippedPart(item) & QRectF(QPointF(), item->window()->size());
     }
 
     static bool isInList(const QQuickItem *item) {
@@ -151,6 +166,13 @@ class TestScreens : public QObject {
                                    .arg(needed)));
         }
 
+        /* what isn't completely outside has to be completely inside */
+        const QRectF clipped = clippedPart(item);
+        if (!shown.isEmpty() && (item->inherits("QQuickRectangle") || item->inherits("QQuickText"))) {
+            const double outside = std::max(clipped.width() - shown.width(), clipped.height() - shown.height());
+            QVERIFY2(outside < 0.5, qPrintable(QString("%1: %2 pixels are outside").arg(describe(item)).arg(outside)));
+        }
+
         const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
         const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
         if (is_text && !shown.isEmpty()) {
@@ -161,11 +183,13 @@ class TestScreens : public QObject {
         }
         if (is_text || is_icon) {
             const QColor color = item->property("color").value<QColor>();
-            const QRect area = shown.toRect();
-            if (!picture.isNull() && !area.isEmpty() && color.alpha() > 0) {
-                const QColor behind = background(picture, area & picture.rect(), color);
+            const QRect area = shown.toRect() & QRect(QPoint(), item->window()->size());
+            if (!picture.isNull() && !area.isEmpty()) {
+                /* an icon without a colour has the ones of its file */
+                const QColor behind = background(picture, area, color);
+                const double ratio = color.alpha() > 0 ? contrast(color, behind) : bestContrast(picture, area, behind);
                 QVERIFY2(
-                    contrast(color, behind) >= (is_text ? 4.5 : 3),
+                    ratio >= (is_text ? 4.5 : 3),
                     qPrintable(QString("%1: %2 on %3").arg(describe(item), color.name(), behind.name())));
             }
         }
@@ -249,9 +273,28 @@ class TestScreens : public QObject {
         QVERIFY(QQmlProperty::write(item(type), property, value));
     }
 
-    void click(QQuickItem *item) {
-        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+    void click(QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
+        QTest::mouseClick(m_gui.window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         finishAnimations();
+    }
+
+    /** The menu of an entry in the list of recent places or favourites */
+    void showPlaceMenu(const char *name, const QString &place) {
+        QQuickItem *text = findText(place);
+        QVERIFY(text);
+        click(text, Qt::RightButton);
+        show(name, overlay());
+        for (QObject *menu : text->parentItem()->findChildren<QObject *>()) {
+            if (!menu->inherits("QQuickMenu")) continue;
+            QVERIFY(menu->property("opened").toBool());
+            QVERIFY2(
+                menu->property("height").toReal() >= menu->property("implicitHeight").toReal(),
+                "The last entries can't be seen");
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            finishAnimations();
+            return;
+        }
+        QFAIL("There is no menu");
     }
 
    private slots:
@@ -289,6 +332,8 @@ class TestScreens : public QObject {
         m_theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
         QVERIFY(m_theme);
         QGuiApplication::styleHints()->setCursorFlashTime(0);
+        setSize(displays[0]); /* it could have the size of the last run */
+        if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
         replace("MapNavigationBar", "arrivalTime", "10:42");
         replace("DestinationBar", "arrivalTime", "10:42");
@@ -297,6 +342,7 @@ class TestScreens : public QObject {
         BookmarksStore &places = m_gui.navit->getBookmarks();
         places.addFavourite({"Home, Ringallee 7, 80331 Alphastadt", {48.1000, 11.5000}});
         places.addFavourite({"Work", {48.1010, 11.5010}});
+        places.addRecent({"Hafenweg 3, 80331 Alphastadt", {48.1020, 11.5020}});
     }
 
     void init() { reset(); }
@@ -339,7 +385,9 @@ class TestScreens : public QObject {
     /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. */
     void usesTheTheme() {
         const QStringList of_map = {"Theme.qml", "MapView3D.qml", "LabelOverlay.qml"};
-        const QRegularExpression fixed("\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|pixelSize: (?!Theme\\.)");
+        const QRegularExpression fixed(
+            "\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|Qt\\.(rgba|hsla|hsva)|pointSize|"
+            "pixelSize: (?!Theme\\.)");
         const QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
         QVERIFY(files.contains("MainLayout.qml"));
         for (const QString &name : files) {
@@ -381,7 +429,7 @@ class TestScreens : public QObject {
         const QPoint position(300, 100);
         QVERIFY(QMetaObject::invokeMethod(
             m_layout, "openPinpoint", QVariant(position), QVariant(QPoint(0, 0)),
-            QVariant("Hauptstraße 12a, 80331 Alphastadt")));
+            QVariant("Hauptstraße 12a, 80331 Alphastadt, Germany")));
         show("popup", overlay());
     }
 
@@ -396,8 +444,12 @@ class TestScreens : public QObject {
 
         QQuickItem *tabs = item("TabBar");
         QVERIFY(tabs);
+        showPlaceMenu("recents-menu", "Hafenweg 3, 80331 Alphastadt");
+        if (QTest::currentTestFailed()) return;
         tabs->setProperty("currentIndex", 1);
         show("search-favourites", drawer);
+        showPlaceMenu("favourites-menu", "Work");
+        if (QTest::currentTestFailed()) return;
         tabs->setProperty("currentIndex", 0);
 
         click(GuiFixture::findItems(drawer, "TextField").value(0));
@@ -461,6 +513,47 @@ class TestScreens : public QObject {
         QVERIFY(text);
         text->parentItem()->setProperty("visible", true);
         show("calculating");
+    }
+
+    /** Texts that are longer than usual only cut what is less important */
+    void longTexts() {
+        QQuickItem *street = findText("Ringallee (B 1)");
+        QVERIFY(street);
+        for (int i = 40; i <= 90; i++) {
+            m_theme->setProperty("density", i / 10.0);
+            finishAnimations();
+            QVERIFY(street->isVisible());
+            QVERIFY2(!street->property("truncated").toBool(), qPrintable(QString::number(i / 10.0)));
+        }
+
+        /* there is less space for the street during the navigation, it isn't shown if only the dots would be left */
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        int shown = 0, hidden = 0;
+        for (const char *time : {"2 min", "1 h 22 min", "1 day 22 h 35 min"}) {
+            replace("MapNavigationBar", "timeLeft", time);
+            for (int i = 40; i <= 90; i += 2) {
+                m_theme->setProperty("density", i / 10.0);
+                finishAnimations();
+                (street->isVisible() ? shown : hidden)++;
+                QVERIFY2(
+                    !street->isVisible() || !street->property("truncated").toBool() ||
+                        street->width() > 2 * street->height(),
+                    qPrintable(QString("%1, %2").arg(time).arg(i / 10.0)));
+            }
+        }
+        QVERIFY(shown > 0 && hidden > 0);
+
+        /* the distance to the next turn is always complete */
+        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "street", "Donaudampfschifffahrtsgesellschaftsweg");
+        setSize({{480, 800}, 5.2});
+        finishAnimations();
+        QVERIFY(findText("Donaudampfschifffahrtsgesellschaftsweg")->property("truncated").toBool());
+        QVERIFY(!findText("600 meters")->property("truncated").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        setSize(displays[0]);
+        finishAnimations();
     }
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }

@@ -45,12 +45,14 @@ ListView {
             SearchDrawerContextMenu {
                 id: contextMenu
 
+                // they do nothing here, and the menu would be higher than a small screen
+                pois: false
+                view: false
+                showResults: false
                 onItemClicked: (action) => {
                     switch (action) {
                     case "addBookmark":
                         __root.model.addAsBookmark(index);
-                        break;
-                    case "pois":
                         break;
                     case "setPosition":
                         __root.model.setAsPosition(index);

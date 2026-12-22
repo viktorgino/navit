@@ -44,6 +44,8 @@ Rectangle {
             text: __root.distance
             color: Theme.foreground
             font.pixelSize: Theme.hugeTextSize
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.textSize
         }
 
         Text {

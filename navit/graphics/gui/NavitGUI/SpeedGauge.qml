@@ -6,6 +6,8 @@ Item {
     property int speed: 0
     property string speedUnit: "km/h"
     property int speedLimit: 0
+    //* The sign for the limit is so far outside of the upper right corner
+    readonly property real overhang: width / 4
 
     onSpeedChanged: {
         if (speed > speedLimit && speedLimit > 0)
@@ -85,8 +87,8 @@ Item {
             visible: __root.speedLimit > 0
             border.width: height * 0.1
             border.color: Theme.foreground
-            anchors.topMargin: -height / 2
-            anchors.rightMargin: -width / 2
+            anchors.topMargin: -__root.overhang
+            anchors.rightMargin: -__root.overhang
             anchors.right: parent.right
             anchors.top: parent.top
 

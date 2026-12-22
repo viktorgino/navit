@@ -41,6 +41,8 @@ Popup {
                 anchors.rightMargin: Theme.spacing
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.textSize
