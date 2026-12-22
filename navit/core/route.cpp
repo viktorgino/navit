@@ -1,7 +1,7 @@
 #include "core/route.h"
 
 #include <algorithm>
-#include <array>
+#include <cmath>
 #include <limits>
 #include <span>
 
@@ -19,8 +19,19 @@ std::optional<ClosestPoint> closestPointAhead(
     const std::size_t next = progress.point + 1;
     if (next >= coords.size()) return closest_point(coords, position);
 
-    std::optional<ClosestPoint> ret = closest_point(std::array{progress.position, coords[next]}, position);
-    if (ret) ret->segment = static_cast<int>(progress.point);
+    /* Not from the last position to the next point: it is rounded, and the error would add up on a long line. */
+    std::optional<ClosestPoint> ret = closest_point(coords.subspan(progress.point, 2), position);
+    if (ret) {
+        ret->segment = static_cast<int>(progress.point);
+        const Point2i end = coords[next];
+        const auto left = [&](Point2i p) {
+            return std::hypot(static_cast<double>(end.x) - p.x, static_cast<double>(end.y) - p.y);
+        };
+        if (left(ret->point) > left(progress.position)) {
+            ret->point = progress.position;
+            ret->distance_squared = distance_squared(progress.position, position);
+        }
+    }
     const std::optional<ClosestPoint> rest = closest_point(coords.subspan(next), position);
     if (rest && (!ret || rest->distance_squared < ret->distance_squared)) {
         ret = rest;

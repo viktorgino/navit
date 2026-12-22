@@ -456,6 +456,33 @@ class TestRouteFollowing : public QObject {
         }
     }
 
+    /** The coordinates are rounded, but that must not add up with each position */
+    void staysOnTheLine() {
+        RouteResult result;
+        const Point2i start{1000, 2000}, end{4100, 17300};
+        result.segments.push_back(
+            {.coords = {start, end},
+             .length = static_cast<int>(map_distance(projection_mg, start, end)),
+             .duration = 10000,
+             .speed = 50});
+        result.finalize();
+        const RouteLocator locator(std::make_shared<const RouteResult>(result));
+        RouteProgress progress = result.start();
+        for (int i = 1; i < 1000; i++) {
+            const double part = i / 1000.0;
+            const QPointF place(start.x + (end.x - start.x) * part, start.y + (end.y - start.y) * part);
+            const auto found = locator.find(progress, {qRound(place.x()), qRound(place.y())}, std::nullopt, 30);
+            QVERIFY(found);
+            QCOMPARE_LE(std::hypot(found->position.x - place.x(), found->position.y - place.y()), 2);
+            QVERIFY(found->remainingDistance <= progress.remainingDistance);
+            progress = *found;
+        }
+        /* it doesn't go back */
+        const auto behind = locator.find(progress, {4000, 16800}, std::nullopt, 1000);
+        QVERIFY(behind);
+        QCOMPARE(behind->position, progress.position);
+    }
+
     /** Another place needs a new route at once */
     void jumps() {
         Car car(openTown(), this->car());

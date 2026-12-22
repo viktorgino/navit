@@ -44,14 +44,16 @@ QByteArray flagsAttr(int flags) { return " flags=" + QByteArray::number(flags); 
  */
 class FullSearch {
    public:
-    explicit FullSearch(const RouteResult &route) : m_pro(route.pro), m_segments(route.segments) {}
+    explicit FullSearch(const RouteResult &route)
+        : m_pro(route.pro), m_segments(route.segments), m_line_start(route.segments.front().coords.front()) {}
 
     bool advance(Point2i position, const std::optional<ItemRef> &street, double distance) {
         std::optional<std::size_t> found;
         ClosestPoint closest;
         for (std::size_t i = 0; i < m_segments.size(); ++i) {
             if (street && m_segments[i].item != *street) continue;
-            const std::optional<ClosestPoint> candidate = closest_point(m_segments[i].coords, position);
+            const std::optional<ClosestPoint> candidate =
+                i ? closest_point(m_segments[i].coords, position) : closestOnFirst(position);
             if (!candidate || map_distance(m_pro, position, candidate->point) >= distance) continue;
             distance = map_distance(m_pro, position, candidate->point);
             found = i;
@@ -66,6 +68,8 @@ class FullSearch {
         const auto next = std::find_if(
             first.coords.begin() + closest.segment + 1, first.coords.end() - 1,
             [&](Point2i p) { return p != closest.point; });
+        const auto start = next - 1;
+        if (*found || start != first.coords.begin()) m_line_start = *start;
         rest.insert(rest.end(), next, first.coords.end());
         first.coords = rest;
         first.length = static_cast<int>(polyline_length(m_pro, rest));
@@ -101,6 +105,23 @@ class FullSearch {
    private:
     projection m_pro;
     std::vector<RouteSegment> m_segments;
+    Point2i m_line_start{}; /**< Of the first line, the first segment begins somewhere on it */
+
+    /** The position is rounded, so the line that is left isn't exactly the one of the street */
+    std::optional<ClosestPoint> closestOnFirst(Point2i position) const {
+        const PointList &coords = m_segments.front().coords;
+        std::optional<ClosestPoint> ret = closest_point(PointList{m_line_start, coords[1]}, position);
+        const auto left = [&](Point2i p) { return std::hypot(double(coords[1].x) - p.x, double(coords[1].y) - p.y); };
+        if (ret && left(ret->point) > left(coords[0]))
+            ret = ClosestPoint{coords[0], distance_squared(coords[0], position), 0};
+        for (std::size_t i = 1; i + 1 < coords.size(); ++i) {
+            std::optional<ClosestPoint> next = closest_point(PointList{coords[i], coords[i + 1]}, position);
+            if (!next || (ret && next->distance_squared >= ret->distance_squared)) continue;
+            next->segment = static_cast<int>(i);
+            ret = next;
+        }
+        return ret;
+    }
 };
 
 }  // namespace
