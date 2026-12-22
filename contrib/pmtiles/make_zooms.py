@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+# the other layouts can miss something below OTHER_ZOOM, see README.md
 CAR_LAYOUTS = {"Car", "Car-dark", "Car-Modern", "Car-Android"}
 OTHER_ZOOM = 12
 MAX_ZOOM = 14

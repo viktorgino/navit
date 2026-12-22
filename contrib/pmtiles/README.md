@@ -2,7 +2,10 @@
 
 A prototype: it makes a map with [vector tiles](https://github.com/mapbox/vector-tile-spec) in one
 [PMTiles](https://github.com/protomaps/PMTiles) archive from an extract of OpenStreetMap. The plugin `map_pmtiles`
-(`navit/map/pmtiles`) reads it. There is only what is needed to draw the map, no data for routes or the search.
+(`navit/map/pmtiles`) reads it. There is only what is needed to draw the map, no data for routes or the search. Navit
+doesn't use the map for them, so another map can be there for that: with a `.bin` of the same region beside it, routes,
+the street of the vehicle, traffic and the search for addresses use the `.bin`. Both maps are drawn then, and points of
+interest are found in both, because `navit.json` can't choose what a map is used for yet.
 
 ## How to make a map
 
@@ -31,6 +34,12 @@ extracts and writes damaged archives, so use another system or a build with the 
 
 The zoom levels 0, 2, 4, ... 14. For another one Navit reads the next higher level, and above 14 level 14 is enlarged:
 one unit of it is about 0.4 m in Wales. All levels from 0 to 14 make the map 1.7 times as large.
+
+Whoever makes the map decides what a layout can show. `zooms.txt` follows the layouts Car, Car-dark, Car-Modern and
+Car-Android. What only another layout shows begins at zoom 12, and other layouts can miss something below that: T@H wants
+the names of small places from order 9 on and Car-simple from 10, but the map has them from the tiles of zoom 12 on, and
+Bike wants fences and hedges from order 8. `CAR_LAYOUTS` in `make_zooms.py` is the list to change. With all layouts of
+Navit in it the map of Wales has 121 MB instead of 115 MB.
 
 Layers (Navit reads all of them and only looks at the attribute `type`): `area`, `water`, `building`, `waterway`,
 `line`, `street`, `place`, `poi`, `housenumber`.
