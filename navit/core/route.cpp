@@ -117,14 +117,17 @@ bool RouteLocator::isAhead(const ItemRef &street, const RouteProgress &progress)
 }
 
 std::optional<RouteProgress> RouteLocator::find(
-    const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance) const {
+    const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance, int direction,
+    double ahead) const {
     const std::vector<RouteSegment> &segments = m_route->segments;
     const projection pro = m_route->pro;
+    const double end = m_route->totalDistance - last.remainingDistance + ahead;
 
     std::optional<std::size_t> found;
     ClosestPoint closest;
     const auto consider = [&](std::size_t i) {
-        if (i < last.segment) return;
+        if (i < last.segment || segments[i].distanceTo > end) return;
+        if (direction && segments[i].direction != direction) return;
         const std::optional<ClosestPoint> candidate = i == last.segment ? closestPointAhead(segments[i], last, position)
                                                                         : closest_point(segments[i].coords, position);
         if (!candidate) return;
@@ -146,9 +149,10 @@ std::optional<RouteProgress> RouteLocator::find(
         const int margin = static_cast<int>(std::min(distance / unitLength * 1.02 + 2, 1e6));
         const CoordRect nearby{position.x - margin, position.y - margin, position.x + margin, position.y + margin};
         for (std::size_t area = last.segment / kAreaSize; area < m_areas.size(); ++area) {
+            if (segments[area * kAreaSize].distanceTo > end) break;
             if (!m_areas[area].intersects(nearby)) continue;
-            const std::size_t begin = area * kAreaSize, end = std::min(begin + kAreaSize, segments.size());
-            for (std::size_t i = begin; i < end; ++i) consider(i);
+            const std::size_t begin = area * kAreaSize, count = std::min(kAreaSize, segments.size() - begin);
+            for (std::size_t i = begin; i < begin + count; ++i) consider(i);
         }
     }
     if (!found) return std::nullopt;

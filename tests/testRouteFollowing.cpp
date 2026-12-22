@@ -1,0 +1,527 @@
+#include <QFile>
+#include <QMutex>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QWaitCondition>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <numbers>
+#include <optional>
+#include <random>
+#include <vector>
+
+#include "config_loader.h"
+#include "core/coordinates.h"
+#include "core/geometry.h"
+#include "core/navigation.h"
+#include "core/route_follower.h"
+#include "core/router.h"
+#include "core/street_flags.h"
+#include "core/tracking.h"
+#include "core/vehicle_profile.h"
+#include "map_fixture.h"
+#include "road_map.h"
+
+namespace {
+
+/** A place in meters to the east and the north of 48 N 11 E, which is easier to read than coordinates */
+struct Place {
+    double east, north;
+};
+
+Point2i on_map(Place place) {
+    const Point2i origin = *from_geo(projection_mg, {48, 11});
+    static const double unit = map_distance(projection_mg, origin, {origin.x + 10000, origin.y}) / 10000;
+    return {
+        origin.x + static_cast<int>(std::lround(place.east / unit)),
+        origin.y + static_cast<int>(std::lround(place.north / unit))};
+}
+
+/** A road that isn't read by the calculation of a route until the test allows it, like on a slow computer */
+class SlowMap : public RoadMap {
+   public:
+    using RoadMap::RoadMap;
+
+    std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
+        QMutexLocker lock(&m_mutex);
+        while (m_stopped) m_changed.wait(&m_mutex);
+        return RoadMap::read(selection);
+    }
+    void setStopped(bool stopped) {
+        QMutexLocker lock(&m_mutex);
+        m_stopped = stopped;
+        m_changed.wakeAll();
+    }
+
+   private:
+    mutable QMutex m_mutex;
+    mutable QWaitCondition m_changed;
+    bool m_stopped = false;
+};
+
+}  // namespace
+
+/** When a vehicle has left its route, and what happens until then. One position is one second. */
+class TestRouteFollowing : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    std::vector<VehicleProfile> m_profiles;
+    int m_maps = 0;
+
+    const VehicleProfile *car() const {
+        const auto found = std::ranges::find(m_profiles, "car", &VehicleProfile::name);
+        return found == m_profiles.end() ? nullptr : &*found;
+    }
+
+    /** Something to drive with, all calculations are done at once */
+    struct Car {
+        Router router;
+        Tracking tracking;
+        int routes = 0; /**< Number of routes that were calculated since the start */
+        std::mt19937 random{1};
+        Place error{0, 0};
+
+        Car(const MapSet &maps, const VehicleProfile *profile) {
+            router.setMapSet(maps);
+            router.setProfile(profile);
+            tracking.setMapSet(maps);
+            tracking.setProfile(profile);
+            tracking.setRouter(&router);
+            QObject::connect(&router, &Router::routeChanged, &router, [this] { ++routes; });
+        }
+        void start(Point2i from, double heading, Point2i to) {
+            tracking.update({.coord = to_geo(projection_mg, from), .speed = 30, .direction = heading, .valid = true});
+            router.setPositionFromTracking(tracking.current(), false);
+            router.setDestination({to, projection_mg, {}}, false);
+            routes = 0;
+        }
+        /** @param noise Standard deviation in meters. The errors of a receiver change slowly. */
+        void driveTo(Point2i position, double heading, double speed, double noise = 0) {
+            std::normal_distribution<double> normal;
+            error.east = 0.8 * error.east + 0.6 * noise * normal(random);
+            error.north = 0.8 * error.north + 0.6 * noise * normal(random);
+            const Point2i origin = on_map({0, 0}), offset = on_map(error);
+            position.x += offset.x - origin.x;
+            position.y += offset.y - origin.y;
+            tracking.update(
+                {.coord = to_geo(projection_mg, position),
+                 .speed = speed * 3.6,
+                 .direction = std::fmod(heading + (noise > 0 ? 4 * normal(random) : 0) + 360, 360),
+                 .valid = true});
+            router.setPositionFromTracking(tracking.current(), false);
+        }
+        void drive(Place place, double heading, double speed = 10, double noise = 0) {
+            driveTo(on_map(place), heading, speed, noise);
+        }
+        RouteProgress progress() const { return router.state().progress; }
+    };
+
+    struct Street {
+        QByteArray name;
+        std::vector<Place> line;
+        int flags = AF_ALL;
+    };
+
+    MapSet openMap(const std::vector<Street> &streets) {
+        const QString path = m_dir.filePath(QString("map%1.txt").arg(m_maps++));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) return {};
+        for (const Street &street : streets) {
+            file.write(
+                "type=street_3_city street_name=\"" + street.name + "\" flags=" + QByteArray::number(street.flags) +
+                '\n');
+            for (const Place &place : street.line) {
+                const GeoCoord c = to_geo(projection_mg, on_map(place));
+                file.write(QByteArray::number(c.lng, 'f', 7) + ' ' + QByteArray::number(c.lat, 'f', 7) + '\n');
+            }
+        }
+        file.close();
+        return MapSet({MapFixture::open("textfile", path)});
+    }
+
+    /** The route goes 1 km to the north and turns right there. Another street is beside the first one. */
+    MapSet openTown(double parallelAt = 20) {
+        return openMap(
+            {{"Main Road", {{0, 0}, {0, 1000}}},
+             {"Main Road", {{0, 1000}, {0, 2000}}},
+             {"East Road", {{0, 1000}, {1000, 1000}}},
+             {"Side Road", {{parallelAt, 100}, {parallelAt, 900}}},
+             {"Link", {{0, 50}, {parallelAt, 100}}}});
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(m_dir.isValid());
+        QVERIFY(MapFixture::init());
+        NavitVehicleProfilesConfig config;
+        QVERIFY(
+            ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config, nullptr));
+        m_profiles = VehicleProfile::fromConfig(config);
+        QVERIFY(car());
+    }
+
+    /** Through a town with crossings every 60 m, streets of any angle, and noise that sometimes leads to the next one
+     */
+    void drivesTheWholeWayWithoutAnotherRoute() {
+        std::mt19937 random(5);
+        std::uniform_int_distribution<int> shift(-15, 15);
+        constexpr int size = 20;
+        std::vector<std::vector<Place>> nodes(size);
+        for (int x = 0; x < size; x++) {
+            for (int y = 0; y < size; y++) nodes[x].push_back({x * 60.0 + shift(random), y * 60.0 + shift(random)});
+        }
+        std::vector<Street> streets;
+        for (int x = 0; x < size; x++) {
+            for (int y = 0; y < size; y++) {
+                if (x + 1 < size) streets.push_back({"W" + QByteArray::number(y), {nodes[x][y], nodes[x + 1][y]}});
+                if (y + 1 < size) streets.push_back({"N" + QByteArray::number(x), {nodes[x][y], nodes[x][y + 1]}});
+            }
+        }
+        const MapSet maps = openMap(streets);
+
+        std::uniform_int_distribution<int> any(0, size - 1);
+        int fixes = 0, beside = 0;
+        for (int drive = 0; drive < 40; drive++) {
+            Car car(maps, this->car());
+            car.random.seed(static_cast<unsigned>(drive));
+            const Place from = nodes[any(random)][any(random)], to = nodes[any(random)][any(random)];
+            car.start(on_map(from), 0, on_map(to));
+            const std::shared_ptr<const RouteResult> route = car.router.result();
+            for (const PointList &line : route->geometryAhead(route->start())) {
+                double rest = 0;
+                for (std::size_t i = 1; i < line.size(); i++) {
+                    const double length = map_distance(projection_mg, line[i - 1], line[i]);
+                    for (; rest < length; rest += 12) {
+                        const Point2i p{
+                            line[i - 1].x + static_cast<int>((line[i].x - line[i - 1].x) * rest / length),
+                            line[i - 1].y + static_cast<int>((line[i].y - line[i - 1].y) * rest / length)};
+                        car.driveTo(p, bearing(line[i - 1], line[i]), 12, 8);
+                        fixes++;
+                        beside += !car.progress().onRoute;
+                    }
+                    rest -= length;
+                }
+            }
+            QCOMPARE(car.routes, 0);
+            QCOMPARE(car.router.result(), route);
+            QCOMPARE_LT(car.progress().remainingDistance, 60);
+        }
+        /* otherwise this proves nothing */
+        QCOMPARE_GT(fixes, 1000);
+        QCOMPARE_GT(beside, 0);
+    }
+
+    /** On another street that goes into the same direction, or only matched to it. The distance to the turn goes on. */
+    void staysOnTheRouteBesideAParallelStreet() {
+        Car car(openTown(), this->car());
+        car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+        const int length = car.router.result()->totalDistance;
+        for (int north = 10; north < 990; north += 10) {
+            /* sometimes for one position, once for a long time */
+            const bool isBeside = north > 100 && north < 900 && (north % 70 == 0 || (north > 300 && north < 600));
+            car.drive({isBeside ? 20.0 : 0.0, double(north)}, 0);
+            QCOMPARE(car.progress().onRoute, !isBeside);
+            QCOMPARE_LE(std::abs(length - car.progress().remainingDistance - north), 5);
+        }
+        QCOMPARE(car.routes, 0);
+    }
+
+    void staysOnTheRouteWithNoiseBesideAParallelStreet() {
+        for (unsigned seed = 0; seed < 20; seed++) {
+            Car car(openTown(15), this->car());
+            car.random.seed(seed);
+            car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+            for (int north = 10; north <= 1000; north += 10) car.drive({0, double(north)}, 0, 10, 6);
+            for (int east = 10; east < 850; east += 10) car.drive({double(east), 1000}, 90, 10, 6);
+            QCOMPARE(car.routes, 0);
+        }
+    }
+
+    /** Three positions and 30 m, less isn't enough */
+    void leavesTheRouteAfterSomePositions() {
+        const MapSet maps = openTown(40);
+        for (const int count : {1, 2, 3}) {
+            Car car(maps, this->car());
+            car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+            for (int i = 1; i <= 30; i++) car.drive({0, i * 10.0}, 0);
+            const RouteProgress before = car.progress();
+            for (int i = 1; i <= count; i++) {
+                car.drive({40, 300 + i * 10.0}, 0);
+                if (i == 3) break;
+                /* the last place on the route is shown until then */
+                QCOMPARE(car.progress().position, before.position);
+                QCOMPARE(car.progress().remainingDistance, before.remainingDistance);
+                QVERIFY(!car.progress().onRoute);
+                QCOMPARE(car.router.state().status, RouteStatus::Done);
+            }
+            QCOMPARE(car.routes, count == 3 ? 1 : 0);
+            /* coming back costs nothing */
+            if (count == 3) continue;
+            const std::shared_ptr<const RouteResult> route = car.router.result();
+            for (int i = 0; i < 5; i++) car.drive({0, 340 + i * 10.0}, 0);
+            QVERIFY(car.progress().onRoute);
+            QCOMPARE(car.router.result(), route);
+            QCOMPARE(car.routes, 0);
+        }
+    }
+
+    void noticesAWrongTurn_data() {
+        QTest::addColumn<double>("angle");
+        QTest::addColumn<double>("speed"); /* in m/s */
+        for (const double angle : {40.0, 90.0, 140.0}) {
+            for (const double speed : {8.0, 14.0, 28.0})
+                QTest::addRow("%g degrees, %g m/s", angle, speed) << angle << speed;
+        }
+    }
+    /** Drive straight on where the route turns off, a new route has to be there after 5 s at the latest */
+    void noticesAWrongTurn() {
+        QFETCH(double, angle);
+        QFETCH(double, speed);
+        const double a = angle * std::numbers::pi / 180;
+        const MapSet maps = openMap(
+            {{"Main Road", {{0, 0}, {0, 1000}}},
+             /* so that the new route goes on into this direction */
+             {"Main Road", {{0, 1000}, {0, 3000}}, AF_ALL | AF_ONEWAY},
+             {"Turn", {{0, 1000}, {1000 * std::sin(a), 1000 + 1000 * std::cos(a)}}},
+             {"Far", {{0, 3000}, {1000 * std::sin(a), 1000 + 1000 * std::cos(a)}}}});
+        for (unsigned seed = 0; seed < 20; seed++) {
+            Car car(maps, this->car());
+            car.random.seed(seed);
+            car.start(on_map({0, 0}), 0, on_map({900 * std::sin(a), 1000 + 900 * std::cos(a)}));
+            double north = 0;
+            for (; north <= 1000; north += speed) car.drive({0, north}, 0, speed, 4);
+            QCOMPARE(car.routes, 0);
+            int seconds = 0;
+            for (; !car.routes && seconds < 60; north += speed, seconds++) car.drive({0, north}, 0, speed, 4);
+            QCOMPARE_LE(seconds, 5);
+            /* the new route starts there, so nothing more is needed */
+            for (int i = 0; i < 10; i++, north += speed) car.drive({0, north}, 0, speed, 4);
+            QCOMPARE(car.routes, 1);
+        }
+    }
+
+    /** Who turns around on the street is noticed as well. There isn't a route for each position after that. */
+    void noticesAUTurn() {
+        Car car(openTown(), this->car());
+        car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+        for (int north = 10; north <= 700; north += 10) car.drive({0, double(north)}, 0);
+        int seconds = 0;
+        for (int north = 700; !car.routes && north > 0; north -= 10, seconds++) car.drive({0, double(north)}, 180);
+        QCOMPARE_LE(seconds, 5);
+        for (int north = 640; north > 340; north -= 10) car.drive({0, double(north)}, 180);
+        QCOMPARE_LE(car.routes, 10);
+    }
+
+    /** The route can also use a street of a crossing much later. It is a shortcut only if the vehicle stays there. */
+    void takesAShortcut() {
+        const MapSet maps = openMap(
+            {{"West", {{0, 0}, {0, 100}, {0, 500}}},
+             {"North", {{0, 500}, {500, 500}}},
+             {"East", {{500, 500}, {500, 250}}},
+             {"Middle", {{500, 250}, {-300, 250}}}});
+        Car car(maps, this->car());
+        car.start(on_map({0, 0}), 0, on_map({-250, 250}));
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        /* the streets have no common point, there is a bridge */
+        QCOMPARE_GT(route->totalDistance, 1900);
+        for (int north = 10; north <= 240; north += 10) car.drive({0, double(north)}, 0);
+        const int remaining = car.progress().remainingDistance;
+        car.drive({0, 250}, 270);
+        QCOMPARE(car.progress().remainingDistance, remaining);
+        for (int north = 260; north <= 300; north += 10) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.progress().segment, std::size_t{0});
+        QCOMPARE(car.routes, 0);
+
+        for (int west = 0; west < 50; west += 10) car.drive({-double(west), 250}, 270);
+        QCOMPARE(car.routes, 0);
+        QCOMPARE(car.router.result(), route);
+        QCOMPARE(car.progress().segment, route->segments.size() - 1);
+        QVERIFY(car.progress().onRoute);
+    }
+
+    /** Another place needs a new route at once */
+    void jumps() {
+        Car car(openTown(), this->car());
+        car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+        for (int north = 10; north <= 200; north += 10) car.drive({0, double(north)}, 0);
+        car.drive({0, 1800}, 0);
+        QCOMPARE(car.routes, 1);
+
+        /* a tunnel is no jump, because the vehicle is on the route again */
+        car.start(on_map({0, 0}), 0, on_map({900, 1000}));
+        car.drive({0, 100}, 0);
+        car.drive({0, 950}, 0);
+        QCOMPARE(car.routes, 0);
+        QCOMPARE_LE(car.progress().remainingDistance, 951);
+
+        /* the user has chosen another place */
+        car.router.setPosition(on_map({0, 1100}), projection_mg, false);
+        QCOMPARE(car.routes, 1);
+        car.router.setPosition(on_map({0, 1090}), projection_mg, false);
+        QCOMPARE(car.routes, 1);
+    }
+
+    /** Far away from the street where the route starts: the same route isn't calculated again with each position */
+    void startsOnACarPark() {
+        Car car(openTown(), this->car());
+        car.start(on_map({-80, 500}), 90, on_map({900, 1000}));
+        QVERIFY(!car.tracking.current().matchedItem);
+        QVERIFY(!car.progress().onRoute);
+        for (int i = 0; i < 20; i++) car.drive({-80 - i % 5 * 5.0, 500 + i % 7 * 5.0}, 180, 5);
+        QCOMPARE(car.routes, 0);
+        for (int east = -80; east < 0; east += 10) car.drive({double(east), 500}, 90, 5);
+        for (int i = 1; i < 10; i++) car.drive({0, 500 + i * 10.0}, 0);
+        QCOMPARE(car.routes, 0);
+        QVERIFY(car.progress().onRoute);
+    }
+
+    void triesAgainIfThereIsNoRoute() {
+        Car car(openMap({{"Here", {{0, 0}, {0, 2000}}}, {"Island", {{5000, 0}, {5000, 1000}}}}), this->car());
+        car.start(on_map({0, 0}), 0, on_map({5000, 500}));
+        QCOMPARE(car.router.result()->status, RouteStatus::NotFound);
+        for (int i = 1; i <= 50; i++) car.drive({0, i * 12.0}, 0);
+        QCOMPARE(car.routes, 5);
+    }
+
+    /** A calculation that takes longer than the time between two positions is finished, and used from where the vehicle
+     * is then */
+    void finishesALongCalculation() {
+        const auto map = std::make_shared<SlowMap>(100);
+        Router router;
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(car());
+        Navigation navigation;
+        navigation.setRouter(&router);
+        QSignalSpy status(&router, &Router::statusChanged), route(&router, &Router::routeChanged);
+        QSignalSpy progress(&router, &Router::progressChanged);
+
+        const Point2i start = on_map({0, 0});
+        const auto position = [&](int streets) {
+            TrackingUpdate ret;
+            ret.snappedMapCoord = {start.x, start.y + streets * RoadMap::street_length};
+            ret.speed = 50;
+            return ret;
+        };
+        router.setPositionFromTracking(position(0));
+        map->setStopped(true);
+        router.setDestination(
+            {{start.x + 10 * RoadMap::street_length, start.y + 10 * RoadMap::street_length}, projection_mg, {}});
+        QCOMPARE(status.size(), 1);
+        for (int i = 1; i <= 5; i++) router.setPositionFromTracking(position(i));
+        QVERIFY(router.isRunning());
+        QCOMPARE(status.size(), 1); /* it wasn't started again */
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(route.size(), 1);
+        QCOMPARE(status.size(), 2);
+        const RouteState state = router.state();
+        QCOMPARE(state.status, RouteStatus::Done);
+        QCOMPARE(state.route->segments.size(), std::size_t{20});
+        QCOMPARE(state.route->startPos, start);
+        QCOMPARE(state.progress.position, position(5).snappedMapCoord);
+        QCOMPARE(progress.size(), 1);
+        QCOMPARE(
+            navigation.nextManeuver()->distanceTo - navigation.nextManeuver()->distance,
+            5 * state.route->segments[0].length);
+
+        /* also if a jump makes the first one useless, then it is started again */
+        map->setStopped(true);
+        router.setDestination(
+            {{start.x + 10 * RoadMap::street_length, start.y + 10 * RoadMap::street_length}, projection_mg, {}});
+        QCOMPARE(status.size(), 3);
+        router.setPositionFromTracking(position(6));
+        router.setPositionFromTracking(position(15));
+        QCOMPARE(status.size(), 4);
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(router.result()->startPos, position(15).snappedMapCoord);
+    }
+
+    /** The route that was left is used again if the vehicle comes back before there is another one */
+    void comesBackDuringTheCalculation() {
+        const auto map = std::make_shared<SlowMap>(100);
+        Router router;
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(car());
+        Navigation navigation;
+        navigation.setRouter(&router);
+        const Point2i start = on_map({0, 0});
+        const auto drive = [&](int east, int north) {
+            TrackingUpdate position;
+            position.snappedMapCoord = {start.x + east, start.y + north * RoadMap::street_length};
+            router.setPositionFromTracking(position);
+        };
+        drive(0, 0);
+        router.setDestination({{start.x + 1500, start.y + 1500}, projection_mg, {}}, false);
+        const std::shared_ptr<const RouteResult> route = router.result();
+        drive(0, 1);
+        QCOMPARE(navigation.status(), NavigationStatus::Routing);
+
+        map->setStopped(true);
+        for (int i = 2; i <= 4; i++) drive(-100, i);
+        QVERIFY(router.isRunning());
+        QCOMPARE(navigation.status(), NavigationStatus::Recalculating);
+        drive(-100, 5);
+        QVERIFY(router.isRunning());
+        drive(0, 6);
+        QVERIFY(!router.isRunning());
+        QCOMPARE(router.state().status, RouteStatus::Done);
+        QCOMPARE(navigation.status(), NavigationStatus::Routing);
+        QCOMPARE(router.state().progress.position, Point2i(start.x, start.y + 6 * RoadMap::street_length));
+        map->setStopped(false);
+        router.waitForIdle();
+        QCoreApplication::processEvents();
+        QCOMPARE(router.result(), route);
+
+        /* a better route because of the traffic is still wanted, but the guidance goes on until then */
+        map->setStopped(true);
+        router.setTrafficPenalties({{.item = route->segments.back().item, .delay = 600}});
+        QVERIFY(router.isRunning());
+        drive(0, 7);
+        QVERIFY(router.isRunning());
+        QCOMPARE(router.state().progress.position, Point2i(start.x, start.y + 7 * RoadMap::street_length));
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+        QVERIFY(router.result() != route);
+        QCOMPARE_GT(router.result()->totalTime, route->totalTime);
+        QCOMPARE(router.state().progress.position, Point2i(start.x, start.y + 7 * RoadMap::street_length));
+    }
+
+    /** The place that was reached isn't reached a second time while the route to the next one is being calculated */
+    void reachesAWaypointOnce() {
+        const auto map = std::make_shared<SlowMap>(100);
+        Router router;
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(car());
+        const Point2i start = on_map({0, 0});
+        const auto place = [&](int north) { return Point2i{start.x, start.y + north * RoadMap::street_length}; };
+        const auto drive = [&](int north) {
+            TrackingUpdate position;
+            position.snappedMapCoord = place(north);
+            router.setPositionFromTracking(position);
+        };
+        drive(0);
+        router.setDestinations({{place(3), projection_mg, "Stop"}, {place(9), projection_mg, "End"}}, false);
+        drive(2);
+        QCOMPARE(router.destinationReached(), 0);
+        drive(3);
+        QCOMPARE(router.destinationReached(), 1);
+        map->setStopped(true);
+        router.removeWaypoint();
+        QCOMPARE(router.destinationReached(), 0);
+        drive(3);
+        QCOMPARE(router.destinationReached(), 0);
+        map->setStopped(false);
+        QTRY_VERIFY(!router.isRunning());
+        QCOMPARE(router.destinationReached(), 0);
+        drive(9);
+        QCOMPARE(router.destinationReached(), 2);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestRouteFollowing)
+#include "testRouteFollowing.moc"

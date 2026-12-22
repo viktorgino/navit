@@ -83,6 +83,10 @@ struct TrackingUpdate {
     int countryId = 0;             /**< Country ID of the matched street, 0 if unknown */
     bool inTunnel = false;         /**< True when underground (AF_UNDERGROUND) or extrapolating in a tunnel */
     double offRouteDistance = 0.0; /**< Meters between raw fix and snapped point (or nearest road if off-road) */
+    /** How sure it is that the vehicle drives on the matched street, from 0 to 1. The matching only looks at one
+     * position and doesn't know more than yes or no: it is 1 if the fix is close to the street, the vehicle drives
+     * along it, and the street is the last one or connected to it. */
+    double confidence = 0.0;
 };
 
 /**

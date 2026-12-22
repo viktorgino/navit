@@ -72,6 +72,9 @@ struct RouteProgress {
     int remainingDistance = 0; /**< To the last destination in meters */
     int remainingTime = 0;     /**< To the last destination in tenths of a second */
     bool turnAround = false;   /**< The vehicle points into the wrong direction, and hasn't moved on the route yet */
+    /** Whether the vehicle is on the line of the route. If not, it is beside it and may be about to leave it, or it
+     * hasn't reached the start yet. The position is the last one or the one next to the vehicle then. */
+    bool onRoute = true;
 
     bool operator==(const RouteProgress &) const = default;
 };
@@ -143,10 +146,13 @@ class NAVIT_CORE_EXPORT RouteLocator {
      * @param last What is behind it isn't searched
      * @param street Only on this street, if it is known
      * @param distance In meters, the result is closer than this to the position
+     * @param direction Only where the route uses the street in this direction (1 or -1), 0 for both
+     * @param ahead Only on segments that begin at most so many meters after `last`
      * @return Nothing if the vehicle isn't on the route
      */
     std::optional<RouteProgress> find(
-        const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance) const;
+        const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance,
+        int direction = 0, double ahead = std::numeric_limits<double>::infinity()) const;
 
    private:
     std::shared_ptr<const RouteResult> m_route;

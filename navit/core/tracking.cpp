@@ -17,6 +17,11 @@
 
 namespace {
 
+/** Limits for a sure match, see TrackingUpdate::confidence */
+constexpr double kSureDistance = 10.0; /**< Meters between the fix and the street */
+constexpr int kSureAngle = 30;         /**< Degrees between the direction of the vehicle and the street */
+constexpr double kSureSpeed = 10.0;    /**< In km/h, a receiver doesn't know the direction of a slow vehicle */
+
 int angleDiff(int a1, int a2, int full) {
     int ret = (a1 - a2) % full;
     if (ret > full / 2) ret -= full;
@@ -348,12 +353,14 @@ void Tracking::update(const VehicleFix &fix) {
         m_current.streetDirection = 0;
         m_current.segmentIndex = 0;
         m_current.offRouteDistance = bestStreet ? map_distance(m_pro, m_currIn, bestPoint) : 0.0;
+        m_current.confidence = 0.0;
         if (m_extrapolatingTunnel) m_current.speed = 0.0;
         m_current.inTunnel = m_extrapolatingTunnel;
         refreshStreetMetadata(std::nullopt);
     }
     else {
         const CandidateStreet &st = m_streets[*bestStreet];
+        const bool sameStreet = m_current.matchedItem == st.ref;
         m_currStreetIndex = bestStreet;
         m_currSeg[0] = m_coordPool[st.coordOffset + bestSeg];
         m_currSeg[1] = m_coordPool[st.coordOffset + bestSeg + 1];
@@ -365,6 +372,11 @@ void Tracking::update(const VehicleFix &fix) {
         m_current.segmentIndex = bestSeg;
         m_current.matchedDirection = m_anglePool[st.angleOffset + bestSeg];
         m_current.offRouteDistance = map_distance(m_pro, m_currIn, m_currOut);
+        const int angle = angleAbsDiff(m_currAngle, m_anglePool[st.angleOffset + bestSeg], 180);
+        const bool isConnected = sameStreet || segmentsConnected(m_lastSeg, m_currSeg[0], m_currSeg[1]);
+        const bool isSure = isConnected && !m_noGps && m_current.offRouteDistance <= kSureDistance &&
+                            angle <= kSureAngle && speed >= kSureSpeed;
+        m_current.confidence = isSure ? 1.0 : 0.0;
 
         const bool underground = (st.flags & AF_UNDERGROUND) != 0;
         if (underground) {

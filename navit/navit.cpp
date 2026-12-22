@@ -1008,6 +1008,18 @@ void Navit::load_layouts() {
     m_layout_current = active == m_layouts.end() ? m_layouts.front().get() : active->get();
 }
 
+/** The position of a vehicle for the router if it isn't matched to a street */
+static TrackingUpdate untracked_position(const VehicleFix &fix, const struct pcoord &position) {
+    TrackingUpdate ret;
+    ret.rawFix = fix;
+    ret.validity = TrackingValidity::Valid;
+    ret.snappedMapCoord = {position.x, position.y};
+    ret.pro = position.pro;
+    ret.speed = fix.speed;
+    ret.direction = fix.direction;
+    return ret;
+}
+
 static int coord_not_set(struct coord c) { return !(c.x || c.y); }
 
 /**
@@ -1091,7 +1103,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         if (tracking)
             router->setPositionFromTracking(tracking->current(), true);
         else
-            router->setPosition({cursor_pc.x, cursor_pc.y}, cursor_pc.pro, true);
+            router->setPositionFromTracking(untracked_position(fix, cursor_pc), true);
     }
     if (m_ready == 3) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));

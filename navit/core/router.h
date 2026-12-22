@@ -17,6 +17,7 @@
 #include "core/item_type.h"
 #include "core/map_set.h"
 #include "core/route.h"
+#include "core/route_follower.h"
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
@@ -128,11 +129,12 @@ struct RouteState {
  * @brief Async cancellable C++20 shortest-path router replacing legacy route.c + fib-1.1
  *
  * Graph building and A* pathfinding run on a dedicated background worker thread (QThreadPool max=1)
- * with immediate atomic cancellation when destinations, profile, or off-route position change.
+ * with immediate atomic cancellation when destinations, profile or traffic change. New positions don't cancel it: when
+ * the route is ready it is followed from where the vehicle is then.
  * Synchronous computeSync() is also provided for deterministic tests.
  *
  * A route is shared by all readers and never changes. As long as the vehicle follows it, a new position only changes
- * the RouteProgress, which costs the same for short and long routes.
+ * the RouteProgress, which costs the same for short and long routes. RouteFollower decides when it has left the route.
  */
 class NAVIT_CORE_EXPORT Router : public QObject {
     Q_OBJECT
@@ -153,10 +155,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async = true);
     void clearTrafficPenalties(bool async = true);
 
-    /** Set current vehicle position from a raw coordinate */
+    /** Put the vehicle somewhere else. If that isn't on the route, a new one is calculated at once. */
     void setPosition(Point2i pos, projection pro, bool async = true);
 
-    /** Set current vehicle position from Tracking (matched street + direction) */
+    /** Set the position that the vehicle has reported, usually matched to a street by Tracking. A new route is only
+     * calculated if the vehicle has certainly left the current one, see RouteFollower. */
     void setPositionFromTracking(const TrackingUpdate &update, bool async = true);
 
     /** Set destinations (empty clears the route) */
@@ -217,7 +220,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
         const std::vector<RouteTrafficPenalty> &penalties = {}, const std::atomic<bool> *canceled = nullptr);
 
    signals:
-    /** The calculation of a route was started, or there is a new one. Is emitted before routeChanged(). */
+    /** The calculation of a route was started, or there is a new one. Is emitted before routeChanged(). It is also
+     * `Done` without another route if the vehicle comes back to the current one during the calculation. */
     void statusChanged(RouteStatus status);
     /** There is another route, or none any more. The position on it follows with progressChanged(). */
     void routeChanged(const std::shared_ptr<const RouteResult> &route);
@@ -225,11 +229,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void progressChanged(const RouteProgress &progress);
 
    private:
-    struct StartState {
-        bool valid = false;
-        Point2i pos{};
-        std::optional<ItemRef> item;
-        int streetDirection = 0;
+    /** Why a new route is calculated, the most important reason is the last one */
+    enum class Reason {
+        LeftRoute, /**< The current route would be fine if the vehicle came back */
+        Traffic,   /**< The current route leads to the destinations, but there may be a better one */
+        Request,   /**< The current route is for something else */
     };
 
     QThreadPool m_pool;
@@ -240,7 +244,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::optional<VehicleProfile> m_profile;
     int m_destinationDistance = 50;
 
-    StartState m_start;
+    std::optional<RoutePosition> m_position; /**< The latest one of the vehicle */
+    RoutePosition m_start;                   /**< Where the last calculation has started */
+    std::optional<Reason> m_pending;         /**< There is no route for this yet */
     std::vector<RouteWaypoint> m_waypoints;
     std::vector<RouteTrafficPenalty> m_penalties;
     bool m_graphOutdated = false; /**< A new graph was requested, but the calculation hasn't finished yet */
@@ -251,11 +257,14 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     RouteProgress m_progress;
     RouteStatus m_status = RouteStatus::NoDestination;
 
+    RouteFollower m_follower; /**< Of the current route, only used by the thread of the router */
+
     std::atomic<uint64_t> m_lastNumber = 0; /**< The last RouteResult::number */
 
-    void triggerUpdate(bool rebuildGraph, bool async);
-    /** Move forward on the current route, @return `false` if a new one is needed */
-    bool tryIncrementalUpdate();
+    void updatePosition(const RoutePosition &position, bool async);
+    void setProgress(const RouteProgress &progress);
+    void setStatus(RouteStatus status);
+    void triggerUpdate(Reason reason, bool rebuildGraph, bool async);
     /** Find the maneuvers of a route and make it ready to be shared, on any thread. Reads from the map. */
     std::shared_ptr<const RouteLocator> prepare(
         RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);

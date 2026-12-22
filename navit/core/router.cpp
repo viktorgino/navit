@@ -7,6 +7,7 @@
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include <QMetaObject>
 
@@ -22,7 +23,8 @@
 namespace {
 
 constexpr int kInf = std::numeric_limits<int>::max() / 4;
-constexpr double kOffRouteThresholdMeters = 50.0;
+/** How far the vehicle has to drive in meters before another route is looked for, if there was none */
+constexpr double kRetryDistance = 100.0;
 
 struct DepthRule {
     int order = 18;
@@ -828,7 +830,8 @@ RouteResult Router::solve(
 Router::Router(int destinationDistance, QObject *parent)
     : QObject(parent),
       m_destinationDistance(destinationDistance),
-      m_locator(std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>())) {
+      m_locator(std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>())),
+      m_follower(m_locator, {}) {
     m_pool.setMaxThreadCount(1);
 }
 
@@ -843,7 +846,7 @@ void Router::setMapSet(MapSet mapset) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
-    if (!m_waypoints.empty() && m_start.valid) triggerUpdate(true, true);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
 void Router::setProjection(projection pro) {
@@ -853,7 +856,7 @@ void Router::setProjection(projection pro) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
-    if (!m_waypoints.empty() && m_start.valid) triggerUpdate(true, true);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
 void Router::setProfile(const VehicleProfile *profile) {
@@ -865,38 +868,88 @@ void Router::setProfile(const VehicleProfile *profile) {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
     }
-    if (!m_waypoints.empty() && m_start.valid && m_profile) triggerUpdate(true, true);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
 void Router::setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async) {
     if (penalties == m_penalties) return;
     m_penalties = std::move(penalties);
-    if (!m_waypoints.empty() && m_start.valid && m_profile) triggerUpdate(false, async);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Traffic, false, async);
 }
 
 void Router::clearTrafficPenalties(bool async) {
     if (m_penalties.empty()) return;
     m_penalties.clear();
-    if (!m_waypoints.empty() && m_start.valid && m_profile) triggerUpdate(false, async);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Traffic, false, async);
 }
 
 void Router::setPosition(Point2i pos, projection pro, bool async) {
-    const Point2i p = pro == m_pro ? pos : convert_projection(pos, pro, m_pro);
-    m_start = {true, p, std::nullopt, 0};
-    if (m_waypoints.empty() || !m_profile) return;
-    if (tryIncrementalUpdate()) return;
-    const bool needGraph = !hasGraph();
-    triggerUpdate(needGraph, async);
+    updatePosition({.point = pro == m_pro ? pos : convert_projection(pos, pro, m_pro), .certain = true}, async);
 }
 
 void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
-    const Point2i p =
-        update.pro == m_pro ? update.snappedMapCoord : convert_projection(update.snappedMapCoord, update.pro, m_pro);
-    m_start = {true, p, update.matchedItem, update.streetDirection};
+    RoutePosition position{
+        .point = update.pro == m_pro ? update.snappedMapCoord
+                                     : convert_projection(update.snappedMapCoord, update.pro, m_pro),
+        .street = update.matchedItem,
+        .streetDirection = update.streetDirection,
+        .confidence = update.confidence};
+    if (update.matchedItem && update.streetDirection)
+        position.heading = std::lround(update.matchedDirection) + (update.streetDirection < 0 ? 180 : 0);
+    else if (update.speed > 0)
+        position.heading = std::lround(update.direction);
+    updatePosition(position, async);
+}
+
+void Router::updatePosition(const RoutePosition &position, bool async) {
+    using enum RouteFollower::State;
+    const std::optional<RoutePosition> last = std::exchange(m_position, position);
     if (m_waypoints.empty() || !m_profile) return;
-    if (tryIncrementalUpdate()) return;
-    const bool needGraph = !hasGraph();
-    triggerUpdate(needGraph, async);
+
+    if (isRunning() && async) {
+        /* it is allowed to finish, otherwise there would never be a route if it takes longer than the time between two
+         * positions */
+        if (m_pending != Reason::Request && m_follower.update(position) == OnRoute) {
+            if (m_pending == Reason::LeftRoute) {
+                cancel();
+                m_pending.reset();
+                setStatus(RouteStatus::Done);
+            }
+            setProgress(m_follower.progress());
+            return;
+        }
+        const bool isElsewhere =
+            position.certain ? position.point != m_start.point
+                             : last && map_distance(m_pro, last->point, position.point) > RouteFollower::jump_distance;
+        if (!isElsewhere) return;
+    }
+    else {
+        const RouteStatus status = state().status;
+        if (status == RouteStatus::Done && m_follower.update(position) != Left) {
+            setProgress(m_follower.progress());
+            return;
+        }
+        if (status == RouteStatus::NotFound && !position.certain &&
+            map_distance(m_pro, m_start.point, position.point) < kRetryDistance)
+            return;
+    }
+    triggerUpdate(Reason::LeftRoute, !hasGraph(), async);
+}
+
+void Router::setProgress(const RouteProgress &progress) {
+    {
+        std::lock_guard lock(m_mutex);
+        m_progress = progress;
+    }
+    emit progressChanged(progress);
+}
+
+void Router::setStatus(RouteStatus status) {
+    {
+        std::lock_guard lock(m_mutex);
+        m_status = status;
+    }
+    emit statusChanged(status);
 }
 
 void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
@@ -906,11 +959,11 @@ void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
         applyEmptyRoute(RouteStatus::NoDestination);
         return;
     }
-    if (!m_start.valid || !m_profile) {
+    if (!m_position || !m_profile) {
         applyEmptyRoute(RouteStatus::DestinationSet);
         return;
     }
-    triggerUpdate(true, async);
+    triggerUpdate(Reason::Request, true, async);
 }
 
 void Router::setDestination(const RouteWaypoint &waypoint, bool async) { setDestinations({waypoint}, async); }
@@ -942,44 +995,21 @@ void Router::cancel() {
 
 void Router::waitForIdle() { m_pool.waitForDone(); }
 
-bool Router::tryIncrementalUpdate() {
-    std::shared_ptr<const RouteLocator> locator;
-    RouteProgress last;
-    {
-        std::lock_guard lock(m_mutex);
-        if (m_status != RouteStatus::Done) return false;
-        locator = m_locator;
-        last = m_progress;
-    }
-
-    const std::optional<RouteProgress> next = locator->find(last, m_start.pos, m_start.item, kOffRouteThresholdMeters);
-    if (!next) return false;
-    // If vehicle is moving opposite to this segment and turn-around is needed, re-solve instead
-    if (m_start.streetDirection != 0 && m_start.streetDirection != locator->route()->segments[next->segment].direction)
-        return false;
-
-    {
-        std::lock_guard lock(m_mutex);
-        m_progress = *next;
-    }
-    emit progressChanged(*next);
-    return true;
-}
-
 void Router::computeSync() {
     cancel();
     if (m_waypoints.empty()) {
         applyEmptyRoute(RouteStatus::NoDestination);
         return;
     }
-    if (!m_start.valid || !m_profile) {
+    if (!m_position || !m_profile) {
         applyEmptyRoute(RouteStatus::DestinationSet);
         return;
     }
 
+    m_start = *m_position;
     std::vector<Point2i> queryPts;
     queryPts.reserve(1 + m_waypoints.size());
-    queryPts.push_back(m_start.pos);
+    queryPts.push_back(m_start.point);
     for (const RouteWaypoint &wp : m_waypoints) {
         queryPts.push_back(wp.pro == m_pro ? wp.point : convert_projection(wp.point, wp.pro, m_pro));
     }
@@ -990,12 +1020,13 @@ void Router::computeSync() {
         applyEmptyRoute(RouteStatus::NotFound);
         return;
     }
-    RouteResult res =
-        solve(*g, m_start.pos, m_start.item, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
+    RouteResult res = solve(
+        *g, m_start.point, m_start.street, m_start.streetDirection, m_waypoints, *m_profile, m_penalties, nullptr);
     applyRoute(prepare(std::move(res), g.get()), g);
 }
 
-void Router::triggerUpdate(bool rebuildGraph, bool async) {
+void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
+    m_pending = std::max(m_pending.value_or(reason), reason);
     if (!async) {
         computeSync();
         return;
@@ -1012,17 +1043,12 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
     const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
     const VehicleProfile profile = *m_profile;
     const projection pro = m_pro;
-    const StartState start = m_start;
+    const RoutePosition start = m_start = *m_position;
     const std::vector<RouteWaypoint> waypoints = m_waypoints;
     const std::vector<RouteTrafficPenalty> penalties = m_penalties;
     std::shared_ptr<const RouteGraph> existingGraph = rebuildGraph ? nullptr : graph();
 
-    const RouteStatus status = rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath;
-    {
-        std::lock_guard lock(m_mutex);
-        m_status = status;
-    }
-    emit statusChanged(status);
+    setStatus(rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
     m_pool.start([this, canceled, maps, profile, pro, start, waypoints, penalties, existingGraph] {
         if (canceled->load(std::memory_order_relaxed)) return;
@@ -1031,7 +1057,7 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
         if (!g) {
             std::vector<Point2i> queryPts;
             queryPts.reserve(1 + waypoints.size());
-            queryPts.push_back(start.pos);
+            queryPts.push_back(start.point);
             for (const RouteWaypoint &wp : waypoints) {
                 queryPts.push_back(wp.pro == pro ? wp.point : convert_projection(wp.point, wp.pro, pro));
             }
@@ -1040,21 +1066,21 @@ void Router::triggerUpdate(bool rebuildGraph, bool async) {
         }
 
         RouteResult res =
-            solve(*g, start.pos, start.item, start.streetDirection, waypoints, profile, penalties, canceled.get());
+            solve(*g, start.point, start.street, start.streetDirection, waypoints, profile, penalties, canceled.get());
         if (canceled->load(std::memory_order_relaxed)) return;
 
         // If solving against a reused graph failed because vehicle moved outside graph bounds, rebuild once
         if (res.status == RouteStatus::NotFound && existingGraph) {
             std::vector<Point2i> queryPts;
             queryPts.reserve(1 + waypoints.size());
-            queryPts.push_back(start.pos);
+            queryPts.push_back(start.point);
             for (const RouteWaypoint &wp : waypoints) {
                 queryPts.push_back(wp.pro == pro ? wp.point : convert_projection(wp.point, wp.pro, pro));
             }
             g = RouteGraph::build(maps, queryPts, pro, profile, canceled.get());
             if (!g || canceled->load(std::memory_order_relaxed)) return;
-            res =
-                solve(*g, start.pos, start.item, start.streetDirection, waypoints, profile, penalties, canceled.get());
+            res = solve(
+                *g, start.point, start.street, start.streetDirection, waypoints, profile, penalties, canceled.get());
             if (canceled->load(std::memory_order_relaxed)) return;
         }
 
@@ -1081,12 +1107,17 @@ std::shared_ptr<const RouteLocator> Router::prepare(
 void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared_ptr<const RouteGraph> newGraph) {
     const std::shared_ptr<const RouteResult> route = locator->route();
     m_graphOutdated = false;
+    m_pending.reset();
+    m_follower = RouteFollower(locator, m_start);
+    /* the vehicle has moved during the calculation */
+    const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
+                         m_follower.update(*m_position) == RouteFollower::State::Left;
     {
         std::lock_guard lock(m_mutex);
         /* the old ones are destroyed later, without the lock */
         m_graph.swap(newGraph);
         m_locator.swap(locator);
-        m_progress = route->start();
+        m_progress = m_follower.progress();
         m_status = route->status;
     }
     emit statusChanged(route->status);
@@ -1095,6 +1126,7 @@ void Router::applyRoute(std::shared_ptr<const RouteLocator> locator, std::shared
     if (result() == route) emit routeChanged(route);
     const RouteState current = state();
     if (current.route == route && !route->segments.empty()) emit progressChanged(current.progress);
+    if (hasLeft && result() == route && !m_pending) triggerUpdate(Reason::LeftRoute, false, true);
 }
 
 void Router::applyEmptyRoute(RouteStatus status) {
@@ -1126,9 +1158,11 @@ bool Router::contains(const ItemRef &item) const {
 }
 
 int Router::destinationReached() const {
+    /* the current route may still end at the last destination that was reached */
+    if (m_pending == Reason::Request) return 0;
     std::lock_guard lock(m_mutex);
     const std::vector<RouteSegment> &segments = m_locator->route()->segments;
-    if (!m_start.valid || m_waypoints.empty() || segments.empty()) return 0;
+    if (!m_position || m_waypoints.empty() || segments.empty()) return 0;
 
     // Find the last segment of leg 0 (next waypoint)
     const auto current = segments.begin() + static_cast<std::ptrdiff_t>(m_progress.segment);
@@ -1138,10 +1172,10 @@ int Router::destinationReached() const {
     const RouteSegment &legEnd = *std::prev(nextLeg);
     if (legEnd.coords.empty()) return 0;
 
-    if (m_start.item && legEnd.item.map && *m_start.item != legEnd.item) return 0;
+    if (m_position->street && legEnd.item.map && *m_position->street != legEnd.item) return 0;
 
     const Point2i dstProjected = legEnd.coords.back();
-    if (map_distance(m_pro, m_start.pos, dstProjected) > m_destinationDistance) return 0;
+    if (map_distance(m_pro, m_position->point, dstProjected) > m_destinationDistance) return 0;
 
     return m_waypoints.size() > 1 ? 1 : 2;
 }

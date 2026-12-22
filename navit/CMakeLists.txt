@@ -58,6 +58,8 @@ add_library(
     core/indexed_heap.h
     core/route.h
     core/route.cpp
+    core/route_follower.h
+    core/route_follower.cpp
     core/router.h
     core/router.cpp
     core/search_service.cpp
