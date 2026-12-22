@@ -105,15 +105,19 @@ int replace_imports(HMODULE module, std::span<const Replacement> replacements) {
     const auto *library = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR *>(base + directory.VirtualAddress);
     for (; library->Name; library++) {
         if (!library->OriginalFirstThunk || !is_runtime(reinterpret_cast<const char *>(base + library->Name))) continue;
-        const auto *import = reinterpret_cast<const IMAGE_THUNK_DATA *>(base + library->OriginalFirstThunk);
-        auto *address = reinterpret_cast<IMAGE_THUNK_DATA *>(base + library->FirstThunk);
-        for (; import->u1.AddressOfData; import++, address++) {
-            if (import->u1.Ordinal & IMAGE_ORDINAL_FLAG) continue;
-            const auto *name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME *>(base + import->u1.AddressOfData)->Name;
+        const std::byte *import = base + library->OriginalFirstThunk;
+        std::byte *place = base + library->FirstThunk;
+        for (;; import += sizeof(IMAGE_THUNK_DATA), place += sizeof(IMAGE_THUNK_DATA)) {
+            /* some libraries don't align these structures */
+            IMAGE_THUNK_DATA entry;
+            std::memcpy(&entry, import, sizeof(entry));
+            if (!entry.u1.AddressOfData) break;
+            if (entry.u1.Ordinal & IMAGE_ORDINAL_FLAG) continue;
+            const auto *name =
+                reinterpret_cast<const char *>(base + entry.u1.AddressOfData + offsetof(IMAGE_IMPORT_BY_NAME, Name));
             for (const Replacement &replacement : replacements) {
-                if (std::strcmp(reinterpret_cast<const char *>(name), replacement.name) != 0) continue;
+                if (std::strcmp(name, replacement.name) != 0) continue;
                 DWORD protection = 0;
-                void *const place = &address->u1.Function;
                 if (!VirtualProtect(place, sizeof(void *), PAGE_READWRITE, &protection)) continue;
                 std::memcpy(place, &replacement.function, sizeof(void *));
                 VirtualProtect(place, sizeof(void *), protection, &protection);
