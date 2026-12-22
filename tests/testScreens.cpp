@@ -5,6 +5,7 @@
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "core/bookmarks_store.h"
@@ -69,6 +70,10 @@ class TestScreens : public QObject {
     void setSize(const Display &display) {
         m_theme->setProperty("density", display.density);
         m_gui.window->resize(display.size);
+        /* The core thread has the size once it has done what was requested until now. Nothing else has to be waited
+         * for: QTRY_COMPARE() alone would sleep each time, and there are hundreds of changes. */
+        QCoreApplication::processEvents();
+        CoreThread::run([] {}, true);
         QTRY_COMPARE(QSize(m_gui.navit->get_width(), m_gui.navit->get_height()), display.size);
     }
 
@@ -208,12 +213,17 @@ class TestScreens : public QObject {
         m_gui.window->grabWindow(); /* some animations start with the next picture */
         finishAnimations();
         const QString current = m_gui.navit->getCurrentLayout()->getName();
-        for (const char *layout : {"Car", "Car-dark"}) {
-            m_gui.navit->set_layout_by_name(layout);
-            for (const Display &display : displays) {
-                setSize(display);
-                if (QTest::currentTestFailed()) return;
-                setMap();
+        std::array layouts{"Car", "Car-dark"};
+        for (const Display &display : displays) {
+            const bool needs_picture = display.size == displays[0].size || !m_pictures.isEmpty();
+            /* Nearly all of the time is needed to draw: each size is only set once, and there is only a map if somebody
+             * looks at it */
+            m_gui.navit->block(needs_picture ? 0 : 1);
+            setSize(display);
+            if (QTest::currentTestFailed()) return;
+            setMap();
+            for (const char *layout : layouts) {
+                m_gui.navit->set_layout_by_name(layout);
                 finishAnimations();
                 const QImage picture = display.size == displays[0].size ? m_gui.window->grabWindow() : QImage();
                 check(top ? top : m_gui.window->contentItem(), picture);
@@ -223,9 +233,11 @@ class TestScreens : public QObject {
                 }
                 if (!m_pictures.isEmpty()) savePicture(name);
             }
+            std::ranges::reverse(layouts); /* begin with the one that is used already */
         }
         m_gui.navit->set_layout_by_name(current);
         setSize(displays[0]);
+        m_gui.navit->block(0);
         finishAnimations();
     }
 
