@@ -390,6 +390,7 @@ Item {
         id: navigationState
 
         navit: NavitController
+        dark: Theme.dark
         onStatusChanged: {
             if (status === NavigationState.Navigating)
                 mapNavigationBar.setNavigationState();

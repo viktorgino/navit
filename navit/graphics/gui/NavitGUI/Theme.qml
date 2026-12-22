@@ -8,31 +8,35 @@ pragma Singleton
  * and "danger" can be read on "surface" and "panel", the first two also on "highlight".
  */
 QtObject {
-    readonly property bool dark: NavitController.dark
+    //* 1 for the colours of the night and 0 for the ones of the day. A map that fades from one to the other sets it to
+    //* what is between them, so that the interface changes together with it.
+    property real night: NavitController.dark ? 1 : 0
+    //* For what can't have a colour between day and night
+    readonly property bool dark: night > 0.5
     //* Behind buttons, text and lists
-    readonly property color surface: dark ? "#20262d" : "#ffffff"
+    readonly property color surface: mix("#ffffff", "#20262d", night)
     //* Behind several surfaces
-    readonly property color panel: dark ? "#12161b" : "#d6dbe0"
+    readonly property color panel: mix("#d6dbe0", "#12161b", night)
     //* Behind the entry that is pressed or selected
-    readonly property color highlight: dark ? "#34465c" : "#b0c4de"
+    readonly property color highlight: mix("#b0c4de", "#34465c", night)
     //* Around surfaces and between entries
-    readonly property color border: dark ? "#6b7785" : "#4a4f55"
+    readonly property color border: mix("#4a4f55", "#6b7785", night)
     //* Over everything that can't be used while something else is open
     readonly property color scrim: "#a6000000"
     //* Text and icons
-    readonly property color foreground: dark ? "#e8eaed" : "#000000"
+    readonly property color foreground: mix("#000000", "#e8eaed", night)
     //* Text that is less important
-    readonly property color secondary: dark ? "#b0b7bf" : "#45494e"
+    readonly property color secondary: mix("#45494e", "#b0b7bf", night)
     //* Entries that can't be used now
-    readonly property color disabled: dark ? "#8f98a2" : "#555b61"
+    readonly property color disabled: mix("#555b61", "#8f98a2", night)
     //* What is selected or active
-    readonly property color accent: dark ? "#8ab4f8" : "#0b57d0"
+    readonly property color accent: mix("#0b57d0", "#8ab4f8", night)
     //* The driver should have a look at this
-    readonly property color warning: dark ? "#ffb74d" : "#8a4b00"
+    readonly property color warning: mix("#8a4b00", "#ffb74d", night)
     //* The driver has to change something, for example the speed
-    readonly property color danger: dark ? "#ff8a80" : "#b70d0d"
+    readonly property color danger: mix("#b70d0d", "#ff8a80", night)
     //* Frame around the item that gets the keys
-    readonly property color focus: dark ? "#ffd166" : "#0b57d0"
+    readonly property color focus: mix("#0b57d0", "#ffd166", night)
     //* Buttons to begin and to stop something, with their text
     readonly property color positiveButton: "#126828"
     readonly property color negativeButton: "#b70d0d"
@@ -52,6 +56,17 @@ QtObject {
     //* Of the corners of drawers and lists
     readonly property int radius: bounded(2.5, 10, 28)
     readonly property int focusWidth: bounded(0.6, 2, 7)
+
+    //* The colour between two others, or one of them if "part" is 0 or 1
+    function mix(from: color, to: color, part: real) : color {
+        if (part <= 0 || part >= 1)
+            return part <= 0 ? from : to;
+
+        const channel = (a, b) => {
+            return a + (b - a) * part;
+        };
+        return Qt.rgba(channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), 1);
+    }
 
     function bounded(millimetres, minimum, maximum) {
         return Math.round(Math.max(minimum, Math.min(maximum, millimetres * density)));

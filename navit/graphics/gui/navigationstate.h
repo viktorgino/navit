@@ -16,7 +16,7 @@
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
     QString nextTurn, nextTurnDistance;
-    QString nextTurnIcon; /**< The file without the end of its name, which depends on the colours of the interface */
+    QString nextTurnIcon; /**< The file without the end of its name, see NavigationState::setDark() */
     int distance = -1;    /**< To the destination in meters, negative if there is no route */
     int seconds = -1;     /**< Remaining time, negative if there is no route */
     bool imperial = false;
@@ -51,7 +51,8 @@ class NavigationState : public QObject {
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString nextTurn READ nextTurn NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ nextTurnDistance NOTIFY nextTurnChanged)
-    /** Can be seen on the background of the interface, by day and night */
+    /** Whether the background of the interface is dark, there is another nextTurnIcon for it */
+    Q_PROPERTY(bool dark READ isDark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
     /* These are empty if there is no route */
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
@@ -75,6 +76,8 @@ class NavigationState : public QObject {
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
+    bool isDark() const { return m_dark; }
+    void setDark(bool dark);
 
     Status status() const { return static_cast<Status>(m_state.status); }
     QString nextTurn() const { return m_state.nextTurn; }
@@ -93,6 +96,7 @@ class NavigationState : public QObject {
 
    signals:
     void navitChanged();
+    void darkChanged();
     void statusChanged();
     void nextTurnChanged();
     void progressChanged();
@@ -102,6 +106,7 @@ class NavigationState : public QObject {
     QPointer<NavitController> m_navit;
     std::unique_ptr<NavigationReader, CoreObjectDeleter> m_reader;
     NavigationSnapshot m_state;
+    bool m_dark = false;
 
     void show(const NavigationSnapshot &snapshot);
 };

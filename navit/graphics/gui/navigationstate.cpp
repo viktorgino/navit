@@ -59,10 +59,8 @@ void NavigationState::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
-    if (m_navit) disconnect(m_navit, nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
-        connect(navit, &NavitController::layoutChanged, this, &NavigationState::nextTurnChanged);
         m_reader.reset(new NavigationReader(navit->getNavit()));
         connect(m_reader.get(), &NavigationReader::snapshotRead, this, &NavigationState::show);
         CoreThread::adopt(m_reader.get());
@@ -72,6 +70,13 @@ void NavigationState::setNavit(NavitController *navit) {
         show({});
     }
     emit navitChanged();
+}
+
+void NavigationState::setDark(bool dark) {
+    if (m_dark == dark) return;
+    m_dark = dark;
+    emit darkChanged();
+    emit nextTurnChanged();
 }
 
 void NavigationState::show(const NavigationSnapshot &snapshot) {
@@ -105,7 +110,7 @@ QStringList NavigationState::directions() const {
 
 QUrl NavigationState::nextTurnIcon() const {
     if (m_state.nextTurnIcon.isEmpty()) return {};
-    return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_navit && m_navit->isDark() ? "_wh.svg" : "_bk.svg"));
+    return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_dark ? "_wh.svg" : "_bk.svg"));
 }
 
 QString NavigationState::distance() const {
