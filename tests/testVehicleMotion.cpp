@@ -303,12 +303,46 @@ class TestVehicleMotion : public QObject {
         QVERIFY(!view.last->moving);
     }
 
+    /** It isn't sure where it is, but the route has to begin at the place where it is shown */
+    void parkedOnTheRoute() {
+        const Road road({{0, 0}, {0, 1000}});
+        View view;
+        view.motion.addFix(road.state(100, 0, 0));
+        for (int i = 1; i < 40; i++) {
+            view.run(1);
+            const double distance = 100 + 4.5 * std::min(1.0, i / 10.0);
+            view.motion.addFix(road.state(distance, 0, view.time));
+            const VehicleMotion::Sample sample = view.motion.sample(at(view.time));
+            QVERIFY(!sample.moving);
+            const Point2i start = sample.progress->position;
+            VERIFY_LESS(length(QPointF(start.x, start.y + sample.ahead) - sample.position) / scale, 0.5);
+        }
+        /* another route is used at once */
+        NavitVehicleState state = road.state(104.5, 0, view.time);
+        state.progress->route = 2;
+        view.motion.addFix(state);
+        QCOMPARE(view.motion.sample(at(view.time)).progress->route, 2);
+        view.run(20);
+        QVERIFY(!view.last->moving);
+        VERIFY_LESS(length(view.place() - QPointF(0, 104.5)), 0.5);
+    }
+
     /** Some receivers only know the position. The direction is always the north then, the vehicle drives south. */
+    void speedIsNotReported_data() {
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<int>("rate"); /**< Positions per second */
+        for (const int rate : {1, 2, 5, 10}) {
+            for (const double speed : {8.0, 15.0, 30.0})
+                QTest::addRow("%d Hz, %d m/s", rate, int(speed)) << speed << rate;
+        }
+    }
     void speedIsNotReported() {
-        const double speed = 15;
+        QFETCH(double, speed);
+        QFETCH(int, rate);
         for (const bool on_street : {false, true}) {
             View view;
-            for (int second = 0; second < 20; second++) {
+            for (int i = 0; i < 20 * rate; i++) {
+                const double second = double(i) / rate;
                 NavitVehicleState state = Road({{0, 0}, {0, -5000}}).state(speed * second, 0, second, false);
                 state.direction = 0;
                 /* the street is used in the wrong direction because of that */
@@ -316,7 +350,7 @@ class TestVehicleMotion : public QObject {
                 if (on_street) state.ahead = {to_core({0, 200})};
                 view.motion.addFix(state);
                 double error = 0, back = 0, last = view.place().y();
-                view.run(1, [&](const VehicleMotion::Sample &sample) {
+                view.run(1.0 / rate, [&](const VehicleMotion::Sample &sample) {
                     const double y = to_place(sample.position).y();
                     error = std::max(error, std::abs(y + speed * view.time));
                     back = std::max(back, y - last);
@@ -327,6 +361,20 @@ class TestVehicleMotion : public QObject {
                 VERIFY_LESS(error, 0.5);
                 VERIFY_LESS(angle_between(view.last->heading, 180), 1);
             }
+            /* it stops where it should have been a second later, and doesn't look into the direction of the receiver */
+            const double end = view.place().y();
+            NavitVehicleState state = Road({{0, 0}, {0, -5000}}).state(speed * view.time, 0, 0, false);
+            state.direction = 0;
+            state.ahead.clear();
+            if (on_street) state.ahead = {to_core({0, 200})};
+            for (int i = 0; i < 20 * rate; i++) {
+                state.time = at(view.time);
+                view.motion.addFix(state);
+                view.run(1.0 / rate);
+            }
+            QVERIFY(!view.last->moving);
+            VERIFY_LESS(angle_between(view.last->heading, 180), 1);
+            VERIFY_LESS(std::abs(view.place().y() - end), 10);
         }
     }
 

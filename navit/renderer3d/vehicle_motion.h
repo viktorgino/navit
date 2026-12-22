@@ -66,8 +66,6 @@ class VehicleMotion {
         std::vector<QPointF> ahead; /**< Empty if nothing is known about the way */
         std::optional<RouteProgress> progress;
         double lead = 0; /**< How far it is before the position of #progress */
-
-        bool operator==(const Fix &) const = default;
     };
     struct Place {
         double distance; /**< From the start of the way */
@@ -77,8 +75,8 @@ class VehicleMotion {
     bool m_valid = false;
     double m_scale = 1; /**< Mercator units per meter. The lengths here are in Mercator units if not said otherwise. */
 
-    Fix m_fix;             /**< The last position */
-    double m_fix_time = 0; /**< In seconds, like all times here */
+    Fix m_fix;             /**< The last position that was used */
+    double m_fix_time = 0; /**< When it was received. In seconds, like all times here. */
     double m_reported_speed = 0;
     double m_change = 0;  /**< Of the reported speed since the position before, in meters per square second */
     QPointF m_unreported; /**< How far it has moved although its speed was 0 */
@@ -98,6 +96,7 @@ class VehicleMotion {
     double m_turn = 0;        /**< The same for the heading */
     bool m_returning = false; /**< It is moved backwards */
 
+    bool isTooClose(const Fix &fix, double seconds) const;
     void checkSpeed(Fix &fix, QPointF moved, double passed, bool backwards);
     void setWay(const Fix &fix, std::vector<QPointF> behind);
     Place closest(QPointF position, double expected, double reach) const;

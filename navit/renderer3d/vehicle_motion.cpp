@@ -43,6 +43,10 @@ static constexpr double max_acceleration = 8;
 static constexpr double acceleration_time = 1;
 /** In seconds. The speed from one position to the next is unknown if there is more time between them. */
 static constexpr double max_interval = 5;
+/** In seconds. If there is less time between two positions, the noise is too big to calculate a speed from them. */
+static constexpr double min_interval = 0.8;
+/** In meters per second. The positions of a parked vehicle can also move slowly into one direction. */
+static constexpr double min_unreported_speed = 5;
 /** In meters, more than a vehicle can be moved without another position */
 static constexpr double longest_prediction =
     (max_speed + max_acceleration) * (VehicleMotion::prediction_time + VehicleMotion::stopping_time);
@@ -127,7 +131,36 @@ double VehicleMotion::predict(double time) const {
 }
 
 /**
+ * Whether a position doesn't tell anything about how the vehicle moves
+ *
+ * That is only possible with a speed of 0. The vehicle is parked then and this is noise, or its receiver doesn't know
+ * the speed and the last position was so close that it can't be calculated.
+ *
+ * @param seconds Since the last position that was used
+ */
+bool VehicleMotion::isTooClose(const Fix &fix, double seconds) const {
+    if (fix.speed != 0 || m_reported_speed != 0) return false;
+    if (seconds < min_interval) return true;
+    if (length(fix.position - m_fix.position) >= parked_distance * m_scale) return false;
+    /* it has stopped if it should have got further than that */
+    return seconds * m_fix.speed < 1.5 * parked_distance;
+}
+
+/** A receiver that doesn't know the speed doesn't know the direction, either, so it can be the wrong one of the street
+ */
+static void check_ahead(
+    std::vector<QPointF> &ahead, std::optional<RouteProgress> &progress, QPointF position, QPointF moved) {
+    if (ahead.empty() || QPointF::dotProduct(ahead.front() - position, moved) >= 0) return;
+    ahead.clear();
+    progress.reset();
+}
+
+/**
  * Find out how fast the vehicle drives, and where to
+ *
+ * A receiver that never reports a speed is only helped if its positions get here. The Tracking doesn't pass on those
+ * that are closer than VehicleProfile::static_distance to the last one if the speed is 0. In a city there are some
+ * seconds between two of them then, and the vehicle is shown less exactly.
  *
  * @param fix With what the vehicle has reported, it is changed if that can't be right
  * @param moved From the last position to this one
@@ -142,18 +175,14 @@ void VehicleMotion::checkSpeed(Fix &fix, QPointF moved, double passed, bool back
         fix.acceleration = std::copysign(std::min({std::abs(change), std::abs(m_change), max_acceleration}), change);
 
     /* There are receivers that don't know the speed. One position can also be wrong, but not two in one direction. */
-    const bool unreported =
-        is_recent && fix.speed == 0 && m_reported_speed == 0 && length(moved) > parked_distance * m_scale;
+    const bool unreported = fix.speed == 0 && m_reported_speed == 0 && length(moved) >= parked_distance * m_scale;
     m_change = change;
     m_reported_speed = fix.speed;
-    if (unreported && QPointF::dotProduct(moved, m_unreported) > 0) {
-        fix.speed = std::min(length(moved) / m_scale / passed, max_speed);
+    const double unreported_speed = is_recent ? length(moved) / m_scale / passed : 0;
+    if (unreported && unreported_speed >= min_unreported_speed && QPointF::dotProduct(moved, m_unreported) > 0) {
+        fix.speed = std::min(unreported_speed, max_speed);
         fix.direction = normalize_angle(direction_of(moved));
-        /* they don't know the direction, either, so it can be the wrong one of the street */
-        if (!fix.ahead.empty() && QPointF::dotProduct(fix.ahead.front() - fix.position, moved) < 0) {
-            fix.ahead.clear();
-            fix.progress.reset();
-        }
+        check_ahead(fix.ahead, fix.progress, fix.position, moved);
     }
     m_unreported = unreported ? moved : QPointF();
 
@@ -212,15 +241,23 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
         return true;
     }
 
+    const bool is_close = isTooClose(fix, time - m_fix_time);
+    const bool is_other_route = fix.progress && (!m_fix.progress || fix.progress->route != m_fix.progress->route);
+    if (is_close) {
+        m_change = 0;
+        m_backwards = 0;
+        /* It goes on like before. All of the last position is kept, its place on the route belongs to it. */
+        if (!is_other_route) return false;
+    }
     if (fix.speed == 0 && m_reported_speed == 0 && length(fix.position - m_fix.position) < parked_distance * m_scale) {
-        /* It is parked, this is only noise. Its direction is of no use, either. */
-        fix.position = m_fix.position;
+        /* it hasn't turned around on the spot */
         fix.direction = m_fix.direction;
+        if (m_fix.speed > 0) check_ahead(fix.ahead, fix.progress, fix.position, unit_vector(fix.direction));
     }
     const double driven = std::max(length(fix.position - m_fix.position), fix.speed * m_scale * (time - m_fix_time));
     const Place place = closest(fix.position, predict(m_time), 1.5 * driven + max_detour * m_scale);
     const bool on_way = place.offset <= way_width * m_scale;
-    if (time == m_fix_time) {
+    if (is_close || time == m_fix_time) {
         fix.speed = m_fix.speed;
         fix.acceleration = m_fix.acceleration;
     }
@@ -234,8 +271,6 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
         checkSpeed(fix, moved, time - m_fix_time, backwards);
     }
     m_fix_time = time;
-    /* a parked vehicle, nothing has to be calculated again */
-    if (fix == m_fix && fix.speed == 0) return false;
 
     std::vector<QPointF> behind;
     double after_fix = 0;
