@@ -860,6 +860,7 @@ class TestGui : public QObject {
         const auto *state = m_layout->findChild<NavigationState *>();
         QTRY_VERIFY(!state->directions().isEmpty());
         waitForTheDrawers();
+        QTRY_COMPARE(findItem("RoutePreview")->opacity(), 1); /* it can't be seen at once */
 
         BookmarksStore &store = m_navit->getBookmarks();
         const qsizetype count = store.favourites().size();
@@ -1491,7 +1492,9 @@ class TestGui : public QObject {
         QTRY_COMPARE(m_layout->state(), "");
 
         /* there is nothing to start, however the overview was opened */
+        QTRY_COMPARE(preview->opacity(), 0);
         QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
+        QTRY_COMPARE(preview->opacity(), 1);
         QVERIFY(!m_gui.findButton("Start")->isEnabled());
         m_gui.click(m_gui.findButton("Close"));
         QCOMPARE(m_layout->state(), "");

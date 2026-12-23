@@ -94,6 +94,7 @@ class GuiFixture {
 
     /** Press and release a button of the mouse in the middle of an item */
     void click(const QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) const {
+        QVERIFY(item);
         window->grabWindow(); /* what has changed gets its place with the next picture */
         QTest::mouseClick(window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
     }
