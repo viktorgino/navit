@@ -422,6 +422,37 @@ class TestTraffic : public QObject {
         QTRY_VERIFY(usesDetour());
     }
 
+    /** The first route on other maps already avoids what is close to it, however many events there are elsewhere */
+    void knowsTheTrafficOnTheWayFirst() {
+        TrafficUpdate update;
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        closed.id = "last";
+        update.events.push_back(closed);
+        for (int i = 0; i < 200; i++) {
+            closed.id = QString::number(i);
+            closed.location.line = {{49. + i * 0.01, 11.5}, {49. + i * 0.01, 11.51}};
+            update.events.push_back(closed);
+        }
+        m_traffic->update(update);
+        QVERIFY(usesDetour());
+        const int detour = m_router->result()->totalDistance;
+
+        const auto log = std::make_shared<RecordingMap::Log>();
+        log->beforeItem = [] { QThread::msleep(1); };
+        const MapCollection slow({Map(std::make_shared<RecordingMap>(m_map, log), {})});
+        QSignalSpy routes(m_router.get(), &Router::routeChanged);
+        m_router->setMaps(slow);
+        m_traffic->setMaps(slow);
+        const int items = log->count();
+        QTRY_VERIFY(!routes.isEmpty());
+        QCOMPARE(m_router->result()->totalDistance, detour);
+        QTRY_VERIFY(log->count() > items + 150);
+        QTest::qWait(100);
+        for (const QList<QVariant> &route : routes)
+            QCOMPARE(route[0].value<std::shared_ptr<const RouteResult>>()->totalDistance, detour);
+    }
+
     /** The plugin reports a delay after a while, which goes away again */
     void mockPluginForcesReroute() {
         QVERIFY(PluginRegistry::instance().add("traffic_mock"));
