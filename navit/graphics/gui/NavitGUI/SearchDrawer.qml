@@ -212,6 +212,7 @@ Item {
                 StackView {
                     id: stackView
 
+                    initialItem: mainComponent
                     anchors.topMargin: pois.height > 0 ? Theme.spacing : 0
                     anchors.top: pois.bottom
                     anchors.bottom: notice.top

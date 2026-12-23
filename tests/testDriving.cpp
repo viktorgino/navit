@@ -208,6 +208,9 @@ class TestDriving : public QObject {
             places.addRecent({QString("Recent %1").arg(i), {48.1000 + 0.0002 * i, 11.5010}});
             places.addFavourite({QString("Favourite %1").arg(i), {48.1000 + 0.0002 * i, 11.5020}});
         }
+        /* they are there when the search is opened for the first time */
+        openSearch();
+        QTRY_VERIFY(findText("Recent 12"));
     }
 
     void init() {
@@ -308,6 +311,10 @@ class TestDriving : public QObject {
         QSignalSpy added(m_layout->findChild<RouteController *>(), SIGNAL(destinationAdded(QString, QPoint)));
         clickText("Tankstelle Nord");
         QTRY_COMPARE(added.size(), 1);
+        /* the search begins with the last destinations again */
+        openSearch();
+        QTRY_VERIFY(findText("Recent 12"));
+        QCOMPARE(m_search->state(), "");
         cancelRoute();
     }
 

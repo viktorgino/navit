@@ -389,6 +389,10 @@ Item {
             if (destinations.length === 1)
                 navigation.newTrip = true;
 
+            // it begins with the last destinations again the next time
+            if (searchDrawer.visible)
+                searchDrawer.close();
+
             navigation.routeOverview();
         }
         onNavigationFinished: {
