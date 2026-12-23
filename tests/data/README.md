@@ -25,7 +25,7 @@
 
 - **License:** CC0-1.0, the town is invented (it is in the Atlantic, at 45.1 N 30 W)
 - **Source:** `routing/town.osm`, which has a drawing of the town. `routing/make_town.py` makes the file with the programs of Valhalla 3.9.3, always with the same content. It has data for cars only.
-- **Content:** Four tiles on three levels, the border between two of them goes through the town. A one-way street and an island without a connection to the town.
+- **Content:** Four tiles on three levels, the border between two of them goes through the town. A one-way street, a farm track and an island without a connection to the town, and enough other streets so that Valhalla sees the town as well connected.
 - **Purpose:** `test_valhalla` calculates routes in it, and makes damaged copies of it.
 
 ### Real routing data

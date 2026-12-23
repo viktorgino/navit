@@ -24,7 +24,10 @@ using Status = RoutingAnswer::Status;
 /* Places in the town of data/routing/town.osm, it has a drawing of it */
 constexpr GeoCoord harbour_west{45.09, -30.03};
 constexpr GeoCoord church_north{45.11, -29.99};
+constexpr GeoCoord station_north{45.11, -30.01};
 constexpr GeoCoord island_west{45.10, -29.81}, island_east{45.10, -29.80};
+/* Not connected to the town. The nearest streets that are connected end at station_north and church_north. */
+constexpr GeoCoord farm_west{45.115, -30.006}, farm_east{45.115, -29.994};
 
 constexpr quint64 town_dataset = 20261101;
 
@@ -103,6 +106,7 @@ class TestValhalla : public QObject {
     void opens();
     void calculates();
     void respectsOneWayStreets();
+    void goesThroughPlaces_data();
     void goesThroughPlaces();
     void describesProblems_data();
     void describesProblems();
@@ -167,15 +171,33 @@ void TestValhalla::respectsOneWayStreets() {
     QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
 }
 
-void TestValhalla::goesThroughPlaces() {
-    const GeoCoord station_north{45.11, -30.01}, crossing{45.10, -30.01}, harbour_east{45.09, -30.01};
-    const RoutingAnswer answer = m_town->calculate({{harbour_west, station_north, church_north}});
-    QCOMPARE(answer.status, Status::Done);
+void TestValhalla::goesThroughPlaces_data() {
+    QTest::addColumn<std::vector<GeoCoord>>("places");
+    QTest::addColumn<std::vector<GeoCoord>>("expected");
+    const GeoCoord crossing{45.10, -30.01}, harbour_east{45.09, -30.01}, church_south{45.10, -29.99};
+    using Line = std::vector<GeoCoord>;
+
     /* there and back again in Station Road */
-    const double expected =
-        length({harbour_west, harbour_east, station_north, crossing, {45.10, -29.99}, church_north});
-    QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
-    QVERIFY2(nearly_equal(length(answer.line), expected), qPrintable(QString::number(length(answer.line))));
+    const Line through_station{harbour_west, harbour_east, station_north, crossing, church_south, church_north};
+    QTest::newRow("station") << Line{harbour_west, station_north, church_north} << through_station;
+    /* Every part of the route has to use the same street for a place, also if the place has two to choose from */
+    QTest::newRow("no way to the nearest street") << Line{harbour_west, farm_west, church_north} << through_station;
+    QTest::newRow("no way from the nearest street")
+        << Line{farm_west, farm_east, harbour_west}
+        << Line{station_north, crossing, church_south, church_north, church_south, harbour_east, harbour_west};
+    QTest::newRow("nearest street") << Line{farm_west, farm_east, farm_west} << Line{farm_west, farm_east, farm_west};
+}
+
+void TestValhalla::goesThroughPlaces() {
+    QFETCH(std::vector<GeoCoord>, places);
+    QFETCH(std::vector<GeoCoord>, expected);
+    const RoutingAnswer answer = m_town->calculate({places});
+    QCOMPARE(answer.error, QString());
+    QCOMPARE(answer.status, Status::Done);
+    QVERIFY2(nearly_equal(answer.length, length(expected)), qPrintable(QString::number(answer.length)));
+    QVERIFY2(nearly_equal(length(answer.line), length(expected)), qPrintable(QString::number(length(answer.line))));
+    QVERIFY(distance(answer.line.front(), expected.front()) < 5);
+    QVERIFY(distance(answer.line.back(), expected.back()) < 5);
 }
 
 void TestValhalla::describesProblems_data() {
@@ -220,6 +242,8 @@ void TestValhalla::needsTwoPlaces() {
 void TestValhalla::goesOnAfterErrors() {
     const RoutingAnswer before = m_town->calculate({{harbour_west, church_north}});
     QCOMPARE(m_town->calculate({{harbour_west, island_west}}).status, Status::Failed);
+    QCOMPARE(
+        m_town->calculate({{harbour_west, island_west, church_north}}).error, "There is no route to the destination.");
     QCOMPARE(m_town->calculate({{island_east, island_west}}).streets, QStringList("Island Road"));
     const RoutingAnswer after = m_town->calculate({{harbour_west, church_north}});
     QCOMPARE(after.status, Status::Done);

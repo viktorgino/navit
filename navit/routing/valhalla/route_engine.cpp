@@ -1,9 +1,11 @@
 #include "route_engine.h"
 
+#include <algorithm>
 #include <exception>
 #include <format>
 #include <functional>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include <boost/property_tree/json_parser.hpp>
@@ -98,6 +100,9 @@ class TileReader : public valhalla::baldr::GraphReader {
 /** Not a std::exception, Valhalla would catch it */
 struct Canceled {};
 
+/* The numbers of the errors in src/exceptions.cc */
+constexpr unsigned too_far = 154, no_street = 171, no_route = 442;
+
 std::string make_request(const std::vector<RouteEngine::Coordinate> &places, const std::string &costing) {
     std::string locations;
     for (const auto &[lat, lng] : places) {
@@ -107,9 +112,82 @@ std::string make_request(const std::vector<RouteEngine::Coordinate> &places, con
     return std::format(R"({{"costing":"{}","locations":[{}],"directions_type":"none"}})", costing, locations);
 }
 
+valhalla::midgard::PointLL position(const valhalla::PathEdge &edge) { return {edge.ll().lng(), edge.ll().lat()}; }
+
+/**
+ * @brief The streets that Valhalla has found for a place on the way
+ *
+ * They are at the nearest point of the nearest street, and if that one is maybe not connected to the others, also at
+ * the nearest point of one that is. Valhalla chooses one of them for the way to the place and again for the way from
+ * there. So it could arrive at one point and go on from the other one, some kilometers away. Therefore it only gets the
+ * streets at one point, and the ones at the next point if there is no route with them.
+ */
+class StopStreets {
+   public:
+    explicit StopStreets(valhalla::Location &location) : m_rest(location.correlation().edges()) { useNext(location); }
+
+    /** @return `false` if there is no other point, then nothing is changed */
+    bool useNext(valhalla::Location &location) {
+        if (m_rest.empty()) return false;
+        /* The nearest one is the first. Not equal, because tiles of other levels round the position of a junction in
+         * their own way. */
+        const auto point = position(m_rest.Get(0));
+        const auto other = std::stable_partition(m_rest.begin(), m_rest.end(), [&](const valhalla::PathEdge &edge) {
+            return position(edge).Distance(point) < 1;
+        });
+        location.mutable_correlation()->mutable_edges()->Assign(m_rest.begin(), other);
+        m_rest.erase(m_rest.begin(), other);
+        return true;
+    }
+
+   private:
+    google::protobuf::RepeatedPtrField<valhalla::PathEdge> m_rest; /**< At the points that weren't used yet */
+};
+
+/** Find the way through all places, after loki has found the streets near them */
+void find_route(valhalla::thor::thor_worker_t &thor, valhalla::Api &api) {
+    auto &locations = *api.mutable_options()->mutable_locations();
+    const int last = locations.size() - 1;
+    std::vector<StopStreets> stops;
+    for (int i = 1; i < last; i++) stops.emplace_back(*locations.Mutable(i));
+
+    /* Go to another point if the streets at the place can't be reached, or can't be left */
+    const auto change = [&](int number, bool arrive) {
+        if (number < 1 || number >= last) return false;
+        valhalla::Location &location = *locations.Mutable(number);
+        const auto &streets = location.correlation().edges();
+        const bool connected = std::any_of(streets.begin(), streets.end(), [&](const valhalla::PathEdge &edge) {
+            return arrive ? std::cmp_greater_equal(edge.inbound_reach(), location.minimum_inbound_reachability())
+                          : std::cmp_greater_equal(edge.outbound_reach(), location.minimum_outbound_reachability());
+        });
+        return !connected && stops[number - 1].useNext(location);
+    };
+    while (true) {
+        try {
+            thor.route(api);
+            return;
+        } catch (const valhalla::valhalla_exception_t &error) {
+            if (error.code != no_route) throw;
+            /* the parts before the one without a route are there already */
+            const int part = api.trip().routes().empty() ? 0 : api.trip().routes(0).legs_size();
+            const bool start = change(part, false);
+            const bool destination = change(part + 1, true);
+            if (!start && !destination) throw;
+        }
+        thor.cleanup();
+        api.clear_trip();
+    }
+}
+
 void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
     for (const valhalla::TripLeg &leg : trip.routes(0).legs()) {
-        for (const auto &point : valhalla::midgard::decode<std::vector<valhalla::midgard::PointLL>>(leg.shape())) {
+        const auto line = valhalla::midgard::decode<std::vector<valhalla::midgard::PointLL>>(leg.shape());
+        if (!line.empty() && !result.line.empty()) {
+            /* better no route than one with a gap */
+            const auto &[lat, lng] = result.line.back();
+            if (line.front().Distance({lng, lat}) > 5) throw std::runtime_error("The parts of the route don't meet");
+        }
+        for (const auto &point : line) {
             const RouteEngine::Coordinate coordinate(point.lat(), point.lng());
             /* the end of a leg is also the start of the next one */
             if (result.line.empty() || result.line.back() != coordinate) result.line.push_back(coordinate);
@@ -159,19 +237,18 @@ RouteEngine::Result RouteEngine::calculate(
         valhalla::ParseApi(make_request(places, costing), valhalla::Options::route, api);
         m_workers->loki.route(api);
         interrupt();
-        m_workers->thor.route(api);
+        find_route(m_workers->thor, api);
         read_trip(api.trip(), ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {
         ret.status = Status::Canceled;
     } catch (const valhalla::valhalla_exception_t &error) {
-        /* the numbers are in src/exceptions.cc */
         ret.error = error.what();
-        if (error.code == 171)
+        if (error.code == no_street)
             ret.status = Status::NoStreet;
-        else if (error.code == 442)
+        else if (error.code == no_route)
             ret.status = Status::NoRoute;
-        else if (error.code == 154)
+        else if (error.code == too_far)
             ret.status = Status::TooFar;
     } catch (const std::exception &error) {
         ret.error = error.what();

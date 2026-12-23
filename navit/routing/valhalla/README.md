@@ -48,7 +48,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 3. Compare `third_party_headers.txt` with `THIRD_PARTY_LICENSES.txt`, and read the licence files of what is new. Search all of its sources for "Apache", too.
 4. Compare the compile definitions at the end of `cmake/valhalla.cmake` with the ones in Valhalla's `CMakeLists.txt`. Some of them change its classes, so they have to be the same.
 5. Compare `configuration` in `route_engine.cpp` with `scripts/valhalla_build_config`. A value that is missing is an exception when the first route is calculated.
-6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`.
+6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
 7. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
@@ -63,6 +63,6 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 **Canceling.** Set the flag that was given to `calculate()`. Valhalla looks at it before the search, every 5000 steps of it, and before the result is made. In the tests with real data, the calculation returned 1 to 4 ms later, once 12 ms. Only the search for the streets near the places doesn't look at it.
 
-**Places.** A place that is more than 10 km away from the next street is outside of the data (`search_cutoff`). A place near a small part of the road network that isn't connected to the rest gets the next street of the large part.
+**Places.** A place that is more than 10 km away from the next street is outside of the data (`search_cutoff`). If less than 50 junctions can be reached from the nearest street, or it can't be reached from as many, Valhalla also finds the nearest street that is better connected, which can be some kilometers away. For the start and the destination it takes the one with the better route. For a place on the way it would choose again for each part of the route, so that the line had a gap. Therefore `route_engine.cpp` first gives it only the nearest street, and the other one if there is no route with that. If two parts don't meet nevertheless, there is no route.
 
 **Not there.** Instructions, alternatives, avoiding roads and other options: the interface can be extended when they are needed. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
