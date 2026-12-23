@@ -453,8 +453,7 @@ class TestRouting : public QObject {
                 const int direction = coordinate == 0 ? 1 : coordinate == size ? -1 : number(0, 1) * 2 - 1;
                 const auto point = [&] { return Point2i{corner.x + x * streetLength, corner.y + y * streetLength}; };
                 RouteSegment segment;
-                segment.item = {
-                    type_street_3_city, horizontal, std::min(coordinate, coordinate + direction), &map.driver()};
+                segment.item = {type_street_3_city, horizontal, std::min(coordinate, coordinate + direction), map.id()};
                 segment.item.id_lo += 100 * (horizontal ? y : x);
                 segment.direction = direction;
                 const Point2i from = point();

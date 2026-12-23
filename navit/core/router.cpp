@@ -527,7 +527,7 @@ int Router::destinationReached() const {
     const RouteSegment &legEnd = *std::prev(nextLeg);
     if (legEnd.coords.empty()) return 0;
 
-    if (m_position->street && legEnd.item.map && *m_position->street != legEnd.item) return 0;
+    if (m_position->street && legEnd.item.map != MapId::None && *m_position->street != legEnd.item) return 0;
 
     const Point2i dstProjected = legEnd.coords.back();
     if (map_distance(m_pro, m_position->point, dstProjected) > m_destinationDistance) return 0;

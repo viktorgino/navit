@@ -127,7 +127,7 @@ RouteLocator::RouteLocator(std::shared_ptr<const RouteResult> route) : m_route(s
     m_streets.reserve(segments.size());
     m_areas.reserve((segments.size() + kAreaSize - 1) / kAreaSize);
     for (std::size_t i = 0; i < segments.size(); ++i) {
-        if (segments[i].item.map) m_streets.emplace(segments[i].item, i);
+        if (segments[i].item.map != MapId::None) m_streets.emplace(segments[i].item, i);
         if (i % kAreaSize == 0) m_areas.emplace_back();
         CoordRect &area = m_areas.back();
         for (const Point2i &p : segments[i].coords) {

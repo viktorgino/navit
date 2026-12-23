@@ -6,6 +6,11 @@
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 
+MapId MapDriver::nextId() {
+    static std::atomic<std::uint32_t> last = 0;
+    return MapId{++last};
+}
+
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options)
     : m_state(std::make_shared<State>(std::move(driver), std::move(options))) {}
 
@@ -44,6 +49,11 @@ void Map::setActive(bool active, MapUse use) {
         m_state->search = active;
     else
         m_state->display = active;
+}
+
+const Map *find_map(std::span<const Map> maps, MapId id) {
+    const auto map = std::ranges::find(maps, id, &Map::id);
+    return map == maps.end() ? nullptr : &*map;
 }
 
 std::vector<Map> MapSet::maps(MapUse use) const {
@@ -185,8 +195,9 @@ MapItem *MapCursor::next() {
     }
 }
 
-SingleItem::SingleItem(const ItemRef &ref, enum projection pro) {
-    if (!ref.map) return;
-    m_reader = ref.map->read(std::nullopt);
-    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, ref.map->projection(), pro);
+SingleItem::SingleItem(std::span<const Map> maps, const ItemRef &ref, enum projection pro) {
+    const Map *map = find_map(maps, ref.map);
+    if (!map) return;
+    m_reader = map->driver().read(std::nullopt);
+    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, map->projection(), pro);
 }

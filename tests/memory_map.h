@@ -56,7 +56,7 @@ class MemoryMap : public MapDriver {
     class Reader : public ItemReader {
        public:
         Reader(const MemoryMap &map, const std::optional<MapSelection> &selection)
-            : ItemReader(&map), m_items(map.m_items), m_selection(selection) {}
+            : ItemReader(map.id()), m_items(map.m_items), m_selection(selection) {}
 
         Step next() override {
             while (++m_index < static_cast<int>(m_items.size())) {

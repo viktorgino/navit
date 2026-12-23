@@ -60,9 +60,9 @@ class AddressFinder {
 
     std::vector<Map> m_maps;
     const std::atomic<bool> *m_canceled;
-    TownsInArea m_towns;                                                   /**< See guessTown() */
-    std::unordered_map<const MapDriver *, std::vector<int>> m_country_ids; /**< Of the towns of each map */
-    std::unordered_map<ItemRef, QString, ItemRefHash> m_countries;         /**< The names for towns */
+    TownsInArea m_towns;                                           /**< See guessTown() */
+    std::unordered_map<MapId, std::vector<int>> m_country_ids;     /**< Of the towns of each map */
+    std::unordered_map<ItemRef, QString, ItemRefHash> m_countries; /**< The names for towns */
 
     static std::optional<Town> read(MapItem &item);
     static double relativeDistance(const Town &town, Point2i place, enum projection pro);
@@ -75,7 +75,7 @@ class AddressFinder {
         const Town &district, const std::vector<Town> &towns, std::span<const Point2i> boundary, Point2i place,
         enum projection pro);
     const Town *guessTown(const std::vector<Town> &nearby, Point2i place, enum projection pro);
-    QString countryOf(const MapDriver *map) const;
+    QString countryOf(MapId map) const;
     QString country(const Town &town, enum projection pro);
     int findCountry(const Map &map, const std::vector<int> &ids, const Town &town, enum projection pro) const;
 };

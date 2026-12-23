@@ -36,7 +36,7 @@ class BinfileSearch : public ItemReader {
    public:
     /** @return `nullptr` if there is no parent for the search */
     static std::unique_ptr<BinfileSearch> create(
-        const MapDriver *map, const TileArchive &archive, LastTown &last_town, const MapSearchQuery &query);
+        MapId map, const TileArchive &archive, LastTown &last_town, const MapSearchQuery &query);
 
     Step next() override;
     bool find(ItemId) override { return false; }
@@ -70,7 +70,7 @@ class BinfileSearch : public ItemReader {
     /** How many coordinates of the current item were used by isInTown(), isKnown() continues with the next one */
     std::size_t m_used_coords = 0;
 
-    BinfileSearch(const MapDriver *map, const TileArchive &archive, const MapSearchQuery &query);
+    BinfileSearch(MapId map, const TileArchive &archive, const MapSearchQuery &query);
 
     bool startStreets(LastTown &last_town, ItemId town);
     bool startHouseNumbers(const LastTown &last_town, ItemId street);

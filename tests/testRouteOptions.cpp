@@ -167,7 +167,7 @@ class TestRouteOptions : public QObject {
     /** The delay counts as it is, and a closed street stays closed */
     void worksWithTraffic() {
         const auto map = streetWithDetour(type_street_4_city, AF_ALL | AF_TOLL, 2);
-        const ItemRef street = {type_street_4_city, 0, 1, map.get()};
+        const ItemRef street = {type_street_4_city, 0, 1, map->id()};
         const std::shared_ptr<const RouteResult> free = route(map, m_car, {RoadKind::Toll}),
                                                  jam = route(map, m_car, {RoadKind::Toll}, {{street, 100}}),
                                                  closed = route(map, m_car, {RoadKind::Toll}, {{street, 0, 0, true}});

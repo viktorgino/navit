@@ -37,6 +37,7 @@ class Map {
 
     /** It exists as long as this map */
     const MapDriver &driver() const { return *m_state->driver; }
+    MapId id() const { return driver().id(); }
     enum projection projection() const { return driver().projection(); }
     const MapOptions &options() const { return m_state->options; }
     LandCounter &land() const { return m_state->land; }
@@ -59,6 +60,9 @@ class Map {
     };
     std::shared_ptr<State> m_state;
 };
+
+/** @return The map that an item belongs to, `nullptr` if it isn't one of these */
+const Map *find_map(std::span<const Map> maps, MapId id);
 
 /** @brief The maps that are used together. A copy has the same maps. Can only be used on the thread of the core. */
 class MapSet {
@@ -175,13 +179,13 @@ class MapCursor {
 /**
  * @brief Reads a single item again
  *
- *     SingleItem item(ref);
+ *     SingleItem item(maps, ref);
  *     if (item) ... item->text(attr_label) ...
  */
 class SingleItem {
    public:
-    /** @param ref The map has to exist until this is destroyed */
-    explicit SingleItem(const ItemRef &ref, enum projection pro = projection_mg);
+    /** @param maps Have to exist until this is destroyed. There is no item if its map isn't one of them. */
+    SingleItem(std::span<const Map> maps, const ItemRef &ref, enum projection pro = projection_mg);
 
     explicit operator bool() const { return m_item.has_value(); }
     MapItem *operator->() { return &*m_item; }

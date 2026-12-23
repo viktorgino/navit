@@ -171,7 +171,7 @@ class TestDisplayList : public QObject {
     class TestItem : public ItemReader {
        public:
         TestItem(ItemType type, std::vector<Attribute> attributes)
-            : ItemReader(nullptr), m_attributes(std::move(attributes)) {
+            : ItemReader(MapId::None), m_attributes(std::move(attributes)) {
             m_item.type = type;
         }
         Step next() override { return Step::End; }

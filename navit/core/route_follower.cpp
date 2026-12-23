@@ -100,7 +100,7 @@ double RouteFollower::distanceToWaypoint() const {
 std::optional<RouteProgress> RouteFollower::find(const RoutePosition &position, double ahead) const {
     const RouteResult &route = *m_locator->route();
     /* a route that doesn't use streets goes straight to the destination */
-    const bool hasStreets = route.segments.front().item.map != nullptr;
+    const bool hasStreets = route.segments.front().item.map != MapId::None;
     const std::optional<ItemRef> street = hasStreets ? position.street : std::nullopt;
     const auto search = [&](double distance) {
         return m_locator->find(

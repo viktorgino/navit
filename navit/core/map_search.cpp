@@ -110,7 +110,7 @@ class ItemSearch {
     const SearchRequest &m_request;
     const std::function<void(SearchResult)> &m_found;
     const SearchProgress &m_progress;
-    std::set<std::tuple<const MapDriver *, int, int>> m_known; /**< Items that were already found */
+    std::set<std::tuple<MapId, int, int>> m_known; /**< Items that were already found */
 
     bool isKnown(const ItemRef &item) { return !m_known.emplace(item.map, item.id_hi, item.id_lo).second; }
 
@@ -196,7 +196,7 @@ void search_maps(
     ItemSearch search(request, found, progress);
     for (const Map &map : maps) {
         /* the streets of a town are in the same map */
-        if (request.level != SearchLevel::Town && request.parent->item.map != &map.driver()) continue;
+        if (request.level != SearchLevel::Town && request.parent->item.map != map.id()) continue;
         if (!search.search(map)) return;
     }
 }

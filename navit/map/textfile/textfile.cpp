@@ -100,7 +100,7 @@ class AttributeText {
 
 class TextfileReader : public ItemReader {
    public:
-    TextfileReader(const MapDriver *map, const QString &path) : ItemReader(map), m_file(path) {}
+    TextfileReader(MapId map, const QString &path) : ItemReader(map), m_file(path) {}
 
     /** @return `false` if the file can't be read */
     bool open() {
@@ -234,7 +234,7 @@ class TextfileMap : public MapDriver {
     explicit TextfileMap(const QString &path) : m_path(path) {}
 
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &) const override {
-        auto ret = std::make_unique<TextfileReader>(this, m_path);
+        auto ret = std::make_unique<TextfileReader>(id(), m_path);
         /* the map is read again and again, don't fill the log with this */
         if (!ret->open() && !m_failed.exchange(true))
             qCWarning(lcMap, "Can't read %s: %s", qPrintable(m_path), qPrintable(ret->error()));

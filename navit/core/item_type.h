@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string_view>
@@ -13,8 +14,6 @@ enum item_type : unsigned int {
 #undef ITEM2
 #undef ITEM
 };
-
-class MapDriver;
 
 /**
  * @brief The type of an item of the map, for example a street or a restaurant
@@ -76,16 +75,25 @@ class ItemType {
 };
 
 /**
+ * @brief Tells the maps apart that were opened since the program was started
+ *
+ * No other map ever gets the number of a map that was closed. The address of the driver can't be used for this, the
+ * next one is often at the same place.
+ */
+enum class MapId : std::uint32_t { None = 0 };
+
+/**
  * @brief Identifies an item of a map
  *
- * The map is not owned, and is only there to tell items of different maps apart. It is not to be used after its mapset
- * has been destroyed.
+ * It can always be compared with others, also after the map was closed: it is only equal to an item of the same map
+ * then. It doesn't keep the map open. Who wants to read the item again needs the maps, see SingleItem, and has to keep
+ * them together with the reference.
  */
 struct ItemRef {
     ItemType type;
     int id_hi = 0;
     int id_lo = 0;
-    const MapDriver *map = nullptr;
+    MapId map = MapId::None;
 
     bool operator==(const ItemRef &) const = default;
 };
@@ -94,7 +102,7 @@ struct ItemRefHash {
     std::size_t operator()(const ItemRef &r) const noexcept {
         const std::size_t h1 = std::hash<int>{}(r.id_hi);
         const std::size_t h2 = std::hash<int>{}(r.id_lo);
-        const std::size_t h3 = std::hash<const void *>{}(r.map);
+        const std::size_t h3 = std::hash<MapId>{}(r.map);
         return h1 ^ (h2 << 1) ^ (h3 << 2);
     }
 };

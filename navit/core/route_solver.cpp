@@ -603,6 +603,7 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled, std:
     const auto isCanceled = [&] { return canceled && canceled->load(std::memory_order_relaxed); };
     Solution ret;
     RouteResult &route = ret.route;
+    route.maps = m_graph->maps;
     route.pro = m_graph->pro;
     route.startPos = m_request.start.point;
     route.waypoints = m_request.waypoints;

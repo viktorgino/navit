@@ -114,7 +114,7 @@ class ItemReader {
         End,  /**< There are no more items, or the rest of the map can't be read */
     };
 
-    explicit ItemReader(const MapDriver *map) { m_item.map = map; }
+    explicit ItemReader(MapId map) { m_item.map = map; }
     virtual ~ItemReader() = default;
     ItemReader(const ItemReader &) = delete;
     ItemReader &operator=(const ItemReader &) = delete;
@@ -169,7 +169,13 @@ struct MapSearchQuery {
  */
 class MapDriver {
    public:
+    MapDriver() : m_id(nextId()) {}
+    MapDriver(const MapDriver &) = delete;
+    MapDriver &operator=(const MapDriver &) = delete;
     virtual ~MapDriver() = default;
+
+    /** The one of its items, see ItemRef */
+    MapId id() const { return m_id; }
 
     /** Of all coordinates of the map */
     virtual enum projection projection() const { return projection_mg; }
@@ -189,6 +195,12 @@ class MapDriver {
 
     /** @return `nullptr` if there are no results, or if the map can't be searched */
     virtual std::unique_ptr<ItemReader> search(const MapSearchQuery &) const { return nullptr; }
+
+   private:
+    const MapId m_id;
+
+    /** Not inline, because the libraries of the plugins must not have their own numbers */
+    static MapId nextId();
 };
 
 /** @brief How to open a map, from the configuration */

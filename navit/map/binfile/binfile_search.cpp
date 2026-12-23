@@ -41,7 +41,7 @@ CoordRect bounds(std::span<const Point2i> coords) {
 
 }  // namespace
 
-BinfileSearch::BinfileSearch(const MapDriver *map, const TileArchive &archive, const MapSearchQuery &query)
+BinfileSearch::BinfileSearch(MapId map, const TileArchive &archive, const MapSearchQuery &query)
     : ItemReader(map),
       m_archive(archive),
       m_level(query.level),
@@ -50,7 +50,7 @@ BinfileSearch::BinfileSearch(const MapDriver *map, const TileArchive &archive, c
       m_reader(map, archive) {}
 
 std::unique_ptr<BinfileSearch> BinfileSearch::create(
-    const MapDriver *map, const TileArchive &archive, LastTown &last_town, const MapSearchQuery &query) {
+    MapId map, const TileArchive &archive, LastTown &last_town, const MapSearchQuery &query) {
     std::unique_ptr<BinfileSearch> ret(new BinfileSearch(map, archive, query));
     switch (query.level) {
         case SearchLevel::Town:

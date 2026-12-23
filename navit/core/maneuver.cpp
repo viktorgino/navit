@@ -46,23 +46,25 @@ struct StreetNames {
  * The streets of a tile are read together, by the same reader. Otherwise the tile would have to be read and
  * uncompressed again for each of them, because the big ones with the main roads don't fit into the cache of the map.
  */
-std::vector<StreetNames> readStreetNames(const std::vector<RouteSegment> &segments, const std::atomic<bool> *canceled) {
+std::vector<StreetNames> readStreetNames(const RouteResult &route, const std::atomic<bool> *canceled) {
+    const std::vector<RouteSegment> &segments = route.segments;
     std::vector<StreetNames> ret(segments.size());
     std::vector<std::size_t> order(segments.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::ranges::sort(order, {}, [&](std::size_t i) {
         const ItemRef &item = segments[i].item;
-        return std::tuple(reinterpret_cast<std::uintptr_t>(item.map), item.id_hi, item.id_lo);
+        return std::tuple(item.map, item.id_hi, item.id_lo);
     });
 
-    const MapDriver *map = nullptr;
+    MapId last = MapId::None;
     std::unique_ptr<ItemReader> reader;
     for (const std::size_t i : order) {
         if (canceled && canceled->load(std::memory_order_relaxed)) break;
         const ItemRef &ref = segments[i].item;
-        if (ref.map != map) {
-            map = ref.map;
-            reader = map->read(std::nullopt);
+        if (ref.map != last) {
+            last = ref.map;
+            const Map *map = find_map(route.maps, ref.map);
+            reader = map ? map->driver().read(std::nullopt) : nullptr;
         }
         if (!reader || !reader->find({ref.id_hi, ref.id_lo})) continue;
         MapItem item(*reader);
@@ -378,7 +380,7 @@ std::vector<RouteManeuver> find_maneuvers(
     const RouteResult &route, const RouteGraph *graph, const std::atomic<bool> *canceled) {
     const std::vector<RouteSegment> &segments = route.segments;
     if (segments.empty()) return {};
-    const std::vector<StreetNames> names = readStreetNames(segments, canceled);
+    const std::vector<StreetNames> names = readStreetNames(route, canceled);
     std::vector<RouteManeuver> ret;
 
     /* the street next to a waypoint can be some way from it */

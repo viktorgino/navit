@@ -380,7 +380,7 @@ class TestUnconnectedStreets : public QObject {
         add(*map, {{500, 100}, {600, 100}});
         RouteRequest way = request({{3500, 10}, {600, 110}});
         QVERIFY(endsAt(solve(map, way).route, {600, 100}));
-        way.penalties = {{.item = {type_street_3_city, 0, entry, map.get()}, .closed = true}};
+        way.penalties = {{.item = {type_street_3_city, 0, entry, map->id()}, .closed = true}};
         const RouteSolver::Solution route = solve(map, way);
         QCOMPARE(route.route.status, RouteStatus::Done);
         QVERIFY(endsAt(route.route, {600, 0}));

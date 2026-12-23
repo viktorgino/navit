@@ -59,7 +59,7 @@ class RecordingMap : public MapDriver {
    private:
     class Reader : public ItemReader {
        public:
-        Reader(const MapDriver *map, std::unique_ptr<ItemReader> reader, std::shared_ptr<Log> log)
+        Reader(MapId map, std::unique_ptr<ItemReader> reader, std::shared_ptr<Log> log)
             : ItemReader(map), m_reader(std::move(reader)), m_log(std::move(log)) {}
 
         Step next() override {
@@ -84,7 +84,7 @@ class RecordingMap : public MapDriver {
         std::shared_ptr<Log> m_log;
 
         void update() {
-            const MapDriver *map = m_item.map;
+            const MapId map = m_item.map;
             m_item = m_reader->item();
             m_item.map = map;
         }
@@ -94,6 +94,6 @@ class RecordingMap : public MapDriver {
     std::shared_ptr<Log> m_log;
 
     std::unique_ptr<ItemReader> wrap(std::unique_ptr<ItemReader> reader) const {
-        return reader ? std::make_unique<Reader>(this, std::move(reader), m_log) : nullptr;
+        return reader ? std::make_unique<Reader>(id(), std::move(reader), m_log) : nullptr;
     }
 };
