@@ -1,8 +1,11 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -23,7 +26,7 @@ class FileCache {
         qint64 offset;
         int size;       /**< In the file */
         int file;       /**< See fileId() */
-        int plain_size; /**< If it was uncompressed, otherwise -1 */
+        int plain_size; /**< If it was uncompressed, otherwise -1. Less than that is a kind of CachedFile::make(). */
 
         bool operator==(const Key &) const = default;
     };
@@ -89,19 +92,22 @@ class CachedFile {
         /** Whether it could be read */
         explicit operator bool() const { return m_bytes != nullptr; }
         const unsigned char *bytes() const { return m_bytes; }
+        std::size_t size() const { return m_size; }
 
        private:
         friend class CachedFile;
-        explicit Data(const unsigned char *mapped) : m_bytes(mapped) {}
+        Data(const unsigned char *mapped, std::size_t size) : m_bytes(mapped), m_size(size) {}
         Data(FileCache &cache, FileCache::Cache::Entry *entry)
-            : m_bytes(entry->value.get()), m_cache(&cache), m_entry(entry) {}
+            : m_bytes(entry->value.get()), m_size(entry->cost()), m_cache(&cache), m_entry(entry) {}
         void swap(Data &other) noexcept {
             std::swap(m_bytes, other.m_bytes);
+            std::swap(m_size, other.m_size);
             std::swap(m_cache, other.m_cache);
             std::swap(m_entry, other.m_entry);
         }
 
         const unsigned char *m_bytes = nullptr;
+        std::size_t m_size = 0;
         FileCache *m_cache = nullptr;
         FileCache::Cache::Entry *m_entry = nullptr;
     };
@@ -133,6 +139,25 @@ class CachedFile {
      */
     Data read(qint64 offset, int size, int plain_size, int method) const;
 
+    /** @brief What was made of a part of the file */
+    struct Made {
+        FileCache::Buffer bytes; /**< Aligned for all basic types. There is nothing if the part is damaged. */
+        std::size_t size = 0;
+    };
+    using Maker = std::function<Made(std::span<const unsigned char> part)>;
+
+    /**
+     * @brief Get what a function makes of a part of the file, like the decoded content of a tile
+     *
+     * Only the result is kept in the cache, not the part. If several threads need the same at the same time, one of
+     * them makes it and the others wait for it.
+     *
+     * @param kind What is made of it, from 0. A damaged file can use the same part for different things.
+     * @param maker Isn't called if the cache has the result, or if the part can't be read. It must not use this
+     * function.
+     */
+    Data make(qint64 offset, int size, int kind, const Maker &maker) const;
+
    private:
     CachedFile() = default;
     bool contains(qint64 offset, int size) const { return offset >= 0 && size >= 0 && offset <= m_size - size; }
@@ -144,4 +169,6 @@ class CachedFile {
     qint64 m_size = 0;
     const unsigned char *m_mapped = nullptr;
     int m_id = 0;
+    /** Who makes something locks one of them, which one depends on the offset. Others are rarely in the way. */
+    mutable std::array<std::mutex, 16> m_makers;
 };

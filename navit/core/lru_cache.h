@@ -21,6 +21,7 @@ class LruCache {
         Value value;
 
         Entry(const Key &key, Value value, std::size_t cost) : key(key), value(std::move(value)), m_cost(cost) {}
+        std::size_t cost() const { return m_cost; }
 
        private:
         friend class LruCache;

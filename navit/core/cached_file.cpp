@@ -138,7 +138,7 @@ bool CachedFile::readAt(qint64 offset, unsigned char *data, int size) const {
 
 CachedFile::Data CachedFile::read(qint64 offset, int size) const {
     if (!contains(offset, size)) return {};
-    if (m_mapped) return Data(m_mapped + offset);
+    if (m_mapped) return {m_mapped + offset, static_cast<std::size_t>(size)};
     const FileCache::Key key{offset, size, m_id, -1};
     if (FileCache::Cache::Entry *entry = m_cache->find(key)) return {*m_cache, entry};
     FileCache::Buffer data = make_buffer(size);
@@ -155,4 +155,17 @@ CachedFile::Data CachedFile::read(qint64 offset, int size, int plain_size, int m
     FileCache::Buffer data = make_buffer(plain_size);
     if (!uncompress(data.get(), plain_size, compressed, method)) return {};
     return {*m_cache, m_cache->insert(key, std::move(data), static_cast<std::size_t>(plain_size))};
+}
+
+CachedFile::Data CachedFile::make(qint64 offset, int size, int kind, const Maker &maker) const {
+    if (!contains(offset, size) || kind < 0) return {};
+    const FileCache::Key key{offset, size, m_id, -2 - kind};
+    if (FileCache::Cache::Entry *entry = m_cache->find(key)) return {*m_cache, entry};
+    std::lock_guard lock(m_makers[static_cast<quint64>(offset) * 0x9e3779b97f4a7c15 >> 60]);
+    if (FileCache::Cache::Entry *entry = m_cache->find(key)) return {*m_cache, entry};
+    const FileCache::Buffer part = make_buffer(size);
+    if (!readAt(offset, part.get(), size)) return {};
+    Made made = maker({part.get(), static_cast<std::size_t>(size)});
+    if (!made.bytes) return {};
+    return {*m_cache, m_cache->insert(key, std::move(made.bytes), made.size)};
 }

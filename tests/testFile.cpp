@@ -4,7 +4,9 @@
 #include <QTest>
 
 #include <atomic>
+#include <chrono>
 #include <memory>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -12,14 +14,10 @@
 
 #include "config.h"
 #include "core/cached_file.h"
+#include "sparse_file.h"
 
 #ifdef HAVE_LZMA
 #include <lzma.h>
-#endif
-
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <winioctl.h>
 #endif
 
 /** The access to the files of the maps */
@@ -170,21 +168,10 @@ class TestFile : public QObject {
     void largeFile() {
         constexpr long long far_offset = 5LL << 30;
         const QString name = path("large");
+        if (!make_sparse_file(name, far_offset + 100)) QSKIP("The file system doesn't have sparse files, or no space");
         {
             QFile file(name);
-            QVERIFY(file.open(QFile::WriteOnly));
-#ifdef Q_OS_WIN
-            file.close();
-            const HANDLE handle = CreateFileW(
-                reinterpret_cast<const wchar_t *>(file.fileName().utf16()), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0,
-                nullptr);
-            DWORD returned;
-            const bool sparse = DeviceIoControl(handle, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &returned, nullptr);
-            CloseHandle(handle);
-            if (!sparse) QSKIP("The file system doesn't have sparse files");
             QVERIFY(file.open(QFile::ReadWrite));
-#endif
-            if (!file.resize(far_offset + 100)) QSKIP("Not enough space");
             QVERIFY(file.seek(100));
             QCOMPARE(file.write("near"), 4);
             QVERIFY(file.seek(far_offset));
@@ -202,6 +189,77 @@ class TestFile : public QObject {
         QCOMPARE(read(*file, 100, 4), "near");
         QCOMPARE(read(*file, far_offset, 3), "far");
         QVERIFY(!file->read(far_offset + 99, 2));
+    }
+
+    void makesSomethingOfAPart() {
+        const auto file = CachedFile::open(write("made", "0123456789"));
+        int made = 0;
+        const auto twice = [&](std::span<const unsigned char> part) {
+            made++;
+            CachedFile::Made ret{std::make_unique<unsigned char[]>(2 * part.size()), 2 * part.size()};
+            for (std::size_t i = 0; i < ret.size; i++) ret.bytes[i] = part[i / 2];
+            return ret;
+        };
+        const auto text = [&](qint64 offset, int size, int kind, const CachedFile::Maker &maker) {
+            const CachedFile::Data data = file->make(offset, size, kind, maker);
+            return bytes(data, static_cast<int>(data.size()));
+        };
+        for (int i = 0; i < 2; i++) QCOMPARE(text(3, 3, 0, twice), "334455");
+        QCOMPARE(made, 1);
+        /* the same part can be used for something else, and is still there */
+        const auto nothing = [&](std::span<const unsigned char>) {
+            made++;
+            return CachedFile::Made{std::make_unique<unsigned char[]>(1), 0};
+        };
+        for (int i = 0; i < 2; i++) {
+            const CachedFile::Data data = file->make(3, 3, 1, nothing);
+            QVERIFY(data);
+            QCOMPARE(data.size(), std::size_t(0));
+        }
+        QCOMPARE(made, 2);
+        QCOMPARE(read(*file, 3, 3), "345");
+        QCOMPARE(text(3, 3, 0, twice), "334455");
+        QCOMPARE(made, 2);
+        /* a part that isn't there or is damaged */
+        QVERIFY(!file->make(8, 5, 0, twice));
+        QVERIFY(!file->make(-1, 1, 0, twice));
+        QCOMPARE(made, 2);
+        for (int i = 0; i < 2; i++) {
+            const auto damaged = [&](std::span<const unsigned char>) {
+                made++;
+                return CachedFile::Made();
+            };
+            QVERIFY(!file->make(0, 1, 0, damaged));
+        }
+        QCOMPARE(made, 4);
+        /* it counts for the capacity of the cache */
+        FileCache::instance()->setCapacity(3);
+        QCOMPARE(text(3, 3, 0, twice), "334455");
+        QCOMPARE(made, 5);
+    }
+
+    /** Nobody does the work of another thread again */
+    void threadsMakeSomethingOnce() {
+        const auto file = CachedFile::open(write("made once", QByteArray(1000, 'x')));
+        std::atomic<int> made = 0, errors = 0;
+        std::vector<std::thread> threads;
+        for (int thread = 0; thread < 4; thread++) {
+            threads.emplace_back([&] {
+                for (int i = 0; i < 100; i++) {
+                    const CachedFile::Data data = file->make(i, 10, 0, [&](std::span<const unsigned char> part) {
+                        made++;
+                        std::this_thread::sleep_for(std::chrono::microseconds(100));
+                        CachedFile::Made ret{std::make_unique<unsigned char[]>(1), 1};
+                        ret.bytes[0] = static_cast<unsigned char>(part[0] + i);
+                        return ret;
+                    });
+                    if (data.size() != 1 || data.bytes()[0] != 'x' + i) errors++;
+                }
+            });
+        }
+        for (std::thread &thread : threads) thread.join();
+        QCOMPARE(errors.load(), 0);
+        QCOMPARE(made.load(), 100);
     }
 
     /** Several threads read the same file with a cache that is much too small */
