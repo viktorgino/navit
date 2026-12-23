@@ -22,7 +22,6 @@ Rectangle {
     //* Nothing has started yet, so that the route isn't needed any more if the driver goes back
     property bool newTrip: false
     property bool choosingOptions: false
-    property bool saved: false
     readonly property var destinations: route.destinations
     readonly property string destination: destinations[destinations.length - 1] ?? ""
     readonly property bool calculating: routes.calculating || status === NavigationState.Calculating || status === NavigationState.Recalculating
@@ -59,7 +58,6 @@ Rectangle {
     radius: Theme.radius
     border.color: Theme.border
     border.width: 1
-    onDestinationChanged: saved = false
 
     NavitRouteOptionsModel {
         id: options
@@ -188,12 +186,9 @@ Rectangle {
             }
 
             ThemeButton {
-                enabled: !__root.saved && __root.destination !== ""
-                icon: __root.saved ? "assets/ionicons/md-checkmark.svg" : "assets/ionicons/md-bookmark.svg"
-                onClicked: {
-                    __root.route.saveDestination();
-                    __root.saved = true;
-                }
+                enabled: !__root.route.destinationSaved && __root.destination !== ""
+                icon: __root.route.destinationSaved ? "assets/ionicons/md-checkmark.svg" : "assets/ionicons/md-bookmark.svg"
+                onClicked: __root.route.saveDestination()
             }
 
         }
@@ -213,7 +208,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 primary: true
-                enabled: !__root.notFound
+                enabled: !__root.notFound && __root.destinations.length > 0
                 text: qsTr("Start")
                 onClicked: __root.started()
             }

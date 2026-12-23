@@ -861,13 +861,16 @@ class TestScreens : public QObject {
         QTRY_COMPARE(model->count(), 0);
         QTRY_COMPARE(m_layout->state(), ""); /* it closes itself */
 
-        /* only the status is another one */
+        /* there is no route to this place, and only the status is another one */
+        struct pcoord nowhere = GuiFixture::place(48.1030, 11.5031);
+        m_gui.navit->set_destination(&nowhere, "Hauptstraße 12a, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_COMPARE(preview->property("message").toString(), "No route found");
         const std::pair<const char *, NavigationState::Status> states[] = {
             {"route-calculating", NavigationState::Calculating},
             {"route-not-found", NavigationState::NoRoute},
             {"route-no-position", NavigationState::WaitingForPosition},
         };
-        m_layout->setState("routeOverview");
         for (const auto &[name, status] : states) {
             replace("RoutePreview", "status", status);
             finishAnimations();
@@ -878,6 +881,8 @@ class TestScreens : public QObject {
             if (QTest::currentTestFailed()) return;
         }
         replace("RoutePreview", "status", NavigationState::Idle);
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_layout->state(), "");
     }
 
     /** The texts are longer in German */

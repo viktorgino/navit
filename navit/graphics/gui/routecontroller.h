@@ -36,6 +36,8 @@ class RouteController : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** The descriptions of the destinations, the next one is the first */
     Q_PROPERTY(QStringList destinations READ destinations NOTIFY destinationsChanged)
+    /** Whether saveDestination() was called for the last destination */
+    Q_PROPERTY(bool destinationSaved READ isDestinationSaved NOTIFY destinationSavedChanged)
 
    public:
     using QObject::QObject;
@@ -43,6 +45,7 @@ class RouteController : public QObject {
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     QStringList destinations() const;
+    bool isDestinationSaved() const { return m_saved; }
 
     /* Coordinates are the ones of the map */
     Q_INVOKABLE void setDestination(const QString &label, QPoint coordinate);
@@ -59,6 +62,7 @@ class RouteController : public QObject {
    signals:
     void navitChanged();
     void destinationsChanged();
+    void destinationSavedChanged();
     void destinationAdded(const QString &destination, QPoint coordinate);
     void destinationRemoved();
     void navigationFinished();
@@ -67,8 +71,10 @@ class RouteController : public QObject {
     QPointer<NavitController> m_navit;
     std::unique_ptr<DestinationReader, CoreObjectDeleter> m_reader;
     std::vector<RouteWaypoint> m_destinations;
+    bool m_saved = false;
     bool m_initialized = false; /**< Destinations that existed before aren't new */
 
+    void setDestinationSaved(bool saved);
     void setDestinations(const std::vector<RouteWaypoint> &destinations);
     QPoint showLastDestination(const SavedPlace &destination);
 };

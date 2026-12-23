@@ -16,6 +16,20 @@ Item {
         while (menuStack.depth > 1)menuStack.pop()
     }
 
+    function isAvailable(action) {
+        switch (action) {
+        case "":
+            // there is nothing behind some entries yet
+            return false;
+        case "routeOverview":
+            return route.status !== NavigationState.Idle;
+        case "routeDetails":
+            return route.distance !== "";
+        default:
+            return true;
+        }
+    }
+
     //* @param model the list that has the item at `index`
     function menuItemClicked(name, action, model, index) {
         switch (action) {
@@ -131,8 +145,7 @@ Item {
                     height: Theme.touchSize
                     radius: Theme.radius / 2
                     color: mouseArea.pressed ? Theme.highlight : Theme.panel
-                    // there is nothing behind some entries yet, and there are only details if there is a route
-                    enabled: action !== "" && (action !== "routeDetails" || __root.route.distance !== "")
+                    enabled: __root.isAvailable(action)
 
                     Icon {
                         id: itemImage

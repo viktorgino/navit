@@ -1027,6 +1027,21 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(late.destinations(), route.destinations());
         QCOMPARE(late_added.size(), 0);
 
+        /* only another end isn't saved, also if it has the same name */
+        const auto &favourites = m_navit->getBookmarks();
+        const qsizetype count = favourites.favourites().size();
+        QVERIFY(!route.isDestinationSaved());
+        route.saveDestination();
+        QVERIFY(route.isDestinationSaved());
+        QCOMPARE(favourites.favourites().size(), count + 1);
+        route.addStop("One more", point(place(51.4980, 0)), 0);
+        QTRY_COMPARE(route.destinations().size(), 4);
+        QVERIFY(route.isDestinationSaved());
+        route.addStop("End", point(place(51.5045, 0)), 4);
+        QTRY_COMPARE(route.destinations().size(), 5);
+        QCOMPARE(route.destinations().last(), "End");
+        QVERIFY(!route.isDestinationSaved());
+
         route.cancelNavigation();
         QTRY_COMPARE(state.status(), NavigationState::Idle);
         QTRY_COMPARE(state.distance(), QString());

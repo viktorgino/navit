@@ -840,6 +840,7 @@ class TestGui : public QObject {
         open_menu();
         QVERIFY(entry("Route Details"));
         QVERIFY(!entry("Route Details")->isEnabled());
+        QVERIFY(entry("Show Route") && !entry("Show Route")->isEnabled());
         m_layout->setState("");
 
         struct pcoord start = place(48.0970, 11.4993), end = place(48.1030, 11.5031);
@@ -876,6 +877,7 @@ class TestGui : public QObject {
         QCOMPARE(m_layout->state(), "routeOverview");
 
         open_menu();
+        QVERIFY(entry("Show Route")->isEnabled());
         m_gui.click(entry("Route Details"));
         /* the vehicle drives, so the instructions of the route may be others already */
         const auto *page = GuiFixture::findItems(findItem("MenuDrawer"), "StackView").value(0);

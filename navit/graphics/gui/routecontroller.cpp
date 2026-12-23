@@ -38,11 +38,18 @@ QStringList RouteController::destinations() const {
     return ret;
 }
 
+void RouteController::setDestinationSaved(bool saved) {
+    if (std::exchange(m_saved, saved) != saved) emit destinationSavedChanged();
+}
+
 void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinations) {
     const std::size_t old_count = m_destinations.size(), count = destinations.size();
     const bool initialized = std::exchange(m_initialized, true);
     if (destinations != m_destinations) {
+        /* another place can have the same name */
+        const bool same_end = count > 0 && old_count > 0 && destinations.back() == m_destinations.back();
         m_destinations = destinations;
+        if (!same_end) setDestinationSaved(false);
         emit destinationsChanged();
     }
     if (!initialized) return;
@@ -103,4 +110,5 @@ void RouteController::saveDestination() {
     if (!m_navit || m_destinations.empty()) return;
     const RouteWaypoint &last = m_destinations.back();
     m_navit->getNavit().getBookmarks().addFavourite({destinations().last(), to_geo(last.pro, last.point)});
+    setDestinationSaved(true);
 }
