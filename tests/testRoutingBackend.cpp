@@ -62,9 +62,9 @@ class InventedBackend : public RoutingBackend {
     const std::shared_ptr<Log> &log() const { return m_log; }
 
     bool covers(std::span<const GeoCoord> places) const override {
-        return std::ranges::all_of(places, [this](const GeoCoord &place) {
-            return place.lng >= m_settings.west && place.lng <= m_settings.east;
-        });
+        return m_map.isEnabled() && std::ranges::all_of(places, [this](const GeoCoord &place) {
+                   return place.lng >= m_settings.west && place.lng <= m_settings.east;
+               });
     }
     bool hasProfile(const VehicleProfile &profile) const override { return m_settings.profiles.contains(profile.name); }
 
@@ -280,6 +280,17 @@ class TestRoutingBackend : public QObject {
         car.goTo({stop(11.65)});
         QCOMPARE(small->log()->calculations.load(), 1);
         QCOMPARE(car.log->calculations.load(), 1);
+    }
+
+    /** The user can switch off the map that it belongs to, the router isn't told that */
+    void isNotUsedWithoutItsMap() {
+        Car car(m_car);
+        car.package.setActive(false);
+        car.goTo({stop(11.65)});
+        QVERIFY(car.isOurs());
+        car.package.setActive(true);
+        car.goTo({stop(11.60)});
+        QVERIFY(car.isInvented());
     }
 
     /** Without streets for our own one there is no route outside of the region */

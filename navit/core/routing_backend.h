@@ -116,6 +116,9 @@ class RoutingBackend {
 
     /**
      * @brief Whether the data has all of these places, so that a route between them can be expected. Has to be quick.
+     *
+     * The router asks again for each calculation. The user can switch off the map that the data belongs to, and the
+     * router isn't told that. So this has to be `false` as long as Map::isEnabled() is.
      */
     virtual bool covers(std::span<const GeoCoord> places) const = 0;
     /** @brief Whether the data is for this kind of vehicle. Has to be quick. */
