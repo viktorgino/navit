@@ -41,28 +41,30 @@ struct StreetNames {
 };
 
 /**
- * @brief Read the names of the streets of all segments
+ * @brief Read the names of the streets of some segments
  *
  * The streets of a tile are read together, by the same reader. Otherwise the tile would have to be read and
  * uncompressed again for each of them, because the big ones with the main roads don't fit into the cache of the map.
  */
-std::vector<StreetNames> readStreetNames(const std::vector<RouteSegment> &segments, const std::atomic<bool> *canceled) {
+std::vector<StreetNames> readStreetNames(
+    std::span<const Map> maps, std::span<const RouteSegment> segments, const std::atomic<bool> *canceled = nullptr) {
     std::vector<StreetNames> ret(segments.size());
     std::vector<std::size_t> order(segments.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::ranges::sort(order, {}, [&](std::size_t i) {
         const ItemRef &item = segments[i].item;
-        return std::tuple(reinterpret_cast<std::uintptr_t>(item.map), item.id_hi, item.id_lo);
+        return std::tuple(item.map, item.id_hi, item.id_lo);
     });
 
-    const MapDriver *map = nullptr;
+    MapId last = MapId::None;
     std::unique_ptr<ItemReader> reader;
     for (const std::size_t i : order) {
         if (canceled && canceled->load(std::memory_order_relaxed)) break;
         const ItemRef &ref = segments[i].item;
-        if (ref.map != map) {
-            map = ref.map;
-            reader = map->read(std::nullopt);
+        if (ref.map != last) {
+            last = ref.map;
+            const Map *map = find_map(maps, ref.map);
+            reader = map ? map->driver().read(std::nullopt) : nullptr;
         }
         if (!reader || !reader->find({ref.id_hi, ref.id_lo})) continue;
         MapItem item(*reader);
@@ -372,13 +374,22 @@ ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, b
     return ManeuverAction::None;
 }
 
+/** What the driver sees after the maneuver */
+void setTarget(RouteManeuver &maneuver, const RouteSegment &segment, const StreetNames &names) {
+    maneuver.segmentLength = segment.length;
+    maneuver.streetName = names.name;
+    maneuver.streetNameSystematic = names.systematic;
+    maneuver.destination = names.destination;
+    maneuver.nextRoadType = segment.item.type;
+}
+
 }  // namespace
 
 std::vector<RouteManeuver> find_maneuvers(
     const RouteResult &route, const RouteGraph *graph, const std::atomic<bool> *canceled) {
     const std::vector<RouteSegment> &segments = route.segments;
     if (segments.empty()) return {};
-    const std::vector<StreetNames> names = readStreetNames(segments, canceled);
+    const std::vector<StreetNames> names = readStreetNames(route.maps, segments, canceled);
     std::vector<RouteManeuver> ret;
 
     /* the street next to a waypoint can be some way from it */
@@ -388,21 +399,12 @@ std::vector<RouteManeuver> find_maneuvers(
         return static_cast<int>(map_distance(route.pro, end, convert_projection(place.point, place.pro, route.pro)));
     };
 
-    /* what the driver sees after the maneuver */
-    const auto setTarget = [&](RouteManeuver &maneuver, std::size_t segment) {
-        maneuver.segmentLength = segments[segment].length;
-        maneuver.streetName = names[segment].name;
-        maneuver.streetNameSystematic = names[segment].systematic;
-        maneuver.destination = names[segment].destination;
-        maneuver.nextRoadType = segments[segment].item.type;
-    };
-
     RouteManeuver turnAround{
         .action = ManeuverAction::UTurnLeft,
         .onlyTurnAround = true,
         .position = route.startPos,
         .roadType = segments.front().item.type};
-    setTarget(turnAround, 0);
+    setTarget(turnAround, segments[0], names[0]);
     turnAround.destination.clear();
     ret.push_back(turnAround);
 
@@ -446,7 +448,7 @@ std::vector<RouteManeuver> find_maneuvers(
             maneuver.exitNumber = exitCount;
             setRoundaboutDirection(maneuver, route, graph, i + 1, j);
             maneuver.roadType = type_roundabout;
-            if (j < segments.size()) setTarget(maneuver, j);
+            if (j < segments.size()) setTarget(maneuver, segments[j], names[j]);
             maneuver.lengthInside =
                 (j < segments.size() ? segments[j].distanceTo : route.totalDistance) - next.distanceTo;
             maneuver.durationInside =
@@ -480,7 +482,7 @@ std::vector<RouteManeuver> find_maneuvers(
 
         maneuver.action = classifyTurn(delta, hasBranches, leavingMotorway, enteringMotorway, sameRoad);
         if (maneuver.action == ManeuverAction::None) continue;
-        setTarget(maneuver, i + 1);
+        setTarget(maneuver, next, names[i + 1]);
         ret.push_back(std::move(maneuver));
     }
 
@@ -493,5 +495,26 @@ std::vector<RouteManeuver> find_maneuvers(
          .position = end,
          .roadType = segments.back().item.type,
          .distanceToPlace = distanceToPlace(end, segments.back().legIndex)});
+    return ret;
+}
+
+RouteResult skip_waypoint(const RouteResult &route) {
+    RouteResult ret = route;
+    if (!ret.waypoints.empty()) ret.waypoints.erase(ret.waypoints.begin());
+    for (RouteSegment &segment : ret.segments) segment.legIndex = std::max(segment.legIndex - 1, 0);
+
+    const auto waypoint = std::ranges::find(ret.maneuvers, ManeuverAction::Waypoint, &RouteManeuver::action);
+    if (waypoint == ret.maneuvers.end()) return ret;
+    const std::span<const RouteSegment> behind = std::span(ret.segments).subspan(waypoint->segment + 1, 1);
+    const RouteSegment &prev = ret.segments[waypoint->segment], &next = behind.front();
+    const int delta = bendBetween(prev, next);
+    /* without the graph it isn't known whether there is a crossing or which exit it is, so only a real turn is told */
+    if (std::abs(delta) < 45 || isRoundaboutSegment(prev) || isRoundaboutSegment(next)) {
+        ret.maneuvers.erase(waypoint);
+        return ret;
+    }
+    waypoint->action = classifyTurn(delta, true, false, false, false);
+    waypoint->distanceToPlace = 0;
+    setTarget(*waypoint, next, readStreetNames(ret.maps, behind).front());
     return ret;
 }

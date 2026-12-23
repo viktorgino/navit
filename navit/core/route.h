@@ -14,6 +14,7 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/maneuver.h"
+#include "core/map_set.h"
 #include "core/route_options.h"
 #include "navit_core_export.h"
 
@@ -91,6 +92,8 @@ struct NAVIT_CORE_EXPORT RouteResult {
     uint64_t number = 0; /**< Different for each route of a router, 0 if it wasn't published by one */
     RouteStatus status = RouteStatus::NoDestination;
     projection pro = projection_mg;
+    std::vector<Map>
+        maps; /**< The ones it was calculated with. They stay open, so that the segments can be read again. */
     std::vector<RouteSegment> segments;
     int totalDistance = 0; /**< In meters */
     int totalTime = 0;     /**< In tenths of a second */

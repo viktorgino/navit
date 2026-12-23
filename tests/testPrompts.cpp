@@ -145,7 +145,7 @@ class TestPrompts : public QObject {
         if (!map) return {};
 
         Router router;
-        router.setMapSet(MapSet({map}));
+        router.setMaps(MapCollection({map}));
         router.setProfile(&*std::ranges::find(m_profiles, QStringLiteral("car"), &VehicleProfile::name));
         Navigation navigation;
         navigation.setImperial(imperial);

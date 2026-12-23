@@ -37,7 +37,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     void stopProviders();
 
     /** Set the maps with the streets that the events are matched to */
-    void setMapSet(MapSet mapset);
+    void setMaps(MapCollection maps);
     /** Match all events again, needed after the vehicle profile of the router has changed */
     void refresh();
 
@@ -63,19 +63,25 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     struct Entry {
         TrafficEvent event;
         std::vector<Match> matches;
+        bool outdated = false; /**< The matches are for other maps, or for another vehicle */
+        bool isNear = false;   /**< The current route, or another one to the same place. They are matched first. */
     };
     using Key = std::pair<int, QString>;
 
     Router &m_router;
-    MapSet m_mapset;
+    MapCollection m_maps;
     std::vector<std::unique_ptr<NavitTrafficProvider>> m_providers;
     int m_last_source = 0;
     std::map<Key, Entry> m_events;
     QTimer m_expiry_timer{this};
+    QTimer m_match_timer{this};       /**< Runs as long as some events are outdated */
+    bool m_waits_for_matches = false; /**< Some of the ones that are near are outdated */
 
     std::vector<Match> match(const TrafficLocation &location) const;
     std::vector<Match> matchLine(const PointList &line) const;
     std::vector<Match> matchPoint(Point2i point) const;
+    bool matchOutdated(bool onlyNear);
+    void continueMatching();
     void applyToRouter();
     void startExpiryTimer();
 };

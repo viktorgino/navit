@@ -14,6 +14,7 @@
 #include "core/traffic.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "recording_map.h"
 
 namespace {
 
@@ -60,7 +61,7 @@ class TestTraffic : public QObject {
     QTemporaryDir m_dir;
     std::vector<VehicleProfile> m_profiles;
     Map m_map;
-    MapSet m_mapset;
+    MapCollection m_mapset;
     std::unique_ptr<Router> m_router;
     std::unique_ptr<TrafficService> m_traffic;
     std::shared_ptr<const RouteResult> m_base;
@@ -117,12 +118,12 @@ class TestTraffic : public QObject {
         QVERIFY(!path.isEmpty());
         m_map = MapFixture::open("textfile", path);
         QVERIFY(m_map);
-        m_mapset = MapSet({m_map});
+        m_mapset = MapCollection({m_map});
     }
 
     void init() {
         m_router = std::make_unique<Router>();
-        m_router->setMapSet(m_mapset);
+        m_router->setMaps(m_mapset);
         m_router->setProfile(profile("car"));
         m_router->setPosition(makePoint(48.1, 11.4975), projection_mg, false);
         m_router->setDestination({makePoint(48.1, 11.5125), projection_mg, {}}, false);
@@ -131,7 +132,7 @@ class TestTraffic : public QObject {
         QCOMPARE(m_base->segments.size(), std::size_t(3));
 
         m_traffic = std::make_unique<TrafficService>(*m_router);
-        m_traffic->setMapSet(m_mapset);
+        m_traffic->setMaps(m_mapset);
     }
 
     void cleanup() {
@@ -358,6 +359,98 @@ class TestTraffic : public QObject {
 
         m_traffic.reset();
         QVERIFY(!running);
+    }
+
+    /** The items have the same ids there, but they belong to another map */
+    void findsTheStreetsOfOtherMaps() {
+        const auto other = [this] { return MapCollection::open({m_map.options()}); };
+        const auto use = [this](const MapCollection &maps) {
+            m_router->setMaps(maps);
+            m_traffic->setMaps(maps);
+        };
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        m_traffic->update({{closed}, {}});
+        QVERIFY(usesDetour());
+        use(other());
+        QVERIFY(usesDetour());
+
+        /* nothing is known about a street of the last maps, but there may be a line */
+        closed.location.street = m_base->segments[1].item;
+        m_traffic->update({{closed}, {}});
+        QVERIFY(usesDetour());
+        closed.location.line.clear();
+        m_traffic->update({{closed}, {}});
+        QVERIFY(!usesDetour());
+        use(m_mapset);
+        QVERIFY(usesDetour());
+
+        use({});
+        additionalTime();
+        QCOMPARE(m_router->state().status, RouteStatus::NotFound);
+        QCOMPARE(m_traffic->events().size(), std::size_t(1));
+        use(m_mapset);
+        QVERIFY(usesDetour());
+    }
+
+    /** The core is only busy for a moment, the last streets are used until all of them are known */
+    void findsTheStreetsOfManyEvents() {
+        TrafficUpdate update;
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        for (int i = 0; i < 100; i++) {
+            closed.id = QString::number(i);
+            update.events.push_back(closed);
+        }
+        m_traffic->update(update);
+        QVERIFY(usesDetour());
+
+        const auto log = std::make_shared<RecordingMap::Log>();
+        log->beforeItem = [] { QThread::msleep(1); };
+        const MapCollection slow({Map(std::make_shared<RecordingMap>(m_map, log), {})});
+        m_traffic->setMaps(slow);
+        const int items = log->count();
+        QVERIFY(items > 0);
+        m_traffic->setMaps(slow);
+        /* events can come and go in the meantime */
+        m_traffic->update({{}, {"0", "1", "99"}});
+        closed.id = "new";
+        m_traffic->update({{closed}, {}});
+        QCOMPARE(m_traffic->events().size(), std::size_t(98));
+        QTRY_VERIFY(log->count() > 10 * items);
+        m_router->setMaps(slow);
+        QTRY_VERIFY(usesDetour());
+    }
+
+    /** The first route on other maps already avoids what is close to it, however many events there are elsewhere */
+    void knowsTheTrafficOnTheWayFirst() {
+        TrafficUpdate update;
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        closed.id = "last";
+        update.events.push_back(closed);
+        for (int i = 0; i < 200; i++) {
+            closed.id = QString::number(i);
+            closed.location.line = {{49. + i * 0.01, 11.5}, {49. + i * 0.01, 11.51}};
+            update.events.push_back(closed);
+        }
+        m_traffic->update(update);
+        QVERIFY(usesDetour());
+        const int detour = m_router->result()->totalDistance;
+
+        const auto log = std::make_shared<RecordingMap::Log>();
+        log->beforeItem = [] { QThread::msleep(1); };
+        const MapCollection slow({Map(std::make_shared<RecordingMap>(m_map, log), {})});
+        QSignalSpy routes(m_router.get(), &Router::routeChanged);
+        m_router->setMaps(slow);
+        m_traffic->setMaps(slow);
+        const int items = log->count();
+        QTRY_VERIFY(!routes.isEmpty());
+        QCOMPARE(m_router->result()->totalDistance, detour);
+        QTRY_VERIFY(log->count() > items + 150);
+        QTest::qWait(100);
+        for (const QList<QVariant> &route : routes)
+            QCOMPARE(route[0].value<std::shared_ptr<const RouteResult>>()->totalDistance, detour);
     }
 
     /** The plugin reports a delay after a while, which goes away again */

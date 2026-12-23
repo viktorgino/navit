@@ -19,6 +19,8 @@ Rectangle {
     property string timeLeft: ""
     property string distanceLeft: ""
     property string arrivalTime: ""
+    //* The route is the one of the last maps, see NavigationState
+    property bool outdated: false
     //* Nothing has started yet, so that the route isn't needed any more if the driver goes back
     property bool newTrip: false
     property bool choosingOptions: false
@@ -39,6 +41,8 @@ Rectangle {
 
         return status === NavigationState.WaitingForPosition ? qsTr("Waiting for the position of the vehicle") : "";
     }
+    //* What the driver should know about the routes
+    readonly property string hint: outdated && !calculating ? qsTr("No route found on the new maps") : ""
 
     signal started()
     //* Go back without starting
@@ -139,6 +143,7 @@ Rectangle {
 
                 width: parent.width
                 height: smallMetrics.height
+                color: __root.hint ? Theme.warning : Theme.secondary
                 text: {
                     const parts = [];
                     if (stops > 0)
@@ -146,6 +151,8 @@ Rectangle {
 
                     if (__root.calculating && __root.routes.count > 0)
                         parts.push(qsTr("Calculating Route..."));
+                    else if (__root.hint)
+                        parts.push(__root.hint);
                     else if (__root.arrivalTime !== "" && !__root.message)
                         parts.push(qsTr("Arrival at %1").arg(__root.arrivalTime));
                     return parts.join(" · ");
@@ -278,7 +285,7 @@ Rectangle {
                         if (__root.calculating)
                             return qsTr("Calculating Route...");
 
-                        return __root.message || __root.timeLeft + " · " + __root.distanceLeft;
+                        return __root.message || __root.hint || __root.timeLeft + " · " + __root.distanceLeft;
                     }
                 }
 

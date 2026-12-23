@@ -19,7 +19,10 @@ struct RoutePosition {
     /** Where the vehicle drives to in degrees, nothing if it isn't known because the vehicle stands */
     std::optional<int> heading = std::nullopt;
     double confidence = 0; /**< How sure the street is, see TrackingUpdate::confidence */
-    bool certain = false;  /**< The user has set it, so there is nothing to wait for */
+    /** The street isn't known because there are other maps now, or because the route is still on the last ones. The
+     * vehicle is on one anyway, and only the heading tells its direction there. */
+    bool lostStreet = false;
+    bool certain = false; /**< The user has set it, so there is nothing to wait for */
 
     bool operator==(const RoutePosition &) const = default;
 };
@@ -35,6 +38,9 @@ struct RoutePosition {
  *
  * The first positions of a new route can be beside it, for example on a car park or if the vehicle has to turn around.
  * The distance is counted from there then, otherwise the same route would be calculated again and again.
+ *
+ * While there is no route on new maps, the old one is followed. The streets can't be compared then, so only the place
+ * and the direction of the vehicle are used.
  *
  * It only knows positions but no time, and what it does with one doesn't depend on the length of the route.
  */
@@ -54,16 +60,19 @@ class NAVIT_CORE_EXPORT RouteFollower {
     };
 
     /** @param start Where the calculation of the route has started */
-    RouteFollower(std::shared_ptr<const RouteLocator> locator, const RoutePosition &start);
+    RouteFollower(std::shared_ptr<const RouteLocator> locator, RoutePosition start);
 
     /** @brief Use the next position. It can be on the route again after it was left. */
-    State update(const RoutePosition &position);
+    State update(RoutePosition position);
 
     /**
      * How far the vehicle has got. If it is beside the route this is the place next to it, as long as it drives into
      * the same direction. Otherwise it is the last place on the route.
      */
     const RouteProgress &progress() const { return m_progress; }
+
+    /** Go on at the same place of a route that has the same segments, see skip_waypoint() */
+    void replaceRoute(std::shared_ptr<const RouteLocator> locator);
 
    private:
     std::shared_ptr<const RouteLocator> m_locator;
@@ -73,9 +82,11 @@ class NAVIT_CORE_EXPORT RouteFollower {
     int m_misses = 0;            /**< Number of positions in a row that weren't on the route */
     int m_later = 0;             /**< How many of the last ones were on a part of the route that comes much later */
 
+    void forgetUnknownStreet(RoutePosition &position) const;
     double distanceTo(const RouteProgress &progress, Point2i point) const;
     double distanceToWaypoint() const;
     std::optional<RouteProgress> find(const RoutePosition &position, double ahead) const;
     bool isJustBehind(const RoutePosition &position) const;
+    static bool isOpposite(const RoutePosition &position, std::optional<int> heading);
     std::optional<int> headingAt(const RouteProgress &progress) const;
 };

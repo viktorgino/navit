@@ -6,6 +6,11 @@
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 
+MapId MapDriver::nextId() {
+    static std::atomic<std::uint32_t> last = 0;
+    return MapId{++last};
+}
+
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options)
     : m_state(std::make_shared<State>(std::move(driver), std::move(options))) {}
 
@@ -28,9 +33,9 @@ bool Map::isActive(MapUse use) const {
         case MapUse::Any:
             return true;
         case MapUse::Route:
-            return m_state->route.value_or(m_state->display);
+            return m_state->route.load().value_or(m_state->display);
         case MapUse::Search:
-            return m_state->search.value_or(m_state->display);
+            return m_state->search.load().value_or(m_state->display);
         case MapUse::Display:
             break;
     }
@@ -46,7 +51,24 @@ void Map::setActive(bool active, MapUse use) {
         m_state->display = active;
 }
 
-std::vector<Map> MapSet::maps(MapUse use) const {
+const Map *find_map(std::span<const Map> maps, MapId id) {
+    const auto map = std::ranges::find(maps, id, &Map::id);
+    return map == maps.end() ? nullptr : &*map;
+}
+
+MapCollection MapCollection::open(
+    const std::vector<MapOptions> &options, const MapCollection &current, const std::atomic<bool> *canceled) {
+    std::vector<Map> maps;
+    for (const MapOptions &option : options) {
+        if (canceled && *canceled) break;
+        const auto known = std::ranges::find(current.m_maps, option, &Map::options);
+        Map map = known != current.m_maps.end() ? *known : Map::open(option);
+        if (map) maps.push_back(std::move(map));
+    }
+    return MapCollection(std::move(maps));
+}
+
+std::vector<Map> MapCollection::maps(MapUse use) const {
     std::vector<Map> ret;
     std::ranges::copy_if(m_maps, std::back_inserter(ret), [use](const Map &map) { return map.isActive(use); });
     return ret;
@@ -185,8 +207,9 @@ MapItem *MapCursor::next() {
     }
 }
 
-SingleItem::SingleItem(const ItemRef &ref, enum projection pro) {
-    if (!ref.map) return;
-    m_reader = ref.map->read(std::nullopt);
-    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, ref.map->projection(), pro);
+SingleItem::SingleItem(std::span<const Map> maps, const ItemRef &ref, enum projection pro) {
+    const Map *map = find_map(maps, ref.map);
+    if (!map) return;
+    m_reader = map->driver().read(std::nullopt);
+    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, map->projection(), pro);
 }

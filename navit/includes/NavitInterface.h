@@ -89,8 +89,6 @@ class NavitInterface {
      * @param number The RouteResult::number
      */
     virtual void chooseRoute(quint64 number) = 0;
-    /** The maps that are used, only for the thread of the core */
-    virtual MapSet get_mapset() = 0;
     virtual Tracking *get_tracking() = 0;
     virtual void set_center(struct pcoord *center, int set_timeout_) = 0;
     virtual Navigation *get_navigation() = 0;
@@ -188,8 +186,8 @@ class NavitInterface {
     virtual std::vector<Layout *> getLayouts() = 0;
     /** Show or hide a layer of the current layout, NavitSignals::layersChanged() is emitted afterwards */
     virtual void setLayerActive(const QString &name, bool active) = 0;
-    /** All maps, also the ones that are not active */
-    virtual std::vector<Map> getMaps() = 0;
+    /** The current maps, NavitSignals::mapsChanged() is emitted if there are other ones. Can be used by any thread. */
+    virtual MapCollection getMaps() const = 0;
     /** Use a map or not, NavitSignals::mapsChanged() is emitted afterwards */
     virtual void setMapActive(Map map, bool active) = 0;
 };

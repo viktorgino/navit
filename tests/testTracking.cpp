@@ -60,7 +60,7 @@ class TestTracking : public QObject {
 
     struct SyntheticMap {
         Map map;
-        MapSet mapset;
+        MapCollection mapset;
     };
 
     SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
@@ -71,7 +71,7 @@ class TestTracking : public QObject {
         file.close();
         Map map = MapFixture::open("textfile", path);
         if (!map) return {};
-        return {map, MapSet({map})};
+        return {map, MapCollection({map})};
     }
 
    private slots:
@@ -92,10 +92,10 @@ class TestTracking : public QObject {
     void goldenTrace() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         Tracking tracking;
-        tracking.setMapSet(mapset);
+        tracking.setMaps(mapset);
         tracking.setProfile(profile("car"));
         tracking.setProjection(projection_mg);
 
@@ -165,7 +165,7 @@ class TestTracking : public QObject {
         QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Fix offset ~8 m north of the east-west road centerline
@@ -200,7 +200,7 @@ class TestTracking : public QObject {
         QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Midpoint between both carriageways, heading east -> must snap to Eastbound
@@ -224,7 +224,7 @@ class TestTracking : public QObject {
         QVERIFY(m.map);
 
         Tracking tracking;
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
         tracking.update(makeFix(48.1000, 11.5015, 35.0, 90.0));
@@ -254,7 +254,7 @@ class TestTracking : public QObject {
             "11.5120 48.1003\n");
         QVERIFY(m.map);
         Tracking tracking;
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
         const auto confidence = [&](const VehicleFix &fix) {
             tracking.update(fix);
@@ -299,7 +299,7 @@ class TestTracking : public QObject {
         TrackingConfig cfg;
         cfg.tunnelExtrapolation = 10;  // 1.0 s step
         Tracking tracking(cfg);
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Surface approach
@@ -337,7 +337,7 @@ class TestTracking : public QObject {
         TrackingConfig cfg;
         cfg.cdfHistSize = 4;
         Tracking tracking(cfg);
-        tracking.setMapSet(m.mapset);
+        tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
         // Feed oscillating headings around North (0 deg): 350, 10, 352, 8 -> circular mean ~0 deg

@@ -380,7 +380,7 @@ class TestUnconnectedStreets : public QObject {
         add(*map, {{500, 100}, {600, 100}});
         RouteRequest way = request({{3500, 10}, {600, 110}});
         QVERIFY(endsAt(solve(map, way).route, {600, 100}));
-        way.penalties = {{.item = {type_street_3_city, 0, entry, map.get()}, .closed = true}};
+        way.penalties = {{.item = {type_street_3_city, 0, entry, map->id()}, .closed = true}};
         const RouteSolver::Solution route = solve(map, way);
         QCOMPARE(route.route.status, RouteStatus::Done);
         QVERIFY(endsAt(route.route, {600, 0}));
@@ -439,13 +439,13 @@ class TestUnconnectedStreets : public QObject {
     /** The vehicle is where it is, only the route begins somewhere else */
     void drivesAwayFromAPrivateRoad() {
         const auto map = town();
-        const MapSet maps({Map(map, {})});
+        const MapCollection maps({Map(map, {})});
         add(*map, {{500, 150}, {950, 150}, {950, 600}});
         Router router;
-        router.setMapSet(maps);
+        router.setMaps(maps);
         router.setProfile(&m_car);
         Tracking tracking;
-        tracking.setMapSet(maps);
+        tracking.setMaps(maps);
         tracking.setProfile(&m_car);
         tracking.setRouter(&router);
         int routes = 0;
@@ -505,12 +505,12 @@ class TestUnconnectedStreets : public QObject {
         QFETCH(QStringList, expected);
         const auto map = town();
         add(*map, {{500, double(distance)}, {500, 460}});
-        const MapSet maps({Map(map, {})});
+        const MapCollection maps({Map(map, {})});
         Router router;
-        router.setMapSet(maps);
+        router.setMaps(maps);
         router.setProfile(&m_car);
         Tracking tracking;
-        tracking.setMapSet(maps);
+        tracking.setMaps(maps);
         tracking.setProfile(&m_car);
         tracking.setRouter(&router);
         Navigation navigation;
@@ -555,7 +555,7 @@ class TestUnconnectedStreets : public QObject {
         navigation.setRouter(&router);
         QStringList spoken;
         connect(&navigation, &Navigation::announceRequested, this, [&](const QString &text) { spoken << text; });
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&m_car);
         router.setPosition(on_map({500, 10}), projection_mg, false);
         const auto texts = [&](Place stop, Place destination) {
@@ -595,7 +595,7 @@ class TestUnconnectedStreets : public QObject {
         small({{far, 0}, {far, 10}});
 
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&m_car);
         router.setPosition(on_map({100, 10}), projection_mg, false);
         router.setDestination({on_map({3500, 10}), projection_mg, {}});

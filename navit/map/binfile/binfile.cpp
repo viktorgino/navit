@@ -25,18 +25,18 @@ class BinfileMap : public MapDriver {
     bool hasTiledSea() const override { return true; }
 
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
-        auto ret = std::make_unique<BinfileReader>(this, *m_archive);
+        auto ret = std::make_unique<BinfileReader>(id(), *m_archive);
         ret->start(selection);
         return ret;
     }
 
     std::unique_ptr<ItemReader> search(const MapSearchQuery &query) const override {
-        return BinfileSearch::create(this, *m_archive, m_last_town, query);
+        return BinfileSearch::create(id(), *m_archive, m_last_town, query);
     }
 
     /** @return Why the map can't be used, empty if it can */
     QString check() const {
-        BinfileReader reader(this, *m_archive);
+        BinfileReader reader(id(), *m_archive);
         reader.start(std::nullopt);
         if (reader.next() != ItemReader::Step::Item)
             return m_archive->isZip() ? QString() : QStringLiteral("the file is not a map");

@@ -128,7 +128,7 @@ class StreetNetwork : public MapDriver {
     class Reader : public ItemReader {
        public:
         Reader(const StreetNetwork &map, const std::optional<MapSelection> &selection)
-            : ItemReader(&map), m_map(map), m_selection(selection) {}
+            : ItemReader(map.id()), m_map(map), m_selection(selection) {}
 
         Step next() override {
             while (++m_index < static_cast<int>(m_map.m_streets.size())) {

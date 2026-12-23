@@ -92,7 +92,7 @@ struct TrackingUpdate {
 /**
  * @brief Signal-driven map matching service replacing legacy track.c
  *
- * Matches raw VehicleFix positions against nearby routable streets in a MapSet using the active VehicleProfile.
+ * Matches raw VehicleFix positions against nearby routable streets in a MapCollection using the active VehicleProfile.
  * Candidate street geometry and history buffers are stored in flat, bounded arrays so per-fix updates perform zero
  * heap allocations once the local street cache is warm.
  */
@@ -106,7 +106,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     void setConfig(const TrackingConfig &config);
     const TrackingConfig &config() const { return m_config; }
 
-    void setMapSet(MapSet mapset);
+    void setMaps(MapCollection maps);
     /** @param profile Can be `nullptr`, otherwise it has to exist until another one is set or this is destroyed */
     void setProfile(const VehicleProfile *profile);
     /** @param router Streets of its route are preferred. Can be `nullptr`, and may be destroyed at any time. */
@@ -143,7 +143,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     };
 
     TrackingConfig m_config;
-    MapSet m_mapset;
+    MapCollection m_maps;
     const VehicleProfile *m_profile = nullptr; /**< Not owned, see setProfile() */
     QPointer<const Router> m_router;           /**< Not owned */
     projection m_pro = projection_mg;

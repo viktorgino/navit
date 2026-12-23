@@ -69,7 +69,7 @@ struct Closest {
 struct Boundary {
     QString name;
     PointList line;
-    const MapDriver *map = nullptr;
+    MapId map = MapId::None;
     double size = std::numeric_limits<double>::max();
 
     void add(MapItem &item, Point2i place) {
@@ -208,7 +208,7 @@ const AddressFinder::Town *AddressFinder::guessTown(
 }
 
 /** @return The name of the country of a map that has a single one, like most of them. Empty if it has several ones. */
-QString AddressFinder::countryOf(const MapDriver *map) const {
+QString AddressFinder::countryOf(MapId map) const {
     const auto ids = m_country_ids.find(map);
     if (ids == m_country_ids.end()) return {};
     const int id = ids->second.front();
@@ -223,7 +223,7 @@ QString AddressFinder::country(const Town &town, enum projection pro) {
     if (known != m_countries.end()) return known->second;
     QString name = countryOf(town.item.map);
     if (name.isEmpty()) {
-        const auto map = std::ranges::find(m_maps, town.item.map, [](const Map &m) { return &m.driver(); });
+        const auto map = std::ranges::find(m_maps, town.item.map, &Map::id);
         const auto ids = m_country_ids.find(town.item.map);
         if (map != m_maps.end() && ids != m_country_ids.end()) {
             if (const Country *found = find_country(findCountry(*map, ids->second, town, pro)))

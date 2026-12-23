@@ -74,7 +74,7 @@ std::vector<std::pair<int, CoordRect>> computeQueryAreas(
 struct EdgeKey {
     uint32_t startNode;
     uint32_t endNode;
-    const MapDriver *map;
+    MapId map;
     int idHi;
     int idLo;
 
@@ -85,7 +85,7 @@ struct EdgeKeyHash {
     std::size_t operator()(const EdgeKey &k) const noexcept {
         std::size_t h = std::hash<uint32_t>{}(k.startNode);
         h ^= std::hash<uint32_t>{}(k.endNode) + 0x9e3779b9 + (h << 6) + (h >> 2);
-        h ^= std::hash<const void *>{}(k.map) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        h ^= std::hash<MapId>{}(k.map) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<int>{}(k.idHi) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<int>{}(k.idLo) + 0x9e3779b9 + (h << 6) + (h >> 2);
         return h;

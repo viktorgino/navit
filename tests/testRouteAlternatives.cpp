@@ -69,7 +69,7 @@ class TestRouteAlternatives : public QObject {
             connect(&router, &Router::statusChanged, &router, [this](RouteStatus s) { statuses.push_back(s); });
             navigation.setRouter(&router);
             router.setAlternatives(alternatives);
-            router.setMapSet(MapSet({Map(map, {})}));
+            router.setMaps(MapCollection({Map(map, {})}));
             router.setProfile(&profile);
             router.setPosition(place(lat, fork - 0.009), projection_mg);
         }
@@ -184,7 +184,7 @@ class TestRouteAlternatives : public QObject {
         /* only the direct road is left */
         std::vector<RouteTrafficPenalty> closed;
         for (const Road road : {Short, Long, TooLong})
-            closed.push_back({.item = {type_street_4_land, 0, road, car.map.get()}, .closed = true});
+            closed.push_back({.item = {type_street_4_land, 0, road, car.map->id()}, .closed = true});
         car.router.setTrafficPenalties(closed);
         car.goTo();
         QCOMPARE(roads(car.router.routes()), std::vector{Direct});
@@ -199,7 +199,7 @@ class TestRouteAlternatives : public QObject {
         for (const StreetNetwork::Street &street : streets) toll->add(street);
 
         Car car(m_car);
-        car.router.setMapSet(MapSet({Map(toll, {})}));
+        car.router.setMaps(MapCollection({Map(toll, {})}));
         car.goTo();
         QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
         QCOMPARE(car.router.routes()[1]->roadLengths.kinds(), RoadKinds(RoadKind::Toll));
@@ -225,7 +225,7 @@ class TestRouteAlternatives : public QObject {
         for (const StreetNetwork::Street &street : streets) map->add(street);
         for (const RoadKinds avoid : {RoadKinds(), RoadKinds(RoadKind::Toll), RoadKinds(RoadKind::Ferry)}) {
             Car car(m_car);
-            car.router.setMapSet(MapSet({Map(map, {})}));
+            car.router.setMaps(MapCollection({Map(map, {})}));
             car.router.setOptions({avoid});
             car.goTo();
             QCOMPARE(
@@ -246,10 +246,14 @@ class TestRouteAlternatives : public QObject {
         auto alternatives = std::make_unique<RouteAlternatives>(solver, solver->solve());
         solver.reset();
         QVERIFY(!opened.expired());
-        const std::optional<RouteResult> route = alternatives->next();
+        std::optional<RouteResult> route = alternatives->next();
         QVERIFY(route);
         QCOMPARE(find_maneuvers(*route, &alternatives->graph()).back().action, ManeuverAction::Arrive);
         alternatives.reset();
+        /* the segments of the route can still be read */
+        QVERIFY(!opened.expired());
+        QVERIFY(SingleItem(route->maps, route->segments.front().item));
+        route.reset();
         QVERIFY(opened.expired());
     }
 
@@ -271,8 +275,8 @@ class TestRouteAlternatives : public QObject {
         QCOMPARE(car.router.state().route, routes[1]);
         QCOMPARE(car.router.state().progress, routes[1]->start());
         QCOMPARE(car.map->itemsRead(), read);
-        QVERIFY(car.router.contains({type_street_4_land, 0, Short, car.map.get()}));
-        QVERIFY(!car.router.contains({type_street_4_land, 0, Direct, car.map.get()}));
+        QVERIFY(car.router.contains({type_street_4_land, 0, Short, car.map->id()}));
+        QVERIFY(!car.router.contains({type_street_4_land, 0, Direct, car.map->id()}));
         QCOMPARE(car.navigation.maneuvers().size(), qsizetype(routes[1]->maneuversAhead(routes[1]->start()).size()));
         QCOMPARE(car.navigation.status(), NavigationStatus::Routing);
 
@@ -410,7 +414,7 @@ class TestRouteAlternatives : public QObject {
         car.goTo();
         QVERIFY(car.router.chooseRoute(car.router.routes()[1]->number));
         const Route chosen = car.router.result();
-        const auto street = [&](Road road) { return ItemRef{type_street_4_land, 0, road + 1, car.map.get()}; };
+        const auto street = [&](Road road) { return ItemRef{type_street_4_land, 0, road + 1, car.map->id()}; };
 
         /* the driver can still choose, so that all of them are calculated again */
         car.router.setTrafficPenalties({{.item = street(Short), .delay = 300}});
@@ -454,7 +458,7 @@ class TestRouteAlternatives : public QObject {
         car.drive(lat, fork - 0.009, lat, fork + 0.03);
         QCOMPARE(car.router.routes(), std::vector{car.router.result()});
         car.clear();
-        car.router.setTrafficPenalties({{.item = {type_street_4_land, 0, Direct + 1, car.map.get()}, .delay = 100}});
+        car.router.setTrafficPenalties({{.item = {type_street_4_land, 0, Direct + 1, car.map->id()}, .delay = 100}});
         car.wait();
         QCOMPARE(car.lists.size(), std::size_t(1));
         QCOMPARE(car.router.routes(), std::vector{car.router.result()});

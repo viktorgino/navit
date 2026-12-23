@@ -5,6 +5,7 @@
 #include "core/plugin_registry.h"
 #include <QStandardPaths>
 #include <algorithm>
+#include <utility>
 
 PluginLoader::PluginLoader(NavitConfig &navitConfig, NavitInterface &navit, QObject *parent)
     : QObject(parent), m_navitConfig(navitConfig), m_navit(navit) {
@@ -20,7 +21,7 @@ void PluginLoader::loadModules() {
     loadSpeech(m_navitConfig.speech);
     loadTraffic(m_navitConfig.traffic);
     FileCache::instance()->setCapacity(static_cast<std::size_t>(m_navitConfig.getPerformance().map_cache_mb) << 20);
-    loadMapsets(m_navitConfig.mapsets);
+    loadMaps(m_navitConfig.mapsets);
 }
 
 QList<NavitLogging::Level> PluginLoader::debugLevels(const std::vector<NavitDebugConfig> &debugConfigs) {
@@ -139,25 +140,35 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 #endif
 }
 
-void PluginLoader::loadMapsets(const std::vector<NavitMapset> &mapsets) {
-    for (const NavitMapset &config : mapsets) {
-        MapSet &mapset = m_mapsets.emplace_back();
-        for (const NavitMap &map : config.maps) {
-            if (!map.enabled) continue;
+void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
+    if (mapsets.empty()) return;
+    std::vector<MapOptions> maps;
+    for (const NavitMap &map : mapsets.back().maps) {
+        if (!map.enabled) continue;
 
-            MapOptions options{.type = map.type, .path = map.data};
-            if (options.path.contains("$NAVIT_USER_DATADIR")) {
-                QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
-                if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-                options.path.replace("$NAVIT_USER_DATADIR", dataDir);
-            }
-            if (options.type.isEmpty() || options.path.isEmpty()) {
-                qCWarning(lcConfig) << "Skipping map with empty type or data path";
-                continue;
-            }
-            if (Map opened = Map::open(options)) mapset.add(std::move(opened));
+        MapOptions options{.type = map.type, .path = map.data};
+        if (options.path.contains("$NAVIT_USER_DATADIR")) {
+            QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
+            if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            options.path.replace("$NAVIT_USER_DATADIR", dataDir);
         }
+        if (options.type.isEmpty() || options.path.isEmpty()) {
+            qCWarning(lcConfig) << "Skipping map with empty type or data path";
+            continue;
+        }
+        maps.push_back(std::move(options));
     }
+    setMaps(MapCollection::open(maps));
+}
+
+MapCollection PluginLoader::getMaps() const {
+    std::lock_guard lock(m_maps_mutex);
+    return m_maps;
+}
+
+void PluginLoader::setMaps(MapCollection maps) {
+    std::lock_guard lock(m_maps_mutex);
+    std::swap(m_maps, maps); /* the last ones may be closed by this, without the lock */
 }
 
 Tracking *PluginLoader::getTracking() { return m_current_tracking.get(); }

@@ -16,8 +16,11 @@ class RecordingMapFactory : public QObject, public NavitMapFactory {
 
    public:
     static inline const std::shared_ptr<RecordingMap::Log> log = std::make_shared<RecordingMap::Log>();
+    /** Called by the thread that opens a map */
+    static inline std::function<void()> beforeOpen = [] {};
 
     MapOpenResult open(const MapOptions &options) override {
+        beforeOpen();
         const Map map = Map::open({"binfile", options.path});
         if (!map) return {nullptr, "There is no such binfile map"};
         return {std::make_unique<RecordingMap>(map, log), {}};

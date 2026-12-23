@@ -2606,6 +2606,9 @@ msgstr "gleiche Zeit"
 msgid "No route found"
 msgstr "Keine Route gefunden"
 
+msgid "No route found on the new maps"
+msgstr "Keine Route auf den neuen Karten"
+
 msgid "Waiting for the position of the vehicle"
 msgstr "Warten auf die Position des Fahrzeugs"
 

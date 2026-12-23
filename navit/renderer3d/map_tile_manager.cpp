@@ -51,7 +51,7 @@ void MapTileManager::setNavit(NavitController *navit) {
     m_builder.reset();
     m_navit = navit;
     if (navit) {
-        loadMaps();
+        reloadMaps();
         loadStyle();
         const NavitSignals *signal = &navit->getNavit().getSignals();
         connect(signal, &NavitSignals::layoutChanged, this, &MapTileManager::reloadStyle);
@@ -72,18 +72,17 @@ void MapTileManager::setSource(std::shared_ptr<TileBuilder> builder, std::shared
     scheduleUpdate();
 }
 
-void MapTileManager::loadMaps() {
-    std::vector<Map> maps;
-    CoreThread::run([&] { maps = m_navit->getNavit().get_mapset().maps(); }, true);
-    m_builder = std::make_shared<TileBuilder>(std::move(maps));
+void MapTileManager::reloadMaps() {
+    if (m_navit) setMaps(m_navit->getNavit().getMaps().maps());
 }
 
-void MapTileManager::reloadMaps() {
-    if (!m_navit) return;
+/** The jobs that are running end soon, and close the last maps if nobody else needs them */
+void MapTileManager::setMaps(std::vector<Map> maps) {
+    if (m_builder && m_builder->maps() == maps) return;
     cancelJobs();
-    m_pool.waitForDone();
-    clear();
-    loadMaps();
+    m_builder = std::make_shared<TileBuilder>(std::move(maps));
+    m_maps_count++;
+    removeOutdated();
     scheduleUpdate();
 }
 
@@ -210,7 +209,7 @@ void MapTileManager::requestTile(Picture &picture, const TileKey &key, int prior
         Tile &tile = m_tiles[it->second];
         tile.last_used = m_update_count;
         /* an old one is shown until the new one is there */
-        if (tile.data->style == picture.style && tile.data->detail == m_detail) return;
+        if (tile.data->style == picture.style && tile.data->detail == m_detail && tile.maps == m_maps_count) return;
     }
     if (const auto job = picture.jobs.find(key); job != picture.jobs.end()) {
         if (job->second.detail == m_detail) return;
@@ -306,7 +305,9 @@ void MapTileManager::updateNext() {
     if (isTooLarge()) return showNext(false);
     const bool complete = std::ranges::all_of(m_wanted, [this](const TileKey &key) {
         const auto it = m_next.rows.find(key);
-        return it != m_next.rows.end() && m_tiles[it->second].data->detail == m_detail;
+        if (it == m_next.rows.end()) return false;
+        const Tile &tile = m_tiles[it->second];
+        return tile.data->detail == m_detail && tile.maps == m_maps_count;
     });
     if (complete) startFade();
 }
@@ -370,6 +371,7 @@ void MapTileManager::addTile(Picture &picture, std::unique_ptr<TileMeshData> dat
     tile.data = std::move(data);
     tile.next = &picture == &m_next;
     tile.last_used = m_update_count;
+    tile.maps = m_maps_count;
 
     const int row = rowCount();
     m_bytes += tile.bytes;
@@ -392,6 +394,13 @@ void MapTileManager::removeRow(int row) {
     }
     endRemoveRows();
     m_bytes -= tile.bytes;
+}
+
+/** Tiles of other maps are only useful as long as they are in view */
+void MapTileManager::removeOutdated() {
+    for (int row = rowCount() - 1; row >= 0; row--) {
+        if (!m_tiles[row].visible && m_tiles[row].maps != m_maps_count) removeRow(row);
+    }
 }
 
 void MapTileManager::clear() {
@@ -426,6 +435,7 @@ void MapTileManager::updateVisibility() {
         tile.visible = is_visible;
         emit dataChanged(index(row), index(row), {VisibleRole});
     }
+    removeOutdated();
     m_visible_count = std::ranges::count_if(m_tiles, [this](const Tile &tile) { return isShown(tile); });
     emit tilesChanged();
 }

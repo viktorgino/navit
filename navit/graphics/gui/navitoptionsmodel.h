@@ -117,7 +117,7 @@ class NavitMapsModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 
    private:
-    std::vector<Map> m_maps;
+    MapCollection m_maps;
 };
 
 class NavitVehicleProfilesModel : public NavitOptionsModel {

@@ -116,7 +116,10 @@ class NavitSearchModel : public QAbstractListModel {
     QTimer m_delay;
     bool m_best_first = false;
 
+    std::vector<MapId> m_searched; /**< The maps of the last search */
+
     void search();
+    void updateMaps();
     void clearResults();
     void updateCenter();
     void sortResults();

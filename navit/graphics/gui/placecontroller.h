@@ -1,8 +1,5 @@
 #pragma once
 
-#include <memory>
-#include <vector>
-
 #include <QObject>
 #include <QPoint>
 #include <QPointer>
@@ -10,25 +7,8 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/core_thread.h"
 #include "core/search_service.h"
 #include "navitcontroller.h"
-
-/** @brief Gets the maps for a search without waiting for the core thread, which it belongs to */
-class MapsReader : public QObject {
-    Q_OBJECT
-
-   public:
-    explicit MapsReader(NavitInterface &navit) : m_navit(navit) {}
-    /** @param request Is given back with the result */
-    void read(int request) { emit mapsRead(request, m_navit.get_mapset().maps()); }
-
-   signals:
-    void mapsRead(int request, const std::vector<Map> &maps);
-
-   private:
-    NavitInterface &m_navit;
-};
 
 /**
  * @brief The place on the map that the user has selected, for QML
@@ -87,14 +67,12 @@ class PlaceController : public QObject {
 
    private:
     QPointer<NavitController> m_navit;
-    std::unique_ptr<MapsReader, CoreObjectDeleter> m_reader;
     SearchService m_service;
-    int m_request = 0; /**< Of the current place, to ignore the maps that were requested for another one */
     MapCoord m_place;
     QString m_position, m_name, m_address;
     bool m_searching = false;
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 
-    void search(int request, const std::vector<Map> &maps);
+    void search();
     void showAddress(const QString &address);
 };

@@ -4,6 +4,7 @@
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTimer>
+#include <mutex>
 
 #include "core/cached_file.h"
 #include "core/core_thread.h"
@@ -427,7 +428,7 @@ class TestGui : public QObject {
             const struct pcoord c = place(lat, lng);
             return QPoint(c.x, c.y);
         };
-        const RecordingMap::Log &log = *RecordingMapFactory::log;
+        RecordingMap::Log &log = *RecordingMapFactory::log;
         const int before = log.count(QThread::currentThreadId());
         const QPointF center(m_window->width() * 0.6, m_window->height() * 0.4); /* next to the sheet */
         m_window->grabWindow();
@@ -439,15 +440,15 @@ class TestGui : public QObject {
             struct pcoord start = place(48.0970, 11.4993);
             m_navit->set_position(&start);
         };
-        QSemaphore finish;
-        const auto navigate = [&](bool is_blocked) {
+        std::unique_lock<std::shared_mutex> slow_map;
+        const auto navigate = [&](bool is_slow) {
             const QPoint selected = controller->coordinate();
             const QQuickItem *button = m_gui.findButton("Navigate");
             QVERIFY(button);
             m_gui.click(button);
-            if (is_blocked) {
+            if (is_slow) {
                 QVERIFY(controller->isSearching());
-                finish.release();
+                slow_map.unlock();
             }
             QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
             QVERIFY(!sheet->isVisible());
@@ -468,8 +469,7 @@ class TestGui : public QObject {
         QVERIFY(!pin->isVisible());
         start_far_away();
         if (QTest::currentTestFailed()) return;
-        const QSemaphoreReleaser releaser(finish); /* also if something fails before */
-        CoreThread::run([&] { finish.acquire(); });
+        slow_map = log.stop();
         QTest::mouseClick(m_window, Qt::RightButton, {}, center.toPoint());
         QVERIFY(sheet->isVisible());
         QVERIFY(pin->isVisible());

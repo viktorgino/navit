@@ -459,6 +459,18 @@ RouteSolver::Endpoint RouteSolver::endpointAt(uint32_t edge, const ClosestPoint 
     };
 }
 
+/** The direction of the vehicle on the street where the route starts: 1 = along it, -1 = against it, 0 = unknown */
+int RouteSolver::startDirection(const Endpoint &start) const {
+    const RoutePosition &vehicle = m_request.start;
+    if (!vehicle.lostStreet || !vehicle.heading) return vehicle.streetDirection;
+    constexpr double maxAngle = 60; /* it may as well be a crossing street otherwise */
+    const std::span<const Point2i> coords = line(*m_graph, m_graph->edges[start.edge]);
+    const auto segment = static_cast<std::size_t>(start.segment);
+    const double angle =
+        std::abs(std::remainder(*vehicle.heading - bearing(coords[segment], coords[segment + 1]), 360));
+    return angle <= maxAngle ? 1 : angle >= 180 - maxAngle ? -1 : 0;
+}
+
 RouteSegment RouteSolver::segment(uint32_t index, PointList coords, int length, int direction, int leg) const {
     const RouteGraph::EdgeData &edge = m_graph->edges[index];
     const RouteTrafficPenalty *traffic = penalty(edge.item, direction);
@@ -603,6 +615,7 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled, std:
     const auto isCanceled = [&] { return canceled && canceled->load(std::memory_order_relaxed); };
     Solution ret;
     RouteResult &route = ret.route;
+    route.maps = m_graph->maps;
     route.pro = m_graph->pro;
     route.startPos = m_request.start.point;
     route.waypoints = m_request.waypoints;
@@ -626,14 +639,14 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled, std:
         }
     }
     else {
-        int direction = m_request.start.streetDirection;
+        int direction = 0;
         for (std::size_t leg = 0; leg < legs; ++leg) {
             if (isCanceled()) return ret;
             const std::optional<Endpoint> &from = endpoint(leg, canceled), &to = endpoint(leg + 1, canceled);
-            if (leg == 0 && m_otherStart) {
-                /* it is the one on the street of the vehicle */
-                direction = 0;
-                ret.otherStart = true;
+            if (leg == 0) {
+                /* it isn't known on another street than the one of the vehicle */
+                ret.otherStart = m_otherStart;
+                if (from && !m_otherStart) direction = startDirection(*from);
             }
             if (!from || !to || !solveLeg(*from, *to, direction, static_cast<int>(leg), ret, canceled)) {
                 if (isCanceled()) return ret;

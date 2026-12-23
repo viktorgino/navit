@@ -160,10 +160,10 @@ class TestMap : public QObject {
         for (size_t result : results) QCOMPARE(result, expected);
     }
 
-    void mapSetHasTheEnabledMaps() {
+    void collectionHasTheEnabledMaps() {
         Map sample = MapFixture::open("binfile", "sample_test.bin");
         const Map search = MapFixture::open("binfile", "search_test.bin");
-        const MapSet maps({sample, search});
+        const MapCollection maps({sample, search});
         /* a copy of a map is the same map */
         sample.setActive(false, MapUse::Search);
 
@@ -177,7 +177,7 @@ class TestMap : public QObject {
         QCOMPARE(maps.maps().size(), size_t(1));
         QCOMPARE(maps.maps(MapUse::Route).size(), size_t(1));
         QCOMPARE(maps.maps(MapUse::Any).size(), size_t(2));
-        QVERIFY(MapSet().maps().empty());
+        QVERIFY(MapCollection().maps().empty());
     }
 
     void findsAddress() {
@@ -314,9 +314,27 @@ class TestMap : public QObject {
         for (const ItemContent &expected : all) {
             QVERIFY(single->find({expected.ref.id_hi, expected.ref.id_lo}));
             QVERIFY(ItemContent::read(*single) == expected);
-            const SingleItem item(expected.ref);
+            const SingleItem item(std::span(&map, 1), expected.ref);
             QVERIFY(item);
         }
+    }
+
+    /* the memory of a closed map is often used for the next one, so an address would be the same */
+    void itemsOfAClosedMapAreNeverTheOnesOfAnother() {
+        std::vector<ItemRef> last;
+        for (int i = 0; i < 20; i++) {
+            const Map map = MapFixture::open("binfile", "search_test.bin");
+            std::vector<ItemRef> items;
+            for (const ItemContent &item : read(map)) items.push_back(item.ref);
+            QVERIFY(!items.empty());
+            for (std::size_t j = 0; j < last.size(); j++) {
+                QCOMPARE(items[j].id_lo, last[j].id_lo);
+                QVERIFY(items[j] != last[j]);
+                QVERIFY(!SingleItem(std::span(&map, 1), last[j]));
+            }
+            last = std::move(items);
+        }
+        QVERIFY(!SingleItem({}, last.front()));
     }
 };
 

@@ -58,7 +58,9 @@ class NavitPOIModel : public QAbstractListModel {
     QList<PoiResult> m_pois;
     SearchService m_service;
     bool m_around_vehicle = false;
+    PoiRequest m_request; /**< The last one */
 
+    void updateMaps();
     void addResults(const QList<PoiResult> &results);
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
     static QString label(const PoiResult &poi);

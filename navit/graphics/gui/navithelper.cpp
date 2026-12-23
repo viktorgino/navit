@@ -6,11 +6,7 @@
 
 #include "core/core_thread.h"
 
-std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
-    std::vector<Map> maps;
-    CoreThread::run([&] { maps = navit.get_mapset().maps(use); }, true);
-    return maps;
-}
+std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
 std::optional<MapCoord> NavitHelper::vehiclePlace(NavitInterface &navit) {
     const NavitVehicleState vehicle = navit.getVehicleState();

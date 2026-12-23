@@ -100,4 +100,16 @@ struct ManeuverPlace {
 NAVIT_CORE_EXPORT std::vector<RouteManeuver> find_maneuvers(
     const RouteResult &route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
 
+/**
+ * @brief Get the same route after its first waypoint was reached
+ *
+ * All segments stay as they are, also the ones that the vehicle has passed, and the way to the waypoint belongs to the
+ * next leg. If the driver has to turn there, that is a maneuver now.
+ *
+ * Reads the name of at most one street from the map.
+ *
+ * @param route Has more than one leg
+ */
+NAVIT_CORE_EXPORT RouteResult skip_waypoint(const RouteResult &route);
+
 Q_DECLARE_METATYPE(ManeuverAction)

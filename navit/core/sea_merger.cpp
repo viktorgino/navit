@@ -155,7 +155,7 @@ void LandCounter::read(const MapDriver &map, const SeaSquare &square, int limit)
 }
 
 SeaMerger::SeaMerger(std::vector<Source> sources, const CoordRect &area, int order)
-    : ItemReader(nullptr),
+    : ItemReader(MapId::None),
       m_sources(std::move(sources)),
       m_area(area),
       m_land_level(std::clamp(order + 4, 0, max_land_level)),

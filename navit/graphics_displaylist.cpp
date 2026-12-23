@@ -2,6 +2,7 @@
 #include "core/logging.h"
 
 #include <algorithm>
+#include <utility>
 
 #pragma region Init
 
@@ -15,7 +16,7 @@ void GraphicsDisplayList::set_transform(const Transform &trans) {
 }
 
 void GraphicsDisplayList::load_mapset(
-    const MapSet &mapset, const Transform &trans, Layout *layout, int async, int flags) {
+    const MapCollection &mapset, const Transform &trans, Layout *layout, int async, int flags) {
     const int order = trans.order();
 
     qCDebug(lcGraphics, "enter");
@@ -194,7 +195,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     if (!cancel && !m_cursor && m_trans) {
         const MapQuery query{
             .area = m_trans->visibleArea(), .pro = m_trans->pro(), .order = m_order, .merge_sea = true};
-        m_cursor.emplace(m_mapset.maps(), query);
+        m_cursor.emplace(std::exchange(m_mapset, {}).maps(), query);
     }
     while (!cancel && m_cursor) {
         const MapCursor::Step step = m_cursor->step();
@@ -213,6 +214,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
     }
     m_load_step.stop();
     m_cursor.reset();
+    m_mapset = {};
     busy = 0;
     if (cancel) return;
     append_route_items();

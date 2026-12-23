@@ -32,6 +32,9 @@ struct RouteState {
     RouteProgress progress;                   /**< Of this route */
     /** The one of the route, or `BuildingGraph` or `BuildingPath` while a new one is being calculated */
     RouteStatus status = RouteStatus::NoDestination;
+    /** The current maps have no route to the destinations, so the one of the last maps is still used. The driver should
+     * know that. See Router::setMaps(). */
+    bool outdated = false;
 };
 
 /**
@@ -57,7 +60,17 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     explicit Router(int destinationDistance = 50, QObject *parent = nullptr);
     ~Router() override;
 
-    void setMapSet(MapSet mapset);
+    /**
+     * @brief Use these maps from now on
+     *
+     * The current route is followed until there is one on the new maps. It also stays if there is none, or if that one
+     * begins or ends somewhere else because the streets there are missing. The status is `NotFound` then, and
+     * RouteState::outdated is set. The vehicle can follow it over all waypoints up to the last destination, but it is
+     * lost if the vehicle leaves it or if there are other destinations.
+     *
+     * The other routes() are calculated again.
+     */
+    void setMaps(MapCollection maps);
     void setProjection(projection pro);
     void setProfile(const VehicleProfile *profile);
     const VehicleProfile *profile() const { return m_profile ? &*m_profile : nullptr; }
@@ -164,6 +177,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     enum class Reason {
         LeftRoute, /**< The current route would be fine if the vehicle came back */
         Costs,     /**< The current route leads to the destinations, but there may be a better one */
+        Maps,      /**< The same, but it is on other maps. It is better than none if these have no route. */
         Request,   /**< The current route is for something else */
     };
 
@@ -177,7 +191,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::shared_ptr<std::atomic<bool>> m_canceled;
     std::shared_ptr<std::atomic<bool>> m_alternativesCanceled; /**< `nullptr` if none are being calculated */
 
-    MapSet m_mapset;
+    MapCollection m_maps;
     projection m_pro = projection_mg;
     std::optional<VehicleProfile> m_profile;
     RouteOptions m_options;
@@ -201,6 +215,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::shared_ptr<const RouteLocator> m_locator; /**< Has the current route, is never `nullptr` */
     RouteProgress m_progress;
     RouteStatus m_status = RouteStatus::NoDestination;
+    bool m_outdated = false;                                  /**< See RouteState::outdated */
     std::vector<std::shared_ptr<const RouteResult>> m_routes; /**< See routes() */
 
     RouteFollower m_follower; /**< Of the current route, only used by the thread of the router */
@@ -238,4 +253,12 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      */
     bool useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower);
     void applyEmptyRoute(RouteStatus status);
+    /** Destroy it on the other thread, the next calculation makes a new one */
+    void dropGraph();
+    /** Whether a route is on maps that were replaced. One that is only switched off doesn't matter. */
+    bool isOnOldMaps(const RouteResult &route) const;
+    /** Whether a route begins or ends much farther from the places it is for than the current one */
+    bool leadsElsewhere(const RouteResult &route) const;
+    /** Go on with the current route behind its first waypoint. The new maps may not have the rest of it. */
+    void passWaypoint(std::vector<RouteWaypoint> next, bool async);
 };

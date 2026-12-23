@@ -108,11 +108,11 @@ class TestDisplayList : public QObject {
         view.setScreenSize(800, 600);
         QVERIFY(view.visibleArea().intersects(west.area()) && view.visibleArea().intersects(east.area()));
         GraphicsDisplayList dl(graphics);
-        dl.load_mapset(MapSet({maps[0]}), view, &layout, 0, 0);
+        dl.load_mapset(MapCollection({maps[0]}), view, &layout, 0, 0);
         QCOMPARE(dl.get_items(type_poly_water_tiled)->size(), size_t(1));
         const size_t single = dl.get_items(type_street_1_city)->size();
         QVERIFY(single > 0);
-        dl.load_mapset(MapSet(maps), view, &layout, 0, 0);
+        dl.load_mapset(MapCollection(maps), view, &layout, 0, 0);
         QCOMPARE(dl.get_items(type_poly_water_tiled)->size(), size_t(0));
         QVERIFY(dl.get_items(type_street_1_city)->size() > single);
     }
@@ -171,7 +171,7 @@ class TestDisplayList : public QObject {
     class TestItem : public ItemReader {
        public:
         TestItem(ItemType type, std::vector<Attribute> attributes)
-            : ItemReader(nullptr), m_attributes(std::move(attributes)) {
+            : ItemReader(MapId::None), m_attributes(std::move(attributes)) {
             m_item.type = type;
         }
         Step next() override { return Step::End; }

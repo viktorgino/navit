@@ -20,13 +20,13 @@ PlaceController::PlaceController(QObject *parent) : QObject(parent) {
 void PlaceController::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     clear();
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
-    m_reader.reset();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
-        m_reader.reset(new MapsReader(navit->getNavit()));
-        connect(m_reader.get(), &MapsReader::mapsRead, this, &PlaceController::search);
-        CoreThread::adopt(m_reader.get());
+        /* the last maps may not have the address, and shouldn't be used any longer */
+        connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, [this] {
+            if (m_searching) search();
+        });
     }
     emit navitChanged();
 }
@@ -46,11 +46,10 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
     m_searching = name.isEmpty();
     emit placeChanged();
     emit addressChanged();
-    if (m_searching) CoreThread::run([reader = m_reader.get(), request = m_request] { reader->read(request); });
+    if (m_searching) search();
 }
 
 void PlaceController::clear() {
-    m_request++;
     m_service.cancel();
     m_label_timer.stop();
     if (m_position.isEmpty()) return;
@@ -63,9 +62,7 @@ void PlaceController::clear() {
     emit addressChanged();
 }
 
-void PlaceController::search(int request, const std::vector<Map> &maps) {
-    if (request == m_request) m_service.findAddress(maps, m_place);
-}
+void PlaceController::search() { m_service.findAddress(m_navit->getNavit().getMaps().maps(), m_place); }
 
 void PlaceController::showAddress(const QString &address) {
     m_address = address;

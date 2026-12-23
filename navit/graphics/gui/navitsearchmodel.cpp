@@ -54,7 +54,10 @@ int NavitSearchModel::rowCount(const QModelIndex &parent) const { return parent.
 void NavitSearchModel::setNavit(NavitController *navitController) {
     if (m_navit == navitController) return;
     m_service.cancel();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navitController;
+    if (m_navit)
+        connect(&m_navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, &NavitSearchModel::updateMaps);
     if (navitController) reset();
     emit navitChanged();
 }
@@ -129,7 +132,23 @@ void NavitSearchModel::search() {
     updateCenter();
     SearchRequest request{.level = static_cast<SearchLevel>(m_type), .text = query};
     if (m_type != SearchCountry) request.parent = m_selected[m_type - 1];
-    m_service.search(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), std::move(request));
+    std::vector<Map> maps = NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search);
+    m_searched.resize(maps.size());
+    std::ranges::transform(maps, m_searched.begin(), &Map::id);
+    m_service.search(std::move(maps), std::move(request));
+}
+
+/** A step whose result was on another map can't be used any more */
+void NavitSearchModel::updateMaps() {
+    const std::vector<Map> maps = NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search);
+    if (std::ranges::equal(maps, m_searched, {}, &Map::id)) return;
+    for (int step = SearchCountry; step < m_type; step++) {
+        const MapId map = m_selected[step] ? m_selected[step]->item.map : MapId::None;
+        if (map == MapId::None || find_map(maps, map)) continue;
+        setSearchType(static_cast<SearchType>(step));
+        return;
+    }
+    search();
 }
 
 void NavitSearchModel::setSearchQuery(const QString &query) {

@@ -17,7 +17,7 @@
  */
 class BinfileReader : public ItemReader {
    public:
-    BinfileReader(const MapDriver *map, const TileArchive &archive) : ItemReader(map), m_archive(archive) {}
+    BinfileReader(MapId map, const TileArchive &archive) : ItemReader(map), m_archive(archive) {}
 
     /** @brief Read the index and the tiles that it refers to, except for the ones that are outside of the selection */
     void start(const std::optional<MapSelection> &selection);
