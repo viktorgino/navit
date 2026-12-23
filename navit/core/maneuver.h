@@ -72,7 +72,8 @@ struct ManeuverPlace {
     Point2i position{}; /**< In projection_mg */
     int remainingDistance =
         0; /**< From there to the last destination in meters, like RouteProgress::remainingDistance */
-    int announceDistance = 0; /**< AnnounceThreshold::level1, it is shown from there on */
+    /** AnnounceThreshold::level1 of the maneuver or of the road before it, it is shown from there on */
+    int announceDistance = 0;
 
     bool operator==(const ManeuverPlace &) const = default;
 };

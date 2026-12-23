@@ -181,11 +181,13 @@ std::vector<ManeuverPlace> Navigation::placesAhead(const RouteResult &route, con
             it->action == ManeuverAction::Straight || it->action == ManeuverAction::MergeLeft ||
             it->action == ManeuverAction::MergeRight)
             continue;
+        /* a roundabout is only announced shortly before it, that is too late for the view on a fast road */
+        const enum item_type road = route.segments[it->segment].item.type;
         ret.push_back(
             {.position =
                  route.pro == projection_mg ? it->position : convert_projection(it->position, route.pro, projection_mg),
              .remainingDistance = route.totalDistance - it->distanceTo,
-             .announceDistance = announceThreshold(it->roadType).level1});
+             .announceDistance = std::max(announceThreshold(it->roadType).level1, announceThreshold(road).level1)});
         if (it->segment >= progress.segment) count++;
     }
     return ret;

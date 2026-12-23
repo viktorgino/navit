@@ -318,6 +318,12 @@ class TestNavigation : public QObject {
         router.setPosition(makePoint(48.1030, 11.5050), projection_mg, false);
         QCOMPARE(actions(), (QList{RoundaboutExit, Arrive}));
         QCOMPARE_LT(nav.nextManeuver()->distance, distance);
+        /* the map shows it as early as other maneuvers on the road before it */
+        nav.setAnnounceThreshold(type_street_3_city, {100, 400, 1000});
+        QCOMPARE(nav.nextManeuver()->announceAt.level1, 100);
+        QCOMPARE(nav.placesAhead(*router.result(), router.state().progress).front().announceDistance, 400);
+        nav.setAnnounceThreshold(type_street_3_city, {10, 50, 100});
+        QCOMPARE(nav.placesAhead(*router.result(), router.state().progress).front().announceDistance, 100);
         /* that one isn't shown before, either */
         QCOMPARE(nav.placesAhead(*router.result(), router.state().progress).size(), size_t(2));
         for (const auto &[lat, lng] : {std::pair(48.1045, 11.5055), std::pair(48.1055, 11.5055)}) {
