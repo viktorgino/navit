@@ -47,3 +47,7 @@ cmake -B build -DNAVIT_BUILD_VALHALLA_PROBE=ON -DVALHALLA_SOURCE=<valhalla> -DVA
 cmake --build build --target valhalla_probe
 valhalla_probe valhalla.json '{"costing":"auto","locations":[{"lat":51.48,"lon":-3.18},{"lat":53.31,"lon":-4.63}]}' wales.bin
 ```
+
+With several requests all of them are calculated in one process, as in a program that keeps running, and the details are
+about the last one. **Measure with this program and not with the Python package:** a new Python process needs about
+70 ms more for its first route.

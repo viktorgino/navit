@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -99,7 +100,8 @@ RouteResult convert(const valhalla::Trip &trip) {
             segment.item.type = item_type(edge);
             segment.coords.assign(shape.begin() + edge.begin_shape_index(), shape.begin() + edge.end_shape_index() + 1);
             segment.length = static_cast<int>(std::lround(edge.length_km() * 1000));
-            /* with the time for the turn at its end */
+            /* Valhalla counts the time for a turn to the edge after it, so this is the turn into this segment and the
+             * drive to its end. The time to a maneuver doesn't have the wait at its junction yet. */
             segment.duration = static_cast<int>(std::lround(
                 (leg.node(i + 1).cost().elapsed_cost().seconds() - leg.node(i).cost().elapsed_cost().seconds()) * 10));
             segment.speed = static_cast<int>(std::lround(edge.speed()));
@@ -209,37 +211,57 @@ void find_in_map(const valhalla::Trip &trip, const RouteResult &route, const std
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
-    if (argc < 3) {
-        std::fprintf(stderr, "valhalla_probe <valhalla.json> <request as json> [map.bin]...\n");
+    std::vector<const char *> requests;
+    PluginRegistry::instance().add("map_binfile");
+    std::vector<Map> maps;
+    for (int i = 2; i < argc; i++) {
+        if (argv[i][0] == '{') {
+            requests.push_back(argv[i]);
+            continue;
+        }
+        Map map = Map::open({.type = "binfile", .path = QString::fromLocal8Bit(argv[i])});
+        if (!map) {
+            std::fprintf(stderr, "Can't open the map %s\n", argv[i]);
+            return 2;
+        }
+        maps.push_back(std::move(map));
+    }
+    if (requests.empty()) {
+        std::fprintf(stderr, "valhalla_probe <valhalla.json> <request as json>... [map.bin]...\n");
         return 2;
     }
-    const Memory idle = Memory::now();
-    valhalla::tyr::actor_t actor(valhalla::config(argv[1]), false);
-    valhalla::Api api;
-    QElapsedTimer timer;
-    for (const char *what : {"first", "again"}) {
-        api.Clear();
+    try {
+        const Memory idle = Memory::now();
+        valhalla::tyr::actor_t actor(valhalla::config(argv[1]), false);
+        valhalla::Api api;
+        QElapsedTimer timer;
+        /* All of them in this process, as in a program that keeps running: only the first one is a cold start */
+        for (const char *request : requests) {
+            api.Clear();
+            timer.start();
+            const std::string json = actor.route(request, nullptr, &api);
+            const double ms = timer.nsecsElapsed() / 1e6;
+            actor.cleanup();
+            const Memory memory = Memory::now();
+            std::printf(
+                "route: %.1f ms; above idle: %.1f MB resident now, %.1f MB at most, %.1f MB allocated\n", ms,
+                memory.resident - idle.resident, memory.peak - idle.resident, memory.allocated - idle.allocated);
+            std::fflush(stdout);
+        }
+
+        /* The rest is about the last one */
         timer.start();
-        const std::string json = actor.route(argv[2], nullptr, &api);
-        const double ms = timer.nsecsElapsed() / 1e6;
-        actor.cleanup();
-        const Memory memory = Memory::now();
+        const RouteResult route = convert(api.trip());
         std::printf(
-            "%s: %.1f ms; above idle: %.1f MB resident now, %.1f MB at most, %.1f MB allocated\n", what, ms,
-            memory.resident - idle.resident, memory.peak - idle.resident, memory.allocated - idle.allocated);
+            "RouteResult: %zu segments, %.1f km, %.1f min, %.2f ms to convert\n", route.segments.size(),
+            route.totalDistance / 1000.0, route.totalTime / 600.0, timer.nsecsElapsed() / 1e6);
+        if (route.totalDistance <= 0) return 0; /* start and destination are the same place */
+        print_extras(api.trip());
+        if (!maps.empty()) find_in_map(api.trip(), route, maps);
+    } catch (const std::exception &error) {
+        /* no route, a wrong request or a missing file */
+        std::fflush(stdout);
+        std::fprintf(stderr, "Valhalla: %s\n", error.what());
+        return 1;
     }
-    if (!api.trip().routes_size()) return 1;
-
-    timer.start();
-    const RouteResult route = convert(api.trip());
-    std::printf(
-        "RouteResult: %zu segments, %.1f km, %.1f min, %.2f ms to convert\n", route.segments.size(),
-        route.totalDistance / 1000.0, route.totalTime / 600.0, timer.nsecsElapsed() / 1e6);
-    print_extras(api.trip());
-
-    std::vector<Map> maps;
-    PluginRegistry::instance().add("map_binfile");
-    for (int i = 3; i < argc; i++)
-        maps.push_back(Map::open({.type = "binfile", .path = QString::fromLocal8Bit(argv[i])}));
-    if (!maps.empty()) find_in_map(api.trip(), route, maps);
 }
