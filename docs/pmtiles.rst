@@ -1,0 +1,57 @@
+Vector tiles (PMTiles)
+----------------------
+
+Navit can also draw maps that consist of vector tiles, in a single file with the ending ``.pmtiles``. They show the
+heights of buildings, are read faster than a binfile, and have no gaps in the streets that are drawn from far away. They
+can only be drawn: routes, the search and the name of the current street need a binfile of the same region, too.
+
+.. code-block:: json
+
+  "mapsets": [
+      {"maps": [{"type": "pmtiles", "data": "$HOME/maps/wales.pmtiles"}]}
+  ]
+
+If there is also a binfile, both are drawn on top of each other for now.
+
+The file
+~~~~~~~~
+It is an archive of `PMTiles version 3 <https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md>`_ with
+`Mapbox Vector Tiles <https://github.com/mapbox/vector-tile-spec/tree/master/2.1>`_. Its directories and tiles are not
+compressed, or with gzip. The tiles have a projection for the whole world, and those of the zoom level 0 are all of it.
+
+Navit takes the tiles of the zoom level that is drawn. Not every level has to be there: the next higher one is used for
+one that is missing, and the highest one for everything above it. The highest possible level is 15.
+
+Attributes
+~~~~~~~~~~
+Maps of other programs, like the ones of Protomaps, can't be used, because Navit has to know the type of each feature.
+The names of the layers don't matter. Everything that isn't in this list is left out.
+
+============================== ===================================================================
+Attribute                      Meaning
+============================== ===================================================================
+``type``                       The name of the type in ``navit/item_def.h``, like ``street_2_city``. Types that this
+                               version of Navit doesn't know are left out.
+``name``                       What is written on the map
+``ref``                        The number of a road
+``housenumber``                The number of a house
+``oneway``                     1, or -1 against the direction of the line
+``roundabout``, ``tunnel``     Whether the street is one, or is in one
+``height``                     Of a building, in meters
+``levels``                     The number of floors, for buildings without ``height``
+============================== ===================================================================
+
+Borders of the tiles
+~~~~~~~~~~~~~~~~~~~~
+Lines and areas have to go further than the border of their tile, by at least 1/64 of its width, and are in the next tile
+as well. Navit cuts them off at the border, and can tell from the overlap that an area continues: there is no outline and
+no name where it was cut. Without an overlap these lines would be seen.
+
+Damaged files
+~~~~~~~~~~~~~
+A feature, a layer or a tile that is damaged is left out, and there is one message for the file in the log. Nothing in the
+file can make Navit use more memory than a fixed limit: 32 MB for a tile and 64 MB for its decoded content.
+
+The classes that read the file are in ``navit/map/pmtiles``: ``PmtilesArchive`` finds a tile in the file, ``VectorTile``
+has its decoded content, and ``PmtilesReader`` reads the items of an area. The decoded tiles are in the same cache as the
+data of all other maps, see ``map_cache_mb``.

@@ -91,7 +91,7 @@ class TestPlugins : public QObject {
     void staticPluginsAreKnown() {
         const QStringList types = PluginRegistry::instance().types<NavitMapFactory>();
 #ifdef NAVIT_TEST_STATIC_PLUGINS
-        QVERIFY(types.contains("binfile") && types.contains("textfile"));
+        QVERIFY(types.contains("binfile") && types.contains("pmtiles") && types.contains("textfile"));
 #else
         QCOMPARE(types, QStringList());
 #endif
@@ -114,7 +114,7 @@ class TestPlugins : public QObject {
 
         /* adding a plugin twice doesn't change anything */
         const QStringList types = registry.types<NavitMapFactory>();
-        QCOMPARE(types.size(), 2);
+        QCOMPARE(types.size(), 3);
         QVERIFY(registry.add("map_textfile"));
         QCOMPARE(registry.types<NavitMapFactory>(), types);
         QCOMPARE(registry.find<NavitMapFactory>("textfile"), factory);
