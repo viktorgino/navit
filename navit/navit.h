@@ -45,8 +45,6 @@ class Navit : public QObject, public NavitInterface {
     Navit(NavitConfig &navitConfig, QObject *parent = nullptr);
     ~Navit();
 
-    void load_dynamic_mapsets();
-
     /**
      * @brief Stop drawing and handling events. The objects used by the core thread can be destroyed afterwards.
      *
@@ -116,6 +114,18 @@ class Navit : public QObject, public NavitInterface {
     BookmarksStore &getBookmarks() override { return m_bookmarks; }
 
     // Other public functions
+    /**
+     * @brief Use other maps from now on, can be called from any thread
+     *
+     * Everybody gets them at once: the map, the search, the position, the route and the traffic. The route is
+     * calculated again, and the last one is followed until the new one is there. Maps that are in both collections stay
+     * as they are. The other ones are closed as soon as nobody is busy with them any more, usually when there is a new
+     * route.
+     *
+     * @param maps Should be opened by another thread than the one of the core or the user interface, see
+     * MapCollection::open()
+     */
+    void setMaps(const MapCollection &maps);
     void draw_async(int async);
     int get_ready();
     void draw_displaylist();
@@ -179,6 +189,7 @@ class Navit : public QObject, public NavitInterface {
 
     void requestDraw();
     void updateOtherRoutes();
+    void useMaps();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();

@@ -16,6 +16,7 @@
 #include <QPointingDevice>
 #include <algorithm>
 #include <memory>
+#include <mutex>
 
 #include "config_loader.h"
 #include "core/core_thread.h"
@@ -33,6 +34,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/gui/windowinsets.h"
 #include "navit.h"
+#include "recording_map.h"
 #include "runtime_paths.h"
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E, and three roads between two villages around 51.5 N 2 E */
@@ -1348,16 +1350,20 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(controller.label(), "First Street");
 
         /* but not forever */
+        const MapCollection maps = m_navit->getMaps();
+        const auto log = std::make_shared<RecordingMap::Log>();
+        m_navit->setMaps(MapCollection({Map(std::make_shared<RecordingMap>(maps.all()[0], log), {})}));
+        CoreThread::run([] {}, true);
         timer->setInterval(1);
-        QSemaphore finish;
-        CoreThread::run([&] { finish.acquire(); });
+        std::unique_lock slow_map(log->gate);
         controller.select({c.x, c.y});
         controller.requestLabel();
         QTRY_COMPARE(ready.size(), 3);
         QCOMPARE(controller.label(), controller.position());
-        finish.release();
+        slow_map.unlock();
         QTRY_COMPARE(controller.label(), "First Street");
         QCOMPARE(ready.size(), 3);
+        m_navit->setMaps(maps);
     }
 
     /** The delay of traffic.json is on the only street to the destination. It is ignored without NAVIT_ENABLE_TRAFFIC.

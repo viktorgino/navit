@@ -86,7 +86,7 @@ class GraphicsDisplayList {
     display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
-    MapCollection m_mapset;
+    MapCollection m_mapset;            /**< Only until there is a cursor, it isn't kept open by this then */
     std::optional<MapCursor> m_cursor; /**< Only while the map is being loaded */
     int m_flags = 0;                   /**< For drawing the map when it is loaded */
     CoreTimer m_load_step{[this] { do_draw(0, m_flags); }};

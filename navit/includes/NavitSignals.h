@@ -26,7 +26,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void layoutChanged();
     /** A layer of the current layout is shown or hidden, see NavitInterface::setLayerActive() */
     void layersChanged();
-    /** A map is used or not used any more, see NavitInterface::setMapActive() */
+    /** There are other maps, or one of them is used or not used any more, see NavitInterface::getMaps(). Who keeps one
+     * of the last maps should let it go now, its file can't be deleted on some systems as long as it is open. */
     void mapsChanged();
     /** See NavitInterface::getVehicleProfile() */
     void vehicleProfileChanged();

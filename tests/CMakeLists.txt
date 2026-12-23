@@ -105,6 +105,10 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # Other maps for the whole program
+    navit_add_test(test_map_swap testMapSwap.cpp testMapPlugin.h ../navit/navit.qrc)
+    set_target_properties(test_map_swap PROPERTIES AUTORCC ON)
+    target_link_libraries(test_map_swap PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # What the voice says while a vehicle of the program drives
     navit_add_test(test_voice_guidance testVoiceGuidance.cpp)
     target_link_libraries(test_voice_guidance PRIVATE graphics_qt Qt6::Qml)

@@ -604,7 +604,10 @@ int Navit::init() {
     qCInfo(lcCore, "Initializing graphics");
     qCInfo(lcCore, "Setting Vehicle");
     use_vehicle();
-    load_dynamic_mapsets();
+    if (m_plugins.getMaps().all().empty())
+        qCCritical(lcCore) << "There is no map. Please add one to \"mapsets\" in navit.json.";
+    useMaps();
+    resume_navigation();
     if (Router *router = m_plugins.getRoute()) {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
         connect(
@@ -632,26 +635,34 @@ int Navit::init() {
     return 0;
 }
 
-void Navit::load_dynamic_mapsets() {
-    qCInfo(lcCore, "Adding dynamic maps to mapset");
-    if (m_plugins.getMaps().all().empty())
-        qCCritical(lcCore) << "There is no map. Please add one to \"mapsets\" in navit.json.";
-
-    const MapCollection mapset = m_plugins.getMaps();
+/** Give the maps to everybody who doesn't ask for them each time */
+void Navit::useMaps() {
+    const MapCollection maps = m_plugins.getMaps();
     if (Router *router = m_plugins.getRoute()) {
-        router->setMaps(mapset);
+        router->setMaps(maps);
         router->setProjection(m_trans.pro());
     }
     if (Tracking *tracking = m_plugins.getTracking()) {
-        tracking->setMaps(mapset);
+        tracking->setMaps(maps);
         if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
 #ifdef NAVIT_ENABLE_TRAFFIC
-    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMaps(mapset);
+    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMaps(maps);
 #endif
+}
 
-    resume_navigation();
+void Navit::setMaps(const MapCollection &maps) {
+    CoreThread::run([this, maps] {
+        if (m_plugins.getMaps() == maps) return;
+        qCInfo(lcCore) << "Using" << maps.all().size() << "maps";
+        m_plugins.setMaps(maps);
+        /* it would continue with the old ones */
+        m_displaylist.draw_cancel();
+        useMaps();
+        emit m_signals.mapsChanged();
+        requestDraw();
+    });
 }
 
 void Navit::setMapActive(Map map, bool active) {

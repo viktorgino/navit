@@ -95,7 +95,10 @@ class NavitSearchModel : public QAbstractListModel {
     SearchService m_service;
     QTimer m_delay;
 
+    std::vector<MapId> m_searched; /**< The maps of the last search */
+
     void search();
+    void updateMaps();
     void clearResults();
     void selectDefaultCountry();
     void addResults(const QList<SearchResult> &results);

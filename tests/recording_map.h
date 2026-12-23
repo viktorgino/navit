@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 
 #include <QThread>
 
@@ -19,6 +20,8 @@ class RecordingMap : public MapDriver {
     struct Log {
         /** Called before each item, on the thread that reads it */
         std::function<void()> beforeItem = [] {};
+        /** Nobody gets another item as long as a test has locked it, like on a slow disk */
+        std::shared_mutex gate;
 
         void add() {
             {
@@ -26,6 +29,7 @@ class RecordingMap : public MapDriver {
                 m_items[QThread::currentThreadId()]++;
             }
             beforeItem();
+            std::shared_lock wait(gate);
         }
         /** The number of items, and of attempts to read more of them */
         int count() const {

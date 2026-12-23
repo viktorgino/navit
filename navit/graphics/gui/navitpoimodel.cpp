@@ -7,7 +7,10 @@ NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
 void NavitPOIModel::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     reset();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
+    if (m_navit)
+        connect(&m_navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, &NavitPOIModel::updateMaps);
     emit navitChanged();
 }
 
@@ -56,12 +59,19 @@ void NavitPOIModel::search(QString filter, int screenX, int screenY, int distanc
         screenX = navit.get_width() / 2;
         screenY = navit.get_height() / 2;
     }
-    PoiRequest request{
+    m_request = {
         .center = {to_point2i(NavitHelper::positionToCoord(navit, screenX, screenY)), navit.get_trans()->pro()},
         .distance = static_cast<double>(distance),
     };
-    if (!filter.isEmpty()) request.type = ItemType::fromName(filter.toUtf8().constData());
-    m_service.searchPois(NavitHelper::mapFiles(navit), std::move(request));
+    if (!filter.isEmpty()) m_request.type = ItemType::fromName(filter.toUtf8().constData());
+    m_service.searchPois(NavitHelper::mapFiles(navit), m_request);
+}
+
+/** What was found stays, it doesn't need the maps any more. Only a search that isn't finished begins again. */
+void NavitPOIModel::updateMaps() {
+    if (!m_service.isRunning()) return;
+    reset();
+    m_service.searchPois(NavitHelper::mapFiles(m_navit->getNavit()), m_request);
 }
 
 void NavitPOIModel::addResults(const QList<PoiResult> &results) {
