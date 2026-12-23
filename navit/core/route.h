@@ -25,8 +25,8 @@ enum class RouteStatus {
     NoDestination = 0,
     DestinationSet = 1,
     NotFound = 3,
-    BuildingPath = 5,
-    BuildingGraph = 13,
+    BuildingPath = 5,   /**< Is calculated again, with what the last calculation has read */
+    BuildingGraph = 13, /**< Is calculated from the beginning */
     Done = 17,
 };
 
@@ -126,6 +126,7 @@ struct RouteProgress {
 struct NAVIT_CORE_EXPORT RouteResult {
     uint64_t number = 0; /**< Different for each route of a router, 0 if it wasn't published by one */
     RouteStatus status = RouteStatus::NoDestination;
+    QString error; /**< Why there is no route, for the user. Empty if there is nothing special to tell. */
     projection pro = projection_mg;
     std::vector<Map>
         maps; /**< The ones it was calculated with. They stay open, so that the segments can be read again. */
