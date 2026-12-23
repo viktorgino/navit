@@ -31,10 +31,15 @@ struct Router::Task {
     RoutingBackend::Task task;
 };
 
+struct Router::MoreRoutes {
+    std::shared_ptr<RoutingBackend> backend; /**< Has to exist longer than its routes */
+    std::shared_ptr<RoutingBackend::MoreRoutes> routes;
+};
+
 struct Router::Calculated {
     std::shared_ptr<const RouteLocator> route;
     std::shared_ptr<const RoutingBackend::Kept> kept;
-    std::shared_ptr<RoutingBackend::MoreRoutes> alternatives; /**< `nullptr` if they aren't wanted */
+    std::optional<MoreRoutes> alternatives; /**< Only if they are wanted. The backend may not have any. */
 };
 
 Router::Router(int destinationDistance, QObject *parent)
@@ -340,10 +345,9 @@ Router::Task Router::makeTask(bool startOver) {
 Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *canceled) {
     RoutingBackend::Answer answer = task.backend->calculate(task.task, canceled);
     if (canceled && canceled->load(std::memory_order_relaxed)) return {};
-    return {
-        .route = prepare(std::move(answer.route)),
-        .kept = std::move(answer.kept),
-        .alternatives = std::move(answer.more)};
+    Calculated ret{.route = prepare(std::move(answer.route)), .kept = std::move(answer.kept), .alternatives = {}};
+    if (task.task.wantsMore) ret.alternatives = {.backend = task.backend, .routes = std::move(answer.more)};
+    return ret;
 }
 
 void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
@@ -420,7 +424,7 @@ void Router::applyRoute(Calculated calculated, bool async) {
     }
     emit progressChanged(state().progress);
     if (calculated.alternatives && !m_pending && result() == route)
-        findAlternatives(std::move(calculated.alternatives), async);
+        findAlternatives(std::move(*calculated.alternatives), async);
 }
 
 bool Router::useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower) {
@@ -448,14 +452,16 @@ void Router::applyEmptyRoute(RouteStatus status) {
     empty.pro = m_pro;
     empty.status = status;
     empty.waypoints = m_waypoints;
-    applyRoute({.route = prepare(std::move(empty)), .kept = nullptr, .alternatives = nullptr}, false);
+    applyRoute({.route = prepare(std::move(empty)), .kept = nullptr, .alternatives = {}}, false);
 }
 
-void Router::findAlternatives(std::shared_ptr<RoutingBackend::MoreRoutes> alternatives, bool async) {
+void Router::findAlternatives(MoreRoutes alternatives, bool async) {
+    /* also if the backend can't look for them, it isn't asked again before the driver has changed something */
     m_wantsAlternatives = false;
+    if (!alternatives.routes) return;
     if (!async) {
         for (int i = 0; i < m_alternatives; ++i) {
-            std::optional<RouteResult> route = alternatives->next(nullptr);
+            std::optional<RouteResult> route = alternatives.routes->next(nullptr);
             if (!route) break;
             addAlternative(prepare(std::move(*route)));
         }
@@ -473,7 +479,7 @@ void Router::findAlternatives(std::shared_ptr<RoutingBackend::MoreRoutes> altern
                 Qt::QueuedConnection);
         };
         for (int i = 0; i < count; ++i) {
-            std::optional<RouteResult> route = alternatives->next(canceled.get());
+            std::optional<RouteResult> route = alternatives.routes->next(canceled.get());
             if (!route) break;
             post([this, locator = prepare(std::move(*route))] { addAlternative(locator); });
         }

@@ -58,8 +58,8 @@ struct RouteRequest {
  * calculates one route at a time, with calculate() or MoreRoutes::next(): the next calculation waits until the last one
  * has ended because it was canceled.
  *
- * A backend exists as long as somebody calculates with it, also if the router has got other maps in the meantime. So it
- * has to keep the maps open that it reads.
+ * A backend exists as long as somebody calculates with it or has its MoreRoutes, also if the router has got other maps
+ * in the meantime. So it has to keep the maps open that it reads. The last one who has it destroys it, on any thread.
  */
 class RoutingBackend {
    public:
@@ -67,7 +67,7 @@ class RoutingBackend {
      * @brief What a backend has made for one route, and can use again for a better one to the same places
      *
      * It never changes. The router keeps the one of the last calculation as long as the maps, the profile and the
-     * destinations are the same.
+     * destinations are the same. It can exist longer than the backend, so it must not use it.
      */
     class Kept {
        public:
@@ -114,7 +114,8 @@ class RoutingBackend {
 
     virtual ~RoutingBackend() = default;
 
-    /** @brief Whether the data has all of these places, so that a route between them can be expected. Has to be quick.
+    /**
+     * @brief Whether the data has all of these places, so that a route between them can be expected. Has to be quick.
      */
     virtual bool covers(std::span<const GeoCoord> places) const = 0;
     /** @brief Whether the data is for this kind of vehicle. Has to be quick. */

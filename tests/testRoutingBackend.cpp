@@ -44,6 +44,7 @@ class InventedBackend : public RoutingBackend {
     struct Log {
         std::atomic<int> calculations = 0, canceled = 0, attempts = 0;
         std::atomic<bool> closed = false;
+        std::atomic<bool> usedClosed = false; /**< The backend was gone while something was calculated */
         /** Nothing is finished as long as this is set, unless it is canceled */
         std::atomic<bool> stopped = false, stoppedMore = false;
         std::vector<Task> tasks; /**< Only to be read if nothing is calculated */
@@ -97,6 +98,7 @@ class InventedBackend : public RoutingBackend {
        public:
         Others(Map map, RouteRequest request, int count, std::shared_ptr<Log> log)
             : m_map(std::move(map)), m_request(std::move(request)), m_count(count), m_log(std::move(log)) {}
+        ~Others() override { m_log->usedClosed = m_log->usedClosed || m_log->closed; }
 
         std::optional<RouteResult> next(const std::atomic<bool> *canceled) override {
             ++m_log->attempts;
@@ -118,6 +120,7 @@ class InventedBackend : public RoutingBackend {
     static bool proceed(Log &log, const std::atomic<bool> &stopped, const std::atomic<bool> *canceled) {
         const auto isCanceled = [&] { return canceled && canceled->load(); };
         wait_until([&] { return !stopped || isCanceled(); });
+        if (log.closed) log.usedClosed = true;
         if (isCanceled()) ++log.canceled;
         return !isCanceled();
     }
@@ -425,7 +428,7 @@ class TestRoutingBackend : public QObject {
                     QVERIFY(wait_until([&] { return log->calculations == 1; }));
             }
             QCOMPARE(log->canceled.load(), 1);
-            QVERIFY(log->closed);
+            QVERIFY(log->closed && !log->usedClosed);
         }
     }
 
@@ -497,6 +500,32 @@ class TestRoutingBackend : public QObject {
         QCOMPARE(car.counts, std::vector<std::size_t>{1});
     }
 
+    void comesBackToTheRoute_data() { hasNoOtherRoutes_data(); }
+    /** The vehicle was only beside it for a moment, so there is no reason for another one */
+    void comesBackToTheRoute() {
+        QFETCH(int, others);
+        Car car(m_car, {.others = others}, 2);
+        car.goTo({stop(11.65)});
+        const Route route = car.router.result();
+        car.router.setPosition(at(11.55), projection_mg);
+        car.log->stopped = true;
+        car.router.setPosition(at(11.55, 48.12), projection_mg);
+        QVERIFY(wait_until([&] { return car.log->calculations == 2; }));
+        QVERIFY(!car.log->tasks.back().wantsMore);
+        car.router.setPosition(at(11.551), projection_mg);
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+        car.log->stopped = false;
+        car.wait();
+        QCOMPARE(car.log->canceled.load(), 1);
+        QCOMPARE(car.current, std::vector{route});
+
+        /* the user may want to choose again after he has changed something */
+        car.router.setOptions({RoadKind::Ferry});
+        car.wait();
+        QVERIFY(car.log->tasks.back().wantsMore);
+    }
+
     /** Its data stays open until the calculation has ended, and not longer */
     void mapIsReplacedDuringTheCalculation() {
         for (const bool more : {false, true}) {
@@ -518,7 +547,7 @@ class TestRoutingBackend : public QObject {
             QCOMPARE(car.router.hasPath(), more);
             car.wait();
             QCOMPARE(car.log->canceled.load(), 1);
-            QVERIFY(car.log->closed);
+            QVERIFY(car.log->closed && !car.log->usedClosed);
             QVERIFY(car.isOurs());
             car.current.clear();
             car.log->tasks.clear();

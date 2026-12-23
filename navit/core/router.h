@@ -236,10 +236,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     struct Task;
     Task makeTask(bool startOver);
     std::shared_ptr<RoutingBackend> chooseBackend(const RouteRequest &request) const;
+    struct MoreRoutes;
     struct Calculated;
     /** @brief Calculate a route on any thread. It isn't complete if it was canceled. */
     Calculated calculate(const Task &task, const std::atomic<bool> *canceled);
-    void findAlternatives(std::shared_ptr<RoutingBackend::MoreRoutes> alternatives, bool async);
+    void findAlternatives(MoreRoutes alternatives, bool async);
     void addAlternative(std::shared_ptr<const RouteLocator> locator);
     /** Forget the alternatives that the vehicle has left */
     void followAlternatives(const RoutePosition &position);
