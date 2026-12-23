@@ -9,9 +9,7 @@
 #include <QMetaObject>
 
 #include "core/geometry.h"
-#include "core/route_alternatives.h"
-#include "core/route_details.h"
-#include "core/route_solver.h"
+#include "core/graph_routing.h"
 #include "core/tracking.h"
 
 namespace {
@@ -29,18 +27,14 @@ constexpr double kMaxFarther = 200;
 }  // namespace
 
 struct Router::Task {
-    std::vector<Map> maps;
-    RouteRequest request;
-    std::shared_ptr<const RouteGraph> graph;   /**< `nullptr` to make a new one */
-    std::shared_ptr<const RouteResult> chosen; /**< Stay on this one, if there is one */
-    int stay = 0;                              /**< See RouteAlternatives::stayOn() */
-    bool wantsAlternatives = false;
+    std::shared_ptr<RoutingBackend> backend;
+    RoutingBackend::Task task;
 };
 
 struct Router::Calculated {
     std::shared_ptr<const RouteLocator> route;
-    std::shared_ptr<const RouteGraph> graph;
-    std::shared_ptr<RouteAlternatives> alternatives; /**< `nullptr` if they aren't wanted */
+    std::shared_ptr<const RoutingBackend::Kept> kept;
+    std::shared_ptr<RoutingBackend::MoreRoutes> alternatives; /**< `nullptr` if they aren't wanted */
 };
 
 Router::Router(int destinationDistance, QObject *parent)
@@ -56,9 +50,10 @@ Router::~Router() {
     m_pool.waitForDone();
 }
 
-void Router::setMaps(MapCollection maps) {
+void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBackend>> backends) {
     m_maps = std::move(maps);
-    dropGraph();
+    m_backends = std::move(backends);
+    dropKept();
     if (m_position && m_position->street && !m_maps.contains(m_position->street->map)) {
         m_position->street.reset();
         m_position->streetDirection = 0;
@@ -76,14 +71,9 @@ void Router::setMaps(MapCollection maps) {
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Maps, true, true);
 }
 
-void Router::dropGraph() {
-    std::shared_ptr<const RouteGraph> old;
-    {
-        std::lock_guard lock(m_mutex);
-        m_graph.swap(old);
-    }
-    /* the one of a long route takes some 10 ms, that would be a jerk */
-    if (old) m_pool.start([graph = std::move(old)] {});
+void Router::dropKept() {
+    /* the graph of a long route takes some 10 ms, that would be a jerk */
+    if (m_kept) m_pool.start([kept = std::exchange(m_kept, nullptr)] {});
 }
 
 bool Router::isOnOldMaps(const RouteResult &route) const {
@@ -115,7 +105,7 @@ bool Router::leadsElsewhere(const RouteResult &route) const {
 void Router::setProjection(projection pro) {
     if (m_pro == pro) return;
     m_pro = pro;
-    dropGraph();
+    dropKept();
     startAgain();
 }
 
@@ -124,7 +114,7 @@ void Router::setProfile(const VehicleProfile *profile) {
         m_profile = *profile;
     else
         m_profile.reset();
-    dropGraph();
+    dropKept();
     startAgain();
 }
 
@@ -136,12 +126,11 @@ void Router::startAgain() {
 
 void Router::setOptions(const RouteOptions &options, bool async) {
     if (m_options == options) return;
-    const bool needsMoreStreets = RouteGraph::hasMoreStreets(options) && !RouteGraph::hasMoreStreets(m_options);
+    const bool startOver = !m_kept || !m_kept->fits(m_options, options);
     m_options = options;
     m_chosen.reset();
     m_wantsAlternatives = true;
-    if (!m_waypoints.empty() && m_position && m_profile)
-        triggerUpdate(Reason::Costs, needsMoreStreets || !hasGraph(), async);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Costs, startOver, async);
 }
 
 void Router::setTrafficPenalties(std::vector<RouteTrafficPenalty> penalties, bool async) {
@@ -212,7 +201,7 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
             map_distance(m_pro, m_start.point, position.point) < kRetryDistance)
             return;
     }
-    triggerUpdate(Reason::LeftRoute, !hasGraph(), async);
+    triggerUpdate(Reason::LeftRoute, !m_kept, async);
 }
 
 void Router::setProgress(const RouteProgress &progress) {
@@ -316,11 +305,22 @@ void Router::computeSync() {
     applyRoute(calculate(makeTask(true), nullptr), false);
 }
 
+std::shared_ptr<RoutingBackend> Router::chooseBackend(const RouteRequest &request) const {
+    if (!m_backends.empty()) {
+        std::vector<GeoCoord> places;
+        for (const Point2i &point : request.points()) places.push_back(to_geo(request.pro, point));
+        for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
+            if (backend->hasProfile(request.profile) && backend->covers(places)) return backend;
+        }
+    }
+    /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
+    return std::make_shared<GraphRouting>(m_maps.maps(MapUse::Route));
+}
+
 /** The next route starts at the current position */
-Router::Task Router::makeTask(bool rebuildGraph) {
+Router::Task Router::makeTask(bool startOver) {
     m_start = *m_position;
-    return {
-        .maps = m_maps.maps(MapUse::Route),
+    RoutingBackend::Task task{
         .request =
             {.pro = m_pro,
              .start = m_start,
@@ -328,44 +328,25 @@ Router::Task Router::makeTask(bool rebuildGraph) {
              .profile = *m_profile,
              .options = m_options,
              .penalties = m_penalties},
-        .graph = rebuildGraph ? nullptr : graph(),
+        .kept = startOver ? nullptr : m_kept,
         .chosen = m_chosen,
         .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
-        .wantsAlternatives = wantsAlternatives(),
+        .wantsMore = wantsAlternatives(),
     };
+    std::shared_ptr<RoutingBackend> backend = chooseBackend(task.request);
+    return {.backend = std::move(backend), .task = std::move(task)};
 }
 
 Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *canceled) {
-    const auto isCanceled = [&] { return canceled && canceled->load(std::memory_order_relaxed); };
-    Calculated ret;
-    ret.graph = task.graph;
-    std::shared_ptr<RouteSolver> solver;
-    RouteSolver::Solution solution;
-    const auto solve = [&] {
-        solver = std::make_shared<RouteSolver>(ret.graph, task.request);
-        std::vector<RouteSolver::ExtraCost> extra;
-        if (task.chosen) extra = RouteAlternatives::stayOn(*task.chosen, *ret.graph, task.stay);
-        solution = solver->solve(canceled, extra);
-    };
-    if (ret.graph) solve();
-    /* the vehicle may be outside of the graph that was made for another start, or its street only seems to be
-     * unconnected because the small ones around it are missing */
-    const auto isOutside = [&] {
-        return solution.route.status == RouteStatus::NotFound ||
-               (solution.otherStart && !ret.graph->isDetailed(task.request.start.point));
-    };
-    if (!isCanceled() && (!ret.graph || isOutside())) {
-        ret.graph = RouteGraph::build(task.maps, task.request, canceled);
-        if (ret.graph) solve();
-    }
-    if (isCanceled()) return ret;
-    if (task.wantsAlternatives && solution.route.status == RouteStatus::Done)
-        ret.alternatives = std::make_shared<RouteAlternatives>(solver, solution, !task.chosen);
-    ret.route = prepare(std::move(solution.route), ret.graph.get(), canceled);
-    return ret;
+    RoutingBackend::Answer answer = task.backend->calculate(task.task, canceled);
+    if (canceled && canceled->load(std::memory_order_relaxed)) return {};
+    return {
+        .route = prepare(std::move(answer.route)),
+        .kept = std::move(answer.kept),
+        .alternatives = std::move(answer.more)};
 }
 
-void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
+void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
     if (reason == Reason::Costs && isOnOldMaps(*result())) reason = Reason::Maps;
     m_pending = std::max(m_pending.value_or(reason), reason);
     /* the driver hasn't seen them yet, or he can still choose one */
@@ -379,16 +360,16 @@ void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
         return;
     }
 
-    /* this may replace a calculation that would have made a new graph, the old one is for other destinations then */
-    rebuildGraph |= m_graphOutdated;
-    m_graphOutdated = rebuildGraph;
+    /* this may replace a calculation that has started over, what was kept before is for other destinations then */
+    startOver |= m_keptOutdated;
+    m_keptOutdated = startOver;
 
     cancel();
     const auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
-    setStatus(rebuildGraph ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
+    setStatus(startOver ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
-    m_pool.start([this, canceled, task = makeTask(rebuildGraph)] {
+    m_pool.start([this, canceled, task = makeTask(startOver)] {
         if (canceled->load(std::memory_order_relaxed)) return;
         Calculated calculated = calculate(task, canceled.get());
         if (canceled->load(std::memory_order_relaxed)) return;
@@ -403,24 +384,18 @@ void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
     });
 }
 
-std::shared_ptr<const RouteLocator> Router::prepare(
-    RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled) {
+std::shared_ptr<const RouteLocator> Router::prepare(RouteResult route) {
     route.number = ++m_lastNumber;
-    if (graph) add_route_details(route, *graph, canceled);
     route.maneuvers = find_maneuvers(route);
     return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
 }
 
 void Router::applyRoute(Calculated calculated, bool async) {
     const std::shared_ptr<const RouteResult> route = calculated.route->route();
-    m_graphOutdated = false;
+    m_keptOutdated = false;
     const bool isForMaps = std::exchange(m_pending, std::nullopt) == Reason::Maps;
     m_others.clear();
-    {
-        std::lock_guard lock(m_mutex);
-        /* the old one is destroyed later, without the lock */
-        m_graph.swap(calculated.graph);
-    }
+    m_kept.swap(calculated.kept);
     if (isForMaps && hasPath() && (route->status == RouteStatus::NotFound || leadsElsewhere(*route))) {
         {
             std::lock_guard lock(m_mutex);
@@ -473,16 +448,16 @@ void Router::applyEmptyRoute(RouteStatus status) {
     empty.pro = m_pro;
     empty.status = status;
     empty.waypoints = m_waypoints;
-    applyRoute({.route = prepare(std::move(empty), nullptr), .graph = nullptr, .alternatives = nullptr}, false);
+    applyRoute({.route = prepare(std::move(empty)), .kept = nullptr, .alternatives = nullptr}, false);
 }
 
-void Router::findAlternatives(std::shared_ptr<RouteAlternatives> alternatives, bool async) {
+void Router::findAlternatives(std::shared_ptr<RoutingBackend::MoreRoutes> alternatives, bool async) {
     m_wantsAlternatives = false;
     if (!async) {
         for (int i = 0; i < m_alternatives; ++i) {
-            std::optional<RouteResult> route = alternatives->next();
+            std::optional<RouteResult> route = alternatives->next(nullptr);
             if (!route) break;
-            addAlternative(prepare(std::move(*route), &alternatives->graph()));
+            addAlternative(prepare(std::move(*route)));
         }
         return;
     }
@@ -500,9 +475,7 @@ void Router::findAlternatives(std::shared_ptr<RouteAlternatives> alternatives, b
         for (int i = 0; i < count; ++i) {
             std::optional<RouteResult> route = alternatives->next(canceled.get());
             if (!route) break;
-            post([this, locator = prepare(std::move(*route), &alternatives->graph(), canceled.get())] {
-                addAlternative(locator);
-            });
+            post([this, locator = prepare(std::move(*route))] { addAlternative(locator); });
         }
         post([this] { m_alternativesCanceled.reset(); });
     });
@@ -581,11 +554,6 @@ std::shared_ptr<const RouteResult> Router::result() const {
 RouteState Router::state() const {
     std::lock_guard lock(m_mutex);
     return {m_locator->route(), m_progress, m_status, m_outdated};
-}
-
-std::shared_ptr<const RouteGraph> Router::graph() const {
-    std::lock_guard lock(m_mutex);
-    return m_graph;
 }
 
 bool Router::contains(const ItemRef &item) const {

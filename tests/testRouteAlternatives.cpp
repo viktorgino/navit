@@ -381,9 +381,8 @@ class TestRouteAlternatives : public QObject {
         QVERIFY(ok);
         QCOMPARE(car.router.routes().size(), std::size_t(3));
 
-        const auto graph = car.router.graph();
         const RouteRequest request{.start = {place(lat, fork - 0.009)}, .waypoints = {ends[0]}, .profile = m_car};
-        const auto solver = std::make_shared<RouteSolver>(graph, request);
+        const auto solver = std::make_shared<RouteSolver>(RouteGraph::build({Map(car.map, {})}, request), request);
         RouteAlternatives alternatives(solver, solver->solve());
         const std::atomic<bool> canceled = true;
         QVERIFY(!alternatives.next(&canceled));

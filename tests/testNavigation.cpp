@@ -17,6 +17,7 @@
 #include "core/coordinates.h"
 #include "core/navigation.h"
 #include "core/route_details.h"
+#include "core/route_graph.h"
 #include "core/router.h"
 #include "core/speech.h"
 #include "core/translations.h"
@@ -576,14 +577,17 @@ class TestNavigation : public QObject {
             again.maps.clear();
             again.segments.front().names = {};
             QVERIFY(find_maneuvers(again).back() == route->maneuvers.back());
-            add_route_details(again, *router.graph());
+            const RouteRequest request{
+                .start = {at(180, 300)}, .waypoints = route->waypoints, .profile = *profile("car")};
+            const auto graph = RouteGraph::build(m.mapset.maps(), request);
+            add_route_details(again, *graph);
             QCOMPARE(again.segments.front().names.name, QString());
             std::atomic<bool> canceled = true;
             again.maps = route->maps;
-            add_route_details(again, *router.graph(), &canceled);
+            add_route_details(again, *graph, &canceled);
             QCOMPARE(again.segments.front().names.name, QString());
             canceled = false;
-            add_route_details(again, *router.graph(), &canceled);
+            add_route_details(again, *graph, &canceled);
             QCOMPARE(again.segments.front().names.name, "Road 180");
         }
         /* into the first exit, around it to the second waypoint: road, one part, road, and back over two parts */

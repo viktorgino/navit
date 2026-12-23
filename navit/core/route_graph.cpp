@@ -94,15 +94,6 @@ struct EdgeKeyHash {
 
 }  // namespace
 
-// ---- RouteRequest
-
-std::vector<Point2i> RouteRequest::points() const {
-    std::vector<Point2i> ret{start.point};
-    for (const RouteWaypoint &waypoint : waypoints)
-        ret.push_back(waypoint.pro == pro ? waypoint.point : convert_projection(waypoint.point, waypoint.pro, pro));
-    return ret;
-}
-
 // ---- RouteGraph
 
 bool RouteGraph::hasMoreStreets(const RouteOptions &options) {

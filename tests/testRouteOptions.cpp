@@ -198,26 +198,32 @@ class TestRouteOptions : public QObject {
         router.setPosition(place(lat, 11.01), projection_mg, false);
         router.setDestination({place(lat, 14.01), projection_mg, {}}, false);
         QCOMPARE(router.result()->segments.size(), std::size_t(3));
-        QCOMPARE(router.graph()->edges.size(), std::size_t(5));
-        const int read = map->itemsRead();
+        const auto streets = [&](const RouteOptions &options) {
+            const RouteRequest request{
+                .start = {place(lat, 11.01)}, .waypoints = router.destinations(), .profile = m_car, .options = options};
+            return RouteGraph::build({Map(map, {})}, request)->edges.size();
+        };
+        QCOMPARE(streets({}), std::size_t(5));
+        QCOMPARE(streets({RoadKind::Unpaved}), std::size_t(5));
+        QCOMPARE(streets({RoadKind::Motorway}), std::size_t(6));
+        int read = map->areasRead();
 
         /* what is in the graph is enough for this */
         router.setOptions({RoadKind::Unpaved}, true);
         QTRY_VERIFY(!router.isRunning());
-        QCOMPARE(router.graph()->edges.size(), std::size_t(5));
+        QCOMPARE(map->areasRead(), read);
 
         router.setOptions({RoadKind::Motorway}, true);
         QTRY_VERIFY(!router.isRunning());
-        QCOMPARE(router.graph()->edges.size(), std::size_t(6));
         QCOMPARE(router.result()->segments.size(), std::size_t(5));
         QCOMPARE(router.result()->unavoidable(), RoadKinds());
-        QVERIFY(map->itemsRead() > read);
+        QVERIFY(map->areasRead() > read);
 
-        const std::shared_ptr<const RouteGraph> graph = router.graph();
+        read = map->areasRead();
         router.setOptions({}, true);
         QTRY_VERIFY(!router.isRunning());
         QCOMPARE(router.result()->segments.size(), std::size_t(3));
-        QCOMPARE(router.graph(), graph);
+        QCOMPARE(map->areasRead(), read);
     }
 
     /** The large ferries are always in the graph, but the main road around the water isn't */

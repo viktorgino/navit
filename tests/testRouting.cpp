@@ -17,10 +17,12 @@
 #include "core/coordinates.h"
 #include "core/geometry.h"
 #include "core/indexed_heap.h"
+#include "core/route_graph.h"
 #include "core/router.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "street_network.h"
 
 #include "core/street_flags.h"
 #include "core/item_type.h"
@@ -403,32 +405,30 @@ class TestRouting : public QObject {
     /** Traffic information that arrives while the graph is being built must not bring back the graph of the old route
      */
     void trafficDuringGraphBuild() {
-        const Map map = MapFixture::open("binfile", "search_test.bin");
-        QVERIFY(map);
-        const MapCollection mapset({map});
+        const auto map = StreetNetwork::random(3, 30);
+        const int streets = static_cast<int>(map->streets().size());
 
         Router router;
-        router.setMaps(mapset);
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(profile("car"));
-        router.setPosition(makePoint(48.0970, 11.4993), projection_mg, false);
-        router.setDestination(makeWaypoint(48.1030, 11.5031), false);
+        router.setPosition(map->middle(3), projection_mg, false);
+        router.setDestination({map->middle(streets / 3), projection_mg, {}}, false);
         QCOMPARE(router.result()->status, RouteStatus::Done);
-        const std::shared_ptr<const RouteGraph> old_graph = router.graph();
+        const int read = map->areasRead();
         const ItemRef first = router.result()->segments.front().item;
 
-        /* the old graph only has the streets around the old route. That can't be seen here, because the map is so small
-         * that the graph always has all of it. */
-        router.setDestination(makeWaypoint(48.1011, 11.5055), true);
+        /* the old graph only has the streets around the old route */
+        router.setDestination({map->middle(streets / 2), projection_mg, {}}, true);
         router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 100}}, true);
         QTRY_VERIFY(!router.isRunning());
         QCOMPARE(router.result()->status, RouteStatus::Done);
-        QVERIFY(router.graph() != old_graph);
+        const int readAgain = map->areasRead();
+        QCOMPARE_GE(readAgain, 2 * read);
 
         /* the graph is kept if only the traffic changes */
-        const std::shared_ptr<const RouteGraph> new_graph = router.graph();
         router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 200}}, true);
         QTRY_VERIFY(!router.isRunning());
-        QVERIFY(router.graph() == new_graph);
+        QCOMPARE(map->areasRead(), readAgain);
 
         /* nothing to do if nothing has changed */
         router.setTrafficPenalties({RouteTrafficPenalty{.item = first, .delay = 200}}, true);
