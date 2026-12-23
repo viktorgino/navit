@@ -1,4 +1,5 @@
 #include <QFile>
+#include <QHash>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -37,6 +38,8 @@ struct Roundabout {
     bool leftHandTraffic = true;  /**< Otherwise it is the mirror image, also the directions of the roads */
     std::optional<int> turn = {}; /**< The roads bend into this direction 20 m behind the roundabout */
     bool gap = false;             /**< The street with the last exit doesn't lead on to the entry */
+    double join = 2;              /**< Where the two carriageways meet, in radii from the center */
+    QHash<int, int> bends = {};   /**< Roads that bend half a radius behind the roundabout, and into which direction */
 
     /** A place in polar coordinates */
     QByteArray place(double angle, double distance) const {
@@ -44,6 +47,11 @@ struct Roundabout {
         const double x = std::sin(a) * distance * (leftHandTraffic ? 1 : -1), y = std::cos(a) * distance;
         const double lat = 48.1 + y * meter, lng = 11.5 + x * meter / std::cos(48.1 * std::numbers::pi / 180);
         return QByteArray::number(lng, 'f', 7) + ' ' + QByteArray::number(lat, 'f', 7) + '\n';
+    }
+
+    Point2i point(double angle, double distance) const {
+        const QList<QByteArray> lngLat = place(angle, distance).trimmed().split(' ');
+        return makePoint(lngLat[1].toDouble(), lngLat[0].toDouble());
     }
 
     /** For the textfile driver */
@@ -55,7 +63,7 @@ struct Roundabout {
         std::vector<double> nodes;
         for (const int road : roads) {
             const QByteArray name = "Road " + QByteArray::number(road);
-            const double behind = 2 * radius;
+            const double behind = join * radius;
             nodes.push_back(road - splitAngle);
             if (splitAngle > 0) {
                 nodes.push_back(road + splitAngle);
@@ -66,6 +74,9 @@ struct Roundabout {
             else if (turn) {
                 ret += street(0, name) + place(road, radius) + place(road, radius + 20);
                 ret += street(0, name) + place(road, radius + 20) + place(*turn, 300);
+            }
+            else if (bends.contains(road)) {
+                ret += street(0, name) + place(road, radius) + place(road, 1.5 * radius) + place(bends[road], 300);
             }
             else {
                 ret += street(0, name) + place(road, radius) + place(road, radius + 300);
@@ -82,6 +93,14 @@ struct Roundabout {
         return ret;
     }
 };
+
+/** The next roundabout, there may be a turn before it where the carriageways split */
+std::optional<Maneuver> nextRoundabout(const Navigation &nav) {
+    for (const Maneuver &maneuver : nav.maneuvers()) {
+        if (maneuver.action == ManeuverAction::RoundaboutExit) return maneuver;
+    }
+    return std::nullopt;
+}
 
 class RecordingSpeechBackend : public NavitSpeechBackend {
    public:
@@ -268,6 +287,8 @@ class TestNavigation : public QObject {
             add("round", {.roads = eight});
             add("large", {.roads = eight, .radius = 80, .splitAngle = 5});
             add("carriageways in a Y", {.roads = eight, .radius = 40, .splitAngle = 6});
+            add("carriageways in a very short Y",
+                {.roads = {180, 270, 0, 90}, .radius = 30, .splitAngle = 30, .join = 1.2});
             add("straight between the roads", {.roads = eight, .radius = 40, .splitAngle = 6, .round = false});
             add("tiny", {.roads = {180, 270, 0, 90}, .radius = 6});
             add("tiny square", {.roads = {180, 270, 0, 90}, .radius = 6, .round = false});
@@ -281,10 +302,7 @@ class TestNavigation : public QObject {
         QFETCH(Roundabout, roundabout);
         const SyntheticMap m = openTextMap("direction.txt", roundabout.map());
         QVERIFY(m.map);
-        const auto at = [&](int road, double distance) {
-            const QList<QByteArray> place = roundabout.place(road, distance).trimmed().split(' ');
-            return makePoint(place[1].toDouble(), place[0].toDouble());
-        };
+        const auto at = [&](int road, double distance) { return roundabout.point(road, distance); };
         for (int exit = 1; exit < roundabout.roads.size(); exit++) {
             const int road = roundabout.roads[exit];
             Router router;
@@ -299,9 +317,8 @@ class TestNavigation : public QObject {
             const Point2i far = roundabout.turn ? at(*roundabout.turn, 300) : end;
             router.setDestination({{(end.x + far.x) / 2, (end.y + far.y) / 2}, projection_mg, {}}, false);
 
-            const std::optional<Maneuver> next = nav.nextManeuver();
+            const std::optional<Maneuver> next = nextRoundabout(nav);
             QVERIFY(next);
-            QCOMPARE(next->action, ManeuverAction::RoundaboutExit);
             QCOMPARE(next->exitNumber, exit);
             QCOMPARE(next->roundaboutLeft, roundabout.leftHandTraffic);
             /* 1 is sharply back at the first exit, 4 straight on, 8 back at the last one */
@@ -320,15 +337,78 @@ class TestNavigation : public QObject {
         }
     }
 
+    void roundaboutIconFollowsTheWayAround_data() {
+        QTest::addColumn<Roundabout>("roundabout");
+        QTest::addColumn<QList<int>>("icons");
+        for (const bool left : {true, false}) {
+            const auto add = [&](const char *name, Roundabout roundabout, const QList<int> &icons) {
+                roundabout.leftHandTraffic = left;
+                QTest::addRow("%s, %s", name, left ? "left-hand traffic" : "right-hand traffic") << roundabout << icons;
+            };
+            /* the last road bends to the side of the first one: 220 degrees to the right, not 140 to the left */
+            add("way back", {.roads = {180, 270, 0, 90, 150}, .radius = 40, .bends = {{150, 220}}}, {2, 4, 6, 8});
+            add("bend before it", {.roads = {180, 270, 0, 90, 130}, .radius = 40, .bends = {{180, 90}}}, {4, 6, 8, 8});
+            /* both roads have the same direction in the end, but the route only touches the roundabout */
+            add("slanting roads", {.roads = {180, 195, 0, 90}, .bends = {{180, 135}, {195, 315}}}, {3, 5, 7});
+        }
+    }
+
+    /** The roads near a roundabout bend, but the arrow doesn't jump to its other side */
+    void roundaboutIconFollowsTheWayAround() {
+        QFETCH(Roundabout, roundabout);
+        QFETCH(QList<int>, icons);
+        const SyntheticMap m = openTextMap("around.txt", roundabout.map());
+        QVERIFY(m.map);
+        const auto onRoad = [&](int road) {
+            const Point2i bend = roundabout.point(road, 1.5 * roundabout.radius);
+            const Point2i end = roundabout.point(roundabout.bends.value(road, road), 300);
+            return Point2i{(bend.x + end.x) / 2, (bend.y + end.y) / 2};
+        };
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+        router.setPosition(onRoad(roundabout.roads[0]), projection_mg, false);
+        for (int exit = 1; exit < roundabout.roads.size(); exit++) {
+            router.setDestination({onRoad(roundabout.roads[exit]), projection_mg, {}}, false);
+            const std::optional<Maneuver> next = nextRoundabout(nav);
+            QVERIFY(next);
+            QCOMPARE(next->exitNumber, exit);
+            QCOMPARE(
+                next->iconId,
+                QString("nav_roundabout_%1%2").arg(roundabout.leftHandTraffic ? 'l' : 'r').arg(icons[exit - 1]));
+            QVERIFY(std::abs(next->roundaboutTurn) <= 180);
+        }
+    }
+
+    /** The way inside has no bend yet, and the entry is smooth. Only the rest of the roundabout tells the side. */
+    void roundaboutSideIfTheRouteEndsInside() {
+        for (const bool left : {true, false}) {
+            const Roundabout roundabout{.roads = {180, 0}, .splitAngle = 50, .leftHandTraffic = left, .join = 1.5};
+            const SyntheticMap m = openTextMap(left ? "inside-left.txt" : "inside-right.txt", roundabout.map());
+            QVERIFY(m.map);
+            Router router;
+            router.setMapSet(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            nav.setRouter(&router);
+            router.setPosition(roundabout.point(180, 150), projection_mg, false);
+            for (const int end : {238, 270, 300}) {
+                router.setDestination({roundabout.point(end, roundabout.radius), projection_mg, {}}, false);
+                const std::optional<Maneuver> next = nextRoundabout(nav);
+                QVERIFY(next);
+                QCOMPARE(next->roundaboutLeft, left);
+            }
+        }
+    }
+
     /** It is only a part of a street then, and the route may end before the exit */
     void roundaboutAtTheStartAndTheEndOfTheRoute() {
         const Roundabout roundabout{.roads = {180, 270, 0, 90}, .radius = 40};
         const SyntheticMap m = openTextMap("start.txt", roundabout.map());
         QVERIFY(m.map);
-        const auto at = [&](int angle, double distance) {
-            const QList<QByteArray> place = roundabout.place(angle, distance).trimmed().split(' ');
-            return makePoint(place[1].toDouble(), place[0].toDouble());
-        };
+        const auto at = [&](int angle, double distance) { return roundabout.point(angle, distance); };
         Router router;
         router.setMapSet(m.mapset);
         router.setProfile(profile("car"));

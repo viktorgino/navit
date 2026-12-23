@@ -61,7 +61,7 @@ struct RouteManeuver {
     bool roundaboutLeft = false;       /**< True for clockwise / left-hand traffic roundabouts */
     /** The angle between the roads before and after the roundabout in degrees, from -180 to 180: 0 is straight on, 90
      * is to the right. Going back where one came from, once around it, is 180 with left-hand traffic and otherwise
-     * -180. */
+     * -180. If the roads bend near the roundabout, the angle is limited to what suits the way around it. */
     int roundaboutTurn = 0;
     Point2i position{};            /**< Map coordinate of the maneuver */
     ItemType roadType = type_none; /**< Approaching road type (used for announce thresholds) */

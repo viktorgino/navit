@@ -133,6 +133,8 @@ bool isDrivable(const RouteGraph::EdgeData &ed, int dir) {
     return !(onewayFwd && dir < 0) && !(onewayRev && dir > 0);
 }
 
+bool isOneway(const RouteSegment &segment) { return (segment.flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0; }
+
 /** Count non-roundabout exit branches leaving a roundabout node */
 int countRoundaboutExitsAtNode(const RouteGraph *graph, Point2i nodeCoord, const ItemRef &incomingItem) {
     if (!graph) return 0;
@@ -174,31 +176,53 @@ int bendOf(std::span<const Point2i> line) {
 }
 
 /**
- * @brief Add the part of a roundabout that the route doesn't use
+ * @brief Add a street of the road graph to a line that ends at a node, all its points in the driving direction
  *
- * @param circle From the entry to the exit. Goes on to the entry again afterwards, or as far as the streets are known.
- * @param lastItem The last street of it
+ * @param matches Which street it is, gets the RouteGraph::EdgeData
+ * @return The street, nothing if there is none
  */
-void completeRoundabout(const RouteGraph &graph, PointList &circle, ItemRef lastItem) {
-    constexpr int maxStreets = 100; /* several roundabouts that are connected may never lead back to the entry */
-    for (int i = 0; i < maxStreets && circle.back() != circle.front(); ++i) {
-        const auto node = graph.coordToNode.find(RouteGraph::packCoord(circle.back()));
-        if (node == graph.coordToNode.end()) return;
-        const auto begin = graph.halfEdges.begin() + graph.edgeOffsets[node->second];
-        const auto end = graph.halfEdges.begin() + graph.edgeOffsets[node->second + 1];
-        const auto next = std::find_if(begin, end, [&](const RouteGraph::HalfEdge &he) {
-            const RouteGraph::EdgeData &ed = graph.edges[he.edgeIdx];
-            return ed.item != lastItem && isRoundaboutEdge(ed) && isDrivable(ed, he.dir);
-        });
-        if (next == end) return;
-        const RouteGraph::EdgeData &ed = graph.edges[next->edgeIdx];
+std::optional<ItemRef> addStreet(const RouteGraph &graph, PointList &line, const auto &matches) {
+    const auto node = graph.coordToNode.find(RouteGraph::packCoord(line.back()));
+    if (node == graph.coordToNode.end()) return std::nullopt;
+    for (uint32_t i = graph.edgeOffsets[node->second]; i < graph.edgeOffsets[node->second + 1]; ++i) {
+        const RouteGraph::HalfEdge &he = graph.halfEdges[i];
+        const RouteGraph::EdgeData &ed = graph.edges[he.edgeIdx];
+        if (!isDrivable(ed, he.dir) || !matches(ed)) continue;
         const std::span coords = std::span(graph.coordPool).subspan(ed.coordOffset, ed.coordCount);
-        if (next->dir > 0)
-            circle.insert(circle.end(), coords.begin(), coords.end());
+        if (he.dir > 0)
+            line.insert(line.end(), coords.begin(), coords.end());
         else
-            circle.insert(circle.end(), coords.rbegin(), coords.rend());
-        lastItem = ed.item;
+            line.insert(line.end(), coords.rbegin(), coords.rend());
+        return ed.item;
     }
+    return std::nullopt;
+}
+
+/**
+ * @brief Get the line of a roundabout from the entry over the exit to the entry again
+ *
+ * @param used The segments of the route in it
+ * @return It ends earlier if the streets don't lead back to the entry
+ */
+PointList wholeRoundabout(const RouteGraph *graph, std::span<const RouteSegment> used) {
+    PointList ret;
+    for (const RouteSegment &segment : used.first(used.size() - 1))
+        ret.insert(ret.end(), segment.coords.begin(), segment.coords.end());
+    const RouteSegment &last = used.back();
+    ret.push_back(last.coords.front());
+    ItemRef street = last.item;
+    /* The route may end in the middle of the last street */
+    if (!graph || !addStreet(*graph, ret, [&](const RouteGraph::EdgeData &ed) { return ed.item == street; }))
+        ret.insert(ret.end(), last.coords.begin(), last.coords.end());
+
+    constexpr int maxStreets = 100; /* several roundabouts that are connected may never lead back to the entry */
+    for (int i = 0; graph && i < maxStreets && ret.back() != ret.front(); ++i) {
+        const std::optional<ItemRef> next = addStreet(
+            *graph, ret, [&](const RouteGraph::EdgeData &ed) { return ed.item != street && isRoundaboutEdge(ed); });
+        if (!next) break;
+        street = *next;
+    }
+    return ret;
 }
 
 /** Get the point of a line in a distance in meters from its start, or its end */
@@ -238,7 +262,8 @@ std::optional<int> roadBearing(const RouteResult &route, std::size_t first, int 
         if (i != first) {
             const RouteSegment &last = segments[i - step];
             const int bend = step > 0 ? bendBetween(last, segment) : bendBetween(segment, last);
-            if (std::abs(bend) >= 45) break;
+            const bool joined = isOneway(last) && !isOneway(segment); /* the carriageways, not a turn */
+            if (std::abs(bend) >= 45 && !joined) break;
         }
         if (step > 0)
             line.insert(line.end(), segment.coords.begin(), segment.coords.end());
@@ -260,18 +285,17 @@ std::optional<int> roadBearing(const RouteResult &route, std::size_t first, int 
 void setRoundaboutDirection(
     RouteManeuver &maneuver, const RouteResult &route, const RouteGraph *graph, std::size_t begin, std::size_t end) {
     const std::vector<RouteSegment> &segments = route.segments;
-    PointList circle;
+    PointList inside;
     for (std::size_t i = begin; i < end; ++i)
-        circle.insert(circle.end(), segments[i].coords.begin(), segments[i].coords.end());
-    if (circle.empty()) return;
-    const int bendInside = bendOf(circle);
-    const Point2i entry = circle.front(), exit = circle.back();
+        inside.insert(inside.end(), segments[i].coords.begin(), segments[i].coords.end());
+    if (segments[end - 1].coords.empty()) return;
 
     /* The way to the first exit is often a straight line, only the whole roundabout says to which side it goes */
-    if (graph) completeRoundabout(*graph, circle, segments[end - 1].item);
+    const PointList circle = wholeRoundabout(graph, std::span(segments).subspan(begin, end - begin));
+    const bool closed = circle.back() == circle.front();
     const int bend = bendOf(circle);
     int side = bend;
-    if (circle.back() != circle.front()) {
+    if (!closed) {
         /* Not all of it is known. The bends at the entry and at the exit go to the other side. */
         side -= bendBetween(segments[begin - 1], segments[begin]);
         if (end < segments.size()) side -= bendBetween(segments[end - 1], segments[end]);
@@ -279,18 +303,22 @@ void setRoundaboutDirection(
     maneuver.roundaboutLeft = side > 0;
 
     const double angle = std::max(std::abs(bend), 90) * std::numbers::pi / 180;
-    const double radius = polyline_length(route.pro, circle) / angle;
+    const double length = polyline_length(route.pro, circle), radius = length / angle;
     const double distance = std::max(3 * radius, 30.);
     const int before =
         roadBearing(route, begin - 1, -1, distance).value_or(segmentEntryBearing(segments[begin]) + 180) + 180;
-    const int after = roadBearing(route, end, 1, distance).value_or(bearing(entry, exit));
-    maneuver.roundaboutTurn = normalizeAngle180(after - before);
+    const int after = roadBearing(route, end, 1, distance).value_or(bearing(inside.front(), inside.back()));
 
-    /* Back where one came from is a very sharp turn at the first exit, or once around at the last one */
-    if (std::abs(maneuver.roundaboutTurn) > 150) {
-        const bool allAround = std::abs(bendInside) > 90;
-        maneuver.roundaboutTurn = std::abs(maneuver.roundaboutTurn) * (allAround == maneuver.roundaboutLeft ? 1 : -1);
-    }
+    /* The roads may bend, but the arrow must not contradict the way around the roundabout: back at the last exit isn't
+     * sharply back at the first one, and the first exit isn't straight on. The direction changes by the part of the
+     * circle that is used, less the bends at the entry and at the exit, which are between 30 and 90 degrees each. If
+     * the circle isn't known, it only decides between the two ways back. */
+    const int sign = maneuver.roundaboutLeft ? 1 : -1;
+    const double used =
+        closed && length > 0 ? 360 * polyline_length(route.pro, inside) / length : sign * bendOf(inside);
+    const int expected = qRound(used) - 120, limit = closed ? 60 : 180;
+    const int turn = expected + std::clamp(normalizeAngle180(sign * (after - before) - expected), -limit, limit);
+    maneuver.roundaboutTurn = sign * std::clamp(turn, -180, 180);
 }
 
 ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, bool enteringMotorway, bool sameRoad) {
