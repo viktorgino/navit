@@ -514,6 +514,18 @@ class TestPrompts : public QObject {
         row("en", name("Dr. Martin Luther King Jr Dr"), "Doctor Martin Luther King Jr Drive");
         row("en", name("Station Road;High Street"), "Station Road");
         row("en", name("Strand"), "Strand");
+        row("en", name("High St North"), "High Street North");
+        row("en", name("Church St. (South)"), "Church Street (South)");
+        row("en", name("E St NW"), "E Street NW");
+        row("en", name("Ashley Dr S"), "Ashley Drive S");
+        row("en", name("King St - Queen St"), "King Street - Queen Street");
+        row("en", name("King St & St. John's Rd"), "King Street & Saint John's Road");
+        row("en", name("Avenue St Nicholas"), "Avenue Saint Nicholas");
+        row("en", name("Old St Albans Rd"), "Old Saint Albans Road");
+        row("en", name("North St Andrew St"), "North Saint Andrew Street");
+        row("en", name("Ave Maria Ln"), "Ave Maria Lane");
+        /* it isn't clear, the voice may know it */
+        row("en", name("High St Kensington"), "High St Kensington");
         row("de", name("Bahnhofstr."), "Bahnhofstraße");
         row("de", name("Berliner Str."), "Berliner Straße");
         row("de", name("St.-Martin-Straße"), "Sankt-Martin-Straße");

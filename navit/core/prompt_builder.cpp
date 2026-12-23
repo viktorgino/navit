@@ -205,7 +205,12 @@ void capitalize(QString &text, const QString &language) {
 
 /** An abbreviation that a voice may not know, in the names of roads */
 struct Abbreviation {
-    enum Place { Anywhere, Last, NotLast, Ending };
+    enum Place {
+        Anywhere,
+        Suffix, /**< Behind the name, like "High St (South)" */
+        Title,  /**< Before a name, like "Old St Albans Road" */
+        Ending,
+    };
 
     const char *language;
     const char *text; /**< Without the dot. An Ending is only a part of the word. */
@@ -215,13 +220,13 @@ struct Abbreviation {
 
 /* What the names of the streets of a country need, a voice for another language can't read them anyway */
 constexpr Abbreviation kAbbreviations[] = {
-    {"en", "St", "Street", Abbreviation::Last},
-    {"en", "St", "Saint", Abbreviation::NotLast},
+    {"en", "St", "Street", Abbreviation::Suffix},
+    {"en", "St", "Saint", Abbreviation::Title},
     {"en", "Rd", "Road"},
-    {"en", "Ave", "Avenue"},
+    {"en", "Ave", "Avenue", Abbreviation::Suffix},
     {"en", "Ln", "Lane"},
-    {"en", "Dr", "Drive", Abbreviation::Last},
-    {"en", "Dr", "Doctor", Abbreviation::NotLast},
+    {"en", "Dr", "Drive", Abbreviation::Suffix},
+    {"en", "Dr", "Doctor", Abbreviation::Title},
     {"en", "Blvd", "Boulevard"},
     {"en", "Sq", "Square"},
     {"en", "Pl", "Place"},
@@ -243,7 +248,7 @@ constexpr Abbreviation kAbbreviations[] = {
     {"fr", "St", "Saint"},
     {"fr", "Ste", "Sainte"},
     {"fr", "Dr", "Docteur"},
-    {"hu", "u", "utca", Abbreviation::Last},
+    {"hu", "u", "utca", Abbreviation::Suffix},
     {"hu", "krt", "körút"},
     {"hu", "rkp", "rakpart"},
     {"hu", "Szt", "Szent"},
@@ -251,20 +256,38 @@ constexpr Abbreviation kAbbreviations[] = {
     {"hu", "dr", "doktor"},
 };
 
-/** Write out the abbreviations in the name of a road, for the voice */
+/** Whether the name of a road ends before this text, there may still be a direction, a remark or a second name */
+bool isBehindName(const QString &rest) {
+    static const QRegularExpression regex(
+        QStringLiteral("^(\\s+([NS][EW]?|[EW]|(North|South)(east|west)?|East|West)\\b\\.?)*"
+                       "\\s*($|[(,/;&]|\\s([-–]|and)\\s)"));
+    return regex.match(rest).hasMatch();
+}
+
+/** Whether the name of a person can begin after this text */
+bool isBeforeName(const QString &begin) {
+    static const QRegularExpression regex(
+        QStringLiteral("(^|[(,/;&]|\\s[-–]|\\b(and|of|the|to|Old|New|Great|Little|Upper|Lower|North|South|East|West"
+                       "|Avenue|Ave|Mount))\\s*$"),
+        QRegularExpression::CaseInsensitiveOption);
+    return regex.match(begin).hasMatch();
+}
+
+/** Write out the abbreviations in the name of a road, for the voice. The ones that aren't clear stay. */
 QString withoutAbbreviations(const QString &name, const QString &language) {
     static const QRegularExpression word(QStringLiteral("([^\\s.-]+)\\.?"));
     QString ret;
     qsizetype end = 0;
     for (const QRegularExpressionMatch &match : word.globalMatch(name)) {
         const QString text = match.captured(1);
-        const bool isLast = match.capturedEnd() == name.size();
+        const QString begin = name.first(match.capturedStart()), rest = name.sliced(match.capturedEnd());
         QString full = match.captured();
         for (const Abbreviation &a : kAbbreviations) {
             if (language != QLatin1String(a.language)) continue;
             const QLatin1String abbreviated(a.text);
             if (a.place == Abbreviation::Ending ? !text.endsWith(abbreviated) : text != abbreviated) continue;
-            if (a.place == Abbreviation::Last ? !isLast : a.place == Abbreviation::NotLast && isLast) continue;
+            if (a.place == Abbreviation::Suffix && !isBehindName(rest)) continue;
+            if (a.place == Abbreviation::Title && !isBeforeName(begin)) continue;
             full = text.chopped(abbreviated.size()) + QString::fromUtf8(a.full);
             break;
         }
