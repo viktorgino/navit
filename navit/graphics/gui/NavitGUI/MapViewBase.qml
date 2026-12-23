@@ -37,6 +37,14 @@ Item {
     readonly property color routeBorderColor: Theme.mix("#1a56c4", "#0f3d91", night)
     //* A gesture with two fingers was made, and one of them may still be there
     property bool severalFingers: false
+    //* The two fingers move up or down together
+    property bool fingersTilt: false
+    readonly property bool twoFingers: firstFinger.active && secondFinger.active
+    //* Where the fingers were when the last one was pressed, only the height matters for tilting
+    property real firstStart
+    property real secondStart
+    //* Between the fingers
+    property real lastMiddle
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
@@ -89,6 +97,45 @@ Item {
         if (cameraController.isOnMap(position.x, position.y))
             root.rightButtonClicked(position);
 
+    }
+
+    function pressFinger(pressed) {
+        fingersTilt = false;
+        if (!pressed)
+            return ;
+
+        // the next gesture begins
+        if (!twoFingers)
+            severalFingers = false;
+
+        firstStart = firstFinger.point.position.y;
+        secondStart = secondFinger.point.position.y;
+    }
+
+    /**
+     * Tilt the map by moving two fingers up or down together
+     *
+     * A DragHandler for two fingers would measure from where the first one was pressed, and that one may already have
+     * moved the map. It would also compete with the PinchHandler for the fingers. What begins first goes on here.
+     */
+    function moveFingers() {
+        if (!twoFingers)
+            return ;
+
+        const first = firstFinger.point.position.y;
+        const second = secondFinger.point.position.y;
+        const middle = (first + second) / 2;
+        if (fingersTilt) {
+            cameraController.changePitch((lastMiddle - middle) * 0.2);
+            positionChanged();
+        } else if (!pinch.zooming && !pinch.rotating) {
+            const way = first - firstStart;
+            const otherWay = second - secondStart;
+            if (way * otherWay > 0 && Math.min(Math.abs(way), Math.abs(otherWay)) > firstFinger.dragThreshold)
+                fingersTilt = severalFingers = true;
+
+        }
+        lastMiddle = middle;
     }
 
     MapCameraController {
@@ -191,13 +238,13 @@ Item {
 
     // Zoom and rotate with two fingers
     PinchHandler {
+        id: pinch
+
         // The fingers never move exactly in one direction. A map that is only zoomed isn't rotated.
         property bool zooming: false
         property bool rotating: false
 
         target: null
-        // the default would allow it to take the fingers from the handler below, at the moment when that one begins
-        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
         onActiveChanged: {
             zooming = rotating = false;
             if (active)
@@ -208,7 +255,7 @@ Item {
             if (Math.abs(Math.log2(activeScale)) > 0.05)
                 zooming = true;
 
-            if (!zooming)
+            if (!zooming || root.fingersTilt)
                 return ;
 
             cameraController.transformAt(centroid.position, Math.log2(delta), 0);
@@ -218,36 +265,10 @@ Item {
             if (Math.abs(activeRotation) > 10)
                 rotating = true;
 
-            if (!rotating)
+            if (!rotating || root.fingersTilt)
                 return ;
 
             cameraController.transformAt(centroid.position, 0, -delta);
-            root.positionChanged();
-        }
-    }
-
-    // Tilt by moving two fingers up or down together. It gets each event before the PinchHandler, because it is declared
-    // after it, and neither of them takes the fingers from the other one: what begins first goes on.
-    DragHandler {
-        property real last
-
-        target: null
-        minimumPointCount: 2
-        maximumPointCount: 2
-        xAxis.enabled: false
-        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
-        onActiveChanged: {
-            last = centroid.position.y;
-            if (active)
-                root.severalFingers = true;
-
-        }
-        onCentroidChanged: {
-            if (!active)
-                return ;
-
-            cameraController.changePitch((last - centroid.position.y) * 0.2);
-            last = centroid.position.y;
             root.positionChanged();
         }
     }
@@ -278,13 +299,20 @@ Item {
         }
     }
 
-    // The next gesture begins. It is told first, because it is the last of these handlers.
+    // Each of these takes a finger that the other one doesn't have. This only works if they have the same type, so they
+    // can't have properties of their own. They are told about it before the other handlers, because they are the last.
     PointHandler {
-        onActiveChanged: {
-            if (active)
-                root.severalFingers = false;
+        id: firstFinger
 
-        }
+        onActiveChanged: root.pressFinger(active)
+        onPointChanged: root.moveFingers()
+    }
+
+    PointHandler {
+        id: secondFinger
+
+        onActiveChanged: root.pressFinger(active)
+        onPointChanged: root.moveFingers()
     }
 
 }

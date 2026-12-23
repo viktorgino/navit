@@ -161,6 +161,8 @@ class TestRenderer3d : public QObject {
 
    private slots:
     void initTestCase() {
+        /* events that come before the next picture would be merged, which depends on how busy the computer is */
+        qputenv("QML_NO_TOUCH_COMPRESSION", "1");
         const QString error = m_navit.start(QByteArray(map_data));
         QVERIFY2(error.isEmpty(), qPrintable(error));
         Layout *layout = m_navit.navit().getCurrentLayout();
@@ -2447,6 +2449,7 @@ class TestRenderer3d : public QObject {
         QPointF center;
         /** @param lifts whether both fingers are lifted */
         const auto move = [&](const Fingers &fingers, bool lifts = true) {
+            controller->setZoomLevel(14); /* there is nothing left to zoom otherwise */
             controller->changePitch(45 - controller->currentPitch());
             pitch = controller->currentPitch();
             yaw = controller->yaw();
@@ -2500,6 +2503,52 @@ class TestRenderer3d : public QObject {
                 QCOMPARE(turned(), 0.);
                 QCOMPARE(tilted(), 0.);
             }
+        }
+
+        /* the first finger may already have moved the map when the second one comes */
+        for (const QPoint before :
+             {QPoint(-6, 0), {-12, 0}, {-24, 0}, {-40, 0}, {30, 0}, {0, -16}, {0, -40}, {0, 16}}) {
+            for (const Fingers &fingers : {Fingers{.way = {0, -80}}, Fingers{.way = {0, 80}}, Fingers{.scale = 2}}) {
+                controller->setZoomLevel(14);
+                controller->changePitch(45 - controller->currentPitch());
+                const QPoint pressed = finger(fingers, 0, 0);
+                QTest::touchEvent(window, screen.get()).press(0, pressed - before);
+                for (int i = 1; i <= 10; i++)
+                    QTest::touchEvent(window, screen.get()).move(0, pressed - before + before * i / 10);
+                yaw = controller->yaw();
+                zoom = controller->zoomLevel();
+                pitch = controller->currentPitch();
+                QTest::touchEvent(window, screen.get()).move(0, pressed).press(1, finger(fingers, 1, 0));
+                for (int i = 1; i <= 20; i++) {
+                    QTest::touchEvent(window, screen.get())
+                        .move(0, finger(fingers, 0, i / 20.0))
+                        .move(1, finger(fingers, 1, i / 20.0));
+                }
+                QTest::touchEvent(window, screen.get())
+                    .release(0, finger(fingers, 0, 1))
+                    .release(1, finger(fingers, 1, 1));
+                const QString values =
+                    QString("%1 %2: %3 degrees, %4 levels").arg(before.x()).arg(before.y()).arg(tilted()).arg(zoomed());
+                const bool zooms = fingers.scale != 1;
+                QVERIFY2(zooms ? zoomed() > 0.5 : zoomed() == 0, qPrintable(values));
+                QVERIFY2(
+                    zooms ? tilted() == 0 : tilted() * -fingers.way.y() > 0 && std::abs(tilted()) > 10,
+                    qPrintable(values));
+                QCOMPARE(turned(), 0.);
+            }
+        }
+
+        /* nothing is tilted if the thumb stays where it is */
+        for (const int moving : {0, 1}) {
+            const Fingers fingers;
+            controller->changePitch(45 - controller->currentPitch());
+            pitch = controller->currentPitch();
+            const QPoint thumb = finger(fingers, 1 - moving, 0), other = finger(fingers, moving, 0);
+            QTest::touchEvent(window, screen.get()).press(1 - moving, thumb).press(moving, other);
+            for (int i = 1; i <= 20; i++)
+                QTest::touchEvent(window, screen.get()).move(1 - moving, thumb).move(moving, other - QPoint(0, 4 * i));
+            QTest::touchEvent(window, screen.get()).release(1 - moving, thumb).release(moving, other - QPoint(0, 80));
+            QCOMPARE(tilted(), 0.);
         }
 
         /* the last finger moves a bit before it is lifted, that isn't a way to move the map */
