@@ -59,8 +59,12 @@ struct RouteManeuver {
     QString destination = {};          /**< Motorway/ramp signpost text */
     int exitNumber = 0;                /**< 1-based exit number for RoundaboutExit */
     bool roundaboutLeft = false;       /**< True for clockwise / left-hand traffic roundabouts */
-    Point2i position{};                /**< Map coordinate of the maneuver */
-    ItemType roadType = type_none;     /**< Approaching road type (used for announce thresholds) */
+    /** The angle between the roads before and after the roundabout in degrees, from -180 to 180: 0 is straight on, 90
+     * is to the right. Going back where one came from, once around it, is 180 with left-hand traffic and otherwise
+     * -180. */
+    int roundaboutTurn = 0;
+    Point2i position{};            /**< Map coordinate of the maneuver */
+    ItemType roadType = type_none; /**< Approaching road type (used for announce thresholds) */
 
     bool operator==(const RouteManeuver &) const = default;
 };

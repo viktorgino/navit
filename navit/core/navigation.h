@@ -122,8 +122,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     static QString statusName(NavigationStatus status);
     /** Format a distance in meters as localized metric or imperial text */
     static QString formatDistance(int meters, bool imperial = false);
-    /** Icon stem (without _bk.svg) for a maneuver action and roundabout parameters */
-    static QString iconIdFor(ManeuverAction action, int exitNumber = 0, bool roundaboutLeft = false);
+    /** Icon stem (without _bk.svg) for a maneuver action, the others are only for a roundabout, see RouteManeuver */
+    static QString iconIdFor(ManeuverAction action, int roundaboutTurn = 0, bool roundaboutLeft = false);
 
    signals:
     void statusChanged(NavigationStatus status);

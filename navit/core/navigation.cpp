@@ -234,7 +234,7 @@ QString Navigation::formatDistance(int meters, bool imperial) {
     return tr("%1 meters").arg(rounded);
 }
 
-QString Navigation::iconIdFor(ManeuverAction action, int exitNumber, bool roundaboutLeft) {
+QString Navigation::iconIdFor(ManeuverAction action, int roundaboutTurn, bool roundaboutLeft) {
     switch (action) {
         case ManeuverAction::Straight:
             return QStringLiteral("nav_straight");
@@ -267,7 +267,9 @@ QString Navigation::iconIdFor(ManeuverAction action, int exitNumber, bool rounda
         case ManeuverAction::UTurnRight:
             return QStringLiteral("nav_turnaround_right");
         case ManeuverAction::RoundaboutExit: {
-            const int n = std::clamp(exitNumber > 0 ? exitNumber : 1, 1, 8);
+            /* From sharply back at the first exit (1) over straight on (4) to once around it (8), in steps of 45
+             * degrees. The ones for right-hand traffic are the mirror image. */
+            const int n = std::clamp(qRound((roundaboutLeft ? roundaboutTurn : -roundaboutTurn) / 45.0) + 4, 1, 8);
             return QStringLiteral("nav_roundabout_%1%2").arg(roundaboutLeft ? 'l' : 'r').arg(n);
         }
         case ManeuverAction::Waypoint:
@@ -373,7 +375,7 @@ Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, 
     Maneuver ret{maneuver};
     ret.distance = maneuver.distanceTo - (place.route->totalDistance - place.progress.remainingDistance);
     ret.duration = maneuver.durationTo - (place.route->totalTime - place.progress.remainingTime);
-    ret.iconId = iconIdFor(ret.action, ret.exitNumber, ret.roundaboutLeft);
+    ret.iconId = iconIdFor(ret.action, ret.roundaboutTurn, ret.roundaboutLeft);
     ret.announceAt = announceThreshold(ret.roadType);
 
     int band = 3;

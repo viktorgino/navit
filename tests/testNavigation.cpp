@@ -3,8 +3,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cmath>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -25,6 +27,61 @@
 namespace {
 
 Point2i makePoint(double lat, double lng) { return *from_geo(projection_mg, {lat, lng}); }
+
+/** What a roundabout with some roads looks like, the first road is the one where the route comes from */
+struct Roundabout {
+    QList<int> roads;             /**< Their directions from the center, 0 is north and 90 is east */
+    double radius = 20;           /**< In meters */
+    double splitAngle = 0;        /**< Half of the angle between the two carriageways of a road at the roundabout */
+    bool round = true;            /**< Otherwise the way from one road to the next one is a straight line */
+    bool leftHandTraffic = true;  /**< Otherwise it is the mirror image, also the directions of the roads */
+    std::optional<int> turn = {}; /**< The roads bend into this direction 20 m behind the roundabout */
+    bool gap = false;             /**< The street with the last exit doesn't lead on to the entry */
+
+    /** A place in polar coordinates */
+    QByteArray place(double angle, double distance) const {
+        const double a = angle * std::numbers::pi / 180, meter = 1 / 111320.;
+        const double x = std::sin(a) * distance * (leftHandTraffic ? 1 : -1), y = std::cos(a) * distance;
+        const double lat = 48.1 + y * meter, lng = 11.5 + x * meter / std::cos(48.1 * std::numbers::pi / 180);
+        return QByteArray::number(lng, 'f', 7) + ' ' + QByteArray::number(lat, 'f', 7) + '\n';
+    }
+
+    /** For the textfile driver */
+    QByteArray map() const {
+        const auto street = [](int flags, const QByteArray &name) {
+            return "type=street_3_city flags=" + QByteArray::number(AF_ALL | flags) + " street_name=\"" + name + "\"\n";
+        };
+        QByteArray ret;
+        std::vector<double> nodes;
+        for (const int road : roads) {
+            const QByteArray name = "Road " + QByteArray::number(road);
+            const double behind = 2 * radius;
+            nodes.push_back(road - splitAngle);
+            if (splitAngle > 0) {
+                nodes.push_back(road + splitAngle);
+                ret += street(AF_ONEWAY, name) + place(road - splitAngle, radius) + place(road, behind);
+                ret += street(AF_ONEWAY, name) + place(road, behind) + place(road + splitAngle, radius);
+                ret += street(0, name) + place(road, behind) + place(road, behind + 300);
+            }
+            else if (turn) {
+                ret += street(0, name) + place(road, radius) + place(road, radius + 20);
+                ret += street(0, name) + place(road, radius + 20) + place(*turn, 300);
+            }
+            else {
+                ret += street(0, name) + place(road, radius) + place(road, radius + 300);
+            }
+        }
+        std::ranges::sort(nodes);
+        for (std::size_t i = 0; i < nodes.size(); i++) {
+            const double from = nodes[i], to = i + 1 < nodes.size() ? nodes[i + 1] : nodes[0] + 360;
+            if (gap && to == roads[0]) continue;
+            ret += street(AF_ONEWAY | AF_ROUNDABOUT, {}) + place(from, radius);
+            for (double angle = from + 10; round && angle < to - 5; angle += 10) ret += place(angle, radius);
+            ret += place(to, radius);
+        }
+        return ret;
+    }
+};
 
 class RecordingSpeechBackend : public NavitSpeechBackend {
    public:
@@ -190,13 +247,106 @@ class TestNavigation : public QObject {
             QCOMPARE(list[0].action, ManeuverAction::RoundaboutExit);
             QCOMPARE(list[0].exitNumber, expectedExit);
             QCOMPARE(list[0].streetName, expectedStreet);
-            QCOMPARE(list[0].iconId, QString("nav_roundabout_r%1").arg(expectedExit));
+            /* right, straight on and left: the icon is for the direction, not for the number */
+            QCOMPARE(list[0].iconId, QString("nav_roundabout_r%1").arg(2 * expectedExit));
             QCOMPARE(list[1].action, ManeuverAction::Arrive);
         };
 
         checkExit(48.1050, 11.5085, 1, QStringLiteral("East Road"));
         checkExit(48.1085, 11.5050, 2, QStringLiteral("North Road"));
         checkExit(48.1050, 11.5015, 3, QStringLiteral("West Road"));
+    }
+
+    void roundaboutIconShowsTheDirection_data() {
+        QTest::addColumn<Roundabout>("roundabout");
+        const QList<int> eight{180, 195, 225, 270, 315, 0, 45, 90, 135, 165};
+        for (const bool left : {true, false}) {
+            const auto add = [&](const char *name, Roundabout roundabout) {
+                roundabout.leftHandTraffic = left;
+                QTest::addRow("%s, %s", name, left ? "left-hand traffic" : "right-hand traffic") << roundabout;
+            };
+            add("round", {.roads = eight});
+            add("large", {.roads = eight, .radius = 80, .splitAngle = 5});
+            add("carriageways in a Y", {.roads = eight, .radius = 40, .splitAngle = 6});
+            add("straight between the roads", {.roads = eight, .radius = 40, .splitAngle = 6, .round = false});
+            add("tiny", {.roads = {180, 270, 0, 90}, .radius = 6});
+            add("tiny square", {.roads = {180, 270, 0, 90}, .radius = 6, .round = false});
+            add("turn behind it", {.roads = {180, 270, 0, 90}, .radius = 10, .turn = 225});
+            add("not closed", {.roads = {180, 270, 0, 90}, .round = false, .gap = true});
+        }
+    }
+
+    /** The icon shows where the road goes, while the number of the exit depends on how many roads there are */
+    void roundaboutIconShowsTheDirection() {
+        QFETCH(Roundabout, roundabout);
+        const SyntheticMap m = openTextMap("direction.txt", roundabout.map());
+        QVERIFY(m.map);
+        const auto at = [&](int road, double distance) {
+            const QList<QByteArray> place = roundabout.place(road, distance).trimmed().split(' ');
+            return makePoint(place[1].toDouble(), place[0].toDouble());
+        };
+        for (int exit = 1; exit < roundabout.roads.size(); exit++) {
+            const int road = roundabout.roads[exit];
+            Router router;
+            router.setMapSet(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            nav.setRouter(&router);
+            const double distance = roundabout.turn ? roundabout.radius + 18 : 2 * roundabout.radius + 150;
+            router.setPosition(at(roundabout.roads[0], distance), projection_mg, false);
+            /* behind the turn, if there is one */
+            const Point2i end = roundabout.turn ? at(road, roundabout.radius + 20) : at(road, distance);
+            const Point2i far = roundabout.turn ? at(*roundabout.turn, 300) : end;
+            router.setDestination({{(end.x + far.x) / 2, (end.y + far.y) / 2}, projection_mg, {}}, false);
+
+            const std::optional<Maneuver> next = nav.nextManeuver();
+            QVERIFY(next);
+            QCOMPARE(next->action, ManeuverAction::RoundaboutExit);
+            QCOMPARE(next->exitNumber, exit);
+            QCOMPARE(next->roundaboutLeft, roundabout.leftHandTraffic);
+            /* 1 is sharply back at the first exit, 4 straight on, 8 back at the last one */
+            const int turn = road > 180 ? road - 360 : road, icon = std::clamp(qRound(turn / 45.) + 4, 1, 8);
+            QCOMPARE(
+                next->iconId, QString("nav_roundabout_%1%2").arg(roundabout.leftHandTraffic ? 'l' : 'r').arg(icon));
+            QVERIFY2(
+                std::abs(next->roundaboutTurn - (roundabout.leftHandTraffic ? turn : -turn)) <= 10,
+                qPrintable(QString("%1 for %2").arg(next->roundaboutTurn).arg(road)));
+
+            /* the bends of the way itself say it, too */
+            for (const RouteManeuver &maneuver : find_maneuvers(*router.result(), nullptr)) {
+                if (maneuver.action == ManeuverAction::RoundaboutExit)
+                    QCOMPARE(maneuver.roundaboutLeft, roundabout.leftHandTraffic);
+            }
+        }
+    }
+
+    /** It is only a part of a street then, and the route may end before the exit */
+    void roundaboutAtTheStartAndTheEndOfTheRoute() {
+        const Roundabout roundabout{.roads = {180, 270, 0, 90}, .radius = 40};
+        const SyntheticMap m = openTextMap("start.txt", roundabout.map());
+        QVERIFY(m.map);
+        const auto at = [&](int angle, double distance) {
+            const QList<QByteArray> place = roundabout.place(angle, distance).trimmed().split(' ');
+            return makePoint(place[1].toDouble(), place[0].toDouble());
+        };
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+
+        /* a few meters before it */
+        router.setPosition(at(180, 43), projection_mg, false);
+        router.setDestination({at(90, 43), projection_mg, {}}, false);
+        QCOMPARE(nav.nextManeuver()->iconId, "nav_roundabout_l6");
+        /* the end is on its other side, before the road there */
+        router.setDestination({at(350, 40), projection_mg, {}}, false);
+        QCOMPARE(nav.nextManeuver()->action, ManeuverAction::RoundaboutExit);
+        QCOMPARE(nav.nextManeuver()->iconId, "nav_roundabout_l4");
+        /* inside of it the exit is a turn like others */
+        router.setPosition(at(200, 40), projection_mg, false);
+        router.setDestination({at(270, 150), projection_mg, {}}, false);
+        QCOMPARE(nav.nextManeuver()->action, ManeuverAction::Left);
     }
 
     /** Announcement distance thresholds (level2 -> level1 -> level0) with zero duplicate spam */
