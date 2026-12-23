@@ -347,6 +347,13 @@ std::vector<RouteManeuver> find_maneuvers(
     const std::vector<StreetNames> names = readStreetNames(segments, canceled);
     std::vector<RouteManeuver> ret;
 
+    /* the street next to a waypoint can be some way from it */
+    const auto distanceToPlace = [&](Point2i end, int leg) {
+        if (static_cast<std::size_t>(leg) >= route.waypoints.size()) return 0;
+        const RouteWaypoint &place = route.waypoints[leg];
+        return static_cast<int>(map_distance(route.pro, end, convert_projection(place.point, place.pro, route.pro)));
+    };
+
     /* what the driver sees after the maneuver */
     const auto setTarget = [&](RouteManeuver &maneuver, std::size_t segment) {
         maneuver.segmentLength = segments[segment].length;
@@ -381,6 +388,7 @@ std::vector<RouteManeuver> find_maneuvers(
         // Intermediate waypoint boundary
         if (next.legIndex > prev.legIndex) {
             maneuver.action = ManeuverAction::Waypoint;
+            maneuver.distanceToPlace = distanceToPlace(junctionPos, prev.legIndex);
             ret.push_back(std::move(maneuver));
             continue;
         }
@@ -429,12 +437,14 @@ std::vector<RouteManeuver> find_maneuvers(
         ret.push_back(std::move(maneuver));
     }
 
+    const Point2i end = segments.back().coords.empty() ? Point2i{} : segments.back().coords.back();
     ret.push_back(
         {.action = ManeuverAction::Arrive,
          .segment = segments.size() - 1,
          .distanceTo = route.totalDistance,
          .durationTo = route.totalTime,
-         .position = segments.back().coords.empty() ? Point2i{} : segments.back().coords.back(),
-         .roadType = segments.back().item.type});
+         .position = end,
+         .roadType = segments.back().item.type,
+         .distanceToPlace = distanceToPlace(end, segments.back().legIndex)});
     return ret;
 }

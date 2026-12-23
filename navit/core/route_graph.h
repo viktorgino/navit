@@ -107,6 +107,8 @@ struct NAVIT_CORE_EXPORT RouteGraph {
 
     std::unordered_map<uint64_t, uint32_t> coordToNode;
 
+    std::vector<CoordRect> detailedAreas; /**< Where it has the small streets, too */
+
     static uint64_t packCoord(Point2i p) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(p.x)) << 32) | static_cast<uint32_t>(p.y);
     }
@@ -115,6 +117,9 @@ struct NAVIT_CORE_EXPORT RouteGraph {
 
     /** Return whether moving from prevNode -> viaNode -> nextNode is permitted by turn restrictions */
     bool isTurnAllowed(uint32_t prevNode, uint32_t viaNode, uint32_t nextNode) const;
+
+    /** Whether the graph has all streets around a place */
+    bool isDetailed(Point2i place) const;
 
     /** Finalize CSR arrays and turn-restriction state tables after adding all nodes and edges */
     void finalize(const std::vector<std::tuple<uint32_t, uint32_t, uint32_t, bool>> &rawRestrictions);
