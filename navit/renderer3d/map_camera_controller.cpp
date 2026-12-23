@@ -68,6 +68,7 @@ void MapCameraController::setNavit(NavitController *navit) {
         m_director.setMode(core.isFollowingVehicle() ? CameraDirector::Mode::Cruise : CameraDirector::Mode::Free);
         m_orientation = core.getOrientation();
         m_tracking = core.isTracking();
+        if (!followVehicle()) saveSettings();
         emit settingsChanged();
 
         connect(&core.getSignals(), &NavitSignals::vehicleMoved, this, &MapCameraController::readVehicle);
@@ -188,11 +189,7 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
     m_director.setMode(mode);
     if (followVehicle() == followed) return;
     if (followed) {
-        m_settings = {
-            .orientation = m_orientation,
-            .pitch = m_pitch,
-            .auto_pitch = m_director.autoPitch(),
-            .zoom = m_target_zoom};
+        saveSettings();
         if (m_flight) {
             /* the user stops it, and sees what is there now */
             m_target_zoom = m_camera.zoom;
@@ -209,14 +206,25 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
     emit settingsChanged();
 }
 
+void MapCameraController::saveSettings() {
+    m_settings = {
+        .orientation = m_orientation,
+        .yaw = m_target_yaw,
+        .pitch = m_pitch,
+        .auto_pitch = m_director.autoPitch(),
+        .zoom = m_target_zoom};
+}
+
 void MapCameraController::restoreSettings() {
     if (!m_settings) return;
     m_orientation = m_settings->orientation;
-    if (m_orientation != -1) m_target_yaw = m_orientation;
+    m_target_yaw = m_orientation == -1 ? m_settings->yaw : m_orientation;
     m_pitch = m_target_pitch = m_settings->pitch;
     m_director.setAutoPitch(m_settings->auto_pitch);
-    if (!autoZoom()) setTargetZoom(m_settings->zoom);
+    setTargetZoom(m_settings->zoom);
     m_settings.reset();
+    /* there is no flight if nobody knows where the vehicle is, but the map has to look like that again */
+    setAnimating(true);
 }
 
 void MapCameraController::returnToVehicle() {

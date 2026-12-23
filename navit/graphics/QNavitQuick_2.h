@@ -114,11 +114,13 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     bool m_tracking = false;
     int m_orientation = 0;
     int m_zoomLevel = 0;
-    bool m_autoZoomPaused = false; /**< The core doesn't use it then */
+    bool m_autoZoomPaused = false;       /**< The core doesn't use it then */
+    std::shared_ptr<long> m_pausedScale; /**< From before that */
+    /** Only the core thread uses what the pointers point to */
     struct Settings {
-        int orientation;
+        std::shared_ptr<int> orientation;
         int pitch;
-        std::shared_ptr<long> scale; /**< Without the automatic zoom, only the core thread uses it */
+        std::shared_ptr<long> scale;
     };
     std::optional<Settings> m_settings; /**< For the time when the vehicle is followed again, only while it isn't */
     QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
@@ -127,7 +129,11 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void requestResize();
     void pauseAutoZoom();
     void resumeAutoZoom();
+    void saveSettings();
+    void restoreSettings();
     std::shared_ptr<long> readScale();
+    std::shared_ptr<int> readOrientation();
+    void sendScale(const std::shared_ptr<long> &scale);
     void sendOrientation(int orientation);
     void sendPitch(int pitch);
    private slots:

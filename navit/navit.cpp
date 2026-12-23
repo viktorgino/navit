@@ -817,7 +817,8 @@ void Navit::set_center_cursor(int autozoom_, int keep_orientation) {
     if (!m_plugins.getVehicle()) {
         return;
     }
-    if (!isPositionValid(m_plugins.getVehicle())) return;
+    /* the tracking has no new position of a vehicle that stands, but it is still known where that is */
+    if (!isPositionValid(m_plugins.getVehicle()) && !getVehicleState().valid) return;
 
     coord cursorPosition = get_vehicle_cursor_coords(m_plugins.getVehicle());
     get_cursor_pnt(&pn, keep_orientation, &dir);
@@ -898,6 +899,8 @@ void Navit::set_center_screen(struct point *p, int set_timeout) {
 }
 
 void Navit::setFollowVehicle(bool follow) {
+    /* a zoom by hand was for what was shown until now */
+    if (follow) m_autozoom_paused = 0;
     if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(follow);
     if ((m_config.follow_cursor != 0) == follow) return;
     m_config.follow_cursor = follow;

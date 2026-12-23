@@ -120,6 +120,7 @@ void QNavitQuick_2::mapMove(int originX, int originY, int destinationX, int dest
 void QNavitQuick_2::pauseAutoZoom() {
     if (!m_followVehicle || !m_autoZoom || m_autoZoomPaused) return;
     m_autoZoomPaused = true;
+    m_pausedScale = readScale();
     postToNavit([](NavitInterface &navit) { navit.setAutozoomActive(false); });
     emit propertiesChanged();
 }
@@ -167,25 +168,32 @@ void QNavitQuick_2::sendPitch(int pitch) {
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
     if (!m_navit) return;
+    if (m_followVehicle != followVehicle) {
+        m_followVehicle = followVehicle;
+        if (!followVehicle)
+            saveSettings();
+        else
+            restoreSettings();
+        emit propertiesChanged();
+    }
+    /* This is the last one, the automatic zoom would wait after the scale was changed otherwise. It is always sent: the
+     * core can be busy, and it is read again before that. */
     postToNavit([=](NavitInterface &navit) { navit.setFollowVehicle(followVehicle); });
-    /* the core can be busy, and it is read again before that */
-    if (m_followVehicle == followVehicle) return;
-    m_followVehicle = followVehicle;
-    if (!followVehicle) {
-        m_settings = {.orientation = m_orientation, .pitch = m_pitch, .scale = readScale()};
-    }
-    else if (const std::optional<Settings> settings = std::exchange(m_settings, std::nullopt)) {
-        if (settings->orientation != m_orientation) sendOrientation(settings->orientation);
-        if (settings->pitch != m_pitch) sendPitch(settings->pitch);
-        if (!m_autoZoom) {
-            postToNavit([scale = settings->scale](NavitInterface &navit) {
-                const Point2i center{navit.get_width() / 2, navit.get_height() / 2};
-                navit.transformView(center, center, static_cast<double>(navit.get_trans()->scale()) / *scale, 0);
-            });
-        }
-        resumeAutoZoom();
-    }
-    emit propertiesChanged();
+}
+
+void QNavitQuick_2::saveSettings() {
+    /* it was read when the pause began, and the automatic zoom isn't there to find it again */
+    const std::shared_ptr<long> scale = m_autoZoomPaused ? m_pausedScale : readScale();
+    m_settings = {.orientation = readOrientation(), .pitch = m_pitch, .scale = scale};
+}
+
+void QNavitQuick_2::restoreSettings() {
+    const std::optional<Settings> settings = std::exchange(m_settings, std::nullopt);
+    if (!settings) return;
+    postToNavit([value = settings->orientation](NavitInterface &navit) { navit.setOrientation(*value); });
+    if (settings->pitch != m_pitch) sendPitch(settings->pitch);
+    sendScale(settings->scale);
+    resumeAutoZoom();
 }
 
 /** The core knows it earlier than the last picture, and may still have to zoom */
@@ -193,6 +201,20 @@ std::shared_ptr<long> QNavitQuick_2::readScale() {
     auto ret = std::make_shared<long>(1);
     postToNavit([ret](NavitInterface &navit) { *ret = navit.get_trans()->scale(); });
     return ret;
+}
+
+/** The same for the direction, `m_orientation` is the old one until the core has told the new one */
+std::shared_ptr<int> QNavitQuick_2::readOrientation() {
+    auto ret = std::make_shared<int>(-1);
+    postToNavit([ret](NavitInterface &navit) { *ret = navit.getOrientation(); });
+    return ret;
+}
+
+void QNavitQuick_2::sendScale(const std::shared_ptr<long> &scale) {
+    postToNavit([scale](NavitInterface &navit) {
+        const Point2i center{navit.get_width() / 2, navit.get_height() / 2};
+        navit.transformView(center, center, static_cast<double>(navit.get_trans()->scale()) / *scale, 0);
+    });
 }
 
 void QNavitQuick_2::returnToVehicle() {
@@ -215,6 +237,8 @@ void QNavitQuick_2::setAutozoom(bool autoZoom) {
     if (!m_navit) return;
     /* the user wants to keep the one that is shown now */
     if (m_settings && !autoZoom) m_settings->scale = readScale();
+    /* the automatic zoom doesn't care about small differences */
+    if (m_autoZoomPaused && autoZoom && m_followVehicle) sendScale(m_pausedScale);
     m_autoZoomPaused = false;
     m_autoZoom = autoZoom;
     postToNavit([=](NavitInterface &navit) { navit.setAutozoomActive(autoZoom); });
@@ -222,7 +246,7 @@ void QNavitQuick_2::setAutozoom(bool autoZoom) {
 }
 
 void QNavitQuick_2::setOrientation(int orientation) {
-    if (m_settings) m_settings->orientation = orientation;
+    if (m_settings) m_settings->orientation = std::make_shared<int>(orientation);
     sendOrientation(orientation);
 }
 
@@ -271,6 +295,9 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
         m_tracking = navit_interface.isTracking();
         m_autoZoom = navit_interface.isAutozoomActive();
         m_pitch = navit_interface.getPitch();
+        m_autoZoomPaused = false;
+        m_settings.reset();
+        if (!m_followVehicle) saveSettings();
 
         navit_interface.setAutozoom(1, 0, 30);
 

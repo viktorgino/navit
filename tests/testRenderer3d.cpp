@@ -1068,6 +1068,84 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    /** Without a receiver, or before it has found the position */
+    void returnsWithoutAPosition() {
+        TestCamera controller;
+        controller.setViewport({1280, 720});
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        for (const int orientation : {0, -1}) {
+            for (const bool auto_zoom : {false, true}) {
+                controller.setPitch(45);
+                controller.setOrientation(orientation);
+                controller.setFollowVehicle(true);
+                controller.setAutoZoom(auto_zoom);
+                QVERIFY(settle());
+                const MapCamera before = controller.camera();
+                controller.changeYaw(60);
+                controller.changePitch(-30);
+                controller.zoomOut(4);
+                QVERIFY(settle());
+                controller.returnToVehicle();
+                QVERIFY(!controller.isAway());
+                QVERIFY(settle());
+                QCOMPARE(controller.orientation(), orientation);
+                QCOMPARE(controller.yaw(), before.yaw);
+                QCOMPARE(controller.currentPitch(), 45.);
+                QCOMPARE(controller.zoomLevel(), before.zoom);
+            }
+        }
+    }
+
+    /** The user looks at something, that isn't disturbed. But the way back leads to where the new one begins. */
+    void newRouteDoesNotEndFreeMode() {
+        TestCamera controller;
+        controller.setViewport({1280, 720});
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        const QPointF start = mercator_from_geo(map_center).toPoint();
+        const double meter = mercator_scale(start.y());
+        const Point2i corner{qRound(start.x()), qRound(start.y() + 100 * meter)};
+        const Point2i end{qRound(start.x() + 1000 * meter), corner.y};
+        const auto update = [&](uint64_t route) {
+            NavitVehicleState state{
+                .valid = true,
+                .position = {.lng = map_center.lng, .lat = map_center.lat},
+                .speed = 0,
+                .time = controller.now(),
+                .ahead = {corner, end}};
+            if (route) {
+                state.progress = RouteProgress{.route = route, .remainingDistance = 1100};
+                state.maneuvers = {{.position = corner, .remainingDistance = 1000, .announceDistance = 400}};
+            }
+            controller.updateVehicle(state);
+        };
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        update(0);
+        QVERIFY(settle());
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Cruise);
+        controller.grab({640, 360});
+        controller.moveGrabbed({340, 260});
+        const MapCamera moved = controller.camera();
+        for (const uint64_t route : {1, 2}) {
+            update(route);
+            for (int i = 0; i < 60; i++) controller.tick(1 / 60.);
+            QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+            QCOMPARE(controller.camera(), moved);
+        }
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Approach);
+        QVERIFY(is_near(*controller.camera().groundToScreen(controller.vehicleCoordinate()), {640, 495}, 1));
+    }
+
     /** What the user does goes first, and what was set meanwhile is kept */
     void returningCanBeInterrupted() {
         TestCamera controller;

@@ -154,6 +154,8 @@ class TestGraphicsQt : public QObject {
 
    private slots:
     void initTestCase() {
+        /* events that come before the next picture would be merged, which depends on how busy the computer is */
+        qputenv("QML_NO_TOUCH_COMPRESSION", "1");
         QVERIFY(m_dir.isValid());
         qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
         writeFile("map.txt", map_data);
@@ -533,6 +535,34 @@ class TestGraphicsQt : public QObject {
         QVERIFY(m_navit->isAutozoomActive());
         QTest::qWait(0);
         QVERIFY(is("autoZoom") && !is("away"));
+
+        /* the same for a zoom of a map that was moved */
+        QVERIFY(QMetaObject::invokeMethod(m_map, "centerOnPosition"));
+        const long usual = scale();
+        for (const bool moves_first : {true, false}) {
+            if (moves_first) m_map->setProperty("followVehicle", false);
+            QVERIFY(QMetaObject::invokeMethod(m_map, "zoomOut", Q_ARG(int, 2)));
+            m_map->setProperty("followVehicle", false);
+            QVERIFY(QMetaObject::invokeMethod(m_map, "zoomOut", Q_ARG(int, 4)));
+            QCOMPARE(scale(), usual * 8);
+            go_back();
+            QCOMPARE(scale(), usual);
+            QVERIFY(m_navit->isAutozoomActive());
+        }
+
+        /* the core can be busy, and the direction that it has told last is an old one then */
+        for (const int orientation : {-1, 0}) {
+            QSemaphore busy;
+            CoreThread::post([&] { busy.acquire(); });
+            m_map->setProperty("orientation", orientation);
+            QVERIFY(QMetaObject::invokeMethod(m_map, "turnByHand", Q_ARG(int, 70), Q_ARG(int, 0)));
+            QVERIFY(QMetaObject::invokeMethod(m_map, "returnToVehicle"));
+            busy.release();
+            CoreThread::run([] {}, true);
+            QCOMPARE(m_navit->getOrientation(), orientation);
+            QTest::qWait(0);
+            QCOMPARE(m_map->property("orientation").toInt(), orientation);
+        }
 
         /* M, with a zoom of the user */
         m_map->setProperty("autoZoom", false);

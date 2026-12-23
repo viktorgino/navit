@@ -60,10 +60,10 @@ class TestGui : public QObject {
         return ret;
     }
 
-    void writeTrack(const QString &name, const std::vector<GeoCoord> &track, double direction) {
+    void writeTrack(const QString &name, const std::vector<GeoCoord> &track, double direction, double speed = 55) {
         std::vector<PositionRecord> records;
         PositionRecord record;
-        record.fix = {.speed = 55, .direction = direction, .valid = true, .timestampSecs = 1700000000};
+        record.fix = {.speed = speed, .direction = direction, .valid = true, .timestampSecs = 1700000000};
         for (const GeoCoord &coord : track) {
             record.fix.coord = coord;
             record.fix.timestampSecs++;
@@ -76,6 +76,7 @@ class TestGui : public QObject {
     void initTestCase() {
         writeTrack("track.nmea", track(), 73);
         writeTrack("limited.nmea", limitedTrack(), 355);
+        writeTrack("parked.nmea", std::vector<GeoCoord>(10, track()[10]), 73, 0);
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles = config["vehicle"].toArray();
             vehicles.append(QJsonObject{
@@ -93,6 +94,15 @@ class TestGui : public QObject {
                 {"profilename", "car"},
                 {"source", "file:" + m_gui.dir.filePath("limited.nmea")}, /* again and again */
                 {"interval", 50},
+                {"follow", 1},
+            });
+            vehicles.append(QJsonObject{
+                {"name", "Parked"},
+                {"enabled", true},
+                {"profilename", "car"},
+                {"source", "file:" + m_gui.dir.filePath("parked.nmea")},
+                {"interval", 50},
+                {"follow", 1},
             });
             vehicles.append(QJsonObject{
                 {"name", "Old"},
@@ -919,6 +929,10 @@ class TestGui : public QObject {
                 false);
             QCoreApplication::sendEvent(m_window, &event);
         };
+        const auto scale = [&] {
+            CoreThread::run([] {}, true);
+            return m_navit->get_trans()->scale();
+        };
         const int delay = 300;
         const auto stays = [&] {
             QTest::qWait(delay * 2);
@@ -936,6 +950,19 @@ class TestGui : public QObject {
         QTest::qWait(delay * 2);
         QVERIFY(!is_away());
 
+        if (map == findItem("MapView2D")) {
+            /* the automatic zoom doesn't wait for some more positions */
+            const long usual = scale();
+            drag();
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(QMetaObject::invokeMethod(map, "zoomOut", Q_ARG(int, 16)));
+            QCOMPARE(scale(), usual * 16);
+            QVERIFY(QMetaObject::invokeMethod(map, "returnToVehicle"));
+            QCOMPARE(scale(), usual);
+            QTest::qWait(delay);
+            QCOMPARE(scale(), usual);
+        }
+
         drag();
         if (QTest::currentTestFailed()) return;
         QElapsedTimer time;
@@ -950,6 +977,22 @@ class TestGui : public QObject {
         QVERIFY(is_away() && is_followed() && uses_auto_zoom());
         QTRY_VERIFY(!is_away());
         QVERIFY(uses_auto_zoom());
+
+        if (const auto *camera = map->property("controller").value<QObject *>()) {
+            /* the button does the same, and as calmly */
+            const auto level = [&] { return camera->property("zoomLevel").toDouble(); };
+            timer->setDelay(0);
+            QTest::qWait(1500);
+            const double usual = level();
+            for (int i = 0; i < 4; i++) zoom();
+            QTRY_COMPARE_GT(level(), usual + 1.9);
+            m_gui.click(button("md-locate.svg"));
+            time.start();
+            QVERIFY(!is_away());
+            QTRY_COMPARE_LT(std::abs(level() - usual), 0.1);
+            QCOMPARE_GT(time.elapsed(), 600);
+            timer->setDelay(delay / 1000.);
+        }
 
         for (const char *state :
              {"menuDrawerOpen", "searchDrawerOpen", "searchDrawerSearchActive", "routeOverview", "routeOverviewPOIs"}) {
@@ -996,15 +1039,40 @@ class TestGui : public QObject {
 
         /* a parked driver may look */
         timer->setDelay(delay / 1000.);
-        QVERIFY(m_navit->setVehicle("Demo"));
-        QTRY_COMPARE(m_navit->getVehicleState().speed, 0);
+        QVERIFY(m_navit->setVehicle("Parked"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed == 0);
+        const auto vehicle_place = [&] {
+            const coord_geo geo = m_navit->getVehicleState().position;
+            const struct pcoord c = place(geo.lat, geo.lng);
+            const QPoint coordinate(c.x, c.y);
+            QVariant ret;
+            const auto result = Q_RETURN_ARG(QVariant, ret);
+            /* it is a function of C++ or of QML */
+            if (map == findItem("MapView2D"))
+                QMetaObject::invokeMethod(map, "positionOf", result, Q_ARG(QPoint, coordinate));
+            else
+                QMetaObject::invokeMethod(map, "positionOf", result, Q_ARG(QVariant, coordinate));
+            return ret.value<QPointF>();
+        };
+        const auto distance = [&](QPointF from) { return QLineF(from, vehicle_place()).length(); };
+        const auto rests = [&] {
+            const QPointF before = vehicle_place();
+            QTest::qWait(delay);
+            return distance(before) < 0.5;
+        };
+        QTRY_COMPARE_LT(distance({map->width() / 2, map->height() / 2}), 200); /* it is below the middle */
+        QTRY_VERIFY(rests());
+        const QPointF usual_place = vehicle_place();
         drag();
         if (QTest::currentTestFailed()) return;
         QVERIFY(stays());
+        QCOMPARE_GT(distance(usual_place), 40);
         m_gui.click(button("md-locate.svg"));
         QVERIFY(!is_away());
+        QTRY_COMPARE_LT(distance(usual_place), 3);
         timer->setDelay(m_navit->getCenterTimeout());
         m_layout->setState("");
+        QVERIFY(m_navit->setVehicle("Demo"));
         CoreThread::run([] {}, true);
     }
 

@@ -731,7 +731,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
-                if (!__root.manualZoom)
+                // the way back also ends a pause of it, but calmly
+                if (!__root.manualZoom && !navit1.autoZoom)
                     navit1.autoZoom = true;
 
                 navit1.returnToVehicle();

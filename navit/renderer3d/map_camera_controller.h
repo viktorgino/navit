@@ -209,9 +209,10 @@ class MapCameraController : public QObject {
     /** What was chosen for the time when the vehicle is followed */
     struct Settings {
         int orientation;
+        double yaw; /**< If the direction of the vehicle is up and nobody knows it */
         double pitch;
         bool auto_pitch;
-        double zoom; /**< Without the automatic zoom */
+        double zoom; /**< Without the automatic zoom, or if nobody knows where the vehicle is */
     };
     std::optional<Settings> m_settings; /**< Only while it isn't followed, see setMode() */
 
@@ -238,6 +239,7 @@ class MapCameraController : public QObject {
     void setAnimating(bool animating);
     void setMode(CameraDirector::Mode mode);
     void setTargetZoom(double zoom);
+    void saveSettings();
     void restoreSettings();
     void zoomByHand(double levels);
     void pauseZoom();
