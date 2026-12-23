@@ -2,7 +2,10 @@
 
 #include <limits>
 #include <optional>
+#include <span>
+#include <vector>
 
+#include <QPointF>
 #include <QSizeF>
 
 /**
@@ -16,6 +19,12 @@
  * the vehicle gets much slower: after a motorway, the junction at the end of the exit has to be visible. Nothing begins
  * to change while the vehicle stands.
  *
+ * Before a maneuver, the view comes closer than the speed asks for, so that the junction can be read. This is the same
+ * movement as with a lower speed: the slowest one is used that still shows the vehicle, the maneuver and a bit of the
+ * street behind it. It never moves out for that. Maneuvers that follow each other are one approach, the view doesn't go
+ * back to the one for the speed between them. On a small screen, the view for a town is so close that a turn would be
+ * seen too late. That is why it isn't quite as close there as long as the vehicle follows a route.
+ *
  * What the user has chosen stays as it is: without the automatic zoom nothing depends on the speed, and a flat map or a
  * pitch that was set by hand is kept.
  *
@@ -25,6 +34,7 @@ class CameraDirector {
    public:
     enum class Mode {
         Cruise,   /**< Follows the vehicle, the view depends on its speed */
+        Approach, /**< The same close to a maneuver. Begins and ends by itself. */
         Free,     /**< The user has moved the map, it stays there */
         Overview, /**< Shows an area, like the route */
     };
@@ -35,12 +45,43 @@ class CameraDirector {
         double lead; /**< How far the vehicle is below the middle of a map that isn't tilted, as a part of the height */
     };
 
+    /** A maneuver on the route, as it is seen from the vehicle that is shown */
+    struct Junction {
+        QPointF position; /**< From the vehicle, in Mercator units */
+        double distance;  /**< On the way to it in meters, negative if it was passed */
+        double begin;     /**< The approach begins at this distance */
+    };
+
+    /** What the view has to show, and what it depends on besides the speed */
+    struct Scene {
+        bool on_route = false;           /**< It is known where the vehicle is on the route */
+        std::vector<Junction> junctions; /**< In the order of the way */
+        double heading = 0;              /**< Where the vehicle drives to, in degrees */
+        double meter = 1;                /**< In Mercator units */
+        QSizeF viewport{1, 1};
+        double covered = 0;     /**< Height of what is in front of the upper edge of the map */
+        double yaw = 0;         /**< Of the map, in degrees */
+        double pitch = 0;       /**< Of the map if it isn't automatic */
+        bool heading_up = true; /**< The map turns with the vehicle */
+    };
+
     /** @param speed In km/h */
     static View viewForSpeed(double speed);
+    /**
+     * @brief Get the position of the viewport where the vehicle is shown
+     *
+     * It is below the middle if the map is tilted, what is ahead is more interesting.
+     *
+     * @param lead See View::lead, it is used if this is more
+     */
+    static QPointF placeOfVehicle(double pitch, double lead, QSizeF viewport);
     /** The zoom that shows an area in Mercator units, with some space around it */
     static double zoomForArea(QSizeF area, QSizeF viewport);
 
     Mode mode() const { return m_mode; }
+    /** Whether the vehicle is followed, which it also is in the modes that begin by themselves */
+    bool followsVehicle() const { return m_mode == Mode::Cruise || m_mode == Mode::Approach; }
+    /** An approach goes on if this is Mode::Cruise */
     void setMode(Mode mode);
     bool autoZoom() const { return m_auto_zoom; }
     void setAutoZoom(bool auto_zoom);
@@ -58,11 +99,11 @@ class CameraDirector {
     void resetSpeed(double speed);
 
     /**
-     * @brief Continue to the view for the speed, to be called for each frame
+     * @brief Continue to the view for the speed or for the next maneuver, to be called for each frame
      *
-     * @return Whether it goes on with the next frame, also without another position
+     * @return Whether it goes on with the next frame, also if nothing else changes
      */
-    bool advance(double seconds);
+    bool advance(double seconds, const Scene &scene);
 
     /* what to show now, nothing if it stays as it is */
     std::optional<double> zoom() const;
@@ -88,9 +129,24 @@ class CameraDirector {
     /** In seconds of driving */
     double m_since_wave = std::numeric_limits<double>::infinity();
 
-    double m_shown_speed = 0;  /**< Follows m_view_speed smoothly */
+    /* for the maneuvers */
+    static constexpr double no_limit = std::numeric_limits<double>::infinity();
+    double m_limit = no_limit; /**< The view isn't further away than the one for this speed */
+    double m_closest = 0;      /**< And not closer than the one for this speed, 0 if it may be as close as in a town */
+    bool m_holds = false;      /**< A maneuver was passed, the view waits for the next one */
+    double m_lost = std::numeric_limits<double>::infinity(); /**< Seconds since the vehicle was on the route */
+    bool m_at_once = false; /**< The next frame begins with the right view, and doesn't move there */
+
+    double m_shown_speed = 0;  /**< Follows m_view_speed or m_limit smoothly */
     double m_shown_change = 0; /**< Of m_shown_speed, per second */
 
-    bool followsSpeed() const { return m_mode == Mode::Cruise && m_auto_zoom; }
+    bool followsSpeed() const { return followsVehicle() && m_auto_zoom; }
     void showAtOnce();
+    std::span<const Junction> findJunctions(const Scene &scene) const;
+    bool shows(double speed, const Scene &scene, std::span<const QPointF> places) const;
+    double speedFor(const Scene &scene, double way, std::span<const Junction> junctions, double highest) const;
+    bool isLost() const;
+    void findClosest(double seconds, const Scene &scene);
+    void approach(double seconds, const Scene &scene);
+    void endApproach();
 };

@@ -592,6 +592,24 @@ class TestMapView : public QObject {
         const MapView view(item);
         QVERIFY(view.show(center_place));
         QVERIFY(view.isRouteIn(grabMap(*window, view)));
+
+        /* the next maneuver is shown below the instructions */
+        const auto find = [&](const char *type) -> QQuickItem * {
+            for (QQuickItem *child : window->findChildren<QQuickItem *>()) {
+                if (QByteArray(child->metaObject()->className()).startsWith(type)) return child;
+            }
+            return nullptr;
+        };
+        QQuickItem *instructions = find("Instructions"), *bar = find("MapNavigationBar");
+        QVERIFY(instructions && bar);
+        QCOMPARE(view.camera()->coveredTop(), 0.);
+        QVERIFY(QMetaObject::invokeMethod(bar, "setNavigationState"));
+        QTRY_VERIFY(instructions->isVisible());
+        const auto bottom = [&] { return instructions->mapToItem(item, QPointF(0, instructions->height())).y(); };
+        QTRY_COMPARE(view.camera()->coveredTop(), bottom());
+        QVERIFY(bottom() > 10);
+        QVERIFY(QMetaObject::invokeMethod(bar, "setNormalState"));
+        QTRY_COMPARE(view.camera()->coveredTop(), 0.);
     }
 
     void windowCanBeHidden_data() { addWindowApis(); }

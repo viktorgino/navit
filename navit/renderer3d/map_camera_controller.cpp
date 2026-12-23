@@ -93,6 +93,19 @@ void MapCameraController::setViewport(QSizeF viewport) {
     MapCamera camera = m_camera;
     camera.viewport = viewport;
     setCamera(camera);
+    changeScene();
+}
+
+void MapCameraController::setCoveredTop(double height) {
+    if (coveredTop() == height) return;
+    m_scene.covered = height;
+    emit settingsChanged();
+    changeScene();
+}
+
+/** A vehicle that stands before a junction doesn't send anything new, but the view has to fit again */
+void MapCameraController::changeScene() {
+    if (m_director.mode() == CameraDirector::Mode::Approach) setAnimating(true);
 }
 
 void MapCameraController::setCenter(const GeoCoord &center) {
@@ -158,6 +171,8 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
     const bool followed = followVehicle();
     m_director.setMode(mode);
     if (followVehicle() == followed) return;
+    updateScene();
+    m_director.advance(0, m_scene);
     emit settingsChanged();
     if (followVehicle() && vehicleValid()) setAnimating(true);
 }
@@ -165,6 +180,8 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
 void MapCameraController::setAutoZoom(bool auto_zoom) {
     if (autoZoom() == auto_zoom) return;
     m_director.setAutoZoom(auto_zoom);
+    updateScene();
+    m_director.advance(0, m_scene);
     emit settingsChanged();
     if (followVehicle() && vehicleValid()) setAnimating(true);
 }
@@ -189,13 +206,30 @@ void MapCameraController::setAnimating(bool animating) {
 /** There is only more space ahead of the vehicle if this is always above it */
 double MapCameraController::targetLead() const { return m_orientation == -1 ? m_director.lead() : 0; }
 
-/** The vehicle is shown below the middle if the map is tilted, what is ahead is more interesting */
 void MapCameraController::followPosition(MapCamera &camera) const {
-    const double t = std::min(1.0, camera.pitch / 60);
-    /* it would be small and far away if it stayed there while the view is raised to the horizon */
-    const double raised = std::clamp((camera.pitch - 60) / 30, 0.0, 1.0);
-    const double lead = std::max(0.25 * t + 0.1 * raised, m_lead);
-    camera.moveTo(vehicleCoordinate(), {camera.viewport.width() / 2, camera.viewport.height() * (0.5 + lead)});
+    camera.moveTo(vehicleCoordinate(), CameraDirector::placeOfVehicle(camera.pitch, m_lead, camera.viewport));
+}
+
+/** Find out where the next maneuvers are from the vehicle that is shown. It moves between two positions. */
+void MapCameraController::updateScene() {
+    const QPointF vehicle = vehicleCoordinate();
+    m_scene.heading = vehicleHeading();
+    m_scene.meter = mercator_scale(vehicle.y());
+    m_scene.viewport = m_camera.viewport;
+    m_scene.heading_up = m_orientation == -1;
+    m_scene.yaw = m_scene.heading_up ? m_scene.heading : m_target_yaw;
+    m_scene.pitch = m_target_pitch;
+    const std::optional<RouteProgress> &progress = m_vehicle.progress;
+    m_scene.on_route = vehicleValid() && progress && progress->route == m_maneuver_route;
+    m_scene.junctions.clear();
+    if (!m_scene.on_route) return;
+    const double left = progress->remainingDistance - m_vehicle.ahead / m_scene.meter;
+    for (const ManeuverPlace &maneuver : m_maneuvers) {
+        m_scene.junctions.push_back(
+            {.position = QPointF(maneuver.position.x, maneuver.position.y) - vehicle,
+             .distance = left - maneuver.remainingDistance,
+             .begin = static_cast<double>(maneuver.announceDistance)});
+    }
 }
 
 /** Whether the vehicle isn't shown where it belongs, by more than can be seen */
@@ -219,7 +253,8 @@ void MapCameraController::tick(double seconds) {
     }
     if (vehicleValid() && followVehicle()) {
         if (m_orientation == -1) m_target_yaw = vehicleHeading();
-        if (m_director.advance(seconds)) active = true;
+        updateScene();
+        if (m_director.advance(seconds, m_scene)) active = true;
         if (const std::optional<double> zoom = m_director.zoom()) setTargetZoom(*zoom);
         if (const std::optional<double> pitch = m_director.pitch()) m_target_pitch = *pitch;
     }
@@ -408,7 +443,17 @@ void MapCameraController::showVehicle(const VehicleMotion::Sample &vehicle) {
     emit vehicleChanged();
 }
 
+void MapCameraController::readManeuvers(const NavitVehicleState &state) {
+    const std::optional<uint64_t> route = state.progress ? std::optional(state.progress->route) : std::nullopt;
+    if (route == m_maneuver_route && state.maneuvers == m_maneuvers) return;
+    m_maneuver_route = route;
+    m_maneuvers = state.maneuvers;
+    /* there may be another route while the vehicle stands */
+    if (followVehicle() && autoZoom()) setAnimating(true);
+}
+
 void MapCameraController::updateVehicle(const NavitVehicleState &state) {
+    readManeuvers(state);
     const bool jumps = m_motion.addFix(state);
     const double passed = std::chrono::duration<double>(state.time - m_fix_time).count();
     m_fix_time = state.time;

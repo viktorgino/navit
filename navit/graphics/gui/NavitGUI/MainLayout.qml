@@ -431,6 +431,14 @@ Item {
         when: __root.navit1 !== null && __root.navit1.night !== undefined
     }
 
+    // The next maneuver has to be visible below the instructions. NavitMap doesn't come closer for it.
+    Binding {
+        target: __root.navit1
+        property: "coveredTop"
+        value: instructions.visible ? controls.y + instructions.y + instructions.height : 0
+        when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
+    }
+
     WindowInsets {
         id: insets
 

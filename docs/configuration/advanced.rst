@@ -16,6 +16,7 @@ Navit announces the next maneuver:
 * **volume**: from 0 to 1
 
 How early a maneuver is announced depends on the type of the road, see ``announce`` in the section ``navigation`` of ``navit.json``.
+The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.
 
 Speed warning
 -------------

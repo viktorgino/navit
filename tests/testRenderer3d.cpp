@@ -948,6 +948,141 @@ class TestRenderer3d : public QObject {
         QVERIFY(shows(25, 45));
     }
 
+    /** One position per second on a straight road with a turn, as the core sends them */
+    void cameraComesCloserBeforeAManeuver_data() {
+        QTest::addColumn<QSizeF>("viewport");
+        QTest::addColumn<double>("pitch");
+        QTest::addColumn<int>("orientation");
+        QTest::newRow("tilted") << QSizeF(1280, 720) << 45. << -1;
+        QTest::newRow("small") << QSizeF(800, 480) << 45. << -1;
+        QTest::newRow("flat") << QSizeF(1280, 720) << 0. << -1;
+        QTest::newRow("north is up") << QSizeF(1280, 720) << 0. << 0;
+    }
+    void cameraComesCloserBeforeAManeuver() {
+        QFETCH(QSizeF, viewport);
+        QFETCH(double, pitch);
+        QFETCH(int, orientation);
+        const QPointF start = mercator_from_geo(map_center).toPoint();
+        const double meter = mercator_scale(start.y()), covered = 90, turn = 1500, length = 3000;
+        const Point2i corner{qRound(start.x()), qRound(start.y() + turn * meter)};
+        const Point2i end{qRound(start.x() + (length - turn) * meter), corner.y};
+        TestCamera controller;
+        controller.setViewport(viewport);
+        controller.setCoveredTop(covered);
+        controller.setPitch(pitch);
+        controller.setOrientation(orientation);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        uint64_t route = 1;
+        const auto state = [&](double distance, double speed) {
+            const bool turned = distance > turn;
+            const QPointF p =
+                turned ? QPointF(corner.x + (distance - turn) * meter, corner.y) : start + QPointF(0, distance * meter);
+            const GeoCoord geo = geo_from_mercator(p);
+            NavitVehicleState ret{
+                .valid = true,
+                .position = {.lng = geo.lng, .lat = geo.lat},
+                .direction = turned ? 90. : 0.,
+                .speed = speed,
+                .time = controller.now(),
+                .ahead = turned ? PointList{end} : PointList{corner, end}};
+            if (route) {
+                ret.progress = RouteProgress{.route = route, .remainingDistance = qRound(length - distance)};
+                ret.maneuvers = {
+                    {.position = corner, .remainingDistance = qRound(length - turn), .announceDistance = 400},
+                    {.position = end, .remainingDistance = 0, .announceDistance = 400}};
+            }
+            return ret;
+        };
+        double distance = 0, fastest = 0, jerk = 0, change = 0, lowest = 20;
+        QSignalSpy settings(&controller, SIGNAL(settingsChanged()));
+        /** With 60 frames per second */
+        const auto drive = [&](double to, double speed) {
+            for (; distance < to; distance += speed / 3.6) {
+                controller.updateVehicle(state(distance, speed));
+                for (int i = 0; i < 60; i++) {
+                    const double before = controller.zoomLevel();
+                    controller.tick(1 / 60.);
+                    const double next = (controller.zoomLevel() - before) * 60;
+                    fastest = std::max(fastest, std::abs(next));
+                    jerk = std::max(jerk, std::abs(next - change));
+                    change = next;
+                    lowest = std::min(lowest, controller.zoomLevel());
+                }
+            }
+        };
+        const auto is_visible = [&] {
+            const std::optional<QPointF> p = controller.camera().groundToScreen({double(corner.x), double(corner.y)});
+            return p && p->y() > covered && QRectF(QPointF(), viewport).contains(*p);
+        };
+        drive(turn - 420, 72);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Cruise);
+        const double cruise = controller.zoomLevel();
+        fastest = jerk = change = 0;
+        lowest = cruise;
+        drive(turn - 200, 72);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Approach);
+        QVERIFY(controller.followVehicle());
+        /* the same way with another number */
+        route = 2;
+        drive(turn - 120, 60);
+        route = 0;
+        drive(turn - 100, 50);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Approach);
+        route = 3;
+        drive(turn - 70, 40);
+        for (; distance < turn - 5; distance += 25 / 3.6) {
+            QVERIFY2(is_visible(), qPrintable(QString::number(distance)));
+            drive(distance + 1, 25);
+        }
+        const double close = controller.zoomLevel();
+        QVERIFY2(close >= cruise - 0.01, qPrintable(QString("%1 %2").arg(cruise).arg(close)));
+        if (pitch > 0) QCOMPARE_GT(close, cruise + 0.3);
+        QCOMPARE_GE(lowest, cruise - 0.01);
+        /* there is nothing to be seen of the single positions, a difference of 0.002 levels is skipped at once */
+        QCOMPARE_LT(fastest, 0.4);
+        QCOMPARE_LT(jerk, 0.002 * 60);
+        QCOMPARE(settings.size(), 0);
+
+        /* a parked vehicle doesn't draw anything, but it has to fit again after a change */
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        for (int i = 0; i < 5; i++) controller.updateVehicle(state(distance, 0));
+        QVERIFY(settle());
+        controller.updateVehicle(state(distance, 0));
+        QVERIFY(settle());
+        QVERIFY(!controller.animating());
+        const double parked = controller.zoomLevel();
+        controller.setCoveredTop(viewport.height() * 0.4);
+        QVERIFY(controller.animating());
+        QVERIFY(settle());
+        if (pitch > 0) QCOMPARE_LT(controller.zoomLevel(), parked - 0.1);
+        controller.setCoveredTop(covered);
+        QVERIFY(settle());
+        QVERIFY(fuzzy(controller.zoomLevel(), parked, 0.01));
+
+        /* after looking at another place, everything is right at once */
+        controller.grab({400, 200});
+        controller.moveGrabbed({450, 250});
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+        controller.setFollowVehicle(true);
+        controller.centerOnPosition();
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Approach);
+        QVERIFY(settle());
+        QVERIFY(fuzzy(controller.zoomLevel(), parked, 0.01));
+
+        /* the zoom of the user stays */
+        controller.zoomIn(2);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Cruise);
+        QVERIFY(settle());
+        const double own = controller.zoomLevel();
+        controller.updateVehicle(state(distance, 0));
+        QVERIFY(settle());
+        QCOMPARE(controller.zoomLevel(), own);
+    }
+
     void routeIsShown() {
         MapCameraController controller;
         controller.setViewport({800, 600});

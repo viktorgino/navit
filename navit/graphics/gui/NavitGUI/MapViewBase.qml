@@ -16,6 +16,8 @@ Item {
     property alias followVehicle: cameraController.followVehicle
     property alias autoZoom: cameraController.autoZoom
     property alias tracking: cameraController.tracking
+    //* Height of what covers the upper edge of the map, the next maneuver is shown below it
+    property alias coveredTop: cameraController.coveredTop
     //* Show buildings with their height if the map is tilted
     property bool enable3DBuildings: true
     //* Smooth edges, can be disabled if the hardware is too slow for it

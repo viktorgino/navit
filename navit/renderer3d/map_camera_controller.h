@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QtQml/qqmlregistration.h>
+#include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include <QObject>
 #include <QPointer>
@@ -32,6 +34,9 @@ class MapCameraController : public QObject {
     QML_ELEMENT
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(QSizeF viewport READ viewport WRITE setViewport NOTIFY cameraChanged)
+
+    /** Height of what covers the upper edge of the map, like the instructions. A maneuver is shown below it. */
+    Q_PROPERTY(double coveredTop READ coveredTop WRITE setCoveredTop NOTIFY settingsChanged)
 
     Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
     Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY cameraChanged)
@@ -67,6 +72,8 @@ class MapCameraController : public QObject {
     void setNavit(NavitController *navit);
     QSizeF viewport() const { return m_camera.viewport; }
     void setViewport(QSizeF viewport);
+    double coveredTop() const { return m_scene.covered; }
+    void setCoveredTop(double height);
 
     const MapCamera &camera() const { return m_camera; }
     GeoCoord center() const { return geo_from_mercator(m_camera.center); }
@@ -89,7 +96,7 @@ class MapCameraController : public QObject {
 
     int orientation() const { return m_orientation; }
     void setOrientation(int orientation);
-    bool followVehicle() const { return m_director.mode() == CameraDirector::Mode::Cruise; }
+    bool followVehicle() const { return m_director.followsVehicle(); }
     void setFollowVehicle(bool follow);
     bool autoZoom() const { return m_director.autoZoom(); }
     void setAutoZoom(bool auto_zoom);
@@ -169,7 +176,10 @@ class MapCameraController : public QObject {
     QPointF m_origin;
 
     CameraDirector m_director;
-    double m_pitch = 0; /**< See pitch() */
+    CameraDirector::Scene m_scene;            /**< See updateScene() */
+    std::vector<ManeuverPlace> m_maneuvers;   /**< The next ones */
+    std::optional<uint64_t> m_maneuver_route; /**< The RouteProgress::route that they belong to */
+    double m_pitch = 0;                       /**< See pitch() */
     double m_target_zoom = 14;
     double m_target_yaw = 0;
     double m_target_pitch = 0;
@@ -201,6 +211,9 @@ class MapCameraController : public QObject {
     void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;
     VehicleMotion::Time nextFrameTime();
+    void updateScene();
+    void changeScene();
+    void readManeuvers(const NavitVehicleState &state);
     void showVehicle(const VehicleMotion::Sample &vehicle);
     void readVehicle();
 };
