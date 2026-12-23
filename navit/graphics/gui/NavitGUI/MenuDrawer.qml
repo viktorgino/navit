@@ -184,6 +184,8 @@ Item {
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                             font.pixelSize: Theme.textSize
                             font.bold: true
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                             anchors.left: itemImage.right
                             anchors.leftMargin: Theme.spacing * 2
