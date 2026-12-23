@@ -90,6 +90,7 @@ class RecordingMap : public MapDriver {
         bool attribute(enum attr_type type, std::size_t &position, Attribute &result) override {
             return m_reader->attribute(type, position, result);
         }
+        std::optional<CoordRect> cutAt() const override { return m_reader->cutAt(); }
 
        private:
         std::unique_ptr<ItemReader> m_reader;

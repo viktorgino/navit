@@ -101,6 +101,50 @@ int distance_squared(Point2i a, Point2i b) {
     return is_small(dx) && is_small(dy) ? static_cast<int>(dx * dx + dy * dy) : INT_MAX;
 }
 
+std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area) {
+    std::vector<PointList> ret;
+    bool continues = false; /* the last part ends where the segment begins */
+    for (std::size_t i = 1; i < line.size(); i++) {
+        const Point2i a = line[i - 1], b = line[i];
+        if (a == b) continue;
+        /* the part of the segment that is inside, from 0 to 1 */
+        double from = 0, to = 1;
+        const auto clip = [&](double begin, double end, double min, double max) {
+            const auto is_along = [&](double side) { return std::abs(begin - side) <= 1 && std::abs(end - side) <= 1; };
+            const double delta = end - begin;
+            if (is_along(min) || is_along(max) || (delta == 0 && (begin < min || begin > max)))
+                to = 0;
+            else if (delta != 0) {
+                const double t0 = (min - begin) / delta, t1 = (max - begin) / delta;
+                from = std::max(from, std::min(t0, t1));
+                to = std::min(to, std::max(t0, t1));
+            }
+        };
+        clip(a.x, b.x, area.left, area.right);
+        clip(a.y, b.y, area.bottom, area.top);
+        const auto at = [&](double t) {
+            return Point2i{
+                static_cast<int>(std::lround(a.x + t * (static_cast<double>(b.x) - a.x))),
+                static_cast<int>(std::lround(a.y + t * (static_cast<double>(b.y) - a.y)))};
+        };
+        /* it can also be so short that nothing is left of it */
+        if (from >= to || at(from) == at(to)) {
+            continues = false;
+            continue;
+        }
+        if (!continues || from > 0) ret.push_back({at(from)});
+        ret.back().push_back(at(to));
+        continues = to == 1;
+    }
+    if (ret.size() > 1 && line.front() == line.back() && ret.front().front() == line.front() &&
+        ret.back().back() == line.back()) {
+        ret.back().insert(ret.back().end(), ret.front().begin() + 1, ret.front().end());
+        ret.front() = std::move(ret.back());
+        ret.pop_back();
+    }
+    return ret;
+}
+
 static std::optional<ClosestPoint> closest_on_segment(Point2i a, Point2i b, Point2i to) {
     const long long vx = static_cast<long long>(b.x) - a.x, vy = static_cast<long long>(b.y) - a.y;
     const long long wx = static_cast<long long>(to.x) - a.x, wy = static_cast<long long>(to.y) - a.y;

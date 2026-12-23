@@ -117,6 +117,59 @@ class TestDisplayList : public QObject {
         QVERIFY(dl.get_items(type_street_1_city)->size() > single);
     }
 
+    /** Where a map was cut there is no border, but the item is still found by touch */
+    void findsThePartsOfAnArea() {
+        const Point2i center{1000000, 6700000};
+        const auto map = std::make_shared<MemoryMap>();
+        for (const int side : {-1, 1}) {
+            const int x = center.x + side * 400;
+            CoordRect tile{center.x - 5000, center.y - 5000, center.x + 5000, center.y + 5000};
+            (side < 0 ? tile.right : tile.left) = center.x;
+            const PointList points = {
+                {center.x, center.y - 200},
+                {x, center.y - 200},
+                {x, center.y + 200},
+                {center.x, center.y + 200},
+                {center.x, center.y - 200}};
+            map->add({.type = type_poly_wood, .points = points, .cut = tile});
+        }
+        map->add(
+            type_poly_wood, {{center.x - 700, center.y},
+                             {center.x - 600, center.y},
+                             {center.x - 600, center.y + 100},
+                             {center.x - 700, center.y}});
+        NoGraphics factory;
+        Graphics graphics(dummyNavit(), factory);
+        Layout layout;
+        layout.getLayers() = std::vector<LayoutLayer>(1);
+        layout.getLayers()[0].getItemgraphs().emplace_back().getItemTypes() = {type_poly_wood};
+        Transform view({center, projection_mg}, 2 * 16, 0);
+        view.setScreenSize(800, 600);
+        GraphicsDisplayList dl(graphics);
+        dl.load_mapset(MapCollection({Map(map, {})}), view, &layout, 0, 0);
+        std::vector<displayitem> *items = dl.get_items(type_poly_wood);
+        QCOMPARE(items->size(), size_t(3));
+        for (displayitem &di : *items) di.z_order = 1; /* as if it was drawn */
+
+        const displayitem &left = items->at(0), &right = items->at(1), &whole = items->at(2);
+        QVERIFY(!whole.border);
+        QCOMPARE(
+            left.border->outline, (std::vector<PointList>{
+                                      {{center.x, center.y - 200},
+                                       {center.x - 400, center.y - 200},
+                                       {center.x - 400, center.y + 200},
+                                       {center.x, center.y + 200}}}));
+        QCOMPARE(right.border->outline.size(), size_t(1));
+        QCOMPARE(left.coords.size(), size_t(5)); /* it is filled up to where it was cut */
+
+        const auto found = [&](int x, int y) { return dl.get_clicked_list({400 + x, 300 + y}, 5); };
+        QCOMPARE(found(-100, 0), std::vector<displayitem *>{&items->at(0)});
+        QCOMPARE(found(100, 0), std::vector<displayitem *>{&items->at(1)});
+        QCOMPARE(found(100, 98), std::vector<displayitem *>{&items->at(1)});
+        QCOMPARE(found(0, 0).size(), size_t(2)); /* the finger is on both of them */
+        QVERIFY(found(0, 150).empty());
+    }
+
    private:
     /** Draws nothing */
     class NoGraphics : public NavitGraphicsFactory {

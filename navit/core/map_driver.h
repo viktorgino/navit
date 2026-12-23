@@ -146,6 +146,19 @@ class ItemReader {
      */
     virtual bool attribute(enum attr_type type, std::size_t &position, Attribute &result) = 0;
 
+    /**
+     * @brief Where the current item was cut off, if it is a part of an area that continues in other items
+     *
+     * Maps that consist of tiles do this. What is on the border of the part, or outside of this rectangle, is only
+     * there because of that: it is filled like the rest of the area, but gets no outline and no name.
+     *
+     * A side at which this area wasn't cut has to be further away (up to the largest number). Otherwise the outline
+     * would be missing where the area really ends exactly on that side.
+     *
+     * @return In the projection of the map like coords(), nothing if the item is a whole area
+     */
+    virtual std::optional<CoordRect> cutAt() const { return std::nullopt; }
+
    protected:
     ItemRef m_item;
 };

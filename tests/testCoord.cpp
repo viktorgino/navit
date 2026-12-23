@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstdarg>
+#include <limits>
 #include <random>
 
 #include <QFile>
@@ -355,6 +356,69 @@ class TestCoord : public QObject {
         QVERIFY(!closest_point(ferry, {berlin.x + 100000, berlin.y - 100000}));
         const Point2i same[] = {berlin, berlin};
         QCOMPARE(closest_point(same, {berlin.x + 3, berlin.y + 4})->distance_squared, 25);
+    }
+
+    /** Where an area was cut at a tile, see ItemReader::cutAt() */
+    void findsTheBorderOfACutArea_data() {
+        QTest::addColumn<PointList>("line");
+        QTest::addColumn<std::vector<PointList>>("parts");
+        using Parts = std::vector<PointList>;
+        /* the rectangle is from 0/0 to 100/100 */
+        const PointList all = {{0, 0}, {100, 0}, {100, 100}, {0, 100}, {0, 0}};
+        const PointList inside = {{10, 10}, {90, 10}, {90, 90}, {10, 10}};
+        QTest::newRow("nothing") << PointList{} << Parts{};
+        QTest::newRow("point") << PointList{{10, 10}} << Parts{};
+        QTest::newRow("same points") << PointList{{10, 10}, {10, 10}} << Parts{};
+        QTest::newRow("not cut") << inside << Parts{inside};
+        QTest::newRow("not closed") << PointList{{10, 10}, {90, 10}, {90, 90}} << Parts{{{10, 10}, {90, 10}, {90, 90}}};
+        QTest::newRow("everything") << all << Parts{};
+        QTest::newRow("everything, rounded") << PointList{{1, -1}, {99, 1}, {101, 99}, {0, 101}, {1, -1}} << Parts{};
+        QTest::newRow("everything, with an overlap")
+            << PointList{{-5, -5}, {105, -5}, {105, 105}, {-5, 105}, {-5, -5}} << Parts{};
+        QTest::newRow("one side") << PointList{{100, 20}, {100, 80}, {50, 80}, {50, 20}, {100, 20}}
+                                  << Parts{{{100, 80}, {50, 80}, {50, 20}, {100, 20}}};
+        QTest::newRow("one side, begins elsewhere") << PointList{{50, 20}, {100, 20}, {100, 80}, {50, 80}, {50, 20}}
+                                                    << Parts{{{100, 80}, {50, 80}, {50, 20}, {100, 20}}};
+        QTest::newRow("one side, rounded") << PointList{{50, 20}, {99, 20}, {101, 80}, {50, 80}, {50, 20}}
+                                           << Parts{{{100, 80}, {50, 80}, {50, 20}, {99, 20}}};
+        QTest::newRow("one side, with an overlap") << PointList{{50, 20}, {105, 20}, {105, 80}, {50, 80}, {50, 20}}
+                                                   << Parts{{{100, 80}, {50, 80}, {50, 20}, {100, 20}}};
+        QTest::newRow("two sides") << PointList{{100, 20}, {100, 80}, {0, 70}, {0, 10}, {100, 20}}
+                                   << Parts{{{100, 80}, {0, 70}}, {{0, 10}, {100, 20}}};
+        QTest::newRow("a corner") << PointList{{60, 100}, {60, 50}, {100, 50}, {100, 100}, {60, 100}}
+                                  << Parts{{{60, 100}, {60, 50}, {100, 50}}};
+        QTest::newRow("a corner of the area at the corner")
+            << PointList{{50, 0}, {100, 0}, {100, 50}, {50, 0}} << Parts{{{100, 50}, {50, 0}}};
+        QTest::newRow("beside") << PointList{{105, 20}, {110, 80}, {120, 30}, {105, 20}} << Parts{};
+        QTest::newRow("around a corner outside") << PointList{{90, 120}, {120, 90}} << Parts{};
+        QTest::newRow("only touches it") << PointList{{90, 110}, {100, 100}, {110, 110}} << Parts{};
+        QTest::newRow("through a corner") << PointList{{90, 105}, {105, 90}} << Parts{{{95, 100}, {100, 95}}};
+        QTest::newRow("in and out") << PointList{{-10, 50}, {50, 50}, {110, 50}}
+                                    << Parts{{{0, 50}, {50, 50}, {100, 50}}};
+        QTest::newRow("touches the side")
+            << PointList{{10, 10}, {100, 50}, {10, 90}} << Parts{{{10, 10}, {100, 50}, {10, 90}}};
+        QTest::newRow("back and forth over the side") << PointList{{10, 10}, {190, 10}, {190, 50}, {10, 50}}
+                                                      << Parts{{{10, 10}, {100, 10}}, {{100, 50}, {10, 50}}};
+    }
+    void findsTheBorderOfACutArea() {
+        QFETCH(PointList, line);
+        QFETCH(std::vector<PointList>, parts);
+        QCOMPARE(parts_inside(line, {0, 0, 100, 100}), parts);
+        /* the direction of the line doesn't matter */
+        std::ranges::reverse(line);
+        std::ranges::reverse(parts);
+        for (PointList &part : parts) std::ranges::reverse(part);
+        QCOMPARE(parts_inside(line, {0, 0, 100, 100}), parts);
+    }
+
+    /** A side where nothing was cut is far away, the area can end where the others were cut */
+    void keepsABorderOnTheRectangle() {
+        const PointList line = {{0, 20}, {100, 20}, {100, 80}, {0, 80}, {0, 20}};
+        constexpr int far = std::numeric_limits<int>::max();
+        QCOMPARE(
+            parts_inside(line, {0, -far, far, far}),
+            (std::vector<PointList>{{{0, 20}, {100, 20}, {100, 80}, {0, 80}}}));
+        QCOMPARE(parts_inside(line, {-far, -far, far, far}), std::vector<PointList>{line});
     }
 
     void simplifiesLines() {

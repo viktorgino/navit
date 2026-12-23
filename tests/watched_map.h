@@ -88,6 +88,10 @@ class WatchedMap : public MapDriver {
             m_state->check();
             return m_reader->attribute(type, position, result);
         }
+        std::optional<CoordRect> cutAt() const override {
+            m_state->check();
+            return m_reader->cutAt();
+        }
 
        private:
         std::shared_ptr<State> m_state;

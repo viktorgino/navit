@@ -1,0 +1,363 @@
+#include <QFile>
+#include <QImage>
+#include <QPainter>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "config_loader.h"
+#include "core/geometry.h"
+#include "graphics.h"
+#include "graphics/graphics_qt.h"
+#include "graphics_displaylist.h"
+#include "memory_map.h"
+#include "navit_fixture.h"
+#include "renderer3d/map_style.h"
+#include "renderer3d/mesh_buffer.h"
+#include "renderer3d/tile_builder.h"
+
+/** Everything is relative to this place, about 51.5 N 0.01 E */
+static constexpr Point2i center{1112, 6709500};
+static constexpr QSize image_size(800, 600);
+static constexpr int units_per_pixel = 2;
+static constexpr int lod = 13; /**< Its tiles have the same size on the screen */
+/** Where the map is cut, in both directions: there are nine parts, the one in the middle has no border at all */
+static constexpr int cut_lines[] = {-100, 100};
+
+static const QColor background("#ffffff"), fill("#80e080"), outline("#d00000");
+
+static const char *const layout_json = R"({
+    "name": "Cut", "color": "#ffffff", "cursors": [], "layers": [{"name": "areas", "itemgraphs": [
+        {"item_types": "poly_park", "order": "0-", "elements": [{"type": "polygon", "color": "#80e080"}%1]}
+    ]}]
+})";
+static const char *const solid_line = R"(, {"type": "polyline", "color": "#d00000", "width": 5})";
+static const char *const dashed_line = R"(, {"type": "polyline", "color": "#d00000", "width": 3, "dash": "8,8"})";
+static const char *const text = R"(, {"type": "text", "color": "#000000", "text_size": 10})";
+
+/**
+ * Areas that are cut like in a map that consists of tiles look the same as whole ones. Both renderers draw them here
+ * without graphics hardware, for the other one that are the triangles of its tiles.
+ */
+class TestCutAreas : public QObject {
+    Q_OBJECT
+
+    NavitFixture m_navit;
+    QTemporaryDir m_dir;
+
+    static PointList moved(PointList points) {
+        for (Point2i &p : points) p = {p.x + center.x, p.y + center.y};
+        points.push_back(points.front());
+        return points;
+    }
+
+    /** One area that is cut everywhere, and another one that ends exactly where the map is cut */
+    static std::vector<MemoryMap::Item> areas() {
+        return {
+            {.type = type_poly_park,
+             .points = moved({{-700, -450}, {650, -500}, {720, 60}, {600, 260}, {-500, 300}, {-740, 200}}),
+             .label = "Park",
+             .holes =
+                 {moved({{-60, -400}, {420, -380}, {400, -150}, {-50, -140}}),
+                  moved({{200, 150}, {300, 150}, {250, 240}})}},
+            {.type = type_poly_park,
+             .points = moved({{-300, 400}, {100, 400}, {100, 560}, {-300, 560}}),
+             .label = "Garden"}};
+    }
+
+    /**
+     * @param overlap The parts are larger than their tiles
+     * @param rounding What is on the cut is up to one unit beside it
+     */
+    static std::shared_ptr<MemoryMap> makeMap(bool cut, int overlap = 0, bool rounding = false) {
+        auto map = std::make_shared<MemoryMap>(projection_mg, false);
+        if (!cut) {
+            for (MemoryMap::Item &area : areas()) map->add(std::move(area));
+            return map;
+        }
+        constexpr int far = 2000, limit = std::numeric_limits<int>::max();
+        constexpr std::pair<int, int> tiles[] = {
+            {-far, cut_lines[0]}, {cut_lines[0], cut_lines[1]}, {cut_lines[1], far}};
+        int number = 0;
+        const auto shift = [&] { return rounding ? number++ % 3 - 1 : 0; };
+        for (const MemoryMap::Item &area : areas()) {
+            CoordRect bounds = CoordRect::at(area.points.front());
+            for (const Point2i &p : area.points) bounds.extend(p);
+            for (const auto &[left, right] : tiles) {
+                for (const auto &[bottom, top] : tiles) {
+                    const CoordRect tile{center.x + left, center.y + bottom, center.x + right, center.y + top};
+                    const point_rect rect{
+                        {tile.left - overlap + shift(), tile.bottom - overlap + shift()},
+                        {tile.right + overlap + shift(), tile.top + overlap + shift()}};
+                    const auto clip = [&](const PointList &ring) {
+                        PointList ret;
+                        graphics_clip_polygon(rect, ring, ret);
+                        if (!ret.empty() && ret.front() != ret.back()) ret.push_back(ret.front());
+                        return ret;
+                    };
+                    MemoryMap::Item part{.type = area.type, .points = clip(area.points), .label = area.label};
+                    CoordRect size = part.points.empty() ? CoordRect() : CoordRect::at(part.points.front());
+                    for (const Point2i &p : part.points) size.extend(p);
+                    if (size.width() <= 2 || size.height() <= 2) continue;
+                    for (const PointList &hole : area.holes) {
+                        if (PointList ring = clip(hole); !ring.empty()) part.holes.push_back(std::move(ring));
+                    }
+                    /* nothing was cut at the other sides */
+                    part.cut = CoordRect{
+                        bounds.left < tile.left ? tile.left : -limit,
+                        bounds.bottom < tile.bottom ? tile.bottom : -limit,
+                        bounds.right > tile.right ? tile.right : limit, bounds.top > tile.top ? tile.top : limit};
+                    map->add(std::move(part));
+                }
+            }
+        }
+        return map;
+    }
+
+    /** @param element What is drawn besides the area itself */
+    std::unique_ptr<Layout> makeLayout(const char *element) const {
+        QFile file(m_dir.filePath("layout.json"));
+        const QByteArray json = QString(layout_json).arg(element).toUtf8();
+        auto layout = std::make_unique<Layout>();
+        QString error;
+        if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size()) return nullptr;
+        file.close();
+        if (!ConfigLoader::loadLayout(file.fileName(), *layout, &error)) {
+            qWarning().noquote() << error;
+            return nullptr;
+        }
+        return layout;
+    }
+
+    static QPointF toImage(double x, double y) {
+        return {
+            image_size.width() / 2. + (x - center.x) / units_per_pixel,
+            image_size.height() / 2. - (y - center.y) / units_per_pixel};
+    }
+    static QPointF toImage(Point2i p) { return toImage(p.x, p.y); }
+
+    QImage drawWithCpu(const std::shared_ptr<MemoryMap> &map, Layout &layout) const {
+        GraphicsQtPlugin factory;
+        Graphics graphics(m_navit.navit(), factory);
+        graphics.init();
+        auto &screen = dynamic_cast<GraphicsQt &>(graphics.get_graphics_interface());
+        screen.resize(image_size.width(), image_size.height());
+        point_rect rect{{0, 0}, {image_size.width(), image_size.height()}};
+        graphics.set_rect(&rect);
+        Transform view({center, projection_mg}, 16 * units_per_pixel, 0);
+        view.setScreenSize(image_size.width(), image_size.height());
+        GraphicsDisplayList list(graphics);
+        list.load_mapset(MapCollection({Map(map, {})}), view, &layout, 0, 0);
+        QImage ret(image_size, QImage::Format_RGB32);
+        ret.fill(background);
+        QPainter(&ret).drawImage(0, 0, screen.frame().map);
+        return ret;
+    }
+
+    /** The tiles that are in the image. The areas are partly outside of each of them. */
+    static std::vector<std::unique_ptr<TileMeshData>> buildTiles(
+        const std::shared_ptr<MemoryMap> &map, Layout &layout) {
+        const std::shared_ptr<const MapStyle> style = MapStyle::fromLayout(layout);
+        const std::atomic<bool> canceled = false;
+        std::vector<std::unique_ptr<TileMeshData>> ret;
+        const int width = image_size.width() / 2 * units_per_pixel, height = image_size.height() / 2 * units_per_pixel;
+        const TileKey first = TileKey::at({double(center.x - width), double(center.y - height)}, lod),
+                      last = TileKey::at({double(center.x + width), double(center.y + height)}, lod);
+        for (int x = first.x; x <= last.x; x++) {
+            for (int y = first.y; y <= last.y; y++)
+                ret.push_back(TileBuilder({Map(map, {})}).build({lod, x, y}, style, canceled));
+        }
+        return ret;
+    }
+
+    static QImage drawTiles(const std::shared_ptr<MemoryMap> &map, Layout &layout) {
+        QImage ret(image_size, QImage::Format_RGB32);
+        ret.fill(background);
+        QPainter painter(&ret);
+        painter.setPen(Qt::NoPen);
+        for (const auto &tile : buildTiles(map, layout)) {
+            const QPointF origin = tile->key.origin();
+            const auto *vertices = reinterpret_cast<const MeshBuffer::Vertex *>(tile->ground.vertices.constData());
+            const auto *indices = reinterpret_cast<const uint32_t *>(tile->ground.indices.constData());
+            const qsizetype count = tile->ground.indices.size() / qsizetype(sizeof(uint32_t));
+            for (qsizetype i = 0; i < count; i += 3) {
+                QPolygonF triangle;
+                for (int j = 0; j < 3; j++) {
+                    const MeshBuffer::Vertex &v = vertices[indices[i + j]];
+                    triangle << toImage(origin.x() + v.x, origin.y() - v.z);
+                }
+                painter.setBrush(QColor(vertices[indices[i]].color));
+                painter.drawPolygon(triangle);
+            }
+        }
+        return ret;
+    }
+
+    QImage draw(bool tiles, const std::shared_ptr<MemoryMap> &map, Layout &layout) const {
+        return tiles ? drawTiles(map, layout) : drawWithCpu(map, layout);
+    }
+
+    /** From the border of an area or a hole, in pixels */
+    static double distanceToBorder(QPointF position) {
+        static const std::vector<QPolygonF> borders = [] {
+            std::vector<QPolygonF> ret;
+            const auto add = [&](const PointList &ring) {
+                QPolygonF &line = ret.emplace_back();
+                for (const Point2i &p : ring) line << toImage(p);
+            };
+            for (const MemoryMap::Item &area : areas()) {
+                add(area.points);
+                for (const PointList &hole : area.holes) add(hole);
+            }
+            return ret;
+        }();
+        double ret = INFINITY;
+        for (const QPolygonF &line : borders) {
+            for (qsizetype i = 1; i < line.size(); i++) {
+                const QPointF d = line[i] - line[i - 1], to = position - line[i - 1];
+                const double t = std::clamp(QPointF::dotProduct(to, d) / QPointF::dotProduct(d, d), 0., 1.);
+                const QPointF p = to - d * t;
+                ret = std::min(ret, std::hypot(p.x(), p.y()));
+            }
+        }
+        return ret;
+    }
+
+    /** The number of pixels of a picture that are not in the other one, not even right beside their place */
+    static int missingPixels(const QImage &a, const QImage &b) {
+        int ret = 0;
+        for (int y = 1; y + 1 < a.height(); y++) {
+            for (int x = 1; x + 1 < a.width(); x++) {
+                bool found = false;
+                for (int i = 0; i < 9 && !found; i++) found = a.pixel(x, y) == b.pixel(x + i % 3 - 1, y + i / 3 - 1);
+                ret += !found;
+            }
+        }
+        return ret;
+    }
+
+    /** The number of pixels that are different */
+    static int differences(const QImage &a, const QImage &b, double min_distance = 0) {
+        int ret = 0;
+        for (int y = 0; y < a.height(); y++) {
+            for (int x = 0; x < a.width(); x++) {
+                if (a.pixel(x, y) == b.pixel(x, y)) continue;
+                if (min_distance > 0 && distanceToBorder({x + 0.5, y + 0.5}) < min_distance) continue;
+                ret++;
+            }
+        }
+        return ret;
+    }
+
+    /** Set NAVIT_TEST_SCREENSHOTS to a folder to see them */
+    static void save(const QImage &image, const QString &name) {
+        const QString folder = qEnvironmentVariable("NAVIT_TEST_SCREENSHOTS");
+        if (!folder.isEmpty()) image.save(QString("%1/%2.png").arg(folder, name));
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(m_dir.isValid());
+        const QString error = m_navit.start(QByteArray("type=street_1_city\n0 0\n0.001 0\n"));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+
+    void looksLikeOneArea_data() {
+        QTest::addColumn<bool>("tiles");
+        QTest::addColumn<int>("overlap");
+        QTest::addColumn<bool>("rounding");
+        for (const bool tiles : {false, true}) {
+            const char *name = tiles ? "GPU" : "CPU";
+            QTest::addRow("%s, cut exactly", name) << tiles << 0 << false;
+            QTest::addRow("%s, rounded", name) << tiles << 0 << true;
+            QTest::addRow("%s, with an overlap", name) << tiles << 40 << false;
+        }
+    }
+    void looksLikeOneArea() {
+        QFETCH(bool, tiles);
+        QFETCH(int, overlap);
+        QFETCH(bool, rounding);
+        const std::shared_ptr<MemoryMap> whole = makeMap(false), cut = makeMap(true, overlap, rounding);
+        const QString name = QTest::currentDataTag();
+
+        const std::unique_ptr<Layout> plain = makeLayout("");
+        QVERIFY(plain);
+        const QImage filled = draw(tiles, cut, *plain);
+        QCOMPARE(filled.pixelColor(100, 250), fill);
+        QCOMPARE(filled.pixelColor(790, 590), background);
+        /* There can be a small gap if the parts don't fit exactly, that is why a map should have an overlap. The end of
+         * a line that was cut is rounded, too. */
+        if (!rounding) QCOMPARE(differences(filled, draw(tiles, whole, *plain), 1.5), 0);
+
+        const std::unique_ptr<Layout> solid = makeLayout(solid_line);
+        QVERIFY(solid);
+        const QImage expected = draw(tiles, whole, *solid), solid_cut = draw(tiles, cut, *solid);
+        save(expected, name + ", whole");
+        save(solid_cut, name + ", outline");
+        QCOMPARE(differences(solid_cut, filled, 5), 0);
+        if (!rounding) {
+            /* the lines have an end where they were cut, that may be seen in a few pixels */
+            const int missing = missingPixels(solid_cut, expected) + missingPixels(expected, solid_cut);
+            qInfo("%d pixels are different", missing);
+            QCOMPARE_LE(missing, 10);
+        }
+        for (const MemoryMap::Item &area : areas()) {
+            for (std::size_t i = 1; i < area.points.size(); i++) {
+                const QPointF a = toImage(area.points[i - 1]), b = toImage(area.points[i]);
+                for (int j = 1; j < 100; j++) {
+                    const QPoint p = (a + (b - a) * j / 100).toPoint();
+                    QVERIFY2(
+                        solid_cut.pixelColor(p) == outline,
+                        qPrintable(QString("no outline at %1 %2").arg(p.x()).arg(p.y())));
+                }
+            }
+        }
+
+        const std::unique_ptr<Layout> dashed = makeLayout(dashed_line);
+        QVERIFY(dashed);
+        const QImage dashed_cut = draw(tiles, cut, *dashed);
+        save(dashed_cut, name + ", dashed");
+        QCOMPARE_GT(differences(dashed_cut, filled), 1000);
+        QCOMPARE(differences(dashed_cut, filled, 5), 0);
+    }
+
+    void namesAreOnlyAtTheBorder_data() { looksLikeOneArea_data(); }
+    void namesAreOnlyAtTheBorder() {
+        QFETCH(bool, tiles);
+        QFETCH(int, overlap);
+        QFETCH(bool, rounding);
+        const std::shared_ptr<MemoryMap> cut = makeMap(true, overlap, rounding);
+        const std::unique_ptr<Layout> plain = makeLayout(""), names = makeLayout(text);
+        QVERIFY(plain && names);
+        if (!tiles) {
+            const QImage image = drawWithCpu(cut, *names), filled = drawWithCpu(cut, *plain);
+            save(image, QTest::currentDataTag() + QString(", names"));
+            QCOMPARE_GT(differences(image, filled), 100);
+            /* the text is beside the line */
+            QCOMPARE(differences(image, filled, 25), 0);
+            return;
+        }
+        int parks = 0, gardens = 0;
+        for (const auto &tile : buildTiles(cut, *names)) {
+            for (const TileLabel &label : tile->labels) {
+                (label.text == "Park" ? parks : gardens)++;
+                const QPointF p = toImage(label.coordinate.x(), label.coordinate.y());
+                QVERIFY2(distanceToBorder(p) < 1.5, qPrintable(QString("%1 %2").arg(p.x()).arg(p.y())));
+            }
+        }
+        QCOMPARE_GT(parks, 3);
+        QCOMPARE_GT(gardens, 0);
+    }
+
+    void cleanupTestCase() { m_navit.stop(); }
+};
+
+QTEST_MAIN(TestCutAreas)
+#include "testCutAreas.moc"

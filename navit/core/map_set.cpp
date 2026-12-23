@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "NavitMapPlugin.h"
+#include "core/geometry.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 
@@ -108,12 +109,29 @@ std::span<const Point2i> MapItem::coordsInArea() {
 std::vector<PointList> MapItem::holes() {
     std::vector<PointList> ret;
     if (!type().isArea()) return ret;
-    forEach(attr_poly_hole, [&](const Attribute &attribute) {
-        const auto *hole = std::get_if<std::span<const Point2i>>(&attribute.value);
-        if (!hole) return;
-        const std::span<const Point2i> coords = convert(*hole);
+    forEachHole([&](std::span<const Point2i> hole) {
+        const std::span<const Point2i> coords = convert(hole);
         ret.emplace_back(coords.begin(), coords.end());
     });
+    return ret;
+}
+
+std::optional<CutBorder> MapItem::cutBorder() {
+    if (!type().isArea()) return std::nullopt;
+    const std::optional<CoordRect> cut = m_reader->cutAt();
+    if (!cut) return std::nullopt;
+    /* before the projection is changed: the sides of the rectangle may not be straight in another one */
+    const auto add = [&](std::span<const Point2i> line, std::vector<PointList> &result) {
+        for (PointList &part : parts_inside(line, *cut)) {
+            if (m_map_pro != m_pro) {
+                for (Point2i &p : part) p = convert_projection(p, m_map_pro, m_pro);
+            }
+            result.push_back(std::move(part));
+        }
+    };
+    CutBorder ret;
+    add(read(), ret.outline);
+    forEachHole([&](std::span<const Point2i> hole) { add(hole, ret.holes); });
     return ret;
 }
 

@@ -39,6 +39,7 @@
 #include "config_loader_layout.h"
 #include "point2i.h"
 #include "core/item_type.h"
+#include "core/map_set.h"
 #include "core/map_transform.h"
 #include "graphics_polygons.h"
 
@@ -127,6 +128,7 @@ struct displayitem {
     int flags = 0;
     bool muted = false; /**< Drawn with less colour, something of the same type is more important */
     PointList coords;
+    std::optional<CutBorder> border; /**< Where the border of the area is if this is only a part of it */
 };
 
 /* prototypes */
@@ -301,8 +303,7 @@ class Graphics : public QObject {
         display_context *dc, LayoutPolyline *element, std::span<const Point2i> pa, std::span<int> widths);
     void displayitem_draw_circle(displayitem *di, display_context *dc, LayoutCircle *element, Point2i center);
     void displayitem_draw_text(
-        displayitem *di, display_context *dc, LayoutText *element, std::span<const Point2i> coords,
-        const DisplayitemPolyHoles &holes);
+        displayitem *di, display_context *dc, LayoutText *element, std::span<const Point2i> coords);
     void displayitem_draw_icon(displayitem *di, display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout);
     void display_draw_arrows(
         display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int filled);

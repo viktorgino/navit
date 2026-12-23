@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -17,7 +18,15 @@ class MemoryMap : public MapDriver {
     explicit MemoryMap(enum projection pro = projection_mg, bool has_tiled_sea = true)
         : m_pro(pro), m_has_tiled_sea(has_tiled_sea) {}
 
-    void add(ItemType type, PointList points) { m_items.push_back({type, std::move(points)}); }
+    struct Item {
+        ItemType type;
+        PointList points;
+        std::string label = {};
+        std::vector<PointList> holes = {};
+        std::optional<CoordRect> cut = {}; /**< See ItemReader::cutAt() */
+    };
+    void add(ItemType type, PointList points) { add({.type = type, .points = std::move(points)}); }
+    void add(Item item) { m_items.push_back(std::move(item)); }
 
     /** Add short lines that are spread over a square, all of them are inside */
     void addLand(const SeaSquare &square, int count = LandCounter::max_count, ItemType type = type_street_1_city) {
@@ -45,10 +54,6 @@ class MemoryMap : public MapDriver {
     mutable std::atomic<int> reads = 0;
 
    private:
-    struct Item {
-        ItemType type;
-        PointList points;
-    };
     std::vector<Item> m_items;
     enum projection m_pro;
     bool m_has_tiled_sea;
@@ -72,7 +77,18 @@ class MemoryMap : public MapDriver {
         }
         bool find(ItemId) override { return false; }
         std::span<const Point2i> coords() override { return m_items[m_index].points; }
-        bool attribute(enum attr_type, std::size_t &, Attribute &) override { return false; }
+        bool attribute(enum attr_type type, std::size_t &position, Attribute &result) override {
+            const Item &item = m_items[m_index];
+            const std::size_t i = position++;
+            if (type == attr_poly_hole && i < item.holes.size())
+                result = {type, std::span<const Point2i>(item.holes[i])};
+            else if (type == attr_label && i == 0 && !item.label.empty())
+                result = {type, std::string_view(item.label)};
+            else
+                return false;
+            return true;
+        }
+        std::optional<CoordRect> cutAt() const override { return m_items[m_index].cut; }
 
        private:
         const std::vector<Item> &m_items;

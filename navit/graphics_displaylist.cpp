@@ -257,6 +257,7 @@ void GraphicsDisplayList::display_add(std::vector<displayitem> &items, MapItem &
     di.label = item.text(attr_label);
     di.flags = item.number(attr_flags).value_or(0);
     di.holes = item.holes();
+    di.border = item.cutBorder();
 }
 
 #pragma endregion

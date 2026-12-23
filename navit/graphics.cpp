@@ -1218,17 +1218,11 @@ void Graphics::displayitem_draw_circle(displayitem *di, display_context *dc, Lay
 }
 
 void Graphics::displayitem_draw_text(
-    displayitem *di, display_context *dc, LayoutText *element, std::span<const Point2i> coords,
-    const DisplayitemPolyHoles &holes) {
+    displayitem *di, display_context *dc, LayoutText *element, std::span<const Point2i> coords) {
     graphics_font *font = get_font(element->getTextSize());
     GraphicsContext *gc_background = text_background(dc, element->getBackgroundColor());
-    if (font) {
+    if (font)
         label_line(dc->gc.get(), gc_background, font, coords, di->label);
-
-        for (const PointList &hole : holes) {
-            label_line(dc->gc.get(), gc_background, font, hole, di->label);
-        }
-    }
     else
         qCCritical(lcGraphics, "Failed to get font with size %d", element->getTextSize());
 }
@@ -1285,6 +1279,12 @@ static QColor muted_color(const QColor &color) {
     return QColor(mix(color.red()), mix(color.green()), mix(color.blue()), color.alpha());
 }
 
+/** Whether an element is drawn along a line, which is the border of an area */
+static bool is_along_line(LayoutElementType type) {
+    return type == LayoutElementType::Polyline || type == LayoutElementType::Text ||
+           type == LayoutElementType::Arrows || type == LayoutElementType::Spikes;
+}
+
 /**
  * @brief Draw items with one element of the layout
  *
@@ -1330,7 +1330,9 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
             foreground = color;
         }
 
-        displayitem_transform_holes(*dc->trans, dc->pro, di->holes, t_holes, mindist);
+        /* there is no line where an area was cut, it is only filled up to there */
+        const CutBorder *border = di->border && is_along_line(element->getType()) ? &*di->border : nullptr;
+        displayitem_transform_holes(*dc->trans, dc->pro, border ? border->holes : di->holes, t_holes, mindist);
 
         if (dc->type == type_poly_water_tiled) mindist = 0;
 
@@ -1348,38 +1350,46 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
             default:
                 break;
         }
-        dc->trans->toScreen(dc->pro, di->coords, t_coords, mindist, element_width, &width);
-        /* completely behind the view plane */
-        if (t_coords.empty()) continue;
+        const std::span<const PointList> lines =
+            border ? std::span<const PointList>(border->outline) : std::span(&di->coords, 1);
+        for (const PointList &line : lines) {
+            dc->trans->toScreen(dc->pro, line, t_coords, mindist, element_width, &width);
+            /* completely behind the view plane */
+            if (t_coords.empty()) continue;
 
-        switch (element->getType()) {
-            case LayoutElementType::Polygon:
-                displayitem_draw_polygon(dc, t_coords, t_holes);
-                break;
-            case LayoutElementType::Polyline:
-                displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
-                break;
-            case LayoutElementType::Circle:
-                displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.front());
-                break;
-            case LayoutElementType::Text:
-                displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords, t_holes);
-                break;
-            case LayoutElementType::Icon:
-                displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.front(), layout);
-                break;
-            case LayoutElementType::Image:
-                displayitem_draw_image(di, dc, t_coords.front());
-                break;
-            case LayoutElementType::Arrows:
-                display_draw_arrows(dc, t_coords, width, element->getOneway());
-                break;
-            case LayoutElementType::Spikes:
-                display_draw_spikes(dc, t_coords, width, static_cast<LayoutSpikes *>(element)->getDistance());
-                break;
-            case LayoutElementType::Point:
-                qCWarning(lcGraphics) << "Can't draw point";
-                break;
+            switch (element->getType()) {
+                case LayoutElementType::Polygon:
+                    displayitem_draw_polygon(dc, t_coords, t_holes);
+                    break;
+                case LayoutElementType::Polyline:
+                    displayitem_draw_polyline(dc, static_cast<LayoutPolyline *>(element), t_coords, width);
+                    break;
+                case LayoutElementType::Circle:
+                    displayitem_draw_circle(di, dc, static_cast<LayoutCircle *>(element), t_coords.front());
+                    break;
+                case LayoutElementType::Text:
+                    displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords);
+                    break;
+                case LayoutElementType::Icon:
+                    displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.front(), layout);
+                    break;
+                case LayoutElementType::Image:
+                    displayitem_draw_image(di, dc, t_coords.front());
+                    break;
+                case LayoutElementType::Arrows:
+                    display_draw_arrows(dc, t_coords, width, element->getOneway());
+                    break;
+                case LayoutElementType::Spikes:
+                    display_draw_spikes(dc, t_coords, width, static_cast<LayoutSpikes *>(element)->getDistance());
+                    break;
+                case LayoutElementType::Point:
+                    qCWarning(lcGraphics) << "Can't draw point";
+                    break;
+            }
+        }
+        if (element->getType() == LayoutElementType::Text) {
+            for (const PointList &hole : t_holes)
+                displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), hole);
         }
     }
 }

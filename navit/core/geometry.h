@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "core/coordinates.h"
 
@@ -25,6 +26,14 @@ Point2i point_in_direction(Point2i from, double distance, double direction);
 
 /** Square of the distance in units of the map, INT_MAX if it doesn't fit */
 int distance_squared(Point2i a, Point2i b);
+
+/**
+ * @brief Get the parts of a line that are inside of a rectangle
+ *
+ * What runs along a side of it isn't part of them, also if it is one unit beside it because of rounding. If the line is
+ * closed, the place where it begins doesn't divide a part.
+ */
+std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area);
 
 struct ClosestPoint {
     Point2i point;

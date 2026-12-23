@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <ranges>
+#include <span>
 #include <unordered_map>
 
 #include "map_camera.h"
@@ -41,6 +43,10 @@ struct BuildItem {
     QString icon;
     Ring points;
     std::vector<Ring> holes;
+    std::optional<std::vector<Ring>> border; /**< Where the border of an area is if this is only a part of it */
+
+    /** What elements that are drawn along a line follow. There is no line where an area was cut. */
+    std::span<const Ring> lines() const { return border ? std::span<const Ring>(*border) : std::span(&points, 1); }
 };
 
 using ItemMap = std::unordered_map<int, std::vector<BuildItem>>;
@@ -190,13 +196,18 @@ class TileMesher {
                 if (type >= type_area) addPolygon(item, color);
                 break;
             case LayoutElementType::Polyline:
-                if (type >= type_line) addLine(type, item.points, element, color);
+                /* the outline of an area that is only a few pixels big would hide it */
+                if (type < type_line || (type >= type_area && ring_extent(item.points) < 4 * m_pixel)) break;
+                for (const Ring &line : item.lines()) addLine(line, element, color);
                 break;
             case LayoutElementType::Arrows:
-                if (type >= type_line) addArrows(item.points, element, color);
+                if (type < type_line) break;
+                for (const Ring &line : item.lines()) addArrows(line, element, color);
                 break;
             case LayoutElementType::Text:
-                if (type >= type_line && !item.label.isEmpty()) addLineLabel(type, item, element);
+                if (type >= type_line && !item.label.isEmpty()) {
+                    for (const Ring &line : item.lines()) addLineLabel(type, line, item.label, element);
+                }
                 [[fallthrough]];
             case LayoutElementType::Circle:
             case LayoutElementType::Icon:
@@ -235,9 +246,7 @@ class TileMesher {
         m_ground.addTriangles(triangles.points, triangles.indices);
     }
 
-    void addLine(item_type type, const Ring &points, const MapStyle::Element &element, const QColor &color) {
-        /* the outline of an area that is only a few pixels big would hide it */
-        if (type >= type_area && ring_extent(points) < 4 * m_pixel) return;
+    void addLine(const Ring &points, const MapStyle::Element &element, const QColor &color) {
         RibbonBuilder::Pen pen;
         /* thin lines would flicker if they were thinner than a pixel far away */
         pen.width = std::max(element.width * m_line_pixel, m_pixel);
@@ -330,30 +339,30 @@ class TileMesher {
     }
 
     /** Streets consist of many items, only the longest one in the tile gets a label */
-    void addLineLabel(item_type type, const BuildItem &item, const MapStyle::Element &element) {
+    void addLineLabel(item_type type, const Ring &points, const QString &text, const MapStyle::Element &element) {
         if (element.textSize <= 0) return;
         const auto visible = [&](size_t i) {
-            const Position &p = item.points[i], &q = item.points[i + 1];
+            const Position &p = points[i], &q = points[i + 1];
             const auto [from, to] = insideRange(p, q);
             return std::hypot(q[0] - p[0], q[1] - p[1]) * (to - from);
         };
         double length = 0;
-        for (size_t i = 0; i + 1 < item.points.size(); i++) length += visible(i);
-        if (length < std::min<double>(item.label.size() * element.textSize * 0.3, 60) * m_pixel) return;
-        LineLabel &best = m_line_labels[item.label];
+        for (size_t i = 0; i + 1 < points.size(); i++) length += visible(i);
+        if (length < std::min<double>(text.size() * element.textSize * 0.3, 60) * m_pixel) return;
+        LineLabel &best = m_line_labels[text];
         if (length <= best.length) return;
 
         /* the middle of what can be seen */
         double left = length / 2;
         size_t i = 0;
-        while (i + 2 < item.points.size() && left > visible(i)) left -= visible(i++);
-        const Position &p = item.points[i], &q = item.points[i + 1];
+        while (i + 2 < points.size() && left > visible(i)) left -= visible(i++);
+        const Position &p = points[i], &q = points[i + 1];
         const auto [from, to] = insideRange(p, q);
         const double t = from + (to - from) * std::clamp(left / std::max(visible(i), 1e-9), 0.0, 1.0);
         best.length = length;
         best.label = {
             .coordinate = toMercator({p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t}),
-            .text = item.label,
+            .text = text,
             .textSize = element.textSize,
             .color = element.color,
             .halo = element.halo,
@@ -463,6 +472,10 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
         if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
         if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
         for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
+        if (const std::optional<CutBorder> border = item->cutBorder()) {
+            build_item.border.emplace();
+            for (const PointList &line : border->outline) build_item.border->push_back(to_local(line));
+        }
         tile->items++;
     }
     if (canceled) return nullptr;

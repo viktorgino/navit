@@ -105,6 +105,12 @@ class MapCollection {
     std::vector<Map> m_maps;
 };
 
+/** @brief The lines around the part of an area that continues in other items, see MapItem::cutBorder() */
+struct CutBorder {
+    std::vector<PointList> outline; /**< Empty if there is only more of the area all around */
+    std::vector<PointList> holes;   /**< The same for the borders of MapItem::holes() */
+};
+
 /**
  * @brief An item while it is read from a map
  *
@@ -132,6 +138,14 @@ class MapItem {
     std::span<const Point2i> coordsInArea();
     /** The polygons that don't belong to an area */
     std::vector<PointList> holes();
+    /**
+     * @brief Where the border of an area is, if the item is only a part of it
+     *
+     * The rest of the line around the item is only there because the map was cut, see ItemReader::cutAt().
+     *
+     * @return Nothing for all other items, they have the border that is in coords() and holes()
+     */
+    std::optional<CutBorder> cutBorder();
 
     /** A text, empty if the item doesn't have the attribute */
     QString text(enum attr_type type);
@@ -154,6 +168,13 @@ class MapItem {
 
     std::span<const Point2i> read();
     std::span<const Point2i> convert(std::span<const Point2i> coords);
+    /** Call a function with each of the holes, in the projection of the map */
+    template <class Function>
+    void forEachHole(Function function) {
+        forEach(attr_poly_hole, [&](const Attribute &attribute) {
+            if (const auto *hole = std::get_if<std::span<const Point2i>>(&attribute.value)) function(*hole);
+        });
+    }
 };
 
 /** Which items should be read */
