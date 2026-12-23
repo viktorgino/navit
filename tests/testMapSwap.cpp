@@ -23,6 +23,7 @@
 #include "graphics/gui/placecontroller.h"
 #include "gui_fixture.h"
 #include "limited_map.h"
+#include "vector_map.h"
 #include "watched_map.h"
 
 Q_IMPORT_PLUGIN(RecordingMapFactory)
@@ -454,6 +455,49 @@ class TestMapSwap : public QObject {
         }
         m_navit->setShowOtherRoutes(false);
         stopToDrive();
+    }
+
+    /** Vector tiles can replace the other maps and each other */
+    void showsVectorTiles_data() { addViews(); }
+    void showsVectorTiles() {
+        QFETCH(QByteArray, view);
+        const MapOptions map = copyOf("map.bin", "binfile");
+        use({map});
+        showView(view);
+        if (QTest::currentTestFailed()) return;
+        const auto everywhere = [this, &view](const char *type) {
+            VectorMap::Archive archive;
+            archive.min_zoom = archive.max_zoom = 0;
+            archive.tile({0, 0, 0}) = VectorMap::layer(
+                {{VectorMap::Kind::Areas, {{"type", type}}, {{{0, 0}, {4096, 0}, {4096, 4096}, {0, 4096}}}}});
+            const QString path = m_gui.dir.filePath(QString("%1 %2.pmtiles").arg(type, view));
+            return archive.write(path) ? MapOptions{.type = "pmtiles", .path = path} : MapOptions{};
+        };
+        const MapOptions water = everywhere("poly_water"), beach = everywhere("poly_beach");
+        /* the other view needs graphics hardware for its picture, it only reads the tiles here */
+        const auto shows = [this, &view](const std::function<bool(QColor)> &check) {
+            const QImage image = m_gui.window->grabWindow();
+            const QQuickItem *item = m_gui.findItem(view);
+            const QPointF place = item->mapToScene({item->width() / 3, item->height() / 3});
+            return view != "MapView2D" || check(image.pixelColor(place.toPoint()));
+        };
+        const auto is_blue = [](QColor color) { return color.blue() > color.red() + 50; };
+        const auto is_yellow = [](QColor color) { return color.red() > color.blue() + 50; };
+
+        m_navit->openMaps({water});
+        QTRY_COMPARE(paths(), QStringList{water.path});
+        QTRY_VERIFY(shows(is_blue));
+        QTRY_VERIFY_WITH_TIMEOUT(isDeleted(map), timeout);
+        /* there are no streets for the routes in it */
+        QVERIFY(m_navit->getMaps().maps(MapUse::Route).empty());
+        m_navit->openMaps({beach});
+        QTRY_COMPARE(paths(), QStringList{beach.path});
+        QTRY_VERIFY(shows(is_yellow));
+        QTRY_VERIFY_WITH_TIMEOUT(isDeleted(water), timeout);
+        m_navit->openMaps({});
+        QTRY_COMPARE(paths(), QStringList());
+        QTRY_VERIFY(shows([&](QColor color) { return !is_yellow(color) && !is_blue(color); }));
+        QTRY_VERIFY_WITH_TIMEOUT(isDeleted(beach), timeout);
     }
 
     /** The program goes on and shows an empty map, as if it had never had any */
