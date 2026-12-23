@@ -1036,67 +1036,67 @@
                 {
                     "item_types": "street_route",
                     "order": "2",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 4}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 4}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "3-5",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 8}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 8}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "6",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 10}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 10}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "7-8",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 16}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 16}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "9-10",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 20}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 20}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "11",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 28}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 28}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "12",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 32}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 32}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "13",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 52}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 52}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "14",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 64}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 64}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "15",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 68}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 68}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "16",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 132}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 132}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "17",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 268}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 268}]
                 },
                 {
                     "item_types": "street_route",
                     "order": "18",
-                    "elements": [{"type": "polyline", "color": "#15121c", "width": 530}]
+                    "elements": [{"type": "polyline", "color": "#3a86f0", "width": 530}]
                 },
                 {
                     "item_types": "selected_line",
