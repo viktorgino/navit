@@ -32,8 +32,12 @@ class FileCache {
     /** @return The one of the program. It exists as long as something uses it. */
     static std::shared_ptr<FileCache> instance();
 
+    /** Enough for the streets around the vehicle in a large city, see docs/configuration/advanced.rst */
+    static constexpr std::size_t default_capacity = 24 << 20;
+
     /** How many bytes the data may need, data that is in use is kept in any case */
     void setCapacity(std::size_t capacity);
+    std::size_t capacity() const;
 
     /** @return A number for a file. It is another one if the file has changed, so that no old data is found. */
     int fileId(const QString &path, qint64 size, qint64 modified);
@@ -52,7 +56,7 @@ class FileCache {
     Cache::Entry *insert(const Key &key, Buffer data, std::size_t size);
     void release(Cache::Entry *entry);
 
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     Cache m_cache;
     std::unordered_map<std::string, int> m_ids;
 };

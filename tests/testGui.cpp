@@ -5,6 +5,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 
+#include "core/cached_file.h"
 #include "core/core_thread.h"
 #include "core/router.h"
 #include "core/track_file.h"
@@ -112,6 +113,7 @@ class TestGui : public QObject {
             });
             config["vehicle"] = vehicles;
             config["developer"] = true;
+            config["performance"] = QJsonObject{{"map_cache_mb", 12}};
             config["mapsets"] = QJsonArray{
                 QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
             };
@@ -135,6 +137,8 @@ class TestGui : public QObject {
         QCOMPARE(QSize(m_navit->get_width(), m_navit->get_height()), m_window->size());
         QTRY_VERIFY(hasContent(m_window->grabWindow()));
     }
+
+    void setsTheSizeOfTheCache() { QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20); }
 
     /** All lists of the menu, which are only created when they are opened */
     void opensTheMenus() {

@@ -74,7 +74,7 @@ std::size_t FileCache::KeyHash::operator()(const Key &key) const {
     return hash;
 }
 
-FileCache::FileCache() : m_cache(CACHE_SIZE) {}
+FileCache::FileCache() : m_cache(default_capacity) {}
 
 std::shared_ptr<FileCache> FileCache::instance() {
     static const std::shared_ptr<FileCache> cache(new FileCache);
@@ -84,6 +84,11 @@ std::shared_ptr<FileCache> FileCache::instance() {
 void FileCache::setCapacity(std::size_t capacity) {
     std::lock_guard lock(m_mutex);
     m_cache.set_capacity(capacity);
+}
+
+std::size_t FileCache::capacity() const {
+    std::lock_guard lock(m_mutex);
+    return m_cache.capacity();
 }
 
 int FileCache::fileId(const QString &path, qint64 size, qint64 modified) {

@@ -67,6 +67,8 @@ add_library(
     core/route_solver.cpp
     core/router.h
     core/router.cpp
+    core/sea_merger.h
+    core/sea_merger.cpp
     core/search_service.cpp
     core/speech.h
     core/speech.cpp

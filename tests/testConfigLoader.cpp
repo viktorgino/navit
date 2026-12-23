@@ -9,6 +9,8 @@
 
 #include <config_loader.h>
 
+#include "core/cached_file.h"
+
 class TestConfigLoader : public QObject {
     Q_OBJECT
 
@@ -40,6 +42,7 @@ class TestConfigLoader : public QObject {
         QVERIFY(!cfg.plugins.empty());
         QVERIFY(!cfg.default_layout.isEmpty());
         QCOMPARE(cfg.renderer, "gpu");
+        QCOMPARE(std::size_t(cfg.performance.map_cache_mb) << 20, FileCache::default_capacity);
         // "center": "5150 N 75 W" -> ~51.8333 N, -1.25 W
         QVERIFY(qAbs(cfg.center.lat - 51.8333) < 0.05);
         QVERIFY(qAbs(cfg.center.lng - (-1.25)) < 0.05);
@@ -342,6 +345,32 @@ class TestConfigLoader : public QObject {
         if (!is_valid)
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("center_timeout has to be from 0 to 3600"));
         QTEST(config.getCenterTimeout(), "seconds");
+    }
+
+    void parsesPerformance_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<bool>("valid");
+        QTest::addColumn<int>("map_cache_mb");
+
+        QTest::newRow("default") << QByteArray() << true << 24;
+        QTest::newRow("empty") << QByteArray(R"(,"performance":{})") << true << 24;
+        QTest::newRow("small") << QByteArray(R"(,"performance":{"map_cache_mb":4})") << true << 4;
+        QTest::newRow("nothing") << QByteArray(R"(,"performance":{"map_cache_mb":0})") << false << 24;
+        QTest::newRow("too much") << QByteArray(R"(,"performance":{"map_cache_mb":25165824})") << false << 24;
+    }
+
+    void parsesPerformance() {
+        QFETCH(QByteArray, json);
+        QFETCH(bool, valid);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!valid) QTest::ignoreMessage(QtWarningMsg, QRegularExpression("The cache for the maps has to be from 1"));
+        QTEST(config.getPerformance().map_cache_mb, "map_cache_mb");
     }
 
     /** Nobody but a developer sees what is only for them */

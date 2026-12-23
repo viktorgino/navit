@@ -11,6 +11,7 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/map_driver.h"
+#include "core/sea_merger.h"
 #include "point2i.h"
 
 /** What the maps are needed for, each of them can be disabled separately */
@@ -38,6 +39,7 @@ class Map {
     const MapDriver &driver() const { return *m_state->driver; }
     enum projection projection() const { return driver().projection(); }
     const MapOptions &options() const { return m_state->options; }
+    LandCounter &land() const { return m_state->land; }
 
     /** @brief Whether the map is enabled for a use. For `Route` and `Search` that is the same as for `Display`, unless
      * it is set. */
@@ -50,6 +52,10 @@ class Map {
         MapOptions options;
         bool display = true;
         std::optional<bool> route = std::nullopt, search = std::nullopt;
+        LandCounter land;
+
+        State(std::shared_ptr<const MapDriver> driver, MapOptions options)
+            : driver(std::move(driver)), options(std::move(options)) {}
     };
     std::shared_ptr<State> m_state;
 };
@@ -124,6 +130,8 @@ struct MapQuery {
     std::optional<CoordRect> area;       /**< Everything if it isn't set. There may be items that are outside. */
     enum projection pro = projection_mg; /**< Of the area, and of the coordinates of the items */
     int order = 18;                      /**< Level of detail, 0 is the whole world */
+    /** For drawing: leave out the sea of a map where another one has land, see SeaMerger. Needs an area. */
+    bool merge_sea = false;
 };
 
 /**
@@ -157,8 +165,11 @@ class MapCursor {
     const std::atomic<bool> *m_canceled;
     std::unique_ptr<ItemReader> m_reader; /**< For the current map */
     std::optional<MapItem> m_item;        /**< Exists as long as the reader */
+    std::unique_ptr<SeaMerger> m_sea;     /**< Gets the sea of the maps below, and is the last reader then */
+    std::vector<std::size_t> m_sea_maps;  /**< Indices of the maps whose sea is merged */
 
     bool openNextMap();
+    void prepareSea();
 };
 
 /**

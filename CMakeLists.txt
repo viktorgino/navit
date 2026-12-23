@@ -147,10 +147,6 @@ option(USE_ROUTING "Enable routing support" ON)
 option(NAVIT_STATIC_PLUGINS "Link the core library and all plugins into the programs" OFF)
 option(USE_SVG "Enable SVG icons" ON)
 
-if(NOT CACHE_SIZE)
-    set(CACHE_SIZE 1048576)
-endif()
-
 if(ANDROID)
     set(ENV{PKG_CONFIG_DIR} "")
     set(ENV{PKG_CONFIG_LIBDIR} "${CMAKE_SYSROOT}/usr/lib/pkgconfig:${CMAKE_SYSROOT}/usr/share/pkgconfig")

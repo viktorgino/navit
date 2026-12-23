@@ -178,7 +178,8 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         m_layout_hashed = m_layout;
     }
     if (!cancel && !m_cursor && m_trans) {
-        const MapQuery query{.area = m_trans->visibleArea(), .pro = m_trans->pro(), .order = m_order};
+        const MapQuery query{
+            .area = m_trans->visibleArea(), .pro = m_trans->pro(), .order = m_order, .merge_sea = true};
         m_cursor.emplace(m_mapset.maps(), query);
     }
     while (!cancel && m_cursor) {

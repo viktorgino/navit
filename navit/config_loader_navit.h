@@ -245,6 +245,17 @@ struct NavitMapset {
     }
 };
 
+/** How much Navit may need of a small computer */
+struct NavitPerformanceConfig {
+    int map_cache_mb = 24; /**< See FileCache, this is for all maps together */
+
+    static constexpr const char *configName = "NavitPerformanceConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("map_cache_mb", map_cache_mb);
+    }
+};
+
 struct NavitConfig {
     coord_geo center = {0.0, 0.0};
     int zoom = 256;
@@ -266,6 +277,7 @@ struct NavitConfig {
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
     NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
+    NavitPerformanceConfig performance;    /**< See getPerformance() */
     std::vector<NavitTrafficConfig> traffic;
     std::vector<NavitMapset> mapsets;
 
@@ -341,6 +353,17 @@ struct NavitConfig {
         return ret;
     }
 
+    /** The default is used instead of a size that makes no sense */
+    NavitPerformanceConfig getPerformance() const {
+        const NavitPerformanceConfig defaults;
+        NavitPerformanceConfig ret = performance;
+        if (!(ret.map_cache_mb >= 1 && ret.map_cache_mb <= 1024)) {
+            qWarning() << "The cache for the maps has to be from 1 to 1024 MB, not" << ret.map_cache_mb;
+            ret.map_cache_mb = defaults.map_cache_mb;
+        }
+        return ret;
+    }
+
     static constexpr const char *configName = "NavitConfig";
     template <class Fields>
     void describe(Fields &f) {
@@ -366,6 +389,7 @@ struct NavitConfig {
         f.optional("navigation", navigation);
         f.optional("speech", speech);
         f.optional("speed_warning", speed_warning);
+        f.optional("performance", performance);
         f.optional("traffic", traffic);
         f.optional("mapsets", mapsets);
     }

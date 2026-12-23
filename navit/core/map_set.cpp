@@ -7,7 +7,7 @@
 #include "core/plugin_registry.h"
 
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options)
-    : m_state(std::make_shared<State>(State{.driver = std::move(driver), .options = std::move(options)})) {}
+    : m_state(std::make_shared<State>(std::move(driver), std::move(options))) {}
 
 Map Map::open(const MapOptions &options) {
     auto *factory = PluginRegistry::instance().find<NavitMapFactory>(options.type);
@@ -116,7 +116,23 @@ bool MapItem::has(enum attr_type type) {
 }
 
 MapCursor::MapCursor(std::vector<Map> maps, const MapQuery &query, const std::atomic<bool> *canceled)
-    : m_maps(std::move(maps)), m_query(query), m_canceled(canceled) {}
+    : m_maps(std::move(maps)), m_query(query), m_canceled(canceled) {
+    if (m_query.merge_sea && m_query.area) prepareSea();
+}
+
+void MapCursor::prepareSea() {
+    /* The squares are the ones of this projection. A map of another kind, for example with a recorded trip, doesn't
+     * know where land is. */
+    for (std::size_t i = 0; i < m_maps.size(); i++) {
+        if (m_maps[i].driver().hasTiledSea() && m_maps[i].projection() == projection_mg) m_sea_maps.push_back(i);
+    }
+    /* a single map has nothing to compare it with */
+    if (m_sea_maps.size() < 2) return;
+    std::vector<SeaMerger::Source> sources;
+    for (std::size_t i : m_sea_maps) sources.push_back({&m_maps[i].driver(), &m_maps[i].land()});
+    m_sea = std::make_unique<SeaMerger>(
+        std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
+}
 
 bool MapCursor::openNextMap() {
     while (m_next_map < m_maps.size()) {
@@ -130,17 +146,27 @@ bool MapCursor::openNextMap() {
             *m_reader, map.projection(), m_query.pro, selection ? std::make_optional(selection->area) : std::nullopt);
         return true;
     }
-    return false;
+    if (!m_sea) return false;
+    m_reader = std::move(m_sea);
+    m_item.emplace(*m_reader, projection_mg, m_query.pro, convert_area(*m_query.area, m_query.pro, projection_mg));
+    return true;
 }
 
 MapCursor::Step MapCursor::step() {
     for (;;) {
         if (m_canceled && *m_canceled) {
             m_reader.reset();
+            m_sea.reset();
             m_next_map = m_maps.size();
         }
         if (!m_reader && !openNextMap()) return Step::End;
         const Step step = m_reader->next();
+        if (step == Step::Item && m_sea && m_reader->item().type == type_poly_water_tiled) {
+            const auto source = std::ranges::find(m_sea_maps, m_next_map - 1);
+            if (source == m_sea_maps.end()) return step;
+            m_sea->add(source - m_sea_maps.begin(), *m_reader);
+            continue;
+        }
         if (step != Step::End) return step;
         m_reader.reset();
     }

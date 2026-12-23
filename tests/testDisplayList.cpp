@@ -1,6 +1,7 @@
 #include <QTest>
 
 #include "graphics_displaylist.h"
+#include "memory_map.h"
 
 #include "core/item_type.h"
 #include "core/street_flags.h"
@@ -85,7 +86,87 @@ class TestDisplayList : public QObject {
         QCOMPARE(items[1].icon_src, "shop.svg");
     }
 
+    /** Each map has sea where the other one has its land, both are visible */
+    void loadsTheLandOfSeveralMaps() {
+        const SeaSquare west = {12, 2070, 2654}, east = {12, 2071, 2654};
+        std::vector<Map> maps;
+        for (const auto &[land, sea] : {std::pair(west, east), {east, west}}) {
+            const auto map = std::make_shared<MemoryMap>();
+            map->addLand(land);
+            map->addSea(sea);
+            maps.emplace_back(map, MapOptions{});
+        }
+        NoGraphics factory;
+        Graphics graphics(dummyNavit(), factory);
+        Layout layout;
+        layout.getLayers() = std::vector<LayoutLayer>(1);
+        LayoutItemGraph &items = layout.getLayers()[0].getItemgraphs().emplace_back();
+        items.getItemTypes() = {type_poly_water_tiled, type_street_1_city};
+
+        const CoordRect area = west.area();
+        Transform view({{area.right, area.bottom + area.height() / 2}, projection_mg}, 16 * 16, 0);
+        view.setScreenSize(800, 600);
+        QVERIFY(view.visibleArea().intersects(west.area()) && view.visibleArea().intersects(east.area()));
+        GraphicsDisplayList dl(graphics);
+        dl.load_mapset(MapSet({maps[0]}), view, &layout, 0, 0);
+        QCOMPARE(dl.get_items(type_poly_water_tiled)->size(), size_t(1));
+        const size_t single = dl.get_items(type_street_1_city)->size();
+        QVERIFY(single > 0);
+        dl.load_mapset(MapSet(maps), view, &layout, 0, 0);
+        QCOMPARE(dl.get_items(type_poly_water_tiled)->size(), size_t(0));
+        QVERIFY(dl.get_items(type_street_1_city)->size() > single);
+    }
+
    private:
+    /** Draws nothing */
+    class NoGraphics : public NavitGraphicsFactory {
+        struct Context : NavitGraphicsContextInterface {
+            void set_foreground(const QColor &) override {}
+            void set_background(const QColor &) override {}
+            void set_texture(const NavitGraphicsImageInterface *) override {}
+            void set_linewidth(int) override {}
+            void set_dashes(int, int, unsigned char[], int) override {}
+        };
+        struct Screen : NavitGraphicsInterface {
+            using Gc = NavitGraphicsContextInterface;
+            using Font = NavitGraphicsFontInterface;
+            using Image = NavitGraphicsImageInterface;
+            void draw_mode(DrawMode) override {}
+            void draw_lines(Gc *, std::span<const Point2i>) override {}
+            void draw_polygon(Gc *, std::span<const Point2i>) override {}
+            void draw_rectangle(Gc *, struct point *, int, int) override {}
+            void draw_circle(Gc *, struct point *, int) override {}
+            void draw_text(Gc *, Gc *, const Font *, QString &, struct point *, int, int) override {}
+            void draw_image(Gc *, struct point *, const Image *) override {}
+            void draw_image_warp(Gc *, struct point *, int, const Image *) override {}
+            void draw_polygon_with_holes(Gc *, std::span<const Point2i>, std::span<const PointList>) override {}
+            void draw_drag(struct point *) override {}
+            std::unique_ptr<Font> font_new(const QString &, int, int) override { return nullptr; }
+            void background_gc(Gc *) override {}
+            void overlay_disable(int) override {}
+            void overlay_resize(struct point *, int, int, int) override {}
+            std::unique_ptr<Image> image_new(const QString &, int *, int *, struct point *, int) override {
+                return nullptr;
+            }
+            void get_text_bbox(const Font *, QString &, int, int, struct point *, int) override {}
+            int show_native_keyboard(struct graphics_keyboard *) override { return 0; }
+            void hide_native_keyboard(struct graphics_keyboard *) override {}
+            navit_float get_dpi() override { return 96; }
+        };
+
+       public:
+        std::unique_ptr<NavitGraphicsInterface> new_graphics(NavitInterface &, std::function<void(int, int)>) override {
+            return std::make_unique<Screen>();
+        }
+        std::unique_ptr<NavitGraphicsInterface> new_graphics_overlay(
+            point, int, int, int, NavitGraphicsInterface &) override {
+            return std::make_unique<Screen>();
+        }
+        std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() override {
+            return std::make_unique<Context>();
+        }
+    };
+
     /** An item with a list of attributes */
     class TestItem : public ItemReader {
        public:
@@ -108,6 +189,11 @@ class TestDisplayList : public QObject {
         std::vector<Attribute> m_attributes;
     };
 
+    /** The graphics only keep a reference to it */
+    static NavitInterface &dummyNavit() {
+        alignas(NavitInterface) static unsigned char storage[sizeof(NavitInterface)]{};
+        return reinterpret_cast<NavitInterface &>(storage);
+    }
     /** Only for operations that never use the graphics */
     static Graphics &dummyGraphics() {
         alignas(Graphics) static unsigned char storage[sizeof(Graphics)]{};

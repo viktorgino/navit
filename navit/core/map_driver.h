@@ -175,6 +175,12 @@ class MapDriver {
     virtual enum projection projection() const { return projection_mg; }
 
     /**
+     * Whether the map has squares of sea (`type_poly_water_tiled`) everywhere outside of its region, like maptool makes
+     * them. If there are several of these maps their sea has to be merged, see SeaMerger.
+     */
+    virtual bool hasTiledSea() const { return false; }
+
+    /**
      * @brief Read items
      *
      * @param selection Everything if it isn't set. A driver may also return items that are outside.
