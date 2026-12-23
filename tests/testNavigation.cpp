@@ -583,6 +583,53 @@ class TestNavigation : public QObject {
         QCOMPARE(nav.maneuvers().size(), turns + 1);
     }
 
+    void choosesASideWhereTheRoadSplits_data() {
+        QTest::addColumn<int>("route"); /**< Where it goes on in degrees, seen from the driver */
+        QTest::addColumn<int>("other"); /**< The other street */
+        QTest::addColumn<int>("turns");
+        QTest::newRow("Y junction") << 60 << -60 << 1;
+        QTest::newRow("T junction") << 70 << -80 << 1;
+        QTest::newRow("into a street that goes to both sides") << 70 << -110 << 1;
+        QTest::newRow("the other one is straighter") << 74 << -50 << 1;
+        QTest::newRow("the same bend on both sides") << -46 << 50 << 1;
+        /* the driver only follows the road */
+        QTest::newRow("side street at a bend") << 27 << -90 << 0;
+        QTest::newRow("street at a bend") << -36 << 56 << 0;
+        QTest::newRow("sharply back") << 60 << 150 << 0;
+    }
+
+    /** Nobody can go straight on there, so it doesn't matter that both ways have the name of the road, or none */
+    void choosesASideWhereTheRoadSplits() {
+        QFETCH(int, route);
+        QFETCH(int, other);
+        QFETCH(int, turns);
+        const auto end = [](int degrees, double length = 500) {
+            const double angle = degrees * std::numbers::pi / 180;
+            return std::pair(std::sin(angle) * length, 1000 + std::cos(angle) * length);
+        };
+        for (const char *name : {"", "Church Lane"}) {
+            for (const bool isSplit : {false, true}) {
+                const SyntheticMap m = openStreets(
+                    QStringLiteral("fork-%1-%2.txt").arg(name).arg(isSplit),
+                    {{"street_1_city", name, {{0, 0}, {0, 1000}}, isSplit ? 0 : AF_ONEWAY},
+                     {"street_1_city", name, {{0, 1000}, end(route)}, isSplit ? AF_ONEWAY : 0},
+                     {"street_1_city", name, {{0, 1000}, end(other)}}});
+                QVERIFY(m.map);
+                Router router;
+                router.setMapSet(m.mapset);
+                router.setProfile(profile("car"));
+                Navigation nav;
+                nav.setRouter(&router);
+                router.setPosition(at(0, 10), projection_mg, false);
+                const auto [x, y] = end(route, 450);
+                router.setDestination({at(x, y), projection_mg, {}}, false);
+                QCOMPARE(nav.maneuvers().size(), turns + 1);
+                if (turns)
+                    QCOMPARE(nav.nextManeuver()->action, route < 0 ? ManeuverAction::Left : ManeuverAction::Right);
+            }
+        }
+    }
+
     void announcesInTime_data() {
         QTest::addColumn<QString>("vehicle");
         QTest::addColumn<QByteArray>("road");

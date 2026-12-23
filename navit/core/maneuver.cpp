@@ -167,7 +167,7 @@ int bendBetween(const RouteSegment &prev, const RouteSegment &next) {
  * @brief Whether the driver could leave a road by mistake where it bends
  *
  * The carriageways of a road split and join at roundabouts and traffic islands. That is a bend with other streets on
- * the map, but the driver only follows the road.
+ * the map, but the driver only follows the road. It is different if the road isn't the obvious way.
  */
 bool hasOtherWay(const RouteGraph *graph, const RouteSegment &prev, const RouteSegment &next) {
     if (!graph || prev.coords.empty()) return true;
@@ -175,6 +175,7 @@ bool hasOtherWay(const RouteGraph *graph, const RouteSegment &prev, const RouteS
     const auto node = graph->coordToNode.find(RouteGraph::packCoord(place));
     if (node == graph->coordToNode.end()) return true;
     const int before = segmentExitBearing(prev), after = segmentEntryBearing(next);
+    const int bend = std::abs(normalizeAngle180(after - before));
     const bool isJoin = isOneway(prev) && !isOneway(next), isSplit = !isOneway(prev) && isOneway(next);
     for (uint32_t i = graph->edgeOffsets[node->second]; i < graph->edgeOffsets[node->second + 1]; ++i) {
         const RouteGraph::HalfEdge &he = graph->halfEdges[i];
@@ -187,7 +188,10 @@ bool hasOtherWay(const RouteGraph *graph, const RouteSegment &prev, const RouteS
         const int fromRoute = std::abs(normalizeAngle180(way - after));
         const bool isOtherCarriageway =
             isJoin && isOneway(ed.flags) && ed.item.type == next.item.type && fromRoute > 90;
-        if (!isOtherCarriageway && (fromAhead <= 45 || fromRoute <= 45)) return true;
+        if (isOtherCarriageway) continue;
+        if (fromAhead <= 45 || fromRoute <= 45) return true;
+        /* no street goes straight on, for example at a T junction, so the driver has to choose a side */
+        if (fromAhead <= (bend >= 45 ? 120 : bend + 10)) return true;
     }
     return false;
 }
