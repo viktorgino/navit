@@ -28,6 +28,13 @@
 - **Content:** Four tiles on three levels, the border between two of them goes through the town. A one-way street, a farm track and an island without a connection to the town, and enough other streets so that Valhalla sees the town as well connected.
 - **Purpose:** `test_valhalla` calculates routes in it, and makes damaged copies of it.
 
+## `routing/streets.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `routing/streets.osm`, `routing/make_town.py` makes this file too
+- **Content:** One street of each kind: a one-way street, a roundabout, a tunnel, a bridge, a motorway with an exit, a ferry, streets with numbers and speed limits, and one over the border of two tiles.
+- **Purpose:** Reading the streets for the position of the vehicle and for traffic: `test_street_driver` and `test_street_tiles`. It is also the routing data of the packages that the tests make.
+
 ### Real routing data
 
 `realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. It also cancels each calculation after a third of its time. This is the only test that cancels the search inside of Valhalla, so run it after an update with some long routes. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.

@@ -1,6 +1,6 @@
 # Routes with Valhalla
 
-This plugin calculates routes on the routing data of a map package (`routing.tar`) with [Valhalla](https://github.com/valhalla/valhalla). It is only built with `-DNAVIT_ENABLE_VALHALLA=ON`, and nothing in Navit uses it yet. `docs/development/building.rst` explains the options.
+This plugin calculates routes on the routing data of a map package (`routing.tar`) with [Valhalla](https://github.com/valhalla/valhalla). It also gives Navit the streets of this data for the position of the vehicle and for traffic, that is the only part that Navit uses yet. It is only built with `-DNAVIT_ENABLE_VALHALLA=ON`. `docs/development/building.rst` explains the options.
 
 | File | What it does |
 | --- | --- |
@@ -8,9 +8,11 @@ This plugin calculates routes on the routing data of a map package (`routing.tar
 | `valhalla_plugin.cpp` | Opens files, keeps the engines, makes texts for the user from errors |
 | `tile_index.cpp` | Checks a file before Valhalla sees it |
 | `route_engine.cpp` | Calculates one route after the other |
+| `street_tiles.cpp` | Finds the streets in the tiles, without the classes of Valhalla that read them |
+| `street_driver.cpp` | Makes a map from them, for `MapUse::Streets` |
 | `cmake/valhalla.cmake`, `cmake/valhalla/` | Download, changes and build of the library |
 
-Only `route_engine.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
+Only `route_engine.cpp`, `street_tiles.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
 
 ## Versions
 
@@ -49,7 +51,8 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 4. Compare the compile definitions at the end of `cmake/valhalla.cmake` with the ones in Valhalla's `CMakeLists.txt`. Some of them change its classes, so they have to be the same.
 5. Compare `configuration` in `route_engine.cpp` with `scripts/valhalla_build_config`. A value that is missing is an exception when the first route is calculated.
 6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
-7. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
+7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
+8. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
 
@@ -64,5 +67,9 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 **Canceling.** Set the flag that was given to `calculate()`. Valhalla looks at it every 5000 steps of the search, and before the result is made. In the tests with real data, the calculation returned 1 to 4 ms later, once 12 ms. Only the search for the streets near the places doesn't look at it. `test_route_engine` checks that Valhalla asks before the result is made. The town of the tests is too small for 5000 steps, so only `realData` in `test_valhalla` covers the search itself, see `tests/data/README.md`.
 
 **Places.** A place that is more than 10 km away from the next street is outside of the data (`search_cutoff`). If less than 50 junctions can be reached from the nearest street, or it can't be reached from as many, Valhalla also finds the nearest street that is better connected, which can be some kilometers away. For the start and the destination it takes the one with the better route. For a place on the way it would choose again for each part of the route, so that the line had a gap. Therefore `route_engine.cpp` first gives it only the nearest street, and the other one if there is no route with that. If two parts don't meet nevertheless, there is no route.
+
+**Streets.** Valhalla has two edges for each part of a road, one for each direction. The one with `forward()` stands for the street, and its `GraphId` is the number of the item. `StreetTiles::streetOf()` tells the street and the direction for any edge. The numbers are only valid in the same file. Edges that no vehicle can use, for example platforms, are left out, and so are the shortcuts. The lists for each square of 0.05 degrees often have only the other edge, so a street is found by either of them. The type is the one that the tiles for drawing have for the same kind of road.
+
+**Damaged streets.** `tile_index.cpp` only looks at the header of a tile. `StreetTiles` checks once that all parts of a tile are inside of it, and for each street that its names, its line and its end are inside of their part. A street with a wrong place or an endless line is left out, a wrong name is empty. A value that is possible but wrong isn't noticed, like a line that leads somewhere else: only the SHA-256 of the manifest would show that.
 
 **Not there.** Instructions, alternatives, avoiding roads and other options: the interface can be extended when they are needed. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
