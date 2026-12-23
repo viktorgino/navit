@@ -316,7 +316,8 @@ class TestMapSwap : public QObject {
         model.select(1); /* there is nothing to switch on */
         model.select(0);
         QTRY_VERIFY(!map.isActive());
-        QCOMPARE(model.activeCount(), 0);
+        /* the core thread tells it a bit later */
+        QTRY_COMPARE(model.activeCount(), 0);
         use({one});
         QTRY_COMPARE(shown(), QStringList{"One"});
     }

@@ -2431,6 +2431,8 @@ class TestRenderer3d : public QObject {
             complete |= has_no_holes();
             QTest::qWait(1);
         }
+        /* the last tile and the start can come at once if the PC is busy */
+        complete |= has_no_holes();
         QVERIFY(complete);
         QVERIFY(changed.isEmpty());
         QVERIFY(manager.isFading());
@@ -2986,6 +2988,8 @@ class TestRenderer3d : public QObject {
         MapTileManager manager;
         manager.setSource(m_builder, m_style);
         manager.setCamera(&controller);
+        /* the first picture has everything. A few pictures later there would be more than in the expected one. */
+        manager.setProperty("uploadsPerFrame", 1000);
         MapRoute route;
         const QPointF center = controller.camera().center;
         route.setPaths({{ center, center + QPointF(100, 0) }});
@@ -3015,15 +3019,19 @@ class TestRenderer3d : public QObject {
             return image.pixelColor(image.rect().center() + QPoint(20, 0)) == QColor(Qt::red);
         };
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(first.get()), timeout);
-        const QImage expected = first->grabWindow();
+        /* with Vulkan the format can be another one when the window is on the screen */
+        const auto picture = [](QQuickWindow *window) {
+            return window->grabWindow().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        };
+        const QImage expected = picture(first.get());
         first->hide();
         QTest::qWait(100);
         first->show();
-        QTRY_COMPARE_WITH_TIMEOUT(first->grabWindow(), expected, timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(picture(first.get()), expected, timeout);
 
         second->show();
         item.setParentItem(second->contentItem());
-        QTRY_COMPARE_WITH_TIMEOUT(second->grabWindow(), expected, timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(picture(second.get()), expected, timeout);
         first.reset();
         item.setSize({400, 300});
         controller.setViewport({400, 300});

@@ -92,7 +92,7 @@ class TestDriving : public QObject {
         const auto is_ready = [&] {
             const QQuickItem *item = find();
             const QRectF now = item ? rect(item) : QRectF();
-            if (!item || isBusy() || now != last || !rect(m_layout).contains(now)) rests.start();
+            if (!item || isBusy() || m_gui.isSettling() || now != last || !rect(m_layout).contains(now)) rests.start();
             last = now;
             return rests.elapsed() > 150;
         };

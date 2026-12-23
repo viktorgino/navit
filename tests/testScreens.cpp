@@ -302,6 +302,25 @@ class TestScreens : public QObject {
         finishAnimations();
     }
 
+    /** After a test that has failed, so that the next ones begin like they always do */
+    void startAgain() {
+        reset();
+        m_gui.navit->block(0);
+        m_gui.navit->set_layout_by_name("Car");
+        setSize(displays[0]);
+        CoreThread::run(
+            [&] {
+                for (const RoadKind kind : {RoadKind::Toll, RoadKind::Seasonal}) m_gui.navit->setAvoided(kind, false);
+            },
+            true);
+        item("RoutePreview")->setProperty("outdated", false);
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        reset();
+    }
+
     QQuickItem *findText(const QString &text) const {
         for (QQuickItem *item : GuiFixture::findItems(m_layout, "QQuickText")) {
             if (item->property("text").toString() == text) return item;
@@ -322,6 +341,12 @@ class TestScreens : public QObject {
     }
 
     void click(QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
+        /* A timer of QML ends with the animations, but after them it needs the time of the clock */
+        const auto is_ready = [this] {
+            if (m_gui.isSettling()) finishAnimations();
+            return !m_gui.isSettling();
+        };
+        QTRY_VERIFY(is_ready());
         m_gui.click(item, button);
         finishAnimations();
     }
@@ -396,6 +421,10 @@ class TestScreens : public QObject {
     }
 
     void init() { reset(); }
+
+    void cleanup() {
+        if (QTest::currentTestFailed()) startAgain();
+    }
 
     /** All colours that are used together */
     void hasContrast() {

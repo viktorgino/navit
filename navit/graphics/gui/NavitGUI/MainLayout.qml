@@ -1000,6 +1000,7 @@ Item {
 
         // Only in front of the drawers, nothing else changes
         MouseArea {
+            objectName: "settling"
             anchors.fill: parent
             visible: settling.running && __root.drawerOpen
         }

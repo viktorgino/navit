@@ -111,6 +111,12 @@ class GuiFixture {
         return nullptr;
     }
 
+    /** Nothing in a drawer can be touched for a moment after its content has changed, see MainLayout.qml */
+    bool isSettling() const {
+        const auto *cover = layout->findChild<QQuickItem *>("settling");
+        return !cover || cover->isVisible();
+    }
+
     /** Press and release a button of the mouse in the middle of an item */
     void click(const QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) const {
         QVERIFY(item);
