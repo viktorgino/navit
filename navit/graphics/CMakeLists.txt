@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/drivingstate.h
+    gui/drivingstate.cpp
     gui/icon.h
     gui/icon.cpp
     gui/navigationstate.h

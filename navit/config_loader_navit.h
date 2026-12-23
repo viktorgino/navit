@@ -206,6 +206,21 @@ struct NavitSpeedWarningConfig {
     }
 };
 
+/** What can be used while driving, see DrivingMonitor */
+struct NavitDrivingRestrictionsConfig {
+    bool enabled = true;
+    double speed = 8;               /**< The vehicle drives if it is faster, in km/h */
+    bool passenger_override = true; /**< Whether there is a button for passengers to use everything */
+
+    static constexpr const char *configName = "NavitDrivingRestrictionsConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("enabled", enabled);
+        f.optional("speed", speed);
+        f.optional("passenger_override", passenger_override);
+    }
+};
+
 /** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
 struct NavitTrafficConfig {
     QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
@@ -276,8 +291,9 @@ struct NavitConfig {
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
-    NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
-    NavitPerformanceConfig performance;    /**< See getPerformance() */
+    NavitSpeedWarningConfig speed_warning;               /**< See getSpeedWarning() */
+    NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
+    NavitPerformanceConfig performance;                  /**< See getPerformance() */
     std::vector<NavitTrafficConfig> traffic;
     std::vector<NavitMapset> mapsets;
 
@@ -353,6 +369,19 @@ struct NavitConfig {
         return ret;
     }
 
+    /**
+     * The default is used instead of a speed that makes no sense: a receiver can report a few km/h for a vehicle that
+     * stands, and somebody who drives with more than 30 km/h isn't parking.
+     */
+    NavitDrivingRestrictionsConfig getDrivingRestrictions() const {
+        NavitDrivingRestrictionsConfig ret = driving_restrictions;
+        if (!(ret.speed >= 5 && ret.speed <= 30)) {
+            qWarning() << "The speed of the driving restrictions has to be from 5 to 30 km/h, not" << ret.speed;
+            ret.speed = NavitDrivingRestrictionsConfig().speed;
+        }
+        return ret;
+    }
+
     /** The default is used instead of a size that makes no sense */
     NavitPerformanceConfig getPerformance() const {
         const NavitPerformanceConfig defaults;
@@ -389,6 +418,7 @@ struct NavitConfig {
         f.optional("navigation", navigation);
         f.optional("speech", speech);
         f.optional("speed_warning", speed_warning);
+        f.optional("driving_restrictions", driving_restrictions);
         f.optional("performance", performance);
         f.optional("traffic", traffic);
         f.optional("mapsets", mapsets);

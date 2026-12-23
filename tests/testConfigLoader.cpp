@@ -322,6 +322,45 @@ class TestConfigLoader : public QObject {
         QTEST(config.imperial, "imperial");
     }
 
+    void parsesDrivingRestrictions_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<bool>("is_valid");
+        QTest::addColumn<bool>("enabled");
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<bool>("passenger_override");
+
+        QTest::newRow("default") << QByteArray() << true << true << 8.0 << true;
+        QTest::newRow("empty") << QByteArray("{}") << true << true << 8.0 << true;
+        QTest::newRow("all") << QByteArray(R"({"enabled":true,"speed":12.5,"passenger_override":false})") << true
+                             << true << 12.5 << false;
+        QTest::newRow("off") << QByteArray(R"({"enabled":false})") << true << false << 8.0 << true;
+        QTest::newRow("lowest") << QByteArray(R"({"speed":5})") << true << true << 5.0 << true;
+        QTest::newRow("highest") << QByteArray(R"({"speed":30})") << true << true << 30.0 << true;
+        /* it isn't switched off by accident */
+        QTest::newRow("too low") << QByteArray(R"({"speed":0,"passenger_override":false})") << false << true << 8.0
+                                 << false;
+        QTest::newRow("negative") << QByteArray(R"({"speed":-8})") << false << true << 8.0 << true;
+        QTest::newRow("too high") << QByteArray(R"({"speed":300})") << false << true << 8.0 << true;
+    }
+    void parsesDrivingRestrictions() {
+        QFETCH(QByteArray, json);
+        QFETCH(bool, is_valid);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        if (!json.isEmpty()) json.prepend(",\"driving_restrictions\":");
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!is_valid)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("driving restrictions has to be from 5 to 30 km/h"));
+        const NavitDrivingRestrictionsConfig restrictions = config.getDrivingRestrictions();
+        QTEST(restrictions.enabled, "enabled");
+        QTEST(restrictions.speed, "speed");
+        QTEST(restrictions.passenger_override, "passenger_override");
+    }
+
     void parsesCenterTimeout_data() {
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<int>("seconds");
