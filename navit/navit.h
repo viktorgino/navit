@@ -62,7 +62,6 @@ class Navit : public QObject, public NavitInterface {
     RouteOptions getRouteOptions() const override { return m_route_options; }
     void setAvoided(RoadKind kind, bool avoid) override;
     void chooseRoute(quint64 number) override;
-    MapSet get_mapset() override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
     Navigation *get_navigation() override;
@@ -106,7 +105,7 @@ class Navit : public QObject, public NavitInterface {
     Layout *getCurrentLayout() override;
     std::vector<Layout *> getLayouts() override;
     void setLayerActive(const QString &name, bool active) override;
-    std::vector<Map> getMaps() override;
+    MapCollection getMaps() const override { return m_plugins.getMaps(); }
     void setMapActive(Map map, bool active) override;
 
     bool setVehicle(const QString &name) override;

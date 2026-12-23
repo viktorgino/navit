@@ -21,7 +21,7 @@ class MapsReader : public QObject {
    public:
     explicit MapsReader(NavitInterface &navit) : m_navit(navit) {}
     /** @param request Is given back with the result */
-    void read(int request) { emit mapsRead(request, m_navit.get_mapset().maps()); }
+    void read(int request) { emit mapsRead(request, m_navit.getMaps().maps()); }
 
    signals:
     void mapsRead(int request, const std::vector<Map> &maps);

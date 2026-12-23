@@ -37,7 +37,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     void stopProviders();
 
     /** Set the maps with the streets that the events are matched to */
-    void setMapSet(MapSet mapset);
+    void setMaps(MapCollection maps);
     /** Match all events again, needed after the vehicle profile of the router has changed */
     void refresh();
 
@@ -67,7 +67,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     using Key = std::pair<int, QString>;
 
     Router &m_router;
-    MapSet m_mapset;
+    MapCollection m_maps;
     std::vector<std::unique_ptr<NavitTrafficProvider>> m_providers;
     int m_last_source = 0;
     std::map<Key, Entry> m_events;

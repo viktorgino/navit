@@ -59,9 +59,9 @@ class TestVehicleProfiles : public QObject {
         file.close();
 
         const Map map = MapFixture::open("textfile", file.fileName());
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
         Router router;
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProjection(projection_mg);
         router.setProfile(&profile);
         if (!router.profile()) return {};

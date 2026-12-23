@@ -163,7 +163,7 @@ class TestMap : public QObject {
     void mapSetHasTheEnabledMaps() {
         Map sample = MapFixture::open("binfile", "sample_test.bin");
         const Map search = MapFixture::open("binfile", "search_test.bin");
-        const MapSet maps({sample, search});
+        const MapCollection maps({sample, search});
         /* a copy of a map is the same map */
         sample.setActive(false, MapUse::Search);
 
@@ -177,7 +177,7 @@ class TestMap : public QObject {
         QCOMPARE(maps.maps().size(), size_t(1));
         QCOMPARE(maps.maps(MapUse::Route).size(), size_t(1));
         QCOMPARE(maps.maps(MapUse::Any).size(), size_t(2));
-        QVERIFY(MapSet().maps().empty());
+        QVERIFY(MapCollection().maps().empty());
     }
 
     void findsAddress() {

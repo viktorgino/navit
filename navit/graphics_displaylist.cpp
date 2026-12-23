@@ -15,7 +15,7 @@ void GraphicsDisplayList::set_transform(const Transform &trans) {
 }
 
 void GraphicsDisplayList::load_mapset(
-    const MapSet &mapset, const Transform &trans, Layout *layout, int async, int flags) {
+    const MapCollection &mapset, const Transform &trans, Layout *layout, int async, int flags) {
     const int order = trans.order();
 
     qCDebug(lcGraphics, "enter");

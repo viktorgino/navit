@@ -170,7 +170,7 @@ class TestRenderer3d : public QObject {
         QVERIFY(layout);
         m_style = MapStyle::fromLayout(*layout);
         QVERIFY(!m_style->groups.empty());
-        const std::vector<Map> maps = m_navit.navit().get_mapset().maps();
+        const std::vector<Map> maps = m_navit.navit().getMaps().maps();
         QCOMPARE(maps.size(), size_t(1));
         m_builder = std::make_shared<TileBuilder>(maps);
     }

@@ -51,8 +51,8 @@ Router::~Router() {
     m_pool.waitForDone();
 }
 
-void Router::setMapSet(MapSet mapset) {
-    m_mapset = mapset;
+void Router::setMaps(MapCollection maps) {
+    m_maps = std::move(maps);
     {
         std::lock_guard lock(m_mutex);
         m_graph.reset();
@@ -255,7 +255,7 @@ void Router::computeSync() {
 Router::Task Router::makeTask(bool rebuildGraph) {
     m_start = *m_position;
     return {
-        .maps = m_mapset.maps(MapUse::Route),
+        .maps = m_maps.maps(MapUse::Route),
         .request =
             {.pro = m_pro,
              .start = m_start,

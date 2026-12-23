@@ -87,10 +87,10 @@ class TestRouteFollowing : public QObject {
         std::mt19937 random{1};
         Place error{0, 0};
 
-        Car(const MapSet &maps, const VehicleProfile *profile) {
-            router.setMapSet(maps);
+        Car(const MapCollection &maps, const VehicleProfile *profile) {
+            router.setMaps(maps);
             router.setProfile(profile);
-            tracking.setMapSet(maps);
+            tracking.setMaps(maps);
             tracking.setProfile(profile);
             tracking.setRouter(&router);
             QObject::connect(&router, &Router::routeChanged, &router, [this] { ++routes; });
@@ -136,7 +136,7 @@ class TestRouteFollowing : public QObject {
         int flags = AF_ALL;
     };
 
-    MapSet openMap(const std::vector<Street> &streets) {
+    MapCollection openMap(const std::vector<Street> &streets) {
         const QString path = m_dir.filePath(QString("map%1.txt").arg(m_maps++));
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly)) return {};
@@ -150,11 +150,11 @@ class TestRouteFollowing : public QObject {
             }
         }
         file.close();
-        return MapSet({MapFixture::open("textfile", path)});
+        return MapCollection({MapFixture::open("textfile", path)});
     }
 
     /** The route goes 1 km to the north and turns right there. Another street is beside the first one. */
-    MapSet openTown(double parallelAt = 20) {
+    MapCollection openTown(double parallelAt = 20) {
         return openMap(
             {{"Main Road", {{0, 0}, {0, 1000}}},
              {"Main Road", {{0, 1000}, {0, 2000}}},
@@ -191,7 +191,7 @@ class TestRouteFollowing : public QObject {
                 if (y + 1 < size) streets.push_back({"N" + QByteArray::number(x), {nodes[x][y], nodes[x][y + 1]}});
             }
         }
-        const MapSet maps = openMap(streets);
+        const MapCollection maps = openMap(streets);
 
         std::uniform_int_distribution<int> any(0, size - 1);
         int fixes = 0, beside = 0;
@@ -227,7 +227,7 @@ class TestRouteFollowing : public QObject {
 
     /** The vehicle that is shown is moved along it until there is another position */
     void knowsTheWayAhead() {
-        const MapSet maps = openTown();
+        const MapCollection maps = openTown();
         Car car(maps, this->car());
         const auto is_near = [](Point2i p, Place place) { return map_distance(projection_mg, p, on_map(place)) < 2; };
         /* without a route only the street is known, in the direction of the vehicle */
@@ -327,7 +327,7 @@ class TestRouteFollowing : public QObject {
 
     /** Three positions and 30 m, less isn't enough */
     void leavesTheRouteAfterSomePositions() {
-        const MapSet maps = openTown(40);
+        const MapCollection maps = openTown(40);
         for (const int count : {1, 2, 3}) {
             Car car(maps, this->car());
             car.start(on_map({0, 0}), 0, on_map({900, 1000}));
@@ -366,7 +366,7 @@ class TestRouteFollowing : public QObject {
         QFETCH(double, angle);
         QFETCH(double, speed);
         const double a = angle * std::numbers::pi / 180;
-        const MapSet maps = openMap(
+        const MapCollection maps = openMap(
             {{"Main Road", {{0, 0}, {0, 1000}}},
              /* so that the new route goes on into this direction */
              {"Main Road", {{0, 1000}, {0, 3000}}, AF_ALL | AF_ONEWAY},
@@ -402,7 +402,7 @@ class TestRouteFollowing : public QObject {
 
     /** The route can also use a street of a crossing much later. It is a shortcut only if the vehicle stays there. */
     void takesAShortcut() {
-        const MapSet maps = openMap(
+        const MapCollection maps = openMap(
             {{"West", {{0, 0}, {0, 100}, {0, 500}}},
              {"North", {{0, 500}, {500, 500}}},
              {"East", {{500, 500}, {500, 250}}},
@@ -429,7 +429,7 @@ class TestRouteFollowing : public QObject {
 
     /** One position on a street that the route uses later doesn't bring the vehicle back to it */
     void crossesTheRouteAfterLeavingIt() {
-        const MapSet maps = openMap(
+        const MapCollection maps = openMap(
             {{"West", {{0, 0}, {0, 1500}}}, {"North", {{0, 1500}, {400, 1500}}}, {"East", {{400, 1500}, {400, 0}}}});
         Car car(maps, this->car());
         car.start(on_map({0, 0}), 0, on_map({400, 10}));
@@ -458,7 +458,7 @@ class TestRouteFollowing : public QObject {
     }
     void turnsAroundBeforeAWaypoint() {
         QFETCH(int, at);
-        const MapSet maps = openMap({{"Dead End", {{0, 0}, {0, 1000}}}, {"Main Road", {{0, 0}, {-1000, 0}}}});
+        const MapCollection maps = openMap({{"Dead End", {{0, 0}, {0, 1000}}}, {"Main Road", {{0, 0}, {-1000, 0}}}});
         Car car(maps, this->car());
         car.start(on_map({-500, 0}), 90, on_map({-900, 0}));
         car.router.setDestinations(
@@ -484,7 +484,7 @@ class TestRouteFollowing : public QObject {
 
     /** The way after the waypoint isn't the one to it, so this is a wrong turn */
     void leavesOutAWaypoint() {
-        const MapSet maps = openMap(
+        const MapCollection maps = openMap(
             {{"South", {{0, 0}, {0, 500}}}, {"East", {{0, 500}, {500, 500}}}, {"West", {{0, 500}, {-1000, 500}}}});
         Car car(maps, this->car());
         car.start(on_map({0, 10}), 0, on_map({-900, 500}));
@@ -501,7 +501,7 @@ class TestRouteFollowing : public QObject {
 
     /** There was no position near the waypoint, for example because it is in a tunnel */
     void passesAWaypoint() {
-        const MapSet maps = openMap({{"One", {{0, 0}, {0, 500}}}, {"Two", {{0, 500}, {0, 1500}}}});
+        const MapCollection maps = openMap({{"One", {{0, 0}, {0, 500}}}, {"Two", {{0, 500}, {0, 1500}}}});
         Car car(maps, this->car());
         car.start(on_map({0, 0}), 0, on_map({0, 1400}));
         car.router.setDestinations(
@@ -617,7 +617,7 @@ class TestRouteFollowing : public QObject {
         Router router;
         /* otherwise the router would wait forever if the test fails */
         const auto end = qScopeGuard([&] { map->setStopped(false); });
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(car());
         Navigation navigation;
         navigation.setRouter(&router);
@@ -672,7 +672,7 @@ class TestRouteFollowing : public QObject {
         Router router;
         /* otherwise the router would wait forever if the test fails */
         const auto end = qScopeGuard([&] { map->setStopped(false); });
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(car());
         Navigation navigation;
         navigation.setRouter(&router);
@@ -720,7 +720,7 @@ class TestRouteFollowing : public QObject {
         Router router;
         /* otherwise the router would wait forever if the test fails */
         const auto end = qScopeGuard([&] { map->setStopped(false); });
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(car());
         Navigation navigation;
         navigation.setRouter(&router);
@@ -772,7 +772,7 @@ class TestRouteFollowing : public QObject {
         Router router;
         /* otherwise the router would wait forever if the test fails */
         const auto end = qScopeGuard([&] { map->setStopped(false); });
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(car());
         const Point2i start = on_map({0, 0});
         const auto place = [&](int north) { return Point2i{start.x, start.y + north * RoadMap::street_length}; };

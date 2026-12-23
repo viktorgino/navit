@@ -3,6 +3,7 @@
 #include <QObject>
 #include "NavitInterfaces.h"
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "config_loader.h"
@@ -35,9 +36,11 @@ class PluginLoader : public QObject {
     TrafficService *getTraffic();
 #endif
     Vehicle *getVehicle();
-    /** The last one of the configuration is used, it is empty if there is none */
-    MapSet getMapset() const { return m_mapsets.empty() ? MapSet() : m_mapsets.back(); }
-    const std::vector<MapSet> &getMapsets() const { return m_mapsets; }
+    /** The current maps, can be called by any thread. At first they are the ones of the last mapset in the
+     * configuration. */
+    MapCollection getMaps() const;
+    /** Has to be called from the core thread as soon as it is running */
+    void setMaps(MapCollection maps);
 
     /** Get the vehicles that are enabled, only one of them exists. They belong to the configuration. */
     QList<const NavitVehicleConfig *> vehicleConfigs() const;
@@ -54,7 +57,8 @@ class PluginLoader : public QObject {
     /* The order matters, because the last one is destroyed first: the vehicle has to close its connection before
      * anything that it reports to is gone. */
     std::unique_ptr<SpeechService> m_current_speech;
-    std::vector<MapSet> m_mapsets;
+    mutable std::mutex m_maps_mutex;
+    MapCollection m_maps;
     std::unique_ptr<Tracking> m_current_tracking;
     std::unique_ptr<Router> m_current_route;
     std::unique_ptr<Navigation> m_current_navigation;
@@ -71,5 +75,5 @@ class PluginLoader : public QObject {
     void loadNavigation(NavitNavigationConfig &navigation);
     void loadSpeech(NavitSpeechConfig &speech);
     void loadTraffic(const std::vector<NavitTrafficConfig> &configs);
-    void loadMapsets(const std::vector<NavitMapset> &mapsets);
+    void loadMaps(const std::vector<NavitMapset> &mapsets);
 };

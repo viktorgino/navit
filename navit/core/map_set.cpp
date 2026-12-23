@@ -33,9 +33,9 @@ bool Map::isActive(MapUse use) const {
         case MapUse::Any:
             return true;
         case MapUse::Route:
-            return m_state->route.value_or(m_state->display);
+            return m_state->route.load().value_or(m_state->display);
         case MapUse::Search:
-            return m_state->search.value_or(m_state->display);
+            return m_state->search.load().value_or(m_state->display);
         case MapUse::Display:
             break;
     }
@@ -56,7 +56,17 @@ const Map *find_map(std::span<const Map> maps, MapId id) {
     return map == maps.end() ? nullptr : &*map;
 }
 
-std::vector<Map> MapSet::maps(MapUse use) const {
+MapCollection MapCollection::open(const std::vector<MapOptions> &options, const MapCollection &current) {
+    std::vector<Map> maps;
+    for (const MapOptions &option : options) {
+        const auto known = std::ranges::find(current.m_maps, option, &Map::options);
+        Map map = known != current.m_maps.end() ? *known : Map::open(option);
+        if (map) maps.push_back(std::move(map));
+    }
+    return MapCollection(std::move(maps));
+}
+
+std::vector<Map> MapCollection::maps(MapUse use) const {
     std::vector<Map> ret;
     std::ranges::copy_if(m_maps, std::back_inserter(ret), [use](const Map &map) { return map.isActive(use); });
     return ret;

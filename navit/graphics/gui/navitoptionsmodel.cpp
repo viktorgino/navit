@@ -110,17 +110,13 @@ void NavitMapsModel::connectSignals(const NavitSignals &signal) {
 QList<NavitOptionsModel::Option> NavitMapsModel::read(NavitInterface &navit) {
     // TODO : Internal GUI has option for download? gui_internal_cmd_map_download
     QList<Option> ret;
-    CoreThread::run(
-        [&] {
-            m_maps = navit.getMaps();
-            for (const Map &map : m_maps) ret.append({map.options().type + ':' + map.options().path, map.isActive()});
-        },
-        true);
+    m_maps = navit.getMaps();
+    for (const Map &map : m_maps.all()) ret.append({map.options().type + ':' + map.options().path, map.isActive()});
     return ret;
 }
 
 void NavitMapsModel::apply(NavitInterface &navit, int row, const Option &option) {
-    navit.setMapActive(m_maps[row], !option.active);
+    navit.setMapActive(m_maps.all()[row], !option.active);
 }
 
 #pragma endregion

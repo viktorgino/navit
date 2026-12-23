@@ -72,11 +72,7 @@ void MapTileManager::setSource(std::shared_ptr<TileBuilder> builder, std::shared
     scheduleUpdate();
 }
 
-void MapTileManager::loadMaps() {
-    std::vector<Map> maps;
-    CoreThread::run([&] { maps = m_navit->getNavit().get_mapset().maps(); }, true);
-    m_builder = std::make_shared<TileBuilder>(std::move(maps));
-}
+void MapTileManager::loadMaps() { m_builder = std::make_shared<TileBuilder>(m_navit->getNavit().getMaps().maps()); }
 
 void MapTileManager::reloadMaps() {
     if (!m_navit) return;

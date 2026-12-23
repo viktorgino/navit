@@ -136,7 +136,7 @@ class TestNavigation : public QObject {
 
     struct SyntheticMap {
         Map map;
-        MapSet mapset;
+        MapCollection mapset;
     };
 
     SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
@@ -147,7 +147,7 @@ class TestNavigation : public QObject {
         file.close();
         Map map = MapFixture::open("textfile", path);
         if (!map) return {};
-        return {map, MapSet({map})};
+        return {map, MapCollection({map})};
     }
 
     /** All points of the road, but not of the streets beside it */
@@ -223,10 +223,10 @@ class TestNavigation : public QObject {
     void maneuverSequenceOnSearchTest() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         Router router;
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProjection(projection_mg);
         router.setProfile(profile("car"));
 
@@ -296,7 +296,7 @@ class TestNavigation : public QObject {
 
         const auto checkExit = [&](double dstLat, double dstLng, int expectedExit, const QString &expectedStreet) {
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             nav.setRouter(&router);
@@ -349,7 +349,7 @@ class TestNavigation : public QObject {
         for (int exit = 1; exit < roundabout.roads.size(); exit++) {
             const int road = roundabout.roads[exit];
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             nav.setRouter(&router);
@@ -410,7 +410,7 @@ class TestNavigation : public QObject {
             return Point2i{(bend.x + end.x) / 2, (bend.y + end.y) / 2};
         };
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setRouter(&router);
@@ -434,7 +434,7 @@ class TestNavigation : public QObject {
             const SyntheticMap m = openTextMap(left ? "inside-left.txt" : "inside-right.txt", roundabout.map());
             QVERIFY(m.map);
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             nav.setRouter(&router);
@@ -455,7 +455,7 @@ class TestNavigation : public QObject {
         QVERIFY(m.map);
         const auto at = [&](int angle, double distance) { return roundabout.point(angle, distance); };
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setRouter(&router);
@@ -485,7 +485,7 @@ class TestNavigation : public QObject {
         QVERIFY(m.map);
 
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
 
         Navigation nav;
@@ -573,7 +573,7 @@ class TestNavigation : public QObject {
                               road(false, name) + "11.5030 48.1000\n11.5050 48.1000\n" + other);
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setRouter(&router);
@@ -616,7 +616,7 @@ class TestNavigation : public QObject {
                      {"street_1_city", name, {{0, 1000}, end(other)}}});
                 QVERIFY(m.map);
                 Router router;
-                router.setMapSet(m.mapset);
+                router.setMaps(m.mapset);
                 router.setProfile(profile("car"));
                 Navigation nav;
                 nav.setRouter(&router);
@@ -667,7 +667,7 @@ class TestNavigation : public QObject {
         const SyntheticMap m = openStreets("in-time.txt", longRoad(road));
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile(vehicle));
         Navigation nav;
         SimulatedDrive drive(router, nav);
@@ -697,7 +697,7 @@ class TestNavigation : public QObject {
         const SyntheticMap m = openStreets("settings.txt", longRoad("street_1_city"));
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         const auto distances = [&](const AnnounceTimes &times) {
             Navigation nav;
@@ -740,7 +740,7 @@ class TestNavigation : public QObject {
         const SyntheticMap m = openStreets("distances.txt", longRoad("street_1_city"));
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setAnnounceTimes(times);
@@ -783,7 +783,7 @@ class TestNavigation : public QObject {
                 for (int distance = 60; distance < 640; distance += 7) {
                     for (const double seconds : {0., 3., 20.}) {
                         Router router;
-                        router.setMapSet(m.mapset);
+                        router.setMaps(m.mapset);
                         router.setProfile(profile("car"));
                         Navigation nav;
                         SimulatedDrive drive(router, nav);
@@ -818,7 +818,7 @@ class TestNavigation : public QObject {
         const auto number = [&](int from, int to) { return std::uniform_int_distribution(from, to)(random); };
         for (int i = 0; i < 60; i++) {
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             SimulatedDrive drive(router, nav);
@@ -852,7 +852,7 @@ class TestNavigation : public QObject {
         const SyntheticMap m = openStreets("bad.txt", longRoad("street_3_city"));
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         QSignalSpy prompts(&nav, &Navigation::announceRequested);
@@ -890,7 +890,7 @@ class TestNavigation : public QObject {
         const SyntheticMap m = openStreets("new-route.txt", streets);
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         QSignalSpy prompts(&nav, &Navigation::announceRequested);
@@ -1033,7 +1033,7 @@ class TestNavigation : public QObject {
 #endif
         const auto restore = qScopeGuard([] { Translations::load("C"); });
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         SimulatedDrive drive(router, nav);
@@ -1079,7 +1079,7 @@ class TestNavigation : public QObject {
                             {street, "Last Road", {{gap, 540}, {gap + 500, 540}}}});
             QVERIFY(m.map);
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             SimulatedDrive drive(router, nav);
@@ -1125,7 +1125,7 @@ class TestNavigation : public QObject {
                              {"street_4_land", "Third", {{8000, 500}, {8000, 4500}}}});
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         SimulatedDrive drive(router, nav);
@@ -1146,7 +1146,7 @@ class TestNavigation : public QObject {
         QVERIFY(m.map);
         for (const bool knowsSpeed : {false, true}) {
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             SimulatedDrive drive(router, nav);
@@ -1176,7 +1176,7 @@ class TestNavigation : public QObject {
                     if (vehicle == "bike" && speed > 25) continue;
                     for (double gap = 60; gap <= 200; gap += 5) {
                         Router router;
-                        router.setMapSet(m.mapset);
+                        router.setMaps(m.mapset);
                         router.setProfile(profile(vehicle));
                         Navigation nav;
                         SimulatedDrive drive(router, nav);
@@ -1221,7 +1221,7 @@ class TestNavigation : public QObject {
         const RouteWaypoint place{at(45, 535), projection_mg, {}}, end{at(500, 500), projection_mg, {}};
         for (const std::vector<RouteWaypoint> &places : {std::vector{place}, std::vector{place, end}}) {
             Router router;
-            router.setMapSet(m.mapset);
+            router.setMaps(m.mapset);
             router.setProfile(profile("car"));
             Navigation nav;
             SimulatedDrive drive(router, nav);
@@ -1254,7 +1254,7 @@ class TestNavigation : public QObject {
                            {"street_3_city", "Side", {{0, 1000}, {50, 1000}}}});
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         QStringList prompts;
@@ -1297,7 +1297,7 @@ class TestNavigation : public QObject {
             "type=street_3_city street_name=\"Side Street\"\n11.5050 48.1000\n11.5050 48.1050\n");
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setRouter(&router);
@@ -1330,7 +1330,7 @@ class TestNavigation : public QObject {
                 "\n11.5060 48.1050\n11.5050 48.1060\n" + roundabout + "\n11.5050 48.1060\n11.5050 48.1040\n");
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         QSignalSpy prompts(&nav, &Navigation::announceRequested);
@@ -1387,7 +1387,7 @@ class TestNavigation : public QObject {
             "type=street_3_city street_name=\"Last Street\"\n11.5130 48.1320\n11.5160 48.1310\n");
         QVERIFY(m.map);
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         Navigation nav;
         nav.setAnnounceThreshold(type_highway_land, {300, 1500, 2000});
@@ -1434,7 +1434,7 @@ class TestNavigation : public QObject {
     void countsDownTheDistances() {
         const auto map = std::make_shared<const RoadMap>(50);
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(profile("car"));
         const PointList road = roadOf(map);
         router.setPosition(road.front(), projection_mg, false);
@@ -1487,7 +1487,7 @@ class TestNavigation : public QObject {
         const auto cost = [&](int segments) -> std::optional<Allocations::Count> {
             const auto map = std::make_shared<const RoadMap>(segments);
             Router router;
-            router.setMapSet(MapSet({Map(map, {})}));
+            router.setMaps(MapCollection({Map(map, {})}));
             router.setProfile(profile("car"));
             Navigation nav;
             nav.setRouter(&router);

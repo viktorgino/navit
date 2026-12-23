@@ -57,7 +57,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     explicit Router(int destinationDistance = 50, QObject *parent = nullptr);
     ~Router() override;
 
-    void setMapSet(MapSet mapset);
+    void setMaps(MapCollection maps);
     void setProjection(projection pro);
     void setProfile(const VehicleProfile *profile);
     const VehicleProfile *profile() const { return m_profile ? &*m_profile : nullptr; }
@@ -177,7 +177,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::shared_ptr<std::atomic<bool>> m_canceled;
     std::shared_ptr<std::atomic<bool>> m_alternativesCanceled; /**< `nullptr` if none are being calculated */
 
-    MapSet m_mapset;
+    MapCollection m_maps;
     projection m_pro = projection_mg;
     std::optional<VehicleProfile> m_profile;
     RouteOptions m_options;

@@ -207,6 +207,8 @@ class MapDriver {
 struct MapOptions {
     QString type; /**< The name of a driver, like `binfile` */
     QString path; /**< May contain variables, see NavitPaths::expand() */
+
+    bool operator==(const MapOptions &) const = default;
 };
 
 /** @brief The result of opening a map */

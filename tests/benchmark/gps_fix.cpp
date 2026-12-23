@@ -65,7 +65,7 @@ struct Fix {
  */
 QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
     const auto map = std::make_shared<const RoadMap>(segments);
-    router.setMapSet(MapSet({Map(map, {})}));
+    router.setMaps(MapCollection({Map(map, {})}));
     router.setProfile(car_profile());
 
     std::vector<TrackingUpdate> positions;
@@ -113,7 +113,7 @@ QJsonObject drive(Router &router, int segments, bool quick, const Fix &fix) {
     ret["segments"] = segments;
     ret["map_items"] = static_cast<double>(map->found() - found) / count;
     router.setDestinations({}, false);
-    router.setMapSet({});
+    router.setMaps({});
     return followed ? ret : QJsonObject();
 }
 

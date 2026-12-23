@@ -69,7 +69,7 @@ class TestRouteAlternatives : public QObject {
             connect(&router, &Router::statusChanged, &router, [this](RouteStatus s) { statuses.push_back(s); });
             navigation.setRouter(&router);
             router.setAlternatives(alternatives);
-            router.setMapSet(MapSet({Map(map, {})}));
+            router.setMaps(MapCollection({Map(map, {})}));
             router.setProfile(&profile);
             router.setPosition(place(lat, fork - 0.009), projection_mg);
         }
@@ -199,7 +199,7 @@ class TestRouteAlternatives : public QObject {
         for (const StreetNetwork::Street &street : streets) toll->add(street);
 
         Car car(m_car);
-        car.router.setMapSet(MapSet({Map(toll, {})}));
+        car.router.setMaps(MapCollection({Map(toll, {})}));
         car.goTo();
         QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
         QCOMPARE(car.router.routes()[1]->roadLengths.kinds(), RoadKinds(RoadKind::Toll));
@@ -225,7 +225,7 @@ class TestRouteAlternatives : public QObject {
         for (const StreetNetwork::Street &street : streets) map->add(street);
         for (const RoadKinds avoid : {RoadKinds(), RoadKinds(RoadKind::Toll), RoadKinds(RoadKind::Ferry)}) {
             Car car(m_car);
-            car.router.setMapSet(MapSet({Map(map, {})}));
+            car.router.setMaps(MapCollection({Map(map, {})}));
             car.router.setOptions({avoid});
             car.goTo();
             QCOMPARE(

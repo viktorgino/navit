@@ -124,12 +124,6 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 #endif
 }
 
-MapSet Navit::get_mapset() {
-    if (m_plugins.getMapsets().empty())
-        qCCritical(lcCore, "No mapsets enabled! Is it on purpose? Navit can't draw a map. Please check your navit.xml");
-    return m_plugins.getMapset();
-}
-
 Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
 
 void Navit::draw_async(int async) {
@@ -138,7 +132,7 @@ void Navit::draw_async(int async) {
             m_blocked |= 2;
             return;
         }
-        m_displaylist.load_mapset(m_plugins.getMapset(), m_trans, m_layout_current, async, 1);
+        m_displaylist.load_mapset(m_plugins.getMaps(), m_trans, m_layout_current, async, 1);
     });
 }
 
@@ -640,29 +634,25 @@ int Navit::init() {
 
 void Navit::load_dynamic_mapsets() {
     qCInfo(lcCore, "Adding dynamic maps to mapset");
-    if (m_plugins.getMapsets().size() == 0) {
-        qCCritical(lcCore, "FATAL: No mapset available. Please add a (valid) mapset to your configuration.");
-        exit(1);
-    }
+    if (m_plugins.getMaps().all().empty())
+        qCCritical(lcCore) << "There is no map. Please add one to \"mapsets\" in navit.json.";
 
-    const MapSet mapset = m_plugins.getMapset();
+    const MapCollection mapset = m_plugins.getMaps();
     if (Router *router = m_plugins.getRoute()) {
-        router->setMapSet(mapset);
+        router->setMaps(mapset);
         router->setProjection(m_trans.pro());
     }
     if (Tracking *tracking = m_plugins.getTracking()) {
-        tracking->setMapSet(mapset);
+        tracking->setMaps(mapset);
         if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
 #ifdef NAVIT_ENABLE_TRAFFIC
-    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMapSet(mapset);
+    if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMaps(mapset);
 #endif
 
     resume_navigation();
 }
-
-std::vector<Map> Navit::getMaps() { return m_plugins.getMapset().maps(MapUse::Any); }
 
 void Navit::setMapActive(Map map, bool active) {
     CoreThread::run([this, map, active]() mutable {

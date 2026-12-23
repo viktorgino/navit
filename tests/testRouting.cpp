@@ -141,7 +141,7 @@ class TestRouting : public QObject {
 
     struct SyntheticMap {
         Map map;
-        MapSet mapset;
+        MapCollection mapset;
     };
 
     SyntheticMap openTextMap(const QString &filename, const QByteArray &content) {
@@ -152,14 +152,14 @@ class TestRouting : public QObject {
         file.close();
         Map map = MapFixture::open("textfile", path);
         if (!map) return {};
-        return {map, MapSet({map})};
+        return {map, MapCollection({map})};
     }
 
     QByteArray runRouter(
-        const MapSet &mapset, const char *label, const VehicleProfile &prof, Point2i start,
+        const MapCollection &mapset, const char *label, const VehicleProfile &prof, Point2i start,
         const std::vector<RouteWaypoint> &dests) {
         Router router;
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProjection(projection_mg);
         router.setProfile(&prof);
         router.setPosition(start, projection_mg, false);
@@ -194,7 +194,7 @@ class TestRouting : public QObject {
     void goldenRoutes() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         QList<QByteArray> lines;
 
@@ -279,7 +279,7 @@ class TestRouting : public QObject {
         const SyntheticMap open = openTextMap("tr_open.txt", baseRoads);
         QVERIFY(open.map);
         Router rOpen;
-        rOpen.setMapSet(open.mapset);
+        rOpen.setMaps(open.mapset);
         rOpen.setProfile(profile("car"));
         rOpen.setPosition(makePoint(48.1000, 11.5005), projection_mg, false);
         rOpen.setDestination(makeWaypoint(48.1018, 11.5020), false);
@@ -293,7 +293,7 @@ class TestRouting : public QObject {
             baseRoads + "type=street_turn_restriction_no\n11.5000 48.1000\n11.5020 48.1000\n11.5020 48.1020\n");
         QVERIFY(noLeft.map);
         Router rNo;
-        rNo.setMapSet(noLeft.mapset);
+        rNo.setMaps(noLeft.mapset);
         rNo.setProfile(profile("car"));
         rNo.setPosition(makePoint(48.1000, 11.5005), projection_mg, false);
         rNo.setDestination(makeWaypoint(48.1018, 11.5020), false);
@@ -308,7 +308,7 @@ class TestRouting : public QObject {
             baseRoads + "type=street_turn_restriction_only\n11.5000 48.1000\n11.5020 48.1000\n11.5040 48.1000\n");
         QVERIFY(onlyStraight.map);
         Router rOnly;
-        rOnly.setMapSet(onlyStraight.mapset);
+        rOnly.setMaps(onlyStraight.mapset);
         rOnly.setProfile(profile("car"));
         rOnly.setPosition(makePoint(48.1000, 11.5005), projection_mg, false);
         rOnly.setDestination(makeWaypoint(48.1018, 11.5020), false);
@@ -329,7 +329,7 @@ class TestRouting : public QObject {
                     "48.1000\n"
                     "type=street_3_city label=\"end\"\n11.5040 48.1000\n11.5060 48.1000\n");
             Router router;
-            router.setMapSet(map.mapset);
+            router.setMaps(map.mapset);
             router.setProfile(profile(profile_name));
             router.setPosition(makePoint(48.1000, 11.4990), projection_mg, false);
             router.setDestination(makeWaypoint(48.1000, 11.5050), false);
@@ -354,7 +354,7 @@ class TestRouting : public QObject {
         // car_shortest has route_weight=60 on both, so it takes the shorter SlowDirect (~740m),
         // but SlowDirect has speed=10 km/h -> ETA should be ~740 * 36 / 10 = ~2664 (266s), NOT 444 (44s)!
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car_shortest"));
         router.setPosition(makePoint(48.1000, 11.5001), projection_mg, false);
         router.setDestination(makeWaypoint(48.1000, 11.5099), false);
@@ -377,7 +377,7 @@ class TestRouting : public QObject {
         QVERIFY(m.map);
 
         Router router;
-        router.setMapSet(m.mapset);
+        router.setMaps(m.mapset);
         router.setProfile(profile("car"));
         router.setPosition(makePoint(48.1000, 11.4975), projection_mg, false);
         router.setDestination(makeWaypoint(48.1000, 11.5125), false);
@@ -405,10 +405,10 @@ class TestRouting : public QObject {
     void trafficDuringGraphBuild() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         Router router;
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProfile(profile("car"));
         router.setPosition(makePoint(48.0970, 11.4993), projection_mg, false);
         router.setDestination(makeWaypoint(48.1030, 11.5031), false);
@@ -599,7 +599,7 @@ class TestRouting : public QObject {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
         Router router;
-        router.setMapSet(MapSet({map}));
+        router.setMaps(MapCollection({map}));
         router.setProfile(profile("car"));
         QVERIFY(router.result());
         QVERIFY(router.result()->segments.empty());
@@ -648,7 +648,7 @@ class TestRouting : public QObject {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
         Router router;
-        router.setMapSet(MapSet({map}));
+        router.setMaps(MapCollection({map}));
         router.setProfile(profile("car"));
         router.setPosition(makePoint(48.1001, 11.5005), projection_mg, false);
         router.setDestination(makeWaypoint(48.1011, 11.5055), false);
@@ -689,7 +689,7 @@ class TestRouting : public QObject {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
         Router router;
-        router.setMapSet(MapSet({map}));
+        router.setMaps(MapCollection({map}));
         router.setProfile(profile("car"));
         router.setPosition(makePoint(48.1001, 11.5005), projection_mg, false);
 
@@ -720,14 +720,14 @@ class TestRouting : public QObject {
     void multiWaypointTrackingAndOffRoute() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         Tracking tracking;
-        tracking.setMapSet(mapset);
+        tracking.setMaps(mapset);
         tracking.setProfile(profile("car"));
 
         Router router(50);
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProfile(profile("car"));
         tracking.setRouter(&router);
 
@@ -775,7 +775,7 @@ class TestRouting : public QObject {
     void asyncRoutingAndCancellation() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
-        const MapSet mapset({map});
+        const MapCollection mapset({map});
 
         // 1. Pre-canceled token aborts RouteGraph::build immediately
         std::atomic<bool> alreadyCanceled{true};
@@ -790,7 +790,7 @@ class TestRouting : public QObject {
 
         // 2. Rapidly replace destinations asynchronously: only the final destination's route must win
         Router router;
-        router.setMapSet(mapset);
+        router.setMaps(mapset);
         router.setProfile(profile("car"));
         router.setPosition(makePoint(48.0970, 11.4993), projection_mg, false);
 

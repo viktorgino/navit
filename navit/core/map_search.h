@@ -55,7 +55,7 @@ using SearchProgress = std::function<bool()>;
 /**
  * @brief Search in maps
  *
- * @param maps They can be read by several threads, see MapSet::maps()
+ * @param maps They can be read by several threads, see MapCollection::maps()
  * @param found Is called with each result, before others are searched
  */
 void search_maps(

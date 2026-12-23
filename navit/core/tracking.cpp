@@ -75,8 +75,8 @@ void Tracking::setConfig(const TrackingConfig &config) {
     }
 }
 
-void Tracking::setMapSet(MapSet mapset) {
-    m_mapset = mapset;
+void Tracking::setMaps(MapCollection maps) {
+    m_maps = std::move(maps);
     flush();
 }
 
@@ -118,7 +118,7 @@ void Tracking::reloadLines(Point2i center) {
     m_linesLoaded = true;
     m_lastUpdated = center;
 
-    const std::vector<Map> maps = m_mapset.maps(MapUse::Route);
+    const std::vector<Map> maps = m_maps.maps(MapUse::Route);
     if (maps.empty()) return;
 
     constexpr int kSearchRadius = 1000;
@@ -165,8 +165,7 @@ void Tracking::refreshStreetMetadata(const std::optional<ItemRef> &ref) {
     m_cachedCountryId = 0;
 
     if (!ref) return;
-    const std::vector<Map> maps = m_mapset.maps(MapUse::Any);
-    SingleItem item(maps, *ref, m_pro);
+    SingleItem item(m_maps.all(), *ref, m_pro);
     if (!item) return;
     m_cachedStreetName = item->text(attr_street_name);
     m_cachedStreetNameSystematic = item->text(attr_street_name_systematic);

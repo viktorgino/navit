@@ -58,7 +58,7 @@ class GraphicsDisplayList {
      *
      * @param async Return right away, and load the map while there is nothing else to do
      */
-    void load_mapset(const MapSet &mapset, const Transform &trans, Layout *layout, int async, int flags);
+    void load_mapset(const MapCollection &mapset, const Transform &trans, Layout *layout, int async, int flags);
     /** Set the route to draw directly without a virtual route map layer */
     void set_route(const std::shared_ptr<const RouteResult> &route);
     /** Only the part of the route that is ahead of the vehicle is drawn */
@@ -86,7 +86,7 @@ class GraphicsDisplayList {
     display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
-    MapSet m_mapset;
+    MapCollection m_mapset;
     std::optional<MapCursor> m_cursor; /**< Only while the map is being loaded */
     int m_flags = 0;                   /**< For drawing the map when it is loaded */
     CoreTimer m_load_step{[this] { do_draw(0, m_flags); }};

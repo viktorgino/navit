@@ -16,9 +16,7 @@
  * @brief Searches in the background
  *
  * There is only one search at a time, starting another one cancels it. The signals are emitted by the thread that this
- * belongs to, and never for a search that was canceled.
- *
- * The maps have to exist until this is destroyed.
+ * belongs to, and never for a search that was canceled. The maps are kept until the search has stopped.
  */
 class NAVIT_CORE_EXPORT SearchService : public QObject {
     Q_OBJECT
@@ -27,7 +25,7 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     explicit SearchService(QObject *parent = nullptr);
     ~SearchService() override;
 
-    /** @param maps See MapSet::maps() */
+    /** @param maps The ones to search in, see MapCollection::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
     void searchPois(std::vector<Map> maps, PoiRequest request);
     /** Get the address of a place, see find_address() */

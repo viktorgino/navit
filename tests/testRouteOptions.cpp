@@ -61,7 +61,7 @@ class TestRouteOptions : public QObject {
         const std::shared_ptr<StreetNetwork> &map, const VehicleProfile &profile, RouteOptions options,
         std::vector<RouteTrafficPenalty> penalties = {}) {
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&profile);
         router.setOptions(options);
         router.setTrafficPenalties(std::move(penalties));
@@ -193,7 +193,7 @@ class TestRouteOptions : public QObject {
                  .order = 6});
 
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&m_car);
         router.setPosition(place(lat, 11.01), projection_mg, false);
         router.setDestination({place(lat, 14.01), projection_mg, {}}, false);
@@ -234,7 +234,7 @@ class TestRouteOptions : public QObject {
             VehicleProfile slowFerry = m_car;
             slowFerry.roads[type_ferry] = {.speed = 100, .route_weight = 100};
             Router router;
-            router.setMapSet(MapSet({Map(map, {})}));
+            router.setMaps(MapCollection({Map(map, {})}));
             router.setProfile(&slowFerry);
             router.setOptions({avoid});
             router.setPosition(place(48, 11.01), projection_mg, false);
@@ -277,7 +277,7 @@ class TestRouteOptions : public QObject {
 
         /* the vehicle is where it is */
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&m_car);
         router.setOptions({kind});
         router.setPosition(place(48.1, 11.515), projection_mg, false);
@@ -289,7 +289,7 @@ class TestRouteOptions : public QObject {
     void changesTheRoute() {
         const auto map = streetWithDetour(type_street_4_city, AF_ALL | AF_TOLL, 0.03);
         Router router;
-        router.setMapSet(MapSet({Map(map, {})}));
+        router.setMaps(MapCollection({Map(map, {})}));
         router.setProfile(&m_car);
         router.setPosition(place(48.1, 11.495), projection_mg, false);
         router.setDestination({place(48.1, 11.515), projection_mg, {}}, false);
