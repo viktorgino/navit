@@ -490,6 +490,59 @@ class TestUnconnectedStreets : public QObject {
         QVERIFY(std::abs(router.state().progress.remainingDistance - 2305) < 15);
     }
 
+    /** The route is calculated again and again while the vehicle drives there, the driver doesn't hear all of them */
+    void doesNotRepeatTheInstructions_data() {
+        QTest::addColumn<int>("distance");
+        QTest::addColumn<QStringList>("expected");
+        QTest::newRow("near") << 30 << QStringList{"In 2.5 km, turn left", "The route begins 120 meters from here"};
+        QTest::newRow("far") << 150 << QStringList{"The route begins 150 meters from here"};
+    }
+    void doesNotRepeatTheInstructions() {
+        QFETCH(int, distance);
+        QFETCH(QStringList, expected);
+        const auto map = town();
+        add(*map, {{500, double(distance)}, {500, 460}});
+        const MapSet maps({Map(map, {})});
+        Router router;
+        router.setMapSet(maps);
+        router.setProfile(&m_car);
+        Tracking tracking;
+        tracking.setMapSet(maps);
+        tracking.setProfile(&m_car);
+        tracking.setRouter(&router);
+        Navigation navigation;
+        navigation.setRouter(&router);
+        QStringList spoken;
+        connect(&navigation, &Navigation::announceRequested, this, [&](const QString &text) {
+            spoken << text.section(" onto", 0, 0);
+        });
+        int routes = 0;
+        connect(&router, &Router::routeChanged, &router, [&] { ++routes; });
+        const auto drive = [&](Place place, double heading) {
+            tracking.update(
+                {.coord = to_geo(projection_mg, on_map(place)), .speed = 20, .direction = heading, .valid = true});
+            router.setPositionFromTracking(tracking.current());
+            finish(router);
+        };
+
+        drive({500, double(distance)}, 0);
+        router.setDestination({on_map({3010, 700}), projection_mg, {}});
+        finish(router);
+        for (int north = distance; north <= 450; north += 5) drive({500, double(north)}, 0);
+        QVERIFY2(routes >= 4, QByteArray::number(routes));
+        QCOMPARE(spoken, expected);
+        /* when it is there, the distance is right */
+        spoken.clear();
+        for (int north = 450; north > 0; north -= 10) drive({500, double(north)}, 180);
+        for (int east = 500; east <= 700; east += 10) drive({double(east), 0}, 90);
+        QVERIFY(router.state().progress.onRoute);
+        QCOMPARE(spoken, QStringList("In 2.5 km, turn left"));
+        /* another destination is something new, although the first maneuver is the same */
+        router.setDestination({on_map({3010, 600}), projection_mg, {}});
+        finish(router);
+        QCOMPARE(spoken.size(), 2);
+    }
+
     /** The driver would look for the place beside the street */
     void tellsHowFarThePlaceIs() {
         const auto map = town();
