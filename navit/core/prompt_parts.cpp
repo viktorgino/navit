@@ -27,7 +27,8 @@ QString format(QString text, const QStringList &args) {
         ret += args.value(index);
         end = match.capturedEnd();
     }
-    return ret + QStringView(text).mid(end);
+    ret += QStringView(text).mid(end);
+    return ret;
 }
 
 /** Empty if there is no translation. Some translators have copied the English text instead. */

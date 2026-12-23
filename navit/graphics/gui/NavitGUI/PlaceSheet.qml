@@ -126,7 +126,7 @@ Rectangle {
             Column {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
-                Layout.minimumHeight: metrics.height * 2 + positionLine.implicitHeight * 2
+                Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + positionLine.implicitHeight * 2
 
                 Line {
                     readonly property string stop: __root.destinations[__root.stopPosition - 1] ?? ""
@@ -137,7 +137,7 @@ Rectangle {
 
                 Text {
                     width: parent.width
-                    height: metrics.height * 2
+                    height: Math.ceil(metrics.lineSpacing) * 2 // each line needs whole pixels
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     maximumLineCount: 2

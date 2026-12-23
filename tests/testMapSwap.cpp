@@ -47,8 +47,17 @@ class TestMapSwap : public QObject {
         return QFile::copy(m_gui.dir.filePath(name), path) ? MapOptions{.type = type, .path = path} : MapOptions{};
     }
 
-    /** Windows only deletes a file if nobody has opened it */
-    static bool isDeleted(const MapOptions &map) { return QFile::remove(map.path) || !QFile::exists(map.path); }
+    /** Windows can't delete a file that is still open. Linux can, so there it has to be closed first. */
+    static bool isDeleted(const MapOptions &map) {
+#ifdef Q_OS_LINUX
+        const QFileInfoList files = QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::Hidden);
+        if (std::ranges::any_of(files, [&](const QFileInfo &file) { return file.symLinkTarget() == map.path; }))
+            return false;
+        QFile mapped("/proc/self/maps");
+        if (!mapped.open(QFile::ReadOnly) || mapped.readAll().contains(QFile::encodeName(map.path))) return false;
+#endif
+        return QFile::remove(map.path) || !QFile::exists(map.path);
+    }
 
     /** Another thread opens the maps like in the program, but this waits for it */
     void use(const std::vector<MapOptions> &options) {
@@ -61,7 +70,8 @@ class TestMapSwap : public QObject {
     /** Which maps are used now */
     QStringList paths() const {
         QStringList ret;
-        for (const Map &map : m_navit->getMaps().all()) ret << map.options().path;
+        const MapCollection maps = m_navit->getMaps(); /* the loop wouldn't keep a temporary one */
+        for (const Map &map : maps.all()) ret << map.options().path;
         return ret;
     }
 
