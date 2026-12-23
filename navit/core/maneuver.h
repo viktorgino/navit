@@ -63,6 +63,8 @@ struct RouteManeuver {
      * is to the right. Going back where one came from, once around it, is 180 with left-hand traffic and otherwise
      * -180. If the roads bend near the roundabout, the angle is limited to what suits the way around it. */
     int roundaboutTurn = 0;
+    int lengthInside = 0;              /**< From the entry to the exit of the roundabout in meters */
+    int durationInside = 0;            /**< The same in tenths of a second */
     Point2i position{};                /**< Map coordinate of the maneuver */
     ItemType roadType = type_none;     /**< Approaching road type (used for announce thresholds) */
     ItemType nextRoadType = type_none; /**< Of the road after the maneuver, like streetName */

@@ -321,6 +321,8 @@ class TestNavigation : public QObject {
             QVERIFY(next);
             QCOMPARE(next->exitNumber, exit);
             QCOMPARE(next->roundaboutLeft, roundabout.leftHandTraffic);
+            /* the place where the carriageways meet isn't a turn */
+            if (!roundabout.turn) QCOMPARE(nav.maneuvers().size(), 2);
             /* 1 is sharply back at the first exit, 4 straight on, 8 back at the last one */
             const int turn = road > 180 ? road - 360 : road, icon = std::clamp(qRound(turn / 45.) + 4, 1, 8);
             QCOMPARE(
@@ -486,6 +488,56 @@ class TestNavigation : public QObject {
         const QString nowPhrase = announceSpy.last().first().toString();
         QVERIFY2(!nowPhrase.startsWith(QStringLiteral("In ")), qPrintable(nowPhrase));
         QVERIFY2(nowPhrase.contains(QStringLiteral("Turn Street")), qPrintable(nowPhrase));
+    }
+
+    void splitCarriageways_data() {
+        QTest::addColumn<QByteArray>("other");
+        QTest::addColumn<QByteArray>("name");
+        QTest::addColumn<int>("turns");
+        const QByteArray street = "type=street_2_city street_name=\"Other\"\n",
+                         oneway = QByteArray::number(AF_ALL | AF_ONEWAY);
+        QTest::newRow("only the road") << QByteArray() << QByteArray("Road") << 0;
+        QTest::newRow("no names") << QByteArray() << QByteArray() << 0;
+        QTest::newRow("street beside the end") << street + "11.5030 48.1000\n11.5031 48.1010\n"
+                                               << QByteArray("Road") << 0;
+        QTest::newRow("closed street at the begin")
+            << "type=street_2_city flags=" + oneway + " street_name=\"Other\"\n11.5015 48.1000\n11.5010 48.1000\n"
+            << QByteArray("Road") << 0;
+        /* the driver may take the wrong way there */
+        QTest::newRow("street straight on at the begin") << street + "11.5010 48.1000\n11.5015 48.1000\n"
+                                                         << QByteArray("Road") << 1;
+        QTest::newRow("street straight on at the end") << street + "11.5030 48.1000\n11.5035 48.10015\n"
+                                                       << QByteArray("Road") << 1;
+        QTest::newRow("another road behind it") << QByteArray() << QByteArray("New Road") << 1;
+    }
+
+    /** Where the carriageways of a road split or join, for example at a traffic island, the driver only follows it */
+    void splitCarriageways() {
+        QFETCH(QByteArray, other);
+        QFETCH(QByteArray, name);
+        QFETCH(int, turns);
+        const auto road = [&](bool oneway, const QByteArray &text) {
+            const QByteArray flags = QByteArray::number(oneway ? AF_ALL | AF_ONEWAY : AF_ALL);
+            return "type=street_3_city flags=" + flags + (text.isEmpty() ? "" : " street_name=\"" + text + '"') + '\n';
+        };
+        const QByteArray begin = name.isEmpty() ? QByteArray() : QByteArray("Road");
+        /* left-hand traffic, both bends have about 27 degrees */
+        const SyntheticMap m = openTextMap(
+            "island.txt", road(false, begin) + "11.4990 48.1000\n11.5010 48.1000\n" + road(true, begin) +
+                              "11.5010 48.1000\n11.5013 48.1001\n11.5027 48.1001\n11.5030 48.1000\n" +
+                              road(true, begin) +
+                              "11.5030 48.1000\n11.5027 48.0999\n11.5013 48.0999\n11.5010 48.1000\n" +
+                              road(false, name) + "11.5030 48.1000\n11.5050 48.1000\n" + other);
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setRouter(&router);
+        router.setPosition(makePoint(48.1000, 11.4995), projection_mg, false);
+        router.setDestination({makePoint(48.1000, 11.5045), projection_mg, {}}, false);
+        QCOMPARE(router.result()->segments.size(), size_t(3));
+        QCOMPARE(nav.maneuvers().size(), turns + 1);
     }
 
     /** The maneuvers are the same everywhere on a street, also at its very end */

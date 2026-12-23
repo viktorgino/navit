@@ -133,7 +133,8 @@ bool isDrivable(const RouteGraph::EdgeData &ed, int dir) {
     return !(onewayFwd && dir < 0) && !(onewayRev && dir > 0);
 }
 
-bool isOneway(const RouteSegment &segment) { return (segment.flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0; }
+bool isOneway(int flags) { return (flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0; }
+bool isOneway(const RouteSegment &segment) { return isOneway(segment.flags); }
 
 /** Count non-roundabout exit branches leaving a roundabout node */
 int countRoundaboutExitsAtNode(const RouteGraph *graph, Point2i nodeCoord, const ItemRef &incomingItem) {
@@ -160,6 +161,35 @@ int countRoundaboutExitsAtNode(const RouteGraph *graph, Point2i nodeCoord, const
 /** Get the bend from the end of a segment to the start of the next one in degrees, positive to the right */
 int bendBetween(const RouteSegment &prev, const RouteSegment &next) {
     return normalizeAngle180(segmentEntryBearing(next) - segmentExitBearing(prev));
+}
+
+/**
+ * @brief Whether the driver could leave a road by mistake where it bends
+ *
+ * The carriageways of a road split and join at roundabouts and traffic islands. That is a bend with other streets on
+ * the map, but the driver only follows the road.
+ */
+bool hasOtherWay(const RouteGraph *graph, const RouteSegment &prev, const RouteSegment &next) {
+    if (!graph || prev.coords.empty()) return true;
+    const Point2i place = prev.coords.back();
+    const auto node = graph->coordToNode.find(RouteGraph::packCoord(place));
+    if (node == graph->coordToNode.end()) return true;
+    const int before = segmentExitBearing(prev), after = segmentEntryBearing(next);
+    const bool isJoin = isOneway(prev) && !isOneway(next), isSplit = !isOneway(prev) && isOneway(next);
+    for (uint32_t i = graph->edgeOffsets[node->second]; i < graph->edgeOffsets[node->second + 1]; ++i) {
+        const RouteGraph::HalfEdge &he = graph->halfEdges[i];
+        const RouteGraph::EdgeData &ed = graph->edges[he.edgeIdx];
+        if (ed.item == prev.item || ed.item == next.item || !isDrivable(ed, he.dir)) continue;
+        if (!isJoin && !isSplit) return true;
+        const std::span coords = std::span(graph->coordPool).subspan(ed.coordOffset, ed.coordCount);
+        const int way = he.dir > 0 ? bearing(place, coords[1]) : bearing(place, coords[coords.size() - 2]);
+        const int fromAhead = std::abs(normalizeAngle180(way - before));
+        const int fromRoute = std::abs(normalizeAngle180(way - after));
+        const bool isOtherCarriageway =
+            isJoin && isOneway(ed.flags) && ed.item.type == next.item.type && fromRoute > 90;
+        if (!isOtherCarriageway && (fromAhead <= 45 || fromRoute <= 45)) return true;
+    }
+    return false;
 }
 
 /** Get the sum of all bends of a line in degrees, positive to the right. A circle has 360. */
@@ -413,6 +443,10 @@ std::vector<RouteManeuver> find_maneuvers(
             setRoundaboutDirection(maneuver, route, graph, i + 1, j);
             maneuver.roadType = type_roundabout;
             if (j < segments.size()) setTarget(maneuver, j);
+            maneuver.lengthInside =
+                (j < segments.size() ? segments[j].distanceTo : route.totalDistance) - next.distanceTo;
+            maneuver.durationInside =
+                (j < segments.size() ? segments[j].durationTo : route.totalTime) - next.durationTo;
             ret.push_back(std::move(maneuver));
             roundaboutBegin = i + 1;
             roundaboutEnd = j;
@@ -432,7 +466,15 @@ std::vector<RouteManeuver> find_maneuvers(
         // Trivial bend / way split with no intersection branches and no ramp/motorway transition -> merge silently
         if (!hasBranches && !leavingMotorway && !enteringMotorway && std::abs(delta) < 115) continue;
 
-        maneuver.action = classifyTurn(delta, hasBranches, leavingMotorway, enteringMotorway, sameName || sameSys);
+        const bool sameRoad = sameName || sameSys;
+        const auto isUnnamed = [](const StreetNames &n) { return n.name.isEmpty() && n.systematic.isEmpty(); };
+        const bool followsRoad =
+            sameRoad || (isUnnamed(names[i]) && isUnnamed(names[i + 1]) && prev.item.type == next.item.type);
+        if (followsRoad && std::abs(delta) < 75 && !leavingMotorway && !enteringMotorway &&
+            !hasOtherWay(graph, prev, next))
+            continue;
+
+        maneuver.action = classifyTurn(delta, hasBranches, leavingMotorway, enteringMotorway, sameRoad);
         if (maneuver.action == ManeuverAction::None) continue;
         setTarget(maneuver, i + 1);
         ret.push_back(std::move(maneuver));
