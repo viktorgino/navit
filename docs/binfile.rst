@@ -29,6 +29,15 @@ Projection
 The coordinates are projected using a modified "Google" (i.e. EPSG900913) projection.
 Navit assumes an earth radius of 6371000m rather than the WGS84 value of 6378137m. Thus, for navit, the circumference of the earth is (2 x 20015087m).
 
+The sea
+~~~~~~~
+
+maptool divides the sea into squares of the same kind as the tiles, but of a world that ends at 20000000 instead of
+20015087. The smallest ones, of level 14, have the coast in them. Everything outside of the region of a map is filled
+with large squares of sea, because the map knows nothing about it. With several maps this sea would hide the land of the
+other maps. `SeaMerger` in `navit/core` decides for each square whose sea is drawn: a coast always wins, and there is no
+sea where another map has land. A single map is always drawn as it is.
+
 Tile data format
 ~~~~~~~~~~~~~~~~
 

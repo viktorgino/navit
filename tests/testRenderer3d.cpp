@@ -16,6 +16,7 @@
 #include "core/route_follower.h"
 #include "core/router.h"
 #include "core/way_ahead.h"
+#include "memory_map.h"
 #include "navit_fixture.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
@@ -166,6 +167,24 @@ class TestRenderer3d : public QObject {
         const std::vector<Map> maps = m_navit.navit().get_mapset().maps();
         QCOMPARE(maps.size(), size_t(1));
         m_builder = std::make_shared<TileBuilder>(maps);
+    }
+
+    /** Each map has sea where the other one has its land */
+    void showsTheLandOfSeveralMaps() {
+        const TileKey key = TileKey::at({220000, 5920000}, 7);
+        const SeaSquare west = {11, 1035, 1327}, east = {11, 1036, 1327};
+        const std::atomic<bool> canceled = false;
+        std::vector<Map> maps;
+        for (const auto &[land, sea] : {std::pair(west, east), {east, west}}) {
+            const auto map = std::make_shared<MemoryMap>();
+            map->addLand(land, LandCounter::max_count, type_highway_land);
+            map->addSea(sea);
+            maps.emplace_back(map, MapOptions{});
+        }
+        const std::unique_ptr<TileMeshData> single = TileBuilder({maps[0]}).build(key, m_style, canceled);
+        const std::unique_ptr<TileMeshData> both = TileBuilder(maps).build(key, m_style, canceled);
+        QCOMPARE(single->items, LandCounter::max_count + 1);
+        QCOMPARE(both->items, 2 * LandCounter::max_count);
     }
 
     /** Both "gpu" and "quick3d" use the graphics hardware if there is some, whichever Navit was built with */

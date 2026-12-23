@@ -449,7 +449,7 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
     };
 
     ItemMap items;
-    MapCursor cursor(m_maps, {.area = area, .order = item_detail}, &canceled);
+    MapCursor cursor(m_maps, {.area = area, .order = item_detail, .merge_sea = true}, &canceled);
     while (MapItem *item = cursor.next()) {
         const ItemType type = item->type();
         if (!types.contains(type)) continue;

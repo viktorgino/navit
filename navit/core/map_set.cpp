@@ -7,7 +7,7 @@
 #include "core/plugin_registry.h"
 
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options)
-    : m_state(std::make_shared<State>(State{.driver = std::move(driver), .options = std::move(options)})) {}
+    : m_state(std::make_shared<State>(std::move(driver), std::move(options))) {}
 
 Map Map::open(const MapOptions &options) {
     auto *factory = PluginRegistry::instance().find<NavitMapFactory>(options.type);
@@ -116,7 +116,21 @@ bool MapItem::has(enum attr_type type) {
 }
 
 MapCursor::MapCursor(std::vector<Map> maps, const MapQuery &query, const std::atomic<bool> *canceled)
-    : m_maps(std::move(maps)), m_query(query), m_canceled(canceled) {}
+    : m_maps(std::move(maps)), m_query(query), m_canceled(canceled) {
+    if (m_query.merge_sea && m_query.area) prepareSea();
+}
+
+void MapCursor::prepareSea() {
+    /* a single map has nothing to compare it with */
+    if (m_maps.size() < 2) return;
+    /* the squares are the ones of this projection */
+    const auto fits = [](const Map &map) { return map.projection() == projection_mg; };
+    if (!std::ranges::all_of(m_maps, fits)) return;
+    std::vector<SeaMerger::Source> sources;
+    for (const Map &map : m_maps) sources.push_back({&map.driver(), &map.land()});
+    m_sea = std::make_unique<SeaMerger>(
+        std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
+}
 
 bool MapCursor::openNextMap() {
     while (m_next_map < m_maps.size()) {
@@ -130,17 +144,25 @@ bool MapCursor::openNextMap() {
             *m_reader, map.projection(), m_query.pro, selection ? std::make_optional(selection->area) : std::nullopt);
         return true;
     }
-    return false;
+    if (!m_sea) return false;
+    m_reader = std::move(m_sea);
+    m_item.emplace(*m_reader, projection_mg, m_query.pro, convert_area(*m_query.area, m_query.pro, projection_mg));
+    return true;
 }
 
 MapCursor::Step MapCursor::step() {
     for (;;) {
         if (m_canceled && *m_canceled) {
             m_reader.reset();
+            m_sea.reset();
             m_next_map = m_maps.size();
         }
         if (!m_reader && !openNextMap()) return Step::End;
         const Step step = m_reader->next();
+        if (step == Step::Item && m_sea && m_reader->item().type == type_poly_water_tiled) {
+            m_sea->add(m_next_map - 1, *m_reader);
+            continue;
+        }
         if (step != Step::End) return step;
         m_reader.reset();
     }
