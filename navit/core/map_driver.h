@@ -2,13 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <variant>
-#include <vector>
 
 #include <QString>
 
@@ -100,14 +100,15 @@ struct Attribute {
 
 const Attribute *AttributeGroup::end() const { return first + count; }
 
-class MapDriver;
-
 /** @brief Which items of a map to read, in the projection of the map */
 struct MapSelection {
     CoordRect area;
     int order = 18; /**< Level of detail, 0 is the whole world */
-    /** Tiles that one of these maps has as well are left out, see MapDriver::hasTile() */
-    std::vector<const MapDriver *> preferred = {};
+    /**
+     * Whether another map is better for a tile, which is left out then. Only for maps that consist of vector tiles, it
+     * gets the number of the tile in a PMTiles archive and its square. Not set if all tiles are needed.
+     */
+    std::function<bool(std::uint64_t number, const CoordRect &square)> is_elsewhere = {};
 };
 
 /**
@@ -223,9 +224,10 @@ class MapDriver {
     virtual bool hasTiledSea() const { return false; }
 
     /**
-     * @brief Whether the map has a tile, only for maps that consist of vector tiles
+     * @brief Whether the map has something in a tile, only for maps that consist of vector tiles
      *
-     * If several of them have the same one, all but the best can leave it out, see MapSelection::preferred.
+     * If several of them have the same one, all but the best can leave it out, see MapSelection::is_elsewhere. Because
+     * of that a tile that is damaged counts as missing. It may be read for this.
      *
      * @param number The number of the tile in a PMTiles archive
      */

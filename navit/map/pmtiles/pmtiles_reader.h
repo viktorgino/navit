@@ -1,8 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <optional>
-#include <vector>
 
 #include "core/map_driver.h"
 #include "pmtiles_archive.h"
@@ -27,8 +28,8 @@ class PmtilesReader : public ItemReader {
    private:
     const PmtilesArchive &m_archive;
     std::optional<CoordRect> m_area;
-    std::vector<const MapDriver *> m_preferred; /**< Their tiles are used instead of the same ones here */
-    TileRange m_range;                          /**< The tiles to read */
+    std::function<bool(std::uint64_t, const CoordRect &)> m_is_elsewhere; /**< See MapSelection */
+    TileRange m_range;                                                    /**< The tiles to read */
     std::int64_t m_x = 0, m_y = 0;
     /** The next tile of a big range, which is read in the order of the file. Nothing for a small one. */
     std::optional<std::uint64_t> m_number;
@@ -46,7 +47,7 @@ class PmtilesReader : public ItemReader {
 
     /** @return Whether there is another tile in the range. `Busy` if it has to be called again. */
     Step nextAddress();
-    bool isInPreferredMap(const TileAddress &address) const;
+    bool isElsewhere(const TileAddress &address) const;
     void setTile(const TileAddress &address);
     void setItem(std::size_t index);
     VectorTile::Box boxFor(int extent) const;

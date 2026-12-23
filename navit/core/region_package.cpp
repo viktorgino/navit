@@ -306,6 +306,45 @@ std::optional<std::vector<RegionPackage::Polygon>> readArea(const QJsonValue &va
     return ret;
 }
 
+CoordRect boundsOf(const std::vector<RegionPackage::Polygon> &area) {
+    std::optional<CoordRect> ret;
+    for (const RegionPackage::Polygon &polygon : area) {
+        for (const GeoCoord &position : polygon.front()) {
+            const Point2i p = from_geo(projection_mg, position).value_or(Point2i());
+            if (!ret) ret = CoordRect::at(p);
+            ret->extend(p);
+        }
+    }
+    return ret.value_or(CoordRect());
+}
+
+/** @param low, high The corners of a rectangle in the southwest and in the northeast */
+bool touches(const RegionPackage::Polygon &polygon, const GeoCoord &low, const GeoCoord &high) {
+    bool is_inside = false; /* the corner in the southwest */
+    for (const std::vector<GeoCoord> &line : polygon) {
+        for (std::size_t i = 1; i < line.size(); i++) {
+            const GeoCoord &a = line[i - 1], &b = line[i];
+            if (std::max(a.lat, b.lat) < low.lat || std::min(a.lat, b.lat) > high.lat ||
+                std::max(a.lng, b.lng) < low.lng)
+                continue;
+            if (std::min(a.lng, b.lng) <= high.lng) {
+                /* the line crosses the rectangle if not all of its corners are on the same side */
+                const auto side = [&](double lat, double lng) {
+                    return (b.lng - a.lng) * (lat - a.lat) - (b.lat - a.lat) * (lng - a.lng);
+                };
+                const auto [min, max] = std::minmax(
+                    {side(low.lat, low.lng), side(low.lat, high.lng), side(high.lat, low.lng),
+                     side(high.lat, high.lng)});
+                if (min <= 0 && max >= 0) return true;
+            }
+            if ((a.lat > low.lat) != (b.lat > low.lat) &&
+                low.lng < a.lng + (low.lat - a.lat) * (b.lng - a.lng) / (b.lat - a.lat))
+                is_inside = !is_inside;
+        }
+    }
+    return is_inside;
+}
+
 void readNames(Fields &fields, std::map<QString, QString> &names) {
     const QJsonObject object = fields.value("name").toObject();
     if (object.size() > max_names) return fields.fail("name");
@@ -372,6 +411,14 @@ QString RegionPackage::name(const QStringList &languages) const {
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
 
+bool RegionPackage::isCompleteAt(const CoordRect &square) const {
+    if (!complete || !bounds.intersects(square)) return false;
+    /* the lines of the area are straight in degrees */
+    const GeoCoord low = to_geo(projection_mg, {square.left, square.bottom}),
+                   high = to_geo(projection_mg, {square.right, square.top});
+    return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, low, high); });
+}
+
 RegionPackageResult RegionPackage::open(const QString &folder, const RegionPackageReader &reader) {
     const QDir dir(QDir::cleanPath(folder));
     QJsonObject manifest;
@@ -406,6 +453,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
         package->area = std::move(*area);
     else
         fields.fail("area");
+    package->bounds = boundsOf(package->area);
     readAttribution(fields, package->attribution);
     const QJsonArray parts = fields.list("parts", max_parts);
     if (!fields.wrong().isEmpty()) return refuse(damaged(fields.wrong()));

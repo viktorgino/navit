@@ -23,7 +23,12 @@ class PmtilesMap : public MapDriver {
     }
     /** The streets aren't split at junctions, but at the borders of the tiles, and there is no index for the search */
     bool supports(MapUse use) const override { return use == MapUse::Display; }
-    bool hasTile(std::uint64_t number) const override { return m_archive->nextTile(number) == number; }
+    bool hasTile(std::uint64_t number) const override {
+        const std::optional<TileAddress> address = TileAddress::fromNumber(number);
+        const std::optional<VectorTile> tile = address ? m_archive->read(*address) : std::nullopt;
+        /* who asks reads this map as well, then the tile is still in the cache */
+        return tile && tile->size() > 0;
+    }
 
    private:
     std::unique_ptr<PmtilesArchive> m_archive;

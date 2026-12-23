@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -243,7 +244,8 @@ class MapCursor {
     std::vector<std::size_t> m_sea_maps;  /**< Indices of the maps whose sea is merged */
 
     bool openNextMap();
-    std::vector<const MapDriver *> preferredTo(std::size_t index) const;
+    bool hasOtherCompletePackage(std::size_t index) const;
+    bool isElsewhere(std::size_t index, std::uint64_t tile, const CoordRect &square) const;
     void prepareSea();
 };
 

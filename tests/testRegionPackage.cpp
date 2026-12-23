@@ -573,6 +573,43 @@ class TestRegionPackage : public QObject {
         if (seconds) qInfo() << used << "packages were used and" << refused << "refused";
     }
 
+    /** Only the squares that touch the area, whichever way */
+    void knowsWhereItIsComplete() {
+        const auto open = [&](const char *edge, const QJsonArray &polygons) {
+            const RegionPackageResult result =
+                read(PackageFolder("xx-one", "One", 2026110101, edge).set("area.coordinates", polygons));
+            return result.package ? *result.package : RegionPackage();
+        };
+        const auto ring = [](const std::vector<std::pair<double, double>> &line) {
+            return PackageFolder::area(line)["coordinates"][0][0];
+        };
+        const auto square = [](double west, double south, double east, double north) {
+            const Point2i low = *from_geo(projection_mg, {.lat = south, .lng = west}),
+                          high = *from_geo(projection_mg, {.lat = north, .lng = east});
+            return CoordRect{.left = low.x, .bottom = low.y, .right = high.x, .top = high.y};
+        };
+        const QJsonValue outline = ring({{10, 40}, {20, 40}, {20, 50}, {10, 50}, {10, 40}}),
+                         hole = ring({{14, 44}, {14, 46}, {16, 46}, {16, 44}, {14, 44}}),
+                         needle = ring({{30, 40}, {31, 45}, {30, 40.01}, {30, 40}}),
+                         east = ring({{179, 40}, {180, 40}, {180, 50}, {179, 40}});
+        const QJsonArray area{QJsonArray{outline, hole}, QJsonArray{needle}, QJsonArray{east}};
+        const RegionPackage package = open("complete", area);
+        QCOMPARE(package.area.size(), 3u);
+        QVERIFY(package.isCompleteAt(square(12, 42, 12.1, 42.1)));    /* inside */
+        QVERIFY(package.isCompleteAt(square(9.9, 45, 10.1, 45.1)));   /* over the border */
+        QVERIFY(package.isCompleteAt(square(9, 39, 10.1, 40.1)));     /* only a corner of the area */
+        QVERIFY(package.isCompleteAt(square(0, 0, 100, 80)));         /* the area is inside of it */
+        QVERIFY(package.isCompleteAt(square(13.9, 45, 14.1, 45.1)));  /* over the border of the hole */
+        QVERIFY(package.isCompleteAt(square(30.4, 42, 30.6, 43)));    /* none of the points is in there */
+        QVERIFY(package.isCompleteAt(square(179.9, 41, 180, 42)));    /* at the date line */
+        QVERIFY(!package.isCompleteAt(square(15, 45, 15.1, 45.1)));   /* in the hole */
+        QVERIFY(!package.isCompleteAt(square(25, 45, 25.1, 45.1)));   /* between two parts */
+        QVERIFY(!package.isCompleteAt(square(30.1, 44, 30.2, 44.1))); /* beside a line that isn't straight */
+        QVERIFY(!package.isCompleteAt(square(-180, 41, -179.9, 42))); /* on the other side of the date line */
+        QVERIFY(!package.isCompleteAt(square(12, 60, 12.1, 60.1)));
+        QVERIFY(!open("cut", area).isCompleteAt(square(12, 42, 12.1, 42.1)));
+    }
+
 #pragma endregion
 #pragma region Maps
 
@@ -710,6 +747,39 @@ class TestRegionPackage : public QObject {
                 }
             }
         }
+    }
+
+    /** A complete package only promises something about the tiles of its area */
+    void drawsWhatACompletePackageDoesNotHave_data() {
+        QTest::addColumn<double>("east");
+        QTest::addColumn<bool>("isDamaged");
+        QTest::addColumn<QByteArray>("edge");
+        QTest::addColumn<QStringList>("expected");
+        const QStringList both{"Good", "Other"};
+        QTest::newRow("in the area") << 12.0 << false << QByteArray("cut") << QStringList{"Other"};
+        QTest::newRow("outside, beside a cut one") << 11.2 << false << QByteArray("cut") << both;
+        QTest::newRow("outside, beside a complete one")
+            << 11.2 << false << QByteArray("complete") << QStringList{"Good"};
+        QTest::newRow("damaged") << 12.0 << true << QByteArray("cut") << QStringList{"Good"};
+        QTest::newRow("both complete, the newer one is damaged")
+            << 12.0 << true << QByteArray("complete") << QStringList{"Good"};
+        QTest::newRow("damaged and outside") << 11.2 << true << QByteArray("cut") << QStringList{"Good"};
+    }
+    void drawsWhatACompletePackageDoesNotHave() {
+        QFETCH(double, east);
+        QFETCH(bool, isDamaged);
+        QFETCH(QByteArray, edge);
+        QFETCH(QStringList, expected);
+        /* both have the same tile, which is at 11.4 degrees */
+        const TileAddress tile{14, 8710, 5670};
+        PackageFolder good("xx-good", "Good", 2026110101, edge), other("xx-other", "Other", 2026120101, "complete");
+        other.set("area", PackageFolder::area({{11, 48}, {east, 48}, {east, 49}, {11, 49}, {11, 48}}));
+        if (isDamaged) other.archive.tile(tile) = "\xff\xff\xff\xff";
+        other.describeFiles();
+        const std::vector<MapOptions> options{write(good), write(other)};
+        if (isDamaged) ignoreMessage(QtCriticalMsg, "tile 14/8710/5670");
+        const CoordRect area = CoordRect::at(VectorMap::toMap(tile, {9, 9}));
+        QCOMPARE(names(MapCollection::open(options).maps(), area), expected);
     }
 
     /** A pmtiles file isn't a package, both are drawn */

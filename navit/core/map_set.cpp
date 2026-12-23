@@ -238,23 +238,30 @@ void MapCursor::prepareSea() {
         std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
 }
 
+bool MapCursor::hasOtherCompletePackage(std::size_t index) const {
+    for (std::size_t i = 0; i < m_maps.size(); i++) {
+        if (i != index && m_maps[i].package() && m_maps[i].package()->complete) return true;
+    }
+    return false;
+}
+
 /**
  * All packages together are one source of tiles. A complete one has everything in the square of its tiles, so nothing
  * else is needed there. The ones that were cut at the border of their region are drawn together.
  *
- * @return The maps whose tiles are used instead of the same ones of a map
+ * @return Whether the tile of another package is used instead of the one of this map
  */
-std::vector<const MapDriver *> MapCursor::preferredTo(std::size_t index) const {
-    std::vector<const MapDriver *> ret;
-    const RegionPackage *package = m_maps[index].package();
-    if (!package) return ret;
+bool MapCursor::isElsewhere(std::size_t index, std::uint64_t tile, const CoordRect &square) const {
+    const RegionPackage &package = *m_maps[index].package();
+    const bool is_complete = package.isCompleteAt(square);
     for (std::size_t i = 0; i < m_maps.size(); i++) {
         const RegionPackage *other = m_maps[i].package();
         if (i == index || !other || !other->complete) continue;
-        if (!package->complete || other->build > package->build || (other->build == package->build && i < index))
-            ret.push_back(&m_maps[i].driver());
+        const bool is_better =
+            !is_complete || other->build > package.build || (other->build == package.build && i < index);
+        if (is_better && other->isCompleteAt(square) && m_maps[i].driver().hasTile(tile)) return true;
     }
-    return ret;
+    return false;
 }
 
 bool MapCursor::openNextMap() {
@@ -262,11 +269,14 @@ bool MapCursor::openNextMap() {
         const std::size_t index = m_next_map;
         const Map &map = m_maps[m_next_map++];
         std::optional<MapSelection> selection;
-        if (m_query.area)
-            selection = {
-                .area = convert_area(*m_query.area, m_query.pro, map.projection()),
-                .order = m_query.order,
-                .preferred = preferredTo(index)};
+        if (m_query.area) {
+            selection = {.area = convert_area(*m_query.area, m_query.pro, map.projection()), .order = m_query.order};
+            if (map.package() && hasOtherCompletePackage(index)) {
+                selection->is_elsewhere = [this, index](std::uint64_t tile, const CoordRect &square) {
+                    return isElsewhere(index, tile, square);
+                };
+            }
+        }
         m_reader = map.driver().read(selection);
         if (!m_reader) continue;
         m_item.emplace(

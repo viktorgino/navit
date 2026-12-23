@@ -63,7 +63,7 @@ PmtilesReader::PmtilesReader(MapId map, const PmtilesArchive &archive, const std
     m_range = {0, 0, last, last};
     if (selection) {
         m_area = selection->area;
-        m_preferred = selection->preferred;
+        m_is_elsewhere = selection->is_elsewhere;
         const Grid grid(m_address.zoom, 1);
         /* the coordinates of the map are rounded */
         const auto tile = [](double position, int direction) {
@@ -102,8 +102,14 @@ ItemReader::Step PmtilesReader::nextAddress() {
     return Step::Item;
 }
 
-bool PmtilesReader::isInPreferredMap(const TileAddress &address) const {
-    return std::ranges::any_of(m_preferred, [&](const MapDriver *map) { return map->hasTile(address.number()); });
+bool PmtilesReader::isElsewhere(const TileAddress &address) const {
+    if (!m_is_elsewhere) return false;
+    const Grid grid(address.zoom, 1);
+    return m_is_elsewhere(
+        address.number(), {.left = grid.toMapX(address.x, 0),
+                           .bottom = grid.toMapY(address.y, 1),
+                           .right = grid.toMapX(address.x, 1),
+                           .top = grid.toMapY(address.y, 0)});
 }
 
 void PmtilesReader::setTile(const TileAddress &address) {
@@ -156,7 +162,7 @@ ItemReader::Step PmtilesReader::next() {
     }
     const Step step = nextAddress();
     if (step != Step::Item) return step;
-    if (isInPreferredMap(m_address))
+    if (isElsewhere(m_address))
         m_read += min_tile_size; /* a damaged map can say that there are millions of them */
     else
         setTile(m_address);

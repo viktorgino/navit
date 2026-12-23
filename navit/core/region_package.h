@@ -9,7 +9,7 @@
 #include <QStringList>
 #include <QVersionNumber>
 
-#include "core/geo_coord.h"
+#include "core/coordinates.h"
 
 /** @brief What a program can read, the default is this one */
 struct RegionPackageReader {
@@ -80,14 +80,25 @@ struct RegionPackage {
     /** Whether its tiles have everything in their square, also beyond the border. Otherwise the ones at the border lack
      * what is on the other side. */
     bool complete = false;
-    std::vector<Polygon> area; /**< Where the package has everything. It is split at the date line. */
-    std::vector<Attribution> attribution;
+    std::vector<Polygon> area;            /**< Where the package has everything. It is split at the date line. */
+    CoordRect bounds;                     /**< Around the #area, in the projection of the tiles */
+    std::vector<Attribution> attribution; /**< At least one */
 
     Part tiles;
     std::optional<Search> search;
     std::optional<Routing> routing;
     /** The parts that can't be used although they should be there, for the user. Empty if everything is all right. */
     QString problem;
+
+    /**
+     * @brief Whether the tile for a square has everything, so that no other package is needed there
+     *
+     * A package can have tiles that are far away from its area. It doesn't promise anything about them, even if it is
+     * #complete.
+     *
+     * @param square In the projection of the tiles
+     */
+    bool isCompleteAt(const CoordRect &square) const;
 
     /** @return The name in the first of these languages that it has, otherwise the English one */
     QString name(const QStringList &languages) const;

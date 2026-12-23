@@ -36,7 +36,10 @@ All packages together are drawn like one map. The tiles at the border of two reg
 
 * If the manifest of a package says ``"edge": "complete"``, these tiles also have what is on the other side of the border.
   Only one package is drawn there then: a complete one before one that isn't, and the newest one of several complete ones.
+  This is only true for tiles that touch the ``area`` of the package. If it has others, they are drawn like the ones of
+  a package that isn't complete.
 * If all of them have ``"edge": "cut"``, something is missing in each of them, so they are drawn on top of each other.
+* If a tile of a complete package is damaged, the one of another package is drawn.
 
 If there are several packages of the same region, only the one with the newest data is used.
 
