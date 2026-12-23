@@ -76,7 +76,8 @@ struct Maneuver : RouteManeuver {
  *
  * Each maneuver is announced up to three times: early (level 2), near (1) and now (0). The time that is left decides
  * when, see AnnounceTimes, but it isn't later than at the distances of AnnounceThreshold. A level is never repeated for
- * the same maneuver, whatever the speed does, and one that would still be spoken when the next one is due is left out.
+ * the same maneuver, whatever the speed does. One is left out if it would still be spoken when the next one is due, or
+ * if it would say the same again, for example right after a vehicle has driven off.
  * If another maneuver follows immediately, the driver is told both together, and only hears "now" for the second one.
  *
  * The route can begin some way from the vehicle, and is calculated again while it drives there. The distances aren't
@@ -170,8 +171,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     struct Told {
         Point2i position{};
         ManeuverAction action = ManeuverAction::None;
-        int level = 0;    /**< Like Maneuver::announceLevel, 3 if it was still far away */
-        int distance = 0; /**< When it was told, in meters */
+        int level = 0;     /**< Like Maneuver::announceLevel, 3 if it was still far away */
+        int distance = 0;  /**< When it was told, in meters */
+        QString text = {}; /**< What was said about it alone */
 
         bool isAbout(const RouteManeuver &maneuver) const {
             return position == maneuver.position && action == maneuver.action;
@@ -229,11 +231,15 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Maneuver present(const RouteManeuver &maneuver, const Place &place, bool isNext) const;
     AnnounceThreshold distancesOf(ItemType road, ItemType slowWays) const;
     Next findNext(const Place &place) const;
-    AnnounceThreshold announceAt(const Next &next, int distance, const Place &place) const;
+    int lastPromptAt(const RouteManeuver &maneuver, const AnnounceThreshold &distances) const;
+    AnnounceThreshold announceAt(const Next &next, const Place &place) const;
     bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
     void say(const QString &text);
     bool announceBeginning();
-    void announce(const Maneuver &next, bool imperial);
+    void announce(const Maneuver &next, bool imperial, bool isEnd);
+    double startSpeed() const;
+    bool isInTime(const QString &text, int meters, double speed, double pause) const;
+    bool isSoon(const Maneuver &next, int distance, bool isTimed, bool imperial) const;
 };
 
 Q_DECLARE_METATYPE(NavigationStatus)

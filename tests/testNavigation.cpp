@@ -718,6 +718,98 @@ class TestNavigation : public QObject {
         QCOMPARE_GE(shortTimes.level2, shortTimes.level1 + 20 * 4);
     }
 
+    void announcesAtTheDistancesOfTheSettings_data() {
+        QTest::addColumn<AnnounceThreshold>("distances");
+        QTest::addColumn<AnnounceTimes>("times");
+        QTest::addColumn<double>("speed");
+        constexpr AnnounceTimes none{.level0 = 0, .level1 = 0, .level2 = 0};
+        for (const double speed : {30., 50., 100., 130.})
+            QTest::addRow("no times, %.0f km/h", speed) << AnnounceThreshold{25, 100, 200} << none << speed;
+        for (const double speed : {0., 10., 30., 50., 100.}) {
+            QTest::addRow("close together, %.0f km/h", speed)
+                << AnnounceThreshold{100, 150, 200} << AnnounceTimes() << speed;
+        }
+    }
+
+    /** All three prompts are said, also if there is not much time between them */
+    void announcesAtTheDistancesOfTheSettings() {
+        QFETCH(AnnounceThreshold, distances);
+        QFETCH(AnnounceTimes, times);
+        QFETCH(double, speed);
+        const bool isTimed = times.level1 > 0;
+        const SyntheticMap m = openStreets("distances.txt", longRoad("street_1_city"));
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        nav.setAnnounceTimes(times);
+        nav.setAnnounceThreshold(type_street_1_city, distances);
+        SimulatedDrive drive(router, nav);
+        nav.setRouter(&router);
+        router.setPosition(at(0, 10), projection_mg, false);
+        router.setDestination({at(400, 3000), projection_mg, {}}, false);
+        const int turn = router.result()->maneuvers[1].distanceTo;
+        drive.knowsSpeed = speed > 0;
+        const double kmh = speed > 0 ? speed : 20;
+        drive.speedLimit = [&](double) { return kmh; };
+        drive.slowPlaces.push_back({static_cast<double>(turn), 22});
+        drive.run(turn - 1);
+
+        QVERIFY2(drive.prompts.size() == 4, qPrintable(texts(drive).join('\n')));
+        QCOMPARE(drive.prompts[3].text, "Turn right onto Turn Street");
+        for (std::size_t i = 1; i < 4; i++) {
+            const int limit = i == 1 ? distances.level2 : i == 2 ? distances.level1 : distances.level0;
+            const double left = turn - drive.prompts[i].driven;
+            /* the first position after it, or at the end of the last prompt if that is still spoken */
+            QVERIFY2(left <= limit + 1 || isTimed, qPrintable(QString::number(left)));
+            const bool isDirect = left >= limit - kmh / 3.6 - 2;
+            QVERIFY2(isDirect || (!isTimed && kmh >= 100), qPrintable(QString::number(left)));
+            QCOMPARE(drive.prompts[i].waited, 0);
+        }
+    }
+
+    /** The driver hears the first prompt while he stands, and the same isn't said again after he has driven off */
+    void announcesOnceAfterAStandingStart() {
+        for (const QByteArray road : {"street_1_city", "street_3_city"}) {
+            std::vector<Way> streets = longRoad(road, 1000);
+            /* another turn right behind the first one */
+            streets[1].points.back() = {50, 1000};
+            streets.push_back({road, "Other", {{50, 1000}, {500, 1000}}});
+            streets.push_back({road, "Last Street", {{50, 1000}, {50, 600}}});
+            for (const bool isDouble : {false, true}) {
+                const SyntheticMap m = openStreets("start.txt", isDouble ? streets : longRoad(road, 1000));
+                QVERIFY(m.map);
+                for (int distance = 60; distance < 640; distance += 7) {
+                    for (const double seconds : {0., 3., 20.}) {
+                        Router router;
+                        router.setMapSet(m.mapset);
+                        router.setProfile(profile("car"));
+                        Navigation nav;
+                        SimulatedDrive drive(router, nav);
+                        nav.setRouter(&router);
+                        router.setPosition(at(0, 1000 - distance), projection_mg, false);
+                        router.setDestination({isDouble ? at(50, 650) : at(400, 1000), projection_mg, {}}, false);
+                        const int turn = router.result()->maneuvers[1].distanceTo;
+                        if (seconds > 0) drive.slowPlaces.push_back({0, 0, seconds});
+                        drive.slowPlaces.push_back({static_cast<double>(turn), 22});
+                        drive.run(turn - 1);
+
+                        const QStringList all = texts(drive);
+                        const QString what =
+                            QStringLiteral("%1 m, %2 s:\n").arg(distance).arg(seconds) + all.join('\n');
+                        QVERIFY2(all.size() >= 2 && all.size() <= 4, qPrintable(what));
+                        QCOMPARE(drive.prompts[0].time, 0);
+                        QVERIFY2(all.last().startsWith("Turn right onto Turn Street"), qPrintable(what));
+                        QSet<QString> begins;
+                        for (const QString &text : all) begins << text.section(',', 0, 0);
+                        QVERIFY2(begins.size() == all.size(), qPrintable(what));
+                    }
+                }
+            }
+        }
+    }
+
     /** Whatever the speed does, nothing is said twice or too late, and the driver always hears "now" */
     void announcesOnceWithAnySpeed() {
         const SyntheticMap m = openStreets("any-speed.txt", longRoad("street_3_city", 1500));
@@ -972,6 +1064,57 @@ class TestNavigation : public QObject {
         QVERIFY2(said == prompts, qPrintable(said.join('\n')));
     }
 
+    /** The vehicle gets faster after a turn, and slower for the next one. A third one follows immediately. */
+    void announcesTurnsBetweenSlowPlaces() {
+        const QByteArray street = "street_1_city";
+        int count = 0, waited = 0;
+        for (double gap = 30; gap <= 260; gap += 5) {
+            const SyntheticMap m = openStreets(
+                "gap.txt", {{street, "First", {{0, 0}, {0, 500}}},
+                            {street, "Other", {{0, 500}, {0, 900}}},
+                            {street, "Second Road", {{0, 500}, {gap, 500}}},
+                            {street, "Other", {{gap, 500}, {gap + 800, 500}}},
+                            {street, "Station Road", {{gap, 500}, {gap, 540}}},
+                            {street, "Other", {{gap, 540}, {gap, 900}}},
+                            {street, "Last Road", {{gap, 540}, {gap + 500, 540}}}});
+            QVERIFY(m.map);
+            Router router;
+            router.setMapSet(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            SimulatedDrive drive(router, nav);
+            nav.setRouter(&router);
+            router.setPosition(at(0, 10), projection_mg, false);
+            router.setDestination({at(gap + 450, 540), projection_mg, {}}, false);
+            const std::vector<RouteManeuver> &maneuvers = router.result()->maneuvers;
+            QCOMPARE(maneuvers.size(), size_t(5));
+            for (std::size_t i = 1; i < 4; i++)
+                drive.slowPlaces.push_back({static_cast<double>(maneuvers[i].distanceTo), 22});
+            drive.run();
+
+            const QString what = QStringLiteral("%1 m:\n").arg(gap) + texts(drive).join('\n');
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Turn left onto Station Road")).size(), 1);
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Turn right onto Last Road")).size(), 1);
+            for (std::size_t i = 1; i < drive.prompts.size(); i++) {
+                const SimulatedDrive::Prompt &last = drive.prompts[i - 1], &prompt = drive.prompts[i];
+                count++;
+                waited += prompt.waited > 0;
+                /* the driver doesn't hear both turns twice without a pause */
+                const bool isRepeated =
+                    last.text.section(". ", 1).size() > 0 && last.text.section(". ", 1) == prompt.text.section(". ", 1);
+                QVERIFY2(!isRepeated || prompt.time - last.end >= 1, qPrintable(what));
+            }
+            /* the part for the turn itself is finished before it */
+            for (const SimulatedDrive::Prompt &prompt : drive.prompts) {
+                if (!prompt.text.startsWith("Turn left onto Station Road")) continue;
+                const double end =
+                    prompt.time + PromptBuilder::duration(prompt.text.section(". ", 0, 0)).count() / 1000.;
+                QVERIFY2(end <= drive.timeAt(maneuvers[2].distanceTo), qPrintable(what));
+            }
+        }
+        QVERIFY2(waited <= count / 50, qPrintable(QString::number(waited)));
+    }
+
     /** Where nothing happens for a long time, the driver hears that he is right */
     void tellsHowLongTheWayIs() {
         const SyntheticMap m = openStreets(
@@ -1018,6 +1161,131 @@ class TestNavigation : public QObject {
             drive.run();
             QCOMPARE(texts(drive).filter("You have reached your destination").size(), 1);
         }
+    }
+
+    /** The arrival is the last thing that happens, so it doesn't get lost if another prompt is still spoken */
+    void announcesTheDestinationBehindATurn() {
+        for (const QByteArray road : {"street_1_city", "street_2_city", "street_3_city"}) {
+            const SyntheticMap m = openStreets(
+                "behind.txt", {{road, "First", {{0, 0}, {0, 500}}},
+                               {road, "Other", {{0, 500}, {0, 900}}},
+                               {road, "Second Street", {{0, 500}, {800, 500}}}});
+            QVERIFY(m.map);
+            for (const QString vehicle : {"car", "bike"}) {
+                for (const double speed : {20., 25., 40., 50., 60.}) {
+                    if (vehicle == "bike" && speed > 25) continue;
+                    for (double gap = 60; gap <= 200; gap += 5) {
+                        Router router;
+                        router.setMapSet(m.mapset);
+                        router.setProfile(profile(vehicle));
+                        Navigation nav;
+                        SimulatedDrive drive(router, nav);
+                        nav.setRouter(&router);
+                        router.setPosition(at(0, 10), projection_mg, false);
+                        router.setDestination({at(gap, 500), projection_mg, {}}, false);
+                        const std::shared_ptr<const RouteResult> route = router.result();
+                        drive.speedLimit = [&](double) { return speed; };
+                        drive.slowPlaces = {
+                            {static_cast<double>(route->maneuvers[1].distanceTo), std::min(speed, 25.)},
+                            {static_cast<double>(route->totalDistance), 5}};
+                        drive.afterPosition = [&] {
+                            if (router.destinationReached()) router.setDestinations({}, false);
+                        };
+                        drive.run();
+                        const QString what = QStringLiteral("%1, %2 km/h, %3 m:\n").arg(vehicle).arg(speed).arg(gap) +
+                                             texts(drive).join('\n');
+                        QVERIFY2(texts(drive).last() == "You have reached your destination", qPrintable(what));
+                        QVERIFY2(texts(drive).filter("You have reached").size() == 1, qPrintable(what));
+                    }
+                }
+            }
+        }
+    }
+
+    /** The route ends in a roundabout, or a part of it. That isn't its exit, which the driver knows already. */
+    void announcesPlacesInARoundabout() {
+        const QByteArray street = "street_3_city";
+        const auto inside = [&](std::vector<std::pair<double, double>> points) {
+            return Way{street, "", std::move(points), AF_ONEWAY | AF_ROUNDABOUT};
+        };
+        const SyntheticMap m = openStreets(
+            "place-inside.txt", {{street, "South", {{0, 0}, {0, 440}}},
+                                 inside({{0, 440}, {-40, 460}, {-60, 500}}),
+                                 inside({{-60, 500}, {-40, 540}, {0, 560}}),
+                                 inside({{0, 560}, {40, 540}, {60, 500}}),
+                                 inside({{60, 500}, {40, 460}, {0, 440}}),
+                                 {street, "West", {{-60, 500}, {-500, 500}}},
+                                 {street, "North", {{0, 560}, {0, 1000}}},
+                                 {street, "East", {{60, 500}, {600, 500}}}});
+        QVERIFY(m.map);
+        const RouteWaypoint place{at(45, 535), projection_mg, {}}, end{at(500, 500), projection_mg, {}};
+        for (const std::vector<RouteWaypoint> &places : {std::vector{place}, std::vector{place, end}}) {
+            Router router;
+            router.setMapSet(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            SimulatedDrive drive(router, nav);
+            nav.setRouter(&router);
+            router.setPosition(at(0, 10), projection_mg, false);
+            router.setDestinations(places, false);
+            drive.speedLimit = [](double) { return 30.; };
+            drive.afterPosition = [&] {
+                if (const int reached = router.destinationReached(); reached == 1)
+                    router.removeWaypoint(false);
+                else if (reached == 2)
+                    router.setDestinations({}, false);
+            };
+            drive.run();
+            const QStringList all = texts(drive);
+            QVERIFY2(all.last() == "You have reached your destination", qPrintable(all.join('\n')));
+            QVERIFY2(
+                all.filter("You have reached your waypoint").size() == qsizetype(places.size()) - 1,
+                qPrintable(all.join('\n')));
+        }
+    }
+
+    /** No position was near enough to the first place, the prompt for the second one doesn't come too early */
+    void waypointThatWasPassedIsAnnouncedOnce() {
+        const SyntheticMap m = openStreets(
+            "passed.txt", {{"street_3_city", "Main", {{0, 0}, {0, 992}}},
+                           {"street_3_city", "Main", {{0, 992}, {0, 1000}}},
+                           {"street_3_city", "Main", {{0, 1000}, {0, 3000}}},
+                           {"street_3_city", "Side", {{0, 992}, {50, 992}}},
+                           {"street_3_city", "Side", {{0, 1000}, {50, 1000}}}});
+        QVERIFY(m.map);
+        Router router;
+        router.setMapSet(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        QStringList prompts;
+        connect(&nav, &Navigation::announceRequested, &nav, [&](const QString &text) { prompts << text; });
+        nav.setRouter(&router);
+        /* the street of the position is known, the last one before the place never is */
+        const auto drive = [&](double y) {
+            TrackingUpdate update;
+            update.validity = TrackingValidity::Valid;
+            update.snappedMapCoord = at(0, y);
+            update.streetDirection = 1;
+            MapCursor cursor(m.mapset.maps());
+            while (MapItem *item = cursor.next()) {
+                const std::span<const Point2i> coords = item->coords();
+                if (item->text(attr_street_name) == "Main" && coords.front().y <= update.snappedMapCoord.y &&
+                    coords.back().y >= update.snappedMapCoord.y)
+                    update.matchedItem = item->ref();
+            }
+            router.setPositionFromTracking(update, false);
+        };
+        drive(20);
+        router.setDestinations(
+            {{at(0, 1000), projection_mg, {}}, {at(0, 1700), projection_mg, {}}, {at(0, 2500), projection_mg, {}}},
+            false);
+        int second = 0;
+        for (double y = 860; y < 1100; y += 14) {
+            nav.setSpeed(50, Navigation::Time(1000 * second++));
+            drive(y);
+        }
+        QCOMPARE(router.destinationReached(), 1); /* the program would remove it now */
+        QCOMPARE(prompts.filter("You have reached your waypoint").size(), 1);
     }
 
     /** The maneuvers are the same everywhere on a street, also at its very end */

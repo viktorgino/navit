@@ -21,6 +21,8 @@ using Seconds = std::chrono::duration<double>;
 constexpr std::array<double, 4> kPause{1, 1, 5, 5};
 /** The positions arrive once per second, so a prompt may begin this much too late */
 constexpr double kPositionDelay = 1;
+/** Of a vehicle that has to be somewhere, in m/s² */
+constexpr double kAcceleration = 1;
 /** What a distance adds to a prompt, "In 500 meters," */
 constexpr double kDistanceDuration = 2;
 
@@ -28,6 +30,10 @@ double duration(const QString &text) { return Seconds(PromptBuilder::duration(te
 
 bool isPlace(const RouteManeuver &maneuver) {
     return maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
+}
+
+bool isRoundabout(const RouteSegment &segment) {
+    return (segment.flags & AF_ROUNDABOUT) || segment.item.type == type_roundabout;
 }
 
 }  // namespace
@@ -373,13 +379,19 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         place = m_place;
     }
     std::optional<Maneuver> maneuver;
+    bool isEnd = false;
     if (const Next next = findNext(place); next.maneuver) {
         const int driven = place.route->totalDistance - progress.remainingDistance;
         const int distance = next.maneuver->distanceTo - driven;
+        /* The program ends the route or the leg as soon as the vehicle is near enough to its place, and there is no
+         * other position then. A place behind it isn't reached yet. */
+        isEnd = isPlace(*next.maneuver) && place.route->segments[next.maneuver->segment].legIndex == 0 && m_router &&
+                m_router->destinationReached();
         /* the driver wants to know that he is right after a turn if nothing happens for a long time */
         if (next.route == m_next.route && next.maneuver != m_next.maneuver) m_tellAnyway = distance >= longWay;
         m_next = next;
-        place.announceAt = announceAt(next, distance, place);
+        place.announceAt = announceAt(next, place);
+        if (isEnd) place.announceAt->level0 = std::max(place.announceAt->level0, distance);
         {
             std::lock_guard lock(m_mutex);
             m_place.announceAt = place.announceAt;
@@ -388,7 +400,7 @@ void Navigation::updateProgress(const RouteProgress &progress) {
     }
     m_wasOnRoute |= progress.onRoute;
     if (maneuver && !isLeavingRoundabout(m_next, progress) && (m_wasOnRoute || !announceBeginning()))
-        announce(*maneuver, place.imperial);
+        announce(*maneuver, place.imperial, isEnd);
     setStatus(NavigationStatus::Routing);
     if (maneuver) emit nextManeuverChanged(*maneuver);
 }
@@ -418,22 +430,27 @@ Navigation::Next Navigation::findNext(const Place &place) const {
     return ret;
 }
 
+/** @brief Get the distance of the last prompt, the ones before it have to be finished there */
+int Navigation::lastPromptAt(const RouteManeuver &maneuver, const AnnounceThreshold &distances) const {
+    /* the route ends there, see updateProgress() */
+    return isPlace(maneuver) && m_router ? std::max(distances.level0, m_router->destinationDistance())
+                                         : distances.level0;
+}
+
 /** @brief Get the distances at which the next maneuver is announced at the current speed */
-AnnounceThreshold Navigation::announceAt(const Next &next, int distance, const Place &place) const {
+AnnounceThreshold Navigation::announceAt(const Next &next, const Place &place) const {
     AnnounceThreshold ret = distancesOf(next.maneuver->roadType, place.slowWays);
-    /* each one is finished before the next one begins, and the last one before the driver has to do something */
-    const double now = std::max(m_times.level0, next.now + kPositionDelay + kPause[0]);
-    const double near =
-        std::max(m_times.level1, now + kDistanceDuration + next.withSecond + kPositionDelay + kPause[1]);
-    const double early = std::max(m_times.level2, near + kDistanceDuration + next.now + kPositionDelay + kPause[2]);
-    if (m_times.level0 > 0) ret.level0 = std::max(ret.level0, qRound(m_speed * now));
-    if (m_times.level1 > 0) ret.level1 = std::max(ret.level1, qRound(m_speed * near));
-    if (m_times.level2 > 0) ret.level2 = std::max(ret.level2, qRound(m_speed * early));
-    /* the route ends as soon as the vehicle is near enough to the place, there is no other position then */
-    if (isPlace(*next.maneuver) && distance < 1000 && m_router) {
-        const int reached = next.maneuver->action == ManeuverAction::Waypoint ? 1 : 2;
-        if (m_router->destinationReached() == reached) ret.level0 = std::max(ret.level0, distance);
-    }
+    const auto way = [this](double seconds) { return qRound(m_speed * seconds); };
+    /* Each one is finished before the next one begins, and the last one before the driver has to do something. That is
+     * also so if the distances of the settings are close together. */
+    const double now = next.now + kPositionDelay + kPause[0];
+    const double near = kDistanceDuration + next.withSecond + kPositionDelay + kPause[1];
+    const double early = kDistanceDuration + next.now + kPositionDelay + kPause[2];
+    if (m_times.level0 > 0) ret.level0 = std::max(ret.level0, way(std::max(m_times.level0, now)));
+    const int last = lastPromptAt(*next.maneuver, ret);
+    if (m_times.level1 > 0) ret.level1 = std::max({ret.level1, way(m_times.level1), last + way(near)});
+    if (m_times.level2 > 0)
+        ret.level2 = std::max({ret.level2, way(m_times.level2), std::max(last, ret.level1) + way(early)});
     return ret;
 }
 
@@ -444,8 +461,10 @@ AnnounceThreshold Navigation::announceAt(const Next &next, int distance, const P
  */
 bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &progress) const {
     const RouteSegment &segment = next.route->segments[progress.segment];
-    if (!(segment.flags & AF_ROUNDABOUT) && segment.item.type != type_roundabout) return false;
+    if (!isRoundabout(segment)) return false;
     if (!m_told || next.maneuver == next.route->maneuvers.data()) return false;
+    /* the way ends inside of it, there is no exit */
+    if (isPlace(*next.maneuver) && isRoundabout(next.route->segments[next.maneuver->segment])) return false;
     const RouteManeuver &entry = *std::prev(next.maneuver);
     return entry.action == ManeuverAction::RoundaboutExit && m_told->isAbout(entry);
 }
@@ -474,7 +493,11 @@ bool Navigation::announceBeginning() {
     return true;
 }
 
-void Navigation::announce(const Maneuver &next, bool imperial) {
+/**
+ * @brief Tell the driver about the next maneuver if it is time for it
+ * @param isEnd The route ends now, so there is no other chance to say it
+ */
+void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
     if (m_toldSecond && m_toldSecond->isAbout(next)) {
         m_told = {.position = next.position, .action = next.action, .level = 1, .distance = next.distance};
         m_toldSecond.reset();
@@ -483,36 +506,90 @@ void Navigation::announce(const Maneuver &next, bool imperial) {
     constexpr int detour = 50;
     const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + detour;
     if (isTold) m_tellAnyway = false;
-    const int level = next.announceLevel >= 0 ? next.announceLevel : 3;
+    int level = next.announceLevel >= 0 ? next.announceLevel : 3;
     if ((level == 3 && !m_tellAnyway) || (isTold && level >= m_told->level)) return;
 
-    const auto timeTo = [&](int distance) {
-        return m_speed > 0 ? distance / m_speed : std::numeric_limits<double>::infinity();
-    };
-    const RouteManeuver *second = level <= 1 ? m_next.second : nullptr;
-    QString text =
-        second ? m_prompts.spoken(next, level ? next.distance : 0, imperial, second).text() : next.spokenText;
+    const std::array distances{lastPromptAt(next, next.announceAt), next.announceAt.level1, next.announceAt.level2};
+    /* without the time for a level, it is told at its distance in any case */
+    const std::array times{m_times.level0, m_times.level1, m_times.level2, m_times.level2};
+    const double silence = Seconds(m_now - m_speakingUntil).count();
+    const RouteManeuver *second = nullptr;
+    QString text = next.spokenText;
     if (level > 0) {
-        const std::array distances{next.announceAt.level0, next.announceAt.level1, next.announceAt.level2};
-        const double available = timeTo(next.distance - distances[level - 1]) - kPause[level];
-        if (second && duration(text) > available) {
-            second = nullptr;
-            text = next.spokenText;
+        /* if the next level comes at once and would say the same, this one replaces it */
+        while (level > 1 && isSoon(next, distances[level - 1], times[level] > 0, imperial)) level--;
+        /* the driver has heard exactly this, for example before he drove off */
+        if (isTold && m_told->text == text) {
+            m_told->level = level;
+            m_told->distance = next.distance;
+            return;
         }
-        /* the next one begins before the end of this one, and says the same */
-        if (duration(text) > available) return;
-    }
-    if (const double speaking = Seconds(m_speakingUntil - m_now).count(); m_speed > 0 && speaking > 0) {
+        if (times[level] > 0 && m_speed > 0) {
+            /* a vehicle that has got faster since the last one */
+            if (isTold && silence < kPause[m_told->level]) return;
+            /* the next one begins before the end of this one, and says the same */
+            if (!isInTime(text, next.distance - distances[level - 1], m_speed, kPause[level])) return;
+        }
+        if (level == 1 && m_next.second) {
+            const QString both = m_prompts.spoken(next, next.distance, imperial, m_next.second).text();
+            /* the vehicle often gets faster after the last maneuver */
+            const double speed = std::max(m_speed, std::min(m_speed + kAcceleration * duration(both), startSpeed()));
+            if (isInTime(both, next.distance - distances[0], speed, kPause[1])) {
+                second = m_next.second;
+                text = both;
+            }
+        }
         /* wait for the end of the last one, the distance is the right one then */
-        const double left = timeTo(next.distance);
-        if (level > 0 || speaking + duration(text) < left) return;
-        /* the driver was told together with the last one, and would hear it behind the place now */
-        if (isTold && speaking >= left) return;
+        if (m_speed > 0 && silence < 0) return;
+    }
+    else {
+        /* it was just told, and twice the same would take too long */
+        const bool isKnown =
+            isTold && m_next.second && m_toldSecond && m_toldSecond->isAbout(*m_next.second) && silence < kPause[1];
+        if (m_next.second && !isKnown) {
+            second = m_next.second;
+            text = m_prompts.spoken(next, 0, imperial, second).text();
+        }
+        if (m_speed > 0 && silence < 0 && !isEnd) {
+            const double left = next.distance / m_speed;
+            if (duration(text) - silence < left) return;
+            /* the driver was told together with the last one, and would hear it behind the place now */
+            if (isTold && -silence >= left) return;
+        }
+        if (isKnown) second = m_next.second;
     }
 
-    m_told = {.position = next.position, .action = next.action, .level = level, .distance = next.distance};
+    m_told = {
+        .position = next.position,
+        .action = next.action,
+        .level = level,
+        .distance = next.distance,
+        .text = next.spokenText};
     m_toldSecond.reset();
     if (second) m_toldSecond = {.position = second->position, .action = second->action};
     m_tellAnyway = false;
     say(text);
+}
+
+/** @brief How fast a vehicle is after it has driven off, in m/s */
+double Navigation::startSpeed() const {
+    constexpr double town = 30 / 3.6;
+    return m_fastest > 0 ? std::min(m_fastest, town) : town;
+}
+
+/** @brief Whether there is a pause in seconds after a prompt before the vehicle is so many meters further */
+bool Navigation::isInTime(const QString &text, int meters, double speed, double pause) const {
+    return duration(text) + pause <= meters / speed;
+}
+
+/**
+ * @brief Whether the next level would only repeat a prompt that is spoken now
+ *
+ * @param distance The one of the next level
+ * @param isTimed Otherwise it is told in any case if its text is another one
+ */
+bool Navigation::isSoon(const Maneuver &next, int distance, bool isTimed, bool imperial) const {
+    if (m_prompts.spoken(next, distance, imperial).text() == next.spokenText) return true;
+    /* the vehicle stands and may drive off at any time, or its speed isn't known */
+    return isTimed && m_speed <= 0 && !isInTime(next.spokenText, next.distance - distance, startSpeed(), 0);
 }
