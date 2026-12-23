@@ -10,6 +10,7 @@
 
 #include "core/geometry.h"
 #include "core/route_alternatives.h"
+#include "core/route_details.h"
 #include "core/route_solver.h"
 #include "core/tracking.h"
 
@@ -405,7 +406,8 @@ void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
 std::shared_ptr<const RouteLocator> Router::prepare(
     RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled) {
     route.number = ++m_lastNumber;
-    route.maneuvers = find_maneuvers(route, graph, canceled);
+    if (graph) add_route_details(route, *graph, canceled);
+    route.maneuvers = find_maneuvers(route);
     return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
 }
 

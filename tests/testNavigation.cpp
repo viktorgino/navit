@@ -16,6 +16,7 @@
 #include "config_loader.h"
 #include "core/coordinates.h"
 #include "core/navigation.h"
+#include "core/route_details.h"
 #include "core/router.h"
 #include "core/speech.h"
 #include "core/translations.h"
@@ -375,7 +376,9 @@ class TestNavigation : public QObject {
                 qPrintable(QString("%1 for %2").arg(next->roundaboutTurn).arg(road)));
 
             /* the bends of the way itself say it, too */
-            for (const RouteManeuver &maneuver : find_maneuvers(*router.result(), nullptr)) {
+            RouteResult route = *router.result();
+            route.roundabouts.clear();
+            for (const RouteManeuver &maneuver : find_maneuvers(route)) {
                 if (maneuver.action == ManeuverAction::RoundaboutExit)
                     QCOMPARE(maneuver.roundaboutLeft, roundabout.leftHandTraffic);
             }
@@ -552,6 +555,60 @@ class TestNavigation : public QObject {
         QTest::newRow("street straight on at the end") << street + "11.5030 48.1000\n11.5035 48.10015\n"
                                                        << QByteArray("Road") << 1;
         QTest::newRow("another road behind it") << QByteArray() << QByteArray("New Road") << 1;
+    }
+
+    /** What the maneuvers are found with is part of the route, nothing of it is read again */
+    void theRouteKnowsItsJunctions() {
+        const Roundabout roundabout{.roads = {180, 270, 0, 90}, .radius = 40};
+        const auto at = [&](int angle, double distance) { return roundabout.point(angle, distance); };
+        std::shared_ptr<const RouteResult> route;
+        {
+            const SyntheticMap m = openTextMap("junctions.txt", roundabout.map());
+            QVERIFY(m.map);
+            Router router;
+            router.setMaps(m.mapset);
+            router.setProfile(profile("car"));
+            router.setPosition(at(180, 300), projection_mg, false);
+            router.setDestinations({{at(270, 250), projection_mg, {}}, {at(90, 300), projection_mg, {}}}, false);
+            route = router.result();
+            /* the graph and the map are only needed to add them */
+            RouteResult again = *route;
+            again.maps.clear();
+            again.segments.front().names = {};
+            QVERIFY(find_maneuvers(again).back() == route->maneuvers.back());
+            add_route_details(again, *router.graph());
+            QCOMPARE(again.segments.front().names.name, QString());
+            std::atomic<bool> canceled = true;
+            again.maps = route->maps;
+            add_route_details(again, *router.graph(), &canceled);
+            QCOMPARE(again.segments.front().names.name, QString());
+            canceled = false;
+            add_route_details(again, *router.graph(), &canceled);
+            QCOMPARE(again.segments.front().names.name, "Road 180");
+        }
+        /* into the first exit, around it to the second waypoint: road, one part, road, and back over two parts */
+        const std::vector<RouteSegment> &segments = route->segments;
+        QCOMPARE(segments.size(), std::size_t(7));
+        QCOMPARE(segments[2].names.name, "Road 270");
+        QCOMPARE(segments[6].names.name, "Road 90");
+        QCOMPARE(segments[0].branches.size(), std::size_t(1));
+        QCOMPARE(segments[0].branches[0].isRoundabout, true);
+        QCOMPARE(segments[0].branches[0].isDrivable, false);
+        QCOMPARE(segments[4].branches.size(), std::size_t(1));
+        QCOMPARE(segments[4].branches[0].bearing, 0);
+        QCOMPARE(segments[4].branches[0].isRoundabout, false);
+        QCOMPARE(segments[4].branches[0].isDrivable, true);
+        QVERIFY(segments.back().branches.empty());
+
+        QCOMPARE(route->roundabouts.size(), std::size_t(2));
+        QCOMPARE(route->roundabouts[0].firstSegment, std::size_t(1));
+        QCOMPARE(route->roundabouts[1].firstSegment, std::size_t(4));
+        for (const RouteRoundabout &round : route->roundabouts) {
+            QCOMPARE(round.line.front(), segments[round.firstSegment].coords.front());
+            QCOMPARE(round.line.back(), round.line.front());
+        }
+        QVERIFY(find_maneuvers(*route) == route->maneuvers);
+        QCOMPARE(route->maneuvers[1].streetName, "Road 270");
     }
 
     /** Where the carriageways of a road split or join, for example at a traffic island, the driver only follows it */

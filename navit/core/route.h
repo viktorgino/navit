@@ -45,9 +45,39 @@ struct RouteWaypoint {
 NAVIT_CORE_EXPORT int travel_time(int meters, int kmh, int delay);
 
 /**
+ * @brief How a street is called on its signs, each of them can be empty
+ */
+struct StreetNames {
+    QString name;
+    QString systematic;  /**< Its number, like "B 1" */
+    QString destination; /**< Where it leads to in the direction of the route, several places have a ';' between them */
+};
+
+/**
+ * @brief A road at a junction that the route doesn't use
+ */
+struct RouteBranch {
+    ItemType type;
+    int bearing = 0;           /**< Its direction away from the junction in degrees, 0 is north and 90 is east */
+    bool isOneway = false;     /**< In any direction */
+    bool isRoundabout = false; /**< Is part of one */
+    bool isDrivable = true;    /**< Isn't a one-way street that leads to the junction */
+};
+
+/**
+ * @brief The line of a roundabout, also the part that the route doesn't use
+ */
+struct RouteRoundabout {
+    std::size_t firstSegment = 0; /**< The first one inside, index into RouteResult::segments */
+    /** In the driving direction from the entry over the exit to the entry again. It ends earlier if the streets don't
+     * lead back there. */
+    PointList line;
+};
+
+/**
  * @brief One street segment in a solved route
  */
-struct RouteSegment {
+struct NAVIT_CORE_EXPORT RouteSegment {
     ItemRef item;
     PointList coords; /**< Ordered polyline coordinates in result.pro */
     int length = 0;   /**< Segment length in meters */
@@ -63,6 +93,11 @@ struct RouteSegment {
     int legIndex = 0;    /**< 0-based waypoint leg this segment belongs to */
     int distanceTo = 0;  /**< From the start of the route to the start of the segment in meters */
     int durationTo = 0;  /**< From the start of the route to the start of the segment in tenths of a second */
+    StreetNames names;
+    /** The other roads where it ends and the next segment begins, none if there is no junction */
+    std::vector<RouteBranch> branches;
+
+    bool isRoundabout() const;
 };
 
 /**
@@ -95,8 +130,9 @@ struct NAVIT_CORE_EXPORT RouteResult {
     std::vector<Map>
         maps; /**< The ones it was calculated with. They stay open, so that the segments can be read again. */
     std::vector<RouteSegment> segments;
-    int totalDistance = 0; /**< In meters */
-    int totalTime = 0;     /**< In tenths of a second */
+    std::vector<RouteRoundabout> roundabouts; /**< The ones that the route enters, in the order of the way */
+    int totalDistance = 0;                    /**< In meters */
+    int totalTime = 0;                        /**< In tenths of a second */
     /** What the router has compared: RouteSegment::routeCost of all segments, and more for turning around */
     int64_t cost = 0;
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */

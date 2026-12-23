@@ -10,7 +10,6 @@
 #include "config_loader_navit.h"
 #include "core/geometry.h"
 #include "core/logging.h"
-#include "core/street_flags.h"
 
 namespace {
 
@@ -32,18 +31,15 @@ bool isPlace(const RouteManeuver &maneuver) {
     return maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
 }
 
-bool isRoundabout(const RouteSegment &segment) {
-    return (segment.flags & AF_ROUNDABOUT) || segment.item.type == type_roundabout;
-}
-
 /** Whether something is at the same place on another version of a map */
 bool isSamePlace(projection pro, Point2i a, Point2i b) { return map_distance(pro, a, b) < 50; }
 
 /** @return Where the route leaves the roundabout that has a segment, nothing if it isn't in one or ends there */
 std::optional<Point2i> find_exit(const RouteResult &route, std::size_t segment) {
-    if (segment >= route.segments.size() || !isRoundabout(route.segments[segment])) return std::nullopt;
-    const auto exit = std::find_if_not(
-        route.segments.begin() + static_cast<std::ptrdiff_t>(segment), route.segments.end(), isRoundabout);
+    if (segment >= route.segments.size() || !route.segments[segment].isRoundabout()) return std::nullopt;
+    const auto exit = std::ranges::find_if_not(
+        route.segments.begin() + static_cast<std::ptrdiff_t>(segment), route.segments.end(),
+        &RouteSegment::isRoundabout);
     if (exit == route.segments.end() || exit->coords.empty()) return std::nullopt;
     return exit->coords.front();
 }
@@ -526,14 +522,14 @@ AnnounceThreshold Navigation::announceAt(const Next &next, const Place &place) c
  */
 bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &progress) const {
     const RouteSegment &segment = next.route->segments[progress.segment];
-    if (!isRoundabout(segment)) return false;
+    if (!segment.isRoundabout()) return false;
     if (m_knownExit) {
         const std::optional<Point2i> exit = find_exit(*next.route, progress.segment);
         if (exit && isSamePlace(next.route->pro, *exit, *m_knownExit)) return true;
     }
     if (!m_told || next.maneuver == next.route->maneuvers.data()) return false;
     /* the way ends inside of it, there is no exit */
-    if (isPlace(*next.maneuver) && isRoundabout(next.route->segments[next.maneuver->segment])) return false;
+    if (isPlace(*next.maneuver) && next.route->segments[next.maneuver->segment].isRoundabout()) return false;
     const RouteManeuver &entry = *std::prev(next.maneuver);
     return entry.action == ManeuverAction::RoundaboutExit && m_told->isAbout(entry);
 }
