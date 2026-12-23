@@ -195,6 +195,7 @@ SITUATIONS (voice | screen, if it is different)
 ROADS (name and number on the map | voice | screen)
   Szent István krt.                      | Forduljon balra, erre: Szent István körút | Forduljon balra, erre: Szent István krt.
   Kossuth Lajos utca + 81                | Forduljon balra, erre: Kossuth Lajos utca | Forduljon balra, erre: Kossuth Lajos utca (81)
+  Kossuth Lajos utca + 81                | Tartson balra, erre: Kossuth Lajos utca | Tartson balra, erre: Kossuth Lajos utca (81)
   Kossuth Lajos utca + M1                | Soroljon be balra, erre: M1 | Soroljon be balra, erre: Kossuth Lajos utca (M1)
   M1;E 45                                | Forduljon balra, erre: M1 | Forduljon balra, erre: M1, E 45
   81                                     | Forduljon balra, erre: 81 számú út | Forduljon balra, erre: 81

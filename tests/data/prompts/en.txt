@@ -195,6 +195,7 @@ SITUATIONS (voice | screen, if it is different)
 ROADS (name and number on the map | voice | screen)
   Station Rd                             | Turn left onto Station Road | Turn left onto Station Rd
   High Street + A 41                     | Turn left onto High Street | Turn left onto High Street (A 41)
+  High Street + A 41                     | Keep left onto High Street | Keep left onto High Street (A 41)
   High Street + M1                       | Merge left onto M1 | Merge left onto High Street (M1)
   M1;E 45                                | Turn left onto M1 | Turn left onto M1, E 45
   81                                     | Turn left onto road 81 | Turn left onto 81

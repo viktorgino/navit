@@ -195,6 +195,7 @@ SITUATIONS (voice | screen, if it is different)
 ROADS (name and number on the map | voice | screen)
   Av. Jean Jaurès                        | Tournez à gauche sur Avenue Jean Jaurès | Tournez à gauche sur Av. Jean Jaurès
   Rue de la Paix + D 906                 | Tournez à gauche sur Rue de la Paix | Tournez à gauche sur Rue de la Paix (D 906)
+  Rue de la Paix + D 906                 | Serrez à gauche sur Rue de la Paix | Serrez à gauche sur Rue de la Paix (D 906)
   Rue de la Paix + A 6                   | Insérez-vous à gauche sur A6 | Insérez-vous à gauche sur Rue de la Paix (A 6)
   A 6;E 45                               | Tournez à gauche sur A6 | Tournez à gauche sur A 6, E 45
   81                                     | Tournez à gauche sur la route 81 | Tournez à gauche sur 81

@@ -223,13 +223,16 @@ class TestPrompts : public QObject {
         }
 
         ret += "\nROADS (name and number on the map | voice | screen)\n";
-        const auto road = [&](ManeuverAction action, const QString &name, const QString &number) {
-            const RouteManeuver maneuver{.action = action, .streetName = name, .streetNameSystematic = number};
+        const auto road = [&](ManeuverAction action, const QString &name, const QString &number,
+                              ItemType type = type_street_3_city) {
+            const RouteManeuver maneuver{
+                .action = action, .streetName = name, .streetNameSystematic = number, .nextRoadType = type};
             add(name + (name.isEmpty() || number.isEmpty() ? "" : " + ") + number, maneuver, 0);
         };
         road(Left, language.abbreviated, {});
         road(Left, language.street, language.road);
-        road(MergeLeft, language.street, language.motorway);
+        road(KeepLeft, language.street, language.road);
+        road(MergeLeft, language.street, language.motorway, type_highway_land);
         road(Left, {}, language.motorway + ";E 45");
         road(Left, {}, "81");
 
@@ -536,12 +539,16 @@ class TestPrompts : public QObject {
         row("hu", name("Szent István krt."), "Szent István körút");
         row("hu", number("81"), "81 számú út");
         /* the sign shows the number on a motorway, and the name in a town */
-        const RouteManeuver both{.streetName = "London Orbital Motorway", .streetNameSystematic = "M 25"};
-        RouteManeuver merge = both, turn = both;
-        merge.action = MergeLeft;
-        turn.action = Left;
-        row("en", merge, "M25");
-        QTest::newRow("name in a town") << "en" << turn << "London Orbital Motorway";
+        for (const ManeuverAction action : {Left, KeepLeft, ExitLeft, MergeLeft}) {
+            RouteManeuver maneuver{
+                .action = action,
+                .streetName = "Bath Road",
+                .streetNameSystematic = "A 4",
+                .nextRoadType = type_street_n_lanes};
+            QTest::addRow("name of a street %d", int(action)) << "en" << maneuver << "Bath Road";
+            maneuver.nextRoadType = type_highway_land;
+            QTest::addRow("number of a motorway %d", int(action)) << "en" << maneuver << "A4";
+        }
         QTest::newRow("only one place") << "en" << RouteManeuver{.action = ExitRight, .destination = "Watford; London"}
                                         << "Watford";
     }

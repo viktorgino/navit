@@ -195,6 +195,7 @@ SITUATIONS (voice | screen, if it is different)
 ROADS (name and number on the map | voice | screen)
   Bahnhofstr.                            | Links auf Bahnhofstraße abbiegen | Links auf Bahnhofstr. abbiegen
   Hauptstraße + B 13                     | Links auf Hauptstraße abbiegen | Links auf Hauptstraße (B 13) abbiegen
+  Hauptstraße + B 13                     | Links halten auf Hauptstraße | Links halten auf Hauptstraße (B 13)
   Hauptstraße + A 9                      | Links auf A9 einfädeln | Links auf Hauptstraße (A 9) einfädeln
   A 9;E 45                               | Links auf A9 abbiegen | Links auf A 9, E 45 abbiegen
   81                                     | Links auf die Straße 81 abbiegen | Links auf 81 abbiegen

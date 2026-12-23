@@ -431,11 +431,9 @@ QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
     number.replace(QLatin1Char('('), QLatin1Char(' ')).remove(QLatin1Char(')'));
     if (!m_parts && onlyDigits.match(number).hasMatch()) number = translate(kRoadNumber).arg(number);
 
-    /* The signs of motorways show the number, the ones of streets the name */
-    using enum ManeuverAction;
-    const ManeuverAction action = maneuver.action;
-    const bool isMotorway = action == MergeLeft || action == MergeRight || action == ExitLeft || action == ExitRight ||
-                            action == KeepLeft || action == KeepRight;
+    /* The signs of motorways show the number, the ones of streets the name. Also a big road can be a street with a
+     * name in a town, so only the type of the road counts. */
+    const bool isMotorway = maneuver.nextRoadType == type_highway_land || maneuver.nextRoadType == type_highway_city;
     if (!number.isEmpty() && (isMotorway || name.isEmpty())) return number;
     return name.isEmpty() ? firstOf(maneuver.destination) : name;
 }

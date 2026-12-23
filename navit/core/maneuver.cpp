@@ -360,6 +360,7 @@ std::vector<RouteManeuver> find_maneuvers(
         maneuver.streetName = names[segment].name;
         maneuver.streetNameSystematic = names[segment].systematic;
         maneuver.destination = names[segment].destination;
+        maneuver.nextRoadType = segments[segment].item.type;
     };
 
     RouteManeuver turnAround{
