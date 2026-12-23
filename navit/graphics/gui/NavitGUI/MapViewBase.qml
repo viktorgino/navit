@@ -34,6 +34,8 @@ Item {
     readonly property color horizonColor: Theme.mix("#dfe9f2", "#1d2430", night)
     readonly property color routeColor: Theme.mix("#4a90ff", "#4d8dff", night)
     readonly property color routeBorderColor: Theme.mix("#1a56c4", "#0f3d91", night)
+    //* A gesture with two fingers was made, and one of them may still be there
+    property bool severalFingers: false
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
@@ -133,6 +135,8 @@ Item {
     // Move the map, the place below the pointer stays there
     DragHandler {
         target: null
+        // two fingers are never lifted at the same time, the last one would move the map by all of its way
+        enabled: !root.severalFingers
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.NoModifier
         maximumPointCount: 1
@@ -182,18 +186,43 @@ Item {
 
     // Zoom and rotate with two fingers
     PinchHandler {
+        // The fingers never move exactly in one direction. A map that is only zoomed isn't rotated.
+        property bool zooming: false
+        property bool rotating: false
+
         target: null
+        // the default would allow it to take the fingers from the handler below, at the moment when that one begins
+        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+        onActiveChanged: {
+            zooming = rotating = false;
+            if (active)
+                root.severalFingers = true;
+
+        }
         onScaleChanged: (delta) => {
+            if (Math.abs(Math.log2(activeScale)) > 0.05)
+                zooming = true;
+
+            if (!zooming)
+                return ;
+
             cameraController.transformAt(centroid.position, Math.log2(delta), 0);
             root.positionChanged();
         }
         onRotationChanged: (delta) => {
+            if (Math.abs(activeRotation) > 10)
+                rotating = true;
+
+            if (!rotating)
+                return ;
+
             cameraController.transformAt(centroid.position, 0, -delta);
             root.positionChanged();
         }
     }
 
-    // Tilt by moving two fingers up and down
+    // Tilt by moving two fingers up or down together. It gets each event before the PinchHandler, because it is declared
+    // after it, and neither of them takes the fingers from the other one: what begins first goes on.
     DragHandler {
         property real last
 
@@ -201,14 +230,20 @@ Item {
         minimumPointCount: 2
         maximumPointCount: 2
         xAxis.enabled: false
-        grabPermissions: PointerHandler.ApprovesTakeOverByAnything
-        onActiveChanged: last = centroid.position.y
+        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+        onActiveChanged: {
+            last = centroid.position.y;
+            if (active)
+                root.severalFingers = true;
+
+        }
         onCentroidChanged: {
             if (!active)
                 return ;
 
             cameraController.changePitch((last - centroid.position.y) * 0.2);
             last = centroid.position.y;
+            root.positionChanged();
         }
     }
 
@@ -235,6 +270,15 @@ Item {
         gesturePolicy: TapHandler.DragThreshold
         onTapped: (eventPoint) => {
             root.openMenu(eventPoint.position);
+        }
+    }
+
+    // The next gesture begins. It is told first, because it is the last of these handlers.
+    PointHandler {
+        onActiveChanged: {
+            if (active)
+                root.severalFingers = false;
+
         }
     }
 

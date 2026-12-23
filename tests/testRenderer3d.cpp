@@ -2219,27 +2219,113 @@ class TestRenderer3d : public QObject {
         QVERIFY2(controller->pitch() > 60, qPrintable(QString::number(controller->pitch())));
         drag({80, 80});
         QVERIFY2(controller->pitch() < 60, qPrintable(QString::number(controller->pitch())));
+    }
 
-        /* the same with two fingers, which don't move by exactly the same way */
+    void twoFingersMoveTheMap_data() { viewShowsTheMap_data(); }
+    /** Moving them apart zooms, turning them rotates, and moving them up or down together tilts. They never do only one
+     * of that. */
+    void twoFingersMoveTheMap() {
+        QFETCH(QString, file);
+        m_navit.engine().loadData(QString(window_qml).arg(file).toUtf8());
+        const std::unique_ptr<QObject> root(m_navit.engine().rootObjects().value(0));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        const auto *item = window->findChild<QObject *>("loader")->property("item").value<QObject *>();
+        QVERIFY(item);
+        auto *controller = item->property("controller").value<MapCameraController *>();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
         const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
-        const auto turn = [&](double degrees, double scale, QPointF way) {
-            const auto finger = [&](int i, double part) {
-                const double angle = qDegreesToRadians(degrees * part), distance = 60 * std::pow(scale, part);
-                const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
-                return (QPointF(200, 150) + way * part + (i ? offset : -offset)).toPoint();
-            };
-            QTest::touchEvent(window, screen.get()).press(0, finger(0, 0)).press(1, finger(1, 0));
-            for (int i = 1; i <= 20; i++)
-                QTest::touchEvent(window, screen.get()).move(0, finger(0, i / 20.0)).move(1, finger(1, i / 20.0));
-            QTest::touchEvent(window, screen.get()).release(0, finger(0, 1)).release(1, finger(1, 1));
+        struct Fingers {
+            double angle = 0; /**< From the first to the second one in degrees */
+            QPointF way;      /**< Of both together */
+            double turn = 0;
+            double scale = 1;
+            double shaking = 0; /**< In pixels, each finger in its own direction */
         };
-        const double pitch = controller->pitch();
+        const auto finger = [&](const Fingers &fingers, int i, double part) {
+            const double angle = qDegreesToRadians(fingers.angle + fingers.turn * part);
+            const double distance = 60 * std::pow(fingers.scale, part);
+            const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
+            const QPointF shake = QPointF(std::sin(part * 17 + i * 2), std::cos(part * 23 + i)) * fingers.shaking;
+            return (QPointF(200, 150) + fingers.way * part + (i ? offset : -offset) + shake).toPoint();
+        };
+        double pitch = 0, yaw = 0, zoom = 0; /* before the gesture */
+        QPointF center;
+        /** @param lifts whether both fingers are lifted */
+        const auto move = [&](const Fingers &fingers, bool lifts = true) {
+            controller->changePitch(45 - controller->currentPitch());
+            pitch = controller->currentPitch();
+            yaw = controller->yaw();
+            zoom = controller->zoomLevel();
+            center = controller->camera().center;
+            /* one finger is always there first */
+            QTest::touchEvent(window, screen.get()).press(0, finger(fingers, 0, 0));
+            QTest::touchEvent(window, screen.get()).move(0, finger(fingers, 0, 0)).press(1, finger(fingers, 1, 0));
+            for (int i = 1; i <= 20; i++) {
+                QTest::touchEvent(window, screen.get())
+                    .move(0, finger(fingers, 0, i / 20.0))
+                    .move(1, finger(fingers, 1, i / 20.0));
+            }
+            if (lifts)
+                QTest::touchEvent(window, screen.get())
+                    .release(0, finger(fingers, 0, 1))
+                    .release(1, finger(fingers, 1, 1));
+        };
+        const auto tilted = [&] { return controller->currentPitch() - pitch; };
+        const auto turned = [&] { return std::remainder(controller->yaw() - yaw, 360); };
+        const auto zoomed = [&] { return controller->zoomLevel() - zoom; };
+
         for (const QPointF way : {QPointF(0, 0), {30, 0}, {5, 12}, {0, -40}}) {
-            const double yaw = controller->yaw(), zoom = controller->zoomLevel();
-            turn(70, 1.6, way);
-            QVERIFY(std::abs(std::remainder(controller->yaw() - yaw, 360)) > 20);
-            QVERIFY(controller->zoomLevel() > zoom + 0.2);
-            QCOMPARE(controller->pitch(), pitch);
+            move({.way = way, .turn = 70, .scale = 1.6});
+            QVERIFY(std::abs(turned()) > 20);
+            QVERIFY(zoomed() > 0.2);
+            QCOMPARE(tilted(), 0.);
+        }
+
+        for (const double angle : {0., 30., 90.}) {
+            move({.angle = angle, .way = {8, -80}, .turn = 4, .scale = 1.05, .shaking = 2});
+            QVERIFY2(tilted() > 8 && tilted() < 20, qPrintable(QString::number(tilted())));
+            QCOMPARE(turned(), 0.);
+            QCOMPARE(zoomed(), 0.);
+            QCOMPARE(controller->pitch(), controller->currentPitch());
+            move({.angle = angle, .way = {-8, 80}, .shaking = 2});
+            QVERIFY2(tilted() < -8 && tilted() > -20, qPrintable(QString::number(tilted())));
+            QCOMPARE(turned(), 0.);
+            QCOMPARE(zoomed(), 0.);
+
+            /* only zooming, also if the thumb stays where it is or the hand moves up a bit */
+            for (const Fingers &fingers :
+                 {Fingers{.angle = angle, .turn = 5, .scale = 2, .shaking = 2},
+                  Fingers{.angle = angle, .way = {0, -25}, .scale = 2, .shaking = 1},
+                  Fingers{.angle = angle, .way = {0, 25}, .turn = -5, .scale = 0.5, .shaking = 1}}) {
+                move(fingers);
+                const double expected = std::log2(fingers.scale);
+                QVERIFY2(
+                    std::abs(zoomed() / expected - 0.8) < 0.25,
+                    qPrintable(QString("%1 of %2").arg(zoomed()).arg(expected)));
+                QCOMPARE(turned(), 0.);
+                QCOMPARE(tilted(), 0.);
+            }
+        }
+
+        /* the last finger moves a bit before it is lifted, that isn't a way to move the map */
+        for (const int last : {0, 1}) {
+            const Fingers fingers{.scale = 2};
+            move(fingers, false);
+            const QPoint position = finger(fingers, last, 1);
+            QTest::touchEvent(window, screen.get())
+                .move(last, position)
+                .release(1 - last, finger(fingers, 1 - last, 1));
+            const QPointF after = controller->camera().center;
+            for (int i = 1; i <= 3; i++) QTest::touchEvent(window, screen.get()).move(last, position + QPoint(i, 0));
+            QTest::touchEvent(window, screen.get()).release(last, position + QPoint(3, 0));
+            QCOMPARE(controller->camera().center, after);
+            /* the next one is */
+            QTest::touchEvent(window, screen.get()).press(0, QPoint(200, 150));
+            for (int i = 1; i <= 10; i++) QTest::touchEvent(window, screen.get()).move(0, QPoint(200 + 5 * i, 150));
+            QTest::touchEvent(window, screen.get()).release(0, QPoint(250, 150));
+            QVERIFY(controller->camera().center != after);
         }
     }
 
