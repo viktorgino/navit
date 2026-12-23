@@ -75,6 +75,7 @@ Item {
             });
             break;
         case "layouts":
+            layoutsModel.sort();
             menuStack.push(menuListView, {
                 "menuName": name,
                 "model": layoutsModel

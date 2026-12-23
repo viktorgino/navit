@@ -467,21 +467,33 @@ class TestDriving : public QObject {
 
     /** Day and night, the overview and the end of the route */
     void keepsWhatADriverNeeds() {
+        /* a screen of 7 inches has space for four entries */
+        QObject *theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
+        const auto finished = qScopeGuard([&, density = theme->property("density")] {
+            theme->setProperty("density", density);
+            m_navit->set_layout_by_name("Car-Modern");
+        });
+        theme->setProperty("density", 5.2);
         navigate();
         drive();
         if (QTest::currentTestFailed()) return;
         openMenu();
         clickText("Display Settings");
-        clickText("Layout");
-        QTRY_VERIFY(findText("Car-dark"));
-        QTest::qWait(500); /* the page is still moving */
-        const QStringList layouts = rows(m_menu);
-        QVERIFY2(
-            layouts.size() <= 6 && layouts.mid(0, 2) == QStringList({"Car", "Car-dark"}),
-            qPrintable(layouts.join(", ")));
+        const auto layout = [this] { return m_navit->getCurrentLayout()->getName(); };
+        const auto shown_layouts = [this] {
+            clickText("Layout");
+            const auto is_open = [this] { return !isBusy() && findText("Car-dark"); };
+            return QTest::qWaitFor(is_open, 5000) ? rows(m_menu) : QStringList();
+        };
+        QCOMPARE(layout(), "Car-Modern");
+        QCOMPARE(shown_layouts().mid(0, 3), QStringList({"Car-Modern", "Car", "Car-dark"}));
         clickText("Car-dark");
-        QTRY_COMPARE(m_navit->getCurrentLayout()->getName(), "Car-dark");
-        QCOMPARE(m_navit->set_layout_by_name("Car-Modern"), 0);
+        QTRY_COMPARE(layout(), "Car-dark");
+        /* like at noon */
+        QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
+        QCOMPARE(shown_layouts().mid(0, 3), QStringList({"Car", "Car-dark", "Car-Modern"}));
+        clickText("Car-Modern");
+        QTRY_COMPARE(layout(), "Car-Modern");
         clickButton("md-close.svg");
         QCOMPARE(m_layout->state(), "");
 

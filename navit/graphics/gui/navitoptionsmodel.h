@@ -70,10 +70,24 @@ class NavitLayoutsModel : public NavitOptionsModel {
    public:
     explicit NavitLayoutsModel(QObject *parent = nullptr) : NavitOptionsModel(true, parent) {}
 
+    /**
+     * @brief Put the active layout, its pair for day or night and the ones that were used before at the top
+     *
+     * A driver only sees the first ones, see GlanceList.qml. Call this before the list is shown: it isn't done when
+     * another layout is used, because the entries would move under a finger at sunset.
+     */
+    Q_INVOKABLE void sort();
+
    protected:
     void connectSignals(const NavitSignals &signal) override;
     QList<Option> read(NavitInterface &navit) override;
     void apply(NavitInterface &navit, int row, const Option &option) override;
+
+   private:
+    QStringList m_used;  /**< The last one is the first */
+    QStringList m_order; /**< All of them as they are shown */
+
+    QStringList order(NavitInterface &navit) const;
 };
 
 /** @brief The layers of the current layout */

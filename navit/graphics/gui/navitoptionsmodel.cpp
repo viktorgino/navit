@@ -71,13 +71,38 @@ void NavitLayoutsModel::connectSignals(const NavitSignals &signal) {
 
 QList<NavitOptionsModel::Option> NavitLayoutsModel::read(NavitInterface &navit) {
     QList<Option> ret;
-    const Layout *active = navit.getCurrentLayout();
+    Layout *active = navit.getCurrentLayout();
+    if (active) {
+        m_used.removeOne(active->getName());
+        m_used.prepend(active->getName());
+    }
+    if (m_order.isEmpty()) m_order = order(navit);
+    for (const QString &name : m_order) ret.append({name, active && name == active->getName()});
+    return ret;
+}
+
+void NavitLayoutsModel::sort() {
+    if (!navit()) return;
+    m_order = order(navit()->getNavit());
+    update();
+}
+
+/** The names of all layouts, the ones that are needed most are the first */
+QStringList NavitLayoutsModel::order(NavitInterface &navit) const {
+    Layout *active = navit.getCurrentLayout();
     std::vector<Layout *> layouts = navit.getLayouts();
-    /* The ones for day and night are the first, they are needed most. The list may be cut, see GlanceList.qml */
-    std::ranges::stable_partition(layouts, [](Layout *layout) {
-        return !layout->getDaylayout().isEmpty() || !layout->getNightlayout().isEmpty();
+    std::ranges::stable_sort(layouts, {}, [&](Layout *layout) -> qsizetype {
+        const QString name = layout->getName();
+        if (layout == active) return 0;
+        /* the same one for the day or the night */
+        if (active && (name == active->getDaylayout() || name == active->getNightlayout())) return 1;
+        /* the way back, also if it was changed several times */
+        if (const qsizetype used = m_used.indexOf(name); used >= 0) return 2 + used;
+        const bool has_pair = !layout->getDaylayout().isEmpty() || !layout->getNightlayout().isEmpty();
+        return 2 + m_used.size() + (has_pair ? 0 : 1);
     });
-    for (Layout *layout : layouts) ret.append({layout->getName(), layout == active});
+    QStringList ret;
+    for (Layout *layout : layouts) ret << layout->getName();
     return ret;
 }
 
