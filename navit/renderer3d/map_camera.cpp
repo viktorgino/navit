@@ -33,6 +33,9 @@ double MapCamera::resolution() const { return std::exp2(14 - zoom); }
 
 double MapCamera::focalLength() const { return viewport.height() / 2 / std::tan(radians(field_of_view / 2)); }
 
+/** The column of the viewport that the camera looks at */
+double MapCamera::middle() const { return viewport.width() * (0.5 + shift); }
+
 double MapCamera::distance() const { return resolution() * focalLength(); }
 
 /* close enough for high buildings, but not more to keep the precision of the depth buffer */
@@ -51,23 +54,24 @@ QMatrix4x4 MapCamera::viewProjection(QPointF origin) const {
     const CameraAxes axes(*this);
     const QPointF offset = origin - center;
     /* distance of a position from the camera along an axis, in the scene z points south */
-    const auto along = [&](const double(&axis)[3], double scale, double shift) {
+    const auto along = [&](const double(&axis)[3], double scale, double distance) {
         return QVector4D(
             axis[0] * scale, axis[2] * scale, -axis[1] * scale,
-            (offset.x() * axis[0] + offset.y() * axis[1] + axes.toCenter(axis) + shift) * scale);
+            (offset.x() * axis[0] + offset.y() * axis[1] + axes.toCenter(axis) + distance) * scale);
     };
     const double z_near = clipNear(), z_far = clipFar();
     QMatrix4x4 ret;
-    ret.setRow(0, along(axes.right, focalLength() / (viewport.width() / 2), 0));
+    const QVector4D depth = along(axes.forward, 1, 0);
+    ret.setRow(0, along(axes.right, focalLength() / (viewport.width() / 2), 0) + depth * (2 * shift));
     ret.setRow(1, along(axes.up, focalLength() / (viewport.height() / 2), 0));
     ret.setRow(2, along(axes.forward, (z_far + z_near) / (z_far - z_near), -2 * z_far * z_near / (z_far + z_near)));
-    ret.setRow(3, along(axes.forward, 1, 0));
+    ret.setRow(3, depth);
     return ret;
 }
 
 std::optional<QPointF> MapCamera::screenToGround(QPointF position) const {
     const CameraAxes axes(*this);
-    const double right = position.x() - viewport.width() / 2;
+    const double right = position.x() - middle();
     const double up = viewport.height() / 2 - position.y();
     double ray[3];
     for (int i = 0; i < 3; i++) ray[i] = axes.forward[i] * focalLength() + axes.right[i] * right + axes.up[i] * up;
@@ -109,7 +113,7 @@ std::optional<QPointF> MapCamera::groundToScreen(QPointF coordinate, double heig
     }
     if (d < clipNear()) return std::nullopt;
     const double scale = focalLength() / d;
-    return QPointF(viewport.width() / 2 + right * scale, viewport.height() / 2 - up * scale);
+    return QPointF(middle() + right * scale, viewport.height() / 2 - up * scale);
 }
 
 std::array<QPointF, 4> MapCamera::visibleGround() const {

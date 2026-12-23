@@ -16,6 +16,10 @@
  * The camera looks at #center, which is in the middle of the viewport up to a pitch of #max_orbit. It would sink into
  * the ground if it went on around the center: with a higher pitch it stays where it is and raises its view, until the
  * horizon is in the middle. All coordinates are Mercator units with x pointing east and y pointing north.
+ *
+ * If something covers one side of the viewport, #shift moves all of this into the middle of the rest. The camera itself
+ * neither moves nor turns for it, only its lens: a road that goes straight up from the middle still does, and doesn't
+ * lean to the side that is covered.
  */
 struct MapCamera {
     static constexpr double field_of_view = 36; /**< Vertical, in degrees */
@@ -29,6 +33,7 @@ struct MapCamera {
     double yaw = 0;   /**< Direction that is up on the screen, in degrees clockwise from north */
     double pitch = 0; /**< 0 to look straight down, 90 to look at the horizon, in degrees */
     QSizeF viewport{1, 1};
+    double shift = 0; /**< How far the view is on the right of the middle of the viewport, as a part of the width */
 
     /** Mercator units per pixel in the middle of the viewport */
     double resolution() const;
@@ -90,5 +95,6 @@ struct MapCamera {
 
    private:
     double focalLength() const;
+    double middle() const;
     double rowOfDepth(double depth) const;
 };

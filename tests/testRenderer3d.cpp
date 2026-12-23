@@ -235,10 +235,15 @@ class TestRenderer3d : public QObject {
         QTest::addColumn<double>("zoom");
         QTest::addColumn<double>("yaw");
         QTest::addColumn<double>("pitch");
+        QTest::addColumn<double>("shift");
         for (double zoom : {2., 10., 14.5, 18.}) {
             for (double yaw : {0., 77., 250.}) {
-                for (double pitch : {0., 30., 60., 75., 82., 90.})
-                    QTest::addRow("zoom %g yaw %g pitch %g", zoom, yaw, pitch) << zoom << yaw << pitch;
+                for (double pitch : {0., 30., 60., 75., 82., 90.}) {
+                    /* a drawer on the left, none, and on the right */
+                    for (double shift : {0.25, 0., -0.25})
+                        QTest::addRow("zoom %g yaw %g pitch %g shift %g", zoom, yaw, pitch, shift)
+                            << zoom << yaw << pitch << shift;
+                }
             }
         }
     }
@@ -246,8 +251,11 @@ class TestRenderer3d : public QObject {
         QFETCH(double, zoom);
         QFETCH(double, yaw);
         QFETCH(double, pitch);
-        const MapCamera camera = make_camera(zoom, yaw, pitch);
-        if (pitch <= MapCamera::max_orbit) QVERIFY(is_near(*camera.groundToScreen(camera.center), {400, 300}, 1e-6));
+        QFETCH(double, shift);
+        MapCamera camera = make_camera(zoom, yaw, pitch);
+        camera.shift = shift;
+        const double middle = 400 + 800 * shift;
+        if (pitch <= MapCamera::max_orbit) QVERIFY(is_near(*camera.groundToScreen(camera.center), {middle, 300}, 1e-6));
         for (const QPointF p : {QPointF(400, 340), {10, 590}, {790, 400}, {200, pitch > 60 ? 350. : 200.}}) {
             const std::optional<QPointF> ground = camera.screenToGround(p);
             QVERIFY(ground);
@@ -262,7 +270,9 @@ class TestRenderer3d : public QObject {
         QFETCH(double, zoom);
         QFETCH(double, yaw);
         QFETCH(double, pitch);
-        const MapCamera camera = make_camera(zoom, yaw, pitch);
+        QFETCH(double, shift);
+        MapCamera camera = make_camera(zoom, yaw, pitch);
+        camera.shift = shift;
         const QPointF origin = TileKey::at(camera.center, 15).origin();
         const QMatrix4x4 matrix = camera.viewProjection(origin);
         for (const double height : {0., 40 * camera.resolution()}) {
@@ -301,6 +311,24 @@ class TestRenderer3d : public QObject {
         QVERIFY(up > down);
         /* and high objects reach up */
         QVERIFY(camera.groundToScreen(camera.center, 50)->y() < 300);
+    }
+
+    /** Only what is shown moves to the side. A road that goes up from the middle doesn't lean to where it came from. */
+    void viewCanBeBesideTheMiddle() {
+        for (const double pitch : {0., 45., 65., 90.}) {
+            for (const double shift : {0.25, -0.1}) {
+                const MapCamera camera = make_camera(16, 30, pitch);
+                MapCamera shifted = camera;
+                shifted.shift = shift;
+                QCOMPARE(shifted.scenePosition({}), camera.scenePosition({}));
+                QCOMPARE(shifted.sceneRotation(), camera.sceneRotation());
+                for (const QPointF p : {QPointF(400, 599), {400, 400}, {400, 345}, {100, 500}, {700, 350}}) {
+                    const QPointF ground = *camera.screenToGround(p);
+                    QCOMPARE(shifted.depth(ground), camera.depth(ground));
+                    QVERIFY(is_near(*shifted.groundToScreen(ground), p + QPointF(800 * shift, 0), 1e-4));
+                }
+            }
+        }
     }
 
     /** The camera doesn't sink into the ground, and the view doesn't jump where it stops to go around the center */
@@ -356,10 +384,18 @@ class TestRenderer3d : public QObject {
         QCOMPARE(key.size(), 2 * key.child(0).size());
     }
 
+    void selectedTilesCoverTheView_data() {
+        QTest::addColumn<double>("shift");
+        QTest::newRow("whole window") << 0.;
+        QTest::newRow("drawer on the left") << 0.25;
+        QTest::newRow("drawer on the right") << -0.25;
+    }
     void selectedTilesCoverTheView() {
+        QFETCH(double, shift);
         for (double zoom : {3., 9.4, 14.6, 19.}) {
             for (double pitch : {0., 30., 60., 75., 90.}) {
-                const MapCamera camera = make_camera(zoom, 33, pitch);
+                MapCamera camera = make_camera(zoom, 33, pitch);
+                camera.shift = shift;
                 const std::vector<TileKey> tiles = select_tiles(camera);
                 QVERIFY(!tiles.empty());
                 QVERIFY2(tiles.size() <= (pitch > 60 ? 60 : 30), qPrintable(QString::number(tiles.size())));
