@@ -7,12 +7,15 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/map_driver.h"
 #include "core/sea_merger.h"
 #include "point2i.h"
+
+struct RegionPackage;
 
 /**
  * @brief A map that was opened by a plugin
@@ -24,10 +27,19 @@ class Map {
    public:
     /** No map */
     Map() = default;
-    Map(std::shared_ptr<const MapDriver> driver, MapOptions options);
+    /** @param package The one that the file of the driver belongs to, if any */
+    Map(std::shared_ptr<const MapDriver> driver, MapOptions options,
+        std::shared_ptr<const RegionPackage> package = nullptr);
 
-    /** @brief Open a map with the plugin for its type, on any thread. The reason is logged if that isn't possible. */
-    static Map open(const MapOptions &options);
+    /**
+     * @brief Open a map with the plugin for its type, on any thread
+     *
+     * The type `package` is a folder with the map of a region, see RegionPackage. The plugin for its tiles is used.
+     *
+     * @param[out] problem Why a package or a part of it can't be used, for the user. This and all other reasons are
+     * logged as well.
+     */
+    static Map open(const MapOptions &options, QString *problem = nullptr);
 
     explicit operator bool() const { return m_state != nullptr; }
     bool operator==(const Map &) const = default;
@@ -37,6 +49,8 @@ class Map {
     MapId id() const { return driver().id(); }
     enum projection projection() const { return driver().projection(); }
     const MapOptions &options() const { return m_state->options; }
+    /** `nullptr` if it isn't a map of the type `package` */
+    const RegionPackage *package() const { return m_state->package.get(); }
     LandCounter &land() const { return m_state->land; }
 
     /** @brief Whether the map is used for something: it has the data, see MapDriver::supports(), and it is enabled. For
@@ -50,15 +64,18 @@ class Map {
     struct State {
         std::shared_ptr<const MapDriver> driver;
         MapOptions options;
+        std::shared_ptr<const RegionPackage> package;
         /* the core changes them while others look for the maps that they need */
         std::atomic<bool> display = true;
         std::atomic<std::optional<bool>> route{}, search{};
         LandCounter land;
 
-        State(std::shared_ptr<const MapDriver> driver, MapOptions options)
-            : driver(std::move(driver)), options(std::move(options)) {}
+        State(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
+            : driver(std::move(driver)), options(std::move(options)), package(std::move(package)) {}
     };
     std::shared_ptr<State> m_state;
+
+    static Map openPackage(const MapOptions &options, QString &problem);
 };
 
 /** @return The map that an item belongs to, `nullptr` if it isn't one of these */
@@ -75,13 +92,16 @@ const Map *find_map(std::span<const Map> maps, MapId id);
 class MapCollection {
    public:
     MapCollection() = default;
-    explicit MapCollection(std::vector<Map> maps) : m_maps(std::move(maps)) {}
+    explicit MapCollection(std::vector<Map> maps, QStringList problems = {})
+        : m_maps(std::move(maps)), m_problems(std::move(problems)) {}
 
     /**
      * @brief Open several maps
      *
      * That can take long if the disk is slow, so the threads of the core and of the user interface shouldn't do this
      * while the program is used, see Navit::openMaps().
+     *
+     * If several packages are of the same region, only the newest build is used.
      *
      * @param options A map that can't be opened is left out, and the reason is logged
      * @param current Maps with the same options are taken from here instead of opening them again. They stay as they
@@ -96,12 +116,15 @@ class MapCollection {
     std::vector<Map> maps(MapUse use = MapUse::Display) const;
     std::span<const Map> all() const { return m_maps; }
     bool contains(MapId id) const { return find_map(m_maps, id) != nullptr; }
+    /** What open() couldn't use of the packages, one text for the user for each of them */
+    const QStringList &problems() const { return m_problems; }
 
     /** Whether it has the same maps in the same order */
-    bool operator==(const MapCollection &) const = default;
+    bool operator==(const MapCollection &other) const { return m_maps == other.m_maps; }
 
    private:
     std::vector<Map> m_maps;
+    QStringList m_problems;
 };
 
 /** @brief The lines around the part of an area that continues in other items, see MapItem::cutBorder() */
@@ -220,6 +243,7 @@ class MapCursor {
     std::vector<std::size_t> m_sea_maps;  /**< Indices of the maps whose sea is merged */
 
     bool openNextMap();
+    std::vector<const MapDriver *> preferredTo(std::size_t index) const;
     void prepareSea();
 };
 

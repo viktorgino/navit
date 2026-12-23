@@ -15,12 +15,13 @@
 
 #include "core/map_set.h"
 #include "map_fixture.h"
+#include "package_folder.h"
 #include "vector_map.h"
 
 /**
  * What ItemReader promises, the same tests for all drivers
  *
- * The textfile and the vector tiles have the same items, the binfile has the ones of search_test.osm.
+ * The textfile, the vector tiles and the package have the same items, the binfile has the ones of search_test.osm.
  */
 class TestMapDrivers : public QObject {
     Q_OBJECT
@@ -108,10 +109,15 @@ class TestMapDrivers : public QObject {
         }
         QVERIFY(VectorMap::Archive::writeFile(m_dir.filePath("map.txt"), points + lines));
         QVERIFY(archive.write(m_dir.filePath("map.pmtiles")));
+        PackageFolder package;
+        package.archive = archive;
+        package.describeFiles();
+        QVERIFY(package.write(m_dir.filePath("package")));
         m_maps = {
             {"binfile", NAVIT_TEST_DATA_DIR "/search_test.bin"},
             {"textfile", m_dir.filePath("map.txt")},
-            {"pmtiles", m_dir.filePath("map.pmtiles")}};
+            {"pmtiles", m_dir.filePath("map.pmtiles")},
+            {"package", m_dir.filePath("package")}};
     }
 
     void addMaps() const {

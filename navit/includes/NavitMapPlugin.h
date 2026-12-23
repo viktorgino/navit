@@ -11,5 +11,5 @@ class NavitMapFactory {
     /** Open a map. The libraries of plugins are never unloaded, so the map can exist longer than the factory. */
     virtual MapOpenResult open(const MapOptions &options) = 0;
 };
-#define NavitMapFactory_iid "navit.NavitMapFactory/3"
+#define NavitMapFactory_iid "navit.NavitMapFactory/4"
 Q_DECLARE_INTERFACE(NavitMapFactory, NavitMapFactory_iid)

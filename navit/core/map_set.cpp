@@ -6,16 +6,44 @@
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
+#include "core/region_package.h"
+#include "core/translations.h"
+#include "runtime_paths.h"
 
 MapId MapDriver::nextId() {
     static std::atomic<std::uint32_t> last = 0;
     return MapId{++last};
 }
 
-Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options)
-    : m_state(std::make_shared<State>(std::move(driver), std::move(options))) {}
+Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
+    : m_state(std::make_shared<State>(std::move(driver), std::move(options), std::move(package))) {}
 
-Map Map::open(const MapOptions &options) {
+Map Map::openPackage(const MapOptions &options, QString &problem) {
+    RegionPackageResult result = RegionPackage::open(NavitPaths::expand(options.path).first());
+    problem = result.package ? result.package->problem : result.error;
+    if (!result.package) return {};
+    MapOpenResult tiles;
+    if (auto *factory = PluginRegistry::instance().find<NavitMapFactory>(QStringLiteral("pmtiles")))
+        tiles = factory->open({.type = QStringLiteral("pmtiles"), .path = result.package->tiles.path});
+    else
+        tiles.error = QStringLiteral("the plugin map_pmtiles is missing");
+    if (tiles.map) return {std::move(tiles.map), options, std::move(result.package)};
+    problem = result.package->name() + QStringLiteral(", ") + Translations::translate("map") + QStringLiteral(": ") +
+              tiles.error;
+    return {};
+}
+
+Map Map::open(const MapOptions &options, QString *problem) {
+    if (options.type == QLatin1String("package")) {
+        QString message;
+        Map ret = openPackage(options, message);
+        if (!message.isEmpty()) {
+            qCCritical(lcMap).noquote() << (ret ? "Can't use everything of the map" : "Can't open the map")
+                                        << options.path + ":" << message;
+        }
+        if (problem) *problem = message;
+        return ret;
+    }
     auto *factory = PluginRegistry::instance().find<NavitMapFactory>(options.type);
     if (!factory) {
         qCCritical(lcMap) << "There is no plugin for maps of the type" << options.type;
@@ -58,16 +86,47 @@ const Map *find_map(std::span<const Map> maps, MapId id) {
     return map == maps.end() ? nullptr : &*map;
 }
 
+/** Only the newest package of each region is used, the first one if they have the same data */
+static void remove_old_builds(std::vector<Map> &maps, QStringList &problems) {
+    const auto newest = [&](const RegionPackage &package) {
+        const RegionPackage *ret = nullptr;
+        for (const Map &map : maps) {
+            const RegionPackage *other = map.package();
+            if (other && other->region == package.region && (!ret || other->build > ret->build)) ret = other;
+        }
+        return ret;
+    };
+    std::vector<Map> used;
+    for (const Map &map : maps) {
+        const RegionPackage *package = map.package(), *best = package ? newest(*package) : nullptr;
+        if (package == best) {
+            used.push_back(map);
+            continue;
+        }
+        const QString problem = Translations::translate("%1: only the newest one of its maps is used (%2)")
+                                    .arg(package->name())
+                                    .arg(best->build);
+        qCWarning(lcMap).noquote() << "Not using the map" << map.options().path + ":" << problem;
+        problems << problem;
+    }
+    maps = std::move(used);
+}
+
 MapCollection MapCollection::open(
     const std::vector<MapOptions> &options, const MapCollection &current, const std::atomic<bool> *canceled) {
     std::vector<Map> maps;
+    QStringList problems;
     for (const MapOptions &option : options) {
         if (canceled && *canceled) break;
         const auto known = std::ranges::find(current.m_maps, option, &Map::options);
-        Map map = known != current.m_maps.end() ? *known : Map::open(option);
+        QString problem;
+        Map map = known != current.m_maps.end() ? *known : Map::open(option, &problem);
+        if (known != current.m_maps.end() && map.package()) problem = map.package()->problem;
         if (map) maps.push_back(std::move(map));
+        if (!problem.isEmpty()) problems << problem;
     }
-    return MapCollection(std::move(maps));
+    remove_old_builds(maps, problems);
+    return MapCollection(std::move(maps), std::move(problems));
 }
 
 std::vector<Map> MapCollection::maps(MapUse use) const {
@@ -180,12 +239,35 @@ void MapCursor::prepareSea() {
         std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
 }
 
+/**
+ * All packages together are one source of tiles. A complete one has everything in the square of its tiles, so nothing
+ * else is needed there. The ones that were cut at the border of their region are drawn together.
+ *
+ * @return The maps whose tiles are used instead of the same ones of a map
+ */
+std::vector<const MapDriver *> MapCursor::preferredTo(std::size_t index) const {
+    std::vector<const MapDriver *> ret;
+    const RegionPackage *package = m_maps[index].package();
+    if (!package) return ret;
+    for (std::size_t i = 0; i < m_maps.size(); i++) {
+        const RegionPackage *other = m_maps[i].package();
+        if (i == index || !other || !other->complete) continue;
+        if (!package->complete || other->build > package->build || (other->build == package->build && i < index))
+            ret.push_back(&m_maps[i].driver());
+    }
+    return ret;
+}
+
 bool MapCursor::openNextMap() {
     while (m_next_map < m_maps.size()) {
+        const std::size_t index = m_next_map;
         const Map &map = m_maps[m_next_map++];
         std::optional<MapSelection> selection;
         if (m_query.area)
-            selection = {.area = convert_area(*m_query.area, m_query.pro, map.projection()), .order = m_query.order};
+            selection = {
+                .area = convert_area(*m_query.area, m_query.pro, map.projection()),
+                .order = m_query.order,
+                .preferred = preferredTo(index)};
         m_reader = map.driver().read(selection);
         if (!m_reader) continue;
         m_item.emplace(

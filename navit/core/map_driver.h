@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include <QString>
 
@@ -98,10 +100,14 @@ struct Attribute {
 
 const Attribute *AttributeGroup::end() const { return first + count; }
 
+class MapDriver;
+
 /** @brief Which items of a map to read, in the projection of the map */
 struct MapSelection {
     CoordRect area;
     int order = 18; /**< Level of detail, 0 is the whole world */
+    /** Tiles that one of these maps has as well are left out, see MapDriver::hasTile() */
+    std::vector<const MapDriver *> preferred = {};
 };
 
 /**
@@ -215,6 +221,15 @@ class MapDriver {
      * them. If there are several of these maps their sea has to be merged, see SeaMerger.
      */
     virtual bool hasTiledSea() const { return false; }
+
+    /**
+     * @brief Whether the map has a tile, only for maps that consist of vector tiles
+     *
+     * If several of them have the same one, all but the best can leave it out, see MapSelection::preferred.
+     *
+     * @param number The number of the tile in a PMTiles archive
+     */
+    virtual bool hasTile([[maybe_unused]] std::uint64_t number) const { return false; }
 
     /**
      * @brief Read items

@@ -63,6 +63,7 @@ PmtilesReader::PmtilesReader(MapId map, const PmtilesArchive &archive, const std
     m_range = {0, 0, last, last};
     if (selection) {
         m_area = selection->area;
+        m_preferred = selection->preferred;
         const Grid grid(m_address.zoom, 1);
         /* the coordinates of the map are rounded */
         const auto tile = [](double position, int direction) {
@@ -99,6 +100,10 @@ ItemReader::Step PmtilesReader::nextAddress() {
         m_y++;
     }
     return Step::Item;
+}
+
+bool PmtilesReader::isInPreferredMap(const TileAddress &address) const {
+    return std::ranges::any_of(m_preferred, [&](const MapDriver *map) { return map->hasTile(address.number()); });
 }
 
 void PmtilesReader::setTile(const TileAddress &address) {
@@ -151,7 +156,10 @@ ItemReader::Step PmtilesReader::next() {
     }
     const Step step = nextAddress();
     if (step != Step::Item) return step;
-    setTile(m_address);
+    if (isInPreferredMap(m_address))
+        m_read += min_tile_size; /* a damaged map can say that there are millions of them */
+    else
+        setTile(m_address);
     return Step::Busy;
 }
 

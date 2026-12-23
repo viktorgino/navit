@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Reads the folders of map packages: their description, and which files can be used
+ * @brief Reads the folders of map packages: their description, which files can be used, and several of them together
  *
  * `survivesDamage` always reads the same damaged descriptions. To look for more, for example with AddressSanitizer:
  *
@@ -10,6 +10,7 @@
 
 #include <QElapsedTimer>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -19,6 +20,8 @@
 #include "core/region_package.h"
 #include "map_fixture.h"
 #include "package_folder.h"
+
+using VectorMap::Kind;
 
 class TestRegionPackage : public QObject {
     Q_OBJECT
@@ -38,6 +41,19 @@ class TestRegionPackage : public QObject {
     }
     RegionPackageResult read(const PackageFolder &package) {
         return RegionPackage::open(write(package).path, reader());
+    }
+
+    static void ignoreMessage(QtMsgType type, const QString &pattern) {
+        QTest::ignoreMessage(type, QRegularExpression(pattern));
+    }
+
+    /** What is found in an area, or in the whole world */
+    static QStringList names(const std::vector<Map> &maps, const std::optional<CoordRect> &area) {
+        QStringList ret;
+        MapCursor cursor(maps, {.area = area, .order = 14});
+        while (MapItem *item = cursor.next()) ret << item->text(attr_label);
+        ret.sort();
+        return ret;
     }
 
    private slots:
@@ -528,6 +544,176 @@ class TestRegionPackage : public QObject {
         QCOMPARE_GT(used, 50);
         QCOMPARE_GT(refused, 50);
         if (seconds) qInfo() << used << "packages were used and" << refused << "refused";
+    }
+
+#pragma endregion
+#pragma region Maps
+
+    void isAMap() {
+        const MapOptions options = write(PackageFolder());
+        const MapCollection maps = MapCollection::open({options});
+        QCOMPARE(maps.all().size(), 1u);
+        QCOMPARE(maps.problems(), QStringList());
+        const Map &map = maps.all()[0];
+        QVERIFY(map.options() == options);
+        QVERIFY(map.package());
+        QCOMPARE(map.package()->name(), "Testland");
+        QCOMPARE(names(maps.maps(), std::nullopt), QStringList{"Testland"});
+        QVERIFY(maps.maps(MapUse::Route).empty() && maps.maps(MapUse::Search).empty());
+        QVERIFY(!Map::open({.type = "pmtiles", .path = options.path + "/tiles.pmtiles"}).package());
+        /* the same package stays open */
+        QVERIFY(MapCollection::open({options}, maps) == maps);
+    }
+
+    /** Only the tiles are open, and also their file is closed with the last map */
+    void closesTheFiles() {
+        const MapOptions options = write(PackageFolder());
+        Map map = Map::open(options);
+        QVERIFY(map);
+        for (const char *name : {"manifest.json", "search.sqlite", "routing.tar"})
+            QVERIFY(QFile::remove(options.path + '/' + name));
+#ifdef Q_OS_WIN
+        QVERIFY(!QFile::remove(options.path + "/tiles.pmtiles"));
+#endif
+        std::optional<MapCursor> job(std::in_place, std::vector{map});
+        map = {};
+        QVERIFY(job->next());
+        job.reset();
+        QVERIFY(QDir(options.path).removeRecursively());
+    }
+
+    void badPackagesDoNotAffectTheOthers() {
+        PackageFolder first("xx-one", "One"), second("xx-two", "Two"), third("xx-three", "Three"),
+            fourth("xx-4", "Four");
+        first.tiles.chop(10);
+        second.search.clear();
+        third.set("version", "2.0");
+        /* the right size and the right beginning, only the reader finds out what is wrong */
+        fourth.tiles[8] = '\xff';
+        fourth.tiles[15] = '\x7f';
+        const std::vector<MapOptions> options{write(first),  write(second),
+                                              write(third),  {.type = "package", .path = m_dir.filePath("missing")},
+                                              write(fourth), write(PackageFolder("xx-five", "Five"))};
+        ignoreMessage(QtCriticalMsg, "Can't open the map .*One, map: the file has the wrong size");
+        ignoreMessage(QtCriticalMsg, "Can't use everything of the map .*Two, search: the file is missing");
+        ignoreMessage(QtCriticalMsg, "Can't open the map .*Three: this version of Navit is too old");
+        ignoreMessage(QtCriticalMsg, "Can't open the map .*missing: there is no map in this folder");
+        ignoreMessage(QtCriticalMsg, "Can't open the map .*Four, map: a part of the file is missing");
+        const MapCollection maps = MapCollection::open(options);
+        QCOMPARE(names(maps.maps(), std::nullopt), QStringList({"Five", "Two"}));
+        QCOMPARE(maps.problems().size(), 5);
+
+        /* the user still sees them if something else changes, but the good ones aren't opened again */
+        const MapCollection again = MapCollection::open({options[1], options[5]}, maps);
+        QVERIFY(again == maps);
+        QCOMPARE(again.problems(), QStringList{"Two, search: the file is missing"});
+    }
+
+    /** Both packages have the tile in the middle, and each of them one of its own */
+    void drawsEachTileOnce_data() {
+        QTest::addColumn<QByteArray>("edges");
+        QTest::addColumn<int>("difference");
+        QTest::addColumn<QStringList>("expected");
+        const QStringList own{"A west", "B east"};
+        QTest::newRow("two cut ones") << QByteArray("cut cut") << 0 << own + QStringList{"A middle", "B middle"};
+        QTest::newRow("the newer one is cut, too")
+            << QByteArray("cut cut") << 1 << own + QStringList{"A middle", "B middle"};
+        QTest::newRow("only A is complete") << QByteArray("complete cut") << 0 << own + QStringList{"A middle"};
+        QTest::newRow("only A is complete, B is newer")
+            << QByteArray("complete cut") << 1 << own + QStringList{"A middle"};
+        QTest::newRow("only B is complete") << QByteArray("cut complete") << 0 << own + QStringList{"B middle"};
+        QTest::newRow("only B is complete, A is newer")
+            << QByteArray("cut complete") << -1 << own + QStringList{"B middle"};
+        QTest::newRow("B is newer") << QByteArray("complete complete") << 1 << own + QStringList{"B middle"};
+        QTest::newRow("A is newer") << QByteArray("complete complete") << -1 << own + QStringList{"A middle"};
+        QTest::newRow("from the same build")
+            << QByteArray("complete complete") << 0 << own + QStringList{"first middle"};
+    }
+    void drawsEachTileOnce() {
+        QFETCH(QByteArray, edges);
+        QFETCH(int, difference);
+        QFETCH(QStringList, expected);
+        const TileAddress west{14, 8710, 5670}, middle{14, 8711, 5670}, east{14, 8712, 5670};
+        const auto package = [&](const char *name, const char *side, const TileAddress &own) {
+            const bool is_a = name[0] == 'A';
+            PackageFolder ret(
+                is_a ? "xx-a" : "xx-b", name, 2026110110 + (is_a ? 0 : difference),
+                edges.split(' ')[is_a ? 0 : 1].constData());
+            ret.archive.tiles.clear();
+            for (const TileAddress &tile : {own, middle}) {
+                const QByteArray label = QByteArray(name) + ' ' + (tile == own ? side : "middle");
+                ret.archive.tile(tile) =
+                    VectorMap::layer({{Kind::Points, {{"type", "poi_fuel"}, {"name", label.constData()}}, {{{9, 9}}}}});
+            }
+            ret.describeFiles();
+            return write(ret);
+        };
+        const MapOptions a = package("A", "west", west), b = package("B", "east", east);
+        CoordRect all = CoordRect::at(VectorMap::toMap(west, {5, 5}));
+        all.extend(VectorMap::toMap(east, {50, 50}));
+        CoordRect country = all; /* so many tiles that the reader looks for the ones that are there */
+        country.extend(VectorMap::toMap({14, 8900, 5800}, {0, 0}));
+        for (const std::vector<MapOptions> &options : {std::vector{a, b}, std::vector{b, a}}) {
+            const MapCollection maps = MapCollection::open(options);
+            QCOMPARE(maps.all().size(), 2u);
+            QStringList result = expected;
+            result.replaceInStrings("first", options[0] == a ? "A" : "B");
+            result.sort();
+            QCOMPARE(names(maps.maps(), all), result);
+            QCOMPARE(names(maps.maps(), country), result);
+
+            /* what a package has doesn't matter as soon as it is switched off or removed */
+            const QStringList only_a{"A middle", "A west"}, only_b{"B east", "B middle"};
+            for (Map map : maps.all()) {
+                map.setActive(false);
+                QCOMPARE(names(maps.maps(), all), map.options() == a ? only_b : only_a);
+                map.setActive(true);
+                const MapCollection one = MapCollection::open({map.options()}, maps);
+                QCOMPARE(names(one.maps(), all), map.options() == a ? only_a : only_b);
+            }
+            QCOMPARE(names(maps.maps(), all), result);
+
+            /* an item stays an item, also if its tile isn't drawn any more */
+            for (const Map &map : maps.all()) {
+                MapCursor cursor({map}, {.area = all, .order = 14});
+                while (MapItem *item = cursor.next()) {
+                    SingleItem again(maps.all(), item->ref());
+                    QVERIFY(again);
+                    QCOMPARE(again->text(attr_label), item->text(attr_label));
+                }
+            }
+        }
+    }
+
+    /** A pmtiles file isn't a package, both are drawn */
+    void drawsOtherMapsAsWell() {
+        const MapOptions package = write(PackageFolder("xx-one", "One", 2026110101, "complete"));
+        const MapCollection maps =
+            MapCollection::open({package, {.type = "pmtiles", .path = package.path + "/tiles.pmtiles"}});
+        const CoordRect area = CoordRect::at(VectorMap::toMap({14, 8710, 5670}, {9, 9}));
+        QCOMPARE(names(maps.maps(), area), QStringList({"One", "One"}));
+    }
+
+    void usesTheNewestBuildOfARegion() {
+        const MapOptions old = write(PackageFolder("xx-one", "Old", 2026110101)),
+                         latest = write(PackageFolder("xx-one", "New", 2026120101)),
+                         again = write(PackageFolder("xx-one", "Again", 2026120101)),
+                         other = write(PackageFolder("xx-two", "Other", 2026110101));
+        ignoreMessage(QtWarningMsg, "Old: only the newest one of its maps is used .2026120101");
+        ignoreMessage(QtWarningMsg, "Again: only the newest one of its maps is used .2026120101");
+        const MapCollection maps = MapCollection::open({old, latest, other, again});
+        QCOMPARE(names(maps.maps(), std::nullopt), QStringList({"New", "Other"}));
+        QCOMPARE(maps.problems().size(), 2);
+
+        /* the old one is there again if it is needed */
+        const MapCollection without = MapCollection::open({old, other}, maps);
+        QCOMPARE(names(without.maps(), std::nullopt), QStringList({"Old", "Other"}));
+        QCOMPARE(without.problems(), QStringList());
+
+        PackageFolder damaged("xx-one", "Damaged", 2027010101);
+        damaged.tiles.clear();
+        ignoreMessage(QtCriticalMsg, "Damaged, map: the file is missing");
+        QCOMPARE(names(MapCollection::open({old, write(damaged)}).maps(), std::nullopt), QStringList{"Old"});
     }
 
 #pragma endregion
