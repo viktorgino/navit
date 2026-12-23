@@ -149,7 +149,8 @@ class TestDriving : public QObject {
 
    private slots:
     void initTestCase() {
-        const auto write = [this](const QString &name, double south, int fast, int slow) {
+        const auto write = [this](
+                               const QString &name, double south, int fast, int slow, int lost_from = 0, int lost = 0) {
             std::vector<PositionRecord> records;
             for (int i = 0; i < fast + slow; i++) {
                 PositionRecord record;
@@ -158,7 +159,7 @@ class TestDriving : public QObject {
                     .coord = {48.1022 - south + 0.00005 * step, 11.503175 - 0.00000625 * step},
                     .speed = i < fast ? 55. : 0.,
                     .direction = 355,
-                    .valid = true,
+                    .valid = i < lost_from || i >= lost_from + lost,
                     .timestampSecs = 1718966400 + i};
                 records.push_back(record);
             }
@@ -168,9 +169,11 @@ class TestDriving : public QObject {
         /* somewhere else, a slow vehicle would have no position otherwise until it has moved */
         write("parked.nmea", 0.001, 0, 1);
         write("stops.nmea", 0, 30, 1000);
+        write("gap.nmea", 0, 30, 1000, 30, 1);
+        write("tunnel.nmea", 0, 1000, 0, 30, 970);
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles;
-            for (const char *name : {"Parked", "Moving", "Stops"}) {
+            for (const char *name : {"Parked", "Moving", "Stops", "Gap", "Tunnel"}) {
                 vehicles.append(QJsonObject{
                     {"name", name},
                     {"enabled", true},
@@ -243,14 +246,31 @@ class TestDriving : public QObject {
     }
 
     /** With the real time: there is no position any more that could tell it */
+    void endsWhenTheVehicleHasStopped_data() {
+        QTest::addColumn<QString>("vehicle");
+        QTest::newRow("position is always known") << "Stops";
+        QTest::newRow("position was lost for a moment") << "Gap";
+    }
     void endsWhenTheVehicleHasStopped() {
-        QVERIFY(m_navit->setVehicle("Stops"));
+        QFETCH(QString, vehicle);
+        QVERIFY(m_navit->setVehicle(vehicle));
         QTRY_VERIFY(m_state->isReduced());
         QTRY_COMPARE(m_navit->getVehicleState().speed, 0);
         QElapsedTimer timer;
         timer.start();
         QTRY_VERIFY_WITH_TIMEOUT(!m_state->isReduced(), 20000);
         QVERIFY2(timer.elapsed() > 7000, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY(m_navit->getVehicleState().valid);
+    }
+
+    /** It isn't known that the vehicle has stopped, but the core says that its speed is 0 */
+    void goesOnInATunnel() {
+        QVERIFY(m_navit->setVehicle("Tunnel"));
+        QTRY_VERIFY(m_state->isReduced());
+        QTRY_VERIFY(!m_navit->getVehicleState().valid);
+        QCOMPARE(m_navit->getVehicleState().speed, 0);
+        QTest::qWait(DrivingMonitor::stopTime.count() + 1000);
+        QVERIFY(m_state->isReduced());
     }
 
     /** The last destinations and the first bookmarks can be chosen, but the lists are short */
@@ -546,6 +566,53 @@ class TestDriving : public QObject {
         waitForTheGuard();
         m_gui.click(m_gui.findButton("I'm a passenger"));
         QTRY_VERIFY(!m_state->isReduced());
+    }
+
+    /** A finger is on an entry when the vehicle starts, and there is another one below it when it is lifted */
+    void usesWhatWasTouchedBeforeAChange() {
+        QSignalSpy added(m_layout->findChild<RouteController *>(), SIGNAL(destinationAdded(QString, QPoint)));
+        openSearch();
+        const QStringList first = rows(m_search);
+        wheel(findText(first.value(0)));
+        QTest::qWait(1000); /* it still scrolls */
+        const QString touched = rows(m_search).value(1);
+        QVERIFY2(!touched.isEmpty() && !first.contains(touched), qPrintable(rows(m_search).join(", ")));
+        const QPoint finger = rect(findText(touched)).center().toPoint();
+        m_gui.window->grabWindow();
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
+        QVERIFY(m_navit->setVehicle("Moving"));
+        QTRY_VERIFY(m_state->isReduced());
+        QCOMPARE(rows(m_search).value(0), first.value(0));
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(added[0][0].toString(), touched);
+        cancelRoute();
+    }
+
+    /** Touch the buttons on the map while the vehicle moves */
+    void mapCanBeUsed() {
+        drive();
+        if (QTest::currentTestFailed()) return;
+        auto *map = m_layout->property("navit1").value<QQuickItem *>();
+        QVERIFY(map);
+        map->setProperty("followVehicle", true);
+        const QPoint middle = rect(m_layout).center().toPoint();
+        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, middle);
+        QCOMPARE(m_layout->state(), "mapControlsVisible");
+        const double before = m_navit->get_trans()->scale();
+        clickButton("md-add.svg");
+        QTRY_VERIFY2(
+            m_navit->get_trans()->scale() < before,
+            qPrintable(QString("%1, %2").arg(before).arg(m_navit->get_trans()->scale())));
+        clickButton("md-remove.svg");
+        QTRY_COMPARE(m_navit->get_trans()->scale(), before);
+
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, middle);
+        for (int i = 1; i <= 10; i++) QTest::mouseMove(m_gui.window, middle + QPoint(-10 * i, 5 * i));
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, middle + QPoint(-100, 50));
+        QTRY_VERIFY(!map->property("followVehicle").toBool());
+        clickButton("md-locate.svg");
+        QTRY_VERIFY(map->property("followVehicle").toBool() && !map->property("away").toBool());
     }
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
