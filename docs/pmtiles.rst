@@ -11,6 +11,15 @@ can only be drawn: routes, the search and the name of the current street need a 
       {"maps": [{"type": "pmtiles", "data": "$HOME/maps/wales.pmtiles"}]}
   ]
 
+The plugin ``map_pmtiles`` reads them. It is in the list ``plugins`` of the ``navit.json`` that comes with Navit. If you
+have your own one from an earlier version, add it there:
+
+.. code-block:: json
+
+  "plugins": [
+      {"path": "map_pmtiles"}
+  ]
+
 If there is also a binfile, both are drawn on top of each other for now.
 
 The file

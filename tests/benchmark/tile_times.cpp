@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -21,14 +22,14 @@
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
 
-/** Memory that only this process uses, now and at its highest, in MB */
-static std::pair<double, double> memory() {
+/** Memory that only this process uses, now and at its highest, in MB. Only known on Windows. */
+static std::optional<std::pair<double, double>> memory() {
 #ifdef Q_OS_WIN
     PROCESS_MEMORY_COUNTERS_EX info{};
     GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&info), sizeof(info));
-    return {info.PrivateUsage / 1e6, info.PeakPagefileUsage / 1e6};
+    return std::pair(info.PrivateUsage / 1e6, info.PeakPagefileUsage / 1e6);
 #else
-    return {};
+    return std::nullopt;
 #endif
 }
 
@@ -166,7 +167,7 @@ int main(int argc, char **argv) {
 
     const QPointF center = position(parser.value("center"));
     TileTimes times(navit.navit().getMaps().maps(), style, std::max(parser.value("threads").toInt(), 1));
-    const double before = memory().first;
+    const auto before = memory();
     std::printf("milliseconds   tiles   median     95 %%    worst     mean  total s   items       MB  labels\n");
     if (parser.isSet("to")) {
         times.run("drive", drive(center, position(parser.value("to")), std::max(parser.value("laps").toInt(), 1)));
@@ -176,8 +177,10 @@ int main(int argc, char **argv) {
              {std::pair(18, 24), {16, 12}, {14, 8}, {12, 6}, {11, 5}, {10, 4}, {8, 3}, {6, 2}})
             times.run(qPrintable(QString("lod %1").arg(lod)), square(center, lod, count));
     }
-    const auto [after, peak] = memory();
-    std::printf("private memory: %.0f MB before, %.0f MB after, %.0f MB at most\n", before, after, peak);
+    if (const auto after = memory())
+        std::printf(
+            "private memory: %.0f MB before, %.0f MB after, %.0f MB at most\n", before->first, after->first,
+            after->second);
     navit.stop();
     return 0;
 }
