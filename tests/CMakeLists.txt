@@ -104,6 +104,9 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # What the voice says while a vehicle of the program drives
+    navit_add_test(test_voice_guidance testVoiceGuidance.cpp)
+    target_link_libraries(test_voice_guidance PRIVATE graphics_qt Qt6::Qml)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
     navit_add_test(test_screens testScreens.cpp ../navit/navit.qrc)
     set_target_properties(test_screens PROPERTIES AUTORCC ON)
