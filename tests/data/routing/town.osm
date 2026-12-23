@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented town in the middle of the Atlantic. 0.01 degrees are 1113 m to the north and 786 m to the east. The
+     tiles of the routing data have a border at 30 degrees west, it goes through the town.
+
+       45.115           - Farm Track -
+       45.11   #######    |          Rue de l'Église
+               #######    |                |
+       45.10   ####### Main Street ========+====          - Island Road -
+                          |  Station   /
+       45.09  - Harbour Road -+ Mill Lane (only to the west)
+                30.03    30.01     29.99                 29.80 W
+
+     ####: 15 streets without a name, from 30.047 to 30.04 W and from 45.1 to 45.106 N. Valhalla sees a street as well
+     connected if at least 50 junctions can be reached from it, which the town only has with them. Farm Track and Island
+     Road aren't connected to the others. Another street is near enough to Farm Track to be used in its place. -->
+<osm version="0.6" generator="navit-test">
+  <node id="1" lat="45.090" lon="-30.030"/>
+  <node id="2" lat="45.090" lon="-30.010"/>
+  <node id="3" lat="45.100" lon="-30.040"/>
+  <node id="4" lat="45.100" lon="-30.010"/>
+  <node id="5" lat="45.100" lon="-29.990"/>
+  <node id="6" lat="45.100" lon="-29.980"/>
+  <node id="7" lat="45.110" lon="-30.010"/>
+  <node id="8" lat="45.110" lon="-29.990"/>
+  <node id="9" lat="45.100" lon="-29.810"/>
+  <node id="10" lat="45.100" lon="-29.800"/>
+  <node id="11" lat="45.100" lon="-30.047"/>
+  <node id="12" lat="45.100" lon="-30.046"/>
+  <node id="13" lat="45.100" lon="-30.045"/>
+  <node id="14" lat="45.100" lon="-30.044"/>
+  <node id="15" lat="45.100" lon="-30.043"/>
+  <node id="16" lat="45.100" lon="-30.042"/>
+  <node id="17" lat="45.100" lon="-30.041"/>
+  <node id="18" lat="45.101" lon="-30.047"/>
+  <node id="19" lat="45.101" lon="-30.046"/>
+  <node id="20" lat="45.101" lon="-30.045"/>
+  <node id="21" lat="45.101" lon="-30.044"/>
+  <node id="22" lat="45.101" lon="-30.043"/>
+  <node id="23" lat="45.101" lon="-30.042"/>
+  <node id="24" lat="45.101" lon="-30.041"/>
+  <node id="25" lat="45.101" lon="-30.040"/>
+  <node id="26" lat="45.102" lon="-30.047"/>
+  <node id="27" lat="45.102" lon="-30.046"/>
+  <node id="28" lat="45.102" lon="-30.045"/>
+  <node id="29" lat="45.102" lon="-30.044"/>
+  <node id="30" lat="45.102" lon="-30.043"/>
+  <node id="31" lat="45.102" lon="-30.042"/>
+  <node id="32" lat="45.102" lon="-30.041"/>
+  <node id="33" lat="45.102" lon="-30.040"/>
+  <node id="34" lat="45.103" lon="-30.047"/>
+  <node id="35" lat="45.103" lon="-30.046"/>
+  <node id="36" lat="45.103" lon="-30.045"/>
+  <node id="37" lat="45.103" lon="-30.044"/>
+  <node id="38" lat="45.103" lon="-30.043"/>
+  <node id="39" lat="45.103" lon="-30.042"/>
+  <node id="40" lat="45.103" lon="-30.041"/>
+  <node id="41" lat="45.103" lon="-30.040"/>
+  <node id="42" lat="45.104" lon="-30.047"/>
+  <node id="43" lat="45.104" lon="-30.046"/>
+  <node id="44" lat="45.104" lon="-30.045"/>
+  <node id="45" lat="45.104" lon="-30.044"/>
+  <node id="46" lat="45.104" lon="-30.043"/>
+  <node id="47" lat="45.104" lon="-30.042"/>
+  <node id="48" lat="45.104" lon="-30.041"/>
+  <node id="49" lat="45.104" lon="-30.040"/>
+  <node id="50" lat="45.105" lon="-30.047"/>
+  <node id="51" lat="45.105" lon="-30.046"/>
+  <node id="52" lat="45.105" lon="-30.045"/>
+  <node id="53" lat="45.105" lon="-30.044"/>
+  <node id="54" lat="45.105" lon="-30.043"/>
+  <node id="55" lat="45.105" lon="-30.042"/>
+  <node id="56" lat="45.105" lon="-30.041"/>
+  <node id="57" lat="45.105" lon="-30.040"/>
+  <node id="58" lat="45.106" lon="-30.047"/>
+  <node id="59" lat="45.106" lon="-30.046"/>
+  <node id="60" lat="45.106" lon="-30.045"/>
+  <node id="61" lat="45.106" lon="-30.044"/>
+  <node id="62" lat="45.106" lon="-30.043"/>
+  <node id="63" lat="45.106" lon="-30.042"/>
+  <node id="64" lat="45.106" lon="-30.041"/>
+  <node id="65" lat="45.106" lon="-30.040"/>
+  <node id="66" lat="45.115" lon="-30.006"/>
+  <node id="67" lat="45.115" lon="-29.994"/>
+  <way id="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Harbour Road"/>
+  </way>
+  <way id="2">
+    <nd ref="2"/>
+    <nd ref="4"/>
+    <nd ref="7"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Station Road"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="3">
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Main Street"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="4">
+    <nd ref="5"/>
+    <nd ref="8"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Rue de l'Église"/>
+  </way>
+  <way id="5">
+    <nd ref="5"/>
+    <nd ref="2"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Mill Lane"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="6">
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Island Road"/>
+  </way>
+  <way id="7">
+    <nd ref="66"/>
+    <nd ref="67"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Farm Track"/>
+  </way>
+  <way id="8">
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <nd ref="14"/>
+    <nd ref="15"/>
+    <nd ref="16"/>
+    <nd ref="17"/>
+    <nd ref="3"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="9">
+    <nd ref="18"/>
+    <nd ref="19"/>
+    <nd ref="20"/>
+    <nd ref="21"/>
+    <nd ref="22"/>
+    <nd ref="23"/>
+    <nd ref="24"/>
+    <nd ref="25"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="10">
+    <nd ref="26"/>
+    <nd ref="27"/>
+    <nd ref="28"/>
+    <nd ref="29"/>
+    <nd ref="30"/>
+    <nd ref="31"/>
+    <nd ref="32"/>
+    <nd ref="33"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="11">
+    <nd ref="34"/>
+    <nd ref="35"/>
+    <nd ref="36"/>
+    <nd ref="37"/>
+    <nd ref="38"/>
+    <nd ref="39"/>
+    <nd ref="40"/>
+    <nd ref="41"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="12">
+    <nd ref="42"/>
+    <nd ref="43"/>
+    <nd ref="44"/>
+    <nd ref="45"/>
+    <nd ref="46"/>
+    <nd ref="47"/>
+    <nd ref="48"/>
+    <nd ref="49"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="13">
+    <nd ref="50"/>
+    <nd ref="51"/>
+    <nd ref="52"/>
+    <nd ref="53"/>
+    <nd ref="54"/>
+    <nd ref="55"/>
+    <nd ref="56"/>
+    <nd ref="57"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="14">
+    <nd ref="58"/>
+    <nd ref="59"/>
+    <nd ref="60"/>
+    <nd ref="61"/>
+    <nd ref="62"/>
+    <nd ref="63"/>
+    <nd ref="64"/>
+    <nd ref="65"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="15">
+    <nd ref="11"/>
+    <nd ref="18"/>
+    <nd ref="26"/>
+    <nd ref="34"/>
+    <nd ref="42"/>
+    <nd ref="50"/>
+    <nd ref="58"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="16">
+    <nd ref="12"/>
+    <nd ref="19"/>
+    <nd ref="27"/>
+    <nd ref="35"/>
+    <nd ref="43"/>
+    <nd ref="51"/>
+    <nd ref="59"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="17">
+    <nd ref="13"/>
+    <nd ref="20"/>
+    <nd ref="28"/>
+    <nd ref="36"/>
+    <nd ref="44"/>
+    <nd ref="52"/>
+    <nd ref="60"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="18">
+    <nd ref="14"/>
+    <nd ref="21"/>
+    <nd ref="29"/>
+    <nd ref="37"/>
+    <nd ref="45"/>
+    <nd ref="53"/>
+    <nd ref="61"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="19">
+    <nd ref="15"/>
+    <nd ref="22"/>
+    <nd ref="30"/>
+    <nd ref="38"/>
+    <nd ref="46"/>
+    <nd ref="54"/>
+    <nd ref="62"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="20">
+    <nd ref="16"/>
+    <nd ref="23"/>
+    <nd ref="31"/>
+    <nd ref="39"/>
+    <nd ref="47"/>
+    <nd ref="55"/>
+    <nd ref="63"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="21">
+    <nd ref="17"/>
+    <nd ref="24"/>
+    <nd ref="32"/>
+    <nd ref="40"/>
+    <nd ref="48"/>
+    <nd ref="56"/>
+    <nd ref="64"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="22">
+    <nd ref="3"/>
+    <nd ref="25"/>
+    <nd ref="33"/>
+    <nd ref="41"/>
+    <nd ref="49"/>
+    <nd ref="57"/>
+    <nd ref="65"/>
+    <tag k="highway" v="residential"/>
+  </way>
+</osm>

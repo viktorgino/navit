@@ -10,6 +10,7 @@ include_directories("${CMAKE_BINARY_DIR}")
 
 option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(NAVIT_ENABLE_TRAFFIC "Avoid traffic jams and closed roads, needs a plugin for traffic information" OFF)
+option(NAVIT_ENABLE_VALHALLA "Calculate routes on the routing data of map packages. Downloads and builds Valhalla" OFF)
 # Releases switch it off: Qt Quick 3D is offered under GPLv3 or a commercial licence, Navit is GPLv2 only
 option(NAVIT_ENABLE_QUICK3D "Can also draw the map with Qt Quick 3D if it is found, only for comparison" ON)
 if(NAVIT_ENABLE_SANITIZERS)
@@ -205,6 +206,10 @@ message(STATUS "NAVIT_ENABLE_TRAFFIC: ${NAVIT_ENABLE_TRAFFIC}")
 message(STATUS "Map drawn with Qt Quick 3D: ${NAVIT_USE_QUICK3D} (NAVIT_ENABLE_QUICK3D: ${NAVIT_ENABLE_QUICK3D})")
 message(STATUS "Map drawn with QRhi: ${NAVIT_USE_GPU_RENDERER}")
 message(STATUS "LZMA support: ${HAVE_LZMA}")
+message(STATUS "NAVIT_ENABLE_VALHALLA: ${NAVIT_ENABLE_VALHALLA}")
+if(NAVIT_ENABLE_VALHALLA)
+    include("${PROJECT_SOURCE_DIR}/cmake/valhalla.cmake")
+endif()
 
 include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")
 

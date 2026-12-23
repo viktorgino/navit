@@ -15,8 +15,9 @@ class QJsonObject;
  * @brief Knows which plugins are available, and loads them when they are needed
  *
  * A plugin is a Qt plugin that implements one of the factory interfaces NavitGraphicsFactory, NavitMapFactory,
- * NavitSpeechFactory, NavitTrafficFactory or NavitVehicleFactory. It is either a library, or part of the program (see
- * the CMake option NAVIT_STATIC_PLUGINS). The JSON file that is given to Q_PLUGIN_METADATA describes it:
+ * NavitRoutingFactory, NavitSpeechFactory, NavitTrafficFactory or NavitVehicleFactory. It is either a library, or part
+ * of the program (see the CMake option NAVIT_STATIC_PLUGINS). The JSON file that is given to Q_PLUGIN_METADATA
+ * describes it:
  *
  *     { "name": "map_binfile", "provides": ["binfile"] }
  *

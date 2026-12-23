@@ -1,0 +1,4 @@
+{
+    "name": "routing_valhalla",
+    "provides": ["valhalla"]
+}

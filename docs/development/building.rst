@@ -27,6 +27,9 @@ Optional, CMake uses them if they are installed:
 * Qt Test: the automated tests
 * liblzma
 
+Only for ``NAVIT_ENABLE_VALHALLA``: the headers of Boost, version 1.71 or newer. Valhalla and protobuf are downloaded and
+built.
+
 .. note::
 
    Navit doesn't need GLib, protobuf-c, fontconfig or Freetype.
@@ -85,6 +88,10 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 ``NAVIT_ENABLE_TRAFFIC``
   Avoids traffic jams and closed roads. It needs a plugin for the traffic information.
 
+``NAVIT_ENABLE_VALHALLA``
+  Builds the plugin that calculates routes on the routing data of map packages, see `Routes with Valhalla`_. Nothing uses
+  it yet.
+
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
 
@@ -93,6 +100,41 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
   off for builds that are published, the 3D view of the map doesn't need it. Qt Quick 3D and Qt Shader Tools are offered
   under GPLv3 or a commercial licence, and Navit is GPLv2 only, so a published Navit must not contain or need them.
   ``scripts/check_no_quick3d.sh build`` checks a build or a package for them.
+
+Routes with Valhalla
+====================
+
+With ``-DNAVIT_ENABLE_VALHALLA=ON``, the first build downloads the sources of Valhalla 3.9.3 and protobuf 21.12 (43 MB)
+and compares their SHA-256. Building them takes some minutes and needs up to 200 MB in the build folder, of which 90 MB
+stay there. All of this happens only once. ``navit/routing/valhalla/README.md`` describes the plugin, the changes to
+Valhalla and the licences.
+
+It needs a generator like Ninja that builds one configuration, and the headers of Boost:
+
+* Debian and Ubuntu: ``libboost-dev``
+* MSYS2: ``mingw-w64-ucrt-x86_64-boost``
+* vcpkg: the packages in the job ``windows`` of ``.github/workflows/ci.yml``
+
+``NAVIT_VALHALLA_DIR``
+  Where the library is built and kept, by default ``valhalla`` in the build folder. Several build folders can use the same
+  one, then it is built once for each compiler and its options. Let the first one finish before the next one is configured.
+  Old versions in it are never deleted, and the target ``clean`` doesn't delete the finished library either. If the folder
+  is deleted, the next build makes the library again.
+
+``NAVIT_VALHALLA_SOURCE_DIR``, ``NAVIT_PROTOBUF_SOURCE_DIR``
+  Folders with the sources, for builds without a network connection like the ones of Yocto or a distribution. Nothing is
+  downloaded if both are set, and the folders aren't changed. For Valhalla it is the content of
+  ``pyvalhalla-3.9.3.tar.gz`` from PyPI or a copy from Git with its submodules, for protobuf the content of
+  ``protobuf-cpp-3.21.12.tar.gz``. The version is checked. After a change in one of the folders, delete
+  ``NAVIT_VALHALLA_DIR`` to build the library again.
+
+``NAVIT_USE_SYSTEM_PROTOBUF``
+  Uses protobuf of the system, if that is version 21 like in Debian 13. Newer versions are refused: they need Abseil, which
+  is under the Apache License 2.0, and Navit is GPLv2 only.
+
+To cross-compile, set ``Protobuf_PROTOC_EXECUTABLE`` to a ``protoc`` of version 21.12 for the computer that builds Navit.
+
+``CMAKE_BUILD_PARALLEL_LEVEL`` in the environment limits how many files of the library are compiled at the same time.
 
 Embedded Linux
 ==============
