@@ -136,11 +136,18 @@ jobs:
           arch: win64_msvc2022_64
           modules: ${{ env.QT_MODULES }}
           cache: true
+      # The packages and the headers of Boost get newer with it. A cache is only saved if there was none with the same key,
+      # so without the version everything new would be built again each time.
+      - name: Get the version of vcpkg
+        id: vcpkg
+        run: |
+          version=$(git -c safe.directory='*' -C "$VCPKG_INSTALLATION_ROOT" rev-parse --short=12 HEAD || echo "$ImageVersion")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Restore the packages of vcpkg
         uses: actions/cache@v4
         with:
           path: ~/AppData/Local/vcpkg/archives
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.version }}-${{ env.VCToolsVersion }}-${{ hashFiles('.github/workflows/ci.yml') }}
           restore-keys: vcpkg-${{ runner.os }}-
       # Valhalla only needs headers of Boost, these are the parts that it uses
       - name: Install dependencies
@@ -151,7 +158,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: valhalla-library
-          key: valhalla-windows-${{ env.VCToolsVersion }}-${{ hashFiles('cmake/valhalla.cmake', 'cmake/valhalla/*') }}
+          key: valhalla-windows-${{ env.VCToolsVersion }}-${{ steps.vcpkg.outputs.version }}-${{ hashFiles('cmake/valhalla.cmake', 'cmake/valhalla/*') }}
       - name: Configure
         shell: pwsh
         # The plugins are part of the programs: a DLL of MSVC doesn't export the data of the classes for Qt's signals
