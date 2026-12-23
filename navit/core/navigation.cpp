@@ -7,12 +7,15 @@
 #include <utility>
 
 #include "config_loader_navit.h"
+#include "core/geometry.h"
 #include "core/logging.h"
 
 namespace {
 
 constexpr double kFeetPerMeter = 3.2808399;
 constexpr double kMetersPerMile = 1609.344;
+/** The driver is told if the street is farther away from the place than this, in meters */
+constexpr int kFarFromStreet = 100;
 
 QString formatStreetTarget(const QString &name, const QString &sys) {
     if (!name.isEmpty() && !sys.isEmpty()) return QStringLiteral("%1 (%2)").arg(name, sys);
@@ -125,6 +128,7 @@ void Navigation::showRouteStatus(RouteStatus routeStatus) {
 
 void Navigation::reset() {
     m_lastAnnounced = {};
+    m_beginningIsKnown = false;
     {
         std::lock_guard lock(m_mutex);
         m_place.route.reset();
@@ -304,7 +308,9 @@ QString Navigation::ordinalText(int n) const {
     }
 }
 
-QString Navigation::actionPhrase(const Maneuver &m) const {
+QString Navigation::actionPhrase(const Maneuver &m, bool imperial) const {
+    /* otherwise he would look for it beside the street */
+    const bool isAway = m.distanceToPlace > kFarFromStreet;
     switch (m.action) {
         case ManeuverAction::Straight:
             return tr("Continue straight");
@@ -338,8 +344,12 @@ QString Navigation::actionPhrase(const Maneuver &m) const {
         case ManeuverAction::RoundaboutExit:
             return tr("Enter the roundabout and take the %1 exit").arg(ordinalText(std::max(m.exitNumber, 1)));
         case ManeuverAction::Waypoint:
+            if (isAway)
+                return tr("The route passes %1 from your waypoint").arg(formatDistance(m.distanceToPlace, imperial));
             return tr("You have reached your waypoint");
         case ManeuverAction::Arrive:
+            if (isAway)
+                return tr("The route ends %1 from your destination").arg(formatDistance(m.distanceToPlace, imperial));
             return tr("You have reached your destination");
         case ManeuverAction::None:
             return {};
@@ -348,7 +358,7 @@ QString Navigation::actionPhrase(const Maneuver &m) const {
 }
 
 void Navigation::formatTexts(Maneuver &m, int announceBand, bool imperial) const {
-    const QString base = actionPhrase(m);
+    const QString base = actionPhrase(m, imperial);
     const QString target = formatStreetTarget(m.streetName, m.streetNameSystematic);
     m.shortText = base;
 
@@ -392,15 +402,22 @@ Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, 
 }
 
 void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
-    bool changed;
+    bool changed, isElsewhere;
     {
         std::lock_guard lock(m_mutex);
+        isElsewhere = !m_place.route || m_place.route->waypoints != route->waypoints;
         const auto isEmpty = [](const auto &r) { return !r || r->maneuvers.empty(); };
         changed = !isEmpty(m_place.route) || !isEmpty(route);
         m_place.route = route;
         m_place.progress = route->start();
     }
+    /* as long as the vehicle hasn't got to the route, the next one often has the same maneuvers */
+    if (isElsewhere || m_wasOnRoute) {
+        m_lastAnnounced = {};
+        m_beginningIsKnown = false;
+    }
     m_routeIsNew = true;
+    m_wasOnRoute = false;
     if (changed) emit maneuversChanged();
 }
 
@@ -411,15 +428,31 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         m_place.progress = progress;
     }
     const std::optional<Maneuver> next = nextManeuver();
-    const bool isNewRoute = std::exchange(m_routeIsNew, false);
-    if (next) announce(*next, isNewRoute);
+    m_wasOnRoute |= progress.onRoute;
+    if (next && (m_wasOnRoute || !announceBeginning())) announce(*next, std::exchange(m_routeIsNew, false));
     setStatus(NavigationStatus::Routing);
     if (next) emit nextManeuverChanged(*next);
 }
 
-void Navigation::announce(const Maneuver &next, bool isNewRoute) {
-    if (isNewRoute) m_lastAnnounced = {};
+/**
+ * @brief Tell the driver how far the vehicle is from the route, but not again for each new one
+ * @return `false` if it begins close to the vehicle
+ */
+bool Navigation::announceBeginning() {
+    const auto [route, imperial] = [this] {
+        std::lock_guard lock(m_mutex);
+        return std::pair(m_place.route, m_place.imperial);
+    }();
+    const int distance = static_cast<int>(map_distance(route->pro, route->startPos, route->start().position));
+    if (distance <= kFarFromStreet) return false;
+    /* its first maneuver is announced when the vehicle is there, also if that was already done from a closer place */
+    m_lastAnnounced = {};
+    if (!std::exchange(m_beginningIsKnown, true))
+        emit announceRequested(tr("The route begins %1 from here").arg(formatDistance(distance, imperial)));
+    return true;
+}
 
+void Navigation::announce(const Maneuver &next, bool isNewRoute) {
     const bool isNear = next.announceLevel >= 0;
     const bool sameManeuver =
         m_lastAnnounced.valid && m_lastAnnounced.position == next.position && m_lastAnnounced.action == next.action;

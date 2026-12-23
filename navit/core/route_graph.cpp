@@ -14,6 +14,9 @@ namespace {
 
 /** Up to this order the maps have the main roads that aren't motorways or similar to them */
 constexpr int kMainRoadsOrder = 6;
+/** How much around a place belongs to it for RouteGraph::isDetailed(), in units of the map. In Europe this is more than
+ * 1 km. */
+constexpr int kSurroundings = 2000;
 
 struct DepthRule {
     int order = 18;
@@ -105,6 +108,13 @@ std::vector<Point2i> RouteRequest::points() const {
 bool RouteGraph::hasMoreStreets(const RouteOptions &options) {
     /* there are countries where all motorways have a toll, and the way around the water is often a main road */
     return options.avoid & (RoadKind::Motorway | RoadKind::Toll | RoadKind::Ferry);
+}
+
+bool RouteGraph::isDetailed(Point2i place) const {
+    const CoordRect area = expandRect(CoordRect::at(place), kSurroundings);
+    return std::ranges::any_of(detailedAreas, [&](const CoordRect &detailed) {
+        return detailed.contains({area.left, area.bottom}) && detailed.contains({area.right, area.top});
+    });
 }
 
 bool RouteGraph::isTurnAllowed(uint32_t prevNode, uint32_t viaNode, uint32_t nextNode) const {
@@ -204,6 +214,11 @@ std::shared_ptr<RouteGraph> RouteGraph::build(
     std::vector<std::tuple<uint32_t, uint32_t, uint32_t, bool>> rawRestrictions;
 
     const auto areas = computeQueryAreas(request.points(), profile, request.options);
+    int maxOrder = 0;
+    for (const auto &[order, area] : areas) maxOrder = std::max(maxOrder, order);
+    for (const auto &[order, area] : areas) {
+        if (order == maxOrder) graph->detailedAreas.push_back(area);
+    }
     for (const auto &[order, area] : areas) {
         if (canceled && canceled->load(std::memory_order_relaxed)) return nullptr;
 

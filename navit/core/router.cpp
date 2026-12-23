@@ -283,8 +283,13 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         solution = solver->solve(canceled, extra);
     };
     if (ret.graph) solve();
-    /* the vehicle may be outside of the graph that was made for another start */
-    if (!isCanceled() && (!ret.graph || solution.route.status == RouteStatus::NotFound)) {
+    /* the vehicle may be outside of the graph that was made for another start, or its street only seems to be
+     * unconnected because the small ones around it are missing */
+    const auto isOutside = [&] {
+        return solution.route.status == RouteStatus::NotFound ||
+               (solution.otherStart && !ret.graph->isDetailed(task.request.start.point));
+    };
+    if (!isCanceled() && (!ret.graph || isOutside())) {
         ret.graph = RouteGraph::build(task.maps, task.request, canceled);
         if (ret.graph) solve();
     }

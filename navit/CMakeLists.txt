@@ -65,6 +65,8 @@ add_library(
     core/route_options.cpp
     core/route_solver.h
     core/route_solver.cpp
+    core/water_areas.h
+    core/water_areas.cpp
     core/router.h
     core/router.cpp
     core/sea_merger.h

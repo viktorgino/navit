@@ -70,6 +70,9 @@ struct Maneuver : RouteManeuver {
  * position only changes the distances to them, and only the next one is looked at then: how much it costs doesn't
  * depend on the length of the route. Manages distance-threshold announcement state without duplicate spam, and emits
  * the next maneuver and localized speech prompts.
+ *
+ * The route can begin some way from the vehicle, and is calculated again while it drives there. The distances aren't
+ * right until it is on the route, so the driver is only told once how far away that is.
  */
 class NAVIT_CORE_EXPORT Navigation : public QObject {
     Q_OBJECT
@@ -153,7 +156,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     QMetaObject::Connection m_routeConn;
     QMetaObject::Connection m_progressConn;
 
-    bool m_routeIsNew = false; /**< There was no progress on it yet */
+    bool m_routeIsNew = false;       /**< Its first maneuver wasn't announced yet */
+    bool m_wasOnRoute = false;       /**< The vehicle was on the current route */
+    bool m_beginningIsKnown = false; /**< The driver knows that the route begins somewhere else */
     AnnounceState m_lastAnnounced;
 
     mutable std::mutex m_mutex;
@@ -166,9 +171,10 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void setRoute(const std::shared_ptr<const RouteResult> &route);
     void updateProgress(const RouteProgress &progress);
     Maneuver present(const RouteManeuver &maneuver, const Place &place, bool isNext) const;
+    bool announceBeginning();
     void announce(const Maneuver &next, bool isNewRoute);
     void formatTexts(Maneuver &m, int announceBand, bool imperial) const;
-    QString actionPhrase(const Maneuver &m) const;
+    QString actionPhrase(const Maneuver &m, bool imperial) const;
     QString ordinalText(int n) const;
 };
 
