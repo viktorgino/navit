@@ -51,6 +51,10 @@ constexpr std::uint64_t max_extent = 16384;
  */
 constexpr std::size_t max_memory = 64 << 20;
 
+/** How many points of areas are compared with a hole of them in a tile, that
+ * could take minutes otherwise */
+constexpr std::size_t max_hole_checks = 100'000'000;
+
 std::string_view to_text(Bytes data) { return {reinterpret_cast<const char *>(data.data()), data.size()}; }
 
 /** A point before the overlap is cut off. The center of a large area can be far outside of the tile. */
@@ -72,6 +76,38 @@ struct VertexBox {
         }
         return ret;
     }
+};
+
+/** The borders of an area and of its holes, without a memory block for each */
+class RingList {
+   public:
+    std::size_t size() const { return m_rings.size(); }
+    Line operator[](std::size_t i) const {
+        const std::size_t begin = i ? m_rings[i - 1].end : 0;
+        return points().subspan(begin, m_rings[i].end - begin);
+    }
+    bool isHole(std::size_t i) const { return m_rings[i].is_hole; }
+    /** Of all rings */
+    Line points() const { return m_points; }
+    void clear() {
+        m_points.clear();
+        m_rings.clear();
+    }
+    void add(Line points, bool is_hole) {
+        append(points);
+        finish(is_hole);
+    }
+    /** Add points to a ring that ends with finish() */
+    void append(Line points) { m_points.insert(m_points.end(), points.begin(), points.end()); }
+    void finish(bool is_hole) { m_rings.push_back({m_points.size(), is_hole}); }
+
+   private:
+    struct Ring {
+        std::size_t end = 0;
+        bool is_hole = false;
+    };
+    std::vector<Vertex> m_points;
+    std::vector<Ring> m_rings;
 };
 
 /** A value of a layer: a text or a number, or nothing if it is damaged */
@@ -147,8 +183,28 @@ class Decoder {
     std::vector<std::size_t> m_starts; /**< The first vertex of each line */
     std::uint32_t m_first_property = 0;
 
-    std::vector<Vertex> m_ring, m_cut_ring;
     std::vector<Vertex> m_line;
+
+    /* the current area */
+    RingList m_rings, m_cut_rings;
+    std::vector<std::size_t> m_borders;                             /**< The rings that aren't holes */
+    std::vector<std::pair<std::size_t, std::size_t>> m_hole_owners; /**< The border, and the hole that is in it */
+    std::size_t m_hole_checks = 0;                                  /**< Of all areas, see #max_hole_checks */
+
+    /** A part of a ring that is on the right side of a cut, as a range of #m_piece_points */
+    struct Piece {
+        std::size_t begin = 0, end = 0;
+        std::size_t next = 0; /**< The one that follows on the border of the cut area */
+        bool used = false;
+    };
+    struct Crossing {
+        double position = 0; /**< Along the cut */
+        std::size_t piece = 0;
+        bool is_end = false; /**< Of the piece */
+    };
+    std::vector<Vertex> m_piece_points;
+    std::vector<Piece> m_pieces;
+    std::vector<Crossing> m_crossings;
 
     void report(const char *what) {
         if (!problem) problem = what;
@@ -367,16 +423,25 @@ class Decoder {
         }
         return true;
     }
-    Line line(std::size_t i) const {
-        const std::size_t begin = m_starts[i], end = i + 1 < m_starts.size() ? m_starts[i + 1] : m_vertices.size();
-        return Line(m_vertices).subspan(begin, end - begin);
+    Line line(std::size_t i) const { return lines(i, i + 1); }
+    /** All points from the line `first` up to the one before `end` */
+    Line lines(std::size_t first, std::size_t end) const {
+        const std::size_t begin = m_starts[first];
+        return Line(m_vertices).subspan(begin, (end < m_starts.size() ? m_starts[end] : m_vertices.size()) - begin);
     }
 
-    /** Add a line, the border of an area or one of its holes to the last item. It must not be outside of the tile. */
-    void addPart(Line line) {
+    /**
+     * Add a line, the border of an area or one of its holes to the last item. It must not be outside of the tile.
+     *
+     * @param is_closed The last point is the same as the first one, like for the areas of other maps
+     */
+    void addPart(Line line, bool is_closed = false) {
         m_parts.push_back(static_cast<std::uint32_t>(m_points.size()));
-        for (const Vertex p : line)
+        const auto add = [&](Vertex p) {
             m_points.push_back({static_cast<std::int16_t>(p.x), static_cast<std::int16_t>(p.y)});
+        };
+        std::ranges::for_each(line, add);
+        if (is_closed && line.front() != line.back()) add(line.front());
         checkMemory(memory());
     }
     void addItem(enum item_type type, Line line, int cut = 0) {
@@ -386,7 +451,7 @@ class Decoder {
             static_cast<std::int16_t>(box.x0), static_cast<std::int16_t>(box.y0), static_cast<std::int16_t>(box.x1),
             static_cast<std::int16_t>(box.y1)};
         item.cut = static_cast<std::uint8_t>(cut);
-        addPart(line);
+        addPart(line, ItemType(type).isArea());
     }
 
     void addPoints(enum item_type type) {
@@ -473,10 +538,21 @@ class Decoder {
 
     /** @param end One after the last hole, the first one follows the border */
     void addArea(enum item_type type, std::size_t border, std::size_t end) {
+        const Line points = lines(border, end);
         const VertexBox box = VertexBox::around(line(border));
         if (box.x0 >= m_extent || box.y0 >= m_extent || box.x1 <= 0 || box.y1 <= 0) return;
         const int cut = (box.x0 < 0 ? VectorTile::West : 0) | (box.y0 < 0 ? VectorTile::North : 0) |
                         (box.x1 > m_extent ? VectorTile::East : 0) | (box.y1 > m_extent ? VectorTile::South : 0);
+        if (const VertexBox all = end == border + 1 ? box : VertexBox::around(points);
+            all.x0 >= 0 && all.y0 >= 0 && all.x1 <= m_extent && all.y1 <= m_extent) {
+            /* nearly all of them are not cut */
+            if (isFlat(box)) return;
+            addItem(type, line(border));
+            for (std::size_t i = border + 1; i < end && !m_too_big; i++) {
+                if (size(line(i)) != 0) addPart(line(i), true);
+            }
+            return;
+        }
         /* The next tile has the rest. It would be darker where both draw an area that is a bit transparent. But a real
          * border that is along the cut can only be told from it if the area goes further, see ItemReader::cutAt(). */
         const int margin = std::max(m_extent / 512, 1);
@@ -484,11 +560,65 @@ class Decoder {
         for (std::size_t i = border; cut && !overlap && i < end; i++) {
             if (isAlongCut(line(i), cut, margin)) overlap = margin;
         }
-        if (!cutRing(line(border), overlap)) return;
-        addItem(type, m_ring, cut);
-        for (std::size_t i = border + 1; i < end && !m_too_big; i++) {
-            if (size(line(i)) != 0 && cutRing(line(i), overlap)) addPart(m_ring);
+        cutArea(border, end, overlap);
+
+        m_borders.clear();
+        for (std::size_t i = 0; i < m_rings.size(); i++) {
+            if (!m_rings.isHole(i) && !isFlat(m_rings[i])) m_borders.push_back(i);
         }
+        m_hole_owners.clear();
+        for (std::size_t i = 0; i < m_rings.size() && !m_borders.empty(); i++) {
+            if (!m_rings.isHole(i) || isFlat(m_rings[i])) continue;
+            const std::optional<std::size_t> owner = borderAround(m_rings[i]);
+            if (!owner) return report("an area has too many holes");
+            m_hole_owners.emplace_back(*owner, i);
+        }
+        std::ranges::sort(m_hole_owners);
+        auto hole = m_hole_owners.begin();
+        for (const std::size_t i : m_borders) {
+            addItem(type, m_rings[i], cut);
+            for (; hole != m_hole_owners.end() && hole->first == i; ++hole) addPart(m_rings[hole->second], true);
+            if (m_too_big) return;
+        }
+    }
+
+    /** Whether nothing is left of a ring but a line along the side where it was cut */
+    static bool isFlat(Line ring) { return isFlat(VertexBox::around(ring)); }
+    static bool isFlat(const VertexBox &box) { return box.x0 == box.x1 || box.y0 == box.y1; }
+
+    /** @return Which one of #m_borders a hole is in, nothing if it would take too long to find it */
+    std::optional<std::size_t> borderAround(Line hole) {
+        std::size_t ret = m_borders.front();
+        if (m_borders.size() == 1) return ret;
+        std::ptrdiff_t most = -1;
+        const VertexBox box = VertexBox::around(hole);
+        for (const std::size_t i : m_borders) {
+            const Line border = m_rings[i];
+            m_hole_checks += border.size();
+            const VertexBox outer = VertexBox::around(border);
+            if (box.x0 < outer.x0 || box.y0 < outer.y0 || box.x1 > outer.x1 || box.y1 > outer.y1) continue;
+            m_hole_checks += border.size() * hole.size();
+            if (m_hole_checks > max_hole_checks) return std::nullopt;
+            /* some of its points can be exactly on the border */
+            const std::ptrdiff_t inside = std::ranges::count_if(hole, [&](Vertex p) { return isInside(border, p); });
+            if (inside > most) {
+                most = inside;
+                ret = i;
+            }
+        }
+        return m_hole_checks > max_hole_checks ? std::nullopt : std::make_optional(ret);
+    }
+
+    static bool isInside(Line ring, Vertex p) {
+        bool ret = false;
+        for (std::size_t i = 0; i < ring.size(); i++) {
+            const Vertex a = ring[i], b = ring[i + 1 < ring.size() ? i + 1 : 0];
+            if ((a.y > p.y) == (b.y > p.y)) continue;
+            const double x = a.x + (static_cast<double>(p.y) - a.y) / (static_cast<double>(b.y) - a.y) *
+                                       (static_cast<double>(b.x) - a.x);
+            if (p.x < x) ret = !ret;
+        }
+        return ret;
     }
 
     /** Whether some of a ring is along a side of the tile where its area is cut */
@@ -511,49 +641,109 @@ class Decoder {
     }
 
     /**
-     * Cut off what is outside of the tile, and close the ring. Two parts of the area can be connected by a line along
-     * the side, which can't be seen.
+     * Cut off what is outside of the tile. #m_rings has the rest: its borders and holes, or nothing.
      *
+     * @param border The first line of the area
      * @param overlap How far it can go beyond the sides
-     * @return Whether something is left, it is in #m_ring
      */
-    bool cutRing(Line ring, int overlap) {
-        m_ring.assign(ring.begin(), ring.end());
+    void cutArea(std::size_t border, std::size_t end, int overlap) {
+        m_rings.clear();
+        for (std::size_t i = border; i < end; i++) {
+            if (i == border || size(line(i)) != 0) m_rings.add(line(i), i != border);
+        }
         for (const auto &[axis, side, sign] :
              {std::tuple(&Vertex::x, -overlap, 1),
               {&Vertex::y, -overlap, 1},
               {&Vertex::x, m_extent + overlap, -1},
               {&Vertex::y, m_extent + overlap, -1}})
             cutSide(axis, side, sign);
-        if (m_ring.empty()) return false;
-        const VertexBox box = VertexBox::around(m_ring);
-        if (box.x0 == box.x1 || box.y0 == box.y1) return false;
-        /* like the areas of other maps */
-        if (m_ring.front() != m_ring.back()) m_ring.push_back(m_ring.front());
-        return true;
     }
 
-    /** @param sign 1 if everything below the side is cut off, -1 for everything above it */
+    /**
+     * Cut #m_rings at a line. A ring can become several ones, for example the teeth of a comb. If they were connected,
+     * there would be a line along the side of the tile where the area isn't.
+     *
+     * @param sign 1 if everything below the side is cut off, -1 for everything above it
+     */
     void cutSide(std::int32_t Vertex::*axis, int side, int sign) {
-        const auto is_inside = [&](Vertex p) { return sign > 0 ? p.*axis >= side : p.*axis <= side; };
-        if (std::ranges::all_of(m_ring, is_inside)) return;
-        std::int32_t Vertex::*const along = axis == &Vertex::x ? &Vertex::y : &Vertex::x;
-        m_cut_ring.clear();
-        for (std::size_t i = 0; i < m_ring.size(); i++) {
-            Vertex p = m_ring[i], q = m_ring[i + 1 < m_ring.size() ? i + 1 : 0];
-            const bool p_inside = is_inside(p);
-            if (p_inside) m_cut_ring.push_back(p);
-            if (p_inside == is_inside(q)) continue;
-            /* the next tile has to get the same point, also if its ring has the other direction */
-            if (p.*axis > q.*axis) std::swap(p, q);
-            const double part = (static_cast<double>(side) - p.*axis) / (static_cast<double>(q.*axis) - p.*axis);
-            Vertex crossing;
-            crossing.*axis = side;
-            crossing.*along =
-                static_cast<std::int32_t>(std::lround(p.*along + part * (static_cast<double>(q.*along) - p.*along)));
-            if (m_cut_ring.empty() || m_cut_ring.back() != crossing) m_cut_ring.push_back(crossing);
+        const auto is_outside = [&](Vertex p) { return sign > 0 ? p.*axis < side : p.*axis > side; };
+        if (std::ranges::none_of(m_rings.points(), is_outside)) return;
+        m_cut_rings.clear();
+        for (std::size_t i = 0; i < m_rings.size(); i++) {
+            const Line ring = m_rings[i];
+            const auto outside = std::ranges::find_if(ring, is_outside);
+            if (outside == ring.end()) {
+                m_cut_rings.add(ring, m_rings.isHole(i));
+                continue;
+            }
+            findPieces(ring, outside - ring.begin(), axis, side, is_outside);
+            connectPieces();
+            for (Piece &first : m_pieces) {
+                if (first.used) continue;
+                for (Piece *piece = &first; !piece->used; piece = &m_pieces[piece->next]) {
+                    piece->used = true;
+                    m_cut_rings.append(Line(m_piece_points).subspan(piece->begin, piece->end - piece->begin));
+                }
+                m_cut_rings.finish(m_rings.isHole(i));
+            }
         }
-        m_ring.swap(m_cut_ring);
+        std::swap(m_rings, m_cut_rings);
+    }
+
+    /** @param first A point of the ring that is outside */
+    void findPieces(Line ring, std::size_t first, std::int32_t Vertex::*axis, int side, const auto &is_outside) {
+        m_piece_points.clear();
+        m_pieces.clear();
+        m_crossings.clear();
+        std::int32_t Vertex::*const along = axis == &Vertex::x ? &Vertex::y : &Vertex::x;
+        const auto add = [&](Vertex p) {
+            if (m_piece_points.size() == m_pieces.back().begin || m_piece_points.back() != p)
+                m_piece_points.push_back(p);
+        };
+        Vertex p = ring[first];
+        bool p_outside = true;
+        for (std::size_t i = first + 1; i <= first + ring.size(); i++) {
+            const Vertex q = ring[i < ring.size() ? i : i - ring.size()];
+            const bool q_outside = is_outside(q);
+            if (p_outside != q_outside) {
+                /* the next tile has to get the same point, also if its ring has the other direction */
+                const auto [a, b] = p.*axis > q.*axis ? std::pair(q, p) : std::pair(p, q);
+                const double part = (static_cast<double>(side) - a.*axis) / (static_cast<double>(b.*axis) - a.*axis),
+                             position = a.*along + part * (static_cast<double>(b.*along) - a.*along);
+                if (p_outside) m_pieces.push_back({.begin = m_piece_points.size()});
+                m_crossings.push_back({position, m_pieces.size() - 1, q_outside});
+                Vertex crossing;
+                crossing.*axis = side;
+                crossing.*along = static_cast<std::int32_t>(std::lround(position));
+                add(crossing);
+                if (q_outside) m_pieces.back().end = m_piece_points.size();
+            }
+            if (!q_outside) add(q);
+            p = q;
+            p_outside = q_outside;
+        }
+    }
+
+    /** Find out which piece follows on which other one. Along the cut, the area is between the first and the second
+     * crossing, between the third and the fourth one, and so on. */
+    void connectPieces() {
+        std::ranges::sort(m_crossings, {}, &Crossing::position);
+        for (std::size_t i = 0; i < m_crossings.size(); i += 2) {
+            const Crossing &a = m_crossings[i];
+            /* The order isn't known where the ring only touches the cut. More than a few of them can't be right. */
+            std::size_t other = i + 1;
+            while (other < i + 8 && other + 1 < m_crossings.size() && m_crossings[other].is_end == a.is_end &&
+                   m_crossings[other + 1].position == m_crossings[i + 1].position)
+                other++;
+            std::swap(m_crossings[i + 1], m_crossings[other]);
+            const Crossing &b = m_crossings[i + 1];
+            if (a.is_end == b.is_end) {
+                /* the ring crosses itself, a line along the cut is better than a wrong area */
+                for (std::size_t j = 0; j < m_pieces.size(); j++) m_pieces[j].next = (j + 1) % m_pieces.size();
+                return;
+            }
+            m_pieces[a.is_end ? a.piece : b.piece].next = a.is_end ? b.piece : a.piece;
+        }
     }
 };
 

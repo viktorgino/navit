@@ -405,22 +405,26 @@ class TestCutAreas : public QObject {
         QTest::addColumn<bool>("tiles");
         QTest::addColumn<int>("offset");
         QTest::addColumn<QString>("color");
+        QTest::addColumn<bool>("comb");
         for (const bool tiles : {false, true}) {
             const char *name = tiles ? "GPU" : "CPU";
             for (const int offset : {-8, -3, -2, -1, 0, 1, 2, 3, 8})
-                QTest::addRow("%s, %d", name, offset) << tiles << offset << "#80e080";
-            QTest::addRow("%s, transparent", name) << tiles << 500 << "#80e08080";
+                QTest::addRow("%s, %d", name, offset) << tiles << offset << "#80e080" << false;
+            QTest::addRow("%s, transparent", name) << tiles << 500 << "#80e08080" << false;
+            QTest::addRow("%s, comb", name) << tiles << 0 << "#80e080" << true;
+            QTest::addRow("%s, transparent comb", name) << tiles << 0 << "#80e08080" << true;
         }
     }
     void vectorTilesLookLikeOneArea() {
         QFETCH(bool, tiles);
         QFETCH(int, offset);
         QFETCH(QString, color);
+        QFETCH(bool, comb);
         static constexpr int zoom = 15, size = 4096;
         static constexpr TileAddress corner{zoom, 16385, 10892}; /* a bit south of the center */
         /* in units of the tiles, from the corner: a square without two of its corners, some of its borders are along
          * the ones of the tiles, and a hole that is in all tiles */
-        const std::vector<PointList> area = {
+        std::vector<PointList> area = {
             {{offset, offset},
              {-2500, offset},
              {-2500, -1800},
@@ -432,6 +436,26 @@ class TestCutAreas : public QObject {
              {1500, 1200},
              {offset, 1200}},
             {{-700, -900}, {-600, -400}, {900, -300}, {700, -1000}}};
+        /* its teeth go over the borders in both directions, the land between them isn't in the area */
+        if (comb) {
+            area = {
+                {{-1500, -1800},
+                 {2000, -1800},
+                 {2000, 1200},
+                 {1500, 1200},
+                 {1500, -900},
+                 {1100, -900},
+                 {1100, 1200},
+                 {500, 1200},
+                 {500, -600},
+                 {-1700, -600},
+                 {-1700, -900},
+                 {500, -900},
+                 {500, -1500},
+                 {-1500, -1500}},
+                {{-300, -800}, {-300, -700}, {300, -700}, {300, -800}},
+                {{700, -1700}, {700, -1000}, {1000, -1000}, {1000, -1700}}};
+        }
         MemoryMap::Item whole{.type = type_poly_park, .points = {}, .label = "Park"};
         VectorMap::Archive archive;
         archive.min_zoom = archive.max_zoom = zoom;
@@ -445,7 +469,7 @@ class TestCutAreas : public QObject {
             return ret;
         };
         whole.points = to_map(area[0]);
-        whole.holes = {to_map(area[1])};
+        for (std::size_t i = 1; i < area.size(); i++) whole.holes.push_back(to_map(area[i]));
         for (int x = -1; x <= 0; x++) {
             for (int y = -1; y <= 0; y++) {
                 const point_rect rect{{x * size - 64, y * size - 64}, {(x + 1) * size + 64, (y + 1) * size + 64}};

@@ -22,6 +22,7 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <set>
 #include <thread>
 
@@ -350,6 +351,127 @@ class TestPmtiles : public QObject {
             sides & VectorTile::West ? north_west.x : -no_cut, sides & VectorTile::South ? south_east.y : -no_cut,
             sides & VectorTile::East ? south_east.x : no_cut, sides & VectorTile::North ? north_west.y : no_cut};
         QVERIFY(items[0].cut == expected);
+    }
+
+    /** An area that goes over a side in several places has several parts. A line that connects them would be visible.
+     */
+    void cutsAreasIntoSeveralParts() {
+        /* the back of a comb is in the next tile in the west, two of its three teeth have a hole in this one */
+        const PointList comb = {{-50, 100}, {3000, 100}, {3000, 200}, {-20, 200},  {-20, 300},  {500, 300},
+                                {500, 400}, {-20, 400},  {-20, 1000}, {900, 1000}, {900, 2000}, {-50, 2000}};
+        const PointList first_hole = {{100, 120}, {100, 180}, {200, 180}, {200, 120}},
+                        cut_hole = {{-10, 1100}, {-10, 1200}, {500, 1200}, {500, 1100}};
+        for (int side = 0; side < 4; side++) {
+            const auto turned = [&](PointList ring) {
+                for (Point2i &p : ring) {
+                    for (int i = 0; i < side; i++) p = {4096 - p.y, p.x};
+                }
+                return ring;
+            };
+            const std::vector<ReadItem> items = read(openTile(
+                {{Kind::Areas,
+                  {{"type", "poly_wood"}, {"name", "Wood"}},
+                  {turned(comb), turned(cut_hole), turned(first_hole)}}}));
+            QCOMPARE(items.size(), 3u);
+            std::vector<std::pair<int, std::size_t>> parts; /* the length and the number of holes */
+            for (const ReadItem &item : items) {
+                QCOMPARE(item.label, "Wood");
+                QVERIFY(item.cut.has_value());
+                CoordRect bounds = CoordRect::at(item.coords.front());
+                for (const Point2i &p : item.coords) bounds.extend(p);
+                parts.emplace_back(static_cast<int>(std::max(bounds.width(), bounds.height())), item.holes.size());
+            }
+            std::ranges::sort(parts);
+            const auto length = [](int units) {
+                return static_cast<int>(std::lround((toMap(left, {units, 0}).x - toMap(left, {0, 0}).x)));
+            };
+            const std::pair<int, std::size_t> expected[] = {{length(500), 0}, {length(1000), 1}, {length(3000), 1}};
+            for (int i = 0; i < 3; i++) {
+                QCOMPARE_LE(std::abs(parts[i].first - expected[i].first), 1);
+                QCOMPARE(parts[i].second, expected[i].second);
+            }
+        }
+    }
+
+    /** Every place in an area is in one part of one tile, and the parts have no border that isn't one */
+    void cutsAnyAreaCorrectly() {
+        QRandomGenerator random(1);
+        constexpr int size = 4096;
+        using Doubles = std::pair<double, double>;
+        const auto is_inside = [](const auto &ring, Doubles p) {
+            bool ret = false;
+            for (std::size_t i = 0; i < ring.size(); i++) {
+                const auto &a = ring[i], &b = ring[(i + 1) % ring.size()];
+                if ((a.y > p.second) != (b.y > p.second) &&
+                    p.first < a.x + (p.second - a.y) / (b.y - a.y) * (b.x - a.x))
+                    ret = !ret;
+            }
+            return ret;
+        };
+        for (int i = 0; i < 300; i++) {
+            /* around the corner of four tiles, with a hole that is a smaller copy */
+            const int corners = random.bounded(5, 40);
+            PointList border, hole;
+            for (int j = 0; j < corners; j++) {
+                const double angle = 2 * std::numbers::pi * j / corners, radius = random.bounded(300, 3000);
+                const Point2i p{static_cast<int>(radius * std::cos(angle)), static_cast<int>(radius * std::sin(angle))};
+                border.push_back(p);
+                hole.insert(hole.begin(), {p.x / 2, p.y / 2});
+            }
+            std::vector<std::vector<std::vector<Point2i>>> parts;
+            for (int tile = 0; tile < 4; tile++) {
+                const Point2i offset{tile % 2 * size, tile / 2 * size};
+                std::vector<PointList> rings{border, hole};
+                for (PointList &ring : rings) {
+                    for (Point2i &p : ring) p = {p.x + offset.x, p.y + offset.y};
+                }
+                const QByteArray data = VectorMap::layer({{Kind::Areas, {{"type", "poly_wood"}}, rings}});
+                const char *problem = nullptr;
+                const CachedFile::Made made = VectorTile::decode(
+                    {reinterpret_cast<const unsigned char *>(data.data()), std::size_t(data.size())}, problem);
+                QVERIFY(!problem);
+                const VectorTile decoded(made.bytes.get());
+                for (std::size_t j = 0; j < decoded.size(); j++) {
+                    auto &part = parts.emplace_back();
+                    for (std::size_t k = 0; k < decoded.parts(j); k++) {
+                        auto &ring = part.emplace_back();
+                        for (const VectorTile::Point p : decoded.part(j, k))
+                            ring.push_back({p.x - offset.x, p.y - offset.y});
+                    }
+                    /* along a side of the tile, right beside it has to be the area */
+                    for (std::size_t k = 1; k < part[0].size(); k++) {
+                        const Point2i a = part[0][k - 1], b = part[0][k];
+                        const bool vertical = a.x == b.x && a.x == 0, horizontal = a.y == b.y && a.y == 0;
+                        if ((!vertical && !horizontal) || std::abs(a.x - b.x) + std::abs(a.y - b.y) < 8) continue;
+                        QVERIFY(is_inside(border, {(a.x + b.x) / 2. + 1e-3, (a.y + b.y) / 2. + 1e-3}));
+                    }
+                }
+            }
+            for (int j = 0; j < 100; j++) {
+                const Doubles p{random.bounded(6000) - 2999.5, random.bounded(6000) - 2999.5};
+                /* the new points on the cut are rounded */
+                bool is_near = false;
+                for (const PointList &ring : {border, hole}) {
+                    for (const double dx : {-1., 1.}) {
+                        for (const double dy : {-1., 1.})
+                            is_near |= is_inside(ring, {p.first + dx, p.second + dy}) != is_inside(ring, p);
+                    }
+                }
+                if (is_near) continue;
+                int count = 0;
+                for (const auto &part : parts) {
+                    bool inside = is_inside(part[0], p);
+                    for (std::size_t k = 1; k < part.size(); k++) {
+                        if (!is_inside(part[k], p)) continue;
+                        /* the hole belongs to this part */
+                        QVERIFY(is_inside(part[0], p));
+                        inside = false;
+                    }
+                    count += inside;
+                }
+                QCOMPARE(count, is_inside(border, p) && !is_inside(hole, p) ? 1 : 0);
+            }
+        }
     }
 
     /** What is outside of the tile isn't there twice, also if it only touches the border */
@@ -728,6 +850,29 @@ class TestPmtiles : public QObject {
         const Map map = open(archive);
         ignoreDamage(tile.size() > 32 << 20 ? "it can't be uncompressed" : "it is too big");
         /* only the other tile */
+        QCOMPARE(read(map).size(), 2u);
+    }
+
+    /** Looking for the part of the area that each of them is in could take minutes */
+    void leavesOutAreasWithTooManyHoles() {
+        PointList comb;
+        for (int i = 0; i < 1500; i++) {
+            for (const Point2i &p : {Point2i{-10, i}, {2000, i + 2000}, {-10, i + 1}}) comb.push_back(p);
+        }
+        Feature feature{Kind::Areas, {{"type", "poly_wood"}}, {comb}};
+        const auto size = [](const PointList &ring) {
+            double ret = 0;
+            for (std::size_t i = 0; i < ring.size(); i++) {
+                const Point2i a = ring[i], b = ring[(i + 1) % ring.size()];
+                ret += double(a.x) * b.y - double(b.x) * a.y;
+            }
+            return ret;
+        };
+        PointList hole{{100, 1600}, {110, 1600}, {100, 1610}};
+        if ((size(hole) > 0) == (size(comb) > 0)) std::ranges::reverse(hole);
+        feature.parts.insert(feature.parts.end(), 9000, hole);
+        const Map map = openTile({fuel({1, 1}), feature, fuel({2, 2})});
+        ignoreDamage("an area has too many holes");
         QCOMPARE(read(map).size(), 2u);
     }
 

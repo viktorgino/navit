@@ -175,8 +175,12 @@ void GraphicsQt::draw_polygon_with_holes(
     m_painter->setPen(border_pen(*context));
     m_painter->setBrush(context->brush());
 
+    /* Qt has a shortcut for a rectangle. It leaves its border where a hole is open to the side, which would be seen
+     * where the map was cut. With an additional point it isn't used. */
+    QPolygon border = to_polygon(outline);
+    if (!border.isEmpty()) border.prepend(border.first());
     QPainterPath path;
-    path.addPolygon(to_polygon(outline));
+    path.addPolygon(border);
     path.closeSubpath();
 
     QPainterPath inner;
