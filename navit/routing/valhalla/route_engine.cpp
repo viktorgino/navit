@@ -27,6 +27,8 @@ namespace {
  *  - use_connectivity: would look into all tiles first, only to find out faster that there is no route.
  *  - max_reserved_labels_count_bidir_astar: memory for this number of streets is reserved in both directions, and kept
  *    after a longer route. With the default of 1 million this is 140 MB, for each calculation at the same time.
+ *  - max_reserved_labels_count_astar: the same for another search in only one direction, it is used if the start and
+ * the destination are in the same street or in two that touch. The default of 2 million is 120 MB.
  *  - max_distance: 5,000 km for vehicles with an engine.
  *  - search_cutoff: how far away a street can be, in meters. Farther away the place is outside of the data. */
 constexpr const char *configuration = R"({
@@ -40,7 +42,7 @@ constexpr const char *configuration = R"({
             "mvt_min_zoom_road_class": [7, 7, 8, 11, 11, 12, 13, 14], "mvt_cache_min_zoom": 11
         }
     },
-    "thor": {"max_reserved_labels_count_bidir_astar": 200000},
+    "thor": {"max_reserved_labels_count_bidir_astar": 200000, "max_reserved_labels_count_astar": 50000},
     "meili": {"default": {"breakage_distance": 2000}},
     "service_limits": {
         "isochrone": {
