@@ -324,7 +324,8 @@ void MapTileManager::startFade() {
 void MapTileManager::tick(double seconds) {
     if (!m_fade) return;
     *m_fade += std::min(seconds, max_fade_step) * 1000 / std::max(m_fade_time, 1);
-    if (*m_fade < 1)
+    /* the sum of the steps isn't exact, 24 steps of 1/60 s would need one more frame */
+    if (*m_fade < 1 - 1e-6)
         emit fadeChanged();
     else
         finishFade();
