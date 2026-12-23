@@ -6,6 +6,8 @@
 #include <numbers>
 #include <optional>
 #include <random>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "config_loader.h"
@@ -40,7 +42,7 @@ Point2i on_map(Place place) {
 class TestUnconnectedStreets : public QObject {
     Q_OBJECT
 
-    VehicleProfile m_car;
+    VehicleProfile m_car, m_bike;
 
     /** A road to the east with a crossing at each kilometer, there is a street to the north and to the south */
     static std::shared_ptr<StreetNetwork> town() {
@@ -92,8 +94,11 @@ class TestUnconnectedStreets : public QObject {
     void initTestCase() {
         NavitVehicleProfilesConfig config;
         QVERIFY(ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config));
-        m_car = VehicleProfile::fromConfig(config).front();
-        QCOMPARE(m_car.name, "car");
+        for (const VehicleProfile &profile : VehicleProfile::fromConfig(config)) {
+            if (profile.name == "car") m_car = profile;
+            if (profile.name == "bike") m_bike = profile;
+        }
+        QVERIFY(!m_car.roads.empty() && !m_bike.roads.empty());
     }
 
     void leavesOutTheStreetsOfACarPark() {
@@ -187,24 +192,102 @@ class TestUnconnectedStreets : public QObject {
         QVERIFY(endsAt(route.route, {580, 0}, 0) && endsAt(route.route, {3500, 0}, 1));
     }
 
+    /** The streets of the vehicle are a small part, too, but that is no reason to begin somewhere else */
+    void choosesTheStreetsTogether_data() {
+        QTest::addColumn<double>("length");
+        QTest::newRow("small network") << 900.0;
+        QTest::newRow("larger network") << 3000.0;
+        QTest::newRow("large network") << 6000.0;
+    }
+    void choosesTheStreetsTogether() {
+        QFETCH(double, length);
+        const auto map = std::make_shared<StreetNetwork>();
+        add(*map, {{0, 0}, {length, 0}});
+        add(*map, {{length, 0}, {2 * length, 0}});
+        add(*map, {{100, 50}, {130, 50}});
+        add(*map, {{700, 50}, {730, 50}});
+        const Place street{300, 5}, park{715, 55}, inPark{725, 55}, otherPark{115, 55};
+        const auto check = [&](const std::vector<Place> &places, const std::vector<Place> &expected) {
+            const RouteSolver::Solution way = solve(map, request(places));
+            bool ret = way.route.status == RouteStatus::Done && startsAt(way.route, expected.front());
+            for (std::size_t i = 1; i < expected.size(); ++i)
+                ret &= endsAt(way.route, expected[i], static_cast<int>(i) - 1);
+            return ret && way.otherStart == (places.front().north > 50);
+        };
+        QVERIFY(check({street, park}, {{300, 0}, {715, 0}}));
+        QVERIFY(check({park, street}, {{715, 0}, {300, 0}}));
+        QVERIFY(check({otherPark, park}, {{115, 0}, {715, 0}}));
+        QVERIFY(check({street, park, inPark}, {{300, 0}, {715, 0}, {725, 0}}));
+        QVERIFY(check({otherPark, street, park}, {{115, 0}, {300, 0}, {715, 0}}));
+        /* the next car park is closer than the road */
+        add(*map, {{800, 110}, {830, 110}});
+        add(*map, {{900, 110}, {930, 110}});
+        QVERIFY(check({{820, 112}, {925, 112}}, {{820, 0}, {925, 0}}));
+    }
+
+    /** Two parts of nearly the same size, none of them is the right one */
+    void knowsPartsOfTheSameSize() {
+        const auto networks = [](double length) {
+            auto map = std::make_shared<StreetNetwork>();
+            add(*map, {{0, 0}, {length, 0}});
+            add(*map, {{length, 0}, {length, -500}});
+            add(*map, {{0, 200}, {length, 200}});
+            add(*map, {{length, 200}, {length, 690}});
+            return map;
+        };
+        const Place south{500, 10}, north{2500, 190};
+        /* the destination is moved, the vehicle is where it is */
+        const std::shared_ptr<StreetNetwork> small = networks(4000);
+        RouteSolver::Solution route = solve(small, request({south, north}));
+        QCOMPARE(route.route.status, RouteStatus::Done);
+        QVERIFY(!route.otherStart && startsAt(route.route, {500, 0}) && endsAt(route.route, {2500, 0}));
+        /* nobody has to leave his street for a smaller part, so it is the vehicle now */
+        route = solve(small, request({north, south}));
+        QCOMPARE(route.route.status, RouteStatus::Done);
+        QVERIFY(route.otherStart && startsAt(route.route, {2500, 0}) && endsAt(route.route, {500, 0}));
+        /* it isn't certain that there is no way for larger parts, so nothing is moved */
+        const std::shared_ptr<StreetNetwork> large = networks(RouteSolver::max_part_length);
+        QCOMPARE(solve(large, request({south, north})).route.status, RouteStatus::NotFound);
+        QCOMPARE(solve(large, request({north, south})).route.status, RouteStatus::NotFound);
+    }
+
     void hasNoRouteToAnIsland() {
         const auto map = town();
-        const Place start{500, 10};
-        /* small, but far away */
+        const Place start{1500, 10}, island{1200, 1210};
+        const auto isFound = [&](Place from, Place to) {
+            const RouteResult there = solve(map, request({from, to})).route,
+                              back = solve(map, request({to, from})).route;
+            /* both ways are the same */
+            Q_ASSERT(there.status == back.status);
+            return there.status == RouteStatus::Done;
+        };
+        /* too far away for a car park */
         add(*map, {{2000, 2500}, {2200, 2500}});
-        QCOMPARE(solve(map, request({start, {2100, 2500}})).route.status, RouteStatus::NotFound);
-        QCOMPARE(solve(map, request({{2100, 2500}, start})).route.status, RouteStatus::NotFound);
+        QVERIFY(!isFound(start, {2100, 2500}));
         QCOMPARE(solve(map, request({{2100, 2510}, {2150, 2510}})).route.status, RouteStatus::Done);
-        /* near the other streets, but it is a village */
-        for (int i = 0; i < 6; ++i) {
-            add(*map, {{500 + i * 200.0, 1300}, {700 + i * 200.0, 1300}});
-            add(*map, {{500 + i * 200.0, 1300}, {500 + i * 200.0, 1500}});
-        }
-        QCOMPARE(solve(map, request({start, {900, 1310}})).route.status, RouteStatus::NotFound);
-        QCOMPARE(solve(map, request({{900, 1310}, start})).route.status, RouteStatus::NotFound);
-        /* with a ferry */
-        add(*map, {{1000, 800}, {900, 1300}}, AF_ALL, type_ferry);
-        QCOMPARE(solve(map, request({start, {900, 1310}})).route.status, RouteStatus::Done);
+        /* 400 m from the next street */
+        add(*map, {{1100, 1200}, {1300, 1200}});
+        QVERIFY(isFound(start, island));
+        /* the land is on the left of a coast */
+        add(*map, {{9000, 900}, {-9000, 900}}, AF_ALL, type_water_line);
+        QVERIFY(isFound(start, island));
+        add(*map, {{-9000, 1100}, {9000, 1100}}, AF_ALL, type_water_line);
+        QVERIFY(!isFound(start, island));
+        QCOMPARE(solve(map, request({{1110, 1210}, {1290, 1210}})).route.status, RouteStatus::Done);
+        add(*map, {{1000, 800}, {1100, 1200}}, AF_ALL, type_ferry);
+        QVERIFY(isFound(start, island));
+    }
+
+    /** The street on the other side of a river is closer, but nobody gets across */
+    void staysOnItsSideOfTheWater() {
+        const auto map = town();
+        add(*map, {{1400, 150}, {1450, 150}});
+        const Place start{3500, 10}, end{1420, 160};
+        QVERIFY(endsAt(solve(map, request({start, end})).route, {1420, 0}));
+        add(*map, {{-900, 50}, {1900, 50}, {1900, 100}, {-900, 100}}, AF_ALL, type_poly_water);
+        const RouteResult route = solve(map, request({start, end})).route;
+        QCOMPARE(route.status, RouteStatus::Done);
+        QVERIFY(endsAt(route, {1000, 160}));
     }
 
     void findsTheWater() {
@@ -227,6 +310,52 @@ class TestUnconnectedStreets : public QObject {
         /* the sea is in the east */
         QVERIFY(isBetween({560, 0}, {650, 0}) && !isBetween({650, 0}, {560, 0}));
         QVERIFY(!isBetween({450, 0}, {550, 0}) && !isBetween({650, 0}, {700, 0}));
+    }
+
+    /** It is always better than no route */
+    void usesAStreetToAvoidIfNecessary() {
+        for (const auto &[kind, type, flags] :
+             {std::tuple(RoadKind::Toll, type_street_4_land, AF_ALL | AF_TOLL),
+              std::tuple(RoadKind::Motorway, type_highway_land, AF_ALL)}) {
+            const auto map = town();
+            add(*map, {{5000, 0}, {8000, 0}}, flags, type);
+            RouteRequest way = request({{500, 5}, {7500, 10}});
+            const RouteSolver::Solution free = solve(map, way);
+            QVERIFY(endsAt(free.route, {7500, 0}));
+            way.options.avoid = kind;
+            QVERIFY(endsAt(solve(map, way).route, {7500, 0}));
+            /* it is closer than 100 m, but it isn't connected */
+            add(*map, {{7480, 60}, {7520, 60}});
+            const RouteSolver::Solution route = solve(map, way);
+            QCOMPARE(route.route.status, RouteStatus::Done);
+            QVERIFY(endsAt(route.route, {7500, 0}));
+            QCOMPARE(route.route.totalDistance, free.route.totalDistance);
+            /* but another one is still better, if it isn't too far away */
+            add(*map, {{5000, 0}, {5000, 90}});
+            add(*map, {{5000, 90}, {8000, 90}});
+            QVERIFY(endsAt(solve(map, way).route, {7500, 90}));
+        }
+    }
+
+    /** The only entry of a car park is closed for one vehicle, but not for the other one */
+    void knowsTheVehicle() {
+        const auto map = town();
+        add(*map, {{1500, 100}, {1500, 0}}, AF_ALL & ~AF_MOTORIZED_FAST);
+        add(*map, {{1000, 0}, {1500, 0}});
+        add(*map, {{1500, 100}, {1600, 100}});
+        for (const VehicleProfile &profile : {m_car, m_bike}) {
+            const bool isBike = profile.name == "bike";
+            RouteRequest way = request({{3500, 10}, {1600, 110}});
+            way.profile = profile;
+            RouteSolver::Solution route = solve(map, way);
+            QCOMPARE(route.route.status, RouteStatus::Done);
+            QVERIFY(endsAt(route.route, {1600, isBike ? 100.0 : 0.0}));
+            std::swap(way.start.point, way.waypoints.front().point);
+            route = solve(map, way);
+            QCOMPARE(route.route.status, RouteStatus::Done);
+            QCOMPARE(route.otherStart, !isBike);
+            QVERIFY(startsAt(route.route, {1600, isBike ? 100.0 : 0.0}));
+        }
     }
 
     void doesNotEndOnAFerryOrAMotorway() {

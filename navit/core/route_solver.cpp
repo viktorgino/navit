@@ -1,13 +1,16 @@
 #include "core/route_solver.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <utility>
 
 #include "core/geometry.h"
 #include "core/street_flags.h"
+#include "core/water_areas.h"
 
 namespace {
 
@@ -21,6 +24,8 @@ constexpr RoadKinds kNoDestinations = RoadKind::Toll | RoadKind::Motorway | Road
 constexpr double kOtherStreetDistance = 100;
 /** What a place isn't moved to if its own street isn't connected. Nobody gets from there to the place. */
 constexpr RoadKinds kNotInstead = RoadKind::Motorway | RoadKind::Ferry;
+/** The vehicle really is where the route starts, so another place is moved instead if it isn't much farther */
+constexpr int kStartFactor = 2;
 
 /** Whether the size, the weight and the goods of the vehicle are allowed */
 bool fits(const VehicleProfile &profile, const RouteGraph::EdgeData &edge) {
@@ -149,109 +154,251 @@ int RouteSolver::searchCost(uint32_t index, int length, int direction) const {
     return static_cast<int>(std::min<int64_t>(ret + int64_t{ret} * extra.percent / 100 + extra.fixed, kInf - 1));
 }
 
-const std::optional<RouteSolver::Endpoint> &RouteSolver::endpoint(std::size_t index) {
+const std::optional<RouteSolver::Endpoint> &RouteSolver::endpoint(
+    std::size_t index, const std::atomic<bool> *canceled) {
     if (m_endpoints.empty()) {
         const std::vector<Point2i> points = m_request.points();
         for (std::size_t i = 0; i < points.size(); ++i)
             m_endpoints.push_back(i ? findDestination(points[i]) : findEndpoint(points[i], m_request.start.street));
-        connectEndpoints(points);
+        connectEndpoints(points, canceled);
     }
     return m_endpoints[index];
 }
 
-/** Use other streets where it is certain that there is no route otherwise */
-void RouteSolver::connectEndpoints(const std::vector<Point2i> &points) {
-    if (!std::ranges::all_of(m_endpoints, [](const auto &endpoint) { return endpoint.has_value(); })) return;
-    /* the places before and after another one may be on the same small part, they have to follow it */
-    bool changed = true;
-    for (std::size_t round = 0; changed && round <= points.size(); ++round) {
-        changed = false;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            if (isConnected(i, *m_endpoints[i])) continue;
-            const std::optional<Endpoint> other = findConnected(i, points[i]);
-            if (!other) continue;
-            m_endpoints[i] = other;
-            m_otherStart |= i == 0;
-            changed = true;
+/**
+ * The streets that can be used for one place, beginning with the closest one
+ *
+ * Of the ones with the same connections only the best is a choice.
+ */
+class RouteSolver::Choices {
+   public:
+    /**
+     * @param first The closest street
+     * @param isStart, isEnd Whether nothing leads to this place, or from it
+     */
+    Choices(
+        const RouteSolver &solver, Point2i place, const Endpoint &first, bool isStart, bool isEnd,
+        std::array<LargeParts, 2> &known)
+        : m_solver(solver), m_place(place), m_isStart(isStart), m_isEnd(isEnd), m_known(known) {
+        m_found.push_back(connections(first));
+    }
+
+    const std::vector<Choice> &found() const { return m_found; }
+
+    /** Look for more, but not for worse ones than `maxCost`. A place that leads to many streets keeps its own one. */
+    void find(double maxCost, const std::atomic<bool> *canceled) {
+        if (!m_found.front().to && !m_found.front().from) return;
+        if (!std::exchange(m_isCollected, true)) collect();
+        for (; m_next < m_others.size() && m_others[m_next].cost <= maxCost; ++m_next) {
+            if (canceled && canceled->load(std::memory_order_relaxed)) return;
+            const Other &other = m_others[m_next];
+            if (std::ranges::any_of(m_found, [&](const Choice &c) { return isInBothParts(c, other.edge); })) continue;
+            Choice choice = connections(m_solver.endpointAt(other.edge, other.place));
+            const int length = partLength(choice);
+            const bool isLarge = length == max_part_length;
+            /* nobody has to leave his street for a smaller car park, the other place can be moved */
+            if (length < partLength(m_found.front()) || (isLarge && m_hasLarge)) continue;
+            if (isAcrossWater(choice.endpoint.projected, canceled)) continue;
+            m_hasLarge |= isLarge;
+            choice.cost += other.cost;
+            m_found.push_back(std::move(choice));
         }
+    }
+
+   private:
+    struct Other {
+        uint32_t edge;
+        ClosestPoint place;
+        double cost;
+    };
+
+    const RouteSolver &m_solver;
+    const Point2i m_place;
+    const bool m_isStart, m_isEnd;
+    std::array<LargeParts, 2> &m_known;
+    std::vector<Choice> m_found;
+    bool m_hasLarge = false;
+    bool m_isCollected = false;
+    std::vector<Other> m_others; /**< Sorted by the cost */
+    std::size_t m_next = 0;      /**< The first of them that wasn't looked at */
+    std::optional<WaterAreas> m_water;
+
+    Choice connections(const Endpoint &endpoint) const {
+        Choice ret{.endpoint = endpoint};
+        if (!m_isStart) ret.to = m_solver.smallPart(endpoint.edge, -1, m_known[0]);
+        if (!m_isEnd) ret.from = m_solver.smallPart(endpoint.edge, 1, m_known[1]);
+        /* Otherwise a place would be moved to the next car park instead of the road behind it. All places of a route
+         * are on the same part, so each one has a share of this. */
+        const double missing = 1 - static_cast<double>(partLength(ret)) / max_part_length;
+        ret.cost = max_other_distance * missing / static_cast<double>(m_solver.m_endpoints.size());
+        return ret;
+    }
+
+    /** Of the smaller one, not more than #max_part_length */
+    static int partLength(const Choice &choice) {
+        int ret = max_part_length;
+        for (const std::optional<Part> *part : {&choice.to, &choice.from}) {
+            if (*part) ret = std::min(ret, (*part)->length);
+        }
+        return ret;
+    }
+
+    /** A street that can be reached from another one and leads back to it has the same connections */
+    bool isInBothParts(const Choice &choice, uint32_t edge) const {
+        return (m_isStart || (choice.to && choice.to->edges.contains(edge))) &&
+               (m_isEnd || (choice.from && choice.from->edges.contains(edge)));
+    }
+
+    double distance(Point2i p) const { return map_distance(m_solver.m_graph->pro, m_place, p); }
+
+    /** All streets that aren't too far away */
+    void collect() {
+        const RouteGraph &graph = *m_solver.m_graph;
+        const double usual = distance(m_found.front().endpoint.projected);
+        const RoadKinds unwanted = m_isStart ? RoadKinds() : m_solver.m_request.options.avoid & kNoDestinations;
+        std::optional<Other> closest;
+        for (uint32_t i = 0; i < graph.edges.size(); ++i) {
+            const RouteGraph::EdgeData &edge = graph.edges[i];
+            if (m_solver.weightSpeed(edge, 1) <= 0 && m_solver.weightSpeed(edge, -1) <= 0) continue;
+            const std::optional<ClosestPoint> place = closest_point(line(graph, edge), m_place);
+            if (!place) continue;
+            const double farther = distance(place->point) - usual;
+            if (farther > max_other_distance) continue;
+            const RoadKinds kinds = road_kinds(edge.item.type, edge.flags);
+            Other other{i, *place, std::max(farther, 0.0) * (m_isStart ? kStartFactor : 1)};
+            if (kinds & unwanted) other.cost += kOtherStreetDistance;
+            if (!closest || place->distance_squared < closest->place.distance_squared) closest = other;
+            if (!(kinds & kNotInstead)) m_others.push_back(other);
+        }
+        /* it was only left out because the driver wants to avoid it, see findDestination() */
+        if (closest) {
+            const RouteGraph::EdgeData &edge = graph.edges[closest->edge];
+            closest->cost += max_other_distance;
+            if (road_kinds(edge.item.type, edge.flags) & kNotInstead) m_others.push_back(*closest);
+        }
+        /* in the same order as findEndpoint() if they are equal */
+        std::ranges::stable_sort(m_others, [](const Other &a, const Other &b) {
+            return std::pair(a.cost, a.place.distance_squared) < std::pair(b.cost, b.place.distance_squared);
+        });
+    }
+
+    bool isAcrossWater(Point2i other, const std::atomic<bool> *canceled) {
+        const RouteGraph &graph = *m_solver.m_graph;
+        const Endpoint &first = m_found.front().endpoint;
+        /* the place may be in a building at the water, but a ferry is on it */
+        const Point2i from = graph.edges[first.edge].item.type == type_ferry ? m_place : first.projected;
+        if (!m_water) {
+            CoordRect area = CoordRect::at(m_place);
+            area.extend(from);
+            for (const Other &street : m_others) area.extend(street.place.point);
+            m_water.emplace(graph.maps, area, graph.pro, canceled);
+        }
+        return m_water->isBetween(from, other);
+    }
+};
+
+/** Use other streets where it is certain that there is no route otherwise */
+void RouteSolver::connectEndpoints(const std::vector<Point2i> &points, const std::atomic<bool> *canceled) {
+    if (!std::ranges::all_of(m_endpoints, [](const auto &endpoint) { return endpoint.has_value(); })) return;
+    std::array<LargeParts, 2> known;
+    std::vector<Choices> places;
+    places.reserve(points.size());
+    for (std::size_t i = 0; i < points.size(); ++i)
+        places.emplace_back(*this, points[i], *m_endpoints[i], i == 0, i + 1 == points.size(), known);
+    bool isDone = true;
+    for (std::size_t i = 1; i < places.size(); ++i)
+        isDone &= isConnected(places[i - 1].found().front(), places[i].found().front());
+    if (isDone) return;
+
+    /* the best way to a choice is over one of the place before */
+    struct Way {
+        double cost;
+        std::size_t previous;
+    };
+    constexpr double none = std::numeric_limits<double>::infinity();
+    constexpr double all = max_other_distance * (kStartFactor + 1) + kOtherStreetDistance;
+    for (const double maxCost : {max_other_distance / 10, max_other_distance / 3, all}) {
+        for (Choices &place : places) place.find(maxCost, canceled);
+        if (canceled && canceled->load(std::memory_order_relaxed)) return;
+        std::vector<std::vector<Way>> ways(places.size());
+        for (const Choice &choice : places.front().found()) ways.front().push_back({choice.cost, 0});
+        for (std::size_t i = 1; i < places.size(); ++i) {
+            for (const Choice &choice : places[i].found()) {
+                Way best{none, 0};
+                for (std::size_t k = 0; k < ways[i - 1].size(); ++k) {
+                    const double cost = ways[i - 1][k].cost + choice.cost;
+                    if (cost < best.cost && isConnected(places[i - 1].found()[k], choice)) best = {cost, k};
+                }
+                ways[i].push_back(best);
+            }
+        }
+        const auto last = std::ranges::min_element(ways.back(), {}, &Way::cost);
+        /* a street that wasn't looked at yet may be better */
+        if (last->cost > (maxCost < all ? maxCost : std::numeric_limits<double>::max())) continue;
+        auto chosen = static_cast<std::size_t>(std::distance(ways.back().begin(), last));
+        for (std::size_t i = places.size(); i-- > 0;) {
+            m_endpoints[i] = places[i].found()[chosen].endpoint;
+            if (i == 0) m_otherStart = chosen != 0;
+            chosen = ways[i][chosen].previous;
+        }
+        return;
     }
 }
 
-bool RouteSolver::isConnected(std::size_t index, const Endpoint &endpoint) const {
-    const auto leadsTo = [&](const Endpoint &other, int way) {
-        const std::optional<Edges> part = smallPart(endpoint.edge, way);
-        if (!part || part->contains(other.edge)) return true;
-        /* without leaving the street */
-        const int length = (other.fromStart - endpoint.fromStart) * way;
-        const RouteGraph::EdgeData &edge = m_graph->edges[endpoint.edge];
-        return endpoint.edge == other.edge &&
-               ((length >= 0 && weightSpeed(edge, 1) > 0) || (length <= 0 && weightSpeed(edge, -1) > 0));
-    };
-    return (index == 0 || leadsTo(*m_endpoints[index - 1], -1)) &&
-           (index + 1 == m_endpoints.size() || leadsTo(*m_endpoints[index + 1], 1));
+bool RouteSolver::isConnected(const Choice &from, const Choice &to) const {
+    const Endpoint &a = from.endpoint, &b = to.endpoint;
+    if ((!from.from || from.from->edges.contains(b.edge)) && (!to.to || to.to->edges.contains(a.edge))) return true;
+    /* without leaving the street */
+    const RouteGraph::EdgeData &edge = m_graph->edges[a.edge];
+    return a.edge == b.edge && ((a.fromStart <= b.fromStart && weightSpeed(edge, 1) > 0) ||
+                                (a.fromStart >= b.fromStart && weightSpeed(edge, -1) > 0));
 }
 
 /** Uses the streets and the turn restrictions in the same way as solveLeg() */
-std::optional<RouteSolver::Edges> RouteSolver::smallPart(uint32_t edge, int way) const {
+std::optional<RouteSolver::Part> RouteSolver::smallPart(uint32_t edge, int way, LargeParts &known) const {
     const RouteGraph &graph = *m_graph;
-    struct Move {
-        uint32_t edge;
-        int direction; /**< In which the vehicle drives there, also if the search goes against it */
-    };
-    Edges ret;
+    Part ret;
     std::vector<Move> open;
-    std::unordered_set<uint64_t> known;
-    int length = 0;
+    std::unordered_set<uint64_t> found;
     const auto isUsable = [&](Move move) { return weightSpeed(graph.edges[move.edge], move.direction) > 0; };
-    for (const int direction : {1, -1}) {
-        if (const Move move{edge, direction}; isUsable(move)) open.push_back(move);
-    }
-    while (!open.empty()) {
-        const Move move = open.back();
-        open.pop_back();
-        const RouteGraph::EdgeData &street = graph.edges[move.edge];
-        const bool toEnd = move.direction * way > 0;
-        const uint32_t via = toEnd ? street.endNode : street.startNode;
-        const uint32_t behind = toEnd ? street.startNode : street.endNode;
-        for (uint32_t i = graph.edgeOffsets[via]; i < graph.edgeOffsets[via + 1]; ++i) {
-            const RouteGraph::HalfEdge &half = graph.halfEdges[i];
-            const Move next{half.edgeIdx, half.dir * way};
-            const uint32_t from = way > 0 ? behind : half.toNode, to = way > 0 ? half.toNode : behind;
-            if (!isUsable(next) || !graph.isTurnAllowed(from, via, to)) continue;
-            if (!known.insert(uint64_t{next.edge} * 2 + (next.direction > 0)).second) continue;
-            open.push_back(next);
-            /* a ferry is long, but there are no places on it */
-            const RouteGraph::EdgeData &other = graph.edges[next.edge];
-            if (ret.insert(next.edge).second && other.item.type != type_ferry) length += other.length;
-            if (length > max_part_length) return std::nullopt;
+    /* The closest streets first, they are the ones that are known. Returns `false` if there are too many. */
+    std::size_t next = 0;
+    const auto follow = [&] {
+        for (; next < open.size(); ++next) {
+            const Move move = open[next];
+            const RouteGraph::EdgeData &street = graph.edges[move.edge];
+            const bool toEnd = move.direction * way > 0;
+            const uint32_t via = toEnd ? street.endNode : street.startNode;
+            const uint32_t behind = toEnd ? street.startNode : street.endNode;
+            for (uint32_t i = graph.edgeOffsets[via]; i < graph.edgeOffsets[via + 1]; ++i) {
+                const RouteGraph::HalfEdge &half = graph.halfEdges[i];
+                const Move other{half.edgeIdx, half.dir * way};
+                const uint32_t from = way > 0 ? behind : half.toNode, to = way > 0 ? half.toNode : behind;
+                if (!isUsable(other) || !graph.isTurnAllowed(from, via, to)) continue;
+                if (known.contains(other.key())) return false;
+                if (!found.insert(other.key()).second) continue;
+                open.push_back(other);
+                /* a ferry is long, but there are no places on it */
+                const RouteGraph::EdgeData &data = graph.edges[other.edge];
+                if (ret.edges.insert(other.edge).second && data.item.type != type_ferry) ret.length += data.length;
+                if (ret.length > max_part_length) return false;
+            }
         }
+        return true;
+    };
+    const Move moves[] = {{edge, 1}, {edge, -1}};
+    for (const Move &move : moves) {
+        if (known.contains(move.key())) return std::nullopt;
+    }
+    for (const Move &move : moves) {
+        if (!isUsable(move)) continue;
+        const bool isFirst = open.empty();
+        open.push_back(move);
+        if (follow()) continue;
+        if (isFirst) known.insert(move.key());
+        return std::nullopt;
     }
     return ret;
-}
-
-std::optional<RouteSolver::Endpoint> RouteSolver::findConnected(std::size_t index, Point2i target) const {
-    struct Candidate {
-        uint32_t edge;
-        ClosestPoint place;
-    };
-    const RoadKinds without = kNotInstead | (index ? m_request.options.avoid & kNoDestinations : RoadKinds());
-    const double limit = map_distance(m_graph->pro, target, m_endpoints[index]->projected) + max_other_distance;
-    std::vector<Candidate> candidates;
-    for (uint32_t i = 0; i < m_graph->edges.size(); ++i) {
-        const RouteGraph::EdgeData &edge = m_graph->edges[i];
-        if (road_kinds(edge.item.type, edge.flags) & without) continue;
-        if (weightSpeed(edge, 1) <= 0 && weightSpeed(edge, -1) <= 0) continue;
-        const std::optional<ClosestPoint> place = closest_point(line(*m_graph, edge), target);
-        if (!place) continue;
-        if (map_distance(m_graph->pro, target, place->point) <= limit) candidates.push_back({i, *place});
-    }
-    /* in the same order as findEndpoint() */
-    std::ranges::stable_sort(candidates, {}, [](const Candidate &c) { return c.place.distance_squared; });
-    for (const Candidate &candidate : candidates) {
-        const Endpoint ret = endpointAt(candidate.edge, candidate.place);
-        if (isConnected(index, ret)) return ret;
-    }
-    return std::nullopt;
 }
 
 /** The closest street, or another one that is nearly as close if the driver wants to avoid it. The start isn't a matter
@@ -482,7 +629,7 @@ RouteSolver::Solution RouteSolver::solve(const std::atomic<bool> *canceled, std:
         int direction = m_request.start.streetDirection;
         for (std::size_t leg = 0; leg < legs; ++leg) {
             if (isCanceled()) return ret;
-            const std::optional<Endpoint> &from = endpoint(leg), &to = endpoint(leg + 1);
+            const std::optional<Endpoint> &from = endpoint(leg, canceled), &to = endpoint(leg + 1, canceled);
             if (leg == 0 && m_otherStart) {
                 /* it is the one on the street of the vehicle */
                 direction = 0;
