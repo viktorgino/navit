@@ -85,6 +85,16 @@ class TestGui : public QObject {
         QVERIFY(findItem(view));
     }
 
+    /** Where there are three routes, see GuiFixture::addRoads() */
+    void parkInTheVillage() {
+        /* a vehicle that stands at the same place as the last one has no position, see ReturnFixture::start() */
+        QVERIFY(m_navit->setVehicle("Too fast"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(
+            m_navit->getVehicleState().valid && std::abs(m_navit->getVehicleState().position.lat - 51.5) < 0.01);
+    }
+
     /** Drive along Hauptstraße, once per second */
     static std::vector<GeoCoord> track() {
         std::vector<GeoCoord> ret;
@@ -1288,12 +1298,8 @@ class TestGui : public QObject {
     void choosesARoute() {
         QFETCH(QByteArray, view);
         showView(view);
-        /* a vehicle that stands at the same place as the last one has no position, see ReturnFixture::start() */
-        QVERIFY(m_navit->setVehicle("Too fast"));
-        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
-        QVERIFY(m_navit->setVehicle("Village"));
-        QTRY_VERIFY(
-            m_navit->getVehicleState().valid && std::abs(m_navit->getVehicleState().position.lat - 51.5) < 0.01);
+        parkInTheVillage();
+        if (QTest::currentTestFailed()) return;
         QQuickItem *preview = findItem("RoutePreview"), *map = findItem(view);
         const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
         QVERIFY(preview && map && routes);
@@ -1338,8 +1344,18 @@ class TestGui : public QObject {
         m_gui.click(rows()[2]);
         QTRY_COMPARE(routes->currentRow(), 2);
         QTRY_VERIFY(rows()[2]->property("current").toBool() && !rows()[0]->property("current").toBool());
+        /* the instructions are for this one */
+        const auto *state = m_layout->findChild<NavigationState *>();
+        const auto next_turn = [&] { return state->directions().value(0); };
+        const auto distance = [&](int row) {
+            return routes->data(routes->index(row), NavitAlternativesModel::DistanceRole).toString();
+        };
+        QTRY_VERIFY(next_turn().contains("right"));
+        QTRY_COMPARE(state->distance(), distance(2));
         m_gui.click(labels()[1]);
         QTRY_COMPARE(routes->currentRow(), 1);
+        QTRY_VERIFY(next_turn().contains("left"));
+        QTRY_COMPARE(state->distance(), distance(1));
         QTest::mouseClick(m_window, Qt::LeftButton, {}, (position_of(51.5, 2.03) + QPointF(0, 5)).toPoint());
         QTRY_COMPARE(routes->currentRow(), 0);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, position_of(51.4885, 2.07).toPoint() + QPoint(0, 60));
@@ -1372,15 +1388,19 @@ class TestGui : public QObject {
         QVERIFY(m_gui.findButton("Avoid (1)"));
         m_window->grabWindow();
         QCOMPARE(places(), before);
-        /* a finger that was on its way to one of the last ones */
+        /* a finger that is on one of the last ones, and is lifted when there are others */
+        QTest::qWait(450);
+        const QPoint finger = rect(rows()[1]).center().toPoint();
+        resets.clear();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, finger);
+        CoreThread::run([&] { m_navit->setAvoided(RoadKind::Toll, false); }, true);
+        QTRY_VERIFY(!resets.isEmpty() && !routes->isCalculating() && routes->count() == 3);
+        QTest::qWait(450);
         QSignalSpy chosen(routes, SIGNAL(currentRowChanged()));
-        QVERIFY(QMetaObject::invokeMethod(
-            const_cast<NavitAlternativesModel *>(routes), "modelReset", Qt::DirectConnection));
-        m_gui.click(rows()[1]);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, finger);
         CoreThread::run([] {}, true);
         QCoreApplication::processEvents();
         QCOMPARE(chosen.size(), 0);
-        CoreThread::run([&] { m_navit->setAvoided(RoadKind::Toll, false); }, true);
 
         /* a trip that hasn't started ends, and one that has started goes on */
         m_gui.click(m_gui.findButton("Cancel"));
@@ -1410,6 +1430,72 @@ class TestGui : public QObject {
         QTRY_COMPARE(m_layout->state(), "");
         QVERIFY(m_navit->setVehicle("Demo"));
         waitForTheDrawers();
+    }
+
+    /** Each switch is for its own kind of road, and there is a new route with it */
+    void avoidsEachKindOfRoad() {
+        parkInTheVillage();
+        if (QTest::currentTestFailed()) return;
+        const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
+        struct pcoord end = place(51.5, 2.109);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(routes->count(), 3);
+        QQuickItem *preview = findItem("RoutePreview");
+        QVERIFY(QTest::qWaitFor([&] { return preview->opacity() == 1; }));
+        m_gui.click(m_gui.findButton("Avoid..."));
+        const auto calculated = [&](RoadKinds kinds) {
+            const auto route = m_navit->get_route()->result();
+            return !route->segments.empty() && route->options.avoid == kinds;
+        };
+        const QStringList names{
+            "Avoid tolls", "Avoid motorways", "Avoid ferries", "Avoid unpaved roads", "Avoid seasonal roads"};
+        QCOMPARE(names.size(), qsizetype(all_road_kinds.size()));
+        for (qsizetype i = 0; i < names.size(); i++) {
+            const RoadKinds kinds = all_road_kinds[i];
+            const QQuickItem *option = GuiFixture::findItems(preview, "SwitchRow").value(i);
+            QVERIFY(option);
+            QCOMPARE(option->property("name").toString(), names[i]);
+            QVERIFY(!option->property("active").toBool());
+            m_gui.click(option);
+            QTRY_VERIFY(calculated(kinds));
+            QCOMPARE(m_navit->getRouteOptions().avoid, kinds);
+            QTRY_VERIFY(option->property("active").toBool());
+            m_gui.click(option);
+            QTRY_VERIFY(calculated({}));
+            QTRY_VERIFY(!option->property("active").toBool());
+        }
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_layout->state(), "");
+        QVERIFY(m_navit->setVehicle("Demo"));
+    }
+
+    void tellsThatThereIsNoRoute() {
+        parkInTheVillage();
+        if (QTest::currentTestFailed()) return;
+        QQuickItem *preview = findItem("RoutePreview");
+        const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
+        /* the other part of the map, no street leads there */
+        struct pcoord far = place(48.1030, 11.5031), end = place(51.5, 2.109);
+        m_navit->set_destination(&far, "Hafenweg 3", 1);
+        QTRY_COMPARE(preview->property("message").toString(), "No route found");
+        QVERIFY(QTest::qWaitFor([&] { return preview->opacity() == 1; }));
+        QVERIFY(!m_gui.findButton("Start")->isEnabled());
+        QCOMPARE(routes->count(), 0);
+        /* another destination has one */
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(routes->count(), 3);
+        QCOMPARE(preview->property("message").toString(), "");
+        QVERIFY(m_gui.findButton("Start")->isEnabled());
+        m_gui.click(m_gui.findButton("Cancel"));
+        QTRY_VERIFY(m_layout->findChild<RouteController *>()->destinations().isEmpty());
+        QTRY_COMPARE(m_layout->state(), "");
+
+        /* there is nothing to start, however the overview was opened */
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
+        QVERIFY(!m_gui.findButton("Start")->isEnabled());
+        m_gui.click(m_gui.findButton("Close"));
+        QCOMPARE(m_layout->state(), "");
+        QVERIFY(m_navit->setVehicle("Demo"));
     }
 
     void switchesTheLayout() {
