@@ -117,7 +117,9 @@ It needs a generator like Ninja that builds one configuration, and the headers o
 
 ``NAVIT_VALHALLA_DIR``
   Where the library is built and kept, by default ``valhalla`` in the build folder. Several build folders can use the same
-  one, then it is built once for each compiler and its options. Old versions in it are never deleted.
+  one, then it is built once for each compiler and its options. Let the first one finish before the next one is configured.
+  Old versions in it are never deleted, and the target ``clean`` doesn't delete the finished library either. If the folder
+  is deleted, the next build makes the library again.
 
 ``NAVIT_VALHALLA_SOURCE_DIR``, ``NAVIT_PROTOBUF_SOURCE_DIR``
   Folders with the sources, for builds without a network connection like the ones of Yocto or a distribution. Nothing is

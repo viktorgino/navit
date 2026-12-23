@@ -195,10 +195,38 @@ else()
 endif()
 
 add_library(navit_valhalla INTERFACE)
-if(EXISTS "${WORK}/finished")
+set(RESULT "${WORK}/finished" "${VALHALLA_LIBRARY}")
+if(NOT NAVIT_USE_SYSTEM_PROTOBUF)
+    list(APPEND RESULT "${PROTOBUF_LIBRARY}")
+endif()
+set(FINISHED TRUE)
+foreach(FILE ${RESULT})
+    if(NOT EXISTS "${FILE}")
+        set(FINISHED FALSE)
+    endif()
+endforeach()
+if(FINISHED)
     message(STATUS "Valhalla ${VALHALLA_VERSION}: ${PREFIX}")
+    # The rules for building it aren't there now. If somebody deletes it, CMake has to run again to make them.
+    set_property(
+        DIRECTORY
+        APPEND
+        PROPERTY CMAKE_CONFIGURE_DEPENDS ${RESULT})
 else()
     message(STATUS "Valhalla ${VALHALLA_VERSION}: will be built in ${WORK}, this takes some minutes")
+    if(EXISTS "${WORK}/finished")
+        # The library was deleted, but the steps that built it are still marked as done
+        file(REMOVE_RECURSE "${WORK}/finished" "${WORK}/stamp")
+    endif()
+    # The target "clean" deletes what the rules below make, also for the other builds that share the folder. So this
+    # file is changed when the library is finished: CMake runs again before anything else is done, and leaves the rules
+    # out.
+    set(FINISHED_HERE "${CMAKE_BINARY_DIR}/CMakeFiles/valhalla_finished.txt")
+    file(WRITE "${FINISHED_HERE}" "")
+    set_property(
+        DIRECTORY
+        APPEND
+        PROPERTY CMAKE_CONFIGURE_DEPENDS "${FINISHED_HERE}")
     set(COMMON_ARGUMENTS
         PREFIX
         "${WORK}"
@@ -265,7 +293,7 @@ else()
                 "-DLIST=${PREFIX}/third_party_headers.txt" -P "${CMAKE_CURRENT_LIST_DIR}/valhalla/check_headers.cmake"
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${WORK}/protobuf" "${WORK}/protobuf-build" "${WORK}/valhalla"
                 "${WORK}/valhalla-build"
-        COMMAND ${CMAKE_COMMAND} -E touch "${WORK}/finished"
+        COMMAND ${CMAKE_COMMAND} -E touch "${WORK}/finished" "${FINISHED_HERE}"
         DEPENDEES install)
     add_dependencies(navit_valhalla navit_valhalla_build)
 endif()
