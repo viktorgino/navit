@@ -3392,14 +3392,23 @@ msgstr[1] "%1 kilométer"
 msgid "a quarter of a mile|in"
 msgstr "negyed mérföld"
 
+msgid "a third of a mile|in"
+msgstr "harmad mérföld"
+
 msgid "half a mile|in"
 msgstr "fél mérföld"
+
+msgid "two thirds of a mile|in"
+msgstr "kétharmad mérföld"
 
 msgid "three quarters of a mile|in"
 msgstr "háromnegyed mérföld"
 
 msgid "one mile|in"
 msgstr "egy mérföld"
+
+msgid "one and a quarter miles|in"
+msgstr "egy és negyed mérföld"
 
 msgid "one and a half miles|in"
 msgstr "másfél mérföld"
@@ -3439,14 +3448,23 @@ msgstr[1] "%1 kilométer"
 msgid "a quarter of a mile|from"
 msgstr "negyed mérföld"
 
+msgid "a third of a mile|from"
+msgstr "harmad mérföld"
+
 msgid "half a mile|from"
 msgstr "fél mérföld"
+
+msgid "two thirds of a mile|from"
+msgstr "kétharmad mérföld"
 
 msgid "three quarters of a mile|from"
 msgstr "háromnegyed mérföld"
 
 msgid "one mile|from"
 msgstr "egy mérföld"
+
+msgid "one and a quarter miles|from"
+msgstr "egy és negyed mérföld"
 
 msgid "one and a half miles|from"
 msgstr "másfél mérföld"

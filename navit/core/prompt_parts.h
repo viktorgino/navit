@@ -12,7 +12,7 @@ struct NAVIT_CORE_EXPORT SpokenDistance {
     enum class Unit { Meters, Kilometers, Feet, Miles };
 
     Unit unit = Unit::Meters;
-    int quarters = 0; /**< Four times the number. Only a few parts of a kilometer or a mile are used. */
+    int twelfths = 0; /**< Twelve times the number, there are thirds and quarters of a mile */
 
     /** @param roughly Like somebody who speaks: 200 instead of 180 meters. There is more time to read a number. */
     static SpokenDistance from(int meters, bool imperial, bool roughly = true);

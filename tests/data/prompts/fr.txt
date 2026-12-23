@@ -56,35 +56,35 @@ THE SAME ROUTE WITH MILES
            Dans 6,9 mi, l'itinéraire se terminera à 1100 ft de votre destination
  The voice, and how far the vehicle is:
       0 m  L'itinéraire commence à 800 pieds d'ici
-      0 m  Dans trois quarts de mile, tournez à gauche sur Avenue Jean Jaurès
-    540 m  Dans un quart de mile, tournez à gauche sur Avenue Jean Jaurès
+      0 m  Dans deux tiers de mile, tournez à gauche sur Avenue Jean Jaurès
+    540 m  Dans un tiers de mile, tournez à gauche sur Avenue Jean Jaurès
     840 m  Dans 700 pieds, tournez à gauche sur Avenue Jean Jaurès
     990 m  Tournez à gauche sur Avenue Jean Jaurès
    1859 m  Dans 600 pieds, au rond-point, prenez la deuxième sortie sur D906
    1959 m  Dans 300 pieds, au rond-point, prenez la deuxième sortie sur D906
    2029 m  Au rond-point, prenez la deuxième sortie sur D906
    2063 m  Tournez à droite sur D906
-   2279 m  Dans un demi-mile, tournez à droite, direction Lyon
+   2279 m  Dans deux tiers de mile, tournez à droite, direction Lyon
    2879 m  Dans un quart de mile, tournez à droite, direction Lyon
    3179 m  Tournez à droite, direction Lyon
-   3977 m  Dans un quart de mile, insérez-vous à gauche sur A6
+   3977 m  Dans un tiers de mile, insérez-vous à gauche sur A6
    4277 m  Dans 700 pieds, insérez-vous à gauche sur A6
    4427 m  Insérez-vous à gauche sur A6
-   6925 m  Dans un mile, prenez la sortie à droite, direction Lyon
-   7925 m  Dans un demi-mile, prenez la sortie à droite, direction Lyon
+   6925 m  Dans un mile et quart, prenez la sortie à droite, direction Lyon
+   7925 m  Dans deux tiers de mile, prenez la sortie à droite, direction Lyon
    8625 m  Prenez la sortie à droite, direction Lyon
-   8932 m  Dans un quart de mile, tournez à droite sur Rue de la Paix
+   8932 m  Dans 1100 pieds, tournez à droite sur Rue de la Paix
    9077 m  Dans 600 pieds, tournez à droite sur Rue de la Paix
    9227 m  Tournez à droite sur Rue de la Paix
-   9442 m  Dans un quart de mile, tournez à gauche sur Avenue Jean Jaurès
+   9442 m  Dans un tiers de mile, tournez à gauche sur Avenue Jean Jaurès
    9742 m  Dans 600 pieds, tournez à gauche sur Avenue Jean Jaurès
    9892 m  Tournez à gauche sur Avenue Jean Jaurès
-   9949 m  Dans un quart de mile, vous arriverez à votre étape
+   9949 m  Dans un tiers de mile, vous arriverez à votre étape
   10249 m  Dans 600 pieds, vous arriverez à votre étape
   10399 m  Vous êtes arrivé à votre étape
-  10613 m  Dans un quart de mile, l'itinéraire se terminera à un quart de mile de votre destination
-  10913 m  Dans 600 pieds, l'itinéraire se terminera à un quart de mile de votre destination
-  11063 m  L'itinéraire se termine à un quart de mile de votre destination
+  10613 m  Dans un tiers de mile, l'itinéraire se terminera à 1100 pieds de votre destination
+  10913 m  Dans 600 pieds, l'itinéraire se terminera à 1100 pieds de votre destination
+  11063 m  L'itinéraire se termine à 1100 pieds de votre destination
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Continuez tout droit
@@ -221,9 +221,12 @@ DISTANCES (voice | screen)
   150 m, imperial                        | Dans 500 pieds, tournez à gauche | Dans 490 ft, tournez à gauche
   240 m, imperial                        | Dans 800 pieds, tournez à gauche | Dans 790 ft, tournez à gauche
   402 m, imperial                        | Dans un quart de mile, tournez à gauche | Dans 1320 ft, tournez à gauche
+  536 m, imperial                        | Dans un tiers de mile, tournez à gauche | Dans 0,3 mi, tournez à gauche
   805 m, imperial                        | Dans un demi-mile, tournez à gauche | Dans 0,5 mi, tournez à gauche
+  1073 m, imperial                       | Dans deux tiers de mile, tournez à gauche | Dans 0,7 mi, tournez à gauche
   1207 m, imperial                       | Dans trois quarts de mile, tournez à gauche | Dans 0,7 mi, tournez à gauche
   1609 m, imperial                       | Dans un mile, tournez à gauche | Dans 1,0 mi, tournez à gauche
+  2012 m, imperial                       | Dans un mile et quart, tournez à gauche | Dans 1,3 mi, tournez à gauche
   2414 m, imperial                       | Dans un mile et demi, tournez à gauche | Dans 1,5 mi, tournez à gauche
   3219 m, imperial                       | Dans 2 miles, tournez à gauche | Dans 2,0 mi, tournez à gauche
   4023 m, imperial                       | Dans deux miles et demi, tournez à gauche | Dans 2,5 mi, tournez à gauche
@@ -244,7 +247,7 @@ THE ROUTE BEGINS SOMEWHERE ELSE (voice)
   170 m, imperial                        | L'itinéraire commence à 600 pieds d'ici
   402 m, imperial                        | L'itinéraire commence à un quart de mile d'ici
   805 m, imperial                        | L'itinéraire commence à un demi-mile d'ici
-  1000 m, imperial                       | L'itinéraire commence à un demi-mile d'ici
+  1000 m, imperial                       | L'itinéraire commence à deux tiers de mile d'ici
   1207 m, imperial                       | L'itinéraire commence à trois quarts de mile d'ici
   1609 m, imperial                       | L'itinéraire commence à un mile d'ici
   2414 m, imperial                       | L'itinéraire commence à un mile et demi d'ici

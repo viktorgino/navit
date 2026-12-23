@@ -3376,14 +3376,23 @@ msgstr[1] "%1 kilomètres"
 msgid "a quarter of a mile|in"
 msgstr "un quart de mile"
 
+msgid "a third of a mile|in"
+msgstr "un tiers de mile"
+
 msgid "half a mile|in"
 msgstr "un demi-mile"
+
+msgid "two thirds of a mile|in"
+msgstr "deux tiers de mile"
 
 msgid "three quarters of a mile|in"
 msgstr "trois quarts de mile"
 
 msgid "one mile|in"
 msgstr "un mile"
+
+msgid "one and a quarter miles|in"
+msgstr "un mile et quart"
 
 msgid "one and a half miles|in"
 msgstr "un mile et demi"
@@ -3423,14 +3432,23 @@ msgstr[1] "%1 kilomètres"
 msgid "a quarter of a mile|from"
 msgstr "un quart de mile"
 
+msgid "a third of a mile|from"
+msgstr "un tiers de mile"
+
 msgid "half a mile|from"
 msgstr "un demi-mile"
+
+msgid "two thirds of a mile|from"
+msgstr "deux tiers de mile"
 
 msgid "three quarters of a mile|from"
 msgstr "trois quarts de mile"
 
 msgid "one mile|from"
 msgstr "un mile"
+
+msgid "one and a quarter miles|from"
+msgstr "un mile et quart"
 
 msgid "one and a half miles|from"
 msgstr "un mile et demi"

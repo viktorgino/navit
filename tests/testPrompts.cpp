@@ -235,10 +235,10 @@ class TestPrompts : public QObject {
 
         ret += "\nDISTANCES (voice | screen)\n";
         for (const bool imperial : {false, true}) {
-            const QList<int> meters =
-                imperial
-                    ? QList<int>{10, 30, 60, 150, 240, 402, 805, 1207, 1609, 2414, 3219, 4023, 4828, 19312, 80467}
-                    : QList<int>{10, 30, 80, 150, 300, 900, 1000, 1500, 2000, 2500, 3000, 12000, 21000, 45000, 130000};
+            const QList<int> meters = imperial ? QList<int>{10,   30,   60,   150,  240,  402,  536,  805,   1073,
+                                                            1207, 1609, 2012, 2414, 3219, 4023, 4828, 19312, 80467}
+                                               : QList<int>{10,   30,   80,   150,   300,   900,   1000,  1500,
+                                                            2000, 2500, 3000, 12000, 21000, 45000, 130000};
             for (const int distance : meters)
                 add(QStringLiteral("%1 m%2").arg(distance).arg(imperial ? ", imperial" : ""), {.action = Left},
                     distance, imperial);
@@ -491,14 +491,20 @@ class TestPrompts : public QObject {
                 if (distance.unit == SpokenDistance::Unit::Kilometers) unit = 1000;
                 if (distance.unit == SpokenDistance::Unit::Feet) unit = 1 / SpokenDistance::feetPerMeter;
                 if (distance.unit == SpokenDistance::Unit::Miles) unit = SpokenDistance::metersPerMile;
-                const double told = distance.quarters / 4. * unit;
-                QVERIFY2(std::abs(told - meters) <= std::max(5., 0.34 * meters), qPrintable(QString::number(meters)));
+                const double told = distance.twelfths / 12. * unit;
+                QVERIFY2(std::abs(told - meters) <= std::max(5., 0.2 * meters), qPrintable(QString::number(meters)));
                 QCOMPARE_GE(told, last); /* it never gets longer on the way */
                 last = told;
                 if (different.isEmpty() || different.last() != distance) different << distance;
             }
             QCOMPARE_LE(different.size(), 75);
         }
+        /* where maneuvers on big roads are announced, see navit.json */
+        const RouteManeuver left{.action = Left};
+        const PromptBuilder prompts;
+        QCOMPARE(prompts.spoken(left, 2000, true).text(), "In one and a quarter miles, turn left");
+        QCOMPARE(prompts.spoken(left, 1000, true).text(), "In two thirds of a mile, turn left");
+        QCOMPARE(prompts.spoken(left, 567, true).text(), "In a third of a mile, turn left");
     }
 
     void shownDistances() {

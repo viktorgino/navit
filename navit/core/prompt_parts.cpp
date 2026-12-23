@@ -49,8 +49,8 @@ QString counted(const char *text, int number) {
 
 QString distanceText(SpokenDistance distance) {
     using enum SpokenDistance::Unit;
-    const int number = distance.quarters / 4;
-    const bool isWhole = distance.quarters % 4 == 0;
+    const int number = distance.twelfths / 12;
+    const bool isWhole = distance.twelfths % 12 == 0;
     QString ret;
     switch (distance.unit) {
         case Meters:
@@ -59,7 +59,7 @@ QString distanceText(SpokenDistance distance) {
         case Kilometers:
             /* not all translations have a separator between the two numbers of "%d.%d kilometers" */
             if (isWhole) ret = counted("in one kilometer", number);
-            if (ret.isEmpty()) ret = filled("in %d meters", {QString::number(distance.quarters * 250)});
+            if (ret.isEmpty()) ret = filled("in %d meters", {QString::number(distance.twelfths * 1000 / 12)});
             break;
         case Feet:
             ret = filled("in %d feet", {QString::number(number)});
@@ -70,7 +70,7 @@ QString distanceText(SpokenDistance distance) {
                 ret = counted("in one mile", number);
             }
             else if (find("in %d.%d miles").contains(separated)) {
-                const int tenths = qRound(distance.quarters * 2.5);
+                const int tenths = qRound(distance.twelfths / 1.2);
                 ret = filled("in %d.%d miles", {QString::number(tenths / 10), QString::number(tenths % 10)});
             }
             break;
@@ -112,20 +112,23 @@ QString roadText(const RouteManeuver &maneuver, const QString &road) {
 }  // namespace
 
 SpokenDistance SpokenDistance::from(int meters, bool imperial, bool roughly) {
-    /* halves up to 3, then whole numbers, and longer distances only roughly */
-    const auto large = [&](Unit unit, double number) {
-        if (number < 2.75) return SpokenDistance{unit, 2 * roundTo(2 * number, 1)};
-        return SpokenDistance{unit, 4 * roundTo(number, !roughly || number < 20 ? 1 : number < 100 ? 5 : 10)};
+    /* the nearest one of a few parts, then whole numbers, and longer distances only roughly */
+    const auto large = [&](Unit unit, double number, std::initializer_list<int> parts) {
+        if (number < 2.75) {
+            const auto difference = [&](int twelfths) { return std::abs(12 * number - twelfths); };
+            return SpokenDistance{unit, std::ranges::min(parts, {}, difference)};
+        }
+        return SpokenDistance{unit, 12 * roundTo(number, !roughly || number < 20 ? 1 : number < 100 ? 5 : 10)};
     };
     if (imperial) {
-        const double feet = meters * feetPerMeter, miles = meters / metersPerMile;
-        if (feet < 1050) return {Unit::Feet, 4 * roundTo(feet, !roughly || feet < 95 ? 10 : feet < 475 ? 50 : 100)};
-        if (miles < 0.875) return {Unit::Miles, roundTo(4 * miles, 1)};
-        return large(Unit::Miles, miles);
+        const double feet = meters * feetPerMeter;
+        if (feet < 1150) return {Unit::Feet, 12 * roundTo(feet, !roughly || feet < 95 ? 10 : feet < 475 ? 50 : 100)};
+        /* the usual distances of the prompts are close to 2/3 and 1 1/4 of a mile */
+        return large(Unit::Miles, meters / metersPerMile, {3, 4, 6, 8, 9, 12, 15, 18, 24, 30});
     }
     if (meters < 950)
-        return {Unit::Meters, 4 * roundTo(meters, !roughly || meters < 95 ? 10 : meters < 275 ? 50 : 100)};
-    return large(Unit::Kilometers, meters / 1000.);
+        return {Unit::Meters, 12 * roundTo(meters, !roughly || meters < 95 ? 10 : meters < 275 ? 50 : 100)};
+    return large(Unit::Kilometers, meters / 1000., {12, 18, 24, 30});
 }
 
 bool PromptParts::areComplete() {

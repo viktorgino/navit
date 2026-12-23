@@ -103,7 +103,8 @@ struct Distances {
     Plural meters, feet;
     const char *kilometer, *oneAndAHalfKilometers, *twoAndAHalfKilometers;
     Plural kilometers;
-    const char *quarterMile, *halfMile, *threeQuartersMile, *mile, *oneAndAHalfMiles, *twoAndAHalfMiles;
+    const char *quarterMile, *thirdMile, *halfMile, *twoThirdsMile, *threeQuartersMile;
+    const char *mile, *oneAndAQuarterMiles, *oneAndAHalfMiles, *twoAndAHalfMiles;
     Plural miles;
 };
 
@@ -116,9 +117,12 @@ constexpr Distances kAfterIn = {
     .twoAndAHalfKilometers = _n("two and a half kilometers|in"),
     .kilometers = _n("%1 kilometer|in", "%1 kilometers|in"),
     .quarterMile = _n("a quarter of a mile|in"),
+    .thirdMile = _n("a third of a mile|in"),
     .halfMile = _n("half a mile|in"),
+    .twoThirdsMile = _n("two thirds of a mile|in"),
     .threeQuartersMile = _n("three quarters of a mile|in"),
     .mile = _n("one mile|in"),
+    .oneAndAQuarterMiles = _n("one and a quarter miles|in"),
     .oneAndAHalfMiles = _n("one and a half miles|in"),
     .twoAndAHalfMiles = _n("two and a half miles|in"),
     .miles = _n("%1 mile|in", "%1 miles|in"),
@@ -134,9 +138,12 @@ constexpr Distances kFromPlace = {
     .twoAndAHalfKilometers = _n("two and a half kilometers|from"),
     .kilometers = _n("%1 kilometer|from", "%1 kilometers|from"),
     .quarterMile = _n("a quarter of a mile|from"),
+    .thirdMile = _n("a third of a mile|from"),
     .halfMile = _n("half a mile|from"),
+    .twoThirdsMile = _n("two thirds of a mile|from"),
     .threeQuartersMile = _n("three quarters of a mile|from"),
     .mile = _n("one mile|from"),
+    .oneAndAQuarterMiles = _n("one and a quarter miles|from"),
     .oneAndAHalfMiles = _n("one and a half miles|from"),
     .twoAndAHalfMiles = _n("two and a half miles|from"),
     .miles = _n("%1 mile|from", "%1 miles|from"),
@@ -151,8 +158,9 @@ bool forAllTexts(const auto &text, const auto &plural) {
     for (const Distances *d : {&kAfterIn, &kFromPlace}) {
         if (!std::ranges::all_of(
                 std::initializer_list<const char *>{
-                    d->kilometer, d->oneAndAHalfKilometers, d->twoAndAHalfKilometers, d->quarterMile, d->halfMile,
-                    d->threeQuartersMile, d->mile, d->oneAndAHalfMiles, d->twoAndAHalfMiles},
+                    d->kilometer, d->oneAndAHalfKilometers, d->twoAndAHalfKilometers, d->quarterMile, d->thirdMile,
+                    d->halfMile, d->twoThirdsMile, d->threeQuartersMile, d->mile, d->oneAndAQuarterMiles,
+                    d->oneAndAHalfMiles, d->twoAndAHalfMiles},
                 text) ||
             !std::ranges::all_of(std::initializer_list<Plural>{d->meters, d->feet, d->kilometers, d->miles}, plural))
             return false;
@@ -337,24 +345,30 @@ QString PromptBuilder::translate(const char *singular, const char *plural, int n
 QString PromptBuilder::spokenDistance(int meters, bool imperial, bool afterIn) const {
     const Distances &texts = afterIn ? kAfterIn : kFromPlace;
     const SpokenDistance distance = SpokenDistance::from(meters, imperial);
-    const int number = distance.quarters / 4;
+    const int number = distance.twelfths / 12;
     const auto counted = [&](const Plural &text) { return translate(text.one, text.many, number); };
     using enum SpokenDistance::Unit;
     const bool isMiles = distance.unit == Miles;
     if (distance.unit == Meters) return counted(texts.meters);
     if (distance.unit == Feet) return counted(texts.feet);
-    switch (distance.quarters) {
-        case 1:
-            return translate(texts.quarterMile);
-        case 2:
-            return translate(texts.halfMile);
+    switch (distance.twelfths) {
         case 3:
-            return translate(texts.threeQuartersMile);
+            return translate(texts.quarterMile);
         case 4:
-            return translate(isMiles ? texts.mile : texts.kilometer);
+            return translate(texts.thirdMile);
         case 6:
+            return translate(texts.halfMile);
+        case 8:
+            return translate(texts.twoThirdsMile);
+        case 9:
+            return translate(texts.threeQuartersMile);
+        case 12:
+            return translate(isMiles ? texts.mile : texts.kilometer);
+        case 15:
+            return translate(texts.oneAndAQuarterMiles);
+        case 18:
             return translate(isMiles ? texts.oneAndAHalfMiles : texts.oneAndAHalfKilometers);
-        case 10:
+        case 30:
             return translate(isMiles ? texts.twoAndAHalfMiles : texts.twoAndAHalfKilometers);
         default:
             return counted(isMiles ? texts.miles : texts.kilometers);

@@ -56,35 +56,35 @@ THE SAME ROUTE WITH MILES
            6,9 mi múlva az útvonal 1100 ft távolságra ér véget az úti céljától
  The voice, and how far the vehicle is:
       0 m  Az útvonal innen 800 láb távolságra kezdődik
-      0 m  Háromnegyed mérföld múlva forduljon balra, erre: Szent István körút
-    540 m  Negyed mérföld múlva forduljon balra, erre: Szent István körút
+      0 m  Kétharmad mérföld múlva forduljon balra, erre: Szent István körút
+    540 m  Harmad mérföld múlva forduljon balra, erre: Szent István körút
     840 m  700 láb múlva forduljon balra, erre: Szent István körút
     990 m  Forduljon balra, erre: Szent István körút
    1859 m  600 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
    1959 m  300 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
    2029 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
    2063 m  Forduljon jobbra, erre: 81 számú út
-   2279 m  Fél mérföld múlva forduljon jobbra, Budapest felé
+   2279 m  Kétharmad mérföld múlva forduljon jobbra, Budapest felé
    2879 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
    3179 m  Forduljon jobbra, Budapest felé
-   3977 m  Negyed mérföld múlva soroljon be balra, erre: M1
+   3977 m  Harmad mérföld múlva soroljon be balra, erre: M1
    4277 m  700 láb múlva soroljon be balra, erre: M1
    4427 m  Soroljon be balra, erre: M1
-   6925 m  Egy mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
-   7925 m  Fél mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   6925 m  Egy és negyed mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   7925 m  Kétharmad mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    8625 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
-   8932 m  Negyed mérföld múlva forduljon jobbra, erre: Kossuth Lajos utca
+   8932 m  1100 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
    9077 m  600 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
    9227 m  Forduljon jobbra, erre: Kossuth Lajos utca
-   9442 m  Negyed mérföld múlva forduljon balra, erre: Szent István körút
+   9442 m  Harmad mérföld múlva forduljon balra, erre: Szent István körút
    9742 m  600 láb múlva forduljon balra, erre: Szent István körút
    9892 m  Forduljon balra, erre: Szent István körút
-   9949 m  Negyed mérföld múlva megérkezik a köztes céljához
+   9949 m  Harmad mérföld múlva megérkezik a köztes céljához
   10249 m  600 láb múlva megérkezik a köztes céljához
   10399 m  Megérkezett a köztes céljához
-  10613 m  Negyed mérföld múlva az útvonal negyed mérföld távolságra ér véget az úti céljától
-  10913 m  600 láb múlva az útvonal negyed mérföld távolságra ér véget az úti céljától
-  11063 m  Az útvonal negyed mérföld távolságra ér véget az úti céljától
+  10613 m  Harmad mérföld múlva az útvonal 1100 láb távolságra ér véget az úti céljától
+  10913 m  600 láb múlva az útvonal 1100 láb távolságra ér véget az úti céljától
+  11063 m  Az útvonal 1100 láb távolságra ér véget az úti céljától
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Haladjon tovább egyenesen
@@ -221,9 +221,12 @@ DISTANCES (voice | screen)
   150 m, imperial                        | 500 láb múlva forduljon balra | 490 ft múlva forduljon balra
   240 m, imperial                        | 800 láb múlva forduljon balra | 790 ft múlva forduljon balra
   402 m, imperial                        | Negyed mérföld múlva forduljon balra | 1320 ft múlva forduljon balra
+  536 m, imperial                        | Harmad mérföld múlva forduljon balra | 0,3 mi múlva forduljon balra
   805 m, imperial                        | Fél mérföld múlva forduljon balra | 0,5 mi múlva forduljon balra
+  1073 m, imperial                       | Kétharmad mérföld múlva forduljon balra | 0,7 mi múlva forduljon balra
   1207 m, imperial                       | Háromnegyed mérföld múlva forduljon balra | 0,7 mi múlva forduljon balra
   1609 m, imperial                       | Egy mérföld múlva forduljon balra | 1,0 mi múlva forduljon balra
+  2012 m, imperial                       | Egy és negyed mérföld múlva forduljon balra | 1,3 mi múlva forduljon balra
   2414 m, imperial                       | Másfél mérföld múlva forduljon balra | 1,5 mi múlva forduljon balra
   3219 m, imperial                       | 2 mérföld múlva forduljon balra | 2,0 mi múlva forduljon balra
   4023 m, imperial                       | Két és fél mérföld múlva forduljon balra | 2,5 mi múlva forduljon balra
@@ -244,7 +247,7 @@ THE ROUTE BEGINS SOMEWHERE ELSE (voice)
   170 m, imperial                        | Az útvonal innen 600 láb távolságra kezdődik
   402 m, imperial                        | Az útvonal innen negyed mérföld távolságra kezdődik
   805 m, imperial                        | Az útvonal innen fél mérföld távolságra kezdődik
-  1000 m, imperial                       | Az útvonal innen fél mérföld távolságra kezdődik
+  1000 m, imperial                       | Az útvonal innen kétharmad mérföld távolságra kezdődik
   1207 m, imperial                       | Az útvonal innen háromnegyed mérföld távolságra kezdődik
   1609 m, imperial                       | Az útvonal innen egy mérföld távolságra kezdődik
   2414 m, imperial                       | Az útvonal innen másfél mérföld távolságra kezdődik

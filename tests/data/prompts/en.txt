@@ -56,35 +56,35 @@ THE SAME ROUTE WITH MILES
            In 6.9 mi, the route ends 1100 ft from your destination
  The voice, and how far the vehicle is:
       0 m  The route begins 800 feet from here
-      0 m  In three quarters of a mile, turn left onto Station Road
-    540 m  In a quarter of a mile, turn left onto Station Road
+      0 m  In two thirds of a mile, turn left onto Station Road
+    540 m  In a third of a mile, turn left onto Station Road
     840 m  In 700 feet, turn left onto Station Road
     990 m  Turn left onto Station Road
    1859 m  In 600 feet, at the roundabout, take the second exit onto A41
    1959 m  In 300 feet, at the roundabout, take the second exit onto A41
    2029 m  At the roundabout, take the second exit onto A41
    2063 m  Turn right onto A41
-   2279 m  In half a mile, turn right towards Watford
+   2279 m  In two thirds of a mile, turn right towards Watford
    2879 m  In a quarter of a mile, turn right towards Watford
    3179 m  Turn right towards Watford
-   3977 m  In a quarter of a mile, merge left onto M1
+   3977 m  In a third of a mile, merge left onto M1
    4277 m  In 700 feet, merge left onto M1
    4427 m  Merge left onto M1
-   6925 m  In one mile, take the exit on the right towards Watford
-   7925 m  In half a mile, take the exit on the right towards Watford
+   6925 m  In one and a quarter miles, take the exit on the right towards Watford
+   7925 m  In two thirds of a mile, take the exit on the right towards Watford
    8625 m  Take the exit on the right towards Watford
-   8932 m  In a quarter of a mile, turn right onto High Street
+   8932 m  In 1100 feet, turn right onto High Street
    9077 m  In 600 feet, turn right onto High Street
    9227 m  Turn right onto High Street
-   9442 m  In a quarter of a mile, turn left onto Station Road
+   9442 m  In a third of a mile, turn left onto Station Road
    9742 m  In 600 feet, turn left onto Station Road
    9892 m  Turn left onto Station Road
-   9949 m  In a quarter of a mile, you will reach your waypoint
+   9949 m  In a third of a mile, you will reach your waypoint
   10249 m  In 600 feet, you will reach your waypoint
   10399 m  You have reached your waypoint
-  10613 m  In a quarter of a mile, the route ends a quarter of a mile from your destination
-  10913 m  In 600 feet, the route ends a quarter of a mile from your destination
-  11063 m  The route ends a quarter of a mile from your destination
+  10613 m  In a third of a mile, the route ends 1100 feet from your destination
+  10913 m  In 600 feet, the route ends 1100 feet from your destination
+  11063 m  The route ends 1100 feet from your destination
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Continue straight
@@ -221,9 +221,12 @@ DISTANCES (voice | screen)
   150 m, imperial                        | In 500 feet, turn left | In 490 ft, turn left
   240 m, imperial                        | In 800 feet, turn left | In 790 ft, turn left
   402 m, imperial                        | In a quarter of a mile, turn left | In 1320 ft, turn left
+  536 m, imperial                        | In a third of a mile, turn left | In 0.3 mi, turn left
   805 m, imperial                        | In half a mile, turn left | In 0.5 mi, turn left
+  1073 m, imperial                       | In two thirds of a mile, turn left | In 0.7 mi, turn left
   1207 m, imperial                       | In three quarters of a mile, turn left | In 0.7 mi, turn left
   1609 m, imperial                       | In one mile, turn left | In 1.0 mi, turn left
+  2012 m, imperial                       | In one and a quarter miles, turn left | In 1.3 mi, turn left
   2414 m, imperial                       | In one and a half miles, turn left | In 1.5 mi, turn left
   3219 m, imperial                       | In 2 miles, turn left | In 2.0 mi, turn left
   4023 m, imperial                       | In two and a half miles, turn left | In 2.5 mi, turn left
@@ -244,7 +247,7 @@ THE ROUTE BEGINS SOMEWHERE ELSE (voice)
   170 m, imperial                        | The route begins 600 feet from here
   402 m, imperial                        | The route begins a quarter of a mile from here
   805 m, imperial                        | The route begins half a mile from here
-  1000 m, imperial                       | The route begins half a mile from here
+  1000 m, imperial                       | The route begins two thirds of a mile from here
   1207 m, imperial                       | The route begins three quarters of a mile from here
   1609 m, imperial                       | The route begins one mile from here
   2414 m, imperial                       | The route begins one and a half miles from here

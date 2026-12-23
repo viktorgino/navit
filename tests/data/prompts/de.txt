@@ -56,35 +56,35 @@ THE SAME ROUTE WITH MILES
            In 6,9 mi endet die Route 1100 ft von Ihrem Ziel entfernt
  The voice, and how far the vehicle is:
       0 m  Die Route beginnt 800 Fuß von hier entfernt
-      0 m  In einer Dreiviertelmeile links auf Bahnhofstraße abbiegen
-    540 m  In einer Viertelmeile links auf Bahnhofstraße abbiegen
+      0 m  In einer Zweidrittelmeile links auf Bahnhofstraße abbiegen
+    540 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
     840 m  In 700 Fuß links auf Bahnhofstraße abbiegen
     990 m  Links auf Bahnhofstraße abbiegen
    1859 m  In 600 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
    1959 m  In 300 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
    2029 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
    2063 m  Rechts auf B13 abbiegen
-   2279 m  In einer halben Meile rechts Richtung Nürnberg abbiegen
+   2279 m  In einer Zweidrittelmeile rechts Richtung Nürnberg abbiegen
    2879 m  In einer Viertelmeile rechts Richtung Nürnberg abbiegen
    3179 m  Rechts Richtung Nürnberg abbiegen
-   3977 m  In einer Viertelmeile links auf A9 einfädeln
+   3977 m  In einer Drittelmeile links auf A9 einfädeln
    4277 m  In 700 Fuß links auf A9 einfädeln
    4427 m  Links auf A9 einfädeln
-   6925 m  In einer Meile die Ausfahrt rechts Richtung Nürnberg nehmen
-   7925 m  In einer halben Meile die Ausfahrt rechts Richtung Nürnberg nehmen
+   6925 m  In eineinviertel Meilen die Ausfahrt rechts Richtung Nürnberg nehmen
+   7925 m  In einer Zweidrittelmeile die Ausfahrt rechts Richtung Nürnberg nehmen
    8625 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
-   8932 m  In einer Viertelmeile rechts auf Hauptstraße abbiegen
+   8932 m  In 1100 Fuß rechts auf Hauptstraße abbiegen
    9077 m  In 600 Fuß rechts auf Hauptstraße abbiegen
    9227 m  Rechts auf Hauptstraße abbiegen
-   9442 m  In einer Viertelmeile links auf Bahnhofstraße abbiegen
+   9442 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
    9742 m  In 600 Fuß links auf Bahnhofstraße abbiegen
    9892 m  Links auf Bahnhofstraße abbiegen
-   9949 m  In einer Viertelmeile erreichen Sie Ihr Zwischenziel
+   9949 m  In einer Drittelmeile erreichen Sie Ihr Zwischenziel
   10249 m  In 600 Fuß erreichen Sie Ihr Zwischenziel
   10399 m  Sie haben Ihr Zwischenziel erreicht
-  10613 m  In einer Viertelmeile endet die Route eine Viertelmeile von Ihrem Ziel entfernt
-  10913 m  In 600 Fuß endet die Route eine Viertelmeile von Ihrem Ziel entfernt
-  11063 m  Die Route endet eine Viertelmeile von Ihrem Ziel entfernt
+  10613 m  In einer Drittelmeile endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  10913 m  In 600 Fuß endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  11063 m  Die Route endet 1100 Fuß von Ihrem Ziel entfernt
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Geradeaus weiterfahren
@@ -221,9 +221,12 @@ DISTANCES (voice | screen)
   150 m, imperial                        | In 500 Fuß links abbiegen | In 490 ft links abbiegen
   240 m, imperial                        | In 800 Fuß links abbiegen | In 790 ft links abbiegen
   402 m, imperial                        | In einer Viertelmeile links abbiegen | In 1320 ft links abbiegen
+  536 m, imperial                        | In einer Drittelmeile links abbiegen | In 0,3 mi links abbiegen
   805 m, imperial                        | In einer halben Meile links abbiegen | In 0,5 mi links abbiegen
+  1073 m, imperial                       | In einer Zweidrittelmeile links abbiegen | In 0,7 mi links abbiegen
   1207 m, imperial                       | In einer Dreiviertelmeile links abbiegen | In 0,7 mi links abbiegen
   1609 m, imperial                       | In einer Meile links abbiegen | In 1,0 mi links abbiegen
+  2012 m, imperial                       | In eineinviertel Meilen links abbiegen | In 1,3 mi links abbiegen
   2414 m, imperial                       | In eineinhalb Meilen links abbiegen | In 1,5 mi links abbiegen
   3219 m, imperial                       | In 2 Meilen links abbiegen | In 2,0 mi links abbiegen
   4023 m, imperial                       | In zweieinhalb Meilen links abbiegen | In 2,5 mi links abbiegen
@@ -244,7 +247,7 @@ THE ROUTE BEGINS SOMEWHERE ELSE (voice)
   170 m, imperial                        | Die Route beginnt 600 Fuß von hier entfernt
   402 m, imperial                        | Die Route beginnt eine Viertelmeile von hier entfernt
   805 m, imperial                        | Die Route beginnt eine halbe Meile von hier entfernt
-  1000 m, imperial                       | Die Route beginnt eine halbe Meile von hier entfernt
+  1000 m, imperial                       | Die Route beginnt eine Zweidrittelmeile von hier entfernt
   1207 m, imperial                       | Die Route beginnt eine Dreiviertelmeile von hier entfernt
   1609 m, imperial                       | Die Route beginnt eine Meile von hier entfernt
   2414 m, imperial                       | Die Route beginnt eineinhalb Meilen von hier entfernt
