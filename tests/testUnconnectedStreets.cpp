@@ -10,6 +10,7 @@
 
 #include "config_loader.h"
 #include "core/geometry.h"
+#include "core/navigation.h"
 #include "core/route_solver.h"
 #include "core/router.h"
 #include "core/street_flags.h"
@@ -335,6 +336,40 @@ class TestUnconnectedStreets : public QObject {
         QCOMPARE(router.graph(), graph);
         QCOMPARE(router.destinationReached(), 0);
         QVERIFY(std::abs(router.state().progress.remainingDistance - 2305) < 15);
+    }
+
+    /** The driver would look for the place beside the street */
+    void tellsHowFarThePlaceIs() {
+        const auto map = town();
+        add(*map, {{2450, 300}, {2550, 300}});
+        Router router;
+        Navigation navigation;
+        navigation.setRouter(&router);
+        QStringList spoken;
+        connect(&navigation, &Navigation::announceRequested, this, [&](const QString &text) { spoken << text; });
+        router.setMapSet(MapSet({Map(map, {})}));
+        router.setProfile(&m_car);
+        router.setPosition(on_map({500, 10}), projection_mg, false);
+        const auto texts = [&](Place stop, Place destination) {
+            router.setDestinations(
+                {{on_map(stop), projection_mg, {}}, {on_map(destination), projection_mg, {}}}, false);
+            QStringList ret;
+            for (const Maneuver &maneuver : navigation.maneuvers()) ret << maneuver.shortText;
+            return ret;
+        };
+        QCOMPARE(
+            texts({1500, 90}, {2500, 90}),
+            QStringList({"You have reached your waypoint", "You have reached your destination"}));
+        QCOMPARE(
+            texts({1500, 160}, {2500, 310}),
+            QStringList(
+                {"The route passes 160 meters from your waypoint", "The route ends 300 meters from your destination"}));
+        QCOMPARE(navigation.maneuvers().last().longText, "In 2.0 km, the route ends 300 meters from your destination");
+        for (int east = 500; east <= 2490; east += 10)
+            router.setPosition(on_map({double(east), 0}), projection_mg, false);
+        QCOMPARE(spoken.last(), "The route ends 300 meters from your destination");
+        navigation.setImperial(true);
+        QCOMPARE(navigation.maneuvers().last().shortText, "The route ends 1020 feet from your destination");
     }
 
     /** The small streets around the vehicle aren't in the graph any more, so that the only one seems to be unconnected

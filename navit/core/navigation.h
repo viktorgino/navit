@@ -156,7 +156,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Maneuver present(const RouteManeuver &maneuver, const Place &place, bool isNext) const;
     void announce(const Maneuver &next, bool isNewRoute);
     void formatTexts(Maneuver &m, int announceBand, bool imperial) const;
-    QString actionPhrase(const Maneuver &m) const;
+    QString actionPhrase(const Maneuver &m, bool imperial) const;
     QString ordinalText(int n) const;
 };
 

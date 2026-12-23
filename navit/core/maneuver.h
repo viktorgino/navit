@@ -61,6 +61,7 @@ struct RouteManeuver {
     bool roundaboutLeft = false;       /**< True for clockwise / left-hand traffic roundabouts */
     Point2i position{};                /**< Map coordinate of the maneuver */
     ItemType roadType = type_none;     /**< Approaching road type (used for announce thresholds) */
+    int distanceToPlace = 0;           /**< From here to the chosen place in meters, for Waypoint and Arrive */
 
     bool operator==(const RouteManeuver &) const = default;
 };

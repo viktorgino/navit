@@ -12,6 +12,8 @@ namespace {
 
 constexpr double kFeetPerMeter = 3.2808399;
 constexpr double kMetersPerMile = 1609.344;
+/** The driver is told if the street is farther away from the place than this, in meters */
+constexpr int kFarFromStreet = 100;
 
 QString formatStreetTarget(const QString &name, const QString &sys) {
     if (!name.isEmpty() && !sys.isEmpty()) return QStringLiteral("%1 (%2)").arg(name, sys);
@@ -272,7 +274,9 @@ QString Navigation::ordinalText(int n) const {
     }
 }
 
-QString Navigation::actionPhrase(const Maneuver &m) const {
+QString Navigation::actionPhrase(const Maneuver &m, bool imperial) const {
+    /* otherwise he would look for it beside the street */
+    const bool isAway = m.distanceToPlace > kFarFromStreet;
     switch (m.action) {
         case ManeuverAction::Straight:
             return tr("Continue straight");
@@ -306,8 +310,12 @@ QString Navigation::actionPhrase(const Maneuver &m) const {
         case ManeuverAction::RoundaboutExit:
             return tr("Enter the roundabout and take the %1 exit").arg(ordinalText(std::max(m.exitNumber, 1)));
         case ManeuverAction::Waypoint:
+            if (isAway)
+                return tr("The route passes %1 from your waypoint").arg(formatDistance(m.distanceToPlace, imperial));
             return tr("You have reached your waypoint");
         case ManeuverAction::Arrive:
+            if (isAway)
+                return tr("The route ends %1 from your destination").arg(formatDistance(m.distanceToPlace, imperial));
             return tr("You have reached your destination");
         case ManeuverAction::None:
             return {};
@@ -316,7 +324,7 @@ QString Navigation::actionPhrase(const Maneuver &m) const {
 }
 
 void Navigation::formatTexts(Maneuver &m, int announceBand, bool imperial) const {
-    const QString base = actionPhrase(m);
+    const QString base = actionPhrase(m, imperial);
     const QString target = formatStreetTarget(m.streetName, m.streetNameSystematic);
     m.shortText = base;
 
