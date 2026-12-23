@@ -1,5 +1,4 @@
 #include <QGuiApplication>
-#include <QMetaMethod>
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
@@ -14,6 +13,7 @@
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
+#include "test_parts.h"
 #include "town_map.h"
 
 static constexpr QSize view_size(640, 480);
@@ -462,7 +462,8 @@ class TestMapView : public QObject {
             QTest::qWait(100);
             window->showNormal();
             QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), day, timeout);
-            QVERIFY(!view.tiles()->isFading());
+            /* the last picture before the end can look the same already */
+            QTRY_VERIFY_WITH_TIMEOUT(!view.tiles()->isFading(), timeout);
         }
     }
 
@@ -715,31 +716,10 @@ class TestMapView : public QObject {
     void cleanupTestCase() { m_navit.stop(); }
 };
 
-/**
- * With "--part 2/4" as the first arguments it runs a quarter of the functions, so that several can run at the same
- * time. They are counted from the class itself, so that a new one can't be left out or run twice.
- */
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     QTEST_SET_MAIN_SOURCE_PATH
     TestMapView test;
-    QStringList arguments = app.arguments();
-    if (arguments.value(1) == "--part") {
-        const QStringList numbers = arguments.value(2).split('/');
-        const int part = numbers.value(0).toInt(), parts = numbers.value(1).toInt();
-        if (part < 1 || part > parts) qFatal("--part needs something like 2/4");
-        arguments.remove(1, 2);
-        const QMetaObject &meta = TestMapView::staticMetaObject;
-        int count = 0;
-        for (int i = meta.methodOffset(); i < meta.methodCount(); i++) {
-            const QByteArray name = meta.method(i).name();
-            const bool is_test = meta.method(i).access() == QMetaMethod::Private && !name.endsWith("_data") &&
-                                 !QByteArrayList{"init", "initTestCase", "cleanup", "cleanupTestCase"}.contains(name);
-            if (is_test && count++ % parts == part - 1) arguments += name;
-        }
-        /* it would run all of them without a name */
-        if (parts > count) qFatal("There are only %d functions", count);
-    }
-    return QTest::qExec(&test, arguments);
+    return run_test_part(test);
 }
 #include "testMapView.moc"

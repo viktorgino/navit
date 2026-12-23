@@ -34,6 +34,13 @@ function(navit_add_test TEST_NAME)
     navit_add_test_run(${TEST_NAME} ${TEST_NAME})
 endfunction()
 
+# Run a test executable several times at the same time, each run has another part of its functions. See test_parts.h
+function(navit_add_test_parts TEST_NAME COUNT)
+    foreach(PART RANGE 1 ${COUNT})
+        navit_add_test_run(${TEST_NAME}_${PART} ${TEST_NAME} --part ${PART}/${COUNT})
+    endforeach()
+endfunction()
+
 navit_add_test(test_graphics_polygons testGraphicsPolygons.cpp)
 navit_add_test(test_bookmarks testBookmarks.cpp)
 navit_add_test(test_config_loader testConfigLoader.cpp)
@@ -88,7 +95,8 @@ endif()
 
 if(TARGET graphics_qt)
     # The whole program, with the main window
-    navit_add_test(test_gui testGui.cpp testMapPlugin.h ../navit/navit.qrc)
+    navit_add_test_executable(test_gui testGui.cpp testMapPlugin.h ../navit/navit.qrc)
+    navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
@@ -101,12 +109,9 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_renderer testMapRenderer.cpp)
     target_link_libraries(test_map_renderer PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
 
-    # It needs longer than all other tests together. Each run has another part of its functions.
+    # It needs longer than all other tests together
     navit_add_test_executable(test_map_view testMapView.cpp)
-    set(MAP_VIEW_PARTS 6)
-    foreach(PART RANGE 1 ${MAP_VIEW_PARTS})
-        navit_add_test_run(test_map_view_${PART} test_map_view --part ${PART}/${MAP_VIEW_PARTS})
-    endforeach()
+    navit_add_test_parts(test_map_view 6)
     target_link_libraries(test_map_view PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick Qt6::Svg)
 
     # Measures the graphics hardware, see docs/development/building.rst. The test only checks that it works.
