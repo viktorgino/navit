@@ -154,6 +154,8 @@ endif()
 
 set(NAVIT_GUI_QML_FILES
     DebugTexts.qml
+    DrivingNotice.qml
+    GlanceList.qml
     Instructions.qml
     MainLayout.qml
     MapControls.qml

@@ -5,6 +5,8 @@ import QtQuick.Controls.Basic
 Item {
     id: __root
 
+    required property DrivingState driving
+
     signal openSearch()
     signal closeSearch()
     signal closeDrawer()
@@ -13,8 +15,19 @@ Item {
     function close() {
         stackView.clear();
         stackView.push(mainComponent);
-        searchController.reset();
+        // somebody who couldn't finish an address while driving goes on with it later
+        if (!driving.reduced)
+            searchController.addresses.reset();
+
+        searchController.pois.reset();
         __root.state = "";
+    }
+
+    //* The address was used, close() has kept it while driving
+    function forgetAddress() {
+        if (driving.reduced)
+            searchController.addresses.reset();
+
     }
 
     /**
@@ -138,6 +151,7 @@ Item {
     Connections {
         function onPlaceRequested(coordinate, label) {
             __root.placeRequested(coordinate, label);
+            __root.forgetAddress();
         }
 
         target: searchController.addresses
@@ -200,7 +214,8 @@ Item {
 
                     anchors.topMargin: pois.height > 0 ? Theme.spacing : 0
                     anchors.top: pois.bottom
-                    anchors.bottom: parent.bottom
+                    anchors.bottom: notice.top
+                    anchors.bottomMargin: notice.height > 0 ? Theme.spacing : 0
                     anchors.left: parent.left
                     anchors.right: parent.right
 
@@ -246,6 +261,21 @@ Item {
 
                 }
 
+                // There is always space for it while driving, so that nothing moves when more is found
+                DrivingNotice {
+                    id: notice
+
+                    readonly property bool isNeeded: __root.state === "searchOpen" || (stackView.currentItem !== null && stackView.currentItem.isCut === true)
+
+                    height: __root.driving.reduced && __root.state !== "" ? Theme.touchSize : 0
+                    visible: height > 0 && isNeeded
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    driving: __root.driving
+                    text: __root.state === "searchOpen" ? qsTr("Addresses and more when parked") : qsTr("More when parked")
+                }
+
             }
 
             Item {
@@ -280,6 +310,7 @@ Item {
                     Rectangle {
                         id: searchBar
 
+                        visible: !searchNotice.visible
                         height: parent.height
                         color: Theme.surface
                         border.color: Theme.border
@@ -295,6 +326,8 @@ Item {
                         TextField {
                             id: search
 
+                            // the text stays, and the keys come back with it
+                            enabled: !__root.driving.reduced
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
                             placeholderText: qsTr("Enter destination")
@@ -341,6 +374,15 @@ Item {
                             color: Theme.foreground
                         }
 
+                    }
+
+                    DrivingNotice {
+                        id: searchNotice
+
+                        visible: __root.driving.reduced && __root.state === ""
+                        anchors.fill: searchBar
+                        driving: __root.driving
+                        text: qsTr("Addresses and more when parked")
                     }
 
                     ThemeButton {
@@ -422,6 +464,8 @@ Item {
                     SearchDrawerBreadcrumbs {
                         id: breadcrumbs
 
+                        // the next step is to type something else
+                        enabled: !__root.driving.reduced
                         anchors.rightMargin: Theme.spacing
                         anchors.right: viewAddress.left
                         anchors.bottom: parent.bottom
@@ -452,9 +496,9 @@ Item {
                         visible: searchController.addresses.town
                         icon: "assets/ionicons/md-arrow-forward.svg"
                         onClicked: {
-                            // closing it forgets the address
                             searchController.addresses.setAddressAsDestination();
                             __root.closeDrawer();
+                            __root.forgetAddress();
                         }
                     }
 
@@ -488,6 +532,7 @@ Item {
                                     return ;
                                 }
                                 __root.closeDrawer();
+                                __root.forgetAddress();
                             }
                         }
 
@@ -509,6 +554,7 @@ Item {
             height: stackView.height
             boxRadius: contentRect.radius / 2
             controller: searchController
+            driving: __root.driving
         }
 
     }
@@ -518,6 +564,7 @@ Item {
 
         SearchDrawerSearchResults {
             boxRadius: contentRect.radius / 2
+            reduced: __root.driving.reduced
             onItemClicked: (index) => {
                 if (__root.state == "poiView")
                     searchController.pois.setAsDestination(index);

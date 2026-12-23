@@ -32,6 +32,24 @@ Navit shows the speed limit of the street if it is on the map. If it isn't, ther
 
 The warning ends 2 km/h below the speed at which it begins.
 
+Driving
+-------
+While the vehicle drives, the user interface is reduced to what can be used at a glance:
+
+.. code-block:: json
+
+  "driving_restrictions": {"enabled": true, "speed": 8, "passenger_override": true}
+
+* **enabled**: ``false`` to be able to use everything at any time. The default is ``true``.
+* **speed**: the vehicle drives if it is faster, in km/h from 5 to 30, also with ``imperial``. The default is 8.
+* **passenger_override**: whether there is a button for passengers to use everything. The default is ``true``. With ``false`` there is no such button, and somebody has to stop.
+
+Lists have at most six entries then and don't scroll: the last destinations, the first bookmarks, and the closest petrol stations. Fewer are shown if the screen has no space for six. Nothing can be typed, but what was typed already is still there afterwards. The list of all instructions and most of the settings aren't available. Everything else works as usual, like the buttons on the map, a route to a place on the map, and the choice between several routes.
+
+The user interface is reduced half a second after the vehicle has got faster. It is complete again after the vehicle has stood or moved at walking speed for 8 seconds, which is up to 5/8 of ``speed``. If the position is lost, the vehicle still drives for 5 minutes, because it can be in a tunnel. It doesn't drive as long as no position was ever known. A position source that doesn't tell the speed can't reduce anything.
+
+The button for passengers is valid for 10 minutes, or until the vehicle has stopped for about 2 minutes. This is never saved.
+
 Performance
 -----------
 Navit can use less memory on small devices:

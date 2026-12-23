@@ -1,10 +1,7 @@
 import QtQuick
 
-ListView {
+GlanceList {
     id: __root
-
-    clip: true
-    anchors.fill: parent
 
     delegate: Rectangle {
         id: element

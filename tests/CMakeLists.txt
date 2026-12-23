@@ -100,6 +100,11 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The user interface of a driver
+    navit_add_test_executable(test_driving testDriving.cpp ../navit/navit.qrc)
+    navit_add_test_parts(test_driving 3)
+    set_target_properties(test_driving PROPERTIES AUTORCC ON)
+    target_link_libraries(test_driving PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
     navit_add_test(test_screens testScreens.cpp ../navit/navit.qrc)
     set_target_properties(test_screens PROPERTIES AUTORCC ON)

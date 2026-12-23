@@ -72,7 +72,12 @@ void NavitLayoutsModel::connectSignals(const NavitSignals &signal) {
 QList<NavitOptionsModel::Option> NavitLayoutsModel::read(NavitInterface &navit) {
     QList<Option> ret;
     const Layout *active = navit.getCurrentLayout();
-    for (Layout *layout : navit.getLayouts()) ret.append({layout->getName(), layout == active});
+    std::vector<Layout *> layouts = navit.getLayouts();
+    /* The ones for day and night are the first, they are needed most. The list may be cut, see GlanceList.qml */
+    std::ranges::stable_partition(layouts, [](Layout *layout) {
+        return !layout->getDaylayout().isEmpty() || !layout->getNightlayout().isEmpty();
+    });
+    for (Layout *layout : layouts) ret.append({layout->getName(), layout == active});
     return ret;
 }
 

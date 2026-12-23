@@ -2667,6 +2667,19 @@ msgstr "Tankstelle"
 msgid "Car Park"
 msgstr "Parkplatz"
 
+#. While the vehicle drives
+msgid "Available when parked"
+msgstr "Im Stand verfügbar"
+
+msgid "More when parked"
+msgstr "Mehr im Stand"
+
+msgid "Addresses and more when parked"
+msgstr "Adressen und mehr im Stand"
+
+msgid "I'm a passenger"
+msgstr "Ich fahre mit"
+
 #. Android resource: @strings/address_search_not_found
 msgid "Address not found"
 msgstr "Keine Adresse gefunden"

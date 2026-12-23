@@ -13,6 +13,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "graphics/gui/drivingstate.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/placecontroller.h"
@@ -31,6 +32,30 @@ class ManualAnimations : public QAnimationDriver {
         advanceAnimation();
     }
     qint64 elapsed() const override { return m_time; }
+};
+
+/** The German texts of po/, they are longer than the English ones */
+class German : public QTranslator {
+    QHash<QByteArray, QString> m_texts;
+    QByteArrayList m_contexts;
+    mutable QStringList m_missing;
+
+   public:
+    /** @param contexts The QML files that need a translation for all of their texts */
+    explicit German(const QByteArrayList &contexts) : m_contexts(contexts) {
+        QFile file(NAVIT_TEST_CONFIG_DIR "/../../po/de.po.in");
+        if (!file.open(QIODevice::ReadOnly)) return;
+        const QRegularExpression entry("^msgid \"(.*)\"\r?\nmsgstr \"(.*)\"\r?$", QRegularExpression::MultilineOption);
+        for (const QRegularExpressionMatch &match : entry.globalMatch(QString::fromUtf8(file.readAll())))
+            m_texts[match.captured(1).toUtf8()] = match.captured(2);
+    }
+    bool isEmpty() const override { return false; }
+    QString translate(const char *context, const char *source, const char *, int) const override {
+        const QString ret = m_texts.value(source);
+        if (ret.isEmpty() && m_contexts.contains(context)) m_missing << source;
+        return ret;
+    }
+    QString missing() const { return m_missing.join(", "); }
 };
 
 /**
@@ -662,6 +687,126 @@ class TestScreens : public QObject {
         show("pois", item("SearchDrawer"));
     }
 
+    /** What is left of the screens while the vehicle drives, the other functions show the complete ones */
+    void driving_data() {
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<bool>("german");
+        QTest::addColumn<bool>("passenger"); /**< Whether there is a button for one */
+        QTest::newRow("passenger") << "" << false << true;
+        QTest::newRow("no passenger") << "-no-passenger" << false << false;
+        QTest::newRow("German") << "-german" << true << true;
+    }
+    void driving() {
+        QFETCH(QString, suffix);
+        QFETCH(bool, passenger);
+        QFETCH(bool, german);
+        German translator({"DrivingNotice", "SearchDrawer", "MenuDrawer"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+        }
+        auto *state = m_layout->findChild<DrivingState *>();
+        QVERIFY(state);
+        const auto finished = qScopeGuard([&] {
+            state->setRestrictions({.enabled = false});
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        const auto show_drive = [&](const QString &name, QQuickItem *top = nullptr) {
+            show(qPrintable("driving-" + name + suffix), top);
+        };
+
+        BookmarksStore &places = m_gui.navit->getBookmarks();
+        for (int i = places.recents().size(); i <= 9; i++) {
+            places.addRecent({QString("Hafenweg %1, 80331 Alphastadt").arg(i), {48.1020 + 0.0001 * i, 11.5020}});
+            places.addFavourite({QString("Friend %1").arg(i), {48.1020 + 0.0001 * i, 11.5010}});
+        }
+        QVERIFY(m_gui.navit->setVehicle("Local GPS"));
+        QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031);
+        m_gui.navit->set_destination(&end, "Hafenweg 3, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
+        QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
+        const auto drive = [&] {
+            state->setRestrictions({.passenger_override = passenger});
+            QTRY_VERIFY(state->isReduced());
+        };
+        drive();
+        if (QTest::currentTestFailed()) return;
+
+        m_layout->setState("searchDrawerOpen");
+        show_drive("search");
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(m_gui.findButton(german ? "Ich fahre mit" : "I'm a passenger") != nullptr, passenger);
+        QVERIFY(QMetaObject::invokeMethod(
+            item("SearchDrawer"), "searchPOIs", QVariant(""), QVariant("Points of Interest")));
+        const auto *pois = searchController()->property("pois").value<QAbstractItemModel *>();
+        QTRY_VERIFY(pois->rowCount() > 0);
+        show_drive("pois");
+        if (QTest::currentTestFailed()) return;
+        reset();
+
+        /* the vehicle has started while somebody was typing */
+        state->setRestrictions({.enabled = false});
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(item("SearchDrawer"), "TextField").value(0));
+        QCOMPARE(item("SearchDrawer")->state(), "searchOpen");
+        auto *addresses = searchController()->property("addresses").value<QAbstractItemModel *>();
+        addresses->setProperty("currentSearchType", 0);
+        addresses->setProperty("searchQuery", "Ger");
+        QTRY_VERIFY(addresses->rowCount() > 0);
+        QVERIFY(QMetaObject::invokeMethod(addresses, "select", Q_ARG(int, 0)));
+        addresses->setProperty("searchQuery", "Al");
+        QTRY_VERIFY(addresses->rowCount() > 0);
+        drive();
+        show_drive("search-town");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(addresses, "reset"));
+        reset();
+
+        QQuickItem *menu = item("MenuDrawer");
+        m_layout->setState("menuDrawerOpen");
+        show_drive("menu");
+        for (const char *action : {"display", "layouts", "settings", "routeDetails"}) {
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(), QVariant(0)));
+            show_drive(QString("menu-%1").arg(action));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        }
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
+
+        /* the map and the instructions can always be seen, also if the screen is high */
+        for (const char *drawer : {"searchDrawerOpen", "searchDrawerSearchActive", "menuDrawerOpen"}) {
+            m_layout->setState(drawer);
+            for (const Display &display : {displays[0], displays[3], Display{{480, 800}, 5.2}}) {
+                setSize(display);
+                finishAnimations();
+                check(m_gui.window->contentItem(), {});
+                if (QTest::currentTestFailed()) return;
+                const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+                const QQuickItem *instructions = item("Instructions");
+                QVERIFY(instructions->isVisible() && rect(m_layout).contains(rect(instructions)));
+                const QRectF covered = rect(menu->isVisible() ? menu : item("SearchDrawer")) & rect(m_layout);
+                QVERIFY2(!rect(instructions).intersects(covered), drawer);
+                QVERIFY(
+                    !rect(instructions).intersects(rect(item("SpeedGauge"))) ||
+                    covered.right() > display.size.width() - 1);
+                QVERIFY(covered.width() * covered.height() < m_layout->width() * m_layout->height() * 0.56);
+                if (!m_pictures.isEmpty()) savePicture(QString("driving-%1%2").arg(drawer, suffix));
+            }
+            setSize(displays[0]);
+            reset();
+        }
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
     void route() {
         struct pcoord end = GuiFixture::place(48.1030, 11.5031);
         m_gui.navit->set_destination(&end, "Hauptstraße 12a, 80331 Alphastadt", 1);
@@ -887,21 +1032,7 @@ class TestScreens : public QObject {
 
     /** The texts are longer in German */
     void translatedRoutes() {
-        struct Translator : QTranslator {
-            QHash<QByteArray, QString> texts;
-            mutable QStringList missing;
-            bool isEmpty() const override { return false; }
-            QString translate(const char *context, const char *source, const char *, int) const override {
-                const QString ret = texts.value(source);
-                if (ret.isEmpty() && qstrcmp(context, "RoutePreview") == 0) missing << source;
-                return ret;
-            }
-        } german;
-        QFile file(NAVIT_TEST_CONFIG_DIR "/../../po/de.po.in");
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QRegularExpression entry("^msgid \"(.*)\"\r?\nmsgstr \"(.*)\"\r?$", QRegularExpression::MultilineOption);
-        for (const QRegularExpressionMatch &match : entry.globalMatch(QString::fromUtf8(file.readAll())))
-            german.texts[match.captured(1).toUtf8()] = match.captured(2);
+        German german({"RoutePreview"});
         QCoreApplication::installTranslator(&german);
         m_gui.engine->retranslate();
         const auto finished = qScopeGuard([&] {
@@ -926,7 +1057,7 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         for (const QQuickItem *text : GuiFixture::findItems(item("RoutePreview"), "QQuickText"))
             QVERIFY2(!text->property("truncated").toBool(), describe(text));
-        QVERIFY2(german.missing.isEmpty(), qPrintable(german.missing.join(", ")));
+        QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
         CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Seasonal, false); }, true);
         m_gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(model->count(), 0);
