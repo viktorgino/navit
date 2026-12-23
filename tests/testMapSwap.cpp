@@ -23,6 +23,7 @@
 #include "graphics/gui/placecontroller.h"
 #include "gui_fixture.h"
 #include "limited_map.h"
+#include "package_folder.h"
 #include "vector_map.h"
 #include "watched_map.h"
 
@@ -283,6 +284,90 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(isActive(1));
         model.select(0);
         QTRY_VERIFY(!isActive(0));
+    }
+
+    /** The name of a region is enough. A problem is told there, because that isn't important for who is driving. */
+    void showsPackagesInTheSettings() {
+        PackageFolder good("xx-one", "One"), damaged("xx-two", "Two");
+        damaged.tiles.chop(1);
+        const QString folder = m_gui.dir.filePath("settings");
+        QVERIFY(good.write(folder + "/one") && damaged.write(folder + "/two"));
+        const MapOptions one{.type = "package", .path = folder + "/one"},
+            two{.type = "package", .path = folder + "/two"};
+        NavitMapsModel model;
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setNavit(m_controller);
+        const auto shown = [&] {
+            QStringList ret;
+            for (int row = 0; row < model.rowCount(); row++)
+                ret << model.data(model.index(row), NavitOptionsModel::NameRole).toString();
+            return ret;
+        };
+        use({one});
+        QTRY_COMPARE(shown(), QStringList{"One"});
+        const Map map = m_navit->getMaps().all()[0];
+        /* also if the maps are still the same ones */
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map .*two: Two, map: the file has"));
+        use({one, two});
+        QTRY_COMPARE(shown(), QStringList({"One", "Two, map: the file has the wrong size"}));
+        QVERIFY(m_navit->getMaps().all()[0] == map);
+        QCOMPARE(model.activeCount(), 1);
+        model.select(1); /* there is nothing to switch on */
+        model.select(0);
+        QTRY_VERIFY(!map.isActive());
+        QCOMPARE(model.activeCount(), 0);
+        use({one});
+        QTRY_COMPARE(shown(), QStringList{"One"});
+    }
+
+    /** A new build of a region replaces the last one while it is shown, whose folder can be deleted then */
+    void replacesPackages_data() { addViews(); }
+    void replacesPackages() {
+        QFETCH(QByteArray, view);
+        use({});
+        showView(view);
+        if (QTest::currentTestFailed()) return;
+        struct pcoord center = place(48.1, 11.5);
+        m_navit->set_center(&center, 0);
+        const TileAddress tile = VectorMap::tileAt({center.x, center.y}, 14);
+        const auto write = [&](const char *region, const char *edge, qint64 build) {
+            PackageFolder package(region, region, build, edge);
+            package.archive.tiles.clear();
+            for (std::uint32_t i = 0; i < 25; i++) {
+                /* enough that it takes some time */
+                std::vector<VectorMap::Feature> streets;
+                for (int j = 0; j < 100; j++) {
+                    streets.push_back(
+                        {VectorMap::Kind::Lines,
+                         {{"type", "street_1_city"}, {"name", region}},
+                         {{{0, j * 40}, {4096, j * 40}}}});
+                }
+                package.archive.tile({14, tile.x + i % 5 - 2, tile.y + i / 5 - 2}) = VectorMap::layer(streets);
+            }
+            package.describeFiles();
+            const QString path = m_gui.dir.filePath(QString("%1-%2").arg(region).arg(m_files++));
+            return package.write(path) ? MapOptions{.type = "package", .path = path} : MapOptions{};
+        };
+        const auto isDeletedWithItsTiles = [](const MapOptions &package) {
+            return isDeleted({.path = package.path + "/tiles.pmtiles"}) && QDir(package.path).removeRecursively();
+        };
+        const MapOptions neighbour = write("xx-two", "complete", 2026110101);
+        MapOptions last = write("xx-one", "cut", 2026110101);
+        m_navit->openMaps({last, neighbour});
+        QTRY_COMPARE(paths(), QStringList({last.path, neighbour.path}));
+        for (int i = 1; i <= 10; i++) {
+            const MapOptions next = write("xx-one", i % 2 ? "complete" : "cut", 2026110101 + i);
+            const std::vector<MapOptions> maps = i % 3 ? std::vector{next, neighbour} : std::vector{next};
+            m_navit->openMaps(maps);
+            QTRY_COMPARE(paths().first(), next.path);
+            QTest::qWait(i * 7 % 50);
+            QTRY_VERIFY_WITH_TIMEOUT(isDeletedWithItsTiles(last), timeout);
+            last = next;
+            m_gui.window->requestUpdate();
+        }
+        use({});
+        QTRY_VERIFY(isDeletedWithItsTiles(last));
+        QTRY_VERIFY(isDeletedWithItsTiles(neighbour));
     }
 
     /** A map that isn't drawn is in the settings, too, and can be switched off and on again */

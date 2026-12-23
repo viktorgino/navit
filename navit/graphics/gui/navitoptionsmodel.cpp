@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "core/core_thread.h"
+#include "core/region_package.h"
 
 QHash<int, QByteArray> NavitOptionsModel::roleNames() const {
     return {{NameRole, "name"}, {ActionRole, "action"}, {ImageUrlRole, "imageUrl"}, {ActiveRole, "active"}};
@@ -141,12 +142,17 @@ QList<NavitOptionsModel::Option> NavitMapsModel::read(NavitInterface &navit) {
     // TODO : Internal GUI has option for download? gui_internal_cmd_map_download
     QList<Option> ret;
     m_maps = navit.getMaps();
-    for (const Map &map : m_maps.all()) ret.append({map.options().type + ':' + map.options().path, map.isEnabled()});
+    for (const Map &map : m_maps.all()) {
+        const MapOptions &options = map.options();
+        ret.append({map.package() ? map.package()->name() : options.type + ':' + options.path, map.isEnabled()});
+    }
+    /* below the maps, there is nothing to switch on */
+    for (const QString &problem : m_maps.problems()) ret.append({problem, false});
     return ret;
 }
 
 void NavitMapsModel::apply(NavitInterface &navit, int row, const Option &option) {
-    navit.setMapActive(m_maps.all()[row], !option.active);
+    if (row < static_cast<int>(m_maps.all().size())) navit.setMapActive(m_maps.all()[row], !option.active);
 }
 
 #pragma endregion

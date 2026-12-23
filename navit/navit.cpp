@@ -685,12 +685,15 @@ void Navit::setMaps(const MapCollection &maps) {
 }
 
 void Navit::replaceMaps(const MapCollection &maps) {
-    if (m_plugins.getMaps() == maps) return;
+    const bool has_other_maps = m_plugins.getMaps() != maps;
+    if (!has_other_maps && m_plugins.getMaps().problems() == maps.problems()) return;
     qCInfo(lcCore) << "Using" << maps.all().size() << "maps";
     m_plugins.setMaps(maps);
-    /* it would continue with the old ones */
-    m_displaylist.draw_cancel();
-    useMaps();
+    if (has_other_maps) {
+        /* it would continue with the old ones */
+        m_displaylist.draw_cancel();
+        useMaps();
+    }
     emit m_signals.mapsChanged();
     requestDraw();
 }

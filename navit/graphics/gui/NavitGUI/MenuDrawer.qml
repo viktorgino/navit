@@ -178,6 +178,8 @@ Item {
                         }
 
                         Text {
+                            // names of maps come from somewhere else
+                            textFormat: Text.PlainText
                             text: name
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                             font.pixelSize: Theme.textSize
