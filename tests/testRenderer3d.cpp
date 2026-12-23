@@ -966,10 +966,9 @@ class TestRenderer3d : public QObject {
             controller.moveGrabbed(pointer);
             QVERIFY(is_near(*controller.camera().groundToScreen(place), pointer, 0.01));
         }
-        const QPointF middle = *controller.camera().screenToGround({512, 300});
         QVERIFY(settle());
         QCOMPARE(controller.viewShift(), 0.);
-        QVERIFY(is_near(*controller.camera().screenToGround({512, 300}), middle, 0.01));
+        QVERIFY(is_near(*controller.camera().groundToScreen(place), {700, 460}, 0.01));
 
         /* a place from the search is shown at once where it has to be */
         controller.setFollowVehicle(true);
@@ -1102,6 +1101,59 @@ class TestRenderer3d : public QObject {
             fuzzy(controller.zoomLevel(), usual, 0.01),
             qPrintable(QString("%1 instead of %2").arg(controller.zoomLevel()).arg(usual)));
         QCOMPARE(controller.viewShift(), 0.);
+    }
+
+    void dragBeginsWhileTheDrawerCloses_data() {
+        QTest::addColumn<QPointF>("position");
+        QTest::addColumn<double>("pitch");
+        for (const double pitch : {0., 45., 60.}) {
+            for (const QPointF p : {QPointF(700, 540), {300, 250}}) {
+                QTest::addRow("%.0f, %.0f with pitch %.0f", p.x(), p.y(), pitch) << p << pitch;
+            }
+        }
+    }
+    /** The view still goes back to the middle then, but not away from the finger */
+    void dragBeginsWhileTheDrawerCloses() {
+        QFETCH(QPointF, position);
+        QFETCH(double, pitch);
+        const auto closing = [&](TestCamera &controller) {
+            controller.setViewport({1024, 600});
+            controller.updateVehicle(map_center, 0, 0);
+            controller.setPitch(pitch);
+            controller.setFollowVehicle(true);
+            controller.setFreeArea({512, 0, 512, 600});
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            QCOMPARE(controller.viewShift(), 0.25);
+            controller.setFreeArea({});
+            for (int i = 0; i < 3; i++) controller.tick(1 / 60.);
+        };
+        const auto rests = [](TestCamera &controller, QPointF ground, QPointF place) {
+            for (int i = 0; i < 1200 && controller.animating(); i++) {
+                controller.tick(1 / 60.);
+                if (!is_near(*controller.camera().groundToScreen(ground), place, 0.01)) return false;
+            }
+            return !controller.animating() && controller.viewShift() == 0;
+        };
+        TestCamera dragged;
+        closing(dragged);
+        QPointF ground = *dragged.camera().screenToGround(position);
+        dragged.grab(position);
+        for (int i = 1; i <= 3; i++) {
+            const QPointF pointer = position + QPointF(8, -5) * i;
+            dragged.moveGrabbed(pointer);
+            dragged.tick(1 / 60.);
+            QVERIFY(is_near(*dragged.camera().groundToScreen(ground), pointer, 0.01));
+        }
+        QVERIFY(dragged.viewShift() > 0.01);
+        QVERIFY(rests(dragged, ground, position + QPointF(24, -15)));
+
+        /* two fingers */
+        TestCamera rotated;
+        closing(rotated);
+        ground = *rotated.camera().screenToGround(position);
+        rotated.transformAt(position, 0.1, 5);
+        QVERIFY(rotated.viewShift() > 0.01);
+        QVERIFY(rests(rotated, ground, position));
     }
 
     /** The frames are prepared at irregular times, but they are shown at regular ones */

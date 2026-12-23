@@ -71,6 +71,9 @@ Item {
         if (!position || position.x < area.left + mapPin.width / 2 || position.x > area.right - mapPin.width / 2 || position.y < area.top + mapPin.height || position.y > area.bottom) {
             placeMoves++;
             navit1.showAt(placeController.coordinate, Qt.point(area.x + area.width / 2, area.y + (area.height + mapPin.height) / 2));
+        } else if (navit1.hold) {
+            // the view may still go back from the free part beside a drawer, NavitMap doesn't do that
+            navit1.hold(position);
         }
     }
 

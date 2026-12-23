@@ -213,6 +213,7 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
     const bool followed = followVehicle();
     m_director.setMode(mode);
     if (mode != CameraDirector::Mode::Overview) m_target_center.reset();
+    if (followVehicle()) m_held.reset();
     if (targetShift() != m_camera.shift) setAnimating(true);
     if (followVehicle() == followed) return;
     if (followed) {
@@ -338,16 +339,16 @@ double MapCameraController::targetShift() const {
 bool MapCameraController::moveToFreeArea(MapCamera &camera, double seconds) {
     const double target = targetShift();
     if (camera.shift == target && m_shift_change == 0) return false;
-    /* the place in the middle of a map that doesn't follow the vehicle stays there */
-    const QPointF middle(camera.viewport.width() / 2, camera.viewport.height() / 2);
-    const std::optional<QPointF> fixed = followVehicle() ? std::nullopt : camera.screenToGround(middle);
+    /* one place of a map that doesn't follow the vehicle stays where it is */
+    const QPointF position = m_held.value_or(QPointF(camera.viewport.width(), camera.viewport.height()) / 2);
+    const std::optional<QPointF> fixed = followVehicle() ? std::nullopt : camera.screenToGround(position);
     CameraDirector::follow(camera.shift, m_shift_change, target, shift_stiffness, std::min(seconds, max_shift_step));
     /* less than a tenth of a pixel */
     if (std::abs(camera.shift - target) < 5e-5 && std::abs(m_shift_change) < 1e-3) {
         camera.shift = target;
         m_shift_change = 0;
     }
-    if (fixed) camera.moveTo(*fixed, middle);
+    if (fixed) camera.moveTo(*fixed, position);
     return true;
 }
 
@@ -510,7 +511,8 @@ void MapCameraController::grab(QPointF position) {
 void MapCameraController::moveGrabbed(QPointF position) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
-    camera.moveTo(m_grabbed, grab_position(camera, position));
+    hold(grab_position(camera, position));
+    camera.moveTo(m_grabbed, *m_held);
     setCamera(camera);
 }
 
@@ -523,7 +525,10 @@ void MapCameraController::transformAt(QPointF position, double zoom, double rota
     const std::optional<QPointF> fixed = camera.screenToGround(position);
     camera.zoom = std::clamp(camera.zoom + zoom, MapCamera::min_zoom, MapCamera::max_zoom);
     camera.yaw += rotation;
-    if (fixed && !followVehicle()) camera.moveTo(*fixed, position);
+    if (fixed && !followVehicle()) {
+        hold(position);
+        camera.moveTo(*fixed, position);
+    }
     setCamera(camera);
     m_target_zoom = m_camera.zoom;
     if (rotation != 0) setYaw(m_camera.yaw);
@@ -587,6 +592,7 @@ void MapCameraController::zoomBy(double levels, QPointF position) {
     zoomByHand(levels);
     m_zoom_position = m_camera.movablePosition(position);
     m_zoom_at_position = !followVehicle();
+    if (m_zoom_at_position) hold(m_zoom_position);
 }
 
 void MapCameraController::zoomToRoute() {

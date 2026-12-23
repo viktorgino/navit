@@ -83,6 +83,11 @@ Item {
         cameraController.showAt(coordinate, position);
     }
 
+    //* The map moves around this position when the vehicle isn't beside a drawer any more
+    function hold(position) {
+        cameraController.hold(position);
+    }
+
     function positionOf(coordinate) {
         return cameraController.positionOf(coordinate);
     }

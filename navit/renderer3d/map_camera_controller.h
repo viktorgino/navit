@@ -169,6 +169,9 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void returnToVehicle();
     /** Show a map coordinate at a position of the item, instead of the vehicle */
     Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
+    /** What is shown at a position stays there while the view goes back from beside a drawer, and not what is in the
+     * middle of the item. Only until the vehicle is followed again. */
+    Q_INVOKABLE void hold(QPointF position) { m_held = position; }
     /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera or too far away
      */
     Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
@@ -217,6 +220,7 @@ class MapCameraController : public QObject {
     std::optional<Center> m_target_center;
     bool m_overview_begins = false; /**< The first view of the route is there at once */
     double m_shift_change = 0;      /**< Of MapCamera::shift, per second */
+    std::optional<QPointF> m_held;  /**< See hold() */
     double m_lead = 0;              /**< How far the vehicle is below the middle, see CameraDirector::View */
     QPointF m_zoom_position;        /**< The place shown here doesn't move while zooming */
     bool m_zoom_at_position = false;

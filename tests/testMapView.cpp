@@ -690,6 +690,29 @@ class TestMapView : public QObject {
             QTRY_VERIFY_WITH_TIMEOUT(rests(), timeout);
         }
 
+        /* a place that can already be seen doesn't move when it is chosen, but the view goes back to the middle */
+        layout->setProperty("state", "searchDrawerOpen");
+        QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == 0.25, timeout);
+        const QPointF found(430, 130);
+        const QPoint place = camera->coordinateAt(found.x(), found.y());
+        QVERIFY(QMetaObject::invokeMethod(
+            findItem(*window, "SearchDrawer"), "placeRequested", Q_ARG(QPointF, place), Q_ARG(QString, "Shop")));
+        QCOMPARE(camera->followVehicle(), false);
+        QCOMPARE(camera->viewShift(), 0.25);
+        double moved = 0;
+        const auto is_back = [&] {
+            const QPointF now = camera->positionOf(place).toPointF();
+            moved = std::max(moved, std::hypot(now.x() - found.x(), now.y() - found.y()));
+            return rests() && camera->viewShift() == 0;
+        };
+        QVERIFY(QTest::qWaitFor(is_back, timeout));
+        /* the coordinate is rounded */
+        QVERIFY2(moved < 2, qPrintable(QString::number(moved)));
+        layout->setProperty("state", "menuDrawerOpen");
+        layout->setProperty("state", "");
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), timeout);
+        QVERIFY(camera->followVehicle());
+
         /* a tap beside the drawer closes it, and doesn't choose a place on the map */
         layout->setProperty("state", "menuDrawerOpen");
         QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == -0.25, timeout);
