@@ -31,6 +31,16 @@ Navit shows the speed limit of the street if it is on the map. If it isn't, ther
 
 The warning ends 2 km/h below the speed at which it begins.
 
+Performance
+-----------
+Navit can use less memory on small devices:
+
+.. code-block:: json
+
+  "performance": {"map_cache_mb": 24}
+
+* **map_cache_mb**: how many MB of unpacked data of the maps are kept in the memory, for all maps together, from 1 to 1024. The default is 24. It is only filled as far as it is needed: the country needs about 4 MB, a city like Cardiff or Manchester 12 MB, and the center of London 24 MB. If the streets around the vehicle don't fit into it, Navit needs about eight times as long to load them. More than they need doesn't make it faster. 12 is a good value for a device with 512 MB of memory.
+
 Plugins
 -------
 The list ``plugins`` has the plugins that Navit can load. They are loaded when they are needed.

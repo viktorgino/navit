@@ -1,8 +1,5 @@
 /* The options that were chosen for the build, see the top CMakeLists.txt */
 
-/* How many bytes of the maps are kept in the memory */
-#define CACHE_SIZE @CACHE_SIZE@
-
 #cmakedefine HAVE_API_ANDROID 1
 #cmakedefine HAVE_LZMA 1
 #cmakedefine USE_ROUTING 1

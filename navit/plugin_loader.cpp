@@ -1,5 +1,6 @@
 #include "plugin_loader.h"
 
+#include "core/cached_file.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
 #include <QStandardPaths>
@@ -18,6 +19,7 @@ void PluginLoader::loadModules() {
     loadNavigation(m_navitConfig.navigation);
     loadSpeech(m_navitConfig.speech);
     loadTraffic(m_navitConfig.traffic);
+    FileCache::instance()->setCapacity(static_cast<std::size_t>(m_navitConfig.getPerformance().map_cache_mb) << 20);
     loadMapsets(m_navitConfig.mapsets);
 }
 

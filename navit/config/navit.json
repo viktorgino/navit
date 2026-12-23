@@ -173,6 +173,9 @@
         "minimum": 3,
         "sound": false
     },
+    "performance": {
+        "map_cache_mb": 24
+    },
     "mapsets": [
         {
             "maps": []
