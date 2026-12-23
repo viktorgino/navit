@@ -169,6 +169,7 @@ class Navit : public QObject, public NavitInterface {
                       2: draw operations are pending, requiring a redraw once draw operations are unblocked */
     int m_w = 0, m_h = 0;
     qint64 m_layout_switch_time = 0; /**< When layout_switch() has checked the position of the sun, in seconds */
+    std::optional<bool> m_is_day;    /**< The result of it, empty until there is a position */
 
     bool m_autozoom_active = false;
     int m_autozoom_paused = 0;

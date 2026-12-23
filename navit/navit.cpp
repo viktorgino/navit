@@ -1360,8 +1360,6 @@ void Navit::layout_switch() {
             return;
         }
     }
-    if (day_layout.isEmpty() && night_layout.isEmpty()) return;
-
     const QDateTime time = QDateTime::fromString(vehicle->getIso8601Time(), Qt::ISODate).toUTC();
     if (!time.isValid() || !isPositionValid(vehicle)) return;
     const qint64 seconds = time.toSecsSinceEpoch();
@@ -1378,6 +1376,9 @@ void Navit::layout_switch() {
     }
     const bool is_day = sun.is_up(time.time().msecsSinceStartOfDay() / 3600000.0);
     qCDebug(lcCore, "sunrise %.2f, sunset %.2f, day %d", sun.rise, sun.set, is_day);
+    /* What somebody has chosen meanwhile stays until then, also the dark layout at noon */
+    if (m_is_day == is_day) return;
+    m_is_day = is_day;
     if (const QString &layout = is_day ? day_layout : night_layout; !layout.isEmpty()) set_layout_by_name(layout);
 }
 

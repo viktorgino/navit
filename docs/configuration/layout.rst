@@ -31,7 +31,7 @@ A layout defines how to **draw a map**: from the colours and widths of roads to 
 
 * **name**: is shown in the menu, and used by ``default_layout`` in ``navit.json``.
 * **color**: of the background. Colours are ``#rrggbb``, or ``#rrggbbaa`` if they are transparent.
-* **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them when the sun rises and sets.
+* **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them at the first position, and when the sun rises and sets. A layout that is chosen by hand stays until then.
 * **icon_w**, **icon_h**: the size of icons that don't have their own.
 
 Layers

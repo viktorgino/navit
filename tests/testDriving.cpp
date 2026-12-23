@@ -151,7 +151,8 @@ class TestDriving : public QObject {
    private slots:
     void initTestCase() {
         const auto write = [this](
-                               const QString &name, double south, int fast, int slow, int lost_from = 0, int lost = 0) {
+                               const QString &name, double south, int fast, int slow, int lost_from = 0, int lost = 0,
+                               int hours = 0) {
             std::vector<PositionRecord> records;
             for (int i = 0; i < fast + slow; i++) {
                 PositionRecord record;
@@ -161,7 +162,7 @@ class TestDriving : public QObject {
                     .speed = i < fast ? 55. : 0.,
                     .direction = 355,
                     .valid = i < lost_from || i >= lost_from + lost,
-                    .timestampSecs = 1718966400 + i};
+                    .timestampSecs = 1718966400 + hours * 3600 + i};
                 records.push_back(record);
             }
             m_gui.writeTrack(name, records);
@@ -172,9 +173,10 @@ class TestDriving : public QObject {
         write("stops.nmea", 0, 30, 1000);
         write("gap.nmea", 0, 30, 1000, 30, 1);
         write("tunnel.nmea", 0, 1000, 0, 30, 970);
+        write("evening.nmea", 0, 20, 0, 0, 0, 12);
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles;
-            for (const char *name : {"Parked", "Moving", "Stops", "Gap", "Tunnel"}) {
+            for (const char *name : {"Parked", "Moving", "Stops", "Gap", "Tunnel", "Evening"}) {
                 vehicles.append(QJsonObject{
                     {"name", name},
                     {"enabled", true},
@@ -585,7 +587,9 @@ class TestDriving : public QObject {
         QCOMPARE(shown_layouts().mid(0, 3), QStringList({"Car-Modern", "Car", "Car-dark"}));
         clickText("Car-dark");
         QTRY_COMPARE(layout(), "Car-dark");
-        /* like at noon */
+        /* it is noon there, but the next positions don't change it */
+        QTest::qWait(500);
+        QCOMPARE(layout(), "Car-dark");
         QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
         QCOMPARE(shown_layouts().mid(0, 3), QStringList({"Car", "Car-dark", "Car-Modern"}));
         clickText("Car-Modern");
@@ -615,6 +619,19 @@ class TestDriving : public QObject {
         clickText("Cancel Route");
         QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
         QCOMPARE(m_layout->state(), "");
+    }
+
+    /** Only then, see keepsWhatADriverNeeds() */
+    void changesTheLayoutWithTheSun() {
+        const auto finished = qScopeGuard([this] { m_navit->set_layout_by_name("Car-Modern"); });
+        const auto layout = [this] { return m_navit->getCurrentLayout()->getName(); };
+        drive();
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
+        QVERIFY(m_navit->setVehicle("Evening"));
+        QTRY_COMPARE(layout(), "Car-dark");
+        QVERIFY(m_navit->setVehicle("Moving"));
+        QTRY_COMPARE(layout(), "Car");
     }
 
     void passengerGoesOn() {
