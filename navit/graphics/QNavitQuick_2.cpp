@@ -150,6 +150,8 @@ void QNavitQuick_2::zoomOutFromPoint(int zoomLevel, int x, int y) {
 }
 
 void QNavitQuick_2::zoomToRoute() {
+    setFollowVehicle(false);
+    sendPitch(0);
     postToNavit([](NavitInterface &navit) { navit.zoom_to_route(1); });
 }
 

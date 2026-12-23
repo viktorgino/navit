@@ -74,13 +74,17 @@ Item {
 
     }
 
+    //* Go back to what was there before the drawer
+    function closeDrawer() {
+        // the buttons on the map were about to disappear
+        state = prevState === "mapControlsVisible" ? "" : prevState;
+        prevState = "";
+    }
+
     height: parent.height
     onStateChanged: {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
-
-        if (state === "")
-            navigation.previousPitch = -1;
 
         closePlace();
     }
@@ -359,16 +363,10 @@ Item {
     QtObject {
         id: navigation
 
-        //* Before the overview of the route, which is always flat. Negative if it isn't open.
-        property int previousPitch: -1
-
+        // The map is flat only until the vehicle is followed again, however the overview is left
         function routeOverview() {
-            if (previousPitch < 0)
-                previousPitch = navit1.pitch;
-
             __root.state = "routeOverview";
-            navit1.pitch = 0;
-            navit1.followVehicle = false;
+            __root.prevState = "";
             navit1.zoomToRoute();
             navit1.zoomOut(2);
         }
@@ -386,12 +384,8 @@ Item {
         }
 
         function cancelNavigation() {
-            const pitch = previousPitch;
-            __root.state = __root.prevState;
+            __root.state = "";
             __root.prevState = "";
-            if (pitch >= 0)
-                navit1.pitch = pitch;
-
             navit1.followVehicle = true;
         }
 
@@ -621,6 +615,7 @@ Item {
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
             onSearchButtonClicked: {
+                __root.prevState = "";
                 __root.state = "searchDrawerOpen";
             }
             onMenuButtonClicked: {
@@ -687,6 +682,7 @@ Item {
             enabled: !placeSheet.visible
             onRouteOverviewClicked: navigation.routeOverview()
             onPoisClicked: {
+                __root.prevState = "routeOverview";
                 __root.state = "routeOverviewPOIs";
                 searchDrawer.searchPOIs("", qsTr("Points of Interest"));
             }
@@ -818,7 +814,7 @@ Item {
                 onClicked: {
                     menuDrawer.close();
                     searchDrawer.close();
-                    __root.state = "";
+                    __root.closeDrawer();
                 }
             }
 
@@ -838,10 +834,7 @@ Item {
             onCloseSearch: {
                 __root.state = "searchDrawerOpen";
             }
-            onCloseDrawer: {
-                __root.state = "";
-                __root.prevState = "";
-            }
+            onCloseDrawer: __root.closeDrawer()
             onPlaceRequested: (coordinate, label) => {
                 closeDrawer();
                 __root.openPlace(coordinate, label);
@@ -857,11 +850,7 @@ Item {
             height: parent.height
             visible: false
             route: navigationState
-            onCloseMenu: {
-                // the buttons on the map were about to disappear
-                __root.state = __root.prevState === "mapControlsVisible" ? "" : __root.prevState;
-                __root.prevState = "";
-            }
+            onCloseMenu: __root.closeDrawer()
             onRouteOverview: {
                 navigation.routeOverview();
             }

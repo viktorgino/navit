@@ -65,6 +65,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_INVOKABLE void zoomOut(int zoomLevel);
     Q_INVOKABLE void zoomInToPoint(int zoomLevel, int x, int y);
     Q_INVOKABLE void zoomOutFromPoint(int zoomLevel, int x, int y);
+    /** Show all of the route from above. The vehicle isn't followed then, and the pitch is only for this time. */
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void mapMove(int originX, int originY, int destinationX, int destinationY);
     /**

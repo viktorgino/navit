@@ -550,6 +550,15 @@ class TestGraphicsQt : public QObject {
             QVERIFY(m_navit->isAutozoomActive());
         }
 
+        /* the route is shown from above, but only until then */
+        m_map->setProperty("pitch", 30);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
+        QVERIFY(!is("followVehicle"));
+        QCOMPARE(m_map->property("pitch").toInt(), 0);
+        go_back();
+        QCOMPARE(m_map->property("pitch").toInt(), 30);
+        m_map->setProperty("pitch", 0);
+
         /* the core can be busy, and the direction that it has told last is an old one then */
         for (const int orientation : {-1, 0}) {
             QSemaphore busy;

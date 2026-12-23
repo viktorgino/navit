@@ -148,6 +148,7 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void zoomIn(int factor);
     Q_INVOKABLE void zoomOut(int factor);
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
+    /** Show all of the route from above. The vehicle isn't followed then, and the pitch is only for this time. */
     Q_INVOKABLE void zoomToRoute();
     /** Show the vehicle at its place at once */
     Q_INVOKABLE void centerOnPosition();

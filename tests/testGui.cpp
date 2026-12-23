@@ -797,15 +797,51 @@ class TestGui : public QObject {
             QCOMPARE(pitch(), 45);
         }
 
-        for (int i = 0; i < 2; i++) { /* it can be asked for again while it is open */
+        const auto open_overview = [&](const QString &before) {
+            m_layout->setState(before);
+            QVERIFY(QMetaObject::invokeMethod(findItem("MapNavigationBar"), "menuButtonClicked"));
             QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
             QCOMPARE(m_layout->state(), "routeOverview");
             QCOMPARE(pitch(), 0);
-        }
-        QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "cancelButtonClicked"));
-        QCOMPARE(m_layout->state(), "");
+        };
+        const auto cancel = [&] {
+            QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "cancelButtonClicked"));
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(map->property("followVehicle").toBool());
+        };
+        open_overview("");
+        open_overview("routeOverview"); /* it can be asked for again while it is open */
+        cancel();
         QCOMPARE(pitch(), 45);
-        QVERIFY(map->property("followVehicle").toBool());
+        /* nothing is left of the last time */
+        open_overview("mapControlsVisible");
+        cancel();
+        QCOMPARE(pitch(), 45);
+        map->setProperty("pitch", 0);
+        open_overview("mapControlsVisible");
+        cancel();
+        QCOMPARE(pitch(), 0);
+        map->setProperty("pitch", 45);
+        waitForTheDrawers();
+
+        /* its list of places belongs to it */
+        QQuickItem *drawer = findItem("SearchDrawer");
+        for (const bool searches : {false, true}) {
+            open_overview("");
+            QVERIFY(QMetaObject::invokeMethod(findItem("DestinationDetailsBar"), "poisClicked"));
+            QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+            if (searches) {
+                QVERIFY(QMetaObject::invokeMethod(drawer, "openSearch"));
+                QVERIFY(QMetaObject::invokeMethod(drawer, "closeSearch"));
+            }
+            QVERIFY(QMetaObject::invokeMethod(drawer, "closeDrawer"));
+            QCOMPARE(m_layout->state(), "routeOverview");
+            waitForTheDrawers();
+            QTRY_VERIFY(findItem("DestinationBar")->isVisible() && findItem("DestinationBar")->width() > 100);
+            QCOMPARE(pitch(), 0);
+            cancel();
+            QCOMPARE(pitch(), 45);
+        }
         map->setProperty("pitch", 0);
         waitForTheDrawers();
     }

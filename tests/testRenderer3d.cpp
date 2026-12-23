@@ -1099,6 +1099,50 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    /** The route is shown from above, and the pitch is the one from before when the vehicle is followed again */
+    void overviewIsFlatOnlyForItsTime() {
+        TestCamera controller;
+        controller.setViewport({1280, 720});
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        const auto look = [&] {
+            controller.zoomToRoute();
+            controller.zoomToArea({0, 0, 50000, 50000});
+            QVERIFY(settle());
+            QCOMPARE(controller.mode(), CameraDirector::Mode::Overview);
+            QCOMPARE(controller.currentPitch(), 0.);
+            QCOMPARE(controller.pitch(), 0.);
+        };
+        controller.setPitch(45);
+        for (const double by_hand : {0., -25.}) {
+            controller.changePitch(by_hand);
+            QVERIFY(settle());
+            for (const bool moves_first : {false, true}) {
+                if (moves_first) {
+                    controller.grab({640, 360});
+                    controller.moveGrabbed({340, 260});
+                    controller.changePitch(10);
+                }
+                look();
+                look();
+                controller.returnToVehicle();
+                QVERIFY(settle());
+                QCOMPARE(controller.pitch(), 45 + by_hand);
+                QCOMPARE(controller.currentPitch(), 45 + by_hand);
+            }
+        }
+        /* a pitch that was set by hand doesn't depend on the speed */
+        controller.updateVehicle(map_center, 0, 120);
+        controller.tick(1);
+        QCOMPARE(controller.currentPitch(), 20.);
+    }
+
     /** The user looks at something, that isn't disturbed. But the way back leads to where the new one begins. */
     void newRouteDoesNotEndFreeMode() {
         TestCamera controller;

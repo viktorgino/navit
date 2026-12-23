@@ -503,7 +503,14 @@ void MapCameraController::zoomBy(double levels, QPointF position) {
     m_zoom_at_position = !followVehicle();
 }
 
-void MapCameraController::zoomToRoute() { emit routeAreaRequested(); }
+void MapCameraController::zoomToRoute() {
+    setFollowVehicle(false);
+    m_director.setAutoPitch(false);
+    m_pitch = m_target_pitch = 0;
+    emit settingsChanged();
+    setAnimating(true);
+    emit routeAreaRequested();
+}
 
 void MapCameraController::zoomToArea(const QRectF &area) {
     setMode(CameraDirector::Mode::Overview);
