@@ -404,14 +404,16 @@ class TestMapSwap : public QObject {
         use({map});
         QTRY_VERIFY(state->isRouteOutdated());
         QTRY_COMPARE(preview->property("hint").toString(), "No route found on the new maps");
-        QVERIFY(m_gui.findButton("Start")->isEnabled());
+        /* the panel may still fade in, its buttons can be seen from the first picture of that on */
+        QTRY_VERIFY(m_gui.findButton("Start") && m_gui.findButton("Start")->isEnabled());
         QVERIFY(!notice->isVisible());
         m_gui.click(m_gui.findButton("Start"));
         QTRY_VERIFY(notice->isVisible());
         /* not only until the next position */
         QTest::qWait(300);
         QVERIFY(notice->isVisible());
-        QCOMPARE(state->status(), NavigationState::Navigating);
+        /* from the next position on */
+        QTRY_COMPARE(state->status(), NavigationState::Navigating);
 
         use({map, roads});
         QTRY_VERIFY_WITH_TIMEOUT(!state->isRouteOutdated(), timeout);
