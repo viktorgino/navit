@@ -1,0 +1,68 @@
+# Routes with Valhalla
+
+This plugin calculates routes on the routing data of a map package (`routing.tar`) with [Valhalla](https://github.com/valhalla/valhalla). It is only built with `-DNAVIT_ENABLE_VALHALLA=ON`, and nothing in Navit uses it yet. `docs/development/building.rst` explains the options.
+
+| File | What it does |
+| --- | --- |
+| `../../includes/NavitRoutingPlugin.h` | The interface for the rest of Navit. It has nothing of Valhalla in it. |
+| `valhalla_plugin.cpp` | Opens files, keeps the engines, makes texts for the user from errors |
+| `tile_index.cpp` | Checks a file before Valhalla sees it |
+| `route_engine.cpp` | Calculates one route after the other |
+| `cmake/valhalla.cmake`, `cmake/valhalla/` | Download, changes and build of the library |
+
+Only `route_engine.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
+
+## Versions
+
+| | Version | Source | SHA-256 |
+| --- | --- | --- | --- |
+| Valhalla | 3.9.3 | `pyvalhalla-3.9.3.tar.gz` from PyPI, the archive of the release on GitHub has no submodules | `24a593d1b427e33c60e9a41d80ab8d480302086a93b6626f9bf5997f99f8b4ab` |
+| protobuf | 21.12 | `protobuf-cpp-3.21.12.tar.gz` from the release on GitHub | `4eab9b524aa5913c6fffb20b2a8abf5ef7f95a80bc0701f3a6dbb4c607f73460` |
+| Boost | 1.71 or newer | from the system, only headers | |
+
+protobuf must stay at version 21: newer ones need Abseil, which is under the Apache License 2.0. That can't be combined with Navit, which is GPL version 2 only.
+
+## Changes to Valhalla
+
+`cmake/valhalla/prepare_valhalla.cmake` copies the parts that are needed and changes them. Each change stops the build if it doesn't fit any more.
+
+| Change | Why |
+| --- | --- |
+| `src/loki/tile_action.cc` is replaced by a function that throws | It makes map tiles with vtzero and protozero. A part of protozero (`varint.hpp`) is under the Apache License 2.0. |
+| protozero, vtzero and libosmium aren't copied, and their folders are removed from the include paths | So they can't come back unnoticed |
+| `vcpkg.json` isn't copied | The toolchain file of vcpkg would install everything that is in it, with a newer protobuf |
+| `leapseconds` is there already | Valhalla makes it with `make` or `nmake`, and `awk`. They are often missing on Windows. |
+| zlib is found by CMake | Valhalla needs `pkg-config` for it |
+| It is a project without C | CMake would search for a C compiler, and maybe find another one |
+
+The compiler gets `-ffp-contract=off`, so that all processors calculate the same routes. MinGW gets the version of Windows, otherwise its headers hide `FILE_RENAME_FLAG_POSIX_SEMANTICS`.
+
+## Licences
+
+`THIRD_PARTY_LICENSES.txt` has the licences of everything that gets into the plugin, it is installed with it. After Valhalla was built, `check_headers.cmake` reads which headers the compiler has used, and fails if one is from protozero, vtzero or Abseil. The test `test_valhalla_headers` does the same for Navit. `third_party_headers.txt` in the folder `install` of the library lists the headers from `third_party` that were used.
+
+## A new version
+
+1. Change the version, the address and the hash in `cmake/valhalla.cmake`. Compare the hash with the one that PyPI shows for the file.
+2. Build it. `prepare_valhalla.cmake` tells which of its changes don't fit.
+3. Compare `third_party_headers.txt` with `THIRD_PARTY_LICENSES.txt`, and read the licence files of what is new. Search all of its sources for "Apache", too.
+4. Compare the compile definitions at the end of `cmake/valhalla.cmake` with the ones in Valhalla's `CMakeLists.txt`. Some of them change its classes, so they have to be the same.
+5. Compare `configuration` in `route_engine.cpp` with `scripts/valhalla_build_config`. A value that is missing is an exception when the first route is calculated.
+6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`.
+7. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
+
+## What the user of the plugin has to know
+
+**Files.** Before Valhalla gets a file, `tile_index.cpp` checks that its first entry is `index.bin`, that all tiles are inside of the file, start at a multiple of 512 and don't overlap, and that the number, size, version and build in the header of each tile are right. This reads one page of each tile: 0.5 ms for Wales (105 tiles), up to 130 ms for Great Britain (1300 tiles) when the file isn't in the memory of the system yet. It doesn't check what is in the tiles. Valhalla trusts that and can crash, so compare the SHA-256 of the manifest after a download. The file must not be changed as long as it is open. On Linux, a file that gets shorter crashes the program: write a new file and rename it.
+
+**Profiles.** Data for cars has no footpaths, but the file doesn't say so. Valhalla would find a route for pedestrians that only uses roads. Therefore the profiles of the manifest have to be given to `open()`, and other ones are refused.
+
+**Memory.** The file is mapped into memory, the system reads the parts that are needed and can drop them again at any time. The cache of Valhalla only has the descriptions of the tiles, about 1 kB for each, and is limited to 4 MB. It also reserves memory for the streets that a calculation has seen: the default is 140 MB for each engine, `route_engine.cpp` reduces that to 28 MB. More is taken for a long route and given back after it. The whole test program needed at most 61 MB for the routes in Wales and 179 MB for the ones through all of Great Britain, and that includes the parts of the file that were read.
+
+**Threads.** `NavitRoutingData` can be used by several threads. An engine of Valhalla can't, so each calculation takes the idle one or makes a new one, which takes less than 5 ms. One is kept afterwards. So don't start many calculations at the same time. `open()` and `calculate()` are too slow for the thread of the GUI.
+
+**Canceling.** Set the flag that was given to `calculate()`. Valhalla looks at it before the search, every 5000 steps of it, and before the result is made. In the tests with real data, the calculation returned 1 to 4 ms later, once 12 ms. Only the search for the streets near the places doesn't look at it.
+
+**Places.** A place that is more than 10 km away from the next street is outside of the data (`search_cutoff`). A place near a small part of the road network that isn't connected to the rest gets the next street of the large part.
+
+**Not there.** Instructions, alternatives, avoiding roads and other options: the interface can be extended when they are needed. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
