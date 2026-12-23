@@ -42,6 +42,17 @@ int segmentExitBearing(const RouteSegment &seg) {
 
 bool isOneway(const RouteSegment &segment) { return (segment.flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0; }
 
+/**
+ * @brief Whether the driver has a choice where a segment ends
+ *
+ * One other road is enough, except where both ends of a closed street meet: who drives on in the same street there only
+ * passes the road that leads to it. A route without items of a map can't have this case, its items are all the same.
+ */
+bool isJunction(const RouteSegment &prev, const RouteSegment &next) {
+    const bool isClosedStreet = prev.item.map != MapId::None && prev.item == next.item;
+    return prev.branches.size() > (isClosedStreet ? 1U : 0U);
+}
+
 /** Get the bend from the end of a segment to the start of the next one in degrees, positive to the right */
 int bendBetween(const RouteSegment &prev, const RouteSegment &next) {
     return normalizeAngle180(segmentEntryBearing(next) - segmentExitBearing(prev));
@@ -289,7 +300,7 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
         const bool enteringMotorway = prev.item.type == type_ramp && isMotorwayLike(next.item.type);
         const bool sameName = !prev.names.name.isEmpty() && prev.names.name == next.names.name;
         const bool sameSys = !prev.names.systematic.isEmpty() && prev.names.systematic == next.names.systematic;
-        const bool hasBranches = !prev.branches.empty();
+        const bool hasBranches = isJunction(prev, next);
 
         // Trivial bend / way split with no intersection branches and no ramp/motorway transition -> merge silently
         if (!hasBranches && !leavingMotorway && !enteringMotorway && std::abs(delta) < 115) continue;

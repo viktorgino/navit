@@ -112,6 +112,25 @@ class TestManeuvers : public QObject {
         if (action != None) QCOMPARE(turns[0].action, action);
     }
 
+    /** Both ends of the street meet at the junction, and the route stays in it */
+    void closedStreet() {
+        const RouteBranch access{.type = type_street_1_city, .bearing = 180},
+            another{.type = type_street_1_city, .bearing = 90};
+        const auto turns = [](int nextId, const std::vector<RouteBranch> &branches) {
+            const StreetNames name{.name = "Kings Close"};
+            RouteResult way = route(
+                {street(type_street_1_city, name, {onCircle(300, 100), at(0, 0)}, branches),
+                 street(type_street_1_city, name, {at(0, 0), onCircle(30, 100)})});
+            way.segments[0].item.map = way.segments[1].item.map = MapId{1};
+            way.segments[0].item.id_lo = 1;
+            way.segments[1].item.id_lo = nextId;
+            return between(way).size();
+        };
+        QCOMPARE(turns(1, {access}), std::size_t(0));
+        QCOMPARE(turns(1, {access, another}), std::size_t(1));
+        QCOMPARE(turns(2, {access}), std::size_t(1));
+    }
+
     /** The carriageways join there. A road that one can't drive into, or the other carriageway, isn't another way. */
     void carriageways() {
         const auto turns = [](const RouteBranch &branch) {

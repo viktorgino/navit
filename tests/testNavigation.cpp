@@ -611,6 +611,34 @@ class TestNavigation : public QObject {
         QCOMPARE(route->maneuvers[1].streetName, "Road 270");
     }
 
+    /** Both ends of a close meet at the road that leads to it. The way from one end to the other isn't a turn. */
+    void closedStreet() {
+        const QByteArray close = "type=street_1_city street_name=\"Close\"\n",
+                         access = "type=street_1_city street_name=\"Access\"\n11.5000 48.0980\n11.5000 48.1000\n";
+        for (const bool isCrossing : {false, true}) {
+            const SyntheticMap m = openTextMap(
+                "close.txt", close +
+                                 "11.5000 48.1000\n11.5020 48.1010\n11.5020 48.1030\n11.4980 48.1030\n"
+                                 "11.4980 48.1010\n11.5000 48.1000\n" +
+                                 access +
+                                 (isCrossing ? "type=street_1_city street_name=\"Lane\"\n11.5000 48.1000\n"
+                                               "11.5010 48.0980\n"
+                                             : ""));
+            QVERIFY(m.map);
+            Router router;
+            router.setMaps(m.mapset);
+            router.setProfile(profile("car"));
+            router.setPosition(makePoint(48.1010, 11.4980), projection_mg, false);
+            router.setDestination({makePoint(48.1010, 11.5020), projection_mg, {}}, false);
+            const auto route = router.result();
+            QVERIFY(route);
+            QCOMPARE(route->segments.size(), std::size_t(2));
+            QVERIFY(route->segments[0].item == route->segments[1].item);
+            QCOMPARE(route->segments[0].branches.size(), std::size_t(isCrossing ? 2 : 1));
+            QCOMPARE(route->maneuvers.size(), std::size_t(isCrossing ? 3 : 2)); /* with the start and the arrival */
+        }
+    }
+
     /** Where the carriageways of a road split or join, for example at a traffic island, the driver only follows it */
     void splitCarriageways() {
         QFETCH(QByteArray, other);
