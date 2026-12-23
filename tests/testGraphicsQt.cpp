@@ -466,22 +466,24 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(m_navit->get_trans()->scale(), scale);
     }
 
+    /** Move two fingers around the place at 200, 150 */
+    void pinch(double from, double to, double degrees) const {
+        const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
+        const auto finger = [&](int i, double part) {
+            const double distance = from + (to - from) * part, angle = qDegreesToRadians(degrees * part);
+            const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
+            return (QPointF(200, 150) + (i ? offset : -offset)).toPoint();
+        };
+        QTest::touchEvent(m_window, screen.get()).press(0, finger(0, 0)).press(1, finger(1, 0));
+        for (int i = 1; i <= 20; i++)
+            QTest::touchEvent(m_window, screen.get()).move(0, finger(0, i / 20.0)).move(1, finger(1, i / 20.0));
+        QTest::touchEvent(m_window, screen.get()).release(0, finger(0, 1)).release(1, finger(1, 1));
+    }
+
     void zoomsAndRotatesWithTwoFingers() {
-        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
         const long scale = m_navit->get_trans()->scale();
         const int yaw = m_navit->get_trans()->yaw();
         const Point2i place = toMap({200, 150});
-        const auto pinch = [&](double from, double to, double degrees) {
-            const auto finger = [&](int i, double part) {
-                const double distance = from + (to - from) * part, angle = qDegreesToRadians(degrees * part);
-                const QPointF offset(distance * std::cos(angle), distance * std::sin(angle));
-                return (QPointF(200, 150) + (i ? offset : -offset)).toPoint();
-            };
-            QTest::touchEvent(m_window, screen.get()).press(0, finger(0, 0)).press(1, finger(1, 0));
-            for (int i = 1; i <= 20; i++)
-                QTest::touchEvent(m_window, screen.get()).move(0, finger(0, i / 20.0)).move(1, finger(1, i / 20.0));
-            QTest::touchEvent(m_window, screen.get()).release(0, finger(0, 1)).release(1, finger(1, 1));
-        };
         pinch(50, 100, 3); /* too little to rotate it */
         QTRY_VERIFY(m_navit->get_trans()->scale() < scale * 0.65);
         QVERIFY(m_navit->get_trans()->scale() > scale * 0.45);
@@ -502,6 +504,64 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(m_navit->get_trans()->scale(), scale);
         m_map->setProperty("orientation", 0);
         QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
+    }
+
+    /** Zooming only pauses the automatic zoom, and everything is like before afterwards */
+    void returnsToTheVehicle() {
+        const auto is = [&](const char *property) { return m_map->property(property).toBool(); };
+        const auto scale = [&] {
+            CoreThread::run([] {}, true);
+            return m_navit->get_trans()->scale();
+        };
+        const auto go_back = [&] {
+            QVERIFY(QMetaObject::invokeMethod(m_map, "returnToVehicle"));
+            QVERIFY(!is("away") && is("followVehicle"));
+            CoreThread::run([] {}, true);
+            QVERIFY(m_navit->isFollowingVehicle());
+        };
+        m_map->setProperty("followVehicle", true);
+        m_map->setProperty("autoZoom", true);
+        QTRY_VERIFY(m_navit->isAutozoomActive() && !is("away"));
+        const long before = scale();
+        pinch(50, 100, 3);
+        QVERIFY(is("followVehicle") && is("autoZoom") && is("away"));
+        QCOMPARE_LT(scale(), before);
+        QVERIFY(!m_navit->isAutozoomActive() && m_navit->isFollowingVehicle());
+        QTest::qWait(0); /* what the core tells is about the pause, and not about the choice */
+        QVERIFY(is("autoZoom"));
+        go_back();
+        QVERIFY(m_navit->isAutozoomActive());
+        QTest::qWait(0);
+        QVERIFY(is("autoZoom") && !is("away"));
+
+        /* M, with a zoom of the user */
+        m_map->setProperty("autoZoom", false);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomOut", Q_ARG(int, 2)));
+        QVERIFY(!is("away"));
+        const long own = scale();
+        QTRY_VERIFY(m_map->property("orientation").toInt() == 0);
+        pinch(100, 100, 90);
+        QVERIFY(!is("followVehicle") && is("away"));
+        QTRY_VERIFY(m_map->property("orientation").toInt() != 0);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomOut", Q_ARG(int, 4)));
+        QCOMPARE_GT(scale(), own * 3);
+        go_back();
+        QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
+        QCOMPARE(scale(), own);
+        QVERIFY(!m_navit->isAutozoomActive());
+
+        /* a button is for all of the time, a gesture isn't */
+        m_map->setProperty("followVehicle", false);
+        m_map->setProperty("pitch", 20);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "turnByHand", Q_ARG(int, 70), Q_ARG(int, 50)));
+        QTRY_COMPARE(m_navit->getOrientation(), 70);
+        QCOMPARE(m_map->property("pitch").toInt(), 50);
+        go_back();
+        QCOMPARE(m_map->property("pitch").toInt(), 20);
+        QCOMPARE(m_navit->getOrientation(), 0);
+        m_map->setProperty("pitch", 0);
+        m_navit->transformView({200, 150}, {200, 150}, double(own) / before, 0);
+        CoreThread::run([] {}, true);
     }
 
     void insetsAreConfigurable() {

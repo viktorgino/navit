@@ -28,6 +28,8 @@
 #include <QPointer>
 #include <QtMath>
 #include <functional>
+#include <memory>
+#include <optional>
 
 #include "core/item_type.h"
 
@@ -44,8 +46,11 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(NavitMap)
     Q_PROPERTY(int pitch MEMBER m_pitch WRITE setPitch NOTIFY propertiesChanged)
+    /** What the user has chosen, also while it is paused by a zoom by hand */
     Q_PROPERTY(bool autoZoom MEMBER m_autoZoom WRITE setAutozoom NOTIFY propertiesChanged)
     Q_PROPERTY(bool followVehicle MEMBER m_followVehicle WRITE setFollowVehicle NOTIFY propertiesChanged)
+    /** The map isn't where it goes by itself: the vehicle isn't followed, or the automatic zoom is paused */
+    Q_PROPERTY(bool away READ isAway NOTIFY propertiesChanged)
     Q_PROPERTY(bool tracking MEMBER m_tracking WRITE setTracking NOTIFY propertiesChanged)
     Q_PROPERTY(int orientation MEMBER m_orientation WRITE setOrientation NOTIFY propertiesChanged)
     Q_PROPERTY(int zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
@@ -78,6 +83,10 @@ class QNavitQuick_2 : public QQuickPaintedItem {
      */
     Q_INVOKABLE QPoint coordinateAt(int x, int y);
     Q_INVOKABLE void centerOnPosition();
+    /** Follow the vehicle again with everything as it was before the user has looked at something else */
+    Q_INVOKABLE void returnToVehicle();
+    /** Rotate and tilt the map only until returnToVehicle(), instead of the properties */
+    Q_INVOKABLE void turnByHand(int orientation, int pitch);
     /** Show a map coordinate at a position of the item, instead of the vehicle */
     Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
     /** Get the position of the item that shows a map coordinate now, undefined if there is none. See viewChanged(). */
@@ -91,6 +100,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     NavitController *navitController();
     void setNavitController(NavitController *navit);
     int getZoomLevel() const { return m_zoomLevel; }
+    bool isAway() const { return !m_followVehicle || m_autoZoomPaused; }
 
    protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
@@ -104,10 +114,22 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     bool m_tracking = false;
     int m_orientation = 0;
     int m_zoomLevel = 0;
+    bool m_autoZoomPaused = false; /**< The core doesn't use it then */
+    struct Settings {
+        int orientation;
+        int pitch;
+        std::shared_ptr<long> scale; /**< Without the automatic zoom, only the core thread uses it */
+    };
+    std::optional<Settings> m_settings; /**< For the time when the vehicle is followed again, only while it isn't */
     QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
 
     void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
+    void pauseAutoZoom();
+    void resumeAutoZoom();
+    std::shared_ptr<long> readScale();
+    void sendOrientation(int orientation);
+    void sendPitch(int pitch);
    private slots:
     void onMapUpdated(qlonglong scale);
    signals:

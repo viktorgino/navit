@@ -14,6 +14,7 @@
 #include "core/router.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
@@ -432,6 +433,28 @@ class TestScreens : public QObject {
     void mapControls() {
         QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
         show("map-controls");
+
+        /* the user has zoomed, and it takes a while until the map goes back */
+        auto *timer = m_layout->findChild<ReturnTimer *>();
+        QQuickItem *map = item("MapView2D");
+        QVERIFY(timer && map);
+        map->setProperty("autoZoom", true);
+        map->setProperty("followVehicle", true);
+        QTRY_VERIFY(!map->property("away").toBool());
+        QVERIFY(QMetaObject::invokeMethod(map, "zoomIn", Q_ARG(int, 2)));
+        QVERIFY(map->property("away").toBool() && map->property("autoZoom").toBool());
+        auto now = std::chrono::steady_clock::now();
+        timer->setClock([&] { return now; });
+        timer->setDelay(1);
+        timer->addSpeed(50);
+        now += std::chrono::milliseconds(350);
+        timer->update();
+        QVERIFY(std::abs(timer->remaining() - 0.65) < 0.01);
+        show("map-returns");
+        QCOMPARE(map->property("away").toBool(), true);
+        timer->setClock(&std::chrono::steady_clock::now);
+        timer->setDelay(m_gui.navit->getCenterTimeout());
+        QVERIFY(QMetaObject::invokeMethod(map, "returnToVehicle"));
     }
 
     void menu() {

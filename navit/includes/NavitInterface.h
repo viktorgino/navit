@@ -142,8 +142,8 @@ class NavitInterface {
     /** The direction that is up in degrees, -1 for the one of the vehicle */
     virtual int getOrientation() const = 0;
     virtual void setOrientation(int orientation) = 0;
-    /** @param updates For how many updates of the position the map stays where the user has moved it */
-    virtual void setCenterTimeout(int updates) = 0;
+    /** See NavitConfig::getCenterTimeout() */
+    virtual int getCenterTimeout() const = 0;
 
     virtual QString getRenderer() const = 0;
     /** See NavitConfig::getScreenInsets() */

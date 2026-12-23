@@ -10,6 +10,7 @@
 #include "core/track_file.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
@@ -857,6 +858,121 @@ class TestGui : public QObject {
         QTRY_COMPARE(gauge->property("speedUnit").toString(), "km/h");
     }
 
+    /** After the user has looked at something else, but only while driving and if nothing is open. Both renderers have
+     * to do the same. */
+    void goesBackToTheVehicle() {
+        QQuickItem *map = findItem(findItem("MapViewGpu") ? "MapViewGpu" : "MapView2D");
+        auto *timer = m_layout->findChild<ReturnTimer *>();
+        QVERIFY(map && timer);
+        const auto is_away = [&] { return map->property("away").toBool(); };
+        const auto is_followed = [&] { return map->property("followVehicle").toBool(); };
+        const auto uses_auto_zoom = [&] { return map->property("autoZoom").toBool(); };
+        const auto button = [&](const char *name) {
+            QQuickItem *ret = nullptr;
+            [&] { QTRY_VERIFY((ret = m_gui.findButton(name)) && ret->mapToScene({}).x() < m_window->width() - 20); }();
+            return ret;
+        };
+        const auto drag = [&](bool releases = true) {
+            QTest::mousePress(m_window, Qt::LeftButton, {}, {500, 250});
+            for (int x = 500; x <= 560; x += 5) QTest::mouseMove(m_window, {x, 250});
+            if (releases) QTest::mouseRelease(m_window, Qt::LeftButton, {}, {560, 250});
+            QVERIFY(is_away() && !is_followed());
+        };
+        const auto zoom = [&] {
+            QWheelEvent event(
+                {500, 250}, m_window->mapToGlobal(QPointF(500, 250)), {}, {0, 120}, Qt::NoButton, {}, Qt::NoScrollPhase,
+                false);
+            QCoreApplication::sendEvent(m_window, &event);
+        };
+        const int delay = 300;
+        const auto stays = [&] {
+            QTest::qWait(delay * 2);
+            return is_away() && timer->remaining() == 1;
+        };
+        timer->setDelay(delay / 1000.);
+        m_layout->setState("");
+        waitForTheDrawers();
+        QVERIFY(m_navit->setVehicle("Too fast"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
+        map->setProperty("autoZoom", true);
+        map->setProperty("orientation", -1);
+        map->setProperty("followVehicle", true);
+        QTRY_VERIFY(!is_away() && is_followed());
+        QTest::qWait(delay * 2);
+        QVERIFY(!is_away());
+
+        drag();
+        if (QTest::currentTestFailed()) return;
+        QElapsedTimer time;
+        time.start();
+        QTRY_VERIFY(timer->remaining() < 0.7);
+        QVERIFY(is_away());
+        QTRY_VERIFY(!is_away() && is_followed());
+        QVERIFY2(time.elapsed() > delay * 0.8, qPrintable(QString::number(time.elapsed())));
+
+        /* zooming only pauses the automatic zoom */
+        zoom();
+        QVERIFY(is_away() && is_followed() && uses_auto_zoom());
+        QTRY_VERIFY(!is_away());
+        QVERIFY(uses_auto_zoom());
+
+        for (const char *state :
+             {"menuDrawerOpen", "searchDrawerOpen", "searchDrawerSearchActive", "routeOverview", "routeOverviewPOIs"}) {
+            drag();
+            if (QTest::currentTestFailed()) return;
+            m_layout->setState(state);
+            QVERIFY2(stays(), state);
+            m_layout->setState("");
+            QTRY_VERIFY(!is_away());
+            waitForTheDrawers();
+        }
+        const struct pcoord c = place(48.1004, 11.502);
+        drag();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("Home")));
+        QVERIFY(stays());
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        QTRY_VERIFY(!is_away());
+        drag(false);
+        QVERIFY(stays());
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, {560, 250});
+        QVERIFY(is_away());
+        QTRY_VERIFY(!is_away());
+
+        /* M is a choice of the user. Neither the time nor the button changes it. */
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, {500, 250});
+        m_gui.click(button("A"));
+        QTRY_VERIFY(!uses_auto_zoom());
+        QVERIFY(button("M"));
+        zoom();
+        QVERIFY(!is_away());
+        drag();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(!is_away());
+        QVERIFY(!uses_auto_zoom());
+        timer->setDelay(0);
+        drag();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(stays());
+        m_gui.click(button("md-locate.svg"));
+        QVERIFY(!is_away() && !uses_auto_zoom());
+        m_gui.click(button("M"));
+        QTRY_VERIFY(uses_auto_zoom());
+
+        /* a parked driver may look */
+        timer->setDelay(delay / 1000.);
+        QVERIFY(m_navit->setVehicle("Demo"));
+        QTRY_COMPARE(m_navit->getVehicleState().speed, 0);
+        drag();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(stays());
+        m_gui.click(button("md-locate.svg"));
+        QVERIFY(!is_away());
+        timer->setDelay(m_navit->getCenterTimeout());
+        m_layout->setState("");
+        CoreThread::run([] {}, true);
+    }
+
     /** The profile "car_avoid_tolls" doesn't exist any more */
     void replacesTheOldProfileForTolls() {
         QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
@@ -914,6 +1030,7 @@ class TestGui : public QObject {
         QVERIFY(!findItem("MapView2D"));
         opensTheMenus();
         navigatesFromTheMap();
+        goesBackToTheVehicle();
         calculatesARoute();
     }
 #endif

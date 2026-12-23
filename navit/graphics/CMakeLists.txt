@@ -36,6 +36,8 @@ navit_add_plugin(
     gui/navitsearchmodel.cpp
     gui/placecontroller.h
     gui/placecontroller.cpp
+    gui/returntimer.h
+    gui/returntimer.cpp
     gui/routecontroller.h
     gui/routecontroller.cpp
     gui/searchcontroller.h

@@ -95,7 +95,7 @@ class Navit : public QObject, public NavitInterface {
     void setAutozoomActive(bool active) override;
     int getOrientation() const override { return m_config.orientation; }
     void setOrientation(int orientation) override;
-    void setCenterTimeout(int updates) override { m_config.center_timeout = updates; }
+    int getCenterTimeout() const override { return m_config.getCenterTimeout(); }
     QString getRenderer() const override { return m_config.getRenderer(); }
     QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
     bool isDeveloper() const override { return m_config.developer; }

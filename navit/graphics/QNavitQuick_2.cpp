@@ -29,6 +29,7 @@
 #include "graphics_qt.h"
 #include "core/core_thread.h"
 #include <QPainter>
+#include <utility>
 
 QNavitQuick_2::QNavitQuick_2(QQuickItem *parent) : QQuickPaintedItem(parent) {}
 
@@ -86,10 +87,13 @@ void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double
 }
 
 void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double rotation) {
+    if (zoom != 1) pauseAutoZoom();
     const QPoint start = from.toPoint(), end = to.toPoint();
     postToNavit([=, degrees = qRound(rotation)](NavitInterface &navit) {
         navit.transformView({start.x(), start.y()}, {end.x(), end.y()}, zoom, degrees);
     });
+    /* a parked vehicle doesn't send its position, and wouldn't be at its place any more */
+    if (m_followVehicle) centerOnPosition();
 }
 
 void QNavitQuick_2::onMapUpdated(qlonglong scale) {
@@ -112,19 +116,35 @@ void QNavitQuick_2::mapMove(int originX, int originY, int destinationX, int dest
     });
 }
 
+/** The user zooms while the vehicle is followed, the automatic zoom would undo that. See returnToVehicle(). */
+void QNavitQuick_2::pauseAutoZoom() {
+    if (!m_followVehicle || !m_autoZoom || m_autoZoomPaused) return;
+    m_autoZoomPaused = true;
+    postToNavit([](NavitInterface &navit) { navit.setAutozoomActive(false); });
+    emit propertiesChanged();
+}
+
+void QNavitQuick_2::resumeAutoZoom() {
+    if (m_autoZoomPaused) setAutozoom(true);
+}
+
 void QNavitQuick_2::zoomIn(int zoomLevel) {
+    pauseAutoZoom();
     postToNavit([=](NavitInterface &navit) { navit.zoom_in(zoomLevel, nullptr); });
 }
 
 void QNavitQuick_2::zoomOut(int zoomLevel) {
+    pauseAutoZoom();
     postToNavit([=](NavitInterface &navit) { navit.zoom_out(zoomLevel, nullptr); });
 }
 
 void QNavitQuick_2::zoomInToPoint(int zoomLevel, int x, int y) {
+    pauseAutoZoom();
     postToNavit([zoomLevel, p = point{x, y}](NavitInterface &navit) mutable { navit.zoom_in(zoomLevel, &p); });
 }
 
 void QNavitQuick_2::zoomOutFromPoint(int zoomLevel, int x, int y) {
+    pauseAutoZoom();
     postToNavit([zoomLevel, p = point{x, y}](NavitInterface &navit) mutable { navit.zoom_out(zoomLevel, &p); });
 }
 
@@ -133,6 +153,11 @@ void QNavitQuick_2::zoomToRoute() {
 }
 
 void QNavitQuick_2::setPitch(int pitch) {
+    if (m_settings) m_settings->pitch = pitch;
+    sendPitch(pitch);
+}
+
+void QNavitQuick_2::sendPitch(int pitch) {
     if (m_navit) {
         postToNavit([pitch](NavitInterface &navit) { navit.setPitch(pitch); });
         m_pitch = pitch;
@@ -146,7 +171,40 @@ void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
     /* the core can be busy, and it is read again before that */
     if (m_followVehicle == followVehicle) return;
     m_followVehicle = followVehicle;
+    if (!followVehicle) {
+        m_settings = {.orientation = m_orientation, .pitch = m_pitch, .scale = readScale()};
+    }
+    else if (const std::optional<Settings> settings = std::exchange(m_settings, std::nullopt)) {
+        if (settings->orientation != m_orientation) sendOrientation(settings->orientation);
+        if (settings->pitch != m_pitch) sendPitch(settings->pitch);
+        if (!m_autoZoom) {
+            postToNavit([scale = settings->scale](NavitInterface &navit) {
+                const Point2i center{navit.get_width() / 2, navit.get_height() / 2};
+                navit.transformView(center, center, static_cast<double>(navit.get_trans()->scale()) / *scale, 0);
+            });
+        }
+        resumeAutoZoom();
+    }
     emit propertiesChanged();
+}
+
+/** The core knows it earlier than the last picture, and may still have to zoom */
+std::shared_ptr<long> QNavitQuick_2::readScale() {
+    auto ret = std::make_shared<long>(1);
+    postToNavit([ret](NavitInterface &navit) { *ret = navit.get_trans()->scale(); });
+    return ret;
+}
+
+void QNavitQuick_2::returnToVehicle() {
+    setFollowVehicle(true);
+    resumeAutoZoom();
+    centerOnPosition();
+}
+
+void QNavitQuick_2::turnByHand(int orientation, int pitch) {
+    setFollowVehicle(false);
+    sendOrientation(orientation);
+    sendPitch(pitch);
 }
 
 void QNavitQuick_2::setTracking(bool tracking) {
@@ -154,10 +212,21 @@ void QNavitQuick_2::setTracking(bool tracking) {
 }
 
 void QNavitQuick_2::setAutozoom(bool autoZoom) {
+    if (!m_navit) return;
+    /* the user wants to keep the one that is shown now */
+    if (m_settings && !autoZoom) m_settings->scale = readScale();
+    m_autoZoomPaused = false;
+    m_autoZoom = autoZoom;
     postToNavit([=](NavitInterface &navit) { navit.setAutozoomActive(autoZoom); });
+    emit propertiesChanged();
 }
 
 void QNavitQuick_2::setOrientation(int orientation) {
+    if (m_settings) m_settings->orientation = orientation;
+    sendOrientation(orientation);
+}
+
+void QNavitQuick_2::sendOrientation(int orientation) {
     postToNavit([=](NavitInterface &navit) { navit.setOrientation(orientation); });
 }
 
@@ -193,7 +262,7 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
             emit propertiesChanged();
         });
         connect(signal, &NavitSignals::autozoomChanged, this, [this](bool enabled) {
-            m_autoZoom = enabled;
+            if (!m_autoZoomPaused) m_autoZoom = enabled;
             emit propertiesChanged();
         });
 
@@ -205,7 +274,6 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
 
         navit_interface.setAutozoom(1, 0, 30);
 
-        postToNavit([](NavitInterface &navit) { navit.setCenterTimeout(1); });
         requestResize();
         update();
         emit propertiesChanged();

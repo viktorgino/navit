@@ -319,6 +319,31 @@ class TestConfigLoader : public QObject {
         QTEST(config.imperial, "imperial");
     }
 
+    void parsesCenterTimeout_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<int>("seconds");
+        QTest::addColumn<bool>("is_valid");
+        QTest::newRow("default") << QByteArray() << 10 << true;
+        QTest::newRow("never") << QByteArray(R"(,"center_timeout":0)") << 0 << true;
+        QTest::newRow("a minute") << QByteArray(R"(,"center_timeout":60)") << 60 << true;
+        QTest::newRow("negative") << QByteArray(R"(,"center_timeout":-1)") << 10 << false;
+        QTest::newRow("too much") << QByteArray(R"(,"center_timeout":3601)") << 10 << false;
+    }
+    void parsesCenterTimeout() {
+        QFETCH(QByteArray, json);
+        QFETCH(bool, is_valid);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!is_valid)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("center_timeout has to be from 0 to 3600"));
+        QTEST(config.getCenterTimeout(), "seconds");
+    }
+
     /** Nobody but a developer sees what is only for them */
     void parsesDeveloper() {
         NavitConfig config;

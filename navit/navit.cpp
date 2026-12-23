@@ -251,8 +251,10 @@ void Navit::update_transformation(Transform &tr, Point2i old, Point2i new_) {
         {center.x + coord_old->x - coord_new->x, center.y + coord_old->y - coord_new->y}));
 }
 
+/** The map goes back with the next position if the vehicle is followed. The user interface knows when this has to be.
+ */
 void Navit::set_timeout() {
-    if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(m_config.center_timeout);
+    if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(1);
 }
 
 void Navit::scale(long scale, struct point *p, int draw_) {

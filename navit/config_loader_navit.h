@@ -271,7 +271,7 @@ struct NavitConfig {
 
     int tracking_flag = 1;
     int recentdest_count = 10;
-    int center_timeout = 10;
+    int center_timeout = 10; /**< See getCenterTimeout() */
     int autozoom_secs = 10;
     int autozoom_min = 7;
     int autozoom_max = 2097152;
@@ -312,6 +312,20 @@ struct NavitConfig {
         return {screen_insets[0], screen_insets[1], screen_insets[2], screen_insets[3]};
     }
 
+    /**
+     * @brief Get how many seconds after the last touch the map goes back to the vehicle, 0 for never
+     *
+     * The default is used instead of a value that makes no sense.
+     */
+    int getCenterTimeout() const {
+        constexpr int longest = 3600;
+        if (center_timeout >= 0 && center_timeout <= longest) return center_timeout;
+        const int ret = NavitConfig().center_timeout;
+        qWarning() << "The value of center_timeout has to be from 0 to" << longest << "seconds, not" << center_timeout
+                   << "- using" << ret;
+        return ret;
+    }
+
     /** The default is used instead of a tolerance that makes no sense */
     NavitSpeedWarningConfig getSpeedWarning() const {
         const NavitSpeedWarningConfig defaults;
@@ -334,6 +348,7 @@ struct NavitConfig {
         f.required("zoom", zoom);
         f.required("vehicle_tracking", vehicle_tracking);
         f.required("orientation", orientation);
+        f.optional("center_timeout", center_timeout);
         f.optional("recent_dest", recent_dest);
         f.optional("drag_bitmap", drag_bitmap);
         f.optional("default_layout", default_layout);

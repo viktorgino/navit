@@ -8,6 +8,8 @@ ColumnLayout {
     property int pitch: 0
     property int orientation: 0
     property bool autoZoom: true
+    //* It is chosen, but the map isn't zoomed by itself now
+    property bool autoZoomPaused: false
     //* Smaller than it should be only if the window is too low for all of them
     readonly property real buttonSize: Math.min(Theme.touchSize, height / 5)
 
@@ -45,6 +47,19 @@ ColumnLayout {
         text: __root.autoZoom ? "A" : "M"
         textSize: Theme.largeTextSize
         onClicked: __root.zoomModeClicked()
+
+        Icon {
+            anchors.right: parent.right
+            anchors.rightMargin: parent.width * 0.12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: parent.height * 0.12
+            width: parent.width * 0.3
+            height: width
+            visible: __root.autoZoomPaused
+            source: "assets/ionicons/md-pause.svg"
+            color: Theme.accent
+        }
+
     }
 
     ThemeButton {

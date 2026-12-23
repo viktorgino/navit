@@ -15,6 +15,7 @@ Item {
     property alias orientation: cameraController.orientation
     property alias followVehicle: cameraController.followVehicle
     property alias autoZoom: cameraController.autoZoom
+    readonly property alias away: cameraController.away
     property alias tracking: cameraController.tracking
     //* Height of what covers the upper edge of the map, the next maneuver is shown below it
     property alias coveredTop: cameraController.coveredTop
@@ -57,6 +58,10 @@ Item {
 
     function centerOnPosition() {
         cameraController.centerOnPosition();
+    }
+
+    function returnToVehicle() {
+        cameraController.returnToVehicle();
     }
 
     function showAt(coordinate, position) {

@@ -9,6 +9,9 @@ import QtQuick
 NavitMap {
     id: root
 
+    //* A gesture with two fingers was made, and one of them may still be there
+    property bool severalFingers: false
+
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
     signal positionChanged()
@@ -18,6 +21,8 @@ NavitMap {
         property point last
 
         target: null
+        // two fingers are never lifted at the same time, the last one would move the map by all of its way
+        enabled: !root.severalFingers
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.NoModifier
         maximumPointCount: 1
@@ -50,7 +55,6 @@ NavitMap {
             if (!active)
                 return ;
 
-            root.followVehicle = false;
             startPitch = root.pitch;
             startOrientation = Math.max(root.orientation, 0);
         }
@@ -60,13 +64,12 @@ NavitMap {
 
             const dx = centroid.position.x - centroid.pressPosition.x;
             const dy = centroid.position.y - centroid.pressPosition.y;
-            root.pitch = Math.max(0, Math.min(60, startPitch - Math.round(dy / 5)));
-            root.orientation = (startOrientation + Math.round(dx / 5) % 360 + 360) % 360;
+            root.turnByHand((startOrientation + Math.round(dx / 5) % 360 + 360) % 360, Math.max(0, Math.min(60, startPitch - Math.round(dy / 5))));
             root.positionChanged();
         }
     }
 
-    // Move, zoom and rotate with two fingers
+    // Move, zoom and rotate with two fingers. A map that is only zoomed still follows the vehicle, so it isn't moved.
     PinchHandler {
         id: pinch
 
@@ -79,10 +82,13 @@ NavitMap {
             if (!active)
                 return ;
 
-            last = centroid.position;
             lastZoom = activeScale;
             // the fingers never move exactly in one direction
             lastRotation = Math.abs(activeRotation) > 10 ? activeRotation : 0;
+            if (lastRotation !== 0)
+                root.followVehicle = false;
+
+            last = root.followVehicle ? start : centroid.position;
             root.previewGesture(start, last, lastZoom, lastRotation);
             root.positionChanged();
         }
@@ -90,7 +96,7 @@ NavitMap {
         target: null
         onActiveChanged: {
             if (active) {
-                root.followVehicle = false;
+                root.severalFingers = true;
                 start = centroid.position;
                 preview();
             } else {
@@ -130,6 +136,15 @@ NavitMap {
         gesturePolicy: TapHandler.DragThreshold
         onTapped: (eventPoint) => {
             root.rightButtonClicked(eventPoint.position);
+        }
+    }
+
+    // The next gesture begins. It is told first, because it is the last of these handlers.
+    PointHandler {
+        onActiveChanged: {
+            if (active)
+                root.severalFingers = false;
+
         }
     }
 

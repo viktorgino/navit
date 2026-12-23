@@ -13,6 +13,8 @@ Item {
     property bool followAfterPlace: false
     //* The user has moved the map while a place was selected
     property bool movedFromPlace: false
+    //* M was chosen with its button, and isn't only what Navit starts with
+    property bool manualZoom: false
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
@@ -374,6 +376,7 @@ Item {
             navit1.orientation = -1;
             navit1.followVehicle = true;
             navit1.autoZoom = true;
+            __root.manualZoom = false;
             navit1.centerOnPosition();
         }
 
@@ -437,6 +440,16 @@ Item {
         property: "coveredTop"
         value: instructions.visible ? controls.y + instructions.y + instructions.height : 0
         when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
+    }
+
+    // The map goes back to the vehicle by itself, but not while something else is open or while the route is shown
+    ReturnTimer {
+        id: returnTimer
+
+        navit: NavitController
+        window: __root.Window.window
+        active: __root.navit1 !== null && __root.navit1.away && !placeSheet.visible && (__root.state === "" || __root.state === "mapControlsVisible")
+        onTimeout: __root.navit1.returnToVehicle()
     }
 
     WindowInsets {
@@ -558,6 +571,7 @@ Item {
             pitch: navit1 ? navit1.pitch : 0
             orientation: navit1 ? navit1.orientation : 0
             autoZoom: navit1 ? navit1.autoZoom : false
+            autoZoomPaused: navit1 ? navit1.autoZoom && navit1.away : false
             // the sheet needs the space
             opacity: placeSheet.visible ? 0 : 1
             enabled: !placeSheet.visible
@@ -579,6 +593,7 @@ Item {
             onZoomModeClicked: {
                 restartTimer();
                 navit1.autoZoom = !navit1.autoZoom;
+                __root.manualZoom = !navit1.autoZoom;
             }
             onCompassClicked: {
                 navit1.orientation = -1;
@@ -704,14 +719,34 @@ Item {
             id: recenterButton
 
             // closing the sheet of a place does the same
-            x: placeSheet.visible || (navit1 && navit1.followVehicle) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            x: placeSheet.visible || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
-                navit1.followVehicle = true;
-                navit1.autoZoom = true;
-                navit1.orientation = -1;
-                navit1.centerOnPosition();
+                if (!__root.manualZoom)
+                    navit1.autoZoom = true;
+
+                navit1.returnToVehicle();
+            }
+
+            // How much time is left until the map goes back by itself
+            Canvas {
+                readonly property real part: returnTimer.remaining
+                readonly property color ringColor: Theme.accent
+                readonly property real ringWidth: Theme.focusWidth * 1.5
+
+                anchors.fill: parent
+                visible: part < 1
+                onPartChanged: requestPaint()
+                onRingColorChanged: requestPaint()
+                onPaint: {
+                    const context = getContext("2d");
+                    context.reset();
+                    context.lineWidth = ringWidth;
+                    context.strokeStyle = ringColor;
+                    context.arc(width / 2, height / 2, (width - ringWidth) / 2, -Math.PI / 2, (2 * part - 0.5) * Math.PI);
+                    context.stroke();
+                }
             }
 
             Behavior on x {
