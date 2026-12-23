@@ -1,6 +1,8 @@
 #include "core/navigation.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <iterator>
 #include <unordered_map>
 #include <utility>
@@ -8,6 +10,27 @@
 #include "config_loader_navit.h"
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/street_flags.h"
+
+namespace {
+
+using Seconds = std::chrono::duration<double>;
+
+/** Between the end of the prompt with this level and the next one, or what the driver has to do. An early prompt just
+ * before the one that is near would only say the same. */
+constexpr std::array<double, 4> kPause{1, 1, 5, 5};
+/** The positions arrive once per second, so a prompt may begin this much too late */
+constexpr double kPositionDelay = 1;
+/** What a distance adds to a prompt, "In 500 meters," */
+constexpr double kDistanceDuration = 2;
+
+double duration(const QString &text) { return Seconds(PromptBuilder::duration(text)).count(); }
+
+bool isPlace(const RouteManeuver &maneuver) {
+    return maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
+}
+
+}  // namespace
 
 Navigation::Navigation(QObject *parent) : QObject(parent) {
     // Populate default thresholds matching navit.json (including upstream bike/pedestrian types)
@@ -21,9 +44,11 @@ Navigation::Navigation(QObject *parent) : QObject(parent) {
     addGroup(
         {type_highway_city, type_street_1_land, type_street_2_land, type_street_3_land, type_street_4_land},
         {100, 400, 1000});
-    addGroup({type_street_n_lanes, type_highway_land}, {300, 1000, 2000});
-    addGroup(
-        {type_cycleway, type_track_paved, type_track_gravelled, type_street_pedestrian, type_footway}, {30, 100, 200});
+    /* also a wide street in a town, the speed decides whether it is much earlier */
+    addGroup({type_street_n_lanes}, {100, 500, 1000});
+    addGroup({type_highway_land}, {300, 1000, 2000});
+    addGroup({type_cycleway, type_track_paved, type_track_gravelled}, {30, 100, 200});
+    addGroup({type_street_pedestrian, type_footway}, {15, 50, 100});
     addGroup(
         {type_path, type_track_ground, type_bridleway, type_hiking, type_hiking_mountain, type_track_unpaved,
          type_track_grass},
@@ -34,6 +59,7 @@ Navigation::Navigation(QObject *parent) : QObject(parent) {
 }
 
 void Navigation::loadConfig(const NavitNavigationConfig &config) {
+    setAnnounceTimes(config.getAnnounceTimes());
     for (const NavitAnnounceConfig &announce : config.announce) {
         const AnnounceThreshold t{announce.level0, announce.level1, announce.level2};
         for (const QString &name : announce.type.split(',')) {
@@ -56,6 +82,35 @@ AnnounceThreshold Navigation::announceThreshold(enum item_type type) const {
     std::lock_guard lock(m_mutex);
     if (const auto it = m_thresholds.find(type); it != m_thresholds.end()) return it->second;
     return {50, 200, 500};
+}
+
+/** The distances for streets are meant for cars. Who is slower would be told much too early there. */
+AnnounceThreshold Navigation::distancesOf(ItemType road, ItemType slowWays) const {
+    const AnnounceThreshold ret = announceThreshold(road);
+    if (slowWays == type_none) return ret;
+    const AnnounceThreshold slow = announceThreshold(slowWays);
+    return {std::min(ret.level0, slow.level0), std::min(ret.level1, slow.level1), std::min(ret.level2, slow.level2)};
+}
+
+/**
+ * The vehicle brakes before most maneuvers, so the speed falls slowly here. It would be too late if it did the same
+ * when the vehicle gets faster. The speed in the middle of the last three is used, a single wrong one doesn't matter
+ * then.
+ */
+void Navigation::setSpeed(double speed, Time now) {
+    constexpr Time maxPause{5000};
+    constexpr double fallTime = 4; /* in seconds */
+
+    speed = speed > 0 && speed < 1000 ? speed / 3.6 : 0;
+    const Time elapsed = now - std::exchange(m_now, now);
+    if (elapsed < Time(0) || elapsed > maxPause)
+        m_speeds.fill(speed);
+    else
+        m_speeds = {m_speeds[1], m_speeds[2], speed};
+    std::array sorted = m_speeds;
+    std::ranges::sort(sorted);
+    m_speed = std::max(sorted[1], m_speed * std::exp(-std::max(Seconds(elapsed).count(), 0.) / fallTime));
+    if (m_speed < 0.1) m_speed = 0;
 }
 
 void Navigation::setImperial(bool imperial) {
@@ -112,11 +167,14 @@ void Navigation::showRouteStatus(RouteStatus routeStatus) {
 }
 
 void Navigation::reset() {
-    m_lastAnnounced = {};
+    m_told.reset();
+    m_toldSecond.reset();
     m_beginningIsKnown = false;
+    m_next = {};
     {
         std::lock_guard lock(m_mutex);
         m_place.route.reset();
+        m_place.announceAt.reset();
     }
     emit maneuversChanged();
 }
@@ -254,7 +312,7 @@ Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, 
     ret.distance = maneuver.distanceTo - (place.route->totalDistance - place.progress.remainingDistance);
     ret.duration = maneuver.durationTo - (place.route->totalTime - place.progress.remainingTime);
     ret.iconId = iconIdFor(ret.action, ret.roundaboutTurn, ret.roundaboutLeft);
-    ret.announceAt = announceThreshold(ret.roadType);
+    ret.announceAt = isNext && place.announceAt ? *place.announceAt : distancesOf(ret.roadType, place.slowWays);
 
     int band = 3;
     if (ret.distance <= ret.announceAt.level0)
@@ -274,6 +332,15 @@ Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, 
 }
 
 void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
+    /* a ferry isn't driven by the vehicle */
+    int fastest = 0;
+    if (const VehicleProfile *profile = m_router ? m_router->profile() : nullptr) {
+        for (const auto &[type, road] : profile->roads) {
+            if (type != type_ferry) fastest = std::max(fastest, road.speed);
+        }
+    }
+    m_fastest = fastest / 3.6;
+
     bool changed, isElsewhere;
     {
         std::lock_guard lock(m_mutex);
@@ -282,28 +349,111 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
         changed = !isEmpty(m_place.route) || !isEmpty(route);
         m_place.route = route;
         m_place.progress = route->start();
+        m_place.announceAt.reset();
+        m_place.slowWays = fastest <= 0 || fastest > 25 ? type_none : fastest > 10 ? type_cycleway : type_footway;
     }
-    /* as long as the vehicle hasn't got to the route, the next one often has the same maneuvers */
-    if (isElsewhere || m_wasOnRoute) {
-        m_lastAnnounced = {};
-        m_beginningIsKnown = false;
+    /* Another route to the same place often has the same next maneuver, for example if there is a traffic jam. The
+     * driver knows it already. */
+    if (isElsewhere) {
+        m_told.reset();
+        m_toldSecond.reset();
     }
-    m_routeIsNew = true;
+    if (isElsewhere || m_wasOnRoute) m_beginningIsKnown = false;
+    m_tellAnyway = true;
     m_wasOnRoute = false;
     if (changed) emit maneuversChanged();
 }
 
 void Navigation::updateProgress(const RouteProgress &progress) {
+    Place place;
     {
         std::lock_guard lock(m_mutex);
         if (!m_place.route || m_place.route->number != progress.route) return;
         m_place.progress = progress;
+        place = m_place;
     }
-    const std::optional<Maneuver> next = nextManeuver();
+    std::optional<Maneuver> maneuver;
+    if (const Next next = findNext(place); next.maneuver) {
+        const int driven = place.route->totalDistance - progress.remainingDistance;
+        const int distance = next.maneuver->distanceTo - driven;
+        /* the driver wants to know that he is right after a turn if nothing happens for a long time */
+        if (next.route == m_next.route && next.maneuver != m_next.maneuver) m_tellAnyway = distance >= longWay;
+        m_next = next;
+        place.announceAt = announceAt(next, distance, place);
+        {
+            std::lock_guard lock(m_mutex);
+            m_place.announceAt = place.announceAt;
+        }
+        maneuver = present(*next.maneuver, place, true);
+    }
     m_wasOnRoute |= progress.onRoute;
-    if (next && (m_wasOnRoute || !announceBeginning())) announce(*next, std::exchange(m_routeIsNew, false));
+    if (maneuver && !isLeavingRoundabout(m_next, progress) && (m_wasOnRoute || !announceBeginning()))
+        announce(*maneuver, place.imperial);
     setStatus(NavigationStatus::Routing);
-    if (next) emit nextManeuverChanged(*next);
+    if (maneuver) emit nextManeuverChanged(*maneuver);
+}
+
+/** @brief Find the next maneuver, and whether another one has to be told together with it */
+Navigation::Next Navigation::findNext(const Place &place) const {
+    const std::vector<const RouteManeuver *> ahead = place.route->maneuversAhead(place.progress, 2);
+    if (ahead.empty()) return {};
+    const RouteManeuver &first = *ahead.front();
+    const RouteManeuver *second = ahead.size() > 1 ? ahead[1] : nullptr;
+    if (m_next.route == place.route && m_next.maneuver == &first) return m_next;
+
+    Next ret{.route = place.route, .maneuver = &first};
+    ret.now = ret.withSecond = duration(m_prompts.spoken(first, 0, place.imperial).text());
+    if (!second || isPlace(first) || !m_prompts.canFollow(*second) || PromptBuilder::isAway(*second)) return ret;
+
+    /* The profiles have low speeds for small streets and ramps, so that they are avoided. Cars are faster there. */
+    const int meters = second->distanceTo - first.distanceTo - first.lengthInside;
+    const double usual = (first.nextRoadType == type_ramp ? 60 : 30) / 3.6;
+    const double slowest = m_fastest > 0 ? std::min(m_fastest, usual) : usual;
+    const double seconds =
+        std::min((second->durationTo - first.durationTo - first.durationInside) / 10., meters / slowest);
+    if (meters <= maxCombined && seconds <= m_times.combine && m_times.combine > 0) {
+        ret.second = second;
+        ret.withSecond = duration(m_prompts.spoken(first, 0, place.imperial, second).text());
+    }
+    return ret;
+}
+
+/** @brief Get the distances at which the next maneuver is announced at the current speed */
+AnnounceThreshold Navigation::announceAt(const Next &next, int distance, const Place &place) const {
+    AnnounceThreshold ret = distancesOf(next.maneuver->roadType, place.slowWays);
+    /* each one is finished before the next one begins, and the last one before the driver has to do something */
+    const double now = std::max(m_times.level0, next.now + kPositionDelay + kPause[0]);
+    const double near =
+        std::max(m_times.level1, now + kDistanceDuration + next.withSecond + kPositionDelay + kPause[1]);
+    const double early = std::max(m_times.level2, near + kDistanceDuration + next.now + kPositionDelay + kPause[2]);
+    if (m_times.level0 > 0) ret.level0 = std::max(ret.level0, qRound(m_speed * now));
+    if (m_times.level1 > 0) ret.level1 = std::max(ret.level1, qRound(m_speed * near));
+    if (m_times.level2 > 0) ret.level2 = std::max(ret.level2, qRound(m_speed * early));
+    /* the route ends as soon as the vehicle is near enough to the place, there is no other position then */
+    if (isPlace(*next.maneuver) && distance < 1000 && m_router) {
+        const int reached = next.maneuver->action == ManeuverAction::Waypoint ? 1 : 2;
+        if (m_router->destinationReached() == reached) ret.level0 = std::max(ret.level0, distance);
+    }
+    return ret;
+}
+
+/**
+ * @brief Whether the vehicle is in a roundabout, and the driver knows which exit to take
+ *
+ * It isn't a turn of its own then. What comes after the exit isn't told yet, because it would be taken for the exit.
+ */
+bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &progress) const {
+    const RouteSegment &segment = next.route->segments[progress.segment];
+    if (!(segment.flags & AF_ROUNDABOUT) && segment.item.type != type_roundabout) return false;
+    if (!m_told || next.maneuver == next.route->maneuvers.data()) return false;
+    const RouteManeuver &entry = *std::prev(next.maneuver);
+    return entry.action == ManeuverAction::RoundaboutExit && m_told->isAbout(entry);
+}
+
+void Navigation::say(const QString &text) {
+    if (text.isEmpty()) return;
+    m_speakingUntil = std::max(m_speakingUntil, m_now) + PromptBuilder::duration(text);
+    emit announceRequested(text);
 }
 
 /**
@@ -318,30 +468,51 @@ bool Navigation::announceBeginning() {
     const int distance = static_cast<int>(map_distance(route->pro, route->startPos, route->start().position));
     if (distance <= PromptBuilder::farFromStreet) return false;
     /* its first maneuver is announced when the vehicle is there, also if that was already done from a closer place */
-    m_lastAnnounced = {};
-    if (!std::exchange(m_beginningIsKnown, true)) {
-        const QString text = m_prompts.spokenBeginning(distance, imperial).text();
-        if (!text.isEmpty()) emit announceRequested(text);
-    }
+    m_told.reset();
+    m_toldSecond.reset();
+    if (!std::exchange(m_beginningIsKnown, true)) say(m_prompts.spokenBeginning(distance, imperial).text());
     return true;
 }
 
-void Navigation::announce(const Maneuver &next, bool isNewRoute) {
-    const bool isNear = next.announceLevel >= 0;
-    const bool sameManeuver =
-        m_lastAnnounced.valid && m_lastAnnounced.position == next.position && m_lastAnnounced.action == next.action;
+void Navigation::announce(const Maneuver &next, bool imperial) {
+    if (m_toldSecond && m_toldSecond->isAbout(next)) {
+        m_told = {.position = next.position, .action = next.action, .level = 1, .distance = next.distance};
+        m_toldSecond.reset();
+    }
+    /* somebody who comes back to it after a detour wants to hear it again */
+    constexpr int detour = 50;
+    const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + detour;
+    if (isTold) m_tellAnyway = false;
+    const int level = next.announceLevel >= 0 ? next.announceLevel : 3;
+    if ((level == 3 && !m_tellAnyway) || (isTold && level >= m_told->level)) return;
 
-    bool shouldAnnounce = false;
-    if (isNear) {
-        if (!sameManeuver || next.announceLevel < m_lastAnnounced.level) shouldAnnounce = true;
+    const auto timeTo = [&](int distance) {
+        return m_speed > 0 ? distance / m_speed : std::numeric_limits<double>::infinity();
+    };
+    const RouteManeuver *second = level <= 1 ? m_next.second : nullptr;
+    QString text =
+        second ? m_prompts.spoken(next, level ? next.distance : 0, imperial, second).text() : next.spokenText;
+    if (level > 0) {
+        const std::array distances{next.announceAt.level0, next.announceAt.level1, next.announceAt.level2};
+        const double available = timeTo(next.distance - distances[level - 1]) - kPause[level];
+        if (second && duration(text) > available) {
+            second = nullptr;
+            text = next.spokenText;
+        }
+        /* the next one begins before the end of this one, and says the same */
+        if (duration(text) > available) return;
     }
-    else if (isNewRoute && !sameManeuver) {
-        // Initial far-away route start announcement once
-        shouldAnnounce = true;
+    if (const double speaking = Seconds(m_speakingUntil - m_now).count(); m_speed > 0 && speaking > 0) {
+        /* wait for the end of the last one, the distance is the right one then */
+        const double left = timeTo(next.distance);
+        if (level > 0 || speaking + duration(text) < left) return;
+        /* the driver was told together with the last one, and would hear it behind the place now */
+        if (isTold && speaking >= left) return;
     }
 
-    if (shouldAnnounce) {
-        m_lastAnnounced = {true, next.position, next.action, isNear ? next.announceLevel : 3};
-        if (!next.spokenText.isEmpty()) emit announceRequested(next.spokenText);
-    }
+    m_told = {.position = next.position, .action = next.action, .level = level, .distance = next.distance};
+    m_toldSecond.reset();
+    if (second) m_toldSecond = {.position = second->position, .action = second->action};
+    m_tellAnyway = false;
+    say(text);
 }

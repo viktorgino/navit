@@ -8,40 +8,36 @@ A ROUTE
            Dans 4,5 km, insérez-vous à gauche sur A 6
            Dans 8,9 km, prenez la sortie à droite, direction Lyon, Mâcon
            Dans 9,3 km, tournez à droite sur Rue de la Paix
-           Dans 9,9 km, tournez à gauche sur Av. Jean Jaurès
-           Dans 10 km, vous arriverez à votre étape
+           Dans 9,4 km, tournez à gauche sur Av. Jean Jaurès
+           Dans 9,9 km, vous arriverez à votre étape
            Dans 11 km, l'itinéraire se terminera à 350 m de votre destination
  The voice, and how far the vehicle is:
       0 m  L'itinéraire commence à 250 mètres d'ici
       0 m  Dans un kilomètre, tournez à gauche sur Avenue Jean Jaurès
-    540 m  Dans 500 mètres, tournez à gauche sur Avenue Jean Jaurès
-    840 m  Dans 200 mètres, tournez à gauche sur Avenue Jean Jaurès
-    990 m  Tournez à gauche sur Avenue Jean Jaurès
-   1859 m  Dans 200 mètres, au rond-point, prenez la deuxième sortie sur D906
-   1959 m  Dans 90 mètres, au rond-point, prenez la deuxième sortie sur D906
-   2029 m  Au rond-point, prenez la deuxième sortie sur D906
-   2063 m  Tournez à droite sur D906
-   2279 m  Dans un kilomètre, tournez à droite, direction Lyon
-   2879 m  Dans 400 mètres, tournez à droite, direction Lyon
-   3179 m  Tournez à droite, direction Lyon
-   3977 m  Dans 500 mètres, insérez-vous à gauche sur A6
-   4277 m  Dans 200 mètres, insérez-vous à gauche sur A6
-   4427 m  Insérez-vous à gauche sur A6
-   6925 m  Dans 2 kilomètres, prenez la sortie à droite, direction Lyon
-   7925 m  Dans un kilomètre, prenez la sortie à droite, direction Lyon
-   8625 m  Prenez la sortie à droite, direction Lyon
-   8932 m  Dans 300 mètres, tournez à droite sur Rue de la Paix
-   9077 m  Dans 200 mètres, tournez à droite sur Rue de la Paix
-   9227 m  Tournez à droite sur Rue de la Paix
-   9442 m  Dans 500 mètres, tournez à gauche sur Avenue Jean Jaurès
-   9742 m  Dans 200 mètres, tournez à gauche sur Avenue Jean Jaurès
-   9892 m  Tournez à gauche sur Avenue Jean Jaurès
-   9949 m  Dans 500 mètres, vous arriverez à votre étape
-  10249 m  Dans 200 mètres, vous arriverez à votre étape
-  10399 m  Vous êtes arrivé à votre étape
-  10613 m  Dans 500 mètres, l'itinéraire se terminera à 300 mètres de votre destination
-  10913 m  Dans 200 mètres, l'itinéraire se terminera à 300 mètres de votre destination
-  11063 m  L'itinéraire se termine à 300 mètres de votre destination
+    550 m  Dans 500 mètres, tournez à gauche sur Avenue Jean Jaurès
+    841 m  Dans 200 mètres, tournez à gauche sur Avenue Jean Jaurès
+    980 m  Tournez à gauche sur Avenue Jean Jaurès
+   1675 m  Dans 400 mètres, au rond-point, prenez la deuxième sortie sur D906
+   1856 m  Dans 200 mètres, au rond-point, prenez la deuxième sortie sur D906
+   1967 m  Au rond-point, prenez la deuxième sortie sur D906
+   2278 m  Dans un kilomètre, tournez à droite, direction Lyon
+   2881 m  Dans 400 mètres, tournez à droite, direction Lyon
+   3192 m  Tournez à droite, direction Lyon
+   3982 m  Dans 500 mètres, insérez-vous à gauche sur A6
+   4287 m  Dans 200 mètres, insérez-vous à gauche sur A6
+   4426 m  Insérez-vous à gauche sur A6
+   6929 m  Dans 2 kilomètres, prenez la sortie à droite, direction Lyon
+   7929 m  Dans un kilomètre, prenez la sortie à droite, direction Lyon
+   8629 m  Prenez la sortie à droite, direction Lyon
+   8929 m  Dans 300 mètres, tournez à droite sur Rue de la Paix
+   9214 m  Tournez à droite sur Rue de la Paix. Tout de suite après, tournez à gauche
+   9312 m  Tournez à gauche sur Avenue Jean Jaurès
+   9371 m  Dans 500 mètres, vous arriverez à votre étape
+   9674 m  Dans 200 mètres, vous arriverez à votre étape
+   9812 m  Vous êtes arrivé à votre étape
+  10035 m  Dans 500 mètres, l'itinéraire se terminera à 300 mètres de votre destination
+  10326 m  Dans 200 mètres, l'itinéraire se terminera à 300 mètres de votre destination
+  10451 m  L'itinéraire se termine à 300 mètres de votre destination
 
 THE SAME ROUTE WITH MILES
  On the screen at the start:
@@ -51,40 +47,36 @@ THE SAME ROUTE WITH MILES
            Dans 2,8 mi, insérez-vous à gauche sur A 6
            Dans 5,5 mi, prenez la sortie à droite, direction Lyon, Mâcon
            Dans 5,8 mi, tournez à droite sur Rue de la Paix
-           Dans 6,2 mi, tournez à gauche sur Av. Jean Jaurès
-           Dans 6,5 mi, vous arriverez à votre étape
-           Dans 6,9 mi, l'itinéraire se terminera à 1100 ft de votre destination
+           Dans 5,8 mi, tournez à gauche sur Av. Jean Jaurès
+           Dans 6,1 mi, vous arriverez à votre étape
+           Dans 6,5 mi, l'itinéraire se terminera à 1090 ft de votre destination
  The voice, and how far the vehicle is:
       0 m  L'itinéraire commence à 800 pieds d'ici
       0 m  Dans deux tiers de mile, tournez à gauche sur Avenue Jean Jaurès
-    540 m  Dans un tiers de mile, tournez à gauche sur Avenue Jean Jaurès
-    840 m  Dans 700 pieds, tournez à gauche sur Avenue Jean Jaurès
-    990 m  Tournez à gauche sur Avenue Jean Jaurès
-   1859 m  Dans 600 pieds, au rond-point, prenez la deuxième sortie sur D906
-   1959 m  Dans 300 pieds, au rond-point, prenez la deuxième sortie sur D906
-   2029 m  Au rond-point, prenez la deuxième sortie sur D906
-   2063 m  Tournez à droite sur D906
-   2279 m  Dans deux tiers de mile, tournez à droite, direction Lyon
-   2879 m  Dans un quart de mile, tournez à droite, direction Lyon
-   3179 m  Tournez à droite, direction Lyon
-   3977 m  Dans un tiers de mile, insérez-vous à gauche sur A6
-   4277 m  Dans 700 pieds, insérez-vous à gauche sur A6
-   4427 m  Insérez-vous à gauche sur A6
-   6925 m  Dans un mile et quart, prenez la sortie à droite, direction Lyon
-   7925 m  Dans deux tiers de mile, prenez la sortie à droite, direction Lyon
-   8625 m  Prenez la sortie à droite, direction Lyon
-   8932 m  Dans 1100 pieds, tournez à droite sur Rue de la Paix
-   9077 m  Dans 600 pieds, tournez à droite sur Rue de la Paix
-   9227 m  Tournez à droite sur Rue de la Paix
-   9442 m  Dans un tiers de mile, tournez à gauche sur Avenue Jean Jaurès
-   9742 m  Dans 600 pieds, tournez à gauche sur Avenue Jean Jaurès
-   9892 m  Tournez à gauche sur Avenue Jean Jaurès
-   9949 m  Dans un tiers de mile, vous arriverez à votre étape
-  10249 m  Dans 600 pieds, vous arriverez à votre étape
-  10399 m  Vous êtes arrivé à votre étape
-  10613 m  Dans un tiers de mile, l'itinéraire se terminera à 1100 pieds de votre destination
-  10913 m  Dans 600 pieds, l'itinéraire se terminera à 1100 pieds de votre destination
-  11063 m  L'itinéraire se termine à 1100 pieds de votre destination
+    550 m  Dans un tiers de mile, tournez à gauche sur Avenue Jean Jaurès
+    841 m  Dans 600 pieds, tournez à gauche sur Avenue Jean Jaurès
+    980 m  Tournez à gauche sur Avenue Jean Jaurès
+   1675 m  Dans un quart de mile, au rond-point, prenez la deuxième sortie sur D906
+   1856 m  Dans 600 pieds, au rond-point, prenez la deuxième sortie sur D906
+   1967 m  Au rond-point, prenez la deuxième sortie sur D906
+   2278 m  Dans deux tiers de mile, tournez à droite, direction Lyon
+   2881 m  Dans un quart de mile, tournez à droite, direction Lyon
+   3192 m  Tournez à droite, direction Lyon
+   3982 m  Dans un tiers de mile, insérez-vous à gauche sur A6
+   4287 m  Dans 600 pieds, insérez-vous à gauche sur A6
+   4426 m  Insérez-vous à gauche sur A6
+   6929 m  Dans un mile et quart, prenez la sortie à droite, direction Lyon
+   7929 m  Dans deux tiers de mile, prenez la sortie à droite, direction Lyon
+   8629 m  Prenez la sortie à droite, direction Lyon
+   8929 m  Dans 1100 pieds, tournez à droite sur Rue de la Paix
+   9214 m  Tournez à droite sur Rue de la Paix. Tout de suite après, tournez à gauche
+   9312 m  Tournez à gauche sur Avenue Jean Jaurès
+   9371 m  Dans un tiers de mile, vous arriverez à votre étape
+   9674 m  Dans 600 pieds, vous arriverez à votre étape
+   9812 m  Vous êtes arrivé à votre étape
+  10035 m  Dans un tiers de mile, l'itinéraire se terminera à 1100 pieds de votre destination
+  10326 m  Dans 700 pieds, l'itinéraire se terminera à 1100 pieds de votre destination
+  10437 m  L'itinéraire se termine à 1100 pieds de votre destination
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Continuez tout droit

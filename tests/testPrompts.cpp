@@ -20,6 +20,7 @@
 #include "core/translations.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "simulated_drive.h"
 
 namespace {
 
@@ -100,7 +101,8 @@ class TestPrompts : public QObject {
         return ret;
     }
 
-    /** From a town over a motorway to the next one, with a waypoint and a destination that is away from the street */
+    /** From a town over a motorway to the next one, with two turns in quick succession, a waypoint and a destination
+     * that is away from the street */
     static QByteArray routeMap(const Language &language) {
         const auto way = [](const QByteArray &type, int flags, const QByteArray &names, const QByteArray &points) {
             return "type=" + type + " flags=" + QByteArray::number(AF_ALL | flags) + names + '\n' + points;
@@ -127,9 +129,9 @@ class TestPrompts : public QObject {
                way(motorway, AF_ONEWAY, number(language.motorway), "11.5197 48.1700\n11.5197 48.1900\n") +
                way("ramp", AF_ONEWAY, sign(language.places), "11.5197 48.1700\n11.5205 48.1712\n11.5230 48.1720\n") +
                way(street, 0, name("Other"), "11.5230 48.1720\n11.5230 48.1760\n") +
-               way(street, 0, name(language.street), "11.5230 48.1720\n11.5232 48.1660\n") +
-               way(street, 0, name("Other"), "11.5232 48.1660\n11.5180 48.1660\n") +
-               way(street, 0, name(language.abbreviated), "11.5232 48.1660\n11.5400 48.1660\n");
+               way(street, 0, name(language.street), "11.5230 48.1720\n11.5231 48.1713\n") +
+               way(street, 0, name("Other"), "11.5231 48.1713\n11.5225 48.1713\n") +
+               way(street, 0, name(language.abbreviated), "11.5231 48.1713\n11.5400 48.1713\n");
     }
 
     /** What is shown and said while a vehicle drives the whole route */
@@ -147,37 +149,30 @@ class TestPrompts : public QObject {
         router.setProfile(&*std::ranges::find(m_profiles, QStringLiteral("car"), &VehicleProfile::name));
         Navigation navigation;
         navigation.setImperial(imperial);
+        SimulatedDrive vehicle(router, navigation);
         navigation.setRouter(&router);
-        QString ret;
-        int driven = 0;
-        connect(&navigation, &Navigation::announceRequested, this, [&](const QString &text) {
-            ret += QStringLiteral("  %1 m  %2\n").arg(driven, 5).arg(text);
-        });
         const auto place = [](double lat, double lng) { return *from_geo(projection_mg, {lat, lng}); };
         /* its first position is some way beside the street */
         router.setPosition(place(48.1022, 11.5010), projection_mg, false);
         router.setDestinations(
-            {{place(48.1660, 11.5300), projection_mg, {}}, {place(48.1690, 11.5390), projection_mg, {}}}, false);
+            {{place(48.1713, 11.5300), projection_mg, {}}, {place(48.1743, 11.5390), projection_mg, {}}}, false);
         const RouteState state = router.state();
         QString list;
         for (const Maneuver &maneuver : navigation.maneuvers()) list += "           " + maneuver.longText + '\n';
 
-        int before = 0;
-        for (const RouteSegment &segment : state.route->segments) {
-            for (std::size_t i = 1; i < segment.coords.size(); i++) {
-                const Point2i a = segment.coords[i - 1], b = segment.coords[i];
-                const double length = map_distance(projection_mg, a, b);
-                for (double d = 0; d < length; d += 10) {
-                    driven = before + static_cast<int>(d);
-                    const double part = d / length;
-                    router.setPosition(
-                        {a.x + static_cast<int>(std::lround(part * (b.x - a.x))),
-                         a.y + static_cast<int>(std::lround(part * (b.y - a.y)))},
-                        projection_mg, false);
-                }
-                before += static_cast<int>(length);
-            }
+        vehicle.speedLimit = [&](double driven) {
+            const auto next = std::ranges::upper_bound(state.route->segments, driven, {}, &RouteSegment::distanceTo);
+            return next == state.route->segments.begin() ? 50. : std::max(std::prev(next)->speed, 50);
+        };
+        for (const RouteManeuver &maneuver : state.route->maneuvers) {
+            const bool isTurn =
+                maneuver.action == Left || maneuver.action == Right || maneuver.action == RoundaboutExit;
+            if (isTurn) vehicle.slowPlaces.push_back({static_cast<double>(maneuver.distanceTo), 25});
         }
+        vehicle.run();
+        QString ret;
+        for (const SimulatedDrive::Prompt &prompt : vehicle.prompts)
+            ret += QStringLiteral("  %1 m  %2\n").arg(qRound(prompt.driven), 5).arg(prompt.text);
         return QStringLiteral(" On the screen at the start:\n") + list + " The voice, and how far the vehicle is:\n" +
                ret;
     }

@@ -8,40 +8,36 @@ A ROUTE
            In 4,5 km links auf A 9 einfädeln
            In 8,9 km die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
            In 9,3 km rechts auf Hauptstraße abbiegen
-           In 9,9 km links auf Bahnhofstr. abbiegen
-           In 10 km erreichen Sie Ihr Zwischenziel
+           In 9,4 km links auf Bahnhofstr. abbiegen
+           In 9,9 km erreichen Sie Ihr Zwischenziel
            In 11 km endet die Route 350 m von Ihrem Ziel entfernt
  The voice, and how far the vehicle is:
       0 m  Die Route beginnt 250 Meter von hier entfernt
       0 m  In einem Kilometer links auf Bahnhofstraße abbiegen
-    540 m  In 500 Metern links auf Bahnhofstraße abbiegen
-    840 m  In 200 Metern links auf Bahnhofstraße abbiegen
-    990 m  Links auf Bahnhofstraße abbiegen
-   1859 m  In 200 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   1959 m  In 90 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   2029 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   2063 m  Rechts auf B13 abbiegen
-   2279 m  In einem Kilometer rechts Richtung Nürnberg abbiegen
-   2879 m  In 400 Metern rechts Richtung Nürnberg abbiegen
-   3179 m  Rechts Richtung Nürnberg abbiegen
-   3977 m  In 500 Metern links auf A9 einfädeln
-   4277 m  In 200 Metern links auf A9 einfädeln
-   4427 m  Links auf A9 einfädeln
-   6925 m  In 2 Kilometern die Ausfahrt rechts Richtung Nürnberg nehmen
-   7925 m  In einem Kilometer die Ausfahrt rechts Richtung Nürnberg nehmen
-   8625 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
-   8932 m  In 300 Metern rechts auf Hauptstraße abbiegen
-   9077 m  In 200 Metern rechts auf Hauptstraße abbiegen
-   9227 m  Rechts auf Hauptstraße abbiegen
-   9442 m  In 500 Metern links auf Bahnhofstraße abbiegen
-   9742 m  In 200 Metern links auf Bahnhofstraße abbiegen
-   9892 m  Links auf Bahnhofstraße abbiegen
-   9949 m  In 500 Metern erreichen Sie Ihr Zwischenziel
-  10249 m  In 200 Metern erreichen Sie Ihr Zwischenziel
-  10399 m  Sie haben Ihr Zwischenziel erreicht
-  10613 m  In 500 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
-  10913 m  In 200 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
-  11063 m  Die Route endet 300 Meter von Ihrem Ziel entfernt
+    550 m  In 500 Metern links auf Bahnhofstraße abbiegen
+    841 m  In 200 Metern links auf Bahnhofstraße abbiegen
+    980 m  Links auf Bahnhofstraße abbiegen
+   1703 m  In 300 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1870 m  In 200 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1981 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   2278 m  In einem Kilometer rechts Richtung Nürnberg abbiegen
+   2881 m  In 400 Metern rechts Richtung Nürnberg abbiegen
+   3192 m  Rechts Richtung Nürnberg abbiegen
+   3982 m  In 500 Metern links auf A9 einfädeln
+   4287 m  In 200 Metern links auf A9 einfädeln
+   4426 m  Links auf A9 einfädeln
+   6929 m  In 2 Kilometern die Ausfahrt rechts Richtung Nürnberg nehmen
+   7929 m  In einem Kilometer die Ausfahrt rechts Richtung Nürnberg nehmen
+   8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
+   8929 m  In 300 Metern rechts auf Hauptstraße abbiegen
+   9214 m  Rechts auf Hauptstraße abbiegen. Danach sofort links abbiegen
+   9312 m  Links auf Bahnhofstraße abbiegen
+   9371 m  In 500 Metern erreichen Sie Ihr Zwischenziel
+   9674 m  In 200 Metern erreichen Sie Ihr Zwischenziel
+   9812 m  Sie haben Ihr Zwischenziel erreicht
+  10035 m  In 500 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
+  10340 m  In 200 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
+  10451 m  Die Route endet 300 Meter von Ihrem Ziel entfernt
 
 THE SAME ROUTE WITH MILES
  On the screen at the start:
@@ -51,40 +47,36 @@ THE SAME ROUTE WITH MILES
            In 2,8 mi links auf A 9 einfädeln
            In 5,5 mi die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
            In 5,8 mi rechts auf Hauptstraße abbiegen
-           In 6,2 mi links auf Bahnhofstr. abbiegen
-           In 6,5 mi erreichen Sie Ihr Zwischenziel
-           In 6,9 mi endet die Route 1100 ft von Ihrem Ziel entfernt
+           In 5,8 mi links auf Bahnhofstr. abbiegen
+           In 6,1 mi erreichen Sie Ihr Zwischenziel
+           In 6,5 mi endet die Route 1090 ft von Ihrem Ziel entfernt
  The voice, and how far the vehicle is:
       0 m  Die Route beginnt 800 Fuß von hier entfernt
       0 m  In einer Zweidrittelmeile links auf Bahnhofstraße abbiegen
-    540 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
-    840 m  In 700 Fuß links auf Bahnhofstraße abbiegen
-    990 m  Links auf Bahnhofstraße abbiegen
-   1859 m  In 600 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   1959 m  In 300 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   2029 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
-   2063 m  Rechts auf B13 abbiegen
-   2279 m  In einer Zweidrittelmeile rechts Richtung Nürnberg abbiegen
-   2879 m  In einer Viertelmeile rechts Richtung Nürnberg abbiegen
-   3179 m  Rechts Richtung Nürnberg abbiegen
-   3977 m  In einer Drittelmeile links auf A9 einfädeln
-   4277 m  In 700 Fuß links auf A9 einfädeln
-   4427 m  Links auf A9 einfädeln
-   6925 m  In eineinviertel Meilen die Ausfahrt rechts Richtung Nürnberg nehmen
-   7925 m  In einer Zweidrittelmeile die Ausfahrt rechts Richtung Nürnberg nehmen
-   8625 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
-   8932 m  In 1100 Fuß rechts auf Hauptstraße abbiegen
-   9077 m  In 600 Fuß rechts auf Hauptstraße abbiegen
-   9227 m  Rechts auf Hauptstraße abbiegen
-   9442 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
-   9742 m  In 600 Fuß links auf Bahnhofstraße abbiegen
-   9892 m  Links auf Bahnhofstraße abbiegen
-   9949 m  In einer Drittelmeile erreichen Sie Ihr Zwischenziel
-  10249 m  In 600 Fuß erreichen Sie Ihr Zwischenziel
-  10399 m  Sie haben Ihr Zwischenziel erreicht
-  10613 m  In einer Drittelmeile endet die Route 1100 Fuß von Ihrem Ziel entfernt
-  10913 m  In 600 Fuß endet die Route 1100 Fuß von Ihrem Ziel entfernt
-  11063 m  Die Route endet 1100 Fuß von Ihrem Ziel entfernt
+    550 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
+    841 m  In 600 Fuß links auf Bahnhofstraße abbiegen
+    980 m  Links auf Bahnhofstraße abbiegen
+   1703 m  In 1100 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1870 m  In 600 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1981 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   2278 m  In einer Zweidrittelmeile rechts Richtung Nürnberg abbiegen
+   2881 m  In einer Viertelmeile rechts Richtung Nürnberg abbiegen
+   3192 m  Rechts Richtung Nürnberg abbiegen
+   3982 m  In einer Drittelmeile links auf A9 einfädeln
+   4287 m  In 600 Fuß links auf A9 einfädeln
+   4426 m  Links auf A9 einfädeln
+   6929 m  In eineinviertel Meilen die Ausfahrt rechts Richtung Nürnberg nehmen
+   7929 m  In einer Zweidrittelmeile die Ausfahrt rechts Richtung Nürnberg nehmen
+   8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
+   8929 m  In 1100 Fuß rechts auf Hauptstraße abbiegen
+   9214 m  Rechts auf Hauptstraße abbiegen. Danach sofort links abbiegen
+   9312 m  Links auf Bahnhofstraße abbiegen
+   9371 m  In einer Drittelmeile erreichen Sie Ihr Zwischenziel
+   9674 m  In 600 Fuß erreichen Sie Ihr Zwischenziel
+   9812 m  Sie haben Ihr Zwischenziel erreicht
+  10035 m  In einer Drittelmeile endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  10340 m  In 600 Fuß endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  10451 m  Die Route endet 1100 Fuß von Ihrem Ziel entfernt
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Geradeaus weiterfahren

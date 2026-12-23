@@ -8,6 +8,7 @@
 #include <QVector>
 
 #include "config_loader_layout.h"
+#include "core/announce_times.h"
 #include "core/route_options.h"
 
 /**
@@ -161,13 +162,52 @@ struct NavitAnnounceConfig {
     }
 };
 
+/** See AnnounceTimes */
+struct NavitAnnounceTimesConfig {
+    AnnounceTimes times;
+
+    static constexpr const char *configName = "NavitAnnounceTimesConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("level0", times.level0);
+        f.optional("level1", times.level1);
+        f.optional("level2", times.level2);
+        f.optional("combine", times.combine);
+    }
+};
+
 struct NavitNavigationConfig {
     std::vector<NavitAnnounceConfig> announce;
+    NavitAnnounceTimesConfig announce_times; /**< See getAnnounceTimes() */
+
+    /** The defaults are used instead of times that make no sense */
+    AnnounceTimes getAnnounceTimes() const {
+        const AnnounceTimes defaults;
+        AnnounceTimes ret = announce_times.times;
+        const auto isIn = [](double value, double max) { return value >= 0 && value <= max; };
+        /* 0 switches a time off, so it isn't compared */
+        const bool isOrdered = (!ret.level0 || !ret.level1 || ret.level0 < ret.level1) &&
+                               (!ret.level1 || !ret.level2 || ret.level1 < ret.level2) &&
+                               (!ret.level0 || !ret.level2 || ret.level0 < ret.level2);
+        if (!isIn(ret.level0, 20) || !isIn(ret.level1, 60) || !isIn(ret.level2, 180) || !isOrdered) {
+            qWarning()
+                << "The times of the announcements have to be up to 20, 60 and 180 seconds, and in this order, not"
+                << ret.level0 << ret.level1 << ret.level2;
+            ret = {.combine = ret.combine};
+        }
+        if (!isIn(ret.combine, 20)) {
+            qWarning() << "The time between maneuvers that are combined has to be from 0 to 20 seconds, not"
+                       << ret.combine;
+            ret.combine = defaults.combine;
+        }
+        return ret;
+    }
 
     static constexpr const char *configName = "NavitNavigationConfig";
     template <class Fields>
     void describe(Fields &f) {
         f.optional("announce", announce);
+        f.optional("announce_times", announce_times);
     }
 };
 

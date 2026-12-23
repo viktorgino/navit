@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -14,6 +16,7 @@
 #include <QPointer>
 #include <QString>
 
+#include "core/announce_times.h"
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/maneuver.h"
@@ -38,7 +41,7 @@ enum class NavigationStatus {
 };
 
 /**
- * @brief Distance thresholds (in meters) at which a maneuver is announced
+ * @brief Distance thresholds (in meters) at which a maneuver is announced, or even earlier because of AnnounceTimes
  */
 struct AnnounceThreshold {
     int level0 = 50;  /**< Immediate ("now") announcement */
@@ -58,7 +61,7 @@ struct Maneuver : RouteManeuver {
     QString shortText = {};            /**< Concise label (e.g. "Turn left") */
     QString longText = {};             /**< The whole sentence, as it is shown */
     QString spokenText = {};           /**< The same for the voice */
-    AnnounceThreshold announceAt = {}; /**< The distances at which it is announced */
+    AnnounceThreshold announceAt = {}; /**< The distances at which it is announced, for the next one at this speed */
     int announceLevel = -1; /**< Active announcement band of the next one (-1 = none, 2 = early, 1 = near, 0 = now) */
 
     bool operator==(const Maneuver &) const = default;
@@ -68,9 +71,13 @@ struct Maneuver : RouteManeuver {
  * @brief C++20 turn-by-turn guidance engine replacing legacy navigation.c and announcement.c
  *
  * Follows the route of a Router and the progress on it. The maneuvers come with the route, see find_maneuvers(). Each
- * position only changes the distances to them, and only the next one is looked at then: how much it costs doesn't
- * depend on the length of the route. Manages distance-threshold announcement state without duplicate spam, and emits
- * the next maneuver and localized speech prompts.
+ * position only changes the distances to them, and only the next ones are looked at then: how much it costs doesn't
+ * depend on the length of the route. Emits the next maneuver and localized speech prompts.
+ *
+ * Each maneuver is announced up to three times: early (level 2), near (1) and now (0). The time that is left decides
+ * when, see AnnounceTimes, but it isn't later than at the distances of AnnounceThreshold. A level is never repeated for
+ * the same maneuver, whatever the speed does, and one that would still be spoken when the next one is due is left out.
+ * If another maneuver follows immediately, the driver is told both together, and only hears "now" for the second one.
  *
  * The route can begin some way from the vehicle, and is calculated again while it drives there. The distances aren't
  * right until it is on the route, so the driver is only told once how far away that is.
@@ -79,15 +86,34 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Q_OBJECT
 
    public:
+    using Time = std::chrono::milliseconds;
+
+    /** In meters. Two maneuvers aren't told together if there is more between them. */
+    static constexpr int maxCombined = 250;
+    /** In meters. After a maneuver, the driver is told at once if there is nothing to do for so long. */
+    static constexpr int longWay = 5000;
+
     explicit Navigation(QObject *parent = nullptr);
     ~Navigation() override = default;
 
-    /** Load per-road-type announcement thresholds from navit.json config */
+    /** Load the times and the per-road-type announcement thresholds from navit.json config */
     void loadConfig(const NavitNavigationConfig &config);
 
     /** Set or override announce thresholds for a specific road item_type */
     void setAnnounceThreshold(enum item_type type, AnnounceThreshold threshold);
     AnnounceThreshold announceThreshold(enum item_type type) const;
+    void setAnnounceTimes(const AnnounceTimes &times) { m_times = times; }
+    const AnnounceTimes &announceTimes() const { return m_times; }
+
+    /**
+     * @brief Set how fast the vehicle is, before its position is given to the router
+     *
+     * Only the distances decide when a maneuver is announced as long as this isn't used.
+     *
+     * @param speed In km/h, 0 if the vehicle stands or if the speed isn't known
+     * @param now The time of any clock that doesn't go back
+     */
+    void setSpeed(double speed, Time now);
 
     /** Use feet and miles instead of meters and kilometers */
     void setImperial(bool imperial);
@@ -140,11 +166,16 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void announceRequested(const QString &text);
 
    private:
-    struct AnnounceState {
-        bool valid = false;
+    /** A maneuver that the driver was told about. Another route may have the same one, so it isn't a pointer. */
+    struct Told {
         Point2i position{};
         ManeuverAction action = ManeuverAction::None;
-        int level = 99;
+        int level = 0;    /**< Like Maneuver::announceLevel, 3 if it was still far away */
+        int distance = 0; /**< When it was told, in meters */
+
+        bool isAbout(const RouteManeuver &maneuver) const {
+            return position == maneuver.position && action == maneuver.action;
+        }
     };
 
     /** Everything that the maneuvers depend on */
@@ -152,6 +183,18 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
         std::shared_ptr<const RouteResult> route; /**< `nullptr` if there are no maneuvers */
         RouteProgress progress;
         bool imperial = false;
+        /** The kind of ways that are made for a slow vehicle, `type_none` for others */
+        ItemType slowWays = type_none;
+        std::optional<AnnounceThreshold> announceAt = {}; /**< Of the next one, if it doesn't only depend on the road */
+    };
+
+    /** The next maneuver, and what is known about its prompts */
+    struct Next {
+        std::shared_ptr<const RouteResult> route;
+        const RouteManeuver *maneuver = nullptr;
+        const RouteManeuver *second = nullptr; /**< Has to be told together with it, `nullptr` if there is time */
+        double now = 0;                        /**< How long the prompt without a distance takes, in seconds */
+        double withSecond = 0;                 /**< The same together with the second one */
     };
 
     const PromptBuilder m_prompts;
@@ -160,10 +203,19 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     QMetaObject::Connection m_routeConn;
     QMetaObject::Connection m_progressConn;
 
-    bool m_routeIsNew = false;       /**< Its first maneuver wasn't announced yet */
+    AnnounceTimes m_times;
+    Time m_now{}; /**< Of the last speed */
+    std::array<double, 3> m_speeds{};
+    double m_speed = 0;     /**< In m/s, see setSpeed() */
+    double m_fastest = 0;   /**< The speed of the vehicle on its best roads in m/s, 0 if it isn't known */
+    Time m_speakingUntil{}; /**< An estimate */
+
+    bool m_tellAnyway = false;       /**< The next maneuver is told even if it is far away */
     bool m_wasOnRoute = false;       /**< The vehicle was on the current route */
     bool m_beginningIsKnown = false; /**< The driver knows that the route begins somewhere else */
-    AnnounceState m_lastAnnounced;
+    Next m_next;
+    std::optional<Told> m_told;       /**< The last one */
+    std::optional<Told> m_toldSecond; /**< The one that was told together with it */
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
@@ -175,8 +227,13 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void setRoute(const std::shared_ptr<const RouteResult> &route);
     void updateProgress(const RouteProgress &progress);
     Maneuver present(const RouteManeuver &maneuver, const Place &place, bool isNext) const;
+    AnnounceThreshold distancesOf(ItemType road, ItemType slowWays) const;
+    Next findNext(const Place &place) const;
+    AnnounceThreshold announceAt(const Next &next, int distance, const Place &place) const;
+    bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
+    void say(const QString &text);
     bool announceBeginning();
-    void announce(const Maneuver &next, bool isNewRoute);
+    void announce(const Maneuver &next, bool imperial);
 };
 
 Q_DECLARE_METATYPE(NavigationStatus)

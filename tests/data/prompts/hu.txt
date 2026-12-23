@@ -8,40 +8,36 @@ A ROUTE
            4,5 km múlva soroljon be balra, erre: M1
            8,9 km múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
            9,3 km múlva forduljon jobbra, erre: Kossuth Lajos utca
-           9,9 km múlva forduljon balra, erre: Szent István krt.
-           10 km múlva megérkezik a köztes céljához
+           9,4 km múlva forduljon balra, erre: Szent István krt.
+           9,9 km múlva megérkezik a köztes céljához
            11 km múlva az útvonal 350 m távolságra ér véget az úti céljától
  The voice, and how far the vehicle is:
       0 m  Az útvonal innen 250 méter távolságra kezdődik
       0 m  Egy kilométer múlva forduljon balra, erre: Szent István körút
-    540 m  500 méter múlva forduljon balra, erre: Szent István körút
-    840 m  200 méter múlva forduljon balra, erre: Szent István körút
-    990 m  Forduljon balra, erre: Szent István körút
-   1859 m  200 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   1959 m  90 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   2029 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   2063 m  Forduljon jobbra, erre: 81 számú út
-   2279 m  Egy kilométer múlva forduljon jobbra, Budapest felé
-   2879 m  400 méter múlva forduljon jobbra, Budapest felé
-   3179 m  Forduljon jobbra, Budapest felé
-   3977 m  500 méter múlva soroljon be balra, erre: M1
-   4277 m  200 méter múlva soroljon be balra, erre: M1
-   4427 m  Soroljon be balra, erre: M1
-   6925 m  2 kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
-   7925 m  Egy kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
-   8625 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
-   8932 m  300 méter múlva forduljon jobbra, erre: Kossuth Lajos utca
-   9077 m  200 méter múlva forduljon jobbra, erre: Kossuth Lajos utca
-   9227 m  Forduljon jobbra, erre: Kossuth Lajos utca
-   9442 m  500 méter múlva forduljon balra, erre: Szent István körút
-   9742 m  200 méter múlva forduljon balra, erre: Szent István körút
-   9892 m  Forduljon balra, erre: Szent István körút
-   9949 m  500 méter múlva megérkezik a köztes céljához
-  10249 m  200 méter múlva megérkezik a köztes céljához
-  10399 m  Megérkezett a köztes céljához
-  10613 m  500 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
-  10913 m  200 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
-  11063 m  Az útvonal 300 méter távolságra ér véget az úti céljától
+    550 m  500 méter múlva forduljon balra, erre: Szent István körút
+    841 m  200 méter múlva forduljon balra, erre: Szent István körút
+    966 m  Forduljon balra, erre: Szent István körút
+   1648 m  400 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1828 m  250 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1967 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2278 m  Egy kilométer múlva forduljon jobbra, Budapest felé
+   2881 m  400 méter múlva forduljon jobbra, Budapest felé
+   3192 m  Forduljon jobbra, Budapest felé
+   3982 m  500 méter múlva soroljon be balra, erre: M1
+   4287 m  200 méter múlva soroljon be balra, erre: M1
+   4412 m  Soroljon be balra, erre: M1
+   6929 m  2 kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   7929 m  Egy kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
+   9004 m  250 méter múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9214 m  Forduljon jobbra, erre: Kossuth Lajos utca. Utána rögtön forduljon balra
+   9312 m  Forduljon balra, erre: Szent István körút
+   9371 m  500 méter múlva megérkezik a köztes céljához
+   9674 m  200 méter múlva megérkezik a köztes céljához
+   9812 m  Megérkezett a köztes céljához
+  10035 m  500 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
+  10326 m  200 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
+  10451 m  Az útvonal 300 méter távolságra ér véget az úti céljától
 
 THE SAME ROUTE WITH MILES
  On the screen at the start:
@@ -51,40 +47,36 @@ THE SAME ROUTE WITH MILES
            2,8 mi múlva soroljon be balra, erre: M1
            5,5 mi múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
            5,8 mi múlva forduljon jobbra, erre: Kossuth Lajos utca
-           6,2 mi múlva forduljon balra, erre: Szent István krt.
-           6,5 mi múlva megérkezik a köztes céljához
-           6,9 mi múlva az útvonal 1100 ft távolságra ér véget az úti céljától
+           5,8 mi múlva forduljon balra, erre: Szent István krt.
+           6,1 mi múlva megérkezik a köztes céljához
+           6,5 mi múlva az útvonal 1090 ft távolságra ér véget az úti céljától
  The voice, and how far the vehicle is:
       0 m  Az útvonal innen 800 láb távolságra kezdődik
       0 m  Kétharmad mérföld múlva forduljon balra, erre: Szent István körút
-    540 m  Harmad mérföld múlva forduljon balra, erre: Szent István körút
-    840 m  700 láb múlva forduljon balra, erre: Szent István körút
-    990 m  Forduljon balra, erre: Szent István körút
-   1859 m  600 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   1959 m  300 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   2029 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
-   2063 m  Forduljon jobbra, erre: 81 számú út
-   2279 m  Kétharmad mérföld múlva forduljon jobbra, Budapest felé
-   2879 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
-   3179 m  Forduljon jobbra, Budapest felé
-   3977 m  Harmad mérföld múlva soroljon be balra, erre: M1
-   4277 m  700 láb múlva soroljon be balra, erre: M1
-   4427 m  Soroljon be balra, erre: M1
-   6925 m  Egy és negyed mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
-   7925 m  Kétharmad mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
-   8625 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
-   8932 m  1100 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
-   9077 m  600 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
-   9227 m  Forduljon jobbra, erre: Kossuth Lajos utca
-   9442 m  Harmad mérföld múlva forduljon balra, erre: Szent István körút
-   9742 m  600 láb múlva forduljon balra, erre: Szent István körút
-   9892 m  Forduljon balra, erre: Szent István körút
-   9949 m  Harmad mérföld múlva megérkezik a köztes céljához
-  10249 m  600 láb múlva megérkezik a köztes céljához
-  10399 m  Megérkezett a köztes céljához
-  10613 m  Harmad mérföld múlva az útvonal 1100 láb távolságra ér véget az úti céljától
-  10913 m  600 láb múlva az útvonal 1100 láb távolságra ér véget az úti céljától
-  11063 m  Az útvonal 1100 láb távolságra ér véget az úti céljától
+    550 m  Harmad mérföld múlva forduljon balra, erre: Szent István körút
+    841 m  600 láb múlva forduljon balra, erre: Szent István körút
+    966 m  Forduljon balra, erre: Szent István körút
+   1648 m  Negyed mérföld múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1828 m  700 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1967 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2278 m  Kétharmad mérföld múlva forduljon jobbra, Budapest felé
+   2881 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
+   3192 m  Forduljon jobbra, Budapest felé
+   3982 m  Harmad mérföld múlva soroljon be balra, erre: M1
+   4287 m  600 láb múlva soroljon be balra, erre: M1
+   4412 m  Soroljon be balra, erre: M1
+   6929 m  Egy és negyed mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   7929 m  Kétharmad mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
+   9004 m  900 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9214 m  Forduljon jobbra, erre: Kossuth Lajos utca. Utána rögtön forduljon balra
+   9312 m  Forduljon balra, erre: Szent István körút
+   9371 m  Harmad mérföld múlva megérkezik a köztes céljához
+   9674 m  600 láb múlva megérkezik a köztes céljához
+   9812 m  Megérkezett a köztes céljához
+  10035 m  Harmad mérföld múlva az útvonal 1100 láb távolságra ér véget az úti céljától
+  10326 m  700 láb múlva az útvonal 1100 láb távolságra ér véget az úti céljától
+  10451 m  Az útvonal 1100 láb távolságra ér véget az úti céljától
 
 SITUATIONS (voice | screen, if it is different)
   straight on, now                       | Haladjon tovább egyenesen

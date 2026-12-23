@@ -87,6 +87,8 @@ if(TARGET translations)
     navit_add_test(test_prompts testPrompts.cpp)
     target_compile_definitions(test_prompts PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
     add_dependencies(test_prompts translations)
+    target_compile_definitions(test_navigation PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
+    add_dependencies(test_navigation translations)
 endif()
 
 if(TARGET graphics_qt)
