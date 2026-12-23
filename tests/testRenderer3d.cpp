@@ -8,6 +8,7 @@
 #include <QTest>
 #include <QtMath>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <span>
 #include <thread>
@@ -28,6 +29,7 @@
 #include "renderer3d/mesh_buffer.h"
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
+#include "watched_map.h"
 #ifdef HAVE_QUICK3D
 #include "renderer3d/route_geometry.h"
 #endif
@@ -2133,6 +2135,112 @@ class TestRenderer3d : public QObject {
             /* not two pictures at once, only the first tiles of the next one */
             QVERIFY2(most < megabytes * 1.8, qPrintable(QString("%1 %2").arg(most).arg(megabytes)));
         }
+    }
+
+    /** The map is never empty in between, and nothing is left of the old one afterwards */
+    void managerReplacesTheMaps() {
+        const Map &original = m_builder->maps().front();
+        const auto counts = std::make_shared<WatchedMap::Counts>();
+        const auto open = [&] { return std::vector{Map(std::make_shared<WatchedMap>(original, counts), {})}; };
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        QAbstractItemModelTester tester(&manager, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        manager.setProperty("fadeTime", 400);
+        manager.setSource(std::make_shared<TileBuilder>(open()), m_style);
+        manager.setCamera(&controller);
+        const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+        const auto last_id = [&] {
+            quint64 ret = 0;
+            for (const TileMeshes &tile : manager.meshes()) ret = std::max(ret, tile.id);
+            return ret;
+        };
+        const auto oldest_id = [&] {
+            quint64 ret = std::numeric_limits<quint64>::max();
+            for (const TileMeshes &tile : manager.meshes()) ret = std::min(ret, tile.id);
+            return ret;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        const int tiles = manager.visibleTiles(), meshes = manager.visibleMeshes();
+        const auto labels = [&] {
+            QStringList ret;
+            for (const TileLabel *label : manager.visibleLabels()) ret << label->text;
+            ret.sort();
+            return ret;
+        };
+        const QStringList texts = labels();
+        QVERIFY(!texts.isEmpty());
+
+        /* The old picture stays as long as the new one is built. Only what is in view is kept. */
+        const QVariant uploads = manager.property("uploadsPerFrame");
+        manager.setProperty("uploadsPerFrame", 0);
+        quint64 before = last_id();
+        std::vector<Map> maps = open();
+        manager.setMaps(maps);
+        QTRY_VERIFY(manager.pendingTiles() > 0);
+        QTest::qWait(50);
+        QCOMPARE(manager.visibleTiles(), tiles);
+        QCOMPARE(manager.rowCount(), tiles);
+        QCOMPARE(labels(), texts);
+        QCOMPARE(last_id(), before);
+        QTRY_COMPARE(counts->open(), 1);
+        /* the same maps, for example because one of them was enabled that isn't drawn */
+        QSignalSpy changed(&manager, SIGNAL(tilesChanged()));
+        manager.setMaps(std::move(maps));
+        QCoreApplication::processEvents();
+        QCOMPARE(changed.size(), 0);
+
+        manager.setProperty("uploadsPerFrame", uploads);
+        bool complete = true;
+        QTRY_VERIFY_WITH_TIMEOUT((complete &= manager.visibleTiles() >= tiles, loaded()), timeout);
+        QVERIFY(complete);
+        QVERIFY(oldest_id() > before);
+        QCOMPARE(labels(), texts);
+        QCOMPARE(manager.visibleMeshes(), meshes);
+
+        /* it is moved before there are new tiles, and back again */
+        before = last_id();
+        manager.setProperty("uploadsPerFrame", 0);
+        manager.setMaps(open());
+        controller.setCenter({.lat = 51.5, .lng = 1});
+        QTRY_COMPARE(manager.rowCount(), 0);
+        controller.setCenter(map_center);
+        manager.setProperty("uploadsPerFrame", uploads);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded() && labels() == texts, timeout);
+        QVERIFY(oldest_id() > before);
+
+        /* together with other colours, before and while the picture changes */
+        const auto night = std::make_shared<MapStyle>(*m_style);
+        night->background = Qt::black;
+        before = last_id();
+        manager.setStyle(night);
+        manager.setMaps(open());
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
+        manager.setMaps(open());
+        for (int i = 0; i < 100 && manager.isFading(); i++) manager.tick(0.05);
+        QVERIFY(!manager.isFading());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        QCOMPARE(manager.night(), 1.);
+        QCOMPARE(labels(), texts);
+        QCOMPARE(manager.visibleTiles(), tiles);
+        QTRY_COMPARE(counts->open(), 1);
+
+        /* several times, the last one counts */
+        for (int i = 0; i < 20; i++) {
+            manager.setMaps(i % 3 ? open() : std::vector<Map>());
+            QTest::qWait(i % 7);
+            QCOMPARE(manager.visibleTiles(), tiles);
+        }
+        before = last_id();
+        manager.setMaps(open());
+        QTRY_VERIFY_WITH_TIMEOUT(loaded() && oldest_id() > before, timeout);
+        QCOMPARE(labels(), texts);
+        QTRY_COMPARE(counts->open(), 1);
+        manager.setMaps({});
+        QTRY_VERIFY_WITH_TIMEOUT(labels().isEmpty() && loaded(), timeout);
+        QTRY_COMPARE(counts->open(), 0);
     }
 
     /** The next picture may never be complete, for example if the map is always moved to other places */

@@ -94,6 +94,7 @@ class TileBuilder {
 
     /** @param maps They are used by other threads, see MapCollection::maps() */
     explicit TileBuilder(std::vector<Map> maps) : m_maps(std::move(maps)) {}
+    const std::vector<Map> &maps() const { return m_maps; }
 
     /**
      * @brief Build a tile

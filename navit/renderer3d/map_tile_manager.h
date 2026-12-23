@@ -27,6 +27,8 @@
  * has #fadeTime to change from the old picture to the new one, by calling tick() for each frame while #fading is set.
  * The tiles are replaced one by one instead if both pictures need more memory than allowed, or if it takes too long to
  * build them, see #maxWait.
+ *
+ * With other maps the last tiles are also shown until there are new ones, so the map is never empty in between.
  */
 class MapTileManager : public QAbstractListModel {
     Q_OBJECT
@@ -113,6 +115,8 @@ class MapTileManager : public QAbstractListModel {
     /** Use a style and maps without an instance of Navit */
     void setSource(std::shared_ptr<TileBuilder> builder, std::shared_ptr<const MapStyle> style);
 
+    /** Build all tiles from other maps, the current ones are shown until then. Needs a style and maps to replace. */
+    void setMaps(std::vector<Map> maps);
     /** Build all tiles with another style, the current ones are shown until then */
     void setStyle(std::shared_ptr<const MapStyle> style);
     /** Use the current layout of Navit if it has changed */
@@ -138,6 +142,7 @@ class MapTileManager : public QAbstractListModel {
         qsizetype bytes = 0;
         bool next = false;    /**< Belongs to m_next, and to m_shown otherwise */
         bool visible = false; /**< In its picture, see isShown() */
+        int maps = 0;         /**< The value of m_maps_count when it was built */
         quint64 last_used = 0;
     };
     struct Job {
@@ -156,6 +161,7 @@ class MapTileManager : public QAbstractListModel {
     QPointer<NavitController> m_navit;
     QPointer<MapCameraController> m_camera;
     std::shared_ptr<TileBuilder> m_builder;
+    int m_maps_count = 0; /**< Is increased each time there are other maps */
     int m_max_tiles = 96;
     int m_max_megabytes = 128;
     int m_uploads_per_frame = 3;
@@ -203,11 +209,11 @@ class MapTileManager : public QAbstractListModel {
     void showNext(bool replace);
     void addTile(Picture &picture, std::unique_ptr<TileMeshData> data);
     void removeRow(int row);
+    void removeOutdated();
     void updateVisibility();
     void evict();
     bool isTooLarge() const { return m_bytes > qsizetype(m_max_megabytes) * 1048576; }
     void clear();
     void loadStyle();
-    void loadMaps();
     void reloadMaps();
 };
