@@ -104,8 +104,7 @@ static void remove_old_builds(std::vector<Map> &maps, QStringList &problems) {
             continue;
         }
         const QString problem = Translations::translate("%1: only the newest one of its maps is used (%2)")
-                                    .arg(package->name())
-                                    .arg(best->build);
+                                    .arg(package->name(), QString::number(best->build));
         qCWarning(lcMap).noquote() << "Not using the map" << map.options().path + ":" << problem;
         problems << problem;
     }
