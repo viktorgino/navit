@@ -300,6 +300,38 @@ class TestDriving : public QObject {
         QVERIFY(rows(m_search).value(0) != before.value(0));
     }
 
+    /** The map has another order, and the driver can't scroll */
+    void showsTheBestResultsFirst() {
+        const auto values = [&](int role) {
+            QVariantList ret;
+            for (int i = 0; i < addresses()->rowCount(); i++) ret << addresses()->data(addresses()->index(i, 0), role);
+            return ret;
+        };
+        const auto nearest_first = [&] {
+            return std::ranges::is_sorted(
+                values(NavitSearchModel::DistanceRole), {}, [](const QVariant &value) { return value.toInt(); });
+        };
+        typeTown("Al");
+        if (QTest::currentTestFailed()) return;
+        QTRY_COMPARE(addresses()->rowCount(), 3);
+        QVERIFY(!nearest_first());
+        drive();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(nearest_first());
+        /* they were found after the vehicle had started, and a finger may be on its way */
+        QSignalSpy moved(m_search, SIGNAL(entriesMoved()));
+        addresses()->setSearchQuery("Alpha");
+        QTRY_COMPARE(moved.size(), 1);
+        QCOMPARE(
+            values(NavitSearchModel::NameRole), QVariantList({"Alphastadt", "Alphaville", "Alphastadt (Altstadt)"}));
+        const QString town = addresses()->property("town").toString();
+        m_gui.click(findText("Alphaville"));
+        QCOMPARE(addresses()->property("town").toString(), town);
+        waitForTheGuard();
+        clickText("Alphaville");
+        QCOMPARE(addresses()->property("town").toString(), "Alphaville");
+    }
+
     void findsPetrolStations() {
         drive();
         openSearch();

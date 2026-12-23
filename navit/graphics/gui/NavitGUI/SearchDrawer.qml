@@ -10,6 +10,8 @@ Item {
     signal openSearch()
     signal closeSearch()
     signal closeDrawer()
+    //* Something else may be under a finger now
+    signal entriesMoved()
     signal placeRequested(point coordinate, string label)
 
     function close() {
@@ -146,12 +148,18 @@ Item {
         id: searchController
 
         navit: NavitController
+        // only a few are shown, and there is no way to the others
+        addresses.bestFirst: __root.driving.reduced
     }
 
     Connections {
         function onPlaceRequested(coordinate, label) {
             __root.placeRequested(coordinate, label);
             __root.forgetAddress();
+        }
+
+        function onSorted() {
+            __root.entriesMoved();
         }
 
         target: searchController.addresses

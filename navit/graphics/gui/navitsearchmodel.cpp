@@ -1,5 +1,9 @@
 #include "navitsearchmodel.h"
 
+#include <algorithm>
+#include <limits>
+#include <tuple>
+
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/tracking.h"
@@ -13,6 +17,7 @@ NavitSearchModel::NavitSearchModel(QObject *parent) : QAbstractListModel(parent)
     m_delay.setInterval(search_delay);
     connect(&m_delay, &QTimer::timeout, this, &NavitSearchModel::search);
     connect(&m_service, &SearchService::resultsFound, this, &NavitSearchModel::addResults);
+    connect(&m_service, &SearchService::finished, this, &NavitSearchModel::sortResults);
 }
 
 QHash<int, QByteArray> NavitSearchModel::roleNames() const {
@@ -59,6 +64,41 @@ void NavitSearchModel::addResults(const QList<SearchResult> &results) {
     beginInsertRows(QModelIndex(), m_results.size(), m_results.size() + results.size() - 1);
     m_results << results;
     endInsertRows();
+}
+
+void NavitSearchModel::setBestFirst(bool bestFirst) {
+    if (m_best_first == bestFirst) return;
+    m_best_first = bestFirst;
+    sortResults();
+    emit bestFirstChanged();
+}
+
+/** Without accents, because the text can be found without them as well */
+static QString plain_letters(const QString &text) {
+    QString ret = text.normalized(QString::NormalizationForm_D);
+    ret.removeIf([](QChar c) { return c.isMark(); });
+    return ret;
+}
+
+void NavitSearchModel::sortResults() {
+    /* they are sorted once at the end, and not again whenever some more are found */
+    if (!m_best_first || m_service.isRunning() || m_results.size() < 2) return;
+    const QString query = plain_letters(m_queries[m_type].trimmed());
+    /* the name itself, names that begin with the text, and then those where another word was found. A town is before
+     * its districts, unless the name of the district is what was typed. */
+    const auto rank = [&](const SearchResult &result) {
+        const QString name = plain_letters(result.district.isEmpty() ? result.name : result.district);
+        const bool begins = name.startsWith(query, Qt::CaseInsensitive);
+        const int match = !begins ? 2 : name.size() == query.size() ? 0 : 1;
+        const bool is_near = result.position && result.position->pro == m_center.pro;
+        return std::tuple(
+            match, is_near ? map_distance(m_center.pro, m_center.point, result.position->point)
+                           : std::numeric_limits<double>::max());
+    };
+    beginResetModel();
+    std::ranges::stable_sort(m_results, {}, rank);
+    endResetModel();
+    emit sorted();
 }
 
 void NavitSearchModel::clearResults() {

@@ -916,6 +916,7 @@ Item {
                 __root.state = "searchDrawerOpen";
             }
             onCloseDrawer: __root.closeDrawer()
+            onEntriesMoved: settling.restart()
             onPlaceRequested: (coordinate, label) => {
                 closeDrawer();
                 __root.openPlace(coordinate, label);
