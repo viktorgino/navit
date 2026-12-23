@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
@@ -18,6 +20,8 @@ class NavitOptionsModel : public QAbstractListModel {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** Whether exactly one of the options is active */
     Q_PROPERTY(bool exclusive READ isExclusive CONSTANT)
+    /** How many of the options are active */
+    Q_PROPERTY(int activeCount READ activeCount NOTIFY activeCountChanged)
 
    public:
     enum OptionRoles { NameRole = Qt::UserRole + 1, ActionRole, ImageUrlRole, ActiveRole };
@@ -29,12 +33,14 @@ class NavitOptionsModel : public QAbstractListModel {
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     bool isExclusive() const { return m_exclusive; }
+    int activeCount() const { return static_cast<int>(std::ranges::count(m_options, true, &Option::active)); }
 
     /** Use this option, or change whether it is active if they aren't exclusive */
     Q_INVOKABLE void select(int row);
 
    signals:
     void navitChanged();
+    void activeCountChanged();
 
    protected:
     struct Option {

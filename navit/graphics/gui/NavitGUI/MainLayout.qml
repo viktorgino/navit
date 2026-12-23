@@ -15,6 +15,8 @@ Item {
     property bool movedFromPlace: false
     //* M was chosen with its button, and isn't only what Navit starts with
     property bool manualZoom: false
+    //* The driver looks at the routes to the destination
+    readonly property bool overview: state === "routeOverview" || state === "routeOverviewPOIs"
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
@@ -140,32 +142,8 @@ Item {
             name: "routeOverview"
 
             PropertyChanges {
-                target: overlay
-                color: "transparent"
-                visible: false
-            }
-
-            PropertyChanges {
-                target: destinationBar
-                width: parent.width > parent.height ? parent.height : parent.width
-                visible: true
-            }
-
-            PropertyChanges {
                 target: mapNavigationBar
                 width: 0
-            }
-
-            PropertyChanges {
-                target: mapControls
-                x: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
-                state: "routeOverview"
-            }
-
-            PropertyChanges {
-                target: destinationDetailsBar
-                width: parent.width > parent.height ? parent.height : parent.width
-                visible: true
             }
 
         },
@@ -195,26 +173,8 @@ Item {
             }
 
             PropertyChanges {
-                target: destinationBar
-                width: parent.width > parent.height ? parent.height : parent.width
-                visible: true
-            }
-
-            PropertyChanges {
                 target: mapNavigationBar
                 width: 0
-            }
-
-            PropertyChanges {
-                target: mapControls
-                x: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
-                state: "routeOverview"
-            }
-
-            PropertyChanges {
-                target: destinationDetailsBar
-                width: parent.width > parent.height ? parent.height : parent.width
-                visible: true
             }
 
             PropertyChanges {
@@ -328,33 +288,9 @@ Item {
             to: "routeOverview"
             reversible: true
 
-            SequentialAnimation {
-                PropertyAction {
-                    property: "visible"
-                    value: true
-                }
-
-                ParallelAnimation {
-                    ColorAnimation {
-                    }
-
-                    NumberAnimation {
-                        property: "width"
-                        easing.type: Easing.InOutQuad
-                    }
-
-                    NumberAnimation {
-                        property: "x"
-                        easing.type: Easing.InOutQuad
-                    }
-
-                }
-
-                PropertyAction {
-                    property: "visible"
-                    value: false
-                }
-
+            NumberAnimation {
+                properties: "width,x"
+                easing.type: Easing.InOutQuad
             }
 
         }
@@ -363,15 +299,18 @@ Item {
     QtObject {
         id: navigation
 
+        //* The driver has chosen a destination and not started yet
+        property bool newTrip: false
+
         // The map is flat only until the vehicle is followed again, however the overview is left
         function routeOverview() {
             __root.state = "routeOverview";
             __root.prevState = "";
             navit1.zoomToRoute();
-            navit1.zoomOut(2);
         }
 
         function startNavigation() {
+            newTrip = false;
             __root.state = "";
             __root.prevState = "";
             mapNavigationBar.setNavigationState();
@@ -383,10 +322,21 @@ Item {
             navit1.centerOnPosition();
         }
 
-        function cancelNavigation() {
+        //* A trip that has started goes on
+        function closeOverview() {
             __root.state = "";
             __root.prevState = "";
             navit1.followVehicle = true;
+            if (newTrip)
+                routeController.cancelNavigation();
+
+        }
+
+        //* Another destination may follow at once
+        function closeWithoutDestination() {
+            if (__root.overview && routeController.destinations.length === 0)
+                closeOverview();
+
         }
 
     }
@@ -413,13 +363,23 @@ Item {
         id: routeController
 
         navit: NavitController
-        onDestinationAdded: (destination, coordinate) => {
+        onDestinationAdded: {
+            if (destinations.length === 1)
+                navigation.newTrip = true;
+
             navigation.routeOverview();
-            destinationDetailsBar.address = destination;
-            destinationDetailsBar.coordinate = coordinate;
-            destinationDetailsBar.saved = false;
         }
-        onNavigationFinished: mapNavigationBar.setNormalState()
+        onNavigationFinished: {
+            navigation.newTrip = false;
+            mapNavigationBar.setNormalState();
+            Qt.callLater(navigation.closeWithoutDestination);
+        }
+    }
+
+    NavitAlternativesModel {
+        id: alternatives
+
+        navit: NavitController
     }
 
     PlaceController {
@@ -442,6 +402,22 @@ Item {
         property: "coveredTop"
         value: instructions.visible ? controls.y + instructions.y + instructions.height : 0
         when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
+    }
+
+    // The routes are beside the panel, or above it if the screen is high
+    Binding {
+        target: __root.navit1
+        property: "routeViewport"
+        value: controls.routeArea
+        when: __root.navit1 !== null
+    }
+
+    // Only one of them is important while driving
+    Binding {
+        target: __root.navit1
+        property: "showOtherRoutes"
+        value: __root.overview
+        when: __root.navit1 !== null
     }
 
     // The map goes back to the vehicle by itself, but not while something else is open or while the route is shown
@@ -481,6 +457,8 @@ Item {
         function onLeftButtonClicked(position) {
             if (placeSheet.visible)
                 __root.closePlace();
+            else if (__root.overview)
+                controls.chooseRouteAt(position);
             else if (__root.state == "")
                 mapControls.showControls();
         }
@@ -517,9 +495,42 @@ Item {
         active: placeSheet.visible
     }
 
+    Repeater {
+        model: __root.overview && !placeSheet.visible && alternatives.count > 1 ? alternatives : null
+
+        delegate: RouteLabel {
+            required property var model
+
+            map: __root.navit1
+            coordinate: model.place
+            area: controls.routeArea
+            text: model.time
+            current: model.current
+            onClicked: routePreview.choose(model.index)
+        }
+
+    }
+
     // Everything but the map keeps away from the edges that can't be used
     Item {
         id: controls
+
+        //* The part of the map between the panel with the routes and the buttons
+        readonly property rect routeArea: {
+            const right = x + overviewButtons.x;
+            if (routePreview.beside) {
+                const left = x + routePreview.x + routePreview.width;
+                return Qt.rect(left, y, right - left, height);
+            }
+            return Qt.rect(x, y, right - x, routePreview.y);
+        }
+
+        //* Not only exactly on the line, it is thinner than a finger
+        function chooseRouteAt(position) {
+            const place = navit1.coordinateAt(position.x, position.y);
+            const beside = navit1.coordinateAt(position.x + Theme.touchSize / 2, position.y);
+            routePreview.choose(alternatives.rowAt(place, Math.hypot(beside.x - place.x, beside.y - place.y)));
+        }
 
         anchors.fill: parent
         anchors.leftMargin: insets.left
@@ -560,7 +571,6 @@ Item {
             }
 
             function restartTimer() {
-                // they stay in the overview of the route
                 if (mapControlsTimer.running)
                     mapControlsTimer.restart();
 
@@ -607,6 +617,8 @@ Item {
 
             width: parent.width * 0.95
             height: __root.barHeight
+            // the buttons aren't cut off by every renderer if there is no width at all
+            visible: width > 0
             clip: true
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: parent.height * 0.05
@@ -628,7 +640,7 @@ Item {
             id: currentStreet
 
             maximumWidth: mapNavigationBar.freeWidth - Theme.spacing * 2
-            anchors.verticalCenter: destinationBar.verticalCenter
+            anchors.verticalCenter: mapNavigationBar.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
             street: navigationState.currentStreet
         }
@@ -637,7 +649,7 @@ Item {
             id: instructions
 
             maximumWidth: parent.width * 0.6
-            visible: mapNavigationBar.state == "navigationState" && !destinationDetailsBar.visible
+            visible: mapNavigationBar.state == "navigationState" && !__root.overview
             anchors.rightMargin: parent.width * 0.025
             anchors.right: parent.right
             anchors.topMargin: parent.height * 0.025
@@ -647,49 +659,73 @@ Item {
             street: navigationState.nextTurn
         }
 
-        DestinationBar {
-            id: destinationBar
+        RoutePreview {
+            id: routePreview
 
-            height: __root.barHeight
-            visible: false
-            clip: true
-            anchors.bottomMargin: parent.height * 0.05
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
+            readonly property bool beside: parent.width > parent.height
+            readonly property real margin: parent.width * 0.025
+            // the sheet of a place needs the space
+            readonly property bool shown: __root.overview && !placeSheet.visible
+
+            x: margin
+            y: beside ? (parent.height - height) / 2 : parent.height - height - margin
+            width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
+            height: Math.min(implicitHeight, parent.height - 2 * margin)
+            visible: opacity > 0
+            opacity: shown ? 1 : 0
+            enabled: shown
+            routes: alternatives
+            route: routeController
+            status: navigationState.status
             timeLeft: navigationState.timeLeft
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
-            onCancelButtonClicked: {
-                navigation.cancelNavigation();
-            }
-            onStartButtonClicked: {
-                navigation.startNavigation();
-            }
-        }
-
-        DestinationDetailsBar {
-            id: destinationDetailsBar
-
-            height: implicitHeight
-            anchors.topMargin: parent.height * 0.05
-            clip: true
-            anchors.top: routeCalculating.visible ? routeCalculating.bottom : parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 0
-            visible: false
-            // the sheet needs the space
-            opacity: placeSheet.visible ? 0 : 1
-            enabled: !placeSheet.visible
-            onRouteOverviewClicked: navigation.routeOverview()
-            onPoisClicked: {
+            newTrip: navigation.newTrip
+            onVisibleChanged: choosingOptions = false
+            onStarted: navigation.startNavigation()
+            onClosed: navigation.closeOverview()
+            onPoisRequested: {
                 __root.prevState = "routeOverview";
                 __root.state = "routeOverviewPOIs";
                 searchDrawer.searchPOIs("", qsTr("Points of Interest"));
             }
-            onAddBookmarkClicked: {
-                routeController.addBookmark(address, coordinate);
-                saved = true;
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 150
+                }
+
             }
+
+        }
+
+        // Of the overview, the other ones are for a map that follows the vehicle
+        Column {
+            id: overviewButtons
+
+            x: parent.width - width - routePreview.margin
+            y: routePreview.margin
+            visible: routePreview.visible
+
+            ThemeButton {
+                radius: 0
+                icon: "assets/ionicons/md-add.svg"
+                onClicked: navit1.zoomIn(2)
+            }
+
+            ThemeButton {
+                radius: 0
+                icon: "assets/ionicons/md-remove.svg"
+                onClicked: navit1.zoomOut(2)
+            }
+
+            // All of the route, after the user has looked at a part of it
+            ThemeButton {
+                radius: 0
+                icon: "assets/ionicons/md-expand.svg"
+                onClicked: navit1.zoomToRoute()
+            }
+
         }
 
         Rectangle {
@@ -700,7 +736,7 @@ Item {
             anchors.topMargin: parent.height * 0.05
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            visible: navigationState.status === NavigationState.Calculating
+            visible: navigationState.status === NavigationState.Calculating && !__root.overview
             color: Theme.surface
             radius: height / 2
             border.color: Theme.border
@@ -723,7 +759,7 @@ Item {
             id: recenterButton
 
             // closing the sheet of a place does the same
-            x: placeSheet.visible || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            x: placeSheet.visible || __root.overview || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
@@ -769,7 +805,13 @@ Item {
             readonly property real normalY: parent.height * 3 / 4 - height
 
             x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
-            y: placeSheet.visible && !placeSheet.beside ? Math.min(normalY, placeSheet.y - height - Theme.spacing) : normalY
+            y: {
+                if (placeSheet.beside || (!placeSheet.visible && !__root.overview))
+                    return normalY;
+
+                const sheet = placeSheet.visible ? placeSheet : routePreview;
+                return Math.min(normalY, sheet.y - height - Theme.spacing);
+            }
             speed: speedState.speed
             speedLimit: speedState.limit
             speedUnit: speedState.unit

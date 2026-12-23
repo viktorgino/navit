@@ -21,22 +21,6 @@ ColumnLayout {
 
     implicitWidth: Theme.touchSize
     spacing: 0
-    states: [
-        State {
-            name: "routeOverview"
-
-            PropertyChanges {
-                target: dimension
-                visible: false
-            }
-
-            PropertyChanges {
-                target: zoomMode
-                visible: false
-            }
-
-        }
-    ]
 
     ThemeButton {
         id: zoomMode

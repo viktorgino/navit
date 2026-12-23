@@ -2581,11 +2581,36 @@ msgstr "Später"
 msgid "Route Details"
 msgstr "Routendetails"
 
-msgid "Route Overview"
-msgstr "Routenübersicht"
+#. The routes to a new destination
+msgid "Route Options"
+msgstr "Routenoptionen"
 
-msgid "Add as Bookmark"
-msgstr "Als Lesezeichen"
+msgid "Avoid..."
+msgstr "Vermeiden..."
+
+msgid "Avoid (%1)"
+msgstr "Vermeiden (%1)"
+
+msgid "Arrival at %1"
+msgstr "Ankunft um %1"
+
+msgid "1 stop"
+msgstr "1 Halt"
+
+msgid "%1 stops"
+msgstr "%1 Halte"
+
+msgid "same time"
+msgstr "gleiche Zeit"
+
+msgid "No route found"
+msgstr "Keine Route gefunden"
+
+msgid "Waiting for the position of the vehicle"
+msgstr "Warten auf die Position des Fahrzeugs"
+
+msgid "Close"
+msgstr "Schließen"
 
 msgid "Add a stop"
 msgstr "Zwischenziel hinzufügen"

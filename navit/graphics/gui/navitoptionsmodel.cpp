@@ -40,6 +40,10 @@ void NavitOptionsModel::setNavit(NavitController *navit) {
 void NavitOptionsModel::update() {
     QList<Option> options = m_navit ? read(m_navit->getNavit()) : QList<Option>();
     if (options == m_options) return;
+    const int count = activeCount();
+    const auto finished = qScopeGuard([&] {
+        if (activeCount() != count) emit activeCountChanged();
+    });
 
     /* the view keeps its position if only the active ones have changed */
     if (std::ranges::equal(options, m_options, {}, &Option::name, &Option::name)) {

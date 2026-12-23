@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <QTranslator>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include "core/core_thread.h"
 #include "core/router.h"
 #include "graphics/gui/navigationstate.h"
+#include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
@@ -226,7 +228,11 @@ class TestScreens : public QObject {
             m_gui.navit->block(needs_picture ? 0 : 1);
             setSize(display);
             if (QTest::currentTestFailed()) return;
-            setMap();
+            /* the overview shows the route */
+            if (m_layout->property("overview").toBool())
+                QVERIFY(QMetaObject::invokeMethod(item("MapView2D"), "zoomToRoute"));
+            else
+                setMap();
             for (const char *layout : layouts) {
                 m_gui.navit->set_layout_by_name(layout);
                 finishAnimations();
@@ -344,6 +350,7 @@ class TestScreens : public QObject {
                 QJsonObject{
                     {"name", "Demo"}, {"enabled", true}, {"profilename", "car"}, {"source", "demo://"}, {"follow", 1}},
             };
+            m_gui.addRoads(config);
         });
         if (QTest::currentTestFailed()) return;
         m_layout = m_gui.layout;
@@ -354,7 +361,7 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
         replace("MapNavigationBar", "arrivalTime", "10:42");
-        replace("DestinationBar", "arrivalTime", "10:42");
+        replace("RoutePreview", "arrivalTime", "10:42");
         replace("SpeedGauge", "speed", 47);
 
         BookmarksStore &places = m_gui.navit->getBookmarks();
@@ -543,7 +550,7 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
 
         /* there is less space next to the instructions */
-        QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
         QTRY_VERIFY(item("Instructions")->property("visible").toBool());
         QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
         openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
@@ -659,10 +666,10 @@ class TestScreens : public QObject {
         struct pcoord end = GuiFixture::place(48.1030, 11.5031);
         m_gui.navit->set_destination(&end, "Hauptstraße 12a, 80331 Alphastadt", 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QTRY_VERIFY(!item("DestinationBar")->property("distanceLeft").toString().isEmpty());
+        QTRY_VERIFY(!item("RoutePreview")->property("distanceLeft").toString().isEmpty());
         show("route");
         if (QTest::currentTestFailed()) return;
-        clickButton("Add as Bookmark");
+        clickButton("md-bookmark.svg");
         show("route-saved");
         if (QTest::currentTestFailed()) return;
 
@@ -677,13 +684,13 @@ class TestScreens : public QObject {
 
         m_layout->setState("routeOverview");
         finishAnimations();
-        clickButton("POIs");
+        clickButton("md-pin.svg");
         QCOMPARE(m_layout->state(), "routeOverviewPOIs");
         show("route-pois", item("SearchDrawer"));
         QVERIFY(QMetaObject::invokeMethod(item("SearchDrawer"), "close"));
 
         m_layout->setState("routeOverview");
-        QVERIFY(QMetaObject::invokeMethod(item("DestinationBar"), "startButtonClicked"));
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
         QTRY_VERIFY(item("Instructions")->property("visible").toBool());
         QTRY_COMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
         QCOMPARE(item("Instructions")->property("street").toString(), "Hafenweg");
@@ -747,10 +754,15 @@ class TestScreens : public QObject {
     }
 
     void calculatingRoute() {
-        QQuickItem *text = findText("Calculating Route...");
-        QVERIFY(text);
-        text->parentItem()->setProperty("visible", true);
-        show("calculating");
+        for (QQuickItem *text : GuiFixture::findItems(m_layout, "QQuickText")) {
+            if (text->property("text").toString() != "Calculating Route..." || item("RoutePreview")->isAncestorOf(text))
+                continue;
+            text->parentItem()->setProperty("visible", true);
+            show("calculating");
+            text->parentItem()->setProperty("visible", false);
+            return;
+        }
+        QFAIL("There is no text");
     }
 
     /** Texts that are longer than usual only cut what is less important */
@@ -792,6 +804,127 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
         setSize(displays[0]);
         finishAnimations();
+    }
+
+    /** Several routes to choose from, with notices, and everything that can be there instead of them */
+    void routes() {
+        QQuickItem *preview = item("RoutePreview");
+        const auto *model = m_layout->findChild<NavitAlternativesModel *>();
+        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
+        struct pcoord end = GuiFixture::place(51.5, 2.109);
+        m_gui.navit->set_destination(&end, "Bürgermeister-Reuter-Straße 112a, 80331 Alphastadt, Germany", 1);
+        QTRY_COMPARE(model->count(), 3);
+        QTRY_VERIFY(!item("RoutePreview")->property("distanceLeft").toString().isEmpty());
+        show("routes");
+        if (QTest::currentTestFailed()) return;
+        /* all three can be seen without scrolling, with complete notices */
+        for (const QQuickItem *text : GuiFixture::findItems(preview, "QQuickText"))
+            QVERIFY2(!text->property("truncated").toBool(), describe(text));
+        const auto rows = GuiFixture::findItems(preview, "RouteRow");
+        QCOMPARE(rows.size(), 3);
+        for (const QQuickItem *row : rows) QCOMPARE(clippedPart(row).size(), row->size());
+
+        /* the toll road isn't used any more, or there is no other way */
+        clickButton("Avoid...");
+        click(GuiFixture::findItems(preview, "SwitchRow").value(0));
+        QTRY_VERIFY(!model->isCalculating() && preview->property("destination").isValid());
+        show("route-options");
+        if (QTest::currentTestFailed()) return;
+        clickButton("md-arrow-back.svg");
+        struct pcoord stop = GuiFixture::place(51.5080, 2.05), second = GuiFixture::place(51.4860, 2.05);
+        m_gui.navit->add_stop({{stop.x, stop.y}, stop.pro}, "Hill", 0);
+        m_gui.navit->add_stop({{second.x, second.y}, second.pro}, "Forest", 1);
+        QTRY_VERIFY(!model->isCalculating() && model->count() > 0 && findText("2 stops · Arrival at 10:42"));
+        QVERIFY(model->data(model->index(0), NavitAlternativesModel::UnwantedRole).toBool());
+        show("route-stops");
+        if (QTest::currentTestFailed()) return;
+        CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Toll, false); }, true);
+
+        /* the screen is turned */
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        m_gui.navit->set_destination(&end, "Hauptstraße 12a, 80331 Alphastadt", 1);
+        QTRY_VERIFY(model->count() == 3 && !model->isCalculating());
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        for (const Display &display :
+             {Display{{480, 800}, 5.2}, Display{{1080, 1920}, 7.1}, Display{{800, 480}, 6.2}}) {
+            setSize(display);
+            finishAnimations();
+            check(m_gui.window->contentItem(), {});
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(!preview->mapRectToScene(preview->boundingRect())
+                         .intersects(item("SpeedGauge")->mapRectToScene(item("SpeedGauge")->boundingRect())));
+            if (!m_pictures.isEmpty()) savePicture("routes");
+        }
+        setSize(displays[0]);
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(model->count(), 0);
+        QTRY_COMPARE(m_layout->state(), ""); /* it closes itself */
+
+        /* only the status is another one */
+        const std::pair<const char *, NavigationState::Status> states[] = {
+            {"route-calculating", NavigationState::Calculating},
+            {"route-not-found", NavigationState::NoRoute},
+            {"route-no-position", NavigationState::WaitingForPosition},
+        };
+        m_layout->setState("routeOverview");
+        for (const auto &[name, status] : states) {
+            replace("RoutePreview", "status", status);
+            finishAnimations();
+            const QQuickItem *start = m_gui.findButton("Start");
+            QVERIFY(start);
+            QCOMPARE(start->isEnabled(), status != NavigationState::NoRoute);
+            show(name);
+            if (QTest::currentTestFailed()) return;
+        }
+        replace("RoutePreview", "status", NavigationState::Idle);
+    }
+
+    /** The texts are longer in German */
+    void translatedRoutes() {
+        struct Translator : QTranslator {
+            QHash<QByteArray, QString> texts;
+            mutable QStringList missing;
+            bool isEmpty() const override { return false; }
+            QString translate(const char *context, const char *source, const char *, int) const override {
+                const QString ret = texts.value(source);
+                if (ret.isEmpty() && qstrcmp(context, "RoutePreview") == 0) missing << source;
+                return ret;
+            }
+        } german;
+        QFile file(NAVIT_TEST_CONFIG_DIR "/../../po/de.po.in");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QRegularExpression entry("^msgid \"(.*)\"\r?\nmsgstr \"(.*)\"\r?$", QRegularExpression::MultilineOption);
+        for (const QRegularExpressionMatch &match : entry.globalMatch(QString::fromUtf8(file.readAll())))
+            german.texts[match.captured(1).toUtf8()] = match.captured(2);
+        QCoreApplication::installTranslator(&german);
+        m_gui.engine->retranslate();
+        const auto finished = qScopeGuard([&] {
+            QCoreApplication::removeTranslator(&german);
+            m_gui.engine->retranslate();
+        });
+
+        const auto *model = m_layout->findChild<NavitAlternativesModel *>();
+        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
+        CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Seasonal, true); }, true);
+        struct pcoord end = GuiFixture::place(51.5, 2.109);
+        m_gui.navit->set_destination(&end, "Hauptstraße 12a, 80331 Alphastadt", 1);
+        QTRY_VERIFY(model->count() == 3 && !model->isCalculating());
+        show("routes-german");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(m_gui.findButton("Abbrechen"));
+        for (const QQuickItem *text : GuiFixture::findItems(item("RoutePreview"), "QQuickText"))
+            QVERIFY2(!text->property("truncated").toBool(), describe(text));
+        item("RoutePreview")->setProperty("choosingOptions", true);
+        show("route-options-german");
+        if (QTest::currentTestFailed()) return;
+        for (const QQuickItem *text : GuiFixture::findItems(item("RoutePreview"), "QQuickText"))
+            QVERIFY2(!text->property("truncated").toBool(), describe(text));
+        QVERIFY2(german.missing.isEmpty(), qPrintable(german.missing.join(", ")));
+        CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Seasonal, false); }, true);
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(model->count(), 0);
     }
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }

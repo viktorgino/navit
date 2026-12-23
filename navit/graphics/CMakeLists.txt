@@ -152,8 +152,6 @@ endif()
 
 set(NAVIT_GUI_QML_FILES
     DebugTexts.qml
-    DestinationBar.qml
-    DestinationDetailsBar.qml
     Instructions.qml
     MainLayout.qml
     MapControls.qml
@@ -163,6 +161,8 @@ set(NAVIT_GUI_QML_FILES
     MenuDrawer.qml
     PlaceSheet.qml
     POIs.qml
+    RouteLabel.qml
+    RoutePreview.qml
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml
     SearchDrawerContextMenu.qml

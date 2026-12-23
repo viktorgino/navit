@@ -120,6 +120,8 @@ Whatever the vehicle is, a route can avoid some kinds of streets:
 * **alternatives**: how many other ways are offered for a new destination, 0 to 2. They take at most 25 % longer than the best one, and are different on more than a quarter of the way.
 * **avoid**: ``tolls``, ``motorways``, ``ferries``, ``unpaved`` and ``seasonal`` (closed in winter). They are only used if there is no other way, or if the other way takes very much longer: 10 minutes for each minute on an unpaved or seasonal street, and 50 minutes for the other ones. A destination next to a motorway, a toll road or a ferry that is to be avoided is reached by another street, if there is one that is at most 100 m farther away. If the map doesn't know that a street is seasonal, for example, it can't be avoided.
 
+The routes are shown before the start, beside the map: each one with its time, its distance, the difference to the first one and a notice if it has a toll road, a ferry or something that is to be avoided. Tap on one of them in the list or on the map to use it. The button **Avoid** has the switches for the kinds of streets, they are in the menu, too. The other routes aren't shown any more while driving, but **Show Route** in the menu goes back to them until the vehicle has passed the place where they turn off.
+
 This is what Navit starts with. What is changed in the program is saved in the file ``bookmarks.json`` of the user, and is used instead from then on.
 
 The vehicle profile ``car_avoid_tolls`` of older versions isn't part of Navit any more. A vehicle that still has it as ``profilename`` uses the profile ``car`` and avoids tolls, as long as nothing else was chosen in the program. A file ``navit_vehicleprofiles.json`` of your own with this profile works as before.

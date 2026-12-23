@@ -106,6 +106,42 @@ class GuiFixture {
     }
 
     /**
+     * Add a map with three ways from West Village to East Village around 51.5 N 2 E, one with a toll road, and a
+     * vehicle "Village" that is parked where they begin. For the function that changes the configuration.
+     */
+    void addRoads(QJsonObject &config) {
+        QFile file(dir.filePath("roads.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(
+            "type=street_4_land label=\"West Village\"\n1.9900 51.5000\n2.0000 51.5000\n"
+            "type=street_4_land label=\"East Village\"\n2.1000 51.5000\n2.1100 51.5000\n"
+            "type=street_4_land label=\"Valley Road\"\n2.0000 51.5000\n2.1000 51.5000\n"
+            "type=street_4_land label=\"Hill Road\" flags=67109888\n2.0000 51.5000\n2.0500 51.5080\n2.1000 51.5000\n"
+            "type=street_4_land label=\"Forest Road\"\n2.0000 51.5000\n2.0500 51.4860\n2.1000 51.5000\n");
+        QJsonArray mapsets = config["mapsets"].toArray();
+        QJsonObject mapset = mapsets[0].toObject();
+        QJsonArray maps = mapset["maps"].toArray();
+        maps.append(QJsonObject{{"type", "textfile"}, {"data", "roads.txt"}});
+        mapset["maps"] = maps;
+        mapsets[0] = mapset;
+        config["mapsets"] = mapsets;
+
+        PositionRecord record;
+        record.fix = {.coord = {51.5, 1.991}, .speed = 0, .direction = 90, .valid = true, .timestampSecs = 1718966400};
+        writeTrack("village.nmea", {record});
+        QJsonArray vehicles = config["vehicle"].toArray();
+        vehicles.append(QJsonObject{
+            {"name", "Village"},
+            {"enabled", true},
+            {"profilename", "car"},
+            {"source", "file:" + dir.filePath("village.nmea")},
+            {"interval", 1000},
+            {"follow", 1},
+        });
+        config["vehicle"] = vehicles;
+    }
+
+    /**
      * Check with QTest::currentTestFailed() whether this was successful
      *
      * @param change what is different from the default navit.json

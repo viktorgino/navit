@@ -160,7 +160,10 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
         case MetersRole:
             return choice.meters;
         case TimeDifferenceRole:
-            return index.row() ? signedText(seconds, NavigationState::formatDuration(std::abs(seconds))) : QString();
+            if (!index.row()) return QString();
+            /* nobody knows it that exactly, and both would have the same time beside "+6 seconds" */
+            if (std::abs(seconds) < 60) return tr("same time");
+            return signedText(seconds, NavigationState::formatDuration(std::abs(seconds)));
         case SecondsDifferenceRole:
             return seconds;
         case DistanceDifferenceRole:

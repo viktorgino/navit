@@ -52,6 +52,8 @@ class RouteController : public QObject {
     Q_INVOKABLE int bestStopPosition(QPoint coordinate) const;
     Q_INVOKABLE void setPosition(QPoint coordinate);
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);
+    /** Make a bookmark of the last destination */
+    Q_INVOKABLE void saveDestination();
     Q_INVOKABLE void cancelNavigation();
 
    signals:

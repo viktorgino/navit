@@ -98,3 +98,9 @@ int RouteController::bestStopPosition(QPoint coordinate) const {
 void RouteController::addBookmark(const QString &label, QPoint coordinate) {
     if (m_navit) NavitHelper::addBookmark(m_navit->getNavit(), label, coordinate.x(), coordinate.y());
 }
+
+void RouteController::saveDestination() {
+    if (!m_navit || m_destinations.empty()) return;
+    const RouteWaypoint &last = m_destinations.back();
+    m_navit->getNavit().getBookmarks().addFavourite({destinations().last(), to_geo(last.pro, last.point)});
+}

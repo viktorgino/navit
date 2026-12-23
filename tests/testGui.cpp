@@ -10,6 +10,8 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "graphics/gui/navigationstate.h"
+#include "graphics/gui/navitalternativesmodel.h"
+#include "graphics/gui/navitoptionsmodel.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
@@ -242,6 +244,7 @@ class TestGui : public QObject {
             config["mapsets"] = QJsonArray{
                 QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
             };
+            m_gui.addRoads(config);
         });
         if (QTest::currentTestFailed()) return;
         m_navit = m_gui.navit.get();
@@ -678,10 +681,10 @@ class TestGui : public QObject {
         struct pcoord first = place(48.1030, 11.5031);
         const struct pcoord second = place(48.1011, 11.5055);
         m_navit->set_destination(&first, "First", 1);
-        const QQuickItem *bar = findItem("DestinationDetailsBar");
+        QQuickItem *preview = findItem("RoutePreview");
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QCOMPARE(bar->property("address").toString(), "First");
-        QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "startButtonClicked"));
+        QCOMPARE(preview->property("destination").toString(), "First");
+        QVERIFY(QMetaObject::invokeMethod(preview, "started"));
         QCOMPARE(m_layout->state(), "");
         waitForTheDrawers();
 
@@ -689,8 +692,11 @@ class TestGui : public QObject {
             QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(second.x, second.y)), QVariant("Second")));
         m_gui.click(m_gui.findButton("Navigate"));
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QCOMPARE(bar->property("address").toString(), "Second");
-        QCOMPARE(bar->property("coordinate").toPoint(), QPoint(second.x, second.y));
+        QCOMPARE(preview->property("destination").toString(), "Second");
+        QVERIFY(QMetaObject::invokeMethod(m_layout->findChild<RouteController *>(), "saveDestination"));
+        const SavedPlace saved = m_navit->getBookmarks().favourites().last();
+        QCOMPARE(saved.label, "Second");
+        QVERIFY(std::abs(saved.geo.lat - 48.1011) < 1e-4 && std::abs(saved.geo.lng - 11.5055) < 1e-4);
         QCOMPARE(m_navit->get_route()->destinationCount(), 1);
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_layout->findChild<RouteController *>()->destinations().isEmpty());
@@ -846,14 +852,14 @@ class TestGui : public QObject {
 
         BookmarksStore &store = m_navit->getBookmarks();
         const qsizetype count = store.favourites().size();
-        m_gui.click(m_gui.findButton("Add as Bookmark"));
+        m_gui.click(m_gui.findButton("md-bookmark.svg"));
         QCOMPARE(store.favourites().size(), count + 1);
         const QList<SavedPlace> places = store.favourites();
         const bool is_saved = std::ranges::any_of(places, [](const SavedPlace &saved) {
             return saved.label == "Hafenweg 3" && saved.isAt({48.1030, 11.5031});
         });
         QVERIFY(is_saved);
-        QVERIFY(m_gui.findButton("Saved") && !m_gui.findButton("Saved")->isEnabled());
+        QTRY_VERIFY(m_gui.findButton("md-checkmark.svg") && !m_gui.findButton("md-checkmark.svg")->isEnabled());
 
         /* the whole route again after the user has looked at something else */
         const auto is_shown = [&] {
@@ -865,7 +871,7 @@ class TestGui : public QObject {
         struct pcoord far_away = place(48.3, 11.9);
         m_navit->set_center(&far_away, 1);
         QVERIFY(!is_shown());
-        m_gui.click(m_gui.findButton("Route Overview"));
+        m_gui.click(m_gui.findButton("md-expand.svg"));
         QTRY_VERIFY(is_shown());
         QCOMPARE(m_layout->state(), "routeOverview");
 
@@ -952,7 +958,7 @@ class TestGui : public QObject {
             QCOMPARE(pitch(), 0);
         };
         const auto cancel = [&] {
-            QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "cancelButtonClicked"));
+            QVERIFY(QMetaObject::invokeMethod(findItem("RoutePreview"), "closed"));
             QCOMPARE(m_layout->state(), "");
             QVERIFY(map->property("followVehicle").toBool());
         };
@@ -975,7 +981,7 @@ class TestGui : public QObject {
         QQuickItem *drawer = findItem("SearchDrawer");
         for (const bool searches : {false, true}) {
             open_overview("");
-            QVERIFY(QMetaObject::invokeMethod(findItem("DestinationDetailsBar"), "poisClicked"));
+            QVERIFY(QMetaObject::invokeMethod(findItem("RoutePreview"), "poisRequested"));
             QCOMPARE(m_layout->state(), "routeOverviewPOIs");
             if (searches) {
                 QVERIFY(QMetaObject::invokeMethod(drawer, "openSearch"));
@@ -984,7 +990,7 @@ class TestGui : public QObject {
             QVERIFY(QMetaObject::invokeMethod(drawer, "closeDrawer"));
             QCOMPARE(m_layout->state(), "routeOverview");
             waitForTheDrawers();
-            QTRY_VERIFY(findItem("DestinationBar")->isVisible() && findItem("DestinationBar")->width() > 100);
+            QTRY_COMPARE(findItem("RoutePreview")->opacity(), 1);
             QCOMPARE(pitch(), 0);
             cancel();
             QCOMPARE(pitch(), 45);
@@ -1002,10 +1008,10 @@ class TestGui : public QObject {
         m_navit->set_destination(&end, "Destination", 1);
         QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QQuickItem *bar = findItem("DestinationBar");
-        QVERIFY(bar);
-        QTRY_VERIFY(!bar->property("distanceLeft").toString().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(bar, "startButtonClicked"));
+        QQuickItem *preview = findItem("RoutePreview");
+        QVERIFY(preview);
+        QTRY_VERIFY(!preview->property("distanceLeft").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(preview, "started"));
         QCOMPARE(m_layout->state(), "");
         /* the vehicle of the demo plugin drives along the route */
         QTRY_VERIFY(m_navit->getVehicleState().valid);
@@ -1272,6 +1278,136 @@ class TestGui : public QObject {
         QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
         QVERIFY(m_navit->setVehicle("Demo"));
         QTRY_COMPARE(changed.size(), 3);
+    }
+
+    /** All routes are beside the panel. They can be chosen from the list and on the map, before the start. It is
+     * after replacesTheOldProfileForTolls(), which needs a user who hasn't chosen any options yet. */
+    void choosesARoute_data() { addViews(); }
+    void choosesARoute() {
+        QFETCH(QByteArray, view);
+        showView(view);
+        /* a vehicle that stands at the same place as the last one has no position, see ReturnFixture::start() */
+        QVERIFY(m_navit->setVehicle("Too fast"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(
+            m_navit->getVehicleState().valid && std::abs(m_navit->getVehicleState().position.lat - 51.5) < 0.01);
+        QQuickItem *preview = findItem("RoutePreview"), *map = findItem(view);
+        const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
+        QVERIFY(preview && map && routes);
+        const auto rows = [&] { return GuiFixture::findItems(preview, "RouteRow"); };
+        const auto labels = [&] { return GuiFixture::findItems(m_layout, "RouteLabel"); };
+        const auto rect = [](const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); };
+        const auto position_of = [&](double lat, double lng) {
+            const struct pcoord c = place(lat, lng);
+            const QPoint coordinate(c.x, c.y);
+            QVariant ret;
+            if (view == "MapViewGpu")
+                QMetaObject::invokeMethod(map, "positionOf", Q_RETURN_ARG(QVariant, ret), Q_ARG(QVariant, coordinate));
+            else
+                QMetaObject::invokeMethod(map, "positionOf", Q_RETURN_ARG(QVariant, ret), coordinate);
+            return ret.isValid() ? ret.toPointF() : QPointF(-1, -1);
+        };
+        /* both villages and the farthest place of each way */
+        const auto shows_all = [&] {
+            const QRectF panel = rect(preview);
+            for (const auto &[lat, lng] : {std::pair(51.5, 1.991), {51.5, 2.109}, {51.508, 2.05}, {51.486, 2.05}}) {
+                const QPointF p = position_of(lat, lng);
+                if (!QRectF(QPointF(), m_window->size()).contains(p) || panel.contains(p)) return false;
+            }
+            return true;
+        };
+
+        struct pcoord end = place(51.5, 2.109);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_COMPARE(routes->count(), 3);
+        QTRY_VERIFY(shows_all());
+        waitUntilItRests([&] { return position_of(51.486, 2.05); });
+        if (QTest::currentTestFailed()) return;
+        m_window->grabWindow();
+        QTRY_COMPARE(rows().size(), 3);
+        QCOMPARE(labels().size(), 3);
+        for (const QQuickItem *label : labels()) QVERIFY(label->isVisible());
+        QVERIFY(QTest::qWaitFor([&] { return preview->opacity() == 1; }));
+
+        /* the list, a label, and the line of a route */
+        QTest::qWait(450); /* the first tap after there were other routes doesn't count */
+        m_gui.click(rows()[2]);
+        QTRY_COMPARE(routes->currentRow(), 2);
+        QTRY_VERIFY(rows()[2]->property("current").toBool() && !rows()[0]->property("current").toBool());
+        m_gui.click(labels()[1]);
+        QTRY_COMPARE(routes->currentRow(), 1);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, (position_of(51.5, 2.03) + QPointF(0, 5)).toPoint());
+        QTRY_COMPARE(routes->currentRow(), 0);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, position_of(51.4885, 2.07).toPoint() + QPoint(0, 60));
+        CoreThread::run([] {}, true);
+        QCOMPARE(routes->currentRow(), 0);
+        QVERIFY(shows_all());
+
+        /* nothing moves while they are calculated again without the toll road */
+        std::vector<QRectF> before;
+        const auto places = [&] {
+            std::vector<QRectF> ret{rect(preview), rect(m_gui.findButton("Start")), rect(m_gui.findButton("Cancel"))};
+            for (const QQuickItem *row : rows()) {
+                if (ret.size() < 5) ret.push_back(rect(row));
+            }
+            return ret;
+        };
+        before = places();
+        QSignalSpy resets(routes, SIGNAL(modelReset()));
+        const auto *options = preview->findChild<NavitRouteOptionsModel *>();
+        QVERIFY(options);
+        QCOMPARE(options->activeCount(), 0);
+        m_gui.click(m_gui.findButton("Avoid..."));
+        const QList<QQuickItem *> switches = GuiFixture::findItems(preview, "SwitchRow");
+        QCOMPARE(switches.size(), 5);
+        m_gui.click(switches[0]);
+        QTRY_COMPARE(options->activeCount(), 1);
+        QTRY_VERIFY(!resets.isEmpty());
+        QTRY_VERIFY(!routes->isCalculating() && routes->count() >= 2);
+        preview->setProperty("choosingOptions", false);
+        QVERIFY(m_gui.findButton("Avoid (1)"));
+        m_window->grabWindow();
+        QCOMPARE(places(), before);
+        /* a finger that was on its way to one of the last ones */
+        QSignalSpy chosen(routes, SIGNAL(currentRowChanged()));
+        QVERIFY(QMetaObject::invokeMethod(
+            const_cast<NavitAlternativesModel *>(routes), "modelReset", Qt::DirectConnection));
+        m_gui.click(rows()[1]);
+        CoreThread::run([] {}, true);
+        QCoreApplication::processEvents();
+        QCOMPARE(chosen.size(), 0);
+        CoreThread::run([&] { m_navit->setAvoided(RoadKind::Toll, false); }, true);
+
+        /* a trip that hasn't started ends, and one that has started goes on */
+        m_gui.click(m_gui.findButton("Cancel"));
+        QCOMPARE(m_layout->state(), "");
+        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QVERIFY(map->property("followVehicle").toBool());
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_COMPARE(preview->opacity(), 1);
+        m_gui.click(m_gui.findButton("Start"));
+        QCOMPARE(m_layout->state(), "");
+        QVERIFY(!map->property("showOtherRoutes").toBool());
+        QTRY_VERIFY(!preview->isVisible());
+        QCOMPARE(labels().size(), 0);
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
+        QTRY_COMPARE(preview->opacity(), 1);
+        QVERIFY(!m_gui.findButton("Cancel"));
+        m_gui.click(m_gui.findButton("Close"));
+        QCOMPARE(m_layout->state(), "");
+        CoreThread::run([] {}, true);
+        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+
+        /* the overview has nothing to show when the trip has ended */
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
+        QCOMPARE(m_layout->state(), "routeOverview");
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_layout->state(), "");
+        QVERIFY(m_navit->setVehicle("Demo"));
+        waitForTheDrawers();
     }
 
     void switchesTheLayout() {

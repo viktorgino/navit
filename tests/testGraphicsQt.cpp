@@ -777,7 +777,10 @@ class TestGraphicsQt : public QObject {
             const int seconds = get(row, Model::SecondsDifferenceRole).toInt();
             QCOMPARE(seconds, get(row, Model::SecondsRole).toInt() - get(0, Model::SecondsRole).toInt());
             QVERIFY(seconds > 0);
-            QCOMPARE(get(row, Model::TimeDifferenceRole).toString(), "+" + NavigationState::formatDuration(seconds));
+            /* a difference of some seconds isn't worth a number */
+            QCOMPARE(
+                get(row, Model::TimeDifferenceRole).toString(),
+                seconds < 60 ? "same time" : "+" + NavigationState::formatDuration(seconds));
             QVERIFY(get(row, Model::MetersDifferenceRole).toInt() > 0);
             QVERIFY(get(row, Model::DistanceDifferenceRole).toString().startsWith("+"));
         }
