@@ -41,17 +41,24 @@ struct SeaSquare {
  */
 class LandCounter {
    public:
-    /** More isn't counted */
+    /** Enough to be sure that there is land */
     static constexpr int max_count = 50;
 
-    /** @return The number of streets, buildings, woods and so on. Nothing if they were not counted yet. */
-    std::optional<int> count(const SeaSquare &square) const;
+    /**
+     * @param limit More isn't counted
+     * @return The number of streets, buildings, woods and so on. Nothing if they were not counted up to there yet.
+     */
+    std::optional<int> count(const SeaSquare &square, int limit = max_count) const;
     /** @brief Count them, this reads the map until there are enough */
-    void read(const MapDriver &map, const SeaSquare &square);
+    void read(const MapDriver &map, const SeaSquare &square, int limit = max_count);
 
    private:
+    struct Count {
+        int number = 0;
+        bool is_all = false; /**< Otherwise there can be more */
+    };
     mutable std::mutex m_mutex;
-    std::unordered_map<std::uint64_t, std::uint8_t> m_counts;
+    std::unordered_map<std::uint64_t, Count> m_counts;
 
     static std::uint64_t key(const SeaSquare &square);
 };
@@ -63,7 +70,8 @@ class LandCounter {
  * whole world: without this the land of each map would be hidden by the sea of the others.
  *
  * It is decided for each square, as small as they are in the maps:
- *  - If a map has a coast in it, the maps with a coast decide.
+ *  - If a map has a coast in it, that is drawn. At the border of a region the coast is cut off: if another map has a
+ *    coast there too, or if it has something there but no sea, the map with the most land is right.
  *  - Otherwise there is no sea if a map says so that has anything around there. A map without anything there can't know
  *    it: there are gaps between the squares of sea at the border of a region. Next to the coast of another map, it
  *    needs more than the end of a bridge in the square itself.
@@ -109,6 +117,7 @@ class SeaMerger : public ItemReader {
     struct Question {
         std::size_t source;
         SeaSquare square;
+        int limit;
     };
     /** How much of a square is sea. It is only added to the result if it isn't, so that the parts can be joined. */
     enum class Sea { None, Part, All };
@@ -125,7 +134,11 @@ class SeaMerger : public ItemReader {
 
     Sea merge(const SeaSquare &square, const std::vector<const Polygon *> &polygons);
     Sea decide(const SeaSquare &square, const std::vector<const Polygon *> &polygons);
-    /** @return Whether a map has that much in the square. Nothing if it has to be counted first. */
+    /** @return The map that is right in a square with a coast. Nothing if the land has to be counted first. */
+    std::optional<std::size_t> bestSource(const SeaSquare &square, const std::vector<const Polygon *> &polygons);
+    /** @return How much a map has in the square, up to a limit. Nothing if it has to be counted first. */
+    std::optional<int> countLand(std::size_t source, const SeaSquare &square, int limit);
+    /** @return Whether a map has that much, up to LandCounter::max_count. Nothing like above. */
     std::optional<bool> hasLand(std::size_t source, const SeaSquare &square, int count);
     /** @return Whether the map has streets and houses everywhere in the square, nothing like above */
     std::optional<bool> isFullOfLand(std::size_t source, const SeaSquare &square);

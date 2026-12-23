@@ -13,6 +13,8 @@ constexpr int max_level = 14;
 constexpr int max_land_level = 12;
 /** So much has to be in a small square at the coast of another map, a pier or the end of a bridge isn't land */
 constexpr int min_count_at_coast = 5;
+/** Two maps with so much in a small square know it equally well */
+constexpr int max_compared = 2000;
 
 /** The borders of the squares can be rounded differently */
 constexpr int tolerance = 2;
@@ -126,26 +128,30 @@ std::uint64_t LandCounter::key(const SeaSquare &square) {
            static_cast<std::uint64_t>(square.y);
 }
 
-std::optional<int> LandCounter::count(const SeaSquare &square) const {
+std::optional<int> LandCounter::count(const SeaSquare &square, int limit) const {
     std::lock_guard lock(m_mutex);
     const auto found = m_counts.find(key(square));
-    return found == m_counts.end() ? std::nullopt : std::make_optional<int>(found->second);
+    if (found == m_counts.end() || (!found->second.is_all && found->second.number < limit)) return std::nullopt;
+    return std::min(found->second.number, limit);
 }
 
-void LandCounter::read(const MapDriver &map, const SeaSquare &square) {
+void LandCounter::read(const MapDriver &map, const SeaSquare &square, int limit) {
     const CoordRect area = square.area();
-    int count = 0;
+    Count count;
     /* a tile of the map with this size is read from this order on */
     const std::unique_ptr<ItemReader> reader = map.read(MapSelection{.area = area, .order = square.level - 2});
-    while (reader && count < max_count) {
+    while (reader && count.number < limit) {
         const ItemReader::Step step = reader->next();
         if (step == ItemReader::Step::End) break;
         if (step == ItemReader::Step::Busy || !is_on_land(reader->item().type)) continue;
         const std::span<const Point2i> coords = reader->coords();
-        if (!coords.empty() && area.contains(coords[coords.size() / 2])) count++;
+        if (!coords.empty() && area.contains(coords[coords.size() / 2])) count.number++;
     }
+    count.is_all = count.number < limit;
     std::lock_guard lock(m_mutex);
-    m_counts.insert_or_assign(key(square), static_cast<std::uint8_t>(count));
+    /* another thread may have counted more of them in the meantime */
+    Count &known = m_counts[key(square)];
+    if (!known.is_all && (count.is_all || count.number > known.number)) known = count;
 }
 
 SeaMerger::SeaMerger(std::vector<Source> sources, const CoordRect &area, int order)
@@ -174,7 +180,7 @@ ItemReader::Step SeaMerger::next() {
         if (!m_questions.empty()) {
             const Question question = m_questions.back();
             m_questions.pop_back();
-            m_sources[question.source].land->read(*m_sources[question.source].map, question.square);
+            m_sources[question.source].land->read(*m_sources[question.source].map, question.square, question.limit);
             return Step::Busy;
         }
         m_result.clear();
@@ -229,8 +235,10 @@ SeaMerger::Sea SeaMerger::merge(const SeaSquare &square, const std::vector<const
 SeaMerger::Sea SeaMerger::decide(const SeaSquare &square, const std::vector<const Polygon *> &polygons) {
     const auto has_coast = [](const Polygon *polygon) { return !polygon->square; };
     if (std::ranges::any_of(polygons, has_coast)) {
+        const std::optional<std::size_t> best = bestSource(square, polygons);
+        if (!best) return Sea::None;
         for (const Polygon *polygon : polygons) {
-            if (has_coast(polygon)) m_result.push_back({polygon->item, polygon->points});
+            if (has_coast(polygon) && polygon->source == *best) m_result.push_back({polygon->item, polygon->points});
         }
         return Sea::Part;
     }
@@ -258,11 +266,54 @@ SeaMerger::Sea SeaMerger::decide(const SeaSquare &square, const std::vector<cons
     return is_land || !is_known ? Sea::None : Sea::All;
 }
 
-std::optional<bool> SeaMerger::hasLand(std::size_t source, const SeaSquare &square, int count) {
-    if (const std::optional<int> found = m_sources[source].land->count(square)) return *found >= count;
+/**
+ * The coast of a map ends at the border of its region. maptool closes it there somehow, so that such a square can have
+ * sea on the land of the neighbour. A map without any sea there can also be the better one, but there are gaps between
+ * the squares of sea of a map: it must have something there.
+ */
+std::optional<std::size_t> SeaMerger::bestSource(
+    const SeaSquare &square, const std::vector<const Polygon *> &polygons) {
+    std::vector<std::size_t> candidates;
+    bool is_known = true;
+    for (std::size_t source = 0; source < m_sources.size(); source++) {
+        const auto is_from_source = [&](const Polygon *polygon) { return polygon->source == source; };
+        const auto is_coast = [&](const Polygon *polygon) { return is_from_source(polygon) && !polygon->square; };
+        if (std::ranges::any_of(polygons, is_coast))
+            candidates.insert(candidates.begin(), source); /* these win if they have the same */
+        else if (std::ranges::none_of(polygons, is_from_source)) {
+            const std::optional<bool> has_land = hasLand(source, square, min_count_at_coast);
+            is_known &= has_land.has_value();
+            if (has_land.value_or(false)) candidates.push_back(source);
+        }
+    }
+    if (!is_known) return std::nullopt;
+    std::size_t best = candidates.front();
+    if (candidates.size() == 1) return best;
+    int most = 0;
+    for (std::size_t source : candidates) {
+        const std::optional<int> count = countLand(source, square, max_compared);
+        is_known &= count.has_value();
+        if (count.value_or(0) <= most) continue;
+        most = *count;
+        best = source;
+    }
+    return is_known ? std::make_optional(best) : std::nullopt;
+}
+
+std::optional<int> SeaMerger::countLand(std::size_t source, const SeaSquare &square, int limit) {
+    if (const std::optional<int> found = m_sources[source].land->count(square, limit)) return found;
     const auto is_asked = [&](const Question &q) { return q.source == source && q.square == square; };
-    if (std::ranges::none_of(m_questions, is_asked)) m_questions.push_back({source, square});
+    const auto asked = std::ranges::find_if(m_questions, is_asked);
+    if (asked == m_questions.end())
+        m_questions.push_back({source, square, limit});
+    else
+        asked->limit = std::max(asked->limit, limit);
     return std::nullopt;
+}
+
+std::optional<bool> SeaMerger::hasLand(std::size_t source, const SeaSquare &square, int count) {
+    const std::optional<int> found = countLand(source, square, LandCounter::max_count);
+    return found ? std::make_optional(*found >= count) : std::nullopt;
 }
 
 /**

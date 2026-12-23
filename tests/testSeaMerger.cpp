@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <optional>
+#include <tuple>
 #include <vector>
 
 #include "core/map_set.h"
@@ -195,17 +197,47 @@ class TestSeaMerger : public QObject {
         }
     }
 
-    /** At the border of two regions both maps can have a part of the coast */
-    void keepsTheCoastsOfTwoMaps() {
+    /**
+     * At the border of a region the coast is cut off, and the rest of the square can be sea on the land of the other
+     * map. The one that has more there is right.
+     */
+    void showsTheCoastOfTheMapWithTheMostLand() {
+        const SeaSquare square = east.child(0), small = square.child(0).child(0);
+        const CoordRect a = small.area();
+        const PointList cut = {
+            {a.left, a.bottom}, {a.right, a.bottom}, {a.right, a.top}, {a.left + 1, a.top}, {a.left, a.bottom}};
+        /* more than what is enough to be sure that there is land */
+        for (const auto &[streets, others, expected] :
+             {std::tuple(300, 60, coastline(square)), {60, 300, cut}, {20, 0, coastline(square)}}) {
+            const auto map = coast(square);
+            map->addLand(small, streets);
+            const auto neighbour = std::make_shared<MemoryMap>();
+            neighbour->add(type_poly_water_tiled, cut);
+            neighbour->addLand(small, others);
+            for (const Maps &maps : {Maps{map, neighbour}, Maps{neighbour, map}})
+                QVERIFY(sea(open(maps), small) == std::vector<PointList>{expected});
+        }
+    }
+
+    /** The coast of the region ends in the square, but for the other map all of it is land */
+    void showsTheLandUnderACoast() {
+        const SeaSquare square = east.child(0), small = square.child(0).child(0);
+        const auto map = coast(square);
+        map->addLand(small, 20);
+        for (const auto &[streets, is_land] : {std::pair(100, true), {10, false}, {2, false}}) {
+            const auto other = std::make_shared<MemoryMap>();
+            other->addLand(small, streets);
+            for (const Maps &maps : {Maps{map, other}, Maps{other, map}}) {
+                const std::vector<PointList> polygons = sea(open(maps), small);
+                QVERIFY(polygons == (is_land ? std::vector<PointList>() : std::vector<PointList>{coastline(square)}));
+            }
+        }
+    }
+
+    /** Maps can have a part of the world in common */
+    void showsACoastOfTwoMapsOnce() {
         const SeaSquare square = east.child(0);
-        const auto other = std::make_shared<MemoryMap>();
-        const CoordRect a = square.child(0).child(0).area();
-        const PointList line = {{a.right, a.top}, {a.left + 400, a.top}, {a.right, a.bottom + 100}, {a.right, a.top}};
-        other->add(type_poly_water_tiled, line);
-        const std::vector<PointList> polygons = sea(open({coast(square), other}), square);
-        QCOMPARE(polygons.size(), size_t(2));
-        QVERIFY(std::ranges::find(polygons, line) != polygons.end());
-        QVERIFY(std::ranges::find(polygons, coastline(square)) != polygons.end());
+        QCOMPARE(std::ranges::count(sea(open({coast(square), coast(square)}), square), coastline(square)), 1);
     }
 
     /** It isn't mistaken for a square if it only has points at the corners */
@@ -315,6 +347,20 @@ class TestSeaMerger : public QObject {
         QVERIFY(reads > 2);
         QVERIFY(sea(maps) == first);
         QCOMPARE(drivers[0]->reads + drivers[1]->reads, reads + 2);
+    }
+
+    void countsAsMuchAsNeeded() {
+        const auto map = std::make_shared<MemoryMap>();
+        map->addLand(west, 80);
+        LandCounter counter;
+        QVERIFY(!counter.count(west));
+        counter.read(*map, west, 50);
+        QCOMPARE(counter.count(west, 50), std::optional(50));
+        QCOMPARE(counter.count(west, 5), std::optional(5));
+        QVERIFY(!counter.count(west, 60)); /* there can be more */
+        counter.read(*map, west, 1000);
+        QCOMPARE(counter.count(west, 1000), std::optional(80));
+        QCOMPARE(counter.count(west, 2000), std::optional(80));
     }
 
     /** Loading must not block the user interface, and must stop if the result isn't needed any more */
