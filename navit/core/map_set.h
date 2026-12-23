@@ -165,7 +165,8 @@ class MapCursor {
     const std::atomic<bool> *m_canceled;
     std::unique_ptr<ItemReader> m_reader; /**< For the current map */
     std::optional<MapItem> m_item;        /**< Exists as long as the reader */
-    std::unique_ptr<SeaMerger> m_sea;     /**< Gets the sea of all maps, and is the last reader then */
+    std::unique_ptr<SeaMerger> m_sea;     /**< Gets the sea of the maps below, and is the last reader then */
+    std::vector<std::size_t> m_sea_maps;  /**< Indices of the maps whose sea is merged */
 
     bool openNextMap();
     void prepareSea();

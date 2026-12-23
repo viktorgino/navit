@@ -68,6 +68,29 @@ bool is_on_land(ItemType type) {
         case type_submap:
         case type_poly_water_tiled:
             return false;
+        /* trips and plans of the user, also with a ferry */
+        case type_street_route:
+        case type_street_route_occluded:
+        case type_roadbook:
+        case type_rg_segment:
+        case type_tracking_0:
+        case type_tracking_10:
+        case type_tracking_20:
+        case type_tracking_30:
+        case type_tracking_40:
+        case type_tracking_50:
+        case type_tracking_60:
+        case type_tracking_70:
+        case type_tracking_80:
+        case type_tracking_90:
+        case type_tracking_100:
+        case type_track_tracked:
+        case type_former_itinerary:
+        case type_former_itinerary_part:
+        case type_selected_line:
+        case type_selected_area:
+        case type_traffic_distortion:
+            return false;
         default:
             return true;
     }

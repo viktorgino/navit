@@ -22,6 +22,8 @@ class BinfileMap : public MapDriver {
    public:
     explicit BinfileMap(std::unique_ptr<TileArchive> archive) : m_archive(std::move(archive)) {}
 
+    bool hasTiledSea() const override { return true; }
+
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
         auto ret = std::make_unique<BinfileReader>(this, *m_archive);
         ret->start(selection);

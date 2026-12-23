@@ -121,13 +121,15 @@ MapCursor::MapCursor(std::vector<Map> maps, const MapQuery &query, const std::at
 }
 
 void MapCursor::prepareSea() {
+    /* The squares are the ones of this projection. A map of another kind, for example with a recorded trip, doesn't
+     * know where land is. */
+    for (std::size_t i = 0; i < m_maps.size(); i++) {
+        if (m_maps[i].driver().hasTiledSea() && m_maps[i].projection() == projection_mg) m_sea_maps.push_back(i);
+    }
     /* a single map has nothing to compare it with */
-    if (m_maps.size() < 2) return;
-    /* the squares are the ones of this projection */
-    const auto fits = [](const Map &map) { return map.projection() == projection_mg; };
-    if (!std::ranges::all_of(m_maps, fits)) return;
+    if (m_sea_maps.size() < 2) return;
     std::vector<SeaMerger::Source> sources;
-    for (const Map &map : m_maps) sources.push_back({&map.driver(), &map.land()});
+    for (std::size_t i : m_sea_maps) sources.push_back({&m_maps[i].driver(), &m_maps[i].land()});
     m_sea = std::make_unique<SeaMerger>(
         std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
 }
@@ -160,7 +162,9 @@ MapCursor::Step MapCursor::step() {
         if (!m_reader && !openNextMap()) return Step::End;
         const Step step = m_reader->next();
         if (step == Step::Item && m_sea && m_reader->item().type == type_poly_water_tiled) {
-            m_sea->add(m_next_map - 1, *m_reader);
+            const auto source = std::ranges::find(m_sea_maps, m_next_map - 1);
+            if (source == m_sea_maps.end()) return step;
+            m_sea->add(source - m_sea_maps.begin(), *m_reader);
             continue;
         }
         if (step != Step::End) return step;

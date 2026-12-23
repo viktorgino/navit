@@ -14,7 +14,8 @@
 /** @brief A map of a region in the memory, with land and with the sea that maptool puts around it */
 class MemoryMap : public MapDriver {
    public:
-    explicit MemoryMap(enum projection pro = projection_mg) : m_pro(pro) {}
+    explicit MemoryMap(enum projection pro = projection_mg, bool has_tiled_sea = true)
+        : m_pro(pro), m_has_tiled_sea(has_tiled_sea) {}
 
     void add(ItemType type, PointList points) { m_items.push_back({type, std::move(points)}); }
 
@@ -34,6 +35,7 @@ class MemoryMap : public MapDriver {
     }
 
     enum projection projection() const override { return m_pro; }
+    bool hasTiledSea() const override { return m_has_tiled_sea; }
 
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
         ++reads;
@@ -49,6 +51,7 @@ class MemoryMap : public MapDriver {
     };
     std::vector<Item> m_items;
     enum projection m_pro;
+    bool m_has_tiled_sea;
 
     class Reader : public ItemReader {
        public:

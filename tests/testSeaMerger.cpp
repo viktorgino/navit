@@ -233,6 +233,10 @@ class TestSeaMerger : public QObject {
         QTest::newRow("border") << int(type_border_country);
         QTest::newRow("cable") << int(type_powerline);
         QTest::newRow("lighthouse") << int(type_poi_custom0);
+        QTest::newRow("trip with a ferry") << int(type_tracking_30);
+        QTest::newRow("trip without a speed") << int(type_track_tracked);
+        QTest::newRow("old route") << int(type_former_itinerary);
+        QTest::newRow("route") << int(type_street_route);
     }
     void ignoresWhatCrossesTheSea() {
         QFETCH(int, type);
@@ -282,6 +286,24 @@ class TestSeaMerger : public QObject {
         const auto map = country(west);
         QCOMPARE(sea(open({map, other})).size(), sea(open({map})).size());
         QCOMPARE(other->reads, 1);
+    }
+
+    /** A text file with a recorded trip doesn't know where land is, also if a part of it was on a ferry */
+    void ignoresOtherKindsOfMaps() {
+        const auto trip = std::make_shared<MemoryMap>(projection_mg, false);
+        trip->addLand(region.child(3), 100, type_track);
+        const PointList lake = coastline(west);
+        trip->add(type_poly_water_tiled, lake);
+        for (Maps maps : {Maps{country(west)}, Maps{country(west), country(east)}}) {
+            std::vector<PointList> expected = sea(open(maps));
+            QVERIFY(isSeaEverywhere(expected, region.child(3)));
+            maps.insert(maps.begin(), trip);
+            std::vector<PointList> polygons = sea(open(maps));
+            QCOMPARE(std::ranges::count(polygons, lake), 1);
+            std::erase(polygons, lake);
+            QVERIFY(polygons == expected);
+        }
+        QCOMPARE(trip->reads, 2);
     }
 
     /** The land is counted once, not for each part of the screen */
