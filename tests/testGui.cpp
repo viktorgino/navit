@@ -450,14 +450,14 @@ class TestGui : public QObject {
                 QVERIFY(controller->isSearching());
                 slow_map.unlock();
             }
-            QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
+            QTRY_COMPARE(m_gui.destinationCount(), 1);
             QVERIFY(!sheet->isVisible());
             QCOMPARE(tapped.size(), 0); /* the map behind the button got nothing */
             const RouteWaypoint destination = m_navit->get_route()->destinations()[0];
             QCOMPARE(QPoint(destination.point.x, destination.point.y), selected);
             QTRY_COMPARE(m_layout->state(), "routeOverview");
             m_navit->set_destination(nullptr, nullptr, 0);
-            QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
             m_layout->setState("");
             waitForTheDrawers();
         };
@@ -707,7 +707,7 @@ class TestGui : public QObject {
         const SavedPlace saved = m_navit->getBookmarks().favourites().last();
         QCOMPARE(saved.label, "Second");
         QVERIFY(std::abs(saved.geo.lat - 48.1011) < 1e-4 && std::abs(saved.geo.lng - 11.5055) < 1e-4);
-        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+        QCOMPARE(m_gui.destinationCount(), 1);
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_layout->findChild<RouteController *>()->destinations().isEmpty());
         m_layout->setState("");
@@ -824,12 +824,12 @@ class TestGui : public QObject {
         QVERIFY(arrow);
         QTRY_COMPARE(drawer->x(), 0); /* it is still moving */
         m_gui.click(arrow);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
         QCOMPARE(m_navit->get_route()->destinationDescription(0), "80331 Alphastadt, Germany");
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         QVERIFY(drawer->state().isEmpty());
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         m_layout->setState("");
     }
 
@@ -875,9 +875,7 @@ class TestGui : public QObject {
 
         /* the whole route again after the user has looked at something else */
         const auto is_shown = [&] {
-            CoreThread::run([] {}, true);
-            const Transform &view = *m_navit->get_trans();
-            const std::optional<Point2i> position = view.toScreen(end.pro, {end.x, end.y});
+            const std::optional<Point2i> position = m_gui.view().toScreen(end.pro, {end.x, end.y});
             return position && QRect(QPoint(), m_window->size()).contains(position->x, position->y);
         };
         struct pcoord far_away = place(48.3, 11.9);
@@ -900,7 +898,7 @@ class TestGui : public QObject {
         QVERIFY(entry(qPrintable(directions.last())));
         /* it stays as it is when the route ends */
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         QTRY_VERIFY(state->distance().isEmpty());
         QVERIFY(entry(qPrintable(directions.first())));
         QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
@@ -930,7 +928,7 @@ class TestGui : public QObject {
         QVERIFY(!timer->property("running").toBool());
         QCOMPARE(m_layout->state(), "routeOverview");
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         m_layout->setState("");
         waitForTheDrawers();
 
@@ -1122,10 +1120,7 @@ class TestGui : public QObject {
         QVERIFY(!fixture.isAway());
 
         if (view == "MapView2D") {
-            const auto scale = [&] {
-                CoreThread::run([] {}, true);
-                return m_navit->get_trans()->scale();
-            };
+            const auto scale = [&] { return m_gui.view().scale(); };
             /* another test may have changed the zoom, that pauses the automatic one for 10 positions */
             fixture.waitForPositions(12);
             /* it doesn't wait for some more positions on the way back */
@@ -1406,7 +1401,7 @@ class TestGui : public QObject {
         /* a trip that hasn't started ends, and one that has started goes on */
         m_gui.click(m_gui.findButton("Cancel"));
         QCOMPARE(m_layout->state(), "");
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         QVERIFY(map->property("followVehicle").toBool());
         m_navit->set_destination(&end, "East Village", 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
@@ -1422,7 +1417,7 @@ class TestGui : public QObject {
         m_gui.click(m_gui.findButton("Close"));
         QCOMPARE(m_layout->state(), "");
         CoreThread::run([] {}, true);
-        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+        QCOMPARE(m_gui.destinationCount(), 1);
 
         /* the overview has nothing to show when the trip has ended */
         QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));

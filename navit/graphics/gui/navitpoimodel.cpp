@@ -51,17 +51,13 @@ QString NavitPOIModel::label(const PoiResult &poi) {
     return address.isEmpty() ? poi.name : QString("%1, %2").arg(poi.name, address);
 }
 
-void NavitPOIModel::search(QString filter, int screenX, int screenY, int distance) {
+void NavitPOIModel::search(const QString &filter, int distance) {
     reset();
     if (!m_navit) return;
     NavitInterface &navit = m_navit->getNavit();
-    std::optional<MapCoord> center;
-    if (screenX < 0) {
-        if (m_around_vehicle) center = NavitHelper::vehiclePlace(navit);
-        screenX = navit.get_width() / 2;
-        screenY = navit.get_height() / 2;
-    }
-    if (!center) center = {to_point2i(NavitHelper::positionToCoord(navit, screenX, screenY)), navit.get_trans()->pro()};
+    std::optional<MapCoord> center = m_around_vehicle ? NavitHelper::vehiclePlace(navit) : std::nullopt;
+    if (!center) center = m_navit->mapCenter();
+    if (!center) return;
     m_request = {
         .center = *center,
         .distance = static_cast<double>(distance),

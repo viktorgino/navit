@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "config_loader.h"
+#include "core/core_thread.h"
 #include "core/geometry.h"
 #include "graphics.h"
 #include "graphics/graphics_qt.h"
@@ -150,21 +151,26 @@ class TestCutAreas : public QObject {
     }
     static QPointF toImage(Point2i p) { return toImage(p.x, p.y); }
 
+    /** The core draws, so this has to be done by its thread */
     QImage drawWithCpu(const Map &map, Layout &layout) const {
-        GraphicsQtPlugin factory;
-        Graphics graphics(m_navit.navit(), factory);
-        graphics.init();
-        auto &screen = dynamic_cast<GraphicsQt &>(graphics.get_graphics_interface());
-        screen.resize(image_size.width(), image_size.height());
-        point_rect rect{{0, 0}, {image_size.width(), image_size.height()}};
-        graphics.set_rect(&rect);
-        Transform view({center, projection_mg}, 16 * units_per_pixel, 0);
-        view.setScreenSize(image_size.width(), image_size.height());
-        GraphicsDisplayList list(graphics);
-        list.load_mapset(MapCollection({map}), view, &layout, 0, 0);
         QImage ret(image_size, QImage::Format_RGB32);
-        ret.fill(background);
-        QPainter(&ret).drawImage(0, 0, screen.frame().map);
+        CoreThread::run(
+            [&] {
+                GraphicsQtPlugin factory;
+                Graphics graphics(m_navit.navit(), factory);
+                graphics.init();
+                auto &screen = dynamic_cast<GraphicsQt &>(graphics.get_graphics_interface());
+                screen.resize(image_size.width(), image_size.height());
+                point_rect rect{{0, 0}, {image_size.width(), image_size.height()}};
+                graphics.set_rect(&rect);
+                Transform view({center, projection_mg}, 16 * units_per_pixel, 0);
+                view.setScreenSize(image_size.width(), image_size.height());
+                GraphicsDisplayList list(graphics);
+                list.load_mapset(MapCollection({map}), view, &layout, 0, 0);
+                ret.fill(background);
+                QPainter(&ret).drawImage(0, 0, screen.frame().map);
+            },
+            true);
         return ret;
     }
 

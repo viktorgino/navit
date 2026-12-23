@@ -163,6 +163,25 @@ class TestGraphicsQt : public QObject {
         return p.value_or(Point2i{});
     }
 
+    /** What the item of the map says, which knows the picture that is shown */
+    QPoint coordinateAt(QPoint position) const {
+        QPoint ret;
+        const bool is_called = QMetaObject::invokeMethod(
+            m_map, "coordinateAt", qReturnArg(ret), static_cast<int>(position.x()), static_cast<int>(position.y()));
+        return is_called ? ret : QPoint();
+    }
+
+    long scale() const {
+        long ret = 0;
+        CoreThread::run([&] { ret = m_navit->get_trans()->scale(); }, true);
+        return ret;
+    }
+    int yaw() const {
+        int ret = 0;
+        CoreThread::run([&] { ret = m_navit->get_trans()->yaw(); }, true);
+        return ret;
+    }
+
     static bool isClose(QPoint a, QPoint b) { return (a - b).manhattanLength() <= 4; }
 
     static struct pcoord place(double lat, double lng) {
@@ -348,25 +367,25 @@ class TestGraphicsQt : public QObject {
                 ret << model.data(model.index(i, 0), NavitPOIModel::NameRole).toString();
             return ret;
         };
-        model.search("poi_cafe", -1, -1, 2000);
+        model.search("poi_cafe", 2000);
         QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Far Cafe"}));
-        model.search("", -1, -1, 2000);
+        model.search("", 2000);
         QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Bank", "Far Cafe"}));
 
         /* no results of an earlier search */
         for (int i = 0; i < 50; i++) {
-            model.search("", -1, -1, 2000);
+            model.search("", 2000);
             if (i % 2) QTest::qWait(1);
-            model.search("poi_bank", -1, -1, 2000);
+            model.search("poi_bank", 2000);
         }
         QTRY_COMPARE(names(), QStringList{"Bank"});
         QTest::qWait(20);
         QCOMPARE(names(), QStringList{"Bank"});
-        model.search("poi_cafe", -1, -1, 2000);
+        model.search("poi_cafe", 2000);
         model.reset();
         QTest::qWait(20);
         QCOMPARE(names(), QStringList());
-        model.search("", -1, -1, 2000); /* destroyed while searching */
+        model.search("", 2000); /* destroyed while searching */
     }
 
     /** The tester checks all signals of the models, also the ones of the changes below */
@@ -396,7 +415,7 @@ class TestGraphicsQt : public QObject {
             model->select(-1);
             model->select(model->rowCount());
         }
-        search.pois()->search("", -1, -1, 2000);
+        search.pois()->search("", 2000);
         QTRY_COMPARE(search.pois()->rowCount(), 3);
         search.addresses()->setSearchType(NavitSearchModel::SearchCountry);
         search.addresses()->setSearchQuery("Fr");
@@ -471,7 +490,7 @@ class TestGraphicsQt : public QObject {
         QVERIFY(isClose(toScreen(place), {260, 120}));
 
         /* the place below the pointer stays there */
-        const long scale = m_navit->get_trans()->scale();
+        const long before = scale();
         const auto wheel = [&](int delta) {
             QWheelEvent event(
                 {260, 120}, m_window->mapToGlobal(QPointF(260, 120)), {}, {0, delta}, Qt::NoButton, {},
@@ -480,10 +499,10 @@ class TestGraphicsQt : public QObject {
         };
         wheel(60);
         wheel(60);
-        QTRY_COMPARE(m_navit->get_trans()->scale(), scale / 2);
+        QTRY_COMPARE(scale(), before / 2);
         QVERIFY(isClose(toScreen(place), {260, 120}));
         wheel(-120);
-        QTRY_COMPARE(m_navit->get_trans()->scale(), scale);
+        QTRY_COMPARE(scale(), before);
     }
 
     /** Move two fingers around the place at 200, 150 */
@@ -501,27 +520,27 @@ class TestGraphicsQt : public QObject {
     }
 
     void zoomsAndRotatesWithTwoFingers() {
-        const long scale = m_navit->get_trans()->scale();
-        const int yaw = m_navit->get_trans()->yaw();
+        const long before = scale();
+        const int direction = yaw();
         const Point2i place = toMap({200, 150});
         pinch(50, 100, 3); /* too little to rotate it */
-        QTRY_VERIFY(m_navit->get_trans()->scale() < scale * 0.65);
-        QVERIFY(m_navit->get_trans()->scale() > scale * 0.45);
-        QCOMPARE(m_navit->get_trans()->yaw(), yaw);
+        QTRY_VERIFY(scale() < before * 0.65);
+        QVERIFY(scale() > before * 0.45);
+        QCOMPARE(yaw(), direction);
         QVERIFY(isClose(toScreen(place), {200, 150}));
 
         QSignalSpy orientation(&m_navit->getSignals(), &NavitSignals::orientationChanged);
         pinch(100, 100, 90);
         QTRY_VERIFY(orientation.size() > 0);
         /* the gesture is recognized a bit later than it starts */
-        const int turned = (yaw - m_navit->get_trans()->yaw() + 360) % 360;
+        const int turned = (direction - yaw() + 360) % 360;
         QVERIFY2(turned > 60 && turned <= 91, qPrintable(QString::number(turned)));
         QVERIFY(isClose(toScreen(place), {200, 150}));
 
         m_navit->transformView({200, 150}, {200, 150}, 0, 0); /* ignored */
-        m_navit->transformView({200, 150}, {200, 150}, double(m_navit->get_trans()->scale()) / scale, -turned);
-        QTRY_COMPARE(m_navit->get_trans()->yaw(), yaw);
-        QCOMPARE(m_navit->get_trans()->scale(), scale);
+        m_navit->transformView({200, 150}, {200, 150}, double(scale()) / before, -turned);
+        QTRY_COMPARE(yaw(), direction);
+        QCOMPARE(scale(), before);
         m_map->setProperty("orientation", 0);
         QTRY_COMPARE(m_map->property("orientation").toInt(), 0);
     }
@@ -529,10 +548,6 @@ class TestGraphicsQt : public QObject {
     /** Zooming only pauses the automatic zoom, and everything is like before afterwards */
     void returnsToTheVehicle() {
         const auto is = [&](const char *property) { return m_map->property(property).toBool(); };
-        const auto scale = [&] {
-            CoreThread::run([] {}, true);
-            return m_navit->get_trans()->scale();
-        };
         const auto go_back = [&] {
             QVERIFY(QMetaObject::invokeMethod(m_map, "returnToVehicle"));
             QVERIFY(!is("away") && is("followVehicle"));
@@ -619,6 +634,58 @@ class TestGraphicsQt : public QObject {
         m_map->setProperty("pitch", 0);
         m_navit->transformView({200, 150}, {200, 150}, double(own) / before, 0);
         CoreThread::run([] {}, true);
+    }
+
+    /** The core thread is ahead of the picture while the map moves, but the user touches what is shown */
+    void touchedPlaceIsTheOneOfThePicture() {
+        m_map->setProperty("followVehicle", false);
+        const struct pcoord here = place(51.5, 0), away = place(51.5, 1);
+        const QPoint middle(200, 150), touched(120, 80), shown(here.x, here.y);
+        m_navit->set_center(const_cast<struct pcoord *>(&here), 1);
+        QTRY_COMPARE(coordinateAt(middle), shown);
+        const QPoint expected = coordinateAt(touched);
+        QVERIFY(expected != shown);
+
+        auto *controller = m_map->property("navit").value<NavitController *>();
+        NavitPOIModel pois;
+        pois.setNavit(controller);
+        NavitSearchModel towns;
+        towns.setNavit(controller);
+        {
+            QSemaphore moved, busy;
+            const auto go_on = qScopeGuard([&] { busy.release(); });
+            CoreThread::post([&] {
+                struct pcoord center = away;
+                m_navit->set_center(&center, 1);
+                moved.release();
+                busy.acquire(); /* before it can draw */
+            });
+            moved.acquire();
+            QTest::qWait(0);
+            QCOMPARE(coordinateAt(touched), expected);
+            QVariant position;
+            QVERIFY(QMetaObject::invokeMethod(m_map, "positionOf", qReturnArg(position), expected));
+            QVERIFY(isClose(position.toPoint(), touched));
+
+            /* what is searched is close to the place that is shown, too */
+            QCOMPARE(controller->mapCenter(), (MapCoord{{here.x, here.y}, projection_mg}));
+            pois.search("poi_cafe", 2000);
+            QTRY_COMPARE(pois.rowCount(), 2);
+            QCOMPARE(pois.data(pois.index(0, 0), NavitPOIModel::NameRole).toString(), "Near Cafe");
+
+            /* the picture follows the finger, also after that until there is a new one */
+            const QPointF from(200, 150), to(260, 110);
+            for (const char *gesture : {"previewGesture", "applyGesture"}) {
+                QVERIFY(QMetaObject::invokeMethod(m_map, gesture, from, to, 2.0, 0.0));
+                QVERIFY(isClose(coordinateAt(to.toPoint()), shown));
+                const QPoint beside = coordinateAt(to.toPoint() + 2 * (touched - middle));
+                QVERIFY(isClose(beside, expected));
+            }
+        }
+        QTRY_VERIFY(std::abs(coordinateAt(middle).x() - away.x) < std::abs(away.x - here.x) / 10);
+        m_navit->transformView({200, 150}, {200, 150}, 0.5, 0);
+        m_navit->set_center(const_cast<struct pcoord *>(&here), 1);
+        QTRY_COMPARE(coordinateAt(middle), shown);
     }
 
     void insetsAreConfigurable() {

@@ -2902,7 +2902,7 @@ class TestRenderer3d : public QObject {
         }
     }
 
-    /** The search for places begins there */
+    /** The next start begins there. The search for places does that, too, but it can't wait until the core knows it. */
     void coreKnowsTheCenter() {
         auto *navit = m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(navit);
@@ -2916,6 +2916,8 @@ class TestRenderer3d : public QObject {
         for (const GeoCoord &geo : {GeoCoord{51.52, 0.03}, {51.48, -0.02}}) {
             /* the last position counts, not only the first one of a movement */
             for (int i = 10; i >= 0; i--) controller.setCenter({geo.lat + i * 0.001, geo.lng});
+            const QPoint shown = controller.camera().center.toPoint();
+            QCOMPARE(navit->mapCenter(), (MapCoord{{shown.x(), shown.y()}, projection_mg}));
             QTRY_COMPARE_WITH_TIMEOUT(center(), mercator_from_geo(geo).toPoint(), timeout);
         }
         /* another view of the map begins at the same place */

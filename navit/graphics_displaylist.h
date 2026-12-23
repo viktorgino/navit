@@ -52,6 +52,8 @@ class GraphicsDisplayList {
      */
     std::vector<displayitem *> get_clicked_list(Point2i p, int radius);
     void draw(const Transform &trans, Layout *layout, int flags);
+    /** The view that is drawn, only while Graphics::predraw() is emitted or later */
+    const Transform &view() const { return *m_trans; }
     void do_draw(int cancel, int flags);
     /**
      * @brief Load the items of the maps and draw them

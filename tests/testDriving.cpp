@@ -145,7 +145,7 @@ class TestDriving : public QObject {
     }
     void cancelRoute() {
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
     }
 
    private slots:
@@ -300,7 +300,7 @@ class TestDriving : public QObject {
         QTRY_COMPARE(rows(m_search), shown);
 
         clickText("Favourite 2");
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
         QCOMPARE(m_navit->get_route()->destinationDescription(0), "Favourite 2");
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         clickButton("Start");
@@ -430,7 +430,7 @@ class TestDriving : public QObject {
         /* the street can't be typed, so that this is the destination */
         clickText("Alphastadt");
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+        QCOMPARE(m_gui.destinationCount(), 1);
         QVERIFY(m_navit->get_route()->destinationDescription(0).contains("Alphastadt"));
         QCOMPARE(addresses()->property("town").toString(), "");
         QCOMPARE(addresses()->getSearchQuery(), "");
@@ -486,7 +486,7 @@ class TestDriving : public QObject {
         const struct pcoord stop = GuiFixture::place(48.0990, 11.4995);
         m_navit->add_stop({{stop.x, stop.y}, stop.pro}, "Stop", {});
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QCOMPARE(m_navit->get_route()->destinationCount(), 2);
+        QCOMPARE(m_gui.destinationCount(), 2);
         QCOMPARE(addresses()->getSearchQuery(), "Al");
         cancelRoute();
     }
@@ -506,7 +506,7 @@ class TestDriving : public QObject {
         const Point2i elsewhere = coordinate(48.16, 11.6);
         QVERIFY(QMetaObject::invokeMethod(
             map, "showAt", Q_ARG(QPoint, QPoint(elsewhere.x, elsewhere.y)), Q_ARG(QPointF, QPointF(400, 240))));
-        QTRY_VERIFY(map_distance(projection_mg, m_navit->get_trans()->center(), elsewhere) < 500);
+        QTRY_VERIFY(map_distance(projection_mg, m_gui.view().center(), elsewhere) < 500);
 
         const Point2i vehicle = coordinate(48.1027, 11.5031);
         const auto check_distance = [&](const QVariant &shown, QPoint place) {
@@ -617,7 +617,7 @@ class TestDriving : public QObject {
 
         openMenu();
         clickText("Cancel Route");
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         QCOMPARE(m_layout->state(), "");
     }
 
@@ -725,7 +725,7 @@ class TestDriving : public QObject {
         QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, middle);
         QCOMPARE(m_layout->state(), "mapControlsVisible");
         /* it can be as close as possible already */
-        const auto scale = [this] { return m_navit->get_trans()->scale(); };
+        const auto scale = [this] { return m_gui.view().scale(); };
         const long before = scale();
         clickButton("md-remove.svg");
         QTRY_VERIFY2(scale() > before, qPrintable(QString("%1, %2").arg(before).arg(scale())));

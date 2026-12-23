@@ -111,7 +111,7 @@ class NavitSearchModel : public QAbstractListModel {
     std::array<QString, 4> m_queries;
     std::array<std::optional<SearchResult>, 4> m_selected;
     QList<SearchResult> m_results;
-    MapCoord m_center; /**< To show the distance of the results */
+    std::optional<MapCoord> m_center; /**< To show the distance of the results */
     SearchService m_service;
     QTimer m_delay;
     bool m_best_first = false;
@@ -122,6 +122,7 @@ class NavitSearchModel : public QAbstractListModel {
     void updateMaps();
     void clearResults();
     void updateCenter();
+    std::optional<double> distanceTo(const SearchResult &result) const;
     void sortResults();
     void selectDefaultCountry();
     void addResults(const QList<SearchResult> &results);

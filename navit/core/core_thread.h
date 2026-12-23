@@ -44,6 +44,13 @@ void run(std::function<void()> task, bool wait = false);
  */
 void post(std::function<void()> task);
 
+/**
+ * @brief Whether the caller can use the objects of the core
+ *
+ * That is the thread itself, and everybody as long as it isn't running. For assertions.
+ */
+bool isCurrent();
+
 /** Let an object that was created by the calling thread belong to the core thread, so that its slots are called there
  */
 void adopt(QObject *object);

@@ -71,9 +71,8 @@ void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinat
 /** Show the place on the map, and return its coordinate there. The route to it isn't known yet. */
 QPoint RouteController::showLastDestination(const SavedPlace &destination) {
     NavitInterface &navit = m_navit->getNavit();
-    const enum projection pro = navit.get_trans()->pro();
-    const Point2i position = from_geo(pro, destination.geo).value_or(Point2i{});
-    struct pcoord center = {pro, position.x, position.y};
+    const Point2i position = from_geo(projection_mg, destination.geo).value_or(Point2i{});
+    struct pcoord center = {projection_mg, position.x, position.y};
     navit.set_center(&center, 1);
     navit.zoom_level(4, nullptr);
     return {position.x, position.y};
@@ -98,7 +97,7 @@ void RouteController::addStop(const QString &label, QPoint coordinate, int posit
 int RouteController::bestStopPosition(QPoint coordinate) const {
     if (!m_navit) return 0;
     NavitInterface &navit = m_navit->getNavit();
-    const MapCoord stop = {{coordinate.x(), coordinate.y()}, navit.get_trans()->pro()};
+    const MapCoord stop = {{coordinate.x(), coordinate.y()}, projection_mg};
     return best_stop_position(navit.getVehicleState().knownPosition(), m_destinations, stop);
 }
 

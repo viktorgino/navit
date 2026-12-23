@@ -295,7 +295,7 @@ void GraphicsQt::begin_draw(bool keep_content) {
  */
 void GraphicsQt::end_draw() {
     m_painter.reset();
-    const Transform *view = m_parent ? nullptr : m_root.m_navit->getNavit().get_trans();
+    const Transform *view = m_parent ? nullptr : &m_root.m_navit->getNavit().getDrawnView();
     {
         QMutexLocker locker(&m_root.m_frame_mutex);
         std::swap(m_front, m_back);

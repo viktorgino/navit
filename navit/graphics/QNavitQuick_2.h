@@ -87,8 +87,10 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_INVOKABLE void applyGesture(QPointF from, QPointF to, double zoom, double rotation);
     /**
      * @brief Get the map coordinate that is shown at a position of the item
+     *
+     * The core can have moved the map further already, but the user has touched what is shown.
      */
-    Q_INVOKABLE QPoint coordinateAt(int x, int y);
+    Q_INVOKABLE QPoint coordinateAt(int x, int y) const;
     Q_INVOKABLE void centerOnPosition();
     /** Follow the vehicle again with everything as it was before the user has looked at something else */
     Q_INVOKABLE void returnToVehicle();
@@ -135,8 +137,10 @@ class QNavitQuick_2 : public QQuickPaintedItem {
         std::shared_ptr<long> scale;
     };
     std::optional<Settings> m_settings; /**< For the time when the vehicle is followed again, only while it isn't */
+    std::optional<Transform> m_view;    /**< Of the picture that was drawn last, nothing before the first one */
     QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
 
+    void useLastPicture();
     void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
     void showRoute();

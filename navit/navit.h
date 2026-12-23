@@ -70,7 +70,8 @@ class Navit : public QObject, public NavitInterface {
     void set_destination(struct pcoord *c, const char *description, int async) override;
     int get_width() override;
     int get_height() override;
-    Transform *get_trans() override;
+    const Transform *get_trans() const override;
+    const Transform &getDrawnView() const override;
     void set_position(struct pcoord *c) override;
     int get_destination_count() override;
     int get_destinations(struct pcoord *pc, int count) override;
@@ -85,7 +86,7 @@ class Navit : public QObject, public NavitInterface {
 
     void setPitch(const int &pitch) override;
     void setAutozoom(const int &autozoom, const int &min, const int &max) override;
-    int getPitch() override;
+    int getPitch() const override { return m_pitch; }
     bool isFollowingVehicle() const override { return m_config.follow_cursor; }
     void setFollowVehicle(bool follow) override;
     bool isTracking() const override { return m_config.tracking_flag; }
@@ -171,8 +172,10 @@ class Navit : public QObject, public NavitInterface {
     bool m_show_other_routes = false;
     Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
 
-    Transform m_trans;        /**< The view on the map */
-    Transform m_trans_cursor; /**< The view of the last time the map was drawn */
+    /* Only for the core thread */
+    Transform m_trans;            /**< The view on the map */
+    Transform m_trans_cursor;     /**< The view of the last time the map was drawn */
+    std::atomic<int> m_pitch = 0; /**< The one that was set, m_trans has one that depends on the size of the map */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */

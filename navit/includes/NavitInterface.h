@@ -98,7 +98,16 @@ class NavitInterface {
     virtual void set_destination(struct pcoord *c, const char *description, int async) = 0;
     virtual int get_width() = 0;
     virtual int get_height() = 0;
-    virtual Transform *get_trans() = 0;
+    /**
+     * @brief The view that the map gets next, only for the core thread
+     *
+     * It can be ahead of the picture that the user sees. The user interface uses the view of that picture for a place
+     * on the screen, see GraphicsFrame::view, and NavitController::mapCenter() for the place that is shown. The
+     * projection is always `projection_mg`, like in the whole user interface.
+     */
+    virtual const Transform *get_trans() const = 0;
+    /** @brief The view of the picture that is being drawn, or was drawn last. Only for the core thread. */
+    virtual const Transform &getDrawnView() const = 0;
     virtual void draw() = 0;
     virtual void set_position(struct pcoord *c) = 0;
     virtual int get_destination_count() = 0;
@@ -134,7 +143,8 @@ class NavitInterface {
     virtual int set_layout_by_name(const QString &name) = 0;
     virtual void setPitch(const int &pitch) = 0;
     virtual void setAutozoom(const int &autozoom, const int &min, const int &max) = 0;
-    virtual int getPitch() = 0;
+    /** The last one of setPitch(), can be called from any thread */
+    virtual int getPitch() const = 0;
 
     /* NavitSignals tells when one of these has changed. They are only changed by the core thread. */
     /** Whether the map moves with the vehicle */

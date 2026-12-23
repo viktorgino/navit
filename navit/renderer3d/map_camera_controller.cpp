@@ -42,7 +42,7 @@ MapCameraController::MapCameraController(QObject *parent) : QObject(parent) {
     connect(&m_center_timer, &QTimer::timeout, this, &MapCameraController::sendCenter);
 }
 
-/** The core searches for places around the center, and the next start of Navit shows it again */
+/** The next start of Navit shows it again, and another view of the map begins there */
 void MapCameraController::sendCenter() const {
     if (!m_navit) return;
     const QPoint center = m_camera.center.toPoint();
@@ -91,6 +91,10 @@ void MapCameraController::setCamera(MapCamera camera) {
     if (camera == m_camera) return;
     if (m_navit && camera.center != m_camera.center && !m_center_timer.isActive()) m_center_timer.start();
     m_camera = camera;
+    if (m_navit) {
+        const QPoint center = camera.center.toPoint();
+        m_navit->setMapCenter({{center.x(), center.y()}, projection_mg});
+    }
 
     const QPointF offset = camera.center - m_origin;
     const double step = std::max(origin_step, std::exp2(std::ceil(std::log2(camera.distance()))));

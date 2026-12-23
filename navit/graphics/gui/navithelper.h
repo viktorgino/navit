@@ -15,6 +15,7 @@
 
 #include "coord.h"
 
+/** All coordinates of the user interface are in `projection_mg` */
 class NavitHelper {
    public:
     /** The maps that can be read by the thread of the user interface, or another one */
@@ -25,12 +26,8 @@ class NavitHelper {
      * The map can show something else. Nothing if there never was a position.
      */
     static std::optional<MapCoord> vehiclePlace(NavitInterface &navit);
-    static pcoord positionToPcoord(NavitInterface &navit, int x, int y);
-    static coord positionToCoord(NavitInterface &navit, int x, int y);
-    static pcoord coordToPcoord(NavitInterface &navit, int x, int y);
     static void setDestination(NavitInterface &navit, QString label, int x, int y);
     static void setPosition(NavitInterface &navit, int x, int y);
-    static GeoCoord toGeo(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
     /** @param position See NavitInterface::add_stop() */
     static void addStop(

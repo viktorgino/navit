@@ -1,9 +1,12 @@
 #pragma once
 
+#include <optional>
+
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
 #include "NavitInterfaces.h"
+#include "core/coordinates.h"
 
 class QJSEngine;
 class QQmlEngine;
@@ -42,6 +45,12 @@ class NavitController : public QObject {
     NavitInterface &getNavit() { return m_navit; }
     NavitGraphicsInterface &getGraphics() { return m_graphics; }
 
+    /** The place in the middle of the map that the user sees, nothing if no map was shown yet. This and
+     * setMapCenter() are only for the thread of the user interface. */
+    std::optional<MapCoord> mapCenter() const { return m_map_center; }
+    /** Called by the item that shows the map */
+    void setMapCenter(const MapCoord &center) { m_map_center = center; }
+
     QString renderer() const;
     bool isDeveloper() const { return m_navit.isDeveloper(); }
     QMargins screenInsets() const { return m_navit.getScreenInsets(); }
@@ -71,4 +80,5 @@ class NavitController : public QObject {
    private:
     NavitInterface &m_navit;
     NavitGraphicsInterface &m_graphics;
+    std::optional<MapCoord> m_map_center;
 };

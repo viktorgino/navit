@@ -405,6 +405,7 @@ void Navit::zoom_out_cursor(int factor) {
 void Navit::setPitch(const int &pitch) {
     if (m_config.pitch != pitch) {
         m_config.pitch = pitch;
+        m_pitch = pitch;
         m_trans.setPitch(
             round(m_config.pitch * sqrt(240 * 320) / sqrt(m_w * m_h)));  // Pitch corrected for window resolution
         requestDraw();
@@ -415,11 +416,9 @@ void Navit::setAutozoom(const int &autozoom, const int &min, const int &max) {
     m_config.autozoom_min = min;
     m_config.autozoom_max = max;
 }
-int Navit::getPitch() {
-    return round(m_trans.pitch() * sqrt(m_w * m_h) / sqrt(240 * 320));  // Pitch corrected for window resolution
-}
 void Navit::predraw() {
-    m_trans_cursor = m_trans;
+    /* m_trans can have changed while the map was loaded for this picture */
+    m_trans_cursor = m_displaylist.view();
     if (Vehicle *vehicle = m_plugins.getVehicle()) draw_vehicle(vehicle, nullptr);
 }
 
@@ -1362,7 +1361,15 @@ QStringList Navit::getVehicleNames() const {
     return ret;
 }
 
-Transform *Navit::get_trans() { return &m_trans; }
+const Transform *Navit::get_trans() const {
+    Q_ASSERT(CoreThread::isCurrent());
+    return &m_trans;
+}
+
+const Transform &Navit::getDrawnView() const {
+    Q_ASSERT(CoreThread::isCurrent());
+    return m_trans_cursor;
+}
 
 Router *Navit::get_route() { return m_plugins.getRoute(); }
 

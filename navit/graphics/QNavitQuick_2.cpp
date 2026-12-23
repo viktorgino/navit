@@ -99,9 +99,16 @@ void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double r
     if (m_followVehicle) centerOnPosition();
 }
 
-void QNavitQuick_2::onMapUpdated(qlonglong scale) {
+/** Everything about places of the map belongs to this picture from now on */
+void QNavitQuick_2::useLastPicture() {
     m_gesture.reset();
+    m_view = m_graphics ? m_graphics->frame().view : std::nullopt;
+    if (m_view) m_navit->setMapCenter({m_view->center(), m_view->pro()});
     update();
+}
+
+void QNavitQuick_2::onMapUpdated(qlonglong scale) {
+    useLastPicture();
     emit viewChanged();
 
     int bits = 0;
@@ -337,15 +344,17 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
         navit_interface.setAutozoom(1, 0, 30);
 
         requestResize();
-        update();
         emit propertiesChanged();
     }
+    useLastPicture();
     emit navitChanged();
 }
 
-QPoint QNavitQuick_2::coordinateAt(int x, int y) {
-    if (!m_navit) return {};
-    const coord c = NavitHelper::positionToCoord(m_navit->getNavit(), x, y);
+QPoint QNavitQuick_2::coordinateAt(int x, int y) const {
+    if (!m_view) return {};
+    const QPoint position = m_gesture.inverted().map(QPointF(x, y)).toPoint();
+    /* use the center if there is only sky at this place */
+    const Point2i c = m_view->toMap({position.x(), position.y()}).value_or(m_view->center());
     return {c.x, c.y};
 }
 
@@ -362,9 +371,8 @@ void QNavitQuick_2::showAt(QPoint coordinate, QPointF position) {
 }
 
 QVariant QNavitQuick_2::positionOf(QPoint coordinate) const {
-    const std::optional<Transform> view = m_graphics ? m_graphics->frame().view : std::nullopt;
-    if (!view) return {};
-    const std::optional<Point2i> position = view->toScreen(view->pro(), {coordinate.x(), coordinate.y()});
+    if (!m_view) return {};
+    const std::optional<Point2i> position = m_view->toScreen(m_view->pro(), {coordinate.x(), coordinate.y()});
     return position ? m_gesture.map(QPointF(position->x, position->y)) : QVariant();
 }
 

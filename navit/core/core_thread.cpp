@@ -81,6 +81,8 @@ void CoreThread::post(std::function<void()> task) {
     if (state != State::Stopped) QMetaObject::invokeMethod(context(), std::move(task), Qt::QueuedConnection);
 }
 
+bool CoreThread::isCurrent() { return !is_other_thread(); }
+
 void CoreThread::adopt(QObject *object) {
     if (is_other_thread()) object->moveToThread(core_thread.get());
 }

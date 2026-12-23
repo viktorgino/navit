@@ -42,8 +42,7 @@ QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
             return format_address(pathTo(result));
         case DistanceRole:
             /* negative if it isn't known */
-            if (!result.position || result.position->pro != m_center.pro) return -1;
-            return static_cast<int>(map_distance(m_center.pro, m_center.point, result.position->point));
+            return static_cast<int>(distanceTo(result).value_or(-1));
         default:
             return {};
     }
@@ -95,10 +94,7 @@ void NavitSearchModel::sortResults() {
         const QString name = plain_letters(result.district.isEmpty() ? result.name : result.district);
         const bool begins = name.startsWith(query, Qt::CaseInsensitive);
         const int match = !begins ? 2 : name.size() == query.size() ? 0 : 1;
-        const bool is_near = result.position && result.position->pro == m_center.pro;
-        return std::tuple(
-            match, is_near ? map_distance(m_center.pro, m_center.point, result.position->point)
-                           : std::numeric_limits<double>::max());
+        return std::tuple(match, distanceTo(result).value_or(std::numeric_limits<double>::max()));
     };
     beginResetModel();
     std::ranges::stable_sort(m_results, {}, rank);
@@ -108,10 +104,14 @@ void NavitSearchModel::sortResults() {
 
 void NavitSearchModel::updateCenter() {
     if (!m_navit) return;
-    NavitInterface &navit = m_navit->getNavit();
-    const Transform *trans = navit.get_trans();
-    m_center = {trans->center(), trans->pro()};
-    if (m_best_first) m_center = NavitHelper::vehiclePlace(navit).value_or(m_center);
+    m_center = m_best_first ? NavitHelper::vehiclePlace(m_navit->getNavit()) : std::nullopt;
+    if (!m_center) m_center = m_navit->mapCenter();
+}
+
+/** @return Nothing if one of the places isn't known */
+std::optional<double> NavitSearchModel::distanceTo(const SearchResult &result) const {
+    if (!m_center || !result.position || result.position->pro != m_center->pro) return std::nullopt;
+    return map_distance(m_center->pro, m_center->point, result.position->point);
 }
 
 void NavitSearchModel::clearResults() {

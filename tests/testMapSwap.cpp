@@ -15,6 +15,7 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "core/tracking.h"
+#include "graphics/graphics_qt.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitoptionsmodel.h"
@@ -103,7 +104,7 @@ class TestMapSwap : public QObject {
     }
     void stopToDrive() {
         m_navit->set_destination(nullptr, nullptr, 0);
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
         QVERIFY(m_navit->setVehicle("Village"));
     }
 
@@ -320,6 +321,42 @@ class TestMapSwap : public QObject {
         QTRY_COMPARE(shown(), QStringList{"One"});
     }
 
+    /** The map is loaded in steps, and the view can change before it is drawn */
+    void pictureKnowsItsOwnView() {
+        showView("MapView2D");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid);
+        findView()->setProperty("followVehicle", false);
+        const auto finished = qScopeGuard([&] { findView()->setProperty("followVehicle", true); });
+        CoreThread::run([] {}, true);
+        struct pcoord center = place(48.1, 11.5);
+        const Point2i shown = {center.x, center.y};
+        m_navit->set_center(&center, 0);
+        const auto &graphics = static_cast<const GraphicsQt &>(m_controller->getGraphics());
+        const auto is_shown = [&] {
+            const std::optional<Transform> view = graphics.frame().view;
+            return view && view->center() == shown;
+        };
+        QTRY_VERIFY(is_shown());
+
+        Point2i moved;
+        qint64 last = 0;
+        CoreThread::run(
+            [&] {
+                last = graphics.frame().map.cacheKey();
+                m_navit->draw_async(1);
+                /* it isn't loaded again for that */
+                m_navit->set_center_cursor_draw();
+                moved = m_navit->get_trans()->center();
+            },
+            true);
+        QVERIFY(moved != shown);
+        QTRY_VERIFY(graphics.frame().map.cacheKey() != last);
+        QVERIFY(is_shown());
+        QTRY_COMPARE(m_controller->mapCenter(), (MapCoord{shown, projection_mg}));
+    }
+
     /** A new build of a region replaces the last one while it is shown, whose folder can be deleted then */
     void replacesPackages_data() { addViews(); }
     void replacesPackages() {
@@ -411,7 +448,9 @@ class TestMapSwap : public QObject {
             pcoord center = house;
             m_navit->set_center(&center, 0);
             CoreThread::run([] {}, true);
-            pois.search("", -1, -1, 100000);
+            /* the item of the map tells this for the picture that is shown */
+            m_controller->setMapCenter({{center.x, center.y}, center.pro});
+            pois.search("", 100000);
             QTest::qWait(100);
             return pois.rowCount();
         };

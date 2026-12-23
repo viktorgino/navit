@@ -31,8 +31,7 @@ void NavitPlacesModel::update() {
 }
 
 QPoint NavitPlacesModel::coordinate(int index) const {
-    const enum projection pro = m_navit->getNavit().get_trans()->pro();
-    const Point2i c = from_geo(pro, m_places[index].geo).value_or(Point2i{});
+    const Point2i c = from_geo(projection_mg, m_places[index].geo).value_or(Point2i{});
     return {c.x, c.y};
 }
 

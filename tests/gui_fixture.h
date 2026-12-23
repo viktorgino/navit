@@ -68,6 +68,19 @@ class GuiFixture {
         return {projection_mg, c.x, c.y};
     }
 
+    /** The core thread changes these, so it has to be asked for them */
+    int destinationCount() const {
+        int ret = 0;
+        CoreThread::run([&] { ret = navit->get_destination_count(); }, true);
+        return ret;
+    }
+    /** Where the core shows the map next */
+    Transform view() const {
+        std::optional<Transform> ret;
+        CoreThread::run([&] { ret = *navit->get_trans(); }, true);
+        return *ret;
+    }
+
     /** Whether an item has a type of QML, or one that is made from it */
     static bool hasType(const QQuickItem *item, const QByteArray &type) {
         for (const QMetaObject *meta = item->metaObject(); meta; meta = meta->superClass()) {

@@ -34,10 +34,9 @@ class NavitPOIModel : public QAbstractListModel {
    public slots:
     /**
      * @param filter Name of the item type to search for, empty for all points of interest
-     * @param screenX Position on the screen, negative to use the center of the map, see also #aroundVehicle
-     * @param distance In meters
+     * @param distance From the center of the map that is shown, or from the vehicle, see #aroundVehicle. In meters.
      */
-    void search(QString filter, int screenX = -1, int screenY = -1, int distance = 15000);
+    void search(const QString &filter, int distance = 15000);
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);

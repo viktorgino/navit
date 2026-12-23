@@ -39,7 +39,7 @@ QString PlaceController::label() const {
 void PlaceController::select(QPoint coordinate, const QString &name) {
     clear();
     if (!m_navit) return;
-    m_place = {{coordinate.x(), coordinate.y()}, m_navit->getNavit().get_trans()->pro()};
+    m_place = {{coordinate.x(), coordinate.y()}, projection_mg};
     const GeoCoord geo = to_geo(m_place.pro, m_place.point);
     m_position = QString("%1, %2").arg(geo.lat, 0, 'f', 5).arg(geo.lng, 0, 'f', 5);
     m_name = name;
