@@ -671,7 +671,7 @@ class TestScreens : public QObject {
         }
         for (QObject *object : drawer->findChildren<QObject *>()) {
             if (object->inherits("QQuickMenu")) {
-                QVERIFY(QMetaObject::invokeMethod(object, "popup", Q_ARG(QPointF, QPointF(0, 0))));
+                QVERIFY(QMetaObject::invokeMethod(object, "open"));
                 break;
             }
         }

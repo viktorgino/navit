@@ -61,7 +61,8 @@ class TestMapSwap : public QObject {
     /** Which maps are used now */
     QStringList paths() const {
         QStringList ret;
-        for (const Map &map : m_navit->getMaps().all()) ret << map.options().path;
+        const MapCollection maps = m_navit->getMaps(); /* the loop wouldn't keep a temporary one */
+        for (const Map &map : maps.all()) ret << map.options().path;
         return ret;
     }
 
