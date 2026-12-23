@@ -62,6 +62,8 @@ add_library(
     core/prompt_builder.cpp
     core/prompt_parts.cpp
     core/indexed_heap.h
+    core/graph_routing.h
+    core/graph_routing.cpp
     core/route.h
     core/route.cpp
     core/route_alternatives.h
@@ -80,6 +82,7 @@ add_library(
     core/water_areas.cpp
     core/router.h
     core/router.cpp
+    core/routing_backend.h
     core/sea_merger.h
     core/sea_merger.cpp
     core/search_service.cpp

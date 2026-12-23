@@ -12,6 +12,7 @@
 
 #include "config_loader.h"
 #include "core/geometry.h"
+#include "core/graph_routing.h"
 #include "core/navigation.h"
 #include "core/route_solver.h"
 #include "core/router.h"
@@ -466,28 +467,37 @@ class TestUnconnectedStreets : public QObject {
         /* it isn't known how the vehicle gets there */
         QVERIFY(!router.result()->startReverse && !router.state().progress.onRoute);
         QCOMPARE(routes, 1);
-        const std::shared_ptr<const RouteGraph> graph = router.graph();
 
         /* beside the route, there is nothing new to say */
         for (int east = 515; east <= 950; east += 5) drive({double(east), 150}, 90);
         QVERIFY(isNear(tracking.current().snappedMapCoord, {950, 150}));
         QCOMPARE(routes, 1);
-        /* away from it, but the map isn't read again */
+        /* away from it */
         for (int north = 155; north <= 600; north += 5) drive({950, double(north)}, 0);
         QVERIFY(isNear(tracking.current().snappedMapCoord, {950, 600}));
         const std::shared_ptr<const RouteResult> route = router.result();
         QVERIFY2(routes > 1 && routes <= 10, QByteArray::number(routes));
         QVERIFY(std::abs(route->segments.front().coords.front().x - on_map({1000, 0}).x) <= 1);
-        QCOMPARE(router.graph(), graph);
 
         drive({975, 600}, 90);
         for (int north = 600; north > 0; north -= 10) drive({1000, double(north)}, 180);
         for (int east = 1005; east <= 1200; east += 10) drive({double(east), 0}, 90);
         QVERIFY(router.state().progress.onRoute);
         QCOMPARE(router.result(), route);
-        QCOMPARE(router.graph(), graph);
         QCOMPARE(router.destinationReached(), 0);
         QVERIFY(std::abs(router.state().progress.remainingDistance - 2305) < 15);
+
+        /* the streets weren't read again for that */
+        GraphRouting routing(maps.maps());
+        RoutingBackend::Task task{.request = request({{510, 150}, {3500, 10}})};
+        const auto kept = task.kept = routing.calculate(task, nullptr).kept;
+        QVERIFY(kept);
+        for (int north = 150; north <= 600; north += 50) {
+            task.request.start.point = on_map({950, double(north)});
+            const RoutingBackend::Answer answer = routing.calculate(task, nullptr);
+            QVERIFY(answer.route.segments.front().coords.front() != task.request.start.point);
+            QCOMPARE(answer.kept, kept);
+        }
     }
 
     /** The route is calculated again and again while the vehicle drives there, the driver doesn't hear all of them */
@@ -600,7 +610,7 @@ class TestUnconnectedStreets : public QObject {
         router.setPosition(on_map({100, 10}), projection_mg, false);
         router.setDestination({on_map({3500, 10}), projection_mg, {}});
         finish(router);
-        const std::shared_ptr<const RouteGraph> graph = router.graph();
+        const auto graph = RouteGraph::build({Map(map, {})}, request({{100, 10}, {3500, 10}}));
         QVERIFY(graph->isDetailed(on_map({100, 10})) && graph->isDetailed(on_map({3500, 10})));
         QVERIFY(!graph->isDetailed(on_map({far, 100})));
 

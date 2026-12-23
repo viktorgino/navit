@@ -11,39 +11,9 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/map_set.h"
-#include "core/route.h"
-#include "core/route_follower.h"
 #include "core/route_options.h"
-#include "core/vehicle_profile.h"
+#include "core/routing_backend.h"
 #include "navit_core_export.h"
-
-/**
- * @brief Optional traffic distortion applied to a specific road item
- */
-struct RouteTrafficPenalty {
-    ItemRef item;
-    int delay = 0;       /**< Extra travel delay in tenths of a second */
-    int maxspeed = 0;    /**< Capped speed in km/h (0 = no speed cap) */
-    bool closed = false; /**< True if the segment is impassable */
-    int direction = 0;   /**< +1 = forward only, -1 = reverse only, 0 = both directions */
-
-    bool operator==(const RouteTrafficPenalty &) const = default;
-};
-
-/**
- * @brief Everything that a route depends on, except for the maps
- */
-struct RouteRequest {
-    projection pro = projection_mg; /**< Of the start and of the route */
-    RoutePosition start = {};
-    std::vector<RouteWaypoint> waypoints = {};
-    VehicleProfile profile = {};
-    RouteOptions options = {};
-    std::vector<RouteTrafficPenalty> penalties = {};
-
-    /** The start and the waypoints */
-    std::vector<Point2i> points() const;
-};
 
 /**
  * @brief Compact CSR (Compressed Sparse Row) road graph for embedded-friendly routing
