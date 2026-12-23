@@ -52,6 +52,8 @@ add_library(
     core/position.h
     core/position_vehicle.h
     core/position_vehicle.cpp
+    core/prompt_builder.cpp
+    core/prompt_parts.cpp
     core/indexed_heap.h
     core/route.h
     core/route.cpp

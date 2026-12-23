@@ -26,11 +26,6 @@ class CatalogTranslator : public QTranslator {
 std::unique_ptr<CatalogTranslator> translator;
 QReadWriteLock translator_lock;
 
-QString find(const char *text, int number) {
-    QReadLocker lock(&translator_lock);
-    return translator && *text ? translator->translate("", text, nullptr, number) : QString();
-}
-
 QStringList folders() {
     QStringList ret;
     if (const QString folder = qEnvironmentVariable("NAVIT_LOCALEDIR"); !folder.isEmpty()) ret.append(folder);
@@ -72,8 +67,18 @@ bool Translations::load(const QString &language, const QString &folder) {
     return found;
 }
 
+QString Translations::language() {
+    QReadLocker lock(&translator_lock);
+    return translator ? translator->language() : QString();
+}
+
+QString Translations::find(const char *text, int number) {
+    QReadLocker lock(&translator_lock);
+    return translator && *text ? translator->translate("", text, nullptr, number) : QString();
+}
+
 QString Translations::translate(const char *text) {
-    const QString ret = find(text, -1);
+    const QString ret = find(text);
     return ret.isEmpty() ? QString::fromUtf8(text) : ret;
 }
 

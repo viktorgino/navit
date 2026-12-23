@@ -17,6 +17,7 @@
 #include "core/coordinates.h"
 #include "core/item_type.h"
 #include "core/maneuver.h"
+#include "core/prompt_builder.h"
 #include "core/route.h"
 #include "core/router.h"
 #include "navit_core_export.h"
@@ -55,8 +56,8 @@ struct Maneuver : RouteManeuver {
     int duration = 0;                  /**< Estimated travel time to maneuver in tenths of a second */
     QString iconId = {};               /**< Icon stem without _bk.svg (e.g. "nav_left_2") */
     QString shortText = {};            /**< Concise label (e.g. "Turn left") */
-    QString longText = {};             /**< Full UI instruction */
-    QString spokenText = {};           /**< Localized TTS prompt */
+    QString longText = {};             /**< The whole sentence, as it is shown */
+    QString spokenText = {};           /**< The same for the voice */
     AnnounceThreshold announceAt = {}; /**< The distances at which it is announced */
     int announceLevel = -1; /**< Active announcement band of the next one (-1 = none, 2 = early, 1 = near, 0 = now) */
 
@@ -88,7 +89,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void setAnnounceThreshold(enum item_type type, AnnounceThreshold threshold);
     AnnounceThreshold announceThreshold(enum item_type type) const;
 
-    /** Use imperial units (feet / yards / miles) when formatting distances */
+    /** Use feet and miles instead of meters and kilometers */
     void setImperial(bool imperial);
     bool isImperial() const;
 
@@ -123,8 +124,10 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
 
     /** Human-readable name for a NavigationStatus */
     static QString statusName(NavigationStatus status);
-    /** Format a distance in meters as localized metric or imperial text */
-    static QString formatDistance(int meters, bool imperial = false);
+    /** A distance as it is shown, like "500 m" */
+    static QString formatDistance(int meters, bool imperial = false) {
+        return PromptBuilder::shownDistance(meters, imperial);
+    }
     /** Icon stem (without _bk.svg) for a maneuver action, the others are only for a roundabout, see RouteManeuver */
     static QString iconIdFor(ManeuverAction action, int roundaboutTurn = 0, bool roundaboutLeft = false);
 
@@ -151,6 +154,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
         bool imperial = false;
     };
 
+    const PromptBuilder m_prompts;
     QPointer<Router> m_router; /**< Not owned */
     QMetaObject::Connection m_statusConn;
     QMetaObject::Connection m_routeConn;
@@ -173,9 +177,6 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Maneuver present(const RouteManeuver &maneuver, const Place &place, bool isNext) const;
     bool announceBeginning();
     void announce(const Maneuver &next, bool isNewRoute);
-    void formatTexts(Maneuver &m, int announceBand, bool imperial) const;
-    QString actionPhrase(const Maneuver &m, bool imperial) const;
-    QString ordinalText(int n) const;
 };
 
 Q_DECLARE_METATYPE(NavigationStatus)

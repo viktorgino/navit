@@ -1,7 +1,6 @@
 #include "core/navigation.h"
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 #include <unordered_map>
 #include <utility>
@@ -9,20 +8,6 @@
 #include "config_loader_navit.h"
 #include "core/geometry.h"
 #include "core/logging.h"
-
-namespace {
-
-constexpr double kFeetPerMeter = 3.2808399;
-constexpr double kMetersPerMile = 1609.344;
-/** The driver is told if the street is farther away from the place than this, in meters */
-constexpr int kFarFromStreet = 100;
-
-QString formatStreetTarget(const QString &name, const QString &sys) {
-    if (!name.isEmpty() && !sys.isEmpty()) return QStringLiteral("%1 (%2)").arg(name, sys);
-    return !name.isEmpty() ? name : sys;
-}
-
-}  // namespace
 
 Navigation::Navigation(QObject *parent) : QObject(parent) {
     // Populate default thresholds matching navit.json (including upstream bike/pedestrian types)
@@ -217,27 +202,6 @@ QString Navigation::statusName(NavigationStatus st) {
     return QStringLiteral("Unknown");
 }
 
-QString Navigation::formatDistance(int meters, bool imperial) {
-    if (meters < 0) meters = 0;
-    if (imperial) {
-        const double miles = meters / kMetersPerMile;
-        if (miles >= 10.0) return tr("%1 miles").arg(qRound(miles));
-        if (miles >= 0.25) return tr("%1 miles").arg(QString::number(miles, 'f', 1));
-        const int feet = qRound(meters * kFeetPerMeter / 10.0) * 10;
-        return tr("%1 feet").arg(std::max(feet, 10));
-    }
-    if (meters >= 10000) return tr("%1 km").arg(qRound(meters / 1000.0));
-    if (meters >= 1000) return tr("%1 km").arg(QString::number(meters / 1000.0, 'f', 1));
-    int rounded = meters;
-    if (meters >= 300)
-        rounded = qRound(meters / 50.0) * 50;
-    else if (meters >= 50)
-        rounded = qRound(meters / 10.0) * 10;
-    else if (meters >= 10)
-        rounded = qRound(meters / 5.0) * 5;
-    return tr("%1 meters").arg(rounded);
-}
-
 QString Navigation::iconIdFor(ManeuverAction action, int roundaboutTurn, bool roundaboutLeft) {
     switch (action) {
         case ManeuverAction::Straight:
@@ -285,102 +249,6 @@ QString Navigation::iconIdFor(ManeuverAction action, int roundaboutTurn, bool ro
     return {};
 }
 
-QString Navigation::ordinalText(int n) const {
-    switch (n) {
-        case 1:
-            return tr("first");
-        case 2:
-            return tr("second");
-        case 3:
-            return tr("third");
-        case 4:
-            return tr("fourth");
-        case 5:
-            return tr("fifth");
-        case 6:
-            return tr("sixth");
-        case 7:
-            return tr("seventh");
-        case 8:
-            return tr("eighth");
-        default:
-            return tr("%1th").arg(n);
-    }
-}
-
-QString Navigation::actionPhrase(const Maneuver &m, bool imperial) const {
-    /* otherwise he would look for it beside the street */
-    const bool isAway = m.distanceToPlace > kFarFromStreet;
-    switch (m.action) {
-        case ManeuverAction::Straight:
-            return tr("Continue straight");
-        case ManeuverAction::SlightLeft:
-            return tr("Turn slightly left");
-        case ManeuverAction::Left:
-            return tr("Turn left");
-        case ManeuverAction::SharpLeft:
-            return tr("Turn sharply left");
-        case ManeuverAction::SlightRight:
-            return tr("Turn slightly right");
-        case ManeuverAction::Right:
-            return tr("Turn right");
-        case ManeuverAction::SharpRight:
-            return tr("Turn sharply right");
-        case ManeuverAction::KeepLeft:
-            return tr("Keep left");
-        case ManeuverAction::KeepRight:
-            return tr("Keep right");
-        case ManeuverAction::ExitLeft:
-            return tr("Take the exit on the left");
-        case ManeuverAction::ExitRight:
-            return tr("Take the exit on the right");
-        case ManeuverAction::MergeLeft:
-            return tr("Merge left");
-        case ManeuverAction::MergeRight:
-            return tr("Merge right");
-        case ManeuverAction::UTurnLeft:
-        case ManeuverAction::UTurnRight:
-            return tr("Make a U-turn");
-        case ManeuverAction::RoundaboutExit:
-            return tr("Enter the roundabout and take the %1 exit").arg(ordinalText(std::max(m.exitNumber, 1)));
-        case ManeuverAction::Waypoint:
-            if (isAway)
-                return tr("The route passes %1 from your waypoint").arg(formatDistance(m.distanceToPlace, imperial));
-            return tr("You have reached your waypoint");
-        case ManeuverAction::Arrive:
-            if (isAway)
-                return tr("The route ends %1 from your destination").arg(formatDistance(m.distanceToPlace, imperial));
-            return tr("You have reached your destination");
-        case ManeuverAction::None:
-            return {};
-    }
-    return {};
-}
-
-void Navigation::formatTexts(Maneuver &m, int announceBand, bool imperial) const {
-    const QString base = actionPhrase(m, imperial);
-    const QString target = formatStreetTarget(m.streetName, m.streetNameSystematic);
-    m.shortText = base;
-
-    QString withTarget = base;
-    if (m.action != ManeuverAction::Arrive && m.action != ManeuverAction::Waypoint) {
-        if (!target.isEmpty())
-            withTarget = tr("%1 onto %2").arg(base, target);
-        else if (!m.destination.isEmpty())
-            withTarget = tr("%1 towards %2").arg(base, m.destination);
-    }
-
-    if (m.distance <= 0 || announceBand == 0) {
-        m.longText = withTarget;
-        m.spokenText = withTarget;
-    }
-    else {
-        const QString distStr = formatDistance(m.distance, imperial);
-        m.longText = tr("In %1, %2").arg(distStr, withTarget.left(1).toLower() + withTarget.mid(1));
-        m.spokenText = m.longText;
-    }
-}
-
 Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, bool isNext) const {
     Maneuver ret{maneuver};
     ret.distance = maneuver.distanceTo - (place.route->totalDistance - place.progress.remainingDistance);
@@ -397,7 +265,11 @@ Maneuver Navigation::present(const RouteManeuver &maneuver, const Place &place, 
         band = 2;
     if (isNext && band <= 2) ret.announceLevel = band;
     /* "now" is only for the next one, but nobody has to wait for the arrival then */
-    formatTexts(ret, isNext || ret.action == ManeuverAction::Arrive ? band : 1, place.imperial);
+    const bool isNow = band == 0 && (isNext || ret.action == ManeuverAction::Arrive);
+    const int distance = isNow ? 0 : ret.distance;
+    ret.shortText = m_prompts.shownAction(ret, place.imperial);
+    ret.longText = m_prompts.shown(ret, distance, place.imperial);
+    ret.spokenText = m_prompts.spoken(ret, distance, place.imperial).text();
     return ret;
 }
 
@@ -444,11 +316,13 @@ bool Navigation::announceBeginning() {
         return std::pair(m_place.route, m_place.imperial);
     }();
     const int distance = static_cast<int>(map_distance(route->pro, route->startPos, route->start().position));
-    if (distance <= kFarFromStreet) return false;
+    if (distance <= PromptBuilder::farFromStreet) return false;
     /* its first maneuver is announced when the vehicle is there, also if that was already done from a closer place */
     m_lastAnnounced = {};
-    if (!std::exchange(m_beginningIsKnown, true))
-        emit announceRequested(tr("The route begins %1 from here").arg(formatDistance(distance, imperial)));
+    if (!std::exchange(m_beginningIsKnown, true)) {
+        const QString text = m_prompts.spokenBeginning(distance, imperial).text();
+        if (!text.isEmpty()) emit announceRequested(text);
+    }
     return true;
 }
 

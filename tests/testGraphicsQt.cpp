@@ -847,7 +847,7 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(added[0][0].toString(), "End");
         QVERIFY(QLineF(added[0][1].toPoint(), point(place(51.5040, 0))).length() < 2);
         QTRY_COMPARE(state.status(), NavigationState::Navigating);
-        QTRY_COMPARE(state.distance(), "900 meters");
+        QTRY_COMPARE(state.distance(), "900 m");
         QVERIFY(!state.timeLeft().isEmpty());
         QCOMPARE(state.arrivalTime().size(), 5);
         QVERIFY(!state.directions().isEmpty());

@@ -724,13 +724,13 @@ class TestNavigation : public QObject {
 
     /** Distance formatting for metric and imperial units */
     void distanceFormatting() {
-        QCOMPARE(Navigation::formatDistance(35, false), QStringLiteral("35 meters"));
-        QCOMPARE(Navigation::formatDistance(154, false), QStringLiteral("150 meters"));
-        QCOMPARE(Navigation::formatDistance(420, false), QStringLiteral("400 meters"));
+        QCOMPARE(Navigation::formatDistance(35, false), QStringLiteral("35 m"));
+        QCOMPARE(Navigation::formatDistance(154, false), QStringLiteral("150 m"));
+        QCOMPARE(Navigation::formatDistance(420, false), QStringLiteral("400 m"));
         QCOMPARE(Navigation::formatDistance(1500, false), QStringLiteral("1.5 km"));
         QCOMPARE(Navigation::formatDistance(12400, false), QStringLiteral("12 km"));
-        QVERIFY(Navigation::formatDistance(100, true).contains(QStringLiteral("feet")));
-        QVERIFY(Navigation::formatDistance(3219, true).contains(QStringLiteral("2.0 miles")));
+        QVERIFY(Navigation::formatDistance(100, true).contains(QStringLiteral("ft")));
+        QVERIFY(Navigation::formatDistance(3219, true).contains(QStringLiteral("2.0 mi")));
     }
 
     /** SpeechService: custom backend, enabled toggle, null backend, cmdline backend, and Qt6::TextToSpeech */

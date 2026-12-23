@@ -33,6 +33,12 @@ void loadForUser();
 /** @return The ISO 3166 code ("DE") of the country the user has selected in the system, empty if there is none */
 QString country();
 
+/** @return The language that is loaded ("de_CH"), empty if there are no translations */
+QString language();
+
+/** Get the translation of a text, empty if there is none. The number selects the plural form. */
+QString find(const char *text, int number = -1);
+
 /** Get the translation of a text, or the text itself */
 QString translate(const char *text);
 
