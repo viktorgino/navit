@@ -58,8 +58,8 @@ Any number of maps can be used at the same time:
       {"maps": [{"type": "binfile", "data": "$NAVIT_SHAREDIR/maps/*.bin"}]}
   ]
 
-* **type**: ``binfile`` for the maps that are made by maptool, ``pmtiles`` for vector tiles, which can only be drawn, or ``textfile``. See :ref:`maps`.
-* **data**: the file. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``.
+* **type**: ``binfile`` for the maps that are made by maptool, ``package`` for the folder of a map package, ``pmtiles`` for a single file with vector tiles, which can only be drawn, or ``textfile``. See :ref:`maps`.
+* **data**: the file or the folder. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``.
 * **enabled**: ``false`` if the map shouldn't be used. Maps can also be switched off in the menu.
 
 Layout

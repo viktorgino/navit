@@ -20,3 +20,4 @@ Map + Route                    EU       > 4y
 .. include:: osm.rst
 .. include:: binfile.rst
 .. include:: pmtiles.rst
+.. include:: package.rst
