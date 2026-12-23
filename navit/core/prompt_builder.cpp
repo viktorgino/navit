@@ -458,7 +458,7 @@ QString PromptBuilder::shown(const RouteManeuver &maneuver, int distance, bool i
     if (!m_parts) return sentence(maneuver, distance, imperial, false, true).text();
     QString ret = m_parts->sentence(
         maneuver, distance > 0 ? PromptParts::When::Ahead : PromptParts::When::Now,
-        SpokenDistance::from(distance, imperial), shownRoad(maneuver));
+        SpokenDistance::from(distance, imperial, false), shownRoad(maneuver));
     capitalize(ret);
     return ret + shownAway(maneuver, imperial);
 }

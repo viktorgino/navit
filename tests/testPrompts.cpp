@@ -388,6 +388,9 @@ class TestPrompts : public QObject {
         QCOMPARE(spanish.spoken(left, 500, false).text(), "Gire a la izquierda en 500 metros en Calle Mayor");
         QCOMPARE(spanish.spoken(left, 0, false).text(), "Gire a la izquierda ahora en Calle Mayor");
         QCOMPARE(spanish.shownAction(left, false), "Gire a la izquierda");
+        /* the screen has the exact distance */
+        QCOMPARE(spanish.spoken(left, 23900, false).text(), "Gire a la izquierda en 25 kilómetros en Calle Mayor");
+        QCOMPARE(spanish.shown(left, 23900, false), "Gire a la izquierda en 24 kilómetros en Calle Mayor");
         QCOMPARE(spanish.spoken({.action = Arrive}, 0, false).text(), "Ha llegado a su destino ahora");
         /* there is no sentence for it, but the number can be shown */
         const RouteManeuver away{.action = Arrive, .distanceToPlace = 300};

@@ -111,19 +111,20 @@ QString roadText(const RouteManeuver &maneuver, const QString &road) {
 
 }  // namespace
 
-SpokenDistance SpokenDistance::from(int meters, bool imperial) {
+SpokenDistance SpokenDistance::from(int meters, bool imperial, bool roughly) {
     /* halves up to 3, then whole numbers, and longer distances only roughly */
-    const auto large = [](Unit unit, double number) {
+    const auto large = [&](Unit unit, double number) {
         if (number < 2.75) return SpokenDistance{unit, 2 * roundTo(2 * number, 1)};
-        return SpokenDistance{unit, 4 * roundTo(number, number < 20 ? 1 : number < 100 ? 5 : 10)};
+        return SpokenDistance{unit, 4 * roundTo(number, !roughly || number < 20 ? 1 : number < 100 ? 5 : 10)};
     };
     if (imperial) {
         const double feet = meters * feetPerMeter, miles = meters / metersPerMile;
-        if (feet < 1050) return {Unit::Feet, 4 * roundTo(feet, feet < 95 ? 10 : feet < 475 ? 50 : 100)};
+        if (feet < 1050) return {Unit::Feet, 4 * roundTo(feet, !roughly || feet < 95 ? 10 : feet < 475 ? 50 : 100)};
         if (miles < 0.875) return {Unit::Miles, roundTo(4 * miles, 1)};
         return large(Unit::Miles, miles);
     }
-    if (meters < 950) return {Unit::Meters, 4 * roundTo(meters, meters < 95 ? 10 : meters < 275 ? 50 : 100)};
+    if (meters < 950)
+        return {Unit::Meters, 4 * roundTo(meters, !roughly || meters < 95 ? 10 : meters < 275 ? 50 : 100)};
     return large(Unit::Kilometers, meters / 1000.);
 }
 
