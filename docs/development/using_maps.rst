@@ -45,8 +45,12 @@ a map that was closed is never equal to one of another map. To read an item agai
 is no item if its map isn't one of them.
 
 While there is no route on the new maps the vehicle follows the last one. The streets of the route and the one of the
-vehicle are from different maps then, so the `RouteFollower` only compares the places. If there is no route on the new
-maps, the last one stays, and the status is `RouteStatus::NotFound`.
+vehicle are from different maps then, so the `RouteFollower` only compares the places and the directions.
+
+If there is no route on the new maps, the last one stays. That is also so if the new one would begin or end much farther
+from the vehicle or a destination, because the streets there are missing. The status is `RouteStatus::NotFound` then,
+and `RouteState::outdated` is set. The driver can go on over the next waypoints up to the destination, but the route is
+gone as soon as the vehicle leaves it, or if there is another destination.
 
 Tests
 =====

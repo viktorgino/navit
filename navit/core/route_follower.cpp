@@ -32,6 +32,11 @@ RouteFollower::RouteFollower(std::shared_ptr<const RouteLocator> locator, RouteP
     m_progress.onRoute = m_joined;
 }
 
+void RouteFollower::replaceRoute(std::shared_ptr<const RouteLocator> locator) {
+    m_locator = std::move(locator);
+    m_progress.route = m_locator->route()->number;
+}
+
 RouteFollower::State RouteFollower::update(RoutePosition position) {
     if (m_locator->route()->segments.empty()) return State::Left;
     forgetUnknownStreet(position);
@@ -85,6 +90,12 @@ void RouteFollower::forgetUnknownStreet(RoutePosition &position) const {
     if (!position.street || maps.empty() || find_map(maps, position.street->map)) return;
     position.street.reset();
     position.streetDirection = 0;
+    position.lostStreet = true;
+}
+
+/** Whether the vehicle drives against the direction of the route. Who knows its street compares that one instead. */
+bool RouteFollower::isOpposite(const RoutePosition &position, std::optional<int> heading) {
+    return position.lostStreet && position.heading && heading && angle_between(*position.heading, *heading) > 120;
 }
 
 double RouteFollower::distanceTo(const RouteProgress &progress, Point2i point) const {
@@ -113,8 +124,10 @@ std::optional<RouteProgress> RouteFollower::find(const RoutePosition &position, 
     const bool hasStreets = route.segments.front().item.map != MapId::None;
     const std::optional<ItemRef> street = hasStreets ? position.street : std::nullopt;
     const auto search = [&](double distance) {
-        return m_locator->find(
+        std::optional<RouteProgress> ret = m_locator->find(
             m_progress, position.point, street, tolerance(street), hasStreets ? position.streetDirection : 0, distance);
+        if (ret && isOpposite(position, headingAt(*ret))) ret.reset();
+        return ret;
     };
 
     const double toWaypoint = distanceToWaypoint();
@@ -139,8 +152,9 @@ bool RouteFollower::isJustBehind(const RoutePosition &position) const {
         if (position.street && segment.item != *position.street) continue;
         if (position.streetDirection && segment.direction != position.streetDirection) continue;
         const std::optional<ClosestPoint> closest = closest_point(segment.coords, position.point);
-        if (closest && map_distance(route.pro, closest->point, position.point) < tolerance(position.street))
-            return true;
+        if (!closest || map_distance(route.pro, closest->point, position.point) >= tolerance(position.street)) continue;
+        const auto point = static_cast<std::size_t>(closest->segment);
+        if (!isOpposite(position, bearing(segment.coords[point], segment.coords[point + 1]))) return true;
     }
     return false;
 }

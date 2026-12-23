@@ -19,7 +19,10 @@ struct RoutePosition {
     /** Where the vehicle drives to in degrees, nothing if it isn't known because the vehicle stands */
     std::optional<int> heading = std::nullopt;
     double confidence = 0; /**< How sure the street is, see TrackingUpdate::confidence */
-    bool certain = false;  /**< The user has set it, so there is nothing to wait for */
+    /** The street isn't known because there are other maps now, or because the route is still on the last ones. The
+     * vehicle is on one anyway, and only the heading tells its direction there. */
+    bool lostStreet = false;
+    bool certain = false; /**< The user has set it, so there is nothing to wait for */
 
     bool operator==(const RoutePosition &) const = default;
 };
@@ -68,6 +71,9 @@ class NAVIT_CORE_EXPORT RouteFollower {
      */
     const RouteProgress &progress() const { return m_progress; }
 
+    /** Go on at the same place of a route that has the same segments, see skip_waypoint() */
+    void replaceRoute(std::shared_ptr<const RouteLocator> locator);
+
    private:
     std::shared_ptr<const RouteLocator> m_locator;
     RouteProgress m_progress;
@@ -81,5 +87,6 @@ class NAVIT_CORE_EXPORT RouteFollower {
     double distanceToWaypoint() const;
     std::optional<RouteProgress> find(const RoutePosition &position, double ahead) const;
     bool isJustBehind(const RoutePosition &position) const;
+    static bool isOpposite(const RoutePosition &position, std::optional<int> heading);
     std::optional<int> headingAt(const RouteProgress &progress) const;
 };

@@ -92,6 +92,10 @@ class TestMapCollection : public QObject {
 
     /** Streets that are far away from the other ones */
     static std::vector<Way> village() { return {{"Village Road", {{50000, 0}, {51000, 0}}}}; }
+    /** The next town, so close that the closest streets there could be used by mistake */
+    static std::vector<Way> neighbour() { return {{"Neighbour Road", {{3500, 0}, {3500, 1000}, {5000, 2000}}}}; }
+    /** Only the south of the town is on this map, but not the destination */
+    static std::vector<Way> south() { return {{"Main Road", {{0, 0}, {0, 1000}}}, {"", {{0, 1000}, {300, 1000}}}}; }
 
     struct Car {
         Router router;
@@ -253,12 +257,15 @@ class TestMapCollection : public QObject {
     }
 
     void staysOnTheLastRouteIfThereIsNone_data() {
-        QTest::addColumn<bool>("hasMap");
-        QTest::newRow("no map") << false;
-        QTest::newRow("a map of another region") << true;
+        QTest::addColumn<std::vector<Way>>("streets");
+        QTest::newRow("no map") << std::vector<Way>();
+        QTest::newRow("a map of another region") << village();
+        QTest::newRow("a map of the next town") << neighbour();
+        QTest::newRow("a map without the destination") << south();
     }
     void staysOnTheLastRouteIfThereIsNone() {
-        QFETCH(bool, hasMap);
+        QFETCH(std::vector<Way>, streets);
+        const bool hasMap = !streets.empty();
         const auto counts = std::make_shared<Counts>();
         const MapOptions options = write("stay.txt", town());
         Car car(MapCollection({WatchedMap::open(options, counts)}), this->car());
@@ -270,13 +277,14 @@ class TestMapCollection : public QObject {
 
         QSignalSpy routes(&car.router, &Router::routeChanged), told(&car.navigation, &Navigation::statusChanged);
         const MapCollection empty(
-            hasMap ? std::vector{WatchedMap::open(write("village.txt", village()), counts)} : std::vector<Map>());
+            hasMap ? std::vector{WatchedMap::open(write("other.txt", streets), counts)} : std::vector<Map>());
         car.use(empty);
         car.wait();
         /* like for a destination that can't be reached */
         QCOMPARE(car.state().status, RouteStatus::NotFound);
         QCOMPARE(told.back()[0].value<NavigationStatus>(), NavigationStatus::NoRoute);
         QCOMPARE(car.state().route, route);
+        QVERIFY(car.state().outdated);
         QCOMPARE(routes.size(), 0);
         QCOMPARE(car.navigation.nextManeuver()->action, ManeuverAction::Right);
         QCOMPARE(car.prompts, before);
@@ -302,6 +310,99 @@ class TestMapCollection : public QObject {
         car.wait();
         QCOMPARE(car.state().status, RouteStatus::Done);
         QVERIFY(car.state().route != route);
+        QVERIFY(!car.state().outdated);
+    }
+
+    /** The rest of the way is still known */
+    void goesOnAfterAWaypoint_data() {
+        QTest::addColumn<bool>("isWaiting");
+        QTest::newRow("there is no route") << false;
+        QTest::newRow("the route is being calculated") << true;
+    }
+    void goesOnAfterAWaypoint() {
+        QFETCH(bool, isWaiting);
+        const MapOptions options = write("stop.txt", town());
+        Car car(MapCollection::open({options}), this->car());
+        car.drive(0, 100, 0);
+        /* the vehicle turns around at the second one */
+        car.router.setDestinations(
+            {{at(0, 500), projection_mg, {}}, {at(0, 1400), projection_mg, {}}, {at(500, 1000), projection_mg, {}}});
+        car.wait();
+        const auto route = car.state().route;
+        car.prompts.clear();
+        car.use({});
+        if (!isWaiting) car.wait();
+
+        int reached = 0;
+        const auto drive = [&](double east, double north, double direction) {
+            car.drive(east, north, direction);
+            if (car.router.destinationReached() == 1) {
+                ++reached;
+                car.router.removeWaypoint();
+                QCOMPARE(car.router.destinationReached(), 0);
+            }
+            if (!isWaiting || reached) car.wait();
+            QVERIFY(car.router.hasPath());
+        };
+        const auto hasFailed = [] { return QTest::currentTestFailed(); };
+        for (int north = 110; north <= 700 && !hasFailed(); north += 14) drive(0, north, 0);
+        if (hasFailed()) return;
+        QCOMPARE(reached, 1);
+        QCOMPARE(car.router.destinationCount(), 2);
+        QCOMPARE(car.state().status, RouteStatus::NotFound);
+        QVERIFY(car.state().outdated);
+        QVERIFY(car.state().progress.onRoute);
+        QCOMPARE(car.state().route->waypoints, car.router.destinations());
+        QCOMPARE(car.state().route->segments.back().coords.back(), route->segments.back().coords.back());
+        QVERIFY(std::abs(car.state().progress.remainingDistance - (700 + 400 + 500)) < 20);
+        QCOMPARE(car.navigation.nextManeuver()->action, ManeuverAction::Waypoint);
+        QCOMPARE(car.navigation.maneuvers().size(), 3);
+
+        for (int north = 714; north <= 1390; north += 14) drive(0, north, 0);
+        QCOMPARE(reached, 2);
+        const std::optional<Maneuver> next = car.navigation.nextManeuver();
+        QVERIFY(next->action == ManeuverAction::UTurnLeft || next->action == ManeuverAction::UTurnRight);
+        QCOMPARE(next->streetName, "Main Road");
+        for (int north = 1390; north >= 1000; north -= 14) drive(0, north, 180);
+        for (int east = 10; east <= 480; east += 14) {
+            drive(east, 1000, 90);
+            if (car.router.destinationReached() == 2) break;
+        }
+        QCOMPARE(car.router.destinationReached(), 2);
+        QCOMPARE(car.prompts.count("You have reached your waypoint"), 2);
+        QCOMPARE(car.prompts.last(), "You have reached your destination");
+    }
+
+    /** The driver was told to turn around, and it has to stay like that */
+    void knowsWhereTheVehicleDrives_data() {
+        QTest::addColumn<int>("swaps");
+        QTest::addColumn<bool>("hasMap");
+        QTest::newRow("same maps") << 0 << true;
+        QTest::newRow("once") << 1 << true;
+        QTest::newRow("twice") << 2 << true;
+        QTest::newRow("many times") << 6 << true;
+        QTest::newRow("no map") << 1 << false;
+    }
+    void knowsWhereTheVehicleDrives() {
+        QFETCH(int, swaps);
+        QFETCH(bool, hasMap);
+        const MapOptions options = write(
+            "turn.txt", {{"Main Road", {{0, -1000}, {0, 0}}},
+                         {"Main Road", {{0, 0}, {0, 600}}},
+                         {"West Road", {{0, 0}, {-1000, 0}}}});
+        Car car(MapCollection::open({options}), this->car());
+        car.drive(0, 150, 0);
+        car.goTo(-900, 0);
+        QVERIFY(car.state().route->startReverse);
+        for (int i = 0; i < 8; ++i) {
+            if (i > 0 && i <= swaps) car.use(hasMap ? MapCollection::open({options}) : MapCollection());
+            /* it still drives into the wrong direction */
+            car.drive(0, 154 + i * 2, 0);
+            car.wait();
+            QVERIFY(car.state().route->startReverse);
+            QCOMPARE(car.navigation.nextManeuver()->action, ManeuverAction::UTurnLeft);
+        }
+        QCOMPARE(car.prompts, QStringList{"Make a U-turn"});
     }
 
     /** Something else than another map: the old route is of no use then */
@@ -431,6 +532,72 @@ class TestMapCollection : public QObject {
         wait();
         QCOMPARE(router.result()->cost, cost);
         QCOMPARE(router.routes().size(), before.size());
+    }
+
+    /** Another map of the route was switched off in the settings, that doesn't matter for the choice */
+    void keepsTheChoiceIfAMapIsSwitchedOff() {
+        const auto network = StreetNetwork::random(3, 30);
+        const Map map(network, {}), empty(std::make_shared<StreetNetwork>(), {});
+        Router router;
+        router.setAlternatives(2);
+        router.setMaps(MapCollection({map, empty}));
+        router.setProfile(car());
+        router.setPosition(network->middle(3), projection_mg);
+        router.setDestination({network->middle(static_cast<int>(network->streets().size()) / 3), projection_mg, {}});
+        const auto wait = [&] {
+            for (int i = 0; i < 4; ++i) {
+                router.waitForIdle();
+                QCoreApplication::processEvents();
+            }
+        };
+        wait();
+        const auto routes = router.routes();
+        QCOMPARE_GE(routes.size(), std::size_t(2));
+        Map(empty).setActive(false);
+        router.setOptions({.avoid = RoadKind::Unpaved});
+        QVERIFY(router.isRunning());
+        QVERIFY(router.chooseRoute(routes[1]->number));
+        wait();
+        const auto streets = [](const RouteResult &route) {
+            std::vector<ItemRef> ret;
+            for (const RouteSegment &segment : route.segments) ret.push_back(segment.item);
+            return ret;
+        };
+        QCOMPARE(streets(*router.result()), streets(*routes[1]));
+
+        /* nothing is left to choose without the streets */
+        Map(map).setActive(false);
+        const auto last = router.routes();
+        QCOMPARE_GE(last.size(), std::size_t(2));
+        router.setOptions({.avoid = RoadKind::Motorway}); /* needs a new graph */
+        wait();
+        QCOMPARE(router.state().status, RouteStatus::NotFound);
+        QVERIFY(!router.hasPath());
+        QVERIFY(router.routes().empty());
+        for (const auto &route : last) QVERIFY(!router.chooseRoute(route->number));
+    }
+
+    /** The driver may want to go on with it. No other one is left then. */
+    void hasOnlyTheLastRouteIfThereIsNone() {
+        const auto network = StreetNetwork::random(3, 30);
+        Router router;
+        router.setAlternatives(2);
+        router.setMaps(MapCollection({Map(network, {})}));
+        router.setProfile(car());
+        router.setPosition(network->middle(3), projection_mg, false);
+        router.setDestination(
+            {network->middle(static_cast<int>(network->streets().size()) / 3), projection_mg, {}}, false);
+        const auto routes = router.routes();
+        QCOMPARE_GE(routes.size(), std::size_t(2));
+        router.setMaps({});
+        router.setTrafficPenalties({{.item = routes[0]->segments[2].item, .delay = 10}});
+        router.waitForIdle();
+        QCoreApplication::processEvents();
+        QCOMPARE(router.state().status, RouteStatus::NotFound);
+        QCOMPARE(router.result(), routes[0]);
+        QCOMPARE(router.routes(), std::vector{routes[0]});
+        QVERIFY(!router.chooseRoute(routes[1]->number));
+        QVERIFY(router.chooseRoute(routes[0]->number));
     }
 
 #pragma endregion

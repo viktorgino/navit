@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <utility>
 
@@ -20,6 +21,9 @@ constexpr double kRetryDistance = 100.0;
 constexpr int kStayOnChosen = 50;
 /** The same when the vehicle has left it. Coming back is good, but the driver may have changed his mind. */
 constexpr int kReturnToChosen = 20;
+/** How much farther a route on new maps may be from the vehicle or from a destination than the last one, in meters.
+ * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
+constexpr double kMaxFarther = 200;
 
 }  // namespace
 
@@ -58,6 +62,7 @@ void Router::setMaps(MapCollection maps) {
         m_position->street.reset();
         m_position->streetDirection = 0;
         m_position->confidence = 0;
+        m_position->lostStreet = true;
     }
     /* the choice stays if the new maps have all of its streets */
     if (m_chosen && !std::ranges::all_of(m_chosen->segments, [this](const RouteSegment &segment) {
@@ -80,9 +85,30 @@ void Router::dropGraph() {
     if (old) m_pool.start([graph = std::move(old)] {});
 }
 
-bool Router::hasMapsOf(const RouteResult &route) const {
-    const std::vector<Map> current = m_maps.maps(MapUse::Route);
-    return std::ranges::all_of(route.maps, [&](const Map &map) { return find_map(current, map.id()); });
+bool Router::isOnOldMaps(const RouteResult &route) const {
+    return !std::ranges::all_of(route.maps, [this](const Map &map) { return m_maps.contains(map.id()); });
+}
+
+bool Router::leadsElsewhere(const RouteResult &route) const {
+    const RouteState last = state();
+    if (route.segments.empty() || last.route->segments.empty() || route.pro != last.route->pro) return false;
+    const auto isFarther = [&](double distance, double lastDistance) { return distance > lastDistance + kMaxFarther; };
+    if (m_position && isFarther(
+                          map_distance(m_pro, m_start.point, route.start().position),
+                          map_distance(m_pro, m_position->point, last.progress.position)))
+        return true;
+    /* how far the end of a leg is from its destination */
+    const auto distances = [this](const RouteResult &r) {
+        std::vector<double> ret(m_waypoints.size(), 0);
+        for (const RouteSegment &segment : r.segments) {
+            const auto leg = static_cast<std::size_t>(segment.legIndex);
+            if (leg >= ret.size() || segment.coords.empty()) continue;
+            const RouteWaypoint &place = m_waypoints[leg];
+            ret[leg] = map_distance(m_pro, segment.coords.back(), convert_projection(place.point, place.pro, m_pro));
+        }
+        return ret;
+    };
+    return !std::ranges::equal(distances(route), distances(*last.route), std::not_fn(isFarther));
 }
 
 void Router::setProjection(projection pro) {
@@ -144,6 +170,7 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
         position.heading = std::lround(update.matchedDirection) + (update.streetDirection < 0 ? 180 : 0);
     else if (update.speed > 0)
         position.heading = std::lround(update.direction);
+    position.lostStreet = !position.street && isOnOldMaps(*result());
     updatePosition(position, async);
 }
 
@@ -236,10 +263,26 @@ void Router::removeWaypoint(bool async) {
     std::vector<RouteWaypoint> next = m_waypoints;
     next.erase(next.begin());
     /* the driver goes on with the same route when he has reached one, he doesn't have to choose again */
-    if (destinationReached())
+    const int reached = destinationReached();
+    if (reached == 1 && !next.empty() && isOnOldMaps(*result()))
+        passWaypoint(std::move(next), async);
+    else if (reached)
         changeDestinations(std::move(next), async);
     else
         setDestinations(std::move(next), async);
+}
+
+void Router::passWaypoint(std::vector<RouteWaypoint> next, bool async) {
+    cancel();
+    m_waypoints = std::move(next);
+    RouteResult route = skip_waypoint(*result());
+    route.number = ++m_lastNumber;
+    auto locator = std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
+    RouteFollower follower = m_follower;
+    follower.replaceRoute(locator);
+    if (!useRoute(std::move(locator), std::move(follower))) return;
+    emit progressChanged(state().progress);
+    if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Maps, true, async);
 }
 
 void Router::removeNthWaypoint(int index, bool async) {
@@ -322,7 +365,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
 }
 
 void Router::triggerUpdate(Reason reason, bool rebuildGraph, bool async) {
-    if (reason == Reason::Costs && !hasMapsOf(*result())) reason = Reason::Maps;
+    if (reason == Reason::Costs && isOnOldMaps(*result())) reason = Reason::Maps;
     m_pending = std::max(m_pending.value_or(reason), reason);
     /* the driver hasn't seen them yet, or he can still choose one */
     if (m_alternativesCanceled || (reason == Reason::Costs && !m_others.empty())) m_wantsAlternatives = true;
@@ -376,12 +419,18 @@ void Router::applyRoute(Calculated calculated, bool async) {
         /* the old one is destroyed later, without the lock */
         m_graph.swap(calculated.graph);
     }
-    /* it shouldn't keep maps open that aren't used any more, and the new route is like it or better */
-    if (m_chosen && !hasMapsOf(*m_chosen)) m_chosen = route->segments.empty() ? nullptr : route;
-    if (isForMaps && route->status == RouteStatus::NotFound && hasPath()) {
+    if (isForMaps && hasPath() && (route->status == RouteStatus::NotFound || leadsElsewhere(*route))) {
+        {
+            std::lock_guard lock(m_mutex);
+            m_outdated = true;
+        }
+        const bool hasOtherRoutes = updateRoutes();
         setStatus(RouteStatus::NotFound);
+        if (hasOtherRoutes) emit routesChanged();
         return;
     }
+    /* it shouldn't keep maps open that aren't used any more, and the new route is like it or better */
+    if (m_chosen && isOnOldMaps(*m_chosen)) m_chosen = route->segments.empty() ? nullptr : route;
     RouteFollower follower(calculated.route, m_start);
     /* the vehicle has moved during the calculation */
     const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
@@ -399,9 +448,11 @@ void Router::applyRoute(Calculated calculated, bool async) {
 
 bool Router::useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower) {
     const std::shared_ptr<const RouteResult> route = locator->route();
+    const bool isOld = isOnOldMaps(*route);
     m_follower = std::move(follower);
     {
         std::lock_guard lock(m_mutex);
+        m_outdated &= isOld;
         m_locator.swap(locator);
         m_progress = m_follower.progress();
         m_status = route->status;
@@ -492,11 +543,12 @@ bool Router::chooseRoute(uint64_t number, bool async) {
     const std::vector<std::shared_ptr<const RouteResult>> all = routes();
     const auto route = std::ranges::find(all, number, &RouteResult::number);
     if (route == all.end()) return false;
+    const auto other =
+        std::ranges::find_if(m_others, [&](const Alternative &a) { return a.locator->route() == *route; });
+    if (*route != result() && other == m_others.end()) return false;
     m_chosen = route == all.begin() ? nullptr : *route;
 
     if (*route != result()) {
-        const auto other =
-            std::ranges::find_if(m_others, [&](const Alternative &a) { return a.locator->route() == *route; });
         Alternative next = *other;
         if (m_pending == Reason::LeftRoute) {
             /* the vehicle isn't on the current one any more */
@@ -515,7 +567,7 @@ bool Router::chooseRoute(uint64_t number, bool async) {
         emit progressChanged(state().progress);
     }
     /* the calculation that is running doesn't know what was chosen */
-    if (m_pending == Reason::Costs) triggerUpdate(Reason::Costs, false, async);
+    if (m_pending == Reason::Costs || m_pending == Reason::Maps) triggerUpdate(*m_pending, false, async);
     return true;
 }
 
@@ -526,7 +578,7 @@ std::shared_ptr<const RouteResult> Router::result() const {
 
 RouteState Router::state() const {
     std::lock_guard lock(m_mutex);
-    return {m_locator->route(), m_progress, m_status};
+    return {m_locator->route(), m_progress, m_status, m_outdated};
 }
 
 std::shared_ptr<const RouteGraph> Router::graph() const {

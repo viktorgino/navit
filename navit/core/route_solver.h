@@ -113,6 +113,7 @@ class NAVIT_CORE_EXPORT RouteSolver {
         Point2i target, const std::optional<ItemRef> &street = std::nullopt, RoadKinds without = {}) const;
     std::optional<Endpoint> findDestination(Point2i target) const;
     Endpoint endpointAt(uint32_t edge, const ClosestPoint &place) const;
+    int startDirection(const Endpoint &start) const;
 
     /** A way of the search along a street */
     struct Move {
