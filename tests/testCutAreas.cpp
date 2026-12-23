@@ -77,9 +77,13 @@ class TestCutAreas : public QObject {
      * @param rounding What is on the cut is up to one unit beside it
      */
     static std::shared_ptr<MemoryMap> makeMap(bool cut, int overlap = 0, bool rounding = false) {
+        return makeMap(areas(), cut, overlap, rounding);
+    }
+    static std::shared_ptr<MemoryMap> makeMap(
+        const std::vector<MemoryMap::Item> &areas, bool cut, int overlap = 0, bool rounding = false) {
         auto map = std::make_shared<MemoryMap>(projection_mg, false);
         if (!cut) {
-            for (MemoryMap::Item &area : areas()) map->add(std::move(area));
+            for (const MemoryMap::Item &area : areas) map->add(area);
             return map;
         }
         constexpr int far = 2000, limit = std::numeric_limits<int>::max();
@@ -87,7 +91,7 @@ class TestCutAreas : public QObject {
             {-far, cut_lines[0]}, {cut_lines[0], cut_lines[1]}, {cut_lines[1], far}};
         int number = 0;
         const auto shift = [&] { return rounding ? number++ % 3 - 1 : 0; };
-        for (const MemoryMap::Item &area : areas()) {
+        for (const MemoryMap::Item &area : areas) {
             CoordRect bounds = CoordRect::at(area.points.front());
             for (const Point2i &p : area.points) bounds.extend(p);
             for (const auto &[left, right] : tiles) {
@@ -326,6 +330,40 @@ class TestCutAreas : public QObject {
         save(dashed_cut, name + ", dashed");
         QCOMPARE_GT(differences(dashed_cut, filled), 1000);
         QCOMPARE(differences(dashed_cut, filled, 5), 0);
+    }
+
+    /** The real border can be where the area is cut at another place. With an overlap it isn't lost. */
+    void keepsABorderAlongTheCut_data() {
+        QTest::addColumn<bool>("tiles");
+        QTest::addColumn<int>("offset");
+        for (const bool tiles : {false, true}) {
+            for (const int offset : {-2, -1, 0, 1, 2})
+                QTest::addRow("%s, %d", tiles ? "GPU" : "CPU", offset) << tiles << offset;
+        }
+    }
+    void keepsABorderAlongTheCut() {
+        QFETCH(bool, tiles);
+        QFETCH(int, offset);
+        /* a square without two of its corners, their borders are along all of the lines */
+        const int low = cut_lines[0] + offset, high = cut_lines[1] + offset;
+        const std::vector<MemoryMap::Item> area = {
+            {.type = type_poly_park,
+             .points = moved(
+                 {{low, -500},
+                  {500, -500},
+                  {500, high},
+                  {high, high},
+                  {high, 500},
+                  {-500, 500},
+                  {-500, low},
+                  {low, low}})}};
+        const std::unique_ptr<Layout> solid = makeLayout(solid_line);
+        QVERIFY(solid);
+        const QImage expected = draw(tiles, makeMap(area, false), *solid),
+                     actual = draw(tiles, makeMap(area, true, 40), *solid);
+        save(actual, QTest::currentDataTag() + QString(", along the cut"));
+        const int missing = missingPixels(actual, expected) + missingPixels(expected, actual);
+        QVERIFY2(missing <= 10, qPrintable(QString("%1 pixels are different").arg(missing)));
     }
 
     void namesAreOnlyAtTheBorder_data() { looksLikeOneArea_data(); }

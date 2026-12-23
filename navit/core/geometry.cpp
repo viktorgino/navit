@@ -101,7 +101,7 @@ int distance_squared(Point2i a, Point2i b) {
     return is_small(dx) && is_small(dy) ? static_cast<int>(dx * dx + dy * dy) : INT_MAX;
 }
 
-std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area) {
+std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area, const CoordRect &bounds) {
     std::vector<PointList> ret;
     bool continues = false; /* the last part ends where the segment begins */
     for (std::size_t i = 1; i < line.size(); i++) {
@@ -109,10 +109,11 @@ std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRe
         if (a == b) continue;
         /* the part of the segment that is inside, from 0 to 1 */
         double from = 0, to = 1;
-        const auto clip = [&](double begin, double end, double min, double max) {
+        const auto clip = [&](double begin, double end, double min, double max, double lowest, double highest) {
             const auto is_along = [&](double side) { return std::abs(begin - side) <= 1 && std::abs(end - side) <= 1; };
+            const bool is_cut = (lowest >= min - 1 && is_along(min)) || (highest <= max + 1 && is_along(max));
             const double delta = end - begin;
-            if (is_along(min) || is_along(max) || (delta == 0 && (begin < min || begin > max)))
+            if (is_cut || (delta == 0 && (begin <= min || begin > max)))
                 to = 0;
             else if (delta != 0) {
                 const double t0 = (min - begin) / delta, t1 = (max - begin) / delta;
@@ -120,8 +121,8 @@ std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRe
                 to = std::min(to, std::max(t0, t1));
             }
         };
-        clip(a.x, b.x, area.left, area.right);
-        clip(a.y, b.y, area.bottom, area.top);
+        clip(a.x, b.x, area.left, area.right, bounds.left, bounds.right);
+        clip(a.y, b.y, area.bottom, area.top, bounds.bottom, bounds.top);
         const auto at = [&](double t) {
             return Point2i{
                 static_cast<int>(std::lround(a.x + t * (static_cast<double>(b.x) - a.x))),

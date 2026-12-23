@@ -121,9 +121,14 @@ std::optional<CutBorder> MapItem::cutBorder() {
     if (!type().isArea()) return std::nullopt;
     const std::optional<CoordRect> cut = m_reader->cutAt();
     if (!cut) return std::nullopt;
+    const std::span<const Point2i> coords = read();
+    if (coords.empty()) return CutBorder();
+    /* the holes are inside of it */
+    CoordRect bounds = CoordRect::at(coords.front());
+    for (const Point2i &c : coords) bounds.extend(c);
     /* before the projection is changed: the sides of the rectangle may not be straight in another one */
     const auto add = [&](std::span<const Point2i> line, std::vector<PointList> &result) {
-        for (PointList &part : parts_inside(line, *cut)) {
+        for (PointList &part : parts_inside(line, *cut, bounds)) {
             if (m_map_pro != m_pro) {
                 for (Point2i &p : part) p = convert_projection(p, m_map_pro, m_pro);
             }
@@ -131,7 +136,7 @@ std::optional<CutBorder> MapItem::cutBorder() {
         }
     };
     CutBorder ret;
-    add(read(), ret.outline);
+    add(coords, ret.outline);
     forEachHole([&](std::span<const Point2i> hole) { add(hole, ret.holes); });
     return ret;
 }

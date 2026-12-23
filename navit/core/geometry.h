@@ -30,10 +30,16 @@ int distance_squared(Point2i a, Point2i b);
 /**
  * @brief Get the parts of a line that are inside of a rectangle
  *
- * What runs along a side of it isn't part of them, also if it is one unit beside it because of rounding. If the line is
- * closed, the place where it begins doesn't divide a part.
+ * What runs along a side of it was cut off there and isn't part of them, also if it is one unit beside it because of
+ * rounding. But if something goes further than that side, it was cut somewhere behind it. Then a line along the side is
+ * a real one. It is inside if it runs exactly along the right or the top side, but not at the left or the bottom one,
+ * so that only one of two neighbours has it.
+ *
+ * If the line is closed, the place where it begins doesn't divide a part.
+ *
+ * @param bounds Around everything that was cut together with the line
  */
-std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area);
+std::vector<PointList> parts_inside(std::span<const Point2i> line, const CoordRect &area, const CoordRect &bounds);
 
 struct ClosestPoint {
     Point2i point;

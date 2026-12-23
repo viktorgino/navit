@@ -358,6 +358,13 @@ class TestCoord : public QObject {
         QCOMPARE(closest_point(same, {berlin.x + 3, berlin.y + 4})->distance_squared, 25);
     }
 
+    /** All of the area is in the line */
+    static std::vector<PointList> partsInside(const PointList &line, const CoordRect &area) {
+        CoordRect bounds = line.empty() ? CoordRect() : CoordRect::at(line.front());
+        for (const Point2i &p : line) bounds.extend(p);
+        return parts_inside(line, area, bounds);
+    }
+
     /** Where an area was cut at a tile, see ItemReader::cutAt() */
     void findsTheBorderOfACutArea_data() {
         QTest::addColumn<PointList>("line");
@@ -403,12 +410,12 @@ class TestCoord : public QObject {
     void findsTheBorderOfACutArea() {
         QFETCH(PointList, line);
         QFETCH(std::vector<PointList>, parts);
-        QCOMPARE(parts_inside(line, {0, 0, 100, 100}), parts);
+        QCOMPARE(partsInside(line, {0, 0, 100, 100}), parts);
         /* the direction of the line doesn't matter */
         std::ranges::reverse(line);
         std::ranges::reverse(parts);
         for (PointList &part : parts) std::ranges::reverse(part);
-        QCOMPARE(parts_inside(line, {0, 0, 100, 100}), parts);
+        QCOMPARE(partsInside(line, {0, 0, 100, 100}), parts);
     }
 
     /** A side where nothing was cut is far away, the area can end where the others were cut */
@@ -416,9 +423,54 @@ class TestCoord : public QObject {
         const PointList line = {{0, 20}, {100, 20}, {100, 80}, {0, 80}, {0, 20}};
         constexpr int far = std::numeric_limits<int>::max();
         QCOMPARE(
-            parts_inside(line, {0, -far, far, far}),
-            (std::vector<PointList>{{{0, 20}, {100, 20}, {100, 80}, {0, 80}}}));
-        QCOMPARE(parts_inside(line, {-far, -far, far, far}), std::vector<PointList>{line});
+            partsInside(line, {0, -far, far, far}), (std::vector<PointList>{{{0, 20}, {100, 20}, {100, 80}, {0, 80}}}));
+        QCOMPARE(partsInside(line, {-far, -far, far, far}), std::vector<PointList>{line});
+    }
+
+    /** An area with a corner cut out, that has its border along the side between two tiles. They overlap by 40 units.
+     */
+    void onlyOneTileKeepsABorderAlongTheCut_data() {
+        QTest::addColumn<int>("offset");
+        QTest::addColumn<bool>("is_left");
+        QTest::newRow("before it") << -2 << true;
+        QTest::newRow("one unit before it") << -1 << true;
+        QTest::newRow("on it") << 0 << true;
+        QTest::newRow("one unit behind it") << 1 << false;
+        QTest::newRow("behind it") << 2 << false;
+    }
+    void onlyOneTileKeepsABorderAlongTheCut() {
+        QFETCH(int, offset);
+        QFETCH(bool, is_left);
+        const int x = 100 + offset;
+        const PointList left = {{10, 10}, {140, 10}, {140, 40}, {x, 40}, {x, 90}, {10, 90}, {10, 10}},
+                        right = {{60, 10}, {190, 10}, {190, 40}, {x, 40}, {x, 90}, {60, 90}, {60, 10}};
+        const auto has_border = [&](const PointList &line, const CoordRect &area, bool swapped) {
+            const auto swap = [&](Point2i p) { return swapped ? Point2i{p.y, p.x} : p; };
+            PointList points = line;
+            for (Point2i &p : points) p = swap(p);
+            const CoordRect rect = swapped ? CoordRect{area.bottom, area.left, area.top, area.right} : area;
+            const PointList border = {swap({x, 40}), swap({x, 90})};
+            return std::ranges::any_of(partsInside(points, rect), [&](const PointList &part) {
+                return !std::ranges::search(part, border).empty();
+            });
+        };
+        for (const bool swapped : {false, true}) {
+            QCOMPARE(has_border(left, {0, 0, 100, 100}, swapped), is_left);
+            QCOMPARE(has_border(right, {100, 0, 200, 100}, swapped), !is_left);
+        }
+        /* the border of a hole doesn't go further than the side, but the area around it does */
+        const PointList hole = {{50, 40}, {x, 40}, {x, 90}, {50, 90}, {50, 40}};
+        const auto length = [&](const CoordRect &area, const CoordRect &bounds) {
+            int ret = 0;
+            for (const PointList &part : parts_inside(hole, area, bounds)) {
+                for (std::size_t i = 1; i < part.size(); i++) {
+                    if (part[i - 1].x == x && part[i].x == x) ret += std::abs(part[i].y - part[i - 1].y);
+                }
+            }
+            return ret;
+        };
+        QCOMPARE(length({0, 0, 100, 100}, {10, 10, 140, 95}), is_left ? 50 : 0);
+        QCOMPARE(length({100, 0, 200, 100}, {60, 10, 190, 95}), is_left ? 0 : 50);
     }
 
     void simplifiesLines() {

@@ -156,7 +156,11 @@ class ItemReader {
      * there because of that: it is filled like the rest of the area, but gets no outline and no name.
      *
      * A side at which this area wasn't cut has to be further away (up to the largest number). Otherwise the outline
-     * would be missing where the area really ends exactly on that side.
+     * would be missing where the area really ends on that side, or one unit beside it.
+     *
+     * It is better if the parts overlap, so that they go more than one unit further than the sides where they were cut.
+     * Then a border along such a side can be told from the cut, and is kept by one of the two neighbours. For that both
+     * need the same coordinates for it, and this has to be the rectangle without the overlap.
      *
      * @return In the projection of the map like coords(), nothing if the item is a whole area
      */
