@@ -158,7 +158,8 @@ SeaMerger::SeaMerger(std::vector<Source> sources, const CoordRect &area, int ord
     : ItemReader(nullptr),
       m_sources(std::move(sources)),
       m_area(area),
-      m_land_level(std::clamp(order + 4, 0, max_land_level)) {
+      m_land_level(std::clamp(order + 4, 0, max_land_level)),
+      m_coast_level(std::clamp(order + 6, 0, max_land_level)) {
     m_item.type = type_poly_water_tiled;
 }
 
@@ -246,22 +247,25 @@ SeaMerger::Sea SeaMerger::decide(const SeaSquare &square, const std::vector<cons
     /* small squares of sea are next to a coast of the map, so that it knows more about them than about large ones */
     const bool is_near_coast =
         std::ranges::any_of(polygons, [](const Polygon *polygon) { return polygon->square->level > max_land_level; });
-    const SeaSquare surroundings = square.ancestor(std::min(square.level, std::max(m_land_level, square.level - 2)));
+    const SeaSquare surroundings =
+        square.ancestor(std::min(square.level, std::clamp(square.level - 2, m_land_level, m_coast_level)));
+    const auto sea_of = [&](std::size_t source) { return std::ranges::find(polygons, source, &Polygon::source); };
     bool is_known = true, is_land = false;
-    for (std::size_t source = 0; source < m_sources.size() && !is_land; source++) {
-        const auto sea = std::ranges::find(polygons, source, &Polygon::source);
-        std::optional<bool> has_land;
-        if (sea == polygons.end()) {
-            has_land = is_near_coast ? hasLand(source, square, min_count_at_coast) : hasLand(source, surroundings, 1);
-        }
-        else {
-            /* small ones can really have a bridge or a pier with everything that is on it */
-            const int sea_level = (*sea)->square->level;
-            if (sea_level > max_land_level) continue;
-            has_land = isFullOfLand(source, square.ancestor(std::max(surroundings.level, sea_level)));
-        }
+    const auto add = [&](std::optional<bool> has_land) {
         is_known &= has_land.has_value();
-        is_land = has_land.value_or(false);
+        is_land |= has_land.value_or(false);
+    };
+    for (std::size_t source = 0; source < m_sources.size() && !is_land; source++) {
+        if (sea_of(source) != polygons.end()) continue;
+        add(is_near_coast ? hasLand(source, square, min_count_at_coast) : hasLand(source, surroundings, 1));
+    }
+    /* this has to read much more, and most of the time the answer is known without it */
+    for (std::size_t source = 0; source < m_sources.size() && is_known && !is_land; source++) {
+        const auto sea = sea_of(source);
+        /* small squares can really have a bridge or a pier with everything that is on it, and if a square is small on
+         * the screen it isn't worth it */
+        if (sea == polygons.end() || (*sea)->square->level > m_coast_level) continue;
+        add(isFullOfLand(source, square.ancestor(std::max(surroundings.level, (*sea)->square->level))));
     }
     return is_land || !is_known ? Sea::None : Sea::All;
 }
@@ -322,6 +326,9 @@ std::optional<bool> SeaMerger::hasLand(std::size_t source, const SeaSquare &squa
  */
 std::optional<bool> SeaMerger::isFullOfLand(std::size_t source, const SeaSquare &square) {
     if (square.level == max_land_level) return hasLand(source, square, LandCounter::max_count);
+    /* most of them are in the open sea, this is enough to know it */
+    const std::optional<bool> has_anything = hasLand(source, square, 1);
+    if (!has_anything.value_or(false)) return has_anything;
     int places = 0;
     bool is_known = true;
     const int shift = max_land_level - square.level;

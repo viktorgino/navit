@@ -124,7 +124,8 @@ class SeaMerger : public ItemReader {
 
     std::vector<Source> m_sources;
     CoordRect m_area;
-    int m_land_level; /**< Of the squares in which land is counted, smaller ones are only used at the coast */
+    int m_land_level;  /**< Of the squares in which land is counted, smaller ones are only used at the coast */
+    int m_coast_level; /**< Of the smallest ones there, there are too many of them if the whole country is visible */
     std::vector<Polygon> m_polygons;
 
     std::vector<Question> m_questions; /**< What has to be counted before the sea is known */

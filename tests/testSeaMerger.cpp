@@ -363,6 +363,23 @@ class TestSeaMerger : public QObject {
         QCOMPARE(counter.count(west, 2000), std::optional(80));
     }
 
+    /** The whole coast of a country has thousands of small squares, but they are not visible then */
+    void readsLittleIfTheCountryIsVisible() {
+        const auto map = std::make_shared<MemoryMap>(), other = std::make_shared<MemoryMap>();
+        for (const SeaSquare &square : parts(region, 12)) map->addSea(square.child(0));
+        map->addLand(region.child(0).child(0));
+        other->addSea(region);
+        const std::vector<Map> maps = open({map, other});
+        const auto reads = [&](int order) {
+            const int before = map->reads + other->reads;
+            const std::vector<PointList> polygons = sea(maps, region, order);
+            return map->reads + other->reads - before;
+        };
+        const int all = reads(4);
+        QVERIFY2(all <= 8, qPrintable(QString::number(all)));
+        QVERIFY(reads(details) >= 16); /* here it has to be exact */
+    }
+
     /** Loading must not block the user interface, and must stop if the result isn't needed any more */
     void canBeInterrupted() {
         const std::vector<Map> maps = open({country(west), country(east)});
