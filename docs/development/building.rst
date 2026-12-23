@@ -73,6 +73,15 @@ how much memory they allocate. Use a build of the type ``Release`` or ``RelWithD
 It writes JSON, so that the results of two versions or of two computers can be compared. ``--list`` shows what can be
 measured. The test ``benchmark`` only checks that the program works.
 
+The program ``navit_tile_times`` measures how long it takes to build the tiles of the renderer from a map, and the memory
+that this needs. It compares maps of the same region in different formats: a binfile, or vector tiles with the ending
+``.pmtiles``. With ``--to`` it builds what a driver sees on the way, otherwise the tiles around the place from near to
+far:
+
+.. code-block:: bash
+
+    build/navit_tile_times --map wales.pmtiles --center 51.5135,-3.2280 --to 51.4700,-3.1500 --threads 4
+
 Options
 =======
 
