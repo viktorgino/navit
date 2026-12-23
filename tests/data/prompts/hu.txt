@@ -1,0 +1,252 @@
+Prompts in the language "hu", written by test_prompts
+
+A ROUTE
+ On the screen at the start:
+           1,0 km múlva forduljon balra, erre: Szent István krt.
+           2,1 km múlva a körforgalomban a második kijáraton hajtson ki, erre: 81
+           3,3 km múlva forduljon jobbra, Budapest, Tatabánya felé
+           4,5 km múlva soroljon be balra, erre: M1
+           8,9 km múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
+           9,3 km múlva forduljon jobbra, erre: Kossuth Lajos utca
+           9,9 km múlva forduljon balra, erre: Szent István krt.
+           10 km múlva megérkezik a köztes céljához
+           11 km múlva az útvonal 350 m távolságra ér véget az úti céljától
+ The voice, and how far the vehicle is:
+      0 m  Az útvonal innen 250 méter távolságra kezdődik
+      0 m  Egy kilométer múlva forduljon balra, erre: Szent István körút
+    540 m  500 méter múlva forduljon balra, erre: Szent István körút
+    840 m  200 méter múlva forduljon balra, erre: Szent István körút
+    990 m  Forduljon balra, erre: Szent István körút
+   1859 m  200 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1959 m  90 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2029 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2063 m  Forduljon jobbra, erre: 81 számú út
+   2279 m  Egy kilométer múlva forduljon jobbra, Budapest felé
+   2879 m  400 méter múlva forduljon jobbra, Budapest felé
+   3179 m  Forduljon jobbra, Budapest felé
+   3977 m  500 méter múlva soroljon be balra, erre: M1
+   4277 m  200 méter múlva soroljon be balra, erre: M1
+   4427 m  Soroljon be balra, erre: M1
+   6925 m  2 kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   7925 m  Egy kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   8625 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
+   8932 m  300 méter múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9077 m  200 méter múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9227 m  Forduljon jobbra, erre: Kossuth Lajos utca
+   9442 m  500 méter múlva forduljon balra, erre: Szent István körút
+   9742 m  200 méter múlva forduljon balra, erre: Szent István körút
+   9892 m  Forduljon balra, erre: Szent István körút
+   9949 m  500 méter múlva megérkezik a köztes céljához
+  10249 m  200 méter múlva megérkezik a köztes céljához
+  10399 m  Megérkezett a köztes céljához
+  10613 m  500 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
+  10913 m  200 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától
+  11063 m  Az útvonal 300 méter távolságra ér véget az úti céljától
+
+THE SAME ROUTE WITH MILES
+ On the screen at the start:
+           0,6 mi múlva forduljon balra, erre: Szent István krt.
+           1,3 mi múlva a körforgalomban a második kijáraton hajtson ki, erre: 81
+           2,0 mi múlva forduljon jobbra, Budapest, Tatabánya felé
+           2,8 mi múlva soroljon be balra, erre: M1
+           5,5 mi múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
+           5,8 mi múlva forduljon jobbra, erre: Kossuth Lajos utca
+           6,2 mi múlva forduljon balra, erre: Szent István krt.
+           6,5 mi múlva megérkezik a köztes céljához
+           6,9 mi múlva az útvonal 1100 ft távolságra ér véget az úti céljától
+ The voice, and how far the vehicle is:
+      0 m  Az útvonal innen 800 láb távolságra kezdődik
+      0 m  Háromnegyed mérföld múlva forduljon balra, erre: Szent István körút
+    540 m  Negyed mérföld múlva forduljon balra, erre: Szent István körút
+    840 m  700 láb múlva forduljon balra, erre: Szent István körút
+    990 m  Forduljon balra, erre: Szent István körút
+   1859 m  600 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   1959 m  300 láb múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2029 m  A körforgalomban a második kijáraton hajtson ki, erre: 81 számú út
+   2063 m  Forduljon jobbra, erre: 81 számú út
+   2279 m  Fél mérföld múlva forduljon jobbra, Budapest felé
+   2879 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
+   3179 m  Forduljon jobbra, Budapest felé
+   3977 m  Negyed mérföld múlva soroljon be balra, erre: M1
+   4277 m  700 láb múlva soroljon be balra, erre: M1
+   4427 m  Soroljon be balra, erre: M1
+   6925 m  Egy mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   7925 m  Fél mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
+   8625 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
+   8932 m  Negyed mérföld múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9077 m  600 láb múlva forduljon jobbra, erre: Kossuth Lajos utca
+   9227 m  Forduljon jobbra, erre: Kossuth Lajos utca
+   9442 m  Negyed mérföld múlva forduljon balra, erre: Szent István körút
+   9742 m  600 láb múlva forduljon balra, erre: Szent István körút
+   9892 m  Forduljon balra, erre: Szent István körút
+   9949 m  Negyed mérföld múlva megérkezik a köztes céljához
+  10249 m  600 láb múlva megérkezik a köztes céljához
+  10399 m  Megérkezett a köztes céljához
+  10613 m  Negyed mérföld múlva az útvonal negyed mérföld távolságra ér véget az úti céljától
+  10913 m  600 láb múlva az útvonal negyed mérföld távolságra ér véget az úti céljától
+  11063 m  Az útvonal negyed mérföld távolságra ér véget az úti céljától
+
+SITUATIONS (voice | screen, if it is different)
+  straight on, now                       | Haladjon tovább egyenesen
+  straight on, now, street               | Haladjon tovább egyenesen, erre: Kossuth Lajos utca
+  straight on, now, place                | Haladjon tovább egyenesen, Budapest felé | Haladjon tovább egyenesen, Budapest, Tatabánya felé
+  straight on, 500 m                     | 500 méter múlva haladjon tovább egyenesen | 500 m múlva haladjon tovább egyenesen
+  straight on, 500 m, number             | 500 méter múlva haladjon tovább egyenesen, erre: 81 számú út | 500 m múlva haladjon tovább egyenesen, erre: 81
+  straight on, 500 m, place              | 500 méter múlva haladjon tovább egyenesen, Budapest felé | 500 m múlva haladjon tovább egyenesen, Budapest, Tatabánya felé
+  slightly left, now                     | Forduljon enyhén balra
+  slightly left, now, street             | Forduljon enyhén balra, erre: Kossuth Lajos utca
+  slightly left, now, place              | Forduljon enyhén balra, Budapest felé | Forduljon enyhén balra, Budapest, Tatabánya felé
+  slightly left, 500 m                   | 500 méter múlva forduljon enyhén balra | 500 m múlva forduljon enyhén balra
+  slightly left, 500 m, number           | 500 méter múlva forduljon enyhén balra, erre: 81 számú út | 500 m múlva forduljon enyhén balra, erre: 81
+  slightly left, 500 m, place            | 500 méter múlva forduljon enyhén balra, Budapest felé | 500 m múlva forduljon enyhén balra, Budapest, Tatabánya felé
+  left, now                              | Forduljon balra
+  left, now, street                      | Forduljon balra, erre: Kossuth Lajos utca
+  left, now, place                       | Forduljon balra, Budapest felé | Forduljon balra, Budapest, Tatabánya felé
+  left, 500 m                            | 500 méter múlva forduljon balra | 500 m múlva forduljon balra
+  left, 500 m, number                    | 500 méter múlva forduljon balra, erre: 81 számú út | 500 m múlva forduljon balra, erre: 81
+  left, 500 m, place                     | 500 méter múlva forduljon balra, Budapest felé | 500 m múlva forduljon balra, Budapest, Tatabánya felé
+  sharply left, now                      | Forduljon élesen balra
+  sharply left, now, street              | Forduljon élesen balra, erre: Kossuth Lajos utca
+  sharply left, now, place               | Forduljon élesen balra, Budapest felé | Forduljon élesen balra, Budapest, Tatabánya felé
+  sharply left, 500 m                    | 500 méter múlva forduljon élesen balra | 500 m múlva forduljon élesen balra
+  sharply left, 500 m, number            | 500 méter múlva forduljon élesen balra, erre: 81 számú út | 500 m múlva forduljon élesen balra, erre: 81
+  sharply left, 500 m, place             | 500 méter múlva forduljon élesen balra, Budapest felé | 500 m múlva forduljon élesen balra, Budapest, Tatabánya felé
+  slightly right, now                    | Forduljon enyhén jobbra
+  slightly right, now, street            | Forduljon enyhén jobbra, erre: Kossuth Lajos utca
+  slightly right, now, place             | Forduljon enyhén jobbra, Budapest felé | Forduljon enyhén jobbra, Budapest, Tatabánya felé
+  slightly right, 500 m                  | 500 méter múlva forduljon enyhén jobbra | 500 m múlva forduljon enyhén jobbra
+  slightly right, 500 m, number          | 500 méter múlva forduljon enyhén jobbra, erre: 81 számú út | 500 m múlva forduljon enyhén jobbra, erre: 81
+  slightly right, 500 m, place           | 500 méter múlva forduljon enyhén jobbra, Budapest felé | 500 m múlva forduljon enyhén jobbra, Budapest, Tatabánya felé
+  right, now                             | Forduljon jobbra
+  right, now, street                     | Forduljon jobbra, erre: Kossuth Lajos utca
+  right, now, place                      | Forduljon jobbra, Budapest felé | Forduljon jobbra, Budapest, Tatabánya felé
+  right, 500 m                           | 500 méter múlva forduljon jobbra | 500 m múlva forduljon jobbra
+  right, 500 m, number                   | 500 méter múlva forduljon jobbra, erre: 81 számú út | 500 m múlva forduljon jobbra, erre: 81
+  right, 500 m, place                    | 500 méter múlva forduljon jobbra, Budapest felé | 500 m múlva forduljon jobbra, Budapest, Tatabánya felé
+  sharply right, now                     | Forduljon élesen jobbra
+  sharply right, now, street             | Forduljon élesen jobbra, erre: Kossuth Lajos utca
+  sharply right, now, place              | Forduljon élesen jobbra, Budapest felé | Forduljon élesen jobbra, Budapest, Tatabánya felé
+  sharply right, 500 m                   | 500 méter múlva forduljon élesen jobbra | 500 m múlva forduljon élesen jobbra
+  sharply right, 500 m, number           | 500 méter múlva forduljon élesen jobbra, erre: 81 számú út | 500 m múlva forduljon élesen jobbra, erre: 81
+  sharply right, 500 m, place            | 500 méter múlva forduljon élesen jobbra, Budapest felé | 500 m múlva forduljon élesen jobbra, Budapest, Tatabánya felé
+  keep left, now                         | Tartson balra
+  keep left, now, street                 | Tartson balra, erre: Kossuth Lajos utca
+  keep left, now, place                  | Tartson balra, Budapest felé | Tartson balra, Budapest, Tatabánya felé
+  keep left, 500 m                       | 500 méter múlva tartson balra | 500 m múlva tartson balra
+  keep left, 500 m, number               | 500 méter múlva tartson balra, erre: 81 számú út | 500 m múlva tartson balra, erre: 81
+  keep left, 500 m, place                | 500 méter múlva tartson balra, Budapest felé | 500 m múlva tartson balra, Budapest, Tatabánya felé
+  keep right, now                        | Tartson jobbra
+  keep right, now, street                | Tartson jobbra, erre: Kossuth Lajos utca
+  keep right, now, place                 | Tartson jobbra, Budapest felé | Tartson jobbra, Budapest, Tatabánya felé
+  keep right, 500 m                      | 500 méter múlva tartson jobbra | 500 m múlva tartson jobbra
+  keep right, 500 m, number              | 500 méter múlva tartson jobbra, erre: 81 számú út | 500 m múlva tartson jobbra, erre: 81
+  keep right, 500 m, place               | 500 méter múlva tartson jobbra, Budapest felé | 500 m múlva tartson jobbra, Budapest, Tatabánya felé
+  exit on the left, now                  | Hajtson ki a bal oldali kijáraton
+  exit on the left, now, street          | Hajtson ki a bal oldali kijáraton, erre: Kossuth Lajos utca
+  exit on the left, now, place           | Hajtson ki a bal oldali kijáraton, Budapest felé | Hajtson ki a bal oldali kijáraton, Budapest, Tatabánya felé
+  exit on the left, 500 m                | 500 méter múlva hajtson ki a bal oldali kijáraton | 500 m múlva hajtson ki a bal oldali kijáraton
+  exit on the left, 500 m, number        | 500 méter múlva hajtson ki a bal oldali kijáraton, erre: 81 számú út | 500 m múlva hajtson ki a bal oldali kijáraton, erre: 81
+  exit on the left, 500 m, place         | 500 méter múlva hajtson ki a bal oldali kijáraton, Budapest felé | 500 m múlva hajtson ki a bal oldali kijáraton, Budapest, Tatabánya felé
+  exit on the right, now                 | Hajtson ki a jobb oldali kijáraton
+  exit on the right, now, street         | Hajtson ki a jobb oldali kijáraton, erre: Kossuth Lajos utca
+  exit on the right, now, place          | Hajtson ki a jobb oldali kijáraton, Budapest felé | Hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
+  exit on the right, 500 m               | 500 méter múlva hajtson ki a jobb oldali kijáraton | 500 m múlva hajtson ki a jobb oldali kijáraton
+  exit on the right, 500 m, number       | 500 méter múlva hajtson ki a jobb oldali kijáraton, erre: 81 számú út | 500 m múlva hajtson ki a jobb oldali kijáraton, erre: 81
+  exit on the right, 500 m, place        | 500 méter múlva hajtson ki a jobb oldali kijáraton, Budapest felé | 500 m múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
+  merge left, now                        | Soroljon be balra
+  merge left, now, street                | Soroljon be balra, erre: Kossuth Lajos utca
+  merge left, now, place                 | Soroljon be balra, Budapest felé | Soroljon be balra, Budapest, Tatabánya felé
+  merge left, 500 m                      | 500 méter múlva soroljon be balra | 500 m múlva soroljon be balra
+  merge left, 500 m, number              | 500 méter múlva soroljon be balra, erre: 81 számú út | 500 m múlva soroljon be balra, erre: 81
+  merge left, 500 m, place               | 500 méter múlva soroljon be balra, Budapest felé | 500 m múlva soroljon be balra, Budapest, Tatabánya felé
+  merge right, now                       | Soroljon be jobbra
+  merge right, now, street               | Soroljon be jobbra, erre: Kossuth Lajos utca
+  merge right, now, place                | Soroljon be jobbra, Budapest felé | Soroljon be jobbra, Budapest, Tatabánya felé
+  merge right, 500 m                     | 500 méter múlva soroljon be jobbra | 500 m múlva soroljon be jobbra
+  merge right, 500 m, number             | 500 méter múlva soroljon be jobbra, erre: 81 számú út | 500 m múlva soroljon be jobbra, erre: 81
+  merge right, 500 m, place              | 500 méter múlva soroljon be jobbra, Budapest felé | 500 m múlva soroljon be jobbra, Budapest, Tatabánya felé
+  turn around, now                       | Forduljon vissza
+  turn around, 500 m                     | 500 méter múlva forduljon vissza | 500 m múlva forduljon vissza
+  roundabout, exit 1                     | A körforgalomban az első kijáraton hajtson ki
+  roundabout, exit 2                     | A körforgalomban a második kijáraton hajtson ki
+  roundabout, exit 3                     | A körforgalomban a harmadik kijáraton hajtson ki
+  roundabout, exit 4                     | A körforgalomban a negyedik kijáraton hajtson ki
+  roundabout, exit 5                     | A körforgalomban az ötödik kijáraton hajtson ki
+  roundabout, exit 6                     | A körforgalomban a hatodik kijáraton hajtson ki
+  roundabout, exit 7                     | A körforgalomban a hetedik kijáraton hajtson ki
+  roundabout, exit 8                     | A körforgalomban a nyolcadik kijáraton hajtson ki
+  roundabout, exit 9                     | A körforgalomban a kilencedik kijáraton hajtson ki
+  roundabout, exit 10                    | A körforgalomban a tizedik kijáraton hajtson ki
+  roundabout, exit 11                    | A körforgalomban a 11. kijáraton hajtson ki
+  roundabout, now, street                | A körforgalomban a második kijáraton hajtson ki, erre: Kossuth Lajos utca
+  roundabout, now, place                 | A körforgalomban a második kijáraton hajtson ki, Budapest felé | A körforgalomban a második kijáraton hajtson ki, Budapest, Tatabánya felé
+  roundabout, 500 m                      | 500 méter múlva a körforgalomban a második kijáraton hajtson ki | 500 m múlva a körforgalomban a második kijáraton hajtson ki
+  roundabout, 500 m, number              | 500 méter múlva a körforgalomban a második kijáraton hajtson ki, erre: 81 számú út | 500 m múlva a körforgalomban a második kijáraton hajtson ki, erre: 81
+  roundabout, 500 m, place               | 500 méter múlva a körforgalomban a második kijáraton hajtson ki, Budapest felé | 500 m múlva a körforgalomban a második kijáraton hajtson ki, Budapest, Tatabánya felé
+  waypoint, now                          | Megérkezett a köztes céljához
+  waypoint, 500 m                        | 500 méter múlva megérkezik a köztes céljához | 500 m múlva megérkezik a köztes céljához
+  waypoint 300 m beside the road, now    | Az útvonal 300 méter távolságra halad el a köztes céljától | Az útvonal 300 m távolságra halad el a köztes céljától
+  waypoint 300 m beside it, 500 m        | 500 méter múlva az útvonal 300 méter távolságra halad el a köztes céljától | 500 m múlva az útvonal 300 m távolságra halad el a köztes céljától
+  destination, now                       | Megérkezett az úti céljához
+  destination, 500 m                     | 500 méter múlva megérkezik az úti céljához | 500 m múlva megérkezik az úti céljához
+  destination 300 m beside the road, now | Az útvonal 300 méter távolságra ér véget az úti céljától | Az útvonal 300 m távolságra ér véget az úti céljától
+  destination 300 m beside it, 500 m     | 500 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától | 500 m múlva az útvonal 300 m távolságra ér véget az úti céljától
+
+ROADS (name and number on the map | voice | screen)
+  Szent István krt.                      | Forduljon balra, erre: Szent István körút | Forduljon balra, erre: Szent István krt.
+  Kossuth Lajos utca + 81                | Forduljon balra, erre: Kossuth Lajos utca | Forduljon balra, erre: Kossuth Lajos utca (81)
+  Kossuth Lajos utca + M1                | Soroljon be balra, erre: M1 | Soroljon be balra, erre: Kossuth Lajos utca (M1)
+  M1;E 45                                | Forduljon balra, erre: M1 | Forduljon balra, erre: M1, E 45
+  81                                     | Forduljon balra, erre: 81 számú út | Forduljon balra, erre: 81
+
+DISTANCES (voice | screen)
+  10 m                                   | 10 méter múlva forduljon balra | 10 m múlva forduljon balra
+  30 m                                   | 30 méter múlva forduljon balra | 30 m múlva forduljon balra
+  80 m                                   | 80 méter múlva forduljon balra | 80 m múlva forduljon balra
+  150 m                                  | 150 méter múlva forduljon balra | 150 m múlva forduljon balra
+  300 m                                  | 300 méter múlva forduljon balra | 300 m múlva forduljon balra
+  900 m                                  | 900 méter múlva forduljon balra | 900 m múlva forduljon balra
+  1000 m                                 | Egy kilométer múlva forduljon balra | 1,0 km múlva forduljon balra
+  1500 m                                 | Másfél kilométer múlva forduljon balra | 1,5 km múlva forduljon balra
+  2000 m                                 | 2 kilométer múlva forduljon balra | 2,0 km múlva forduljon balra
+  2500 m                                 | Két és fél kilométer múlva forduljon balra | 2,5 km múlva forduljon balra
+  3000 m                                 | 3 kilométer múlva forduljon balra | 3,0 km múlva forduljon balra
+  12000 m                                | 12 kilométer múlva forduljon balra | 12 km múlva forduljon balra
+  21000 m                                | 20 kilométer múlva forduljon balra | 21 km múlva forduljon balra
+  45000 m                                | 45 kilométer múlva forduljon balra | 45 km múlva forduljon balra
+  130000 m                               | 130 kilométer múlva forduljon balra | 130 km múlva forduljon balra
+  10 m, imperial                         | 30 láb múlva forduljon balra | 30 ft múlva forduljon balra
+  30 m, imperial                         | 100 láb múlva forduljon balra | 100 ft múlva forduljon balra
+  60 m, imperial                         | 200 láb múlva forduljon balra | 200 ft múlva forduljon balra
+  150 m, imperial                        | 500 láb múlva forduljon balra | 490 ft múlva forduljon balra
+  240 m, imperial                        | 800 láb múlva forduljon balra | 790 ft múlva forduljon balra
+  402 m, imperial                        | Negyed mérföld múlva forduljon balra | 1320 ft múlva forduljon balra
+  805 m, imperial                        | Fél mérföld múlva forduljon balra | 0,5 mi múlva forduljon balra
+  1207 m, imperial                       | Háromnegyed mérföld múlva forduljon balra | 0,7 mi múlva forduljon balra
+  1609 m, imperial                       | Egy mérföld múlva forduljon balra | 1,0 mi múlva forduljon balra
+  2414 m, imperial                       | Másfél mérföld múlva forduljon balra | 1,5 mi múlva forduljon balra
+  3219 m, imperial                       | 2 mérföld múlva forduljon balra | 2,0 mi múlva forduljon balra
+  4023 m, imperial                       | Két és fél mérföld múlva forduljon balra | 2,5 mi múlva forduljon balra
+  4828 m, imperial                       | 3 mérföld múlva forduljon balra | 3,0 mi múlva forduljon balra
+  19312 m, imperial                      | 12 mérföld múlva forduljon balra | 12 mi múlva forduljon balra
+  80467 m, imperial                      | 50 mérföld múlva forduljon balra | 50 mi múlva forduljon balra
+
+THE ROUTE BEGINS SOMEWHERE ELSE (voice)
+  170 m                                  | Az útvonal innen 150 méter távolságra kezdődik
+  402 m                                  | Az útvonal innen 400 méter távolságra kezdődik
+  805 m                                  | Az útvonal innen 800 méter távolságra kezdődik
+  1000 m                                 | Az útvonal innen egy kilométer távolságra kezdődik
+  1207 m                                 | Az útvonal innen egy kilométer távolságra kezdődik
+  1609 m                                 | Az útvonal innen másfél kilométer távolságra kezdődik
+  2414 m                                 | Az útvonal innen két és fél kilométer távolságra kezdődik
+  4023 m                                 | Az útvonal innen 4 kilométer távolságra kezdődik
+  8000 m                                 | Az útvonal innen 8 kilométer távolságra kezdődik
+  170 m, imperial                        | Az útvonal innen 600 láb távolságra kezdődik
+  402 m, imperial                        | Az útvonal innen negyed mérföld távolságra kezdődik
+  805 m, imperial                        | Az útvonal innen fél mérföld távolságra kezdődik
+  1000 m, imperial                       | Az útvonal innen fél mérföld távolságra kezdődik
+  1207 m, imperial                       | Az útvonal innen háromnegyed mérföld távolságra kezdődik
+  1609 m, imperial                       | Az útvonal innen egy mérföld távolságra kezdődik
+  2414 m, imperial                       | Az útvonal innen másfél mérföld távolságra kezdődik
+  4023 m, imperial                       | Az útvonal innen két és fél mérföld távolságra kezdődik
+  8000 m, imperial                       | Az útvonal innen 5 mérföld távolságra kezdődik

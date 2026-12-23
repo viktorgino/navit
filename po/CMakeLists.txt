@@ -37,8 +37,8 @@ if(XGETTEXT)
     set(TEMPLATE ${CMAKE_CURRENT_BINARY_DIR}/navit.pot)
     add_custom_target(
         navit.pot
-        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --add-comments --keyword=_n
-                --keyword=translate:1,1t --keyword=translate:1,2,3t --output ${TEMPLATE} ${CXX_SOURCES}
+        COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --add-comments --keyword=_n:1,1t
+                --keyword=_n:1,2,2t --keyword=translate:1,1t --keyword=translate:1,2,3t --output ${TEMPLATE} ${CXX_SOURCES}
         COMMAND ${XGETTEXT} --from-code=UTF-8 --package-name=navit --language=JavaScript --keyword=qsTr --join-existing
                 --output ${TEMPLATE} ${QML_SOURCES}
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}

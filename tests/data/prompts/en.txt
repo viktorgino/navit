@@ -1,0 +1,252 @@
+Prompts in the language "en", written by test_prompts
+
+A ROUTE
+ On the screen at the start:
+           In 1.0 km, turn left onto Station Rd
+           In 2.1 km, at the roundabout, take the second exit onto A 41
+           In 3.3 km, turn right towards Watford, London
+           In 4.5 km, merge left onto M1
+           In 8.9 km, take the exit on the right towards Watford, London
+           In 9.3 km, turn right onto High Street
+           In 9.9 km, turn left onto Station Rd
+           In 10 km, you will reach your waypoint
+           In 11 km, the route ends 350 m from your destination
+ The voice, and how far the vehicle is:
+      0 m  The route begins 250 meters from here
+      0 m  In one kilometer, turn left onto Station Road
+    540 m  In 500 meters, turn left onto Station Road
+    840 m  In 200 meters, turn left onto Station Road
+    990 m  Turn left onto Station Road
+   1859 m  In 200 meters, at the roundabout, take the second exit onto A41
+   1959 m  In 90 meters, at the roundabout, take the second exit onto A41
+   2029 m  At the roundabout, take the second exit onto A41
+   2063 m  Turn right onto A41
+   2279 m  In one kilometer, turn right towards Watford
+   2879 m  In 400 meters, turn right towards Watford
+   3179 m  Turn right towards Watford
+   3977 m  In 500 meters, merge left onto M1
+   4277 m  In 200 meters, merge left onto M1
+   4427 m  Merge left onto M1
+   6925 m  In 2 kilometers, take the exit on the right towards Watford
+   7925 m  In one kilometer, take the exit on the right towards Watford
+   8625 m  Take the exit on the right towards Watford
+   8932 m  In 300 meters, turn right onto High Street
+   9077 m  In 200 meters, turn right onto High Street
+   9227 m  Turn right onto High Street
+   9442 m  In 500 meters, turn left onto Station Road
+   9742 m  In 200 meters, turn left onto Station Road
+   9892 m  Turn left onto Station Road
+   9949 m  In 500 meters, you will reach your waypoint
+  10249 m  In 200 meters, you will reach your waypoint
+  10399 m  You have reached your waypoint
+  10613 m  In 500 meters, the route ends 300 meters from your destination
+  10913 m  In 200 meters, the route ends 300 meters from your destination
+  11063 m  The route ends 300 meters from your destination
+
+THE SAME ROUTE WITH MILES
+ On the screen at the start:
+           In 0.6 mi, turn left onto Station Rd
+           In 1.3 mi, at the roundabout, take the second exit onto A 41
+           In 2.0 mi, turn right towards Watford, London
+           In 2.8 mi, merge left onto M1
+           In 5.5 mi, take the exit on the right towards Watford, London
+           In 5.8 mi, turn right onto High Street
+           In 6.2 mi, turn left onto Station Rd
+           In 6.5 mi, you will reach your waypoint
+           In 6.9 mi, the route ends 1100 ft from your destination
+ The voice, and how far the vehicle is:
+      0 m  The route begins 800 feet from here
+      0 m  In three quarters of a mile, turn left onto Station Road
+    540 m  In a quarter of a mile, turn left onto Station Road
+    840 m  In 700 feet, turn left onto Station Road
+    990 m  Turn left onto Station Road
+   1859 m  In 600 feet, at the roundabout, take the second exit onto A41
+   1959 m  In 300 feet, at the roundabout, take the second exit onto A41
+   2029 m  At the roundabout, take the second exit onto A41
+   2063 m  Turn right onto A41
+   2279 m  In half a mile, turn right towards Watford
+   2879 m  In a quarter of a mile, turn right towards Watford
+   3179 m  Turn right towards Watford
+   3977 m  In a quarter of a mile, merge left onto M1
+   4277 m  In 700 feet, merge left onto M1
+   4427 m  Merge left onto M1
+   6925 m  In one mile, take the exit on the right towards Watford
+   7925 m  In half a mile, take the exit on the right towards Watford
+   8625 m  Take the exit on the right towards Watford
+   8932 m  In a quarter of a mile, turn right onto High Street
+   9077 m  In 600 feet, turn right onto High Street
+   9227 m  Turn right onto High Street
+   9442 m  In a quarter of a mile, turn left onto Station Road
+   9742 m  In 600 feet, turn left onto Station Road
+   9892 m  Turn left onto Station Road
+   9949 m  In a quarter of a mile, you will reach your waypoint
+  10249 m  In 600 feet, you will reach your waypoint
+  10399 m  You have reached your waypoint
+  10613 m  In a quarter of a mile, the route ends a quarter of a mile from your destination
+  10913 m  In 600 feet, the route ends a quarter of a mile from your destination
+  11063 m  The route ends a quarter of a mile from your destination
+
+SITUATIONS (voice | screen, if it is different)
+  straight on, now                       | Continue straight
+  straight on, now, street               | Continue straight onto High Street
+  straight on, now, place                | Continue straight towards Watford | Continue straight towards Watford, London
+  straight on, 500 m                     | In 500 meters, continue straight | In 500 m, continue straight
+  straight on, 500 m, number             | In 500 meters, continue straight onto A41 | In 500 m, continue straight onto A 41
+  straight on, 500 m, place              | In 500 meters, continue straight towards Watford | In 500 m, continue straight towards Watford, London
+  slightly left, now                     | Turn slightly left
+  slightly left, now, street             | Turn slightly left onto High Street
+  slightly left, now, place              | Turn slightly left towards Watford | Turn slightly left towards Watford, London
+  slightly left, 500 m                   | In 500 meters, turn slightly left | In 500 m, turn slightly left
+  slightly left, 500 m, number           | In 500 meters, turn slightly left onto A41 | In 500 m, turn slightly left onto A 41
+  slightly left, 500 m, place            | In 500 meters, turn slightly left towards Watford | In 500 m, turn slightly left towards Watford, London
+  left, now                              | Turn left
+  left, now, street                      | Turn left onto High Street
+  left, now, place                       | Turn left towards Watford | Turn left towards Watford, London
+  left, 500 m                            | In 500 meters, turn left | In 500 m, turn left
+  left, 500 m, number                    | In 500 meters, turn left onto A41 | In 500 m, turn left onto A 41
+  left, 500 m, place                     | In 500 meters, turn left towards Watford | In 500 m, turn left towards Watford, London
+  sharply left, now                      | Turn sharply left
+  sharply left, now, street              | Turn sharply left onto High Street
+  sharply left, now, place               | Turn sharply left towards Watford | Turn sharply left towards Watford, London
+  sharply left, 500 m                    | In 500 meters, turn sharply left | In 500 m, turn sharply left
+  sharply left, 500 m, number            | In 500 meters, turn sharply left onto A41 | In 500 m, turn sharply left onto A 41
+  sharply left, 500 m, place             | In 500 meters, turn sharply left towards Watford | In 500 m, turn sharply left towards Watford, London
+  slightly right, now                    | Turn slightly right
+  slightly right, now, street            | Turn slightly right onto High Street
+  slightly right, now, place             | Turn slightly right towards Watford | Turn slightly right towards Watford, London
+  slightly right, 500 m                  | In 500 meters, turn slightly right | In 500 m, turn slightly right
+  slightly right, 500 m, number          | In 500 meters, turn slightly right onto A41 | In 500 m, turn slightly right onto A 41
+  slightly right, 500 m, place           | In 500 meters, turn slightly right towards Watford | In 500 m, turn slightly right towards Watford, London
+  right, now                             | Turn right
+  right, now, street                     | Turn right onto High Street
+  right, now, place                      | Turn right towards Watford | Turn right towards Watford, London
+  right, 500 m                           | In 500 meters, turn right | In 500 m, turn right
+  right, 500 m, number                   | In 500 meters, turn right onto A41 | In 500 m, turn right onto A 41
+  right, 500 m, place                    | In 500 meters, turn right towards Watford | In 500 m, turn right towards Watford, London
+  sharply right, now                     | Turn sharply right
+  sharply right, now, street             | Turn sharply right onto High Street
+  sharply right, now, place              | Turn sharply right towards Watford | Turn sharply right towards Watford, London
+  sharply right, 500 m                   | In 500 meters, turn sharply right | In 500 m, turn sharply right
+  sharply right, 500 m, number           | In 500 meters, turn sharply right onto A41 | In 500 m, turn sharply right onto A 41
+  sharply right, 500 m, place            | In 500 meters, turn sharply right towards Watford | In 500 m, turn sharply right towards Watford, London
+  keep left, now                         | Keep left
+  keep left, now, street                 | Keep left onto High Street
+  keep left, now, place                  | Keep left towards Watford | Keep left towards Watford, London
+  keep left, 500 m                       | In 500 meters, keep left | In 500 m, keep left
+  keep left, 500 m, number               | In 500 meters, keep left onto A41 | In 500 m, keep left onto A 41
+  keep left, 500 m, place                | In 500 meters, keep left towards Watford | In 500 m, keep left towards Watford, London
+  keep right, now                        | Keep right
+  keep right, now, street                | Keep right onto High Street
+  keep right, now, place                 | Keep right towards Watford | Keep right towards Watford, London
+  keep right, 500 m                      | In 500 meters, keep right | In 500 m, keep right
+  keep right, 500 m, number              | In 500 meters, keep right onto A41 | In 500 m, keep right onto A 41
+  keep right, 500 m, place               | In 500 meters, keep right towards Watford | In 500 m, keep right towards Watford, London
+  exit on the left, now                  | Take the exit on the left
+  exit on the left, now, street          | Take the exit on the left onto High Street
+  exit on the left, now, place           | Take the exit on the left towards Watford | Take the exit on the left towards Watford, London
+  exit on the left, 500 m                | In 500 meters, take the exit on the left | In 500 m, take the exit on the left
+  exit on the left, 500 m, number        | In 500 meters, take the exit on the left onto A41 | In 500 m, take the exit on the left onto A 41
+  exit on the left, 500 m, place         | In 500 meters, take the exit on the left towards Watford | In 500 m, take the exit on the left towards Watford, London
+  exit on the right, now                 | Take the exit on the right
+  exit on the right, now, street         | Take the exit on the right onto High Street
+  exit on the right, now, place          | Take the exit on the right towards Watford | Take the exit on the right towards Watford, London
+  exit on the right, 500 m               | In 500 meters, take the exit on the right | In 500 m, take the exit on the right
+  exit on the right, 500 m, number       | In 500 meters, take the exit on the right onto A41 | In 500 m, take the exit on the right onto A 41
+  exit on the right, 500 m, place        | In 500 meters, take the exit on the right towards Watford | In 500 m, take the exit on the right towards Watford, London
+  merge left, now                        | Merge left
+  merge left, now, street                | Merge left onto High Street
+  merge left, now, place                 | Merge left towards Watford | Merge left towards Watford, London
+  merge left, 500 m                      | In 500 meters, merge left | In 500 m, merge left
+  merge left, 500 m, number              | In 500 meters, merge left onto A41 | In 500 m, merge left onto A 41
+  merge left, 500 m, place               | In 500 meters, merge left towards Watford | In 500 m, merge left towards Watford, London
+  merge right, now                       | Merge right
+  merge right, now, street               | Merge right onto High Street
+  merge right, now, place                | Merge right towards Watford | Merge right towards Watford, London
+  merge right, 500 m                     | In 500 meters, merge right | In 500 m, merge right
+  merge right, 500 m, number             | In 500 meters, merge right onto A41 | In 500 m, merge right onto A 41
+  merge right, 500 m, place              | In 500 meters, merge right towards Watford | In 500 m, merge right towards Watford, London
+  turn around, now                       | Make a U-turn
+  turn around, 500 m                     | In 500 meters, make a U-turn | In 500 m, make a U-turn
+  roundabout, exit 1                     | At the roundabout, take the first exit
+  roundabout, exit 2                     | At the roundabout, take the second exit
+  roundabout, exit 3                     | At the roundabout, take the third exit
+  roundabout, exit 4                     | At the roundabout, take the fourth exit
+  roundabout, exit 5                     | At the roundabout, take the fifth exit
+  roundabout, exit 6                     | At the roundabout, take the sixth exit
+  roundabout, exit 7                     | At the roundabout, take the seventh exit
+  roundabout, exit 8                     | At the roundabout, take the eighth exit
+  roundabout, exit 9                     | At the roundabout, take the ninth exit
+  roundabout, exit 10                    | At the roundabout, take the tenth exit
+  roundabout, exit 11                    | At the roundabout, take exit number 11
+  roundabout, now, street                | At the roundabout, take the second exit onto High Street
+  roundabout, now, place                 | At the roundabout, take the second exit towards Watford | At the roundabout, take the second exit towards Watford, London
+  roundabout, 500 m                      | In 500 meters, at the roundabout, take the second exit | In 500 m, at the roundabout, take the second exit
+  roundabout, 500 m, number              | In 500 meters, at the roundabout, take the second exit onto A41 | In 500 m, at the roundabout, take the second exit onto A 41
+  roundabout, 500 m, place               | In 500 meters, at the roundabout, take the second exit towards Watford | In 500 m, at the roundabout, take the second exit towards Watford, London
+  waypoint, now                          | You have reached your waypoint
+  waypoint, 500 m                        | In 500 meters, you will reach your waypoint | In 500 m, you will reach your waypoint
+  waypoint 300 m beside the road, now    | The route passes 300 meters from your waypoint | The route passes 300 m from your waypoint
+  waypoint 300 m beside it, 500 m        | In 500 meters, the route passes 300 meters from your waypoint | In 500 m, the route passes 300 m from your waypoint
+  destination, now                       | You have reached your destination
+  destination, 500 m                     | In 500 meters, you will reach your destination | In 500 m, you will reach your destination
+  destination 300 m beside the road, now | The route ends 300 meters from your destination | The route ends 300 m from your destination
+  destination 300 m beside it, 500 m     | In 500 meters, the route ends 300 meters from your destination | In 500 m, the route ends 300 m from your destination
+
+ROADS (name and number on the map | voice | screen)
+  Station Rd                             | Turn left onto Station Road | Turn left onto Station Rd
+  High Street + A 41                     | Turn left onto High Street | Turn left onto High Street (A 41)
+  High Street + M1                       | Merge left onto M1 | Merge left onto High Street (M1)
+  M1;E 45                                | Turn left onto M1 | Turn left onto M1, E 45
+  81                                     | Turn left onto road 81 | Turn left onto 81
+
+DISTANCES (voice | screen)
+  10 m                                   | In 10 meters, turn left | In 10 m, turn left
+  30 m                                   | In 30 meters, turn left | In 30 m, turn left
+  80 m                                   | In 80 meters, turn left | In 80 m, turn left
+  150 m                                  | In 150 meters, turn left | In 150 m, turn left
+  300 m                                  | In 300 meters, turn left | In 300 m, turn left
+  900 m                                  | In 900 meters, turn left | In 900 m, turn left
+  1000 m                                 | In one kilometer, turn left | In 1.0 km, turn left
+  1500 m                                 | In one and a half kilometers, turn left | In 1.5 km, turn left
+  2000 m                                 | In 2 kilometers, turn left | In 2.0 km, turn left
+  2500 m                                 | In two and a half kilometers, turn left | In 2.5 km, turn left
+  3000 m                                 | In 3 kilometers, turn left | In 3.0 km, turn left
+  12000 m                                | In 12 kilometers, turn left | In 12 km, turn left
+  21000 m                                | In 20 kilometers, turn left | In 21 km, turn left
+  45000 m                                | In 45 kilometers, turn left | In 45 km, turn left
+  130000 m                               | In 130 kilometers, turn left | In 130 km, turn left
+  10 m, imperial                         | In 30 feet, turn left | In 30 ft, turn left
+  30 m, imperial                         | In 100 feet, turn left | In 100 ft, turn left
+  60 m, imperial                         | In 200 feet, turn left | In 200 ft, turn left
+  150 m, imperial                        | In 500 feet, turn left | In 490 ft, turn left
+  240 m, imperial                        | In 800 feet, turn left | In 790 ft, turn left
+  402 m, imperial                        | In a quarter of a mile, turn left | In 1320 ft, turn left
+  805 m, imperial                        | In half a mile, turn left | In 0.5 mi, turn left
+  1207 m, imperial                       | In three quarters of a mile, turn left | In 0.7 mi, turn left
+  1609 m, imperial                       | In one mile, turn left | In 1.0 mi, turn left
+  2414 m, imperial                       | In one and a half miles, turn left | In 1.5 mi, turn left
+  3219 m, imperial                       | In 2 miles, turn left | In 2.0 mi, turn left
+  4023 m, imperial                       | In two and a half miles, turn left | In 2.5 mi, turn left
+  4828 m, imperial                       | In 3 miles, turn left | In 3.0 mi, turn left
+  19312 m, imperial                      | In 12 miles, turn left | In 12 mi, turn left
+  80467 m, imperial                      | In 50 miles, turn left | In 50 mi, turn left
+
+THE ROUTE BEGINS SOMEWHERE ELSE (voice)
+  170 m                                  | The route begins 150 meters from here
+  402 m                                  | The route begins 400 meters from here
+  805 m                                  | The route begins 800 meters from here
+  1000 m                                 | The route begins one kilometer from here
+  1207 m                                 | The route begins one kilometer from here
+  1609 m                                 | The route begins one and a half kilometers from here
+  2414 m                                 | The route begins two and a half kilometers from here
+  4023 m                                 | The route begins 4 kilometers from here
+  8000 m                                 | The route begins 8 kilometers from here
+  170 m, imperial                        | The route begins 600 feet from here
+  402 m, imperial                        | The route begins a quarter of a mile from here
+  805 m, imperial                        | The route begins half a mile from here
+  1000 m, imperial                       | The route begins half a mile from here
+  1207 m, imperial                       | The route begins three quarters of a mile from here
+  1609 m, imperial                       | The route begins one mile from here
+  2414 m, imperial                       | The route begins one and a half miles from here
+  4023 m, imperial                       | The route begins two and a half miles from here
+  8000 m, imperial                       | The route begins 5 miles from here

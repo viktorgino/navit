@@ -21,6 +21,10 @@
 - **Content:** Towns in two countries with the index of maptool, a district, streets (one with the same name in two towns), house numbers with interpolation in both directions, addresses that lack the direction of their street or belong to a street that has a similar name, POIs and a lake with an island. The members are compressed.
 - **Purpose:** Searching for addresses and points of interest, reading all kinds of items.
 
+## `prompts/<language>.txt`
+
+What Navit says and shows in English, German, French and Hungarian, written by `test_prompts` for a route that is made in the test, and for all situations. They are for people who speak the language: read them after a change of the sentences in `po/` or `core/prompt_builder.cpp`. `NAVIT_UPDATE_GOLDEN=1` writes them again. To add a language, translate all of the sentences and add it to the lists in `testPrompts.cpp`.
+
 ## `*_golden.txt`
 
 What the C code did before it was replaced. Run a test with `NAVIT_UPDATE_GOLDEN=1` to write its file again, but only if a change of the behaviour is intended.

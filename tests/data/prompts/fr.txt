@@ -1,0 +1,252 @@
+Prompts in the language "fr", written by test_prompts
+
+A ROUTE
+ On the screen at the start:
+           Dans 1,0 km, tournez à gauche sur Av. Jean Jaurès
+           Dans 2,1 km, au rond-point, prenez la deuxième sortie sur D 906
+           Dans 3,3 km, tournez à droite, direction Lyon, Mâcon
+           Dans 4,5 km, insérez-vous à gauche sur A 6
+           Dans 8,9 km, prenez la sortie à droite, direction Lyon, Mâcon
+           Dans 9,3 km, tournez à droite sur Rue de la Paix
+           Dans 9,9 km, tournez à gauche sur Av. Jean Jaurès
+           Dans 10 km, vous arriverez à votre étape
+           Dans 11 km, l'itinéraire se terminera à 350 m de votre destination
+ The voice, and how far the vehicle is:
+      0 m  L'itinéraire commence à 250 mètres d'ici
+      0 m  Dans un kilomètre, tournez à gauche sur Avenue Jean Jaurès
+    540 m  Dans 500 mètres, tournez à gauche sur Avenue Jean Jaurès
+    840 m  Dans 200 mètres, tournez à gauche sur Avenue Jean Jaurès
+    990 m  Tournez à gauche sur Avenue Jean Jaurès
+   1859 m  Dans 200 mètres, au rond-point, prenez la deuxième sortie sur D906
+   1959 m  Dans 90 mètres, au rond-point, prenez la deuxième sortie sur D906
+   2029 m  Au rond-point, prenez la deuxième sortie sur D906
+   2063 m  Tournez à droite sur D906
+   2279 m  Dans un kilomètre, tournez à droite, direction Lyon
+   2879 m  Dans 400 mètres, tournez à droite, direction Lyon
+   3179 m  Tournez à droite, direction Lyon
+   3977 m  Dans 500 mètres, insérez-vous à gauche sur A6
+   4277 m  Dans 200 mètres, insérez-vous à gauche sur A6
+   4427 m  Insérez-vous à gauche sur A6
+   6925 m  Dans 2 kilomètres, prenez la sortie à droite, direction Lyon
+   7925 m  Dans un kilomètre, prenez la sortie à droite, direction Lyon
+   8625 m  Prenez la sortie à droite, direction Lyon
+   8932 m  Dans 300 mètres, tournez à droite sur Rue de la Paix
+   9077 m  Dans 200 mètres, tournez à droite sur Rue de la Paix
+   9227 m  Tournez à droite sur Rue de la Paix
+   9442 m  Dans 500 mètres, tournez à gauche sur Avenue Jean Jaurès
+   9742 m  Dans 200 mètres, tournez à gauche sur Avenue Jean Jaurès
+   9892 m  Tournez à gauche sur Avenue Jean Jaurès
+   9949 m  Dans 500 mètres, vous arriverez à votre étape
+  10249 m  Dans 200 mètres, vous arriverez à votre étape
+  10399 m  Vous êtes arrivé à votre étape
+  10613 m  Dans 500 mètres, l'itinéraire se terminera à 300 mètres de votre destination
+  10913 m  Dans 200 mètres, l'itinéraire se terminera à 300 mètres de votre destination
+  11063 m  L'itinéraire se termine à 300 mètres de votre destination
+
+THE SAME ROUTE WITH MILES
+ On the screen at the start:
+           Dans 0,6 mi, tournez à gauche sur Av. Jean Jaurès
+           Dans 1,3 mi, au rond-point, prenez la deuxième sortie sur D 906
+           Dans 2,0 mi, tournez à droite, direction Lyon, Mâcon
+           Dans 2,8 mi, insérez-vous à gauche sur A 6
+           Dans 5,5 mi, prenez la sortie à droite, direction Lyon, Mâcon
+           Dans 5,8 mi, tournez à droite sur Rue de la Paix
+           Dans 6,2 mi, tournez à gauche sur Av. Jean Jaurès
+           Dans 6,5 mi, vous arriverez à votre étape
+           Dans 6,9 mi, l'itinéraire se terminera à 1100 ft de votre destination
+ The voice, and how far the vehicle is:
+      0 m  L'itinéraire commence à 800 pieds d'ici
+      0 m  Dans trois quarts de mile, tournez à gauche sur Avenue Jean Jaurès
+    540 m  Dans un quart de mile, tournez à gauche sur Avenue Jean Jaurès
+    840 m  Dans 700 pieds, tournez à gauche sur Avenue Jean Jaurès
+    990 m  Tournez à gauche sur Avenue Jean Jaurès
+   1859 m  Dans 600 pieds, au rond-point, prenez la deuxième sortie sur D906
+   1959 m  Dans 300 pieds, au rond-point, prenez la deuxième sortie sur D906
+   2029 m  Au rond-point, prenez la deuxième sortie sur D906
+   2063 m  Tournez à droite sur D906
+   2279 m  Dans un demi-mile, tournez à droite, direction Lyon
+   2879 m  Dans un quart de mile, tournez à droite, direction Lyon
+   3179 m  Tournez à droite, direction Lyon
+   3977 m  Dans un quart de mile, insérez-vous à gauche sur A6
+   4277 m  Dans 700 pieds, insérez-vous à gauche sur A6
+   4427 m  Insérez-vous à gauche sur A6
+   6925 m  Dans un mile, prenez la sortie à droite, direction Lyon
+   7925 m  Dans un demi-mile, prenez la sortie à droite, direction Lyon
+   8625 m  Prenez la sortie à droite, direction Lyon
+   8932 m  Dans un quart de mile, tournez à droite sur Rue de la Paix
+   9077 m  Dans 600 pieds, tournez à droite sur Rue de la Paix
+   9227 m  Tournez à droite sur Rue de la Paix
+   9442 m  Dans un quart de mile, tournez à gauche sur Avenue Jean Jaurès
+   9742 m  Dans 600 pieds, tournez à gauche sur Avenue Jean Jaurès
+   9892 m  Tournez à gauche sur Avenue Jean Jaurès
+   9949 m  Dans un quart de mile, vous arriverez à votre étape
+  10249 m  Dans 600 pieds, vous arriverez à votre étape
+  10399 m  Vous êtes arrivé à votre étape
+  10613 m  Dans un quart de mile, l'itinéraire se terminera à un quart de mile de votre destination
+  10913 m  Dans 600 pieds, l'itinéraire se terminera à un quart de mile de votre destination
+  11063 m  L'itinéraire se termine à un quart de mile de votre destination
+
+SITUATIONS (voice | screen, if it is different)
+  straight on, now                       | Continuez tout droit
+  straight on, now, street               | Continuez tout droit sur Rue de la Paix
+  straight on, now, place                | Continuez tout droit, direction Lyon | Continuez tout droit, direction Lyon, Mâcon
+  straight on, 500 m                     | Dans 500 mètres, continuez tout droit | Dans 500 m, continuez tout droit
+  straight on, 500 m, number             | Dans 500 mètres, continuez tout droit sur D906 | Dans 500 m, continuez tout droit sur D 906
+  straight on, 500 m, place              | Dans 500 mètres, continuez tout droit, direction Lyon | Dans 500 m, continuez tout droit, direction Lyon, Mâcon
+  slightly left, now                     | Tournez légèrement à gauche
+  slightly left, now, street             | Tournez légèrement à gauche sur Rue de la Paix
+  slightly left, now, place              | Tournez légèrement à gauche, direction Lyon | Tournez légèrement à gauche, direction Lyon, Mâcon
+  slightly left, 500 m                   | Dans 500 mètres, tournez légèrement à gauche | Dans 500 m, tournez légèrement à gauche
+  slightly left, 500 m, number           | Dans 500 mètres, tournez légèrement à gauche sur D906 | Dans 500 m, tournez légèrement à gauche sur D 906
+  slightly left, 500 m, place            | Dans 500 mètres, tournez légèrement à gauche, direction Lyon | Dans 500 m, tournez légèrement à gauche, direction Lyon, Mâcon
+  left, now                              | Tournez à gauche
+  left, now, street                      | Tournez à gauche sur Rue de la Paix
+  left, now, place                       | Tournez à gauche, direction Lyon | Tournez à gauche, direction Lyon, Mâcon
+  left, 500 m                            | Dans 500 mètres, tournez à gauche | Dans 500 m, tournez à gauche
+  left, 500 m, number                    | Dans 500 mètres, tournez à gauche sur D906 | Dans 500 m, tournez à gauche sur D 906
+  left, 500 m, place                     | Dans 500 mètres, tournez à gauche, direction Lyon | Dans 500 m, tournez à gauche, direction Lyon, Mâcon
+  sharply left, now                      | Tournez franchement à gauche
+  sharply left, now, street              | Tournez franchement à gauche sur Rue de la Paix
+  sharply left, now, place               | Tournez franchement à gauche, direction Lyon | Tournez franchement à gauche, direction Lyon, Mâcon
+  sharply left, 500 m                    | Dans 500 mètres, tournez franchement à gauche | Dans 500 m, tournez franchement à gauche
+  sharply left, 500 m, number            | Dans 500 mètres, tournez franchement à gauche sur D906 | Dans 500 m, tournez franchement à gauche sur D 906
+  sharply left, 500 m, place             | Dans 500 mètres, tournez franchement à gauche, direction Lyon | Dans 500 m, tournez franchement à gauche, direction Lyon, Mâcon
+  slightly right, now                    | Tournez légèrement à droite
+  slightly right, now, street            | Tournez légèrement à droite sur Rue de la Paix
+  slightly right, now, place             | Tournez légèrement à droite, direction Lyon | Tournez légèrement à droite, direction Lyon, Mâcon
+  slightly right, 500 m                  | Dans 500 mètres, tournez légèrement à droite | Dans 500 m, tournez légèrement à droite
+  slightly right, 500 m, number          | Dans 500 mètres, tournez légèrement à droite sur D906 | Dans 500 m, tournez légèrement à droite sur D 906
+  slightly right, 500 m, place           | Dans 500 mètres, tournez légèrement à droite, direction Lyon | Dans 500 m, tournez légèrement à droite, direction Lyon, Mâcon
+  right, now                             | Tournez à droite
+  right, now, street                     | Tournez à droite sur Rue de la Paix
+  right, now, place                      | Tournez à droite, direction Lyon | Tournez à droite, direction Lyon, Mâcon
+  right, 500 m                           | Dans 500 mètres, tournez à droite | Dans 500 m, tournez à droite
+  right, 500 m, number                   | Dans 500 mètres, tournez à droite sur D906 | Dans 500 m, tournez à droite sur D 906
+  right, 500 m, place                    | Dans 500 mètres, tournez à droite, direction Lyon | Dans 500 m, tournez à droite, direction Lyon, Mâcon
+  sharply right, now                     | Tournez franchement à droite
+  sharply right, now, street             | Tournez franchement à droite sur Rue de la Paix
+  sharply right, now, place              | Tournez franchement à droite, direction Lyon | Tournez franchement à droite, direction Lyon, Mâcon
+  sharply right, 500 m                   | Dans 500 mètres, tournez franchement à droite | Dans 500 m, tournez franchement à droite
+  sharply right, 500 m, number           | Dans 500 mètres, tournez franchement à droite sur D906 | Dans 500 m, tournez franchement à droite sur D 906
+  sharply right, 500 m, place            | Dans 500 mètres, tournez franchement à droite, direction Lyon | Dans 500 m, tournez franchement à droite, direction Lyon, Mâcon
+  keep left, now                         | Serrez à gauche
+  keep left, now, street                 | Serrez à gauche sur Rue de la Paix
+  keep left, now, place                  | Serrez à gauche, direction Lyon | Serrez à gauche, direction Lyon, Mâcon
+  keep left, 500 m                       | Dans 500 mètres, serrez à gauche | Dans 500 m, serrez à gauche
+  keep left, 500 m, number               | Dans 500 mètres, serrez à gauche sur D906 | Dans 500 m, serrez à gauche sur D 906
+  keep left, 500 m, place                | Dans 500 mètres, serrez à gauche, direction Lyon | Dans 500 m, serrez à gauche, direction Lyon, Mâcon
+  keep right, now                        | Serrez à droite
+  keep right, now, street                | Serrez à droite sur Rue de la Paix
+  keep right, now, place                 | Serrez à droite, direction Lyon | Serrez à droite, direction Lyon, Mâcon
+  keep right, 500 m                      | Dans 500 mètres, serrez à droite | Dans 500 m, serrez à droite
+  keep right, 500 m, number              | Dans 500 mètres, serrez à droite sur D906 | Dans 500 m, serrez à droite sur D 906
+  keep right, 500 m, place               | Dans 500 mètres, serrez à droite, direction Lyon | Dans 500 m, serrez à droite, direction Lyon, Mâcon
+  exit on the left, now                  | Prenez la sortie à gauche
+  exit on the left, now, street          | Prenez la sortie à gauche sur Rue de la Paix
+  exit on the left, now, place           | Prenez la sortie à gauche, direction Lyon | Prenez la sortie à gauche, direction Lyon, Mâcon
+  exit on the left, 500 m                | Dans 500 mètres, prenez la sortie à gauche | Dans 500 m, prenez la sortie à gauche
+  exit on the left, 500 m, number        | Dans 500 mètres, prenez la sortie à gauche sur D906 | Dans 500 m, prenez la sortie à gauche sur D 906
+  exit on the left, 500 m, place         | Dans 500 mètres, prenez la sortie à gauche, direction Lyon | Dans 500 m, prenez la sortie à gauche, direction Lyon, Mâcon
+  exit on the right, now                 | Prenez la sortie à droite
+  exit on the right, now, street         | Prenez la sortie à droite sur Rue de la Paix
+  exit on the right, now, place          | Prenez la sortie à droite, direction Lyon | Prenez la sortie à droite, direction Lyon, Mâcon
+  exit on the right, 500 m               | Dans 500 mètres, prenez la sortie à droite | Dans 500 m, prenez la sortie à droite
+  exit on the right, 500 m, number       | Dans 500 mètres, prenez la sortie à droite sur D906 | Dans 500 m, prenez la sortie à droite sur D 906
+  exit on the right, 500 m, place        | Dans 500 mètres, prenez la sortie à droite, direction Lyon | Dans 500 m, prenez la sortie à droite, direction Lyon, Mâcon
+  merge left, now                        | Insérez-vous à gauche
+  merge left, now, street                | Insérez-vous à gauche sur Rue de la Paix
+  merge left, now, place                 | Insérez-vous à gauche, direction Lyon | Insérez-vous à gauche, direction Lyon, Mâcon
+  merge left, 500 m                      | Dans 500 mètres, insérez-vous à gauche | Dans 500 m, insérez-vous à gauche
+  merge left, 500 m, number              | Dans 500 mètres, insérez-vous à gauche sur D906 | Dans 500 m, insérez-vous à gauche sur D 906
+  merge left, 500 m, place               | Dans 500 mètres, insérez-vous à gauche, direction Lyon | Dans 500 m, insérez-vous à gauche, direction Lyon, Mâcon
+  merge right, now                       | Insérez-vous à droite
+  merge right, now, street               | Insérez-vous à droite sur Rue de la Paix
+  merge right, now, place                | Insérez-vous à droite, direction Lyon | Insérez-vous à droite, direction Lyon, Mâcon
+  merge right, 500 m                     | Dans 500 mètres, insérez-vous à droite | Dans 500 m, insérez-vous à droite
+  merge right, 500 m, number             | Dans 500 mètres, insérez-vous à droite sur D906 | Dans 500 m, insérez-vous à droite sur D 906
+  merge right, 500 m, place              | Dans 500 mètres, insérez-vous à droite, direction Lyon | Dans 500 m, insérez-vous à droite, direction Lyon, Mâcon
+  turn around, now                       | Faites demi-tour
+  turn around, 500 m                     | Dans 500 mètres, faites demi-tour | Dans 500 m, faites demi-tour
+  roundabout, exit 1                     | Au rond-point, prenez la première sortie
+  roundabout, exit 2                     | Au rond-point, prenez la deuxième sortie
+  roundabout, exit 3                     | Au rond-point, prenez la troisième sortie
+  roundabout, exit 4                     | Au rond-point, prenez la quatrième sortie
+  roundabout, exit 5                     | Au rond-point, prenez la cinquième sortie
+  roundabout, exit 6                     | Au rond-point, prenez la sixième sortie
+  roundabout, exit 7                     | Au rond-point, prenez la septième sortie
+  roundabout, exit 8                     | Au rond-point, prenez la huitième sortie
+  roundabout, exit 9                     | Au rond-point, prenez la neuvième sortie
+  roundabout, exit 10                    | Au rond-point, prenez la dixième sortie
+  roundabout, exit 11                    | Au rond-point, prenez la sortie numéro 11
+  roundabout, now, street                | Au rond-point, prenez la deuxième sortie sur Rue de la Paix
+  roundabout, now, place                 | Au rond-point, prenez la deuxième sortie, direction Lyon | Au rond-point, prenez la deuxième sortie, direction Lyon, Mâcon
+  roundabout, 500 m                      | Dans 500 mètres, au rond-point, prenez la deuxième sortie | Dans 500 m, au rond-point, prenez la deuxième sortie
+  roundabout, 500 m, number              | Dans 500 mètres, au rond-point, prenez la deuxième sortie sur D906 | Dans 500 m, au rond-point, prenez la deuxième sortie sur D 906
+  roundabout, 500 m, place               | Dans 500 mètres, au rond-point, prenez la deuxième sortie, direction Lyon | Dans 500 m, au rond-point, prenez la deuxième sortie, direction Lyon, Mâcon
+  waypoint, now                          | Vous êtes arrivé à votre étape
+  waypoint, 500 m                        | Dans 500 mètres, vous arriverez à votre étape | Dans 500 m, vous arriverez à votre étape
+  waypoint 300 m beside the road, now    | L'itinéraire passe à 300 mètres de votre étape | L'itinéraire passe à 300 m de votre étape
+  waypoint 300 m beside it, 500 m        | Dans 500 mètres, l'itinéraire passera à 300 mètres de votre étape | Dans 500 m, l'itinéraire passera à 300 m de votre étape
+  destination, now                       | Vous êtes arrivé à destination
+  destination, 500 m                     | Dans 500 mètres, vous arriverez à destination | Dans 500 m, vous arriverez à destination
+  destination 300 m beside the road, now | L'itinéraire se termine à 300 mètres de votre destination | L'itinéraire se termine à 300 m de votre destination
+  destination 300 m beside it, 500 m     | Dans 500 mètres, l'itinéraire se terminera à 300 mètres de votre destination | Dans 500 m, l'itinéraire se terminera à 300 m de votre destination
+
+ROADS (name and number on the map | voice | screen)
+  Av. Jean Jaurès                        | Tournez à gauche sur Avenue Jean Jaurès | Tournez à gauche sur Av. Jean Jaurès
+  Rue de la Paix + D 906                 | Tournez à gauche sur Rue de la Paix | Tournez à gauche sur Rue de la Paix (D 906)
+  Rue de la Paix + A 6                   | Insérez-vous à gauche sur A6 | Insérez-vous à gauche sur Rue de la Paix (A 6)
+  A 6;E 45                               | Tournez à gauche sur A6 | Tournez à gauche sur A 6, E 45
+  81                                     | Tournez à gauche sur la route 81 | Tournez à gauche sur 81
+
+DISTANCES (voice | screen)
+  10 m                                   | Dans 10 mètres, tournez à gauche | Dans 10 m, tournez à gauche
+  30 m                                   | Dans 30 mètres, tournez à gauche | Dans 30 m, tournez à gauche
+  80 m                                   | Dans 80 mètres, tournez à gauche | Dans 80 m, tournez à gauche
+  150 m                                  | Dans 150 mètres, tournez à gauche | Dans 150 m, tournez à gauche
+  300 m                                  | Dans 300 mètres, tournez à gauche | Dans 300 m, tournez à gauche
+  900 m                                  | Dans 900 mètres, tournez à gauche | Dans 900 m, tournez à gauche
+  1000 m                                 | Dans un kilomètre, tournez à gauche | Dans 1,0 km, tournez à gauche
+  1500 m                                 | Dans un kilomètre et demi, tournez à gauche | Dans 1,5 km, tournez à gauche
+  2000 m                                 | Dans 2 kilomètres, tournez à gauche | Dans 2,0 km, tournez à gauche
+  2500 m                                 | Dans deux kilomètres et demi, tournez à gauche | Dans 2,5 km, tournez à gauche
+  3000 m                                 | Dans 3 kilomètres, tournez à gauche | Dans 3,0 km, tournez à gauche
+  12000 m                                | Dans 12 kilomètres, tournez à gauche | Dans 12 km, tournez à gauche
+  21000 m                                | Dans 20 kilomètres, tournez à gauche | Dans 21 km, tournez à gauche
+  45000 m                                | Dans 45 kilomètres, tournez à gauche | Dans 45 km, tournez à gauche
+  130000 m                               | Dans 130 kilomètres, tournez à gauche | Dans 130 km, tournez à gauche
+  10 m, imperial                         | Dans 30 pieds, tournez à gauche | Dans 30 ft, tournez à gauche
+  30 m, imperial                         | Dans 100 pieds, tournez à gauche | Dans 100 ft, tournez à gauche
+  60 m, imperial                         | Dans 200 pieds, tournez à gauche | Dans 200 ft, tournez à gauche
+  150 m, imperial                        | Dans 500 pieds, tournez à gauche | Dans 490 ft, tournez à gauche
+  240 m, imperial                        | Dans 800 pieds, tournez à gauche | Dans 790 ft, tournez à gauche
+  402 m, imperial                        | Dans un quart de mile, tournez à gauche | Dans 1320 ft, tournez à gauche
+  805 m, imperial                        | Dans un demi-mile, tournez à gauche | Dans 0,5 mi, tournez à gauche
+  1207 m, imperial                       | Dans trois quarts de mile, tournez à gauche | Dans 0,7 mi, tournez à gauche
+  1609 m, imperial                       | Dans un mile, tournez à gauche | Dans 1,0 mi, tournez à gauche
+  2414 m, imperial                       | Dans un mile et demi, tournez à gauche | Dans 1,5 mi, tournez à gauche
+  3219 m, imperial                       | Dans 2 miles, tournez à gauche | Dans 2,0 mi, tournez à gauche
+  4023 m, imperial                       | Dans deux miles et demi, tournez à gauche | Dans 2,5 mi, tournez à gauche
+  4828 m, imperial                       | Dans 3 miles, tournez à gauche | Dans 3,0 mi, tournez à gauche
+  19312 m, imperial                      | Dans 12 miles, tournez à gauche | Dans 12 mi, tournez à gauche
+  80467 m, imperial                      | Dans 50 miles, tournez à gauche | Dans 50 mi, tournez à gauche
+
+THE ROUTE BEGINS SOMEWHERE ELSE (voice)
+  170 m                                  | L'itinéraire commence à 150 mètres d'ici
+  402 m                                  | L'itinéraire commence à 400 mètres d'ici
+  805 m                                  | L'itinéraire commence à 800 mètres d'ici
+  1000 m                                 | L'itinéraire commence à un kilomètre d'ici
+  1207 m                                 | L'itinéraire commence à un kilomètre d'ici
+  1609 m                                 | L'itinéraire commence à un kilomètre et demi d'ici
+  2414 m                                 | L'itinéraire commence à deux kilomètres et demi d'ici
+  4023 m                                 | L'itinéraire commence à 4 kilomètres d'ici
+  8000 m                                 | L'itinéraire commence à 8 kilomètres d'ici
+  170 m, imperial                        | L'itinéraire commence à 600 pieds d'ici
+  402 m, imperial                        | L'itinéraire commence à un quart de mile d'ici
+  805 m, imperial                        | L'itinéraire commence à un demi-mile d'ici
+  1000 m, imperial                       | L'itinéraire commence à un demi-mile d'ici
+  1207 m, imperial                       | L'itinéraire commence à trois quarts de mile d'ici
+  1609 m, imperial                       | L'itinéraire commence à un mile d'ici
+  2414 m, imperial                       | L'itinéraire commence à un mile et demi d'ici
+  4023 m, imperial                       | L'itinéraire commence à deux miles et demi d'ici
+  8000 m, imperial                       | L'itinéraire commence à 5 miles d'ici
