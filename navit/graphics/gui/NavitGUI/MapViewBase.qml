@@ -47,9 +47,9 @@ Item {
     //* The two fingers move up or down together
     property bool fingersTilt: false
     readonly property bool twoFingers: firstFinger.active && secondFinger.active
-    //* Where the fingers were when the last one was pressed, only the height matters for tilting
-    property real firstStart
-    property real secondStart
+    //* Where the fingers were when the last one was pressed
+    property point firstStart
+    property point secondStart
     //* Between the fingers
     property real lastMiddle
 
@@ -120,8 +120,12 @@ Item {
         if (!twoFingers)
             severalFingers = false;
 
-        firstStart = firstFinger.point.position.y;
-        secondStart = secondFinger.point.position.y;
+        firstStart = firstFinger.point.position;
+        secondStart = secondFinger.point.position;
+    }
+
+    function distance(first, second) {
+        return Math.hypot(second.x - first.x, second.y - first.y);
     }
 
     /**
@@ -129,6 +133,9 @@ Item {
      *
      * A DragHandler for two fingers would measure from where the first one was pressed, and that one may already have
      * moved the map. It would also compete with the PinchHandler for the fingers. What begins first goes on here.
+     *
+     * If the pictures take long the fingers have moved far when they are seen again, before the PinchHandler could
+     * begin. So they only tilt if the distance between them has changed less than their place.
      */
     function moveFingers() {
         if (!twoFingers)
@@ -141,9 +148,11 @@ Item {
             cameraController.changePitch((lastMiddle - middle) * 0.2);
             positionChanged();
         } else if (!pinch.zooming && !pinch.rotating) {
-            const way = first - firstStart;
-            const otherWay = second - secondStart;
-            if (way * otherWay > 0 && Math.min(Math.abs(way), Math.abs(otherWay)) > firstFinger.dragThreshold)
+            const way = first - firstStart.y;
+            const otherWay = second - secondStart.y;
+            const together = way * otherWay > 0 ? Math.min(Math.abs(way), Math.abs(otherWay)) : 0;
+            const apart = distance(firstFinger.point.position, secondFinger.point.position) - distance(firstStart, secondStart);
+            if (together > firstFinger.dragThreshold && Math.abs(apart) < together)
                 fingersTilt = severalFingers = true;
 
         }

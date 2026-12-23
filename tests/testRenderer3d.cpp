@@ -3150,6 +3150,7 @@ class TestRenderer3d : public QObject {
             double turn = 0;
             double scale = 1;
             double shaking = 0; /**< In pixels, each finger in its own direction */
+            int steps = 20;     /**< There are only a few if the pictures take long */
         };
         const auto finger = [&](const Fingers &fingers, int i, double part) {
             const double angle = qDegreesToRadians(fingers.angle + fingers.turn * part);
@@ -3171,10 +3172,11 @@ class TestRenderer3d : public QObject {
             /* one finger is always there first */
             QTest::touchEvent(window, screen.get()).press(0, finger(fingers, 0, 0));
             QTest::touchEvent(window, screen.get()).move(0, finger(fingers, 0, 0)).press(1, finger(fingers, 1, 0));
-            for (int i = 1; i <= 20; i++) {
+            for (int i = 1; i <= fingers.steps; i++) {
+                const double part = double(i) / fingers.steps;
                 QTest::touchEvent(window, screen.get())
-                    .move(0, finger(fingers, 0, i / 20.0))
-                    .move(1, finger(fingers, 1, i / 20.0));
+                    .move(0, finger(fingers, 0, part))
+                    .move(1, finger(fingers, 1, part));
             }
             if (lifts)
                 QTest::touchEvent(window, screen.get())
@@ -3202,16 +3204,23 @@ class TestRenderer3d : public QObject {
             QVERIFY2(tilted() < -8 && tilted() > -20, qPrintable(QString::number(tilted())));
             QCOMPARE(turned(), 0.);
             QCOMPARE(zoomed(), 0.);
+            move({.angle = angle, .way = {8, -80}, .turn = 4, .scale = 1.05, .shaking = 2, .steps = 5});
+            QVERIFY2(tilted() > 8 && tilted() < 20, qPrintable(QString::number(tilted())));
+            QCOMPARE(turned(), 0.);
+            QCOMPARE(zoomed(), 0.);
 
             /* only zooming, also if the thumb stays where it is or the hand moves up a bit */
             for (const Fingers &fingers :
                  {Fingers{.angle = angle, .turn = 5, .scale = 2, .shaking = 2},
                   Fingers{.angle = angle, .way = {0, -25}, .scale = 2, .shaking = 1},
-                  Fingers{.angle = angle, .way = {0, 25}, .turn = -5, .scale = 0.5, .shaking = 1}}) {
+                  Fingers{.angle = angle, .way = {0, 25}, .turn = -5, .scale = 0.5, .shaking = 1},
+                  Fingers{.angle = angle, .way = {0, -25}, .scale = 2, .shaking = 1, .steps = 4},
+                  Fingers{.angle = angle, .way = {0, 30}, .scale = 2, .steps = 2}}) {
                 move(fingers);
                 const double expected = std::log2(fingers.scale);
                 QVERIFY2(
-                    std::abs(zoomed() / expected - 0.8) < 0.25,
+                    /* the first step only begins the gesture */
+                    fingers.steps < 20 ? zoomed() / expected > 0.4 : std::abs(zoomed() / expected - 0.8) < 0.25,
                     qPrintable(QString("%1 of %2").arg(zoomed()).arg(expected)));
                 QCOMPARE(turned(), 0.);
                 QCOMPARE(tilted(), 0.);
