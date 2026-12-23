@@ -1355,7 +1355,7 @@ class TestGraphicsQt : public QObject {
         m_navit->setMaps(MapCollection({Map(std::make_shared<RecordingMap>(maps.all()[0], log), {})}));
         CoreThread::run([] {}, true);
         timer->setInterval(1);
-        std::unique_lock slow_map(log->gate);
+        std::unique_lock slow_map = log->stop();
         controller.select({c.x, c.y});
         controller.requestLabel();
         QTRY_COMPARE(ready.size(), 3);

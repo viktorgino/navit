@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -8,6 +9,7 @@
 
 #include <QThread>
 
+#include "core/core_thread.h"
 #include "core/map_set.h"
 
 /**
@@ -20,8 +22,6 @@ class RecordingMap : public MapDriver {
     struct Log {
         /** Called before each item, on the thread that reads it */
         std::function<void()> beforeItem = [] {};
-        /** Nobody gets another item as long as a test has locked it, like on a slow disk */
-        std::shared_mutex gate;
 
         void add() {
             {
@@ -29,7 +29,13 @@ class RecordingMap : public MapDriver {
                 m_items[QThread::currentThreadId()]++;
             }
             beforeItem();
-            std::shared_lock wait(gate);
+            if (QThread::currentThreadId() != m_core) std::shared_lock wait(m_gate);
+        }
+        /** Nobody gets another item until this is unlocked, like on a slow disk. Only the core goes on, because the
+         * test and the user interface need it. */
+        std::unique_lock<std::shared_mutex> stop() {
+            CoreThread::run([this] { m_core = QThread::currentThreadId(); }, true);
+            return std::unique_lock(m_gate);
         }
         /** The number of items, and of attempts to read more of them */
         int count() const {
@@ -45,6 +51,8 @@ class RecordingMap : public MapDriver {
         }
 
        private:
+        std::shared_mutex m_gate;
+        std::atomic<Qt::HANDLE> m_core = nullptr;
         mutable std::mutex m_mutex;
         std::map<Qt::HANDLE, int> m_items;
     };

@@ -1,0 +1,55 @@
+================
+Maps in the code
+================
+
+The maps can be replaced while the program runs, for example by a new version or when the user has downloaded another
+region. This page tells what code that reads maps has to do for that. The details are in the comments of the classes in
+`navit/core/map_set.h` and `navit/core/map_driver.h`.
+
+Collections
+===========
+
+A `MapCollection` has all maps that are used together. It never changes, there is a new one instead. Every thread can
+get the current one from `NavitInterface::getMaps()`, without waiting for the core.
+
+`MapCollection::open()` opens the files. Give it the current collection, then maps that are in both stay open, with
+their caches and whether they are enabled. This may have to wait for the disk, so a worker thread should do it.
+`Navit::setMaps()` tells everybody about the new collection, and `NavitSignals::mapsChanged()` follows:
+
+.. code-block:: cpp
+
+   QThreadPool::globalInstance()->start([&navit, options] {
+       navit.setMaps(MapCollection::open(options, navit.getMaps()));
+   });
+
+A new version of a map needs another path than the last one, because a map with the same path is taken from the current
+collection.
+
+Keeping maps open
+=================
+
+A `Map` is open as long as there is a copy of it. Whoever reads from maps on another thread has its own copy, so nobody
+has to wait until a search or the calculation of a route has ended. The file is closed with the last copy. Only then it
+can be deleted on Windows.
+
+- Let go of the last maps when `mapsChanged()` is emitted, and cancel what still reads from them.
+- A `RouteResult` has the maps that it was calculated with. Don't keep one for longer than it is used.
+- Take the maps from the collection each time that something is read, instead of keeping them in an object.
+
+Items
+=====
+
+An `ItemRef` is only a name for an item, it doesn't keep the map open. `MapId` is the number of an open map and is never
+used again, not even if the same file is opened a second time. So it is always safe to compare two items, and an item of
+a map that was closed is never equal to one of another map. To read an item again use `SingleItem` with the maps. There
+is no item if its map isn't one of them.
+
+While there is no route on the new maps the vehicle follows the last one. The streets of the route and the one of the
+vehicle are from different maps then, so the `RouteFollower` only compares the places. If there is no route on the new
+maps, the last one stays, and the status is `RouteStatus::NotFound`.
+
+Tests
+=====
+
+`tests/watched_map.h` has a map that ends the program if it is used after it was closed. Use it to test code that reads
+maps on another thread.

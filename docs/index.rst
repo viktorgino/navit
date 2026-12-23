@@ -50,6 +50,7 @@ Navit is highly customizable, from map layouts and on-screen display to the deta
    development/building
    development/changelog_wrapper
    development/programming_guidelines
+   development/using_maps
    development/commit_guidelines
    development/linux_development
    development/android_development

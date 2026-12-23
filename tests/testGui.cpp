@@ -440,7 +440,7 @@ class TestGui : public QObject {
             struct pcoord start = place(48.0970, 11.4993);
             m_navit->set_position(&start);
         };
-        std::unique_lock slow_map(log.gate, std::defer_lock);
+        std::unique_lock<std::shared_mutex> slow_map;
         const auto navigate = [&](bool is_slow) {
             const QPoint selected = controller->coordinate();
             const QQuickItem *button = m_gui.findButton("Navigate");
@@ -469,7 +469,7 @@ class TestGui : public QObject {
         QVERIFY(!pin->isVisible());
         start_far_away();
         if (QTest::currentTestFailed()) return;
-        slow_map.lock();
+        slow_map = log.stop();
         QTest::mouseClick(m_window, Qt::RightButton, {}, center.toPoint());
         QVERIFY(sheet->isVisible());
         QVERIFY(pin->isVisible());

@@ -174,13 +174,12 @@ class TestMapSwap : public QObject {
         const QString address = controller.address();
         QVERIFY(!address.isEmpty());
 
-        std::unique_lock slow_map(RecordingMapFactory::log->gate);
+        std::unique_lock slow_map = RecordingMapFactory::log->stop();
         controller.select({c.x, c.y});
         QVERIFY(controller.isSearching());
         PlaceController unknown;
         unknown.setNavit(m_controller);
         unknown.select({c.x, c.y});
-        /* the core can't wait for the thread that searches */
         m_navit->setMaps(MapCollection::open({copyOf("map.bin", "binfile")}));
         QTRY_VERIFY(m_navit->getMaps().all()[0].options().type == "binfile");
         QCoreApplication::processEvents();
