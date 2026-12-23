@@ -74,6 +74,21 @@ RouteProgress RouteResult::start() const {
     return ret;
 }
 
+RouteProgress RouteResult::forkFrom(const RouteResult &other) const {
+    const auto same = [](const RouteSegment &a, const RouteSegment &b) {
+        return a.item == b.item && a.coords == b.coords;
+    };
+    RouteProgress ret = start();
+    const auto fork = std::ranges::mismatch(segments, other.segments, same).in1;
+    if (fork == segments.begin() || fork == segments.end() || fork->coords.empty()) return ret;
+    ret.segment = static_cast<std::size_t>(fork - segments.begin());
+    ret.position = fork->coords.front();
+    ret.remainingDistance = totalDistance - fork->distanceTo;
+    ret.remainingTime = totalTime - fork->durationTo;
+    ret.turnAround = false;
+    return ret;
+}
+
 std::vector<PointList> RouteResult::geometryAhead(const RouteProgress &progress, std::optional<double> distance) const {
     std::vector<PointList> ret;
     double length = 0;

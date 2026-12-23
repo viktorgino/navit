@@ -43,6 +43,7 @@ static const char *const map_data =
     "type=poi_cafe label=\"Near Cafe\"\n0.0005 51.5000\n"
     "type=poi_bank label=\"Bank\"\n0.0020 51.5000\n"
     "type=poi_cafe label=\"Other Town\"\n1.0000 51.5000\n"
+    "type=street_4_land label=\"Long Road\"\n1.9000 51.5000\n1.9900 51.5000\n"
     "type=street_4_land label=\"West Village\"\n1.9900 51.5000\n2.0000 51.5000\n"
     "type=street_4_land label=\"East Village\"\n2.1000 51.5000\n2.1100 51.5000\n"
     "type=street_4_land label=\"Valley Road\"\n2.0000 51.5000\n2.1000 51.5000\n"
@@ -925,6 +926,22 @@ class TestGraphicsQt : public QObject {
         m_navit->set_position(&start);
         m_navit->set_destination(&end, "East Village", 1);
         QTRY_VERIFY(m_navit->get_route()->routes().size() == 3 && is_inside(beside) && shows(0));
+        QCOMPARE_GT(width(), beside.width() * 2 / 3);
+
+        /* the vehicle has driven a long way on the street that all of them use: that part isn't shown any more */
+        struct pcoord behind = place(51.5, 1.901);
+        const auto drive = [&](double lng) {
+            struct pcoord p = place(51.5, lng);
+            m_navit->set_position(&p);
+        };
+        m_navit->set_position(&behind);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_VERIFY(m_navit->get_route()->routes().size() == 3 && toScreen({behind.x, behind.y}).x() > beside.left());
+        for (int i = 1; i < 10; i++) drive(1.901 + 0.01 * i);
+        QTRY_VERIFY(m_navit->get_route()->state().progress.remainingDistance < 8500);
+        QCOMPARE(m_navit->get_route()->routes().size(), std::size_t(3));
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
+        QTRY_VERIFY(is_inside(beside) && shows(0));
         QCOMPARE_GT(width(), beside.width() * 2 / 3);
         const std::vector<std::shared_ptr<const RouteResult>> routes = m_navit->get_route()->routes();
         CoreThread::run([&] { m_navit->chooseRoute(routes[2]->number); }, true);

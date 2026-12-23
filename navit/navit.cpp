@@ -709,7 +709,9 @@ void Navit::zoom_to_route(const QRect &viewport) {
         for (const std::shared_ptr<const RouteResult> &route : routes) {
             const bool current = route == state.route;
             if (!current && !m_show_other_routes) continue;
-            for (const PointList &line : route->geometryAhead(current ? state.progress : route->start())) {
+            /* the other ones only from where they are drawn, the start may be far behind the vehicle */
+            for (const PointList &line :
+                 route->geometryAhead(current ? state.progress : route->forkFrom(*state.route))) {
                 for (const Point2i &p : line) add(p, route->pro);
             }
         }

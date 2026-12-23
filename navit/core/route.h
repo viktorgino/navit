@@ -112,6 +112,10 @@ struct NAVIT_CORE_EXPORT RouteResult {
     /** The progress of a vehicle that is at the start */
     RouteProgress start() const;
 
+    /** The progress of a vehicle that is where this route turns off from another one. At the start if it does so there.
+     */
+    RouteProgress forkFrom(const RouteResult &other) const;
+
     /**
      * @brief Get the line from the vehicle to the destination
      *

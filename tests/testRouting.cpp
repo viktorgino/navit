@@ -566,6 +566,35 @@ class TestRouting : public QObject {
         QVERIFY(RouteResult().geometryAhead({}).empty());
     }
 
+    void findsWhereARouteTurnsOff() {
+        const Point2i a = makePoint(48.1, 11.5);
+        const auto route = [&](const std::vector<double> &directions) {
+            RouteResult ret;
+            Point2i from = a;
+            for (const double direction : directions) {
+                RouteSegment segment;
+                const Point2i to = point_in_direction(from, 100, direction);
+                segment.coords = {from, to};
+                segment.length = 100;
+                segment.duration = 60;
+                ret.segments.push_back(segment);
+                from = to;
+            }
+            ret.finalize();
+            return ret;
+        };
+        const RouteResult straight = route({90, 90, 90, 90}), left = route({90, 90, 0, 0, 90});
+        const RouteProgress fork = left.forkFrom(straight);
+        QCOMPARE(fork.segment, std::size_t(2));
+        QCOMPARE(fork.position, straight.segments[1].coords.back());
+        QCOMPARE(fork.remainingDistance, 300);
+        QCOMPARE(fork.remainingTime, 180);
+        QCOMPARE(left.geometryAhead(fork)[0].front(), fork.position);
+        QVERIFY(route({0, 90}).forkFrom(straight) == route({0, 90}).start());
+        QVERIFY(left.forkFrom({}) == left.start());
+        QVERIFY(RouteResult().forkFrom(left) == RouteProgress());
+    }
+
     /** All readers get the same route. Only the progress changes as long as the vehicle follows it. */
     void sharesTheRoute() {
         const Map map = MapFixture::open("binfile", "search_test.bin");
