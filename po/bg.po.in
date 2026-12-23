@@ -106,7 +106,7 @@ msgstr[1] "%d miles"
 msgid "in one mile"
 msgid_plural "in %d miles"
 msgstr[0] "след %d миля"
-msgstr[1] "in %d miles"
+msgstr[1] "след %d мили"
 
 #, c-format
 msgid "%d meters"
@@ -433,7 +433,7 @@ msgstr "Пътна книга"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "Междинна точка %d"
 
 msgid "Visit before..."
 msgstr ""

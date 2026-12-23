@@ -352,7 +352,7 @@ msgstr "після %i дороги"
 #. * fourth is destination
 #, c-format
 msgid "Turn %1$s%2$s %3$s%4$s"
-msgstr "Поверніть на %1$s%2$s %3$s%4$s"
+msgstr "Поверніть %1$s%2$s %3$s%4$s"
 
 #. TRANSLATORS: Left U-turn, the stuff after | doesn't have to be included.
 msgid "then make a U-turn|left"
@@ -438,7 +438,7 @@ msgstr "Атлас доріг"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "Проміжна точка %d"
 
 msgid "Visit before..."
 msgstr ""
@@ -2175,7 +2175,7 @@ msgid "Tools"
 msgstr "Інструменти"
 
 msgid "Route"
-msgstr "Дорога"
+msgstr "Маршрут"
 
 msgid "About"
 msgstr "Про програму..."

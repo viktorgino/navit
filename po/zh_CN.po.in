@@ -430,7 +430,7 @@ msgstr "路线指南"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "途经点 %d"
 
 msgid "Visit before..."
 msgstr ""

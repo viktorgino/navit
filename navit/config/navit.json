@@ -92,6 +92,12 @@
         "avoid": ""
     },
     "navigation": {
+        "announce_times": {
+            "level0": 3,
+            "level1": 10,
+            "level2": 25,
+            "combine": 8
+        },
         "announce": [
             {
                 "type": "street_0,street_1_city,street_parking_lane,living_street,street_service",
@@ -115,17 +121,31 @@
                 "unit": "m"
             },
             {
-                "type": "street_n_lanes,highway_land",
+                "type": "street_n_lanes",
+                "level0": 100,
+                "level1": 500,
+                "level2": 1000,
+                "unit": "m"
+            },
+            {
+                "type": "highway_land",
                 "level0": 300,
                 "level1": 1000,
                 "level2": 2000,
                 "unit": "m"
             },
             {
-                "type": "cycleway,track_paved,track_gravelled,street_pedestrian,footway",
+                "type": "cycleway,track_paved,track_gravelled",
                 "level0": 30,
                 "level1": 100,
                 "level2": 200,
+                "unit": "m"
+            },
+            {
+                "type": "street_pedestrian,footway",
+                "level0": 15,
+                "level1": 50,
+                "level2": 100,
                 "unit": "m"
             },
             {

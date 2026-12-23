@@ -320,7 +320,7 @@ msgstr ""
 
 #. TRANSLATORS: "right" as in "turn right"
 msgid "right"
-msgstr "Rechts"
+msgstr "rechts"
 
 #. TRANSLATORS: "left" as in "turn left"
 msgid "left"
@@ -350,7 +350,7 @@ msgstr "nach %i Straßen"
 #. * fourth is destination
 #, c-format
 msgid "Turn %1$s%2$s %3$s%4$s"
-msgstr "In %3$s %1$s%2$s %4$s abbiegen"
+msgstr "%3$s %1$s%2$s %4$s abbiegen"
 
 #. TRANSLATORS: Left U-turn, the stuff after | doesn't have to be included.
 msgid "then make a U-turn|left"
@@ -436,7 +436,7 @@ msgstr "Straßenatlas"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "Zwischenziel %d"
 
 msgid "Visit before..."
 msgstr ""

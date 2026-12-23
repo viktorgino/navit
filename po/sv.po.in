@@ -110,8 +110,8 @@ msgstr[1] "%d mil"
 #, c-format
 msgid "in one mile"
 msgid_plural "in %d miles"
-msgstr[0] "efter en mil"
-msgstr[1] "efter %d mil"
+msgstr[0] "om en engelsk mil"
+msgstr[1] "om %d engelska mil"
 
 #, c-format
 msgid "%d meters"

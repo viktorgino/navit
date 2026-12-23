@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QTemporaryDir>
+#include <functional>
 #include <memory>
 
 #include "config_loader.h"
@@ -21,6 +22,9 @@
  */
 class NavitFixture {
    public:
+    /** What else is different from the default navit.json, has to be set before start() */
+    std::function<void(QJsonObject &config)> changeConfig = [](QJsonObject &) {};
+
     /**
      * @brief Start Navit
      *
@@ -90,6 +94,7 @@ class NavitFixture {
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", map_type}, {"data", map}}}}},
         };
+        changeConfig(config);
         if (!file.open(QIODevice::WriteOnly)) return false;
         return file.write(QJsonDocument(config).toJson()) > 0;
     }

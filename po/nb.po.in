@@ -109,7 +109,7 @@ msgstr[1] "%d engelske mil"
 #, c-format
 msgid "in one mile"
 msgid_plural "in %d miles"
-msgstr[0] "om ei mil"
+msgstr[0] "om ei engelsk mil"
 msgstr[1] "om %d engelske mil"
 
 #, c-format
@@ -248,7 +248,7 @@ msgstr "flett sp%1$s|høyre"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "Flett %1$s%2$s|høyre"
+msgstr "Flett til høyre %1$s%2$s"
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -260,7 +260,7 @@ msgstr "flett så%1$s|venstre"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "Flett %1$s%2$s|venstre"
+msgstr "Flett til venstre %1$s%2$s"
 
 msgid "on your left"
 msgstr "på venstresiden"
@@ -351,7 +351,7 @@ msgstr "etter %i avkjøringer"
 #. * fourth is destination
 #, c-format
 msgid "Turn %1$s%2$s %3$s%4$s"
-msgstr "Sving %1$s til %2$s om %3$s %4$s"
+msgstr "Sving %1$s til %2$s %3$s %4$s"
 
 #. TRANSLATORS: Left U-turn, the stuff after | doesn't have to be included.
 msgid "then make a U-turn|left"
@@ -437,7 +437,7 @@ msgstr "Kjørebok"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "Delmål %d"
 
 msgid "Visit before..."
 msgstr ""

@@ -3044,6 +3044,487 @@ msgstr "Dél és Közép-Amerika"
 msgid "Guyane Francaise"
 msgstr "Francia Guyana"
 
+msgid "Continue straight"
+msgstr "Haladjon tovább egyenesen"
+
+msgid "Continue straight onto %1"
+msgstr "Haladjon tovább egyenesen, erre: %1"
+
+msgid "Continue straight towards %1"
+msgstr "Haladjon tovább egyenesen, %1 felé"
+
+msgid "In %1, continue straight"
+msgstr "%1 múlva haladjon tovább egyenesen"
+
+msgid "In %1, continue straight onto %2"
+msgstr "%1 múlva haladjon tovább egyenesen, erre: %2"
+
+msgid "In %1, continue straight towards %2"
+msgstr "%1 múlva haladjon tovább egyenesen, %2 felé"
+
+msgid "Turn slightly left"
+msgstr "Forduljon enyhén balra"
+
+msgid "Turn slightly left onto %1"
+msgstr "Forduljon enyhén balra, erre: %1"
+
+msgid "Turn slightly left towards %1"
+msgstr "Forduljon enyhén balra, %1 felé"
+
+msgid "In %1, turn slightly left"
+msgstr "%1 múlva forduljon enyhén balra"
+
+msgid "In %1, turn slightly left onto %2"
+msgstr "%1 múlva forduljon enyhén balra, erre: %2"
+
+msgid "In %1, turn slightly left towards %2"
+msgstr "%1 múlva forduljon enyhén balra, %2 felé"
+
+msgid "Then immediately turn slightly left"
+msgstr "Utána rögtön forduljon enyhén balra"
+
+msgid "Turn left"
+msgstr "Forduljon balra"
+
+msgid "Turn left onto %1"
+msgstr "Forduljon balra, erre: %1"
+
+msgid "Turn left towards %1"
+msgstr "Forduljon balra, %1 felé"
+
+msgid "In %1, turn left"
+msgstr "%1 múlva forduljon balra"
+
+msgid "In %1, turn left onto %2"
+msgstr "%1 múlva forduljon balra, erre: %2"
+
+msgid "In %1, turn left towards %2"
+msgstr "%1 múlva forduljon balra, %2 felé"
+
+msgid "Then immediately turn left"
+msgstr "Utána rögtön forduljon balra"
+
+msgid "Turn sharply left"
+msgstr "Forduljon élesen balra"
+
+msgid "Turn sharply left onto %1"
+msgstr "Forduljon élesen balra, erre: %1"
+
+msgid "Turn sharply left towards %1"
+msgstr "Forduljon élesen balra, %1 felé"
+
+msgid "In %1, turn sharply left"
+msgstr "%1 múlva forduljon élesen balra"
+
+msgid "In %1, turn sharply left onto %2"
+msgstr "%1 múlva forduljon élesen balra, erre: %2"
+
+msgid "In %1, turn sharply left towards %2"
+msgstr "%1 múlva forduljon élesen balra, %2 felé"
+
+msgid "Then immediately turn sharply left"
+msgstr "Utána rögtön forduljon élesen balra"
+
+msgid "Turn slightly right"
+msgstr "Forduljon enyhén jobbra"
+
+msgid "Turn slightly right onto %1"
+msgstr "Forduljon enyhén jobbra, erre: %1"
+
+msgid "Turn slightly right towards %1"
+msgstr "Forduljon enyhén jobbra, %1 felé"
+
+msgid "In %1, turn slightly right"
+msgstr "%1 múlva forduljon enyhén jobbra"
+
+msgid "In %1, turn slightly right onto %2"
+msgstr "%1 múlva forduljon enyhén jobbra, erre: %2"
+
+msgid "In %1, turn slightly right towards %2"
+msgstr "%1 múlva forduljon enyhén jobbra, %2 felé"
+
+msgid "Then immediately turn slightly right"
+msgstr "Utána rögtön forduljon enyhén jobbra"
+
+msgid "Turn right"
+msgstr "Forduljon jobbra"
+
+msgid "Turn right onto %1"
+msgstr "Forduljon jobbra, erre: %1"
+
+msgid "Turn right towards %1"
+msgstr "Forduljon jobbra, %1 felé"
+
+msgid "In %1, turn right"
+msgstr "%1 múlva forduljon jobbra"
+
+msgid "In %1, turn right onto %2"
+msgstr "%1 múlva forduljon jobbra, erre: %2"
+
+msgid "In %1, turn right towards %2"
+msgstr "%1 múlva forduljon jobbra, %2 felé"
+
+msgid "Then immediately turn right"
+msgstr "Utána rögtön forduljon jobbra"
+
+msgid "Turn sharply right"
+msgstr "Forduljon élesen jobbra"
+
+msgid "Turn sharply right onto %1"
+msgstr "Forduljon élesen jobbra, erre: %1"
+
+msgid "Turn sharply right towards %1"
+msgstr "Forduljon élesen jobbra, %1 felé"
+
+msgid "In %1, turn sharply right"
+msgstr "%1 múlva forduljon élesen jobbra"
+
+msgid "In %1, turn sharply right onto %2"
+msgstr "%1 múlva forduljon élesen jobbra, erre: %2"
+
+msgid "In %1, turn sharply right towards %2"
+msgstr "%1 múlva forduljon élesen jobbra, %2 felé"
+
+msgid "Then immediately turn sharply right"
+msgstr "Utána rögtön forduljon élesen jobbra"
+
+msgid "Keep left"
+msgstr "Tartson balra"
+
+msgid "Keep left onto %1"
+msgstr "Tartson balra, erre: %1"
+
+msgid "Keep left towards %1"
+msgstr "Tartson balra, %1 felé"
+
+msgid "In %1, keep left"
+msgstr "%1 múlva tartson balra"
+
+msgid "In %1, keep left onto %2"
+msgstr "%1 múlva tartson balra, erre: %2"
+
+msgid "In %1, keep left towards %2"
+msgstr "%1 múlva tartson balra, %2 felé"
+
+msgid "Then immediately keep left"
+msgstr "Utána rögtön tartson balra"
+
+msgid "Keep right"
+msgstr "Tartson jobbra"
+
+msgid "Keep right onto %1"
+msgstr "Tartson jobbra, erre: %1"
+
+msgid "Keep right towards %1"
+msgstr "Tartson jobbra, %1 felé"
+
+msgid "In %1, keep right"
+msgstr "%1 múlva tartson jobbra"
+
+msgid "In %1, keep right onto %2"
+msgstr "%1 múlva tartson jobbra, erre: %2"
+
+msgid "In %1, keep right towards %2"
+msgstr "%1 múlva tartson jobbra, %2 felé"
+
+msgid "Then immediately keep right"
+msgstr "Utána rögtön tartson jobbra"
+
+msgid "Take the exit on the left"
+msgstr "Hajtson ki a bal oldali kijáraton"
+
+msgid "Take the exit on the left onto %1"
+msgstr "Hajtson ki a bal oldali kijáraton, erre: %1"
+
+msgid "Take the exit on the left towards %1"
+msgstr "Hajtson ki a bal oldali kijáraton, %1 felé"
+
+msgid "In %1, take the exit on the left"
+msgstr "%1 múlva hajtson ki a bal oldali kijáraton"
+
+msgid "In %1, take the exit on the left onto %2"
+msgstr "%1 múlva hajtson ki a bal oldali kijáraton, erre: %2"
+
+msgid "In %1, take the exit on the left towards %2"
+msgstr "%1 múlva hajtson ki a bal oldali kijáraton, %2 felé"
+
+msgid "Then immediately take the exit on the left"
+msgstr "Utána rögtön hajtson ki a bal oldali kijáraton"
+
+msgid "Take the exit on the right"
+msgstr "Hajtson ki a jobb oldali kijáraton"
+
+msgid "Take the exit on the right onto %1"
+msgstr "Hajtson ki a jobb oldali kijáraton, erre: %1"
+
+msgid "Take the exit on the right towards %1"
+msgstr "Hajtson ki a jobb oldali kijáraton, %1 felé"
+
+msgid "In %1, take the exit on the right"
+msgstr "%1 múlva hajtson ki a jobb oldali kijáraton"
+
+msgid "In %1, take the exit on the right onto %2"
+msgstr "%1 múlva hajtson ki a jobb oldali kijáraton, erre: %2"
+
+msgid "In %1, take the exit on the right towards %2"
+msgstr "%1 múlva hajtson ki a jobb oldali kijáraton, %2 felé"
+
+msgid "Then immediately take the exit on the right"
+msgstr "Utána rögtön hajtson ki a jobb oldali kijáraton"
+
+msgid "Merge left"
+msgstr "Soroljon be balra"
+
+msgid "Merge left onto %1"
+msgstr "Soroljon be balra, erre: %1"
+
+msgid "Merge left towards %1"
+msgstr "Soroljon be balra, %1 felé"
+
+msgid "In %1, merge left"
+msgstr "%1 múlva soroljon be balra"
+
+msgid "In %1, merge left onto %2"
+msgstr "%1 múlva soroljon be balra, erre: %2"
+
+msgid "In %1, merge left towards %2"
+msgstr "%1 múlva soroljon be balra, %2 felé"
+
+msgid "Then immediately merge left"
+msgstr "Utána rögtön soroljon be balra"
+
+msgid "Merge right"
+msgstr "Soroljon be jobbra"
+
+msgid "Merge right onto %1"
+msgstr "Soroljon be jobbra, erre: %1"
+
+msgid "Merge right towards %1"
+msgstr "Soroljon be jobbra, %1 felé"
+
+msgid "In %1, merge right"
+msgstr "%1 múlva soroljon be jobbra"
+
+msgid "In %1, merge right onto %2"
+msgstr "%1 múlva soroljon be jobbra, erre: %2"
+
+msgid "In %1, merge right towards %2"
+msgstr "%1 múlva soroljon be jobbra, %2 felé"
+
+msgid "Then immediately merge right"
+msgstr "Utána rögtön soroljon be jobbra"
+
+msgid "Make a U-turn"
+msgstr "Forduljon vissza"
+
+msgid "In %1, make a U-turn"
+msgstr "%1 múlva forduljon vissza"
+
+msgid "Then immediately make a U-turn"
+msgstr "Utána rögtön forduljon vissza"
+
+msgid "At the roundabout, take %1"
+msgstr "A körforgalomban %1 hajtson ki"
+
+msgid "At the roundabout, take %1 onto %2"
+msgstr "A körforgalomban %1 hajtson ki, erre: %2"
+
+msgid "At the roundabout, take %1 towards %2"
+msgstr "A körforgalomban %1 hajtson ki, %2 felé"
+
+msgid "In %1, at the roundabout, take %2"
+msgstr "%1 múlva a körforgalomban %2 hajtson ki"
+
+msgid "In %1, at the roundabout, take %2 onto %3"
+msgstr "%1 múlva a körforgalomban %2 hajtson ki, erre: %3"
+
+msgid "In %1, at the roundabout, take %2 towards %3"
+msgstr "%1 múlva a körforgalomban %2 hajtson ki, %3 felé"
+
+msgid "Then, at the roundabout, take %1"
+msgstr "Utána a körforgalomban %1 hajtson ki"
+
+msgid "You have reached your waypoint"
+msgstr "Megérkezett a köztes céljához"
+
+msgid "In %1, you will reach your waypoint"
+msgstr "%1 múlva megérkezik a köztes céljához"
+
+msgid "Then you will reach your waypoint"
+msgstr "Utána megérkezik a köztes céljához"
+
+msgid "You have reached your destination"
+msgstr "Megérkezett az úti céljához"
+
+msgid "In %1, you will reach your destination"
+msgstr "%1 múlva megérkezik az úti céljához"
+
+msgid "Then you will reach your destination"
+msgstr "Utána megérkezik az úti céljához"
+
+msgid "The route passes %1 from your waypoint"
+msgstr "Az útvonal %1 távolságra halad el a köztes céljától"
+
+msgid "In %1, the route passes %2 from your waypoint"
+msgstr "%1 múlva az útvonal %2 távolságra halad el a köztes céljától"
+
+msgid "The route ends %1 from your destination"
+msgstr "Az útvonal %1 távolságra ér véget az úti céljától"
+
+msgid "In %1, the route ends %2 from your destination"
+msgstr "%1 múlva az útvonal %2 távolságra ér véget az úti céljától"
+
+msgid "The route begins %1 from here"
+msgstr "Az útvonal innen %1 távolságra kezdődik"
+
+msgid "the first exit"
+msgstr "az első kijáraton"
+
+msgid "the second exit"
+msgstr "a második kijáraton"
+
+msgid "the third exit"
+msgstr "a harmadik kijáraton"
+
+msgid "the fourth exit"
+msgstr "a negyedik kijáraton"
+
+msgid "the fifth exit"
+msgstr "az ötödik kijáraton"
+
+msgid "the sixth exit"
+msgstr "a hatodik kijáraton"
+
+msgid "the seventh exit"
+msgstr "a hetedik kijáraton"
+
+msgid "the eighth exit"
+msgstr "a nyolcadik kijáraton"
+
+msgid "the ninth exit"
+msgstr "a kilencedik kijáraton"
+
+msgid "the tenth exit"
+msgstr "a tizedik kijáraton"
+
+msgid "exit number %1"
+msgstr "a %1. kijáraton"
+
+msgid "road %1"
+msgstr "%1 számú út"
+
+msgid "%1 meter|in"
+msgid_plural "%1 meters|in"
+msgstr[0] "%1 méter"
+msgstr[1] "%1 méter"
+
+msgid "%1 foot|in"
+msgid_plural "%1 feet|in"
+msgstr[0] "%1 láb"
+msgstr[1] "%1 láb"
+
+msgid "one kilometer|in"
+msgstr "egy kilométer"
+
+msgid "one and a half kilometers|in"
+msgstr "másfél kilométer"
+
+msgid "two and a half kilometers|in"
+msgstr "két és fél kilométer"
+
+msgid "%1 kilometer|in"
+msgid_plural "%1 kilometers|in"
+msgstr[0] "%1 kilométer"
+msgstr[1] "%1 kilométer"
+
+msgid "a quarter of a mile|in"
+msgstr "negyed mérföld"
+
+msgid "a third of a mile|in"
+msgstr "harmad mérföld"
+
+msgid "half a mile|in"
+msgstr "fél mérföld"
+
+msgid "two thirds of a mile|in"
+msgstr "kétharmad mérföld"
+
+msgid "three quarters of a mile|in"
+msgstr "háromnegyed mérföld"
+
+msgid "one mile|in"
+msgstr "egy mérföld"
+
+msgid "one and a quarter miles|in"
+msgstr "egy és negyed mérföld"
+
+msgid "one and a half miles|in"
+msgstr "másfél mérföld"
+
+msgid "two and a half miles|in"
+msgstr "két és fél mérföld"
+
+msgid "%1 mile|in"
+msgid_plural "%1 miles|in"
+msgstr[0] "%1 mérföld"
+msgstr[1] "%1 mérföld"
+
+msgid "%1 meter|from"
+msgid_plural "%1 meters|from"
+msgstr[0] "%1 méter"
+msgstr[1] "%1 méter"
+
+msgid "%1 foot|from"
+msgid_plural "%1 feet|from"
+msgstr[0] "%1 láb"
+msgstr[1] "%1 láb"
+
+msgid "one kilometer|from"
+msgstr "egy kilométer"
+
+msgid "one and a half kilometers|from"
+msgstr "másfél kilométer"
+
+msgid "two and a half kilometers|from"
+msgstr "két és fél kilométer"
+
+msgid "%1 kilometer|from"
+msgid_plural "%1 kilometers|from"
+msgstr[0] "%1 kilométer"
+msgstr[1] "%1 kilométer"
+
+msgid "a quarter of a mile|from"
+msgstr "negyed mérföld"
+
+msgid "a third of a mile|from"
+msgstr "harmad mérföld"
+
+msgid "half a mile|from"
+msgstr "fél mérföld"
+
+msgid "two thirds of a mile|from"
+msgstr "kétharmad mérföld"
+
+msgid "three quarters of a mile|from"
+msgstr "háromnegyed mérföld"
+
+msgid "one mile|from"
+msgstr "egy mérföld"
+
+msgid "one and a quarter miles|from"
+msgstr "egy és negyed mérföld"
+
+msgid "one and a half miles|from"
+msgstr "másfél mérföld"
+
+msgid "two and a half miles|from"
+msgstr "két és fél mérföld"
+
+msgid "%1 mile|from"
+msgid_plural "%1 miles|from"
+msgstr[0] "%1 mérföld"
+msgstr[1] "%1 mérföld"
+
 #~ msgid "No config file navit.xml, navit.xml.local found\n"
 #~ msgstr "Nem található konfigurációs állomány (navit.xml, navit.xml.local)\n"
 

@@ -322,6 +322,41 @@ class TestConfigLoader : public QObject {
         QTEST(config.imperial, "imperial");
     }
 
+    void parsesAnnounceTimes_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("message"); /**< About a value that can't be used */
+        QTest::addColumn<AnnounceTimes>("times");
+        const AnnounceTimes defaults;
+        const QString order = "The times of the announcements", combine = "The time between maneuvers";
+        QTest::newRow("default") << QByteArray() << QString() << defaults;
+        QTest::newRow("one") << QByteArray(R"("level2":40)") << QString()
+                             << AnnounceTimes{.level0 = 3, .level1 = 10, .level2 = 40, .combine = 8};
+        QTest::newRow("all") << QByteArray(R"("level0":2.5,"level1":15,"level2":40,"combine":0)") << QString()
+                             << AnnounceTimes{.level0 = 2.5, .level1 = 15, .level2 = 40, .combine = 0};
+        QTest::newRow("only distances") << QByteArray(R"("level0":0,"level1":0,"level2":0)") << QString()
+                                        << AnnounceTimes{.level0 = 0, .level1 = 0, .level2 = 0, .combine = 8};
+        QTest::newRow("negative") << QByteArray(R"("level1":-1,"combine":5)") << order
+                                  << AnnounceTimes{.level0 = 3, .level1 = 10, .level2 = 25, .combine = 5};
+        QTest::newRow("too long") << QByteArray(R"("level2":181)") << order << defaults;
+        QTest::newRow("wrong order") << QByteArray(R"("level1":30)") << order << defaults;
+        QTest::newRow("too far away") << QByteArray(R"("combine":21)") << combine << defaults;
+    }
+
+    void parsesAnnounceTimes() {
+        QFETCH(QByteArray, json);
+        QFETCH(QString, message);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(
+            R"({"zoom":256,"vehicle_tracking":1,"orientation":-1,"navigation":{"announce_times":{)" + json + "}}}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!message.isEmpty()) QTest::ignoreMessage(QtWarningMsg, QRegularExpression(message));
+        QTEST(config.navigation.getAnnounceTimes(), "times");
+    }
+
     void parsesCenterTimeout_data() {
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<int>("seconds");

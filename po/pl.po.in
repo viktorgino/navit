@@ -229,7 +229,7 @@ msgstr "Wjazd na rondo wkrótce"
 #. TRANSLATORS: %s is the distance to the roundabout
 #, c-format
 msgid "Enter the roundabout %s"
-msgstr "Wjedź na rondo za %s"
+msgstr "Wjedź na rondo %s"
 
 msgid "then enter the roundabout"
 msgstr "wtedy wjedź na rondo"

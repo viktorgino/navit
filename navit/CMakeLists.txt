@@ -44,6 +44,7 @@ add_library(
     core/map_search.cpp
     core/map_set.cpp
     core/map_transform.cpp
+    core/announce_times.h
     core/navigation.h
     core/navigation.cpp
     core/nmea.h
@@ -52,6 +53,8 @@ add_library(
     core/position.h
     core/position_vehicle.h
     core/position_vehicle.cpp
+    core/prompt_builder.cpp
+    core/prompt_parts.cpp
     core/indexed_heap.h
     core/route.h
     core/route.cpp

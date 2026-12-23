@@ -736,7 +736,7 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
         replace("MapNavigationBar", "timeLeft", "1 h 22 min");
         replace("MapNavigationBar", "distanceLeft", "105 km");
-        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "distance", "600 m");
         replace("Instructions", "icon", QUrl());
         const std::tuple<const char *, const char *, const char *> streets[] = {
             {"street-long", "Bürgermeister-Reuter-Straße", "Donaudampfschifffahrtsweg (B 1)"},
@@ -794,12 +794,12 @@ class TestScreens : public QObject {
         QVERIFY(shown > 0 && hidden > 0);
 
         /* the distance to the next turn is always complete */
-        replace("Instructions", "distance", "600 meters");
+        replace("Instructions", "distance", "600 m");
         replace("Instructions", "street", "Donaudampfschifffahrtsgesellschaftsweg");
         setSize({{480, 800}, 5.2});
         finishAnimations();
         QVERIFY(findText("Donaudampfschifffahrtsgesellschaftsweg")->property("truncated").toBool());
-        QVERIFY(!findText("600 meters")->property("truncated").toBool());
+        QVERIFY(!findText("600 m")->property("truncated").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
         setSize(displays[0]);

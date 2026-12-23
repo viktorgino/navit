@@ -198,7 +198,7 @@ msgstr "%suz %s%s%s"
 #. TRANSLATORS: gives the name of the next road to turn into (into the E17)
 #, c-format
 msgid "%sinto the %s"
-msgstr "Uz %spagriezties pa %s"
+msgstr "%suz %s"
 
 msgid "When possible, please turn around"
 msgstr "Kad iespējams apgriezieties"

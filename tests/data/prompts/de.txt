@@ -1,0 +1,269 @@
+Prompts in the language "de", written by test_prompts
+
+A ROUTE
+ On the screen at the start:
+           In 1,0 km links auf Bahnhofstr. abbiegen
+           In 2,1 km im Kreisverkehr die zweite Ausfahrt auf B 13 nehmen
+           In 3,3 km rechts Richtung Nürnberg, Berlin abbiegen
+           In 4,5 km links auf A 9 einfädeln
+           In 8,9 km die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
+           In 9,3 km rechts auf Hauptstraße abbiegen
+           In 9,4 km links auf Bahnhofstr. abbiegen
+           In 9,9 km erreichen Sie Ihr Zwischenziel
+           In 11 km endet die Route 350 m von Ihrem Ziel entfernt
+ The voice, and how far the vehicle is:
+      0 m  Die Route beginnt 250 Meter von hier entfernt
+      0 m  In einem Kilometer links auf Bahnhofstraße abbiegen
+    550 m  In 500 Metern links auf Bahnhofstraße abbiegen
+    841 m  In 200 Metern links auf Bahnhofstraße abbiegen
+    980 m  Links auf Bahnhofstraße abbiegen
+   1703 m  In 300 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1870 m  In 200 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1981 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   2278 m  In einem Kilometer rechts Richtung Nürnberg abbiegen
+   2881 m  In 400 Metern rechts Richtung Nürnberg abbiegen
+   3192 m  Rechts Richtung Nürnberg abbiegen
+   3982 m  In 500 Metern links auf A9 einfädeln
+   4287 m  In 200 Metern links auf A9 einfädeln
+   4426 m  Links auf A9 einfädeln
+   6929 m  In 2 Kilometern die Ausfahrt rechts Richtung Nürnberg nehmen
+   7929 m  In einem Kilometer die Ausfahrt rechts Richtung Nürnberg nehmen
+   8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
+   8929 m  In 300 Metern rechts auf Hauptstraße abbiegen
+   9214 m  Rechts auf Hauptstraße abbiegen. Danach sofort links abbiegen
+   9312 m  Links auf Bahnhofstraße abbiegen
+   9371 m  In 500 Metern erreichen Sie Ihr Zwischenziel
+   9674 m  In 200 Metern erreichen Sie Ihr Zwischenziel
+   9812 m  Sie haben Ihr Zwischenziel erreicht
+  10035 m  In 500 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
+  10340 m  In 200 Metern endet die Route 300 Meter von Ihrem Ziel entfernt
+  10451 m  Die Route endet 300 Meter von Ihrem Ziel entfernt
+
+THE SAME ROUTE WITH MILES
+ On the screen at the start:
+           In 0,6 mi links auf Bahnhofstr. abbiegen
+           In 1,3 mi im Kreisverkehr die zweite Ausfahrt auf B 13 nehmen
+           In 2,0 mi rechts Richtung Nürnberg, Berlin abbiegen
+           In 2,8 mi links auf A 9 einfädeln
+           In 5,5 mi die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
+           In 5,8 mi rechts auf Hauptstraße abbiegen
+           In 5,8 mi links auf Bahnhofstr. abbiegen
+           In 6,1 mi erreichen Sie Ihr Zwischenziel
+           In 6,5 mi endet die Route 1090 ft von Ihrem Ziel entfernt
+ The voice, and how far the vehicle is:
+      0 m  Die Route beginnt 800 Fuß von hier entfernt
+      0 m  In einer Zweidrittelmeile links auf Bahnhofstraße abbiegen
+    550 m  In einer Drittelmeile links auf Bahnhofstraße abbiegen
+    841 m  In 600 Fuß links auf Bahnhofstraße abbiegen
+    980 m  Links auf Bahnhofstraße abbiegen
+   1703 m  In 1100 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1870 m  In 600 Fuß im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   1981 m  Im Kreisverkehr die zweite Ausfahrt auf B13 nehmen
+   2278 m  In einer Zweidrittelmeile rechts Richtung Nürnberg abbiegen
+   2881 m  In einer Viertelmeile rechts Richtung Nürnberg abbiegen
+   3192 m  Rechts Richtung Nürnberg abbiegen
+   3982 m  In einer Drittelmeile links auf A9 einfädeln
+   4287 m  In 600 Fuß links auf A9 einfädeln
+   4426 m  Links auf A9 einfädeln
+   6929 m  In eineinviertel Meilen die Ausfahrt rechts Richtung Nürnberg nehmen
+   7929 m  In einer Zweidrittelmeile die Ausfahrt rechts Richtung Nürnberg nehmen
+   8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
+   8929 m  In 1100 Fuß rechts auf Hauptstraße abbiegen
+   9214 m  Rechts auf Hauptstraße abbiegen. Danach sofort links abbiegen
+   9312 m  Links auf Bahnhofstraße abbiegen
+   9371 m  In einer Drittelmeile erreichen Sie Ihr Zwischenziel
+   9674 m  In 600 Fuß erreichen Sie Ihr Zwischenziel
+   9812 m  Sie haben Ihr Zwischenziel erreicht
+  10035 m  In einer Drittelmeile endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  10340 m  In 600 Fuß endet die Route 1100 Fuß von Ihrem Ziel entfernt
+  10451 m  Die Route endet 1100 Fuß von Ihrem Ziel entfernt
+
+SITUATIONS (voice | screen, if it is different)
+  straight on, now                       | Geradeaus weiterfahren
+  straight on, now, street               | Geradeaus weiterfahren auf Hauptstraße
+  straight on, now, place                | Geradeaus weiterfahren Richtung Nürnberg | Geradeaus weiterfahren Richtung Nürnberg, Berlin
+  straight on, 500 m                     | In 500 Metern geradeaus weiterfahren | In 500 m geradeaus weiterfahren
+  straight on, 500 m, number             | In 500 Metern geradeaus weiterfahren auf B13 | In 500 m geradeaus weiterfahren auf B 13
+  straight on, 500 m, place              | In 500 Metern geradeaus weiterfahren Richtung Nürnberg | In 500 m geradeaus weiterfahren Richtung Nürnberg, Berlin
+  slightly left, now                     | Leicht links abbiegen
+  slightly left, now, street             | Leicht links auf Hauptstraße abbiegen
+  slightly left, now, place              | Leicht links Richtung Nürnberg abbiegen | Leicht links Richtung Nürnberg, Berlin abbiegen
+  slightly left, 500 m                   | In 500 Metern leicht links abbiegen | In 500 m leicht links abbiegen
+  slightly left, 500 m, number           | In 500 Metern leicht links auf B13 abbiegen | In 500 m leicht links auf B 13 abbiegen
+  slightly left, 500 m, place            | In 500 Metern leicht links Richtung Nürnberg abbiegen | In 500 m leicht links Richtung Nürnberg, Berlin abbiegen
+  left, now                              | Links abbiegen
+  left, now, street                      | Links auf Hauptstraße abbiegen
+  left, now, place                       | Links Richtung Nürnberg abbiegen | Links Richtung Nürnberg, Berlin abbiegen
+  left, 500 m                            | In 500 Metern links abbiegen | In 500 m links abbiegen
+  left, 500 m, number                    | In 500 Metern links auf B13 abbiegen | In 500 m links auf B 13 abbiegen
+  left, 500 m, place                     | In 500 Metern links Richtung Nürnberg abbiegen | In 500 m links Richtung Nürnberg, Berlin abbiegen
+  sharply left, now                      | Scharf links abbiegen
+  sharply left, now, street              | Scharf links auf Hauptstraße abbiegen
+  sharply left, now, place               | Scharf links Richtung Nürnberg abbiegen | Scharf links Richtung Nürnberg, Berlin abbiegen
+  sharply left, 500 m                    | In 500 Metern scharf links abbiegen | In 500 m scharf links abbiegen
+  sharply left, 500 m, number            | In 500 Metern scharf links auf B13 abbiegen | In 500 m scharf links auf B 13 abbiegen
+  sharply left, 500 m, place             | In 500 Metern scharf links Richtung Nürnberg abbiegen | In 500 m scharf links Richtung Nürnberg, Berlin abbiegen
+  slightly right, now                    | Leicht rechts abbiegen
+  slightly right, now, street            | Leicht rechts auf Hauptstraße abbiegen
+  slightly right, now, place             | Leicht rechts Richtung Nürnberg abbiegen | Leicht rechts Richtung Nürnberg, Berlin abbiegen
+  slightly right, 500 m                  | In 500 Metern leicht rechts abbiegen | In 500 m leicht rechts abbiegen
+  slightly right, 500 m, number          | In 500 Metern leicht rechts auf B13 abbiegen | In 500 m leicht rechts auf B 13 abbiegen
+  slightly right, 500 m, place           | In 500 Metern leicht rechts Richtung Nürnberg abbiegen | In 500 m leicht rechts Richtung Nürnberg, Berlin abbiegen
+  right, now                             | Rechts abbiegen
+  right, now, street                     | Rechts auf Hauptstraße abbiegen
+  right, now, place                      | Rechts Richtung Nürnberg abbiegen | Rechts Richtung Nürnberg, Berlin abbiegen
+  right, 500 m                           | In 500 Metern rechts abbiegen | In 500 m rechts abbiegen
+  right, 500 m, number                   | In 500 Metern rechts auf B13 abbiegen | In 500 m rechts auf B 13 abbiegen
+  right, 500 m, place                    | In 500 Metern rechts Richtung Nürnberg abbiegen | In 500 m rechts Richtung Nürnberg, Berlin abbiegen
+  sharply right, now                     | Scharf rechts abbiegen
+  sharply right, now, street             | Scharf rechts auf Hauptstraße abbiegen
+  sharply right, now, place              | Scharf rechts Richtung Nürnberg abbiegen | Scharf rechts Richtung Nürnberg, Berlin abbiegen
+  sharply right, 500 m                   | In 500 Metern scharf rechts abbiegen | In 500 m scharf rechts abbiegen
+  sharply right, 500 m, number           | In 500 Metern scharf rechts auf B13 abbiegen | In 500 m scharf rechts auf B 13 abbiegen
+  sharply right, 500 m, place            | In 500 Metern scharf rechts Richtung Nürnberg abbiegen | In 500 m scharf rechts Richtung Nürnberg, Berlin abbiegen
+  keep left, now                         | Links halten
+  keep left, now, street                 | Links halten auf Hauptstraße
+  keep left, now, place                  | Links halten Richtung Nürnberg | Links halten Richtung Nürnberg, Berlin
+  keep left, 500 m                       | In 500 Metern links halten | In 500 m links halten
+  keep left, 500 m, number               | In 500 Metern links halten auf B13 | In 500 m links halten auf B 13
+  keep left, 500 m, place                | In 500 Metern links halten Richtung Nürnberg | In 500 m links halten Richtung Nürnberg, Berlin
+  keep right, now                        | Rechts halten
+  keep right, now, street                | Rechts halten auf Hauptstraße
+  keep right, now, place                 | Rechts halten Richtung Nürnberg | Rechts halten Richtung Nürnberg, Berlin
+  keep right, 500 m                      | In 500 Metern rechts halten | In 500 m rechts halten
+  keep right, 500 m, number              | In 500 Metern rechts halten auf B13 | In 500 m rechts halten auf B 13
+  keep right, 500 m, place               | In 500 Metern rechts halten Richtung Nürnberg | In 500 m rechts halten Richtung Nürnberg, Berlin
+  exit on the left, now                  | Die Ausfahrt links nehmen
+  exit on the left, now, street          | Die Ausfahrt links auf Hauptstraße nehmen
+  exit on the left, now, place           | Die Ausfahrt links Richtung Nürnberg nehmen | Die Ausfahrt links Richtung Nürnberg, Berlin nehmen
+  exit on the left, 500 m                | In 500 Metern die Ausfahrt links nehmen | In 500 m die Ausfahrt links nehmen
+  exit on the left, 500 m, number        | In 500 Metern die Ausfahrt links auf B13 nehmen | In 500 m die Ausfahrt links auf B 13 nehmen
+  exit on the left, 500 m, place         | In 500 Metern die Ausfahrt links Richtung Nürnberg nehmen | In 500 m die Ausfahrt links Richtung Nürnberg, Berlin nehmen
+  exit on the right, now                 | Die Ausfahrt rechts nehmen
+  exit on the right, now, street         | Die Ausfahrt rechts auf Hauptstraße nehmen
+  exit on the right, now, place          | Die Ausfahrt rechts Richtung Nürnberg nehmen | Die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
+  exit on the right, 500 m               | In 500 Metern die Ausfahrt rechts nehmen | In 500 m die Ausfahrt rechts nehmen
+  exit on the right, 500 m, number       | In 500 Metern die Ausfahrt rechts auf B13 nehmen | In 500 m die Ausfahrt rechts auf B 13 nehmen
+  exit on the right, 500 m, place        | In 500 Metern die Ausfahrt rechts Richtung Nürnberg nehmen | In 500 m die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
+  merge left, now                        | Links einfädeln
+  merge left, now, street                | Links auf Hauptstraße einfädeln
+  merge left, now, place                 | Links Richtung Nürnberg einfädeln | Links Richtung Nürnberg, Berlin einfädeln
+  merge left, 500 m                      | In 500 Metern links einfädeln | In 500 m links einfädeln
+  merge left, 500 m, number              | In 500 Metern links auf B13 einfädeln | In 500 m links auf B 13 einfädeln
+  merge left, 500 m, place               | In 500 Metern links Richtung Nürnberg einfädeln | In 500 m links Richtung Nürnberg, Berlin einfädeln
+  merge right, now                       | Rechts einfädeln
+  merge right, now, street               | Rechts auf Hauptstraße einfädeln
+  merge right, now, place                | Rechts Richtung Nürnberg einfädeln | Rechts Richtung Nürnberg, Berlin einfädeln
+  merge right, 500 m                     | In 500 Metern rechts einfädeln | In 500 m rechts einfädeln
+  merge right, 500 m, number             | In 500 Metern rechts auf B13 einfädeln | In 500 m rechts auf B 13 einfädeln
+  merge right, 500 m, place              | In 500 Metern rechts Richtung Nürnberg einfädeln | In 500 m rechts Richtung Nürnberg, Berlin einfädeln
+  turn around, now                       | Bitte wenden
+  turn around, 500 m                     | In 500 Metern bitte wenden | In 500 m bitte wenden
+  roundabout, exit 1                     | Im Kreisverkehr die erste Ausfahrt nehmen
+  roundabout, exit 2                     | Im Kreisverkehr die zweite Ausfahrt nehmen
+  roundabout, exit 3                     | Im Kreisverkehr die dritte Ausfahrt nehmen
+  roundabout, exit 4                     | Im Kreisverkehr die vierte Ausfahrt nehmen
+  roundabout, exit 5                     | Im Kreisverkehr die fünfte Ausfahrt nehmen
+  roundabout, exit 6                     | Im Kreisverkehr die sechste Ausfahrt nehmen
+  roundabout, exit 7                     | Im Kreisverkehr die siebte Ausfahrt nehmen
+  roundabout, exit 8                     | Im Kreisverkehr die achte Ausfahrt nehmen
+  roundabout, exit 9                     | Im Kreisverkehr die neunte Ausfahrt nehmen
+  roundabout, exit 10                    | Im Kreisverkehr die zehnte Ausfahrt nehmen
+  roundabout, exit 11                    | Im Kreisverkehr die Ausfahrt Nummer 11 nehmen
+  roundabout, now, street                | Im Kreisverkehr die zweite Ausfahrt auf Hauptstraße nehmen
+  roundabout, now, place                 | Im Kreisverkehr die zweite Ausfahrt Richtung Nürnberg nehmen | Im Kreisverkehr die zweite Ausfahrt Richtung Nürnberg, Berlin nehmen
+  roundabout, 500 m                      | In 500 Metern im Kreisverkehr die zweite Ausfahrt nehmen | In 500 m im Kreisverkehr die zweite Ausfahrt nehmen
+  roundabout, 500 m, number              | In 500 Metern im Kreisverkehr die zweite Ausfahrt auf B13 nehmen | In 500 m im Kreisverkehr die zweite Ausfahrt auf B 13 nehmen
+  roundabout, 500 m, place               | In 500 Metern im Kreisverkehr die zweite Ausfahrt Richtung Nürnberg nehmen | In 500 m im Kreisverkehr die zweite Ausfahrt Richtung Nürnberg, Berlin nehmen
+  waypoint, now                          | Sie haben Ihr Zwischenziel erreicht
+  waypoint, 500 m                        | In 500 Metern erreichen Sie Ihr Zwischenziel | In 500 m erreichen Sie Ihr Zwischenziel
+  waypoint 300 m beside the road, now    | Die Route verläuft 300 Meter von Ihrem Zwischenziel entfernt | Die Route verläuft 300 m von Ihrem Zwischenziel entfernt
+  waypoint 300 m beside it, 500 m        | In 500 Metern verläuft die Route 300 Meter von Ihrem Zwischenziel entfernt | In 500 m verläuft die Route 300 m von Ihrem Zwischenziel entfernt
+  destination, now                       | Sie haben Ihr Ziel erreicht
+  destination, 500 m                     | In 500 Metern erreichen Sie Ihr Ziel | In 500 m erreichen Sie Ihr Ziel
+  destination 300 m beside the road, now | Die Route endet 300 Meter von Ihrem Ziel entfernt | Die Route endet 300 m von Ihrem Ziel entfernt
+  destination 300 m beside it, 500 m     | In 500 Metern endet die Route 300 Meter von Ihrem Ziel entfernt | In 500 m endet die Route 300 m von Ihrem Ziel entfernt
+
+TWO MANEUVERS IN ONE PROMPT (voice)
+  left, then slightly left               | Links auf Hauptstraße abbiegen. Danach sofort leicht links abbiegen
+  left, then left                        | Links auf Hauptstraße abbiegen. Danach sofort links abbiegen
+  left, then sharply left                | Links auf Hauptstraße abbiegen. Danach sofort scharf links abbiegen
+  left, then slightly right              | Links auf Hauptstraße abbiegen. Danach sofort leicht rechts abbiegen
+  left, then right                       | Links auf Hauptstraße abbiegen. Danach sofort rechts abbiegen
+  left, then sharply right               | Links auf Hauptstraße abbiegen. Danach sofort scharf rechts abbiegen
+  left, then keep left                   | Links auf Hauptstraße abbiegen. Danach sofort links halten
+  left, then keep right                  | Links auf Hauptstraße abbiegen. Danach sofort rechts halten
+  left, then exit on the left            | Links auf Hauptstraße abbiegen. Danach sofort die Ausfahrt links nehmen
+  left, then exit on the right           | Links auf Hauptstraße abbiegen. Danach sofort die Ausfahrt rechts nehmen
+  left, then merge left                  | Links auf Hauptstraße abbiegen. Danach sofort links einfädeln
+  left, then merge right                 | Links auf Hauptstraße abbiegen. Danach sofort rechts einfädeln
+  left, then turn around                 | Links auf Hauptstraße abbiegen. Danach sofort wenden
+  left, then a roundabout                | Links auf Hauptstraße abbiegen. Danach im Kreisverkehr die zweite Ausfahrt nehmen
+  left, then the waypoint                | Links auf Hauptstraße abbiegen. Danach erreichen Sie Ihr Zwischenziel
+  left, then the destination             | Links auf Hauptstraße abbiegen. Danach erreichen Sie Ihr Ziel
+  200 m, left, then right                | In 200 Metern links auf Hauptstraße abbiegen. Danach sofort rechts abbiegen
+  roundabout, then right                 | Im Kreisverkehr die zweite Ausfahrt auf Hauptstraße nehmen. Danach sofort rechts abbiegen
+  exit, then keep left                   | Die Ausfahrt rechts Richtung Nürnberg nehmen. Danach sofort links halten
+
+ROADS (name and number on the map | voice | screen)
+  Bahnhofstr.                            | Links auf Bahnhofstraße abbiegen | Links auf Bahnhofstr. abbiegen
+  Hauptstraße + B 13                     | Links auf Hauptstraße abbiegen | Links auf Hauptstraße (B 13) abbiegen
+  Hauptstraße + B 13                     | Links halten auf Hauptstraße | Links halten auf Hauptstraße (B 13)
+  Hauptstraße + A 9                      | Links auf A9 einfädeln | Links auf Hauptstraße (A 9) einfädeln
+  A 9;E 45                               | Links auf A9 abbiegen | Links auf A 9, E 45 abbiegen
+  81                                     | Links auf die Straße 81 abbiegen | Links auf 81 abbiegen
+
+DISTANCES (voice | screen)
+  10 m                                   | In 10 Metern links abbiegen | In 10 m links abbiegen
+  30 m                                   | In 30 Metern links abbiegen | In 30 m links abbiegen
+  80 m                                   | In 80 Metern links abbiegen | In 80 m links abbiegen
+  150 m                                  | In 150 Metern links abbiegen | In 150 m links abbiegen
+  300 m                                  | In 300 Metern links abbiegen | In 300 m links abbiegen
+  900 m                                  | In 900 Metern links abbiegen | In 900 m links abbiegen
+  1000 m                                 | In einem Kilometer links abbiegen | In 1,0 km links abbiegen
+  1500 m                                 | In eineinhalb Kilometern links abbiegen | In 1,5 km links abbiegen
+  2000 m                                 | In 2 Kilometern links abbiegen | In 2,0 km links abbiegen
+  2500 m                                 | In zweieinhalb Kilometern links abbiegen | In 2,5 km links abbiegen
+  3000 m                                 | In 3 Kilometern links abbiegen | In 3,0 km links abbiegen
+  12000 m                                | In 12 Kilometern links abbiegen | In 12 km links abbiegen
+  21000 m                                | In 20 Kilometern links abbiegen | In 21 km links abbiegen
+  45000 m                                | In 45 Kilometern links abbiegen | In 45 km links abbiegen
+  130000 m                               | In 130 Kilometern links abbiegen | In 130 km links abbiegen
+  10 m, imperial                         | In 30 Fuß links abbiegen | In 30 ft links abbiegen
+  30 m, imperial                         | In 100 Fuß links abbiegen | In 100 ft links abbiegen
+  60 m, imperial                         | In 200 Fuß links abbiegen | In 200 ft links abbiegen
+  150 m, imperial                        | In 500 Fuß links abbiegen | In 490 ft links abbiegen
+  240 m, imperial                        | In 800 Fuß links abbiegen | In 790 ft links abbiegen
+  402 m, imperial                        | In einer Viertelmeile links abbiegen | In 1320 ft links abbiegen
+  536 m, imperial                        | In einer Drittelmeile links abbiegen | In 0,3 mi links abbiegen
+  805 m, imperial                        | In einer halben Meile links abbiegen | In 0,5 mi links abbiegen
+  1073 m, imperial                       | In einer Zweidrittelmeile links abbiegen | In 0,7 mi links abbiegen
+  1207 m, imperial                       | In einer Dreiviertelmeile links abbiegen | In 0,7 mi links abbiegen
+  1609 m, imperial                       | In einer Meile links abbiegen | In 1,0 mi links abbiegen
+  2012 m, imperial                       | In eineinviertel Meilen links abbiegen | In 1,3 mi links abbiegen
+  2414 m, imperial                       | In eineinhalb Meilen links abbiegen | In 1,5 mi links abbiegen
+  3219 m, imperial                       | In 2 Meilen links abbiegen | In 2,0 mi links abbiegen
+  4023 m, imperial                       | In zweieinhalb Meilen links abbiegen | In 2,5 mi links abbiegen
+  4828 m, imperial                       | In 3 Meilen links abbiegen | In 3,0 mi links abbiegen
+  19312 m, imperial                      | In 12 Meilen links abbiegen | In 12 mi links abbiegen
+  80467 m, imperial                      | In 50 Meilen links abbiegen | In 50 mi links abbiegen
+
+THE ROUTE BEGINS SOMEWHERE ELSE (voice)
+  170 m                                  | Die Route beginnt 150 Meter von hier entfernt
+  402 m                                  | Die Route beginnt 400 Meter von hier entfernt
+  805 m                                  | Die Route beginnt 800 Meter von hier entfernt
+  1000 m                                 | Die Route beginnt einen Kilometer von hier entfernt
+  1207 m                                 | Die Route beginnt einen Kilometer von hier entfernt
+  1609 m                                 | Die Route beginnt eineinhalb Kilometer von hier entfernt
+  2414 m                                 | Die Route beginnt zweieinhalb Kilometer von hier entfernt
+  4023 m                                 | Die Route beginnt 4 Kilometer von hier entfernt
+  8000 m                                 | Die Route beginnt 8 Kilometer von hier entfernt
+  170 m, imperial                        | Die Route beginnt 600 Fuß von hier entfernt
+  402 m, imperial                        | Die Route beginnt eine Viertelmeile von hier entfernt
+  805 m, imperial                        | Die Route beginnt eine halbe Meile von hier entfernt
+  1000 m, imperial                       | Die Route beginnt eine Zweidrittelmeile von hier entfernt
+  1207 m, imperial                       | Die Route beginnt eine Dreiviertelmeile von hier entfernt
+  1609 m, imperial                       | Die Route beginnt eine Meile von hier entfernt
+  2414 m, imperial                       | Die Route beginnt eineinhalb Meilen von hier entfernt
+  4023 m, imperial                       | Die Route beginnt zweieinhalb Meilen von hier entfernt
+  8000 m, imperial                       | Die Route beginnt 5 Meilen von hier entfernt

@@ -3028,6 +3028,487 @@ msgstr ""
 msgid "Guyane Francaise"
 msgstr ""
 
+msgid "Continue straight"
+msgstr "Continuez tout droit"
+
+msgid "Continue straight onto %1"
+msgstr "Continuez tout droit sur %1"
+
+msgid "Continue straight towards %1"
+msgstr "Continuez tout droit, direction %1"
+
+msgid "In %1, continue straight"
+msgstr "Dans %1, continuez tout droit"
+
+msgid "In %1, continue straight onto %2"
+msgstr "Dans %1, continuez tout droit sur %2"
+
+msgid "In %1, continue straight towards %2"
+msgstr "Dans %1, continuez tout droit, direction %2"
+
+msgid "Turn slightly left"
+msgstr "Tournez légèrement à gauche"
+
+msgid "Turn slightly left onto %1"
+msgstr "Tournez légèrement à gauche sur %1"
+
+msgid "Turn slightly left towards %1"
+msgstr "Tournez légèrement à gauche, direction %1"
+
+msgid "In %1, turn slightly left"
+msgstr "Dans %1, tournez légèrement à gauche"
+
+msgid "In %1, turn slightly left onto %2"
+msgstr "Dans %1, tournez légèrement à gauche sur %2"
+
+msgid "In %1, turn slightly left towards %2"
+msgstr "Dans %1, tournez légèrement à gauche, direction %2"
+
+msgid "Then immediately turn slightly left"
+msgstr "Tout de suite après, tournez légèrement à gauche"
+
+msgid "Turn left"
+msgstr "Tournez à gauche"
+
+msgid "Turn left onto %1"
+msgstr "Tournez à gauche sur %1"
+
+msgid "Turn left towards %1"
+msgstr "Tournez à gauche, direction %1"
+
+msgid "In %1, turn left"
+msgstr "Dans %1, tournez à gauche"
+
+msgid "In %1, turn left onto %2"
+msgstr "Dans %1, tournez à gauche sur %2"
+
+msgid "In %1, turn left towards %2"
+msgstr "Dans %1, tournez à gauche, direction %2"
+
+msgid "Then immediately turn left"
+msgstr "Tout de suite après, tournez à gauche"
+
+msgid "Turn sharply left"
+msgstr "Tournez franchement à gauche"
+
+msgid "Turn sharply left onto %1"
+msgstr "Tournez franchement à gauche sur %1"
+
+msgid "Turn sharply left towards %1"
+msgstr "Tournez franchement à gauche, direction %1"
+
+msgid "In %1, turn sharply left"
+msgstr "Dans %1, tournez franchement à gauche"
+
+msgid "In %1, turn sharply left onto %2"
+msgstr "Dans %1, tournez franchement à gauche sur %2"
+
+msgid "In %1, turn sharply left towards %2"
+msgstr "Dans %1, tournez franchement à gauche, direction %2"
+
+msgid "Then immediately turn sharply left"
+msgstr "Tout de suite après, tournez franchement à gauche"
+
+msgid "Turn slightly right"
+msgstr "Tournez légèrement à droite"
+
+msgid "Turn slightly right onto %1"
+msgstr "Tournez légèrement à droite sur %1"
+
+msgid "Turn slightly right towards %1"
+msgstr "Tournez légèrement à droite, direction %1"
+
+msgid "In %1, turn slightly right"
+msgstr "Dans %1, tournez légèrement à droite"
+
+msgid "In %1, turn slightly right onto %2"
+msgstr "Dans %1, tournez légèrement à droite sur %2"
+
+msgid "In %1, turn slightly right towards %2"
+msgstr "Dans %1, tournez légèrement à droite, direction %2"
+
+msgid "Then immediately turn slightly right"
+msgstr "Tout de suite après, tournez légèrement à droite"
+
+msgid "Turn right"
+msgstr "Tournez à droite"
+
+msgid "Turn right onto %1"
+msgstr "Tournez à droite sur %1"
+
+msgid "Turn right towards %1"
+msgstr "Tournez à droite, direction %1"
+
+msgid "In %1, turn right"
+msgstr "Dans %1, tournez à droite"
+
+msgid "In %1, turn right onto %2"
+msgstr "Dans %1, tournez à droite sur %2"
+
+msgid "In %1, turn right towards %2"
+msgstr "Dans %1, tournez à droite, direction %2"
+
+msgid "Then immediately turn right"
+msgstr "Tout de suite après, tournez à droite"
+
+msgid "Turn sharply right"
+msgstr "Tournez franchement à droite"
+
+msgid "Turn sharply right onto %1"
+msgstr "Tournez franchement à droite sur %1"
+
+msgid "Turn sharply right towards %1"
+msgstr "Tournez franchement à droite, direction %1"
+
+msgid "In %1, turn sharply right"
+msgstr "Dans %1, tournez franchement à droite"
+
+msgid "In %1, turn sharply right onto %2"
+msgstr "Dans %1, tournez franchement à droite sur %2"
+
+msgid "In %1, turn sharply right towards %2"
+msgstr "Dans %1, tournez franchement à droite, direction %2"
+
+msgid "Then immediately turn sharply right"
+msgstr "Tout de suite après, tournez franchement à droite"
+
+msgid "Keep left"
+msgstr "Serrez à gauche"
+
+msgid "Keep left onto %1"
+msgstr "Serrez à gauche sur %1"
+
+msgid "Keep left towards %1"
+msgstr "Serrez à gauche, direction %1"
+
+msgid "In %1, keep left"
+msgstr "Dans %1, serrez à gauche"
+
+msgid "In %1, keep left onto %2"
+msgstr "Dans %1, serrez à gauche sur %2"
+
+msgid "In %1, keep left towards %2"
+msgstr "Dans %1, serrez à gauche, direction %2"
+
+msgid "Then immediately keep left"
+msgstr "Tout de suite après, serrez à gauche"
+
+msgid "Keep right"
+msgstr "Serrez à droite"
+
+msgid "Keep right onto %1"
+msgstr "Serrez à droite sur %1"
+
+msgid "Keep right towards %1"
+msgstr "Serrez à droite, direction %1"
+
+msgid "In %1, keep right"
+msgstr "Dans %1, serrez à droite"
+
+msgid "In %1, keep right onto %2"
+msgstr "Dans %1, serrez à droite sur %2"
+
+msgid "In %1, keep right towards %2"
+msgstr "Dans %1, serrez à droite, direction %2"
+
+msgid "Then immediately keep right"
+msgstr "Tout de suite après, serrez à droite"
+
+msgid "Take the exit on the left"
+msgstr "Prenez la sortie à gauche"
+
+msgid "Take the exit on the left onto %1"
+msgstr "Prenez la sortie à gauche sur %1"
+
+msgid "Take the exit on the left towards %1"
+msgstr "Prenez la sortie à gauche, direction %1"
+
+msgid "In %1, take the exit on the left"
+msgstr "Dans %1, prenez la sortie à gauche"
+
+msgid "In %1, take the exit on the left onto %2"
+msgstr "Dans %1, prenez la sortie à gauche sur %2"
+
+msgid "In %1, take the exit on the left towards %2"
+msgstr "Dans %1, prenez la sortie à gauche, direction %2"
+
+msgid "Then immediately take the exit on the left"
+msgstr "Tout de suite après, prenez la sortie à gauche"
+
+msgid "Take the exit on the right"
+msgstr "Prenez la sortie à droite"
+
+msgid "Take the exit on the right onto %1"
+msgstr "Prenez la sortie à droite sur %1"
+
+msgid "Take the exit on the right towards %1"
+msgstr "Prenez la sortie à droite, direction %1"
+
+msgid "In %1, take the exit on the right"
+msgstr "Dans %1, prenez la sortie à droite"
+
+msgid "In %1, take the exit on the right onto %2"
+msgstr "Dans %1, prenez la sortie à droite sur %2"
+
+msgid "In %1, take the exit on the right towards %2"
+msgstr "Dans %1, prenez la sortie à droite, direction %2"
+
+msgid "Then immediately take the exit on the right"
+msgstr "Tout de suite après, prenez la sortie à droite"
+
+msgid "Merge left"
+msgstr "Insérez-vous à gauche"
+
+msgid "Merge left onto %1"
+msgstr "Insérez-vous à gauche sur %1"
+
+msgid "Merge left towards %1"
+msgstr "Insérez-vous à gauche, direction %1"
+
+msgid "In %1, merge left"
+msgstr "Dans %1, insérez-vous à gauche"
+
+msgid "In %1, merge left onto %2"
+msgstr "Dans %1, insérez-vous à gauche sur %2"
+
+msgid "In %1, merge left towards %2"
+msgstr "Dans %1, insérez-vous à gauche, direction %2"
+
+msgid "Then immediately merge left"
+msgstr "Tout de suite après, insérez-vous à gauche"
+
+msgid "Merge right"
+msgstr "Insérez-vous à droite"
+
+msgid "Merge right onto %1"
+msgstr "Insérez-vous à droite sur %1"
+
+msgid "Merge right towards %1"
+msgstr "Insérez-vous à droite, direction %1"
+
+msgid "In %1, merge right"
+msgstr "Dans %1, insérez-vous à droite"
+
+msgid "In %1, merge right onto %2"
+msgstr "Dans %1, insérez-vous à droite sur %2"
+
+msgid "In %1, merge right towards %2"
+msgstr "Dans %1, insérez-vous à droite, direction %2"
+
+msgid "Then immediately merge right"
+msgstr "Tout de suite après, insérez-vous à droite"
+
+msgid "Make a U-turn"
+msgstr "Faites demi-tour"
+
+msgid "In %1, make a U-turn"
+msgstr "Dans %1, faites demi-tour"
+
+msgid "Then immediately make a U-turn"
+msgstr "Tout de suite après, faites demi-tour"
+
+msgid "At the roundabout, take %1"
+msgstr "Au rond-point, prenez %1"
+
+msgid "At the roundabout, take %1 onto %2"
+msgstr "Au rond-point, prenez %1 sur %2"
+
+msgid "At the roundabout, take %1 towards %2"
+msgstr "Au rond-point, prenez %1, direction %2"
+
+msgid "In %1, at the roundabout, take %2"
+msgstr "Dans %1, au rond-point, prenez %2"
+
+msgid "In %1, at the roundabout, take %2 onto %3"
+msgstr "Dans %1, au rond-point, prenez %2 sur %3"
+
+msgid "In %1, at the roundabout, take %2 towards %3"
+msgstr "Dans %1, au rond-point, prenez %2, direction %3"
+
+msgid "Then, at the roundabout, take %1"
+msgstr "Ensuite, au rond-point, prenez %1"
+
+msgid "You have reached your waypoint"
+msgstr "Vous êtes arrivé à votre étape"
+
+msgid "In %1, you will reach your waypoint"
+msgstr "Dans %1, vous arriverez à votre étape"
+
+msgid "Then you will reach your waypoint"
+msgstr "Ensuite, vous arriverez à votre étape"
+
+msgid "You have reached your destination"
+msgstr "Vous êtes arrivé à destination"
+
+msgid "In %1, you will reach your destination"
+msgstr "Dans %1, vous arriverez à destination"
+
+msgid "Then you will reach your destination"
+msgstr "Ensuite, vous arriverez à destination"
+
+msgid "The route passes %1 from your waypoint"
+msgstr "L'itinéraire passe à %1 de votre étape"
+
+msgid "In %1, the route passes %2 from your waypoint"
+msgstr "Dans %1, l'itinéraire passera à %2 de votre étape"
+
+msgid "The route ends %1 from your destination"
+msgstr "L'itinéraire se termine à %1 de votre destination"
+
+msgid "In %1, the route ends %2 from your destination"
+msgstr "Dans %1, l'itinéraire se terminera à %2 de votre destination"
+
+msgid "The route begins %1 from here"
+msgstr "L'itinéraire commence à %1 d'ici"
+
+msgid "the first exit"
+msgstr "la première sortie"
+
+msgid "the second exit"
+msgstr "la deuxième sortie"
+
+msgid "the third exit"
+msgstr "la troisième sortie"
+
+msgid "the fourth exit"
+msgstr "la quatrième sortie"
+
+msgid "the fifth exit"
+msgstr "la cinquième sortie"
+
+msgid "the sixth exit"
+msgstr "la sixième sortie"
+
+msgid "the seventh exit"
+msgstr "la septième sortie"
+
+msgid "the eighth exit"
+msgstr "la huitième sortie"
+
+msgid "the ninth exit"
+msgstr "la neuvième sortie"
+
+msgid "the tenth exit"
+msgstr "la dixième sortie"
+
+msgid "exit number %1"
+msgstr "la sortie numéro %1"
+
+msgid "road %1"
+msgstr "la route %1"
+
+msgid "%1 meter|in"
+msgid_plural "%1 meters|in"
+msgstr[0] "%1 mètre"
+msgstr[1] "%1 mètres"
+
+msgid "%1 foot|in"
+msgid_plural "%1 feet|in"
+msgstr[0] "%1 pied"
+msgstr[1] "%1 pieds"
+
+msgid "one kilometer|in"
+msgstr "un kilomètre"
+
+msgid "one and a half kilometers|in"
+msgstr "un kilomètre et demi"
+
+msgid "two and a half kilometers|in"
+msgstr "deux kilomètres et demi"
+
+msgid "%1 kilometer|in"
+msgid_plural "%1 kilometers|in"
+msgstr[0] "%1 kilomètre"
+msgstr[1] "%1 kilomètres"
+
+msgid "a quarter of a mile|in"
+msgstr "un quart de mile"
+
+msgid "a third of a mile|in"
+msgstr "un tiers de mile"
+
+msgid "half a mile|in"
+msgstr "un demi-mile"
+
+msgid "two thirds of a mile|in"
+msgstr "deux tiers de mile"
+
+msgid "three quarters of a mile|in"
+msgstr "trois quarts de mile"
+
+msgid "one mile|in"
+msgstr "un mile"
+
+msgid "one and a quarter miles|in"
+msgstr "un mile et quart"
+
+msgid "one and a half miles|in"
+msgstr "un mile et demi"
+
+msgid "two and a half miles|in"
+msgstr "deux miles et demi"
+
+msgid "%1 mile|in"
+msgid_plural "%1 miles|in"
+msgstr[0] "%1 mile"
+msgstr[1] "%1 miles"
+
+msgid "%1 meter|from"
+msgid_plural "%1 meters|from"
+msgstr[0] "%1 mètre"
+msgstr[1] "%1 mètres"
+
+msgid "%1 foot|from"
+msgid_plural "%1 feet|from"
+msgstr[0] "%1 pied"
+msgstr[1] "%1 pieds"
+
+msgid "one kilometer|from"
+msgstr "un kilomètre"
+
+msgid "one and a half kilometers|from"
+msgstr "un kilomètre et demi"
+
+msgid "two and a half kilometers|from"
+msgstr "deux kilomètres et demi"
+
+msgid "%1 kilometer|from"
+msgid_plural "%1 kilometers|from"
+msgstr[0] "%1 kilomètre"
+msgstr[1] "%1 kilomètres"
+
+msgid "a quarter of a mile|from"
+msgstr "un quart de mile"
+
+msgid "a third of a mile|from"
+msgstr "un tiers de mile"
+
+msgid "half a mile|from"
+msgstr "un demi-mile"
+
+msgid "two thirds of a mile|from"
+msgstr "deux tiers de mile"
+
+msgid "three quarters of a mile|from"
+msgstr "trois quarts de mile"
+
+msgid "one mile|from"
+msgstr "un mile"
+
+msgid "one and a quarter miles|from"
+msgstr "un mile et quart"
+
+msgid "one and a half miles|from"
+msgstr "un mile et demi"
+
+msgid "two and a half miles|from"
+msgstr "deux miles et demi"
+
+msgid "%1 mile|from"
+msgid_plural "%1 miles|from"
+msgstr[0] "%1 mile"
+msgstr[1] "%1 miles"
+
 #, c-format
 #~ msgid "Route %4.0fkm    %02d:%02d ETA"
 #~ msgstr "Trajet restant %4.0f km    heure d'arrivée estimée %02d:%02d"

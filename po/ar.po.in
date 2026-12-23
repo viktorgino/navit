@@ -232,7 +232,7 @@ msgstr "قريباً الدخول إلى المستديرة"
 #. TRANSLATORS: %s is the distance to the roundabout
 #, c-format
 msgid "Enter the roundabout %s"
-msgstr "ادخل الدائرة بعد  %s"
+msgstr "ادخل الدائرة %s"
 
 msgid "then enter the roundabout"
 msgstr "بعدها ادخل الدائرة"

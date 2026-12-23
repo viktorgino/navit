@@ -15,7 +15,29 @@ Navit announces the next maneuver:
 * **rate**: how fast it is, from -1 to 1. The default is 0.
 * **volume**: from 0 to 1
 
-How early a maneuver is announced depends on the type of the road, see ``announce`` in the section ``navigation`` of ``navit.json``.
+The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
+
+If a second maneuver follows the first one immediately, both are announced together: "Turn left onto High Street. Then immediately turn right." This needs the complete sentences, the other languages get two announcements.
+
+Each maneuver is announced up to three times: early, near, and when it has to be done. The section ``navigation`` of ``navit.json`` decides when:
+
+.. code-block:: json
+
+  "navigation": {
+    "announce_times": {"level2": 25, "level1": 10, "level0": 3, "combine": 8},
+    "announce": [{"type": "street_2_city,street_3_city", "level2": 500, "level1": 200, "level0": 50, "unit": "m"}]
+  }
+
+* **announce_times**: how many seconds before the maneuver it is announced at the latest: early (``level2``, up to 180), near (``level1``, up to 60) and now (``level0``, up to 20). An announcement also begins early enough to be finished before the next one, or before the driver has to turn. So the last one usually begins 4 to 6 seconds before the turn, even if ``level0`` is 3. With 0 only the distance counts for this level, see below. Wrong values are replaced by the defaults, which are the ones of the example.
+* **combine**: two maneuvers are announced together if the second one follows within so many seconds, from 0 to 20, and within 250 m. 0 switches it off.
+* **announce**: the distances for the types of roads, in meters. They are the minimum: a maneuver is announced at the distance or at the time, whichever comes first. Whoever drives fast hears it earlier. If your distances are so close together that there is no time for an announcement between them, the earlier ones begin before their distance.
+
+If you have changed the distances in your ``navit.json``, they stay valid like that. The defaults of ``announce_times`` are used if they are missing in the file. To get the announcements at your distances and not earlier, set ``level0``, ``level1`` and ``level2`` of ``announce_times`` to 0. Nothing makes sure then that they are finished in time: at high speed one may have to wait until the one before it was spoken, and the last one can end when the driver is already at the turn.
+
+An announcement is left out if it would only repeat the last one or if there is no time for it any more. This happens if the route begins just before one of the distances, or if another maneuver was directly before it. The one for the moment of the turn still comes.
+
+The distances for streets are meant for cars. A vehicle that isn't faster than 25 km/h uses the ones of ``cycleway`` there if they are shorter, and one that isn't faster than 10 km/h the ones of ``footway``. Only the distances are used as long as the receiver doesn't report a speed.
+
 The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.
 
 Speed warning

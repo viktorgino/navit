@@ -249,7 +249,7 @@ msgstr "tada užvažiuokite už%1$s"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "Užvažiuokite už%1$s%2$s"
+msgstr ""
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -261,7 +261,7 @@ msgstr "tada užvažiuokite už%1$s"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "Užvažiuokite už%1$s%2$s"
+msgstr ""
 
 msgid "on your left"
 msgstr "kairėje"
@@ -438,7 +438,7 @@ msgstr "Kelionės knyga"
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "Tarpinis taškas %d"
 
 msgid "Visit before..."
 msgstr "Lankyti prieš..."
@@ -2175,7 +2175,7 @@ msgid "Tools"
 msgstr "Įrankiai"
 
 msgid "Route"
-msgstr "Parinkti kelią"
+msgstr "Maršrutas"
 
 msgid "About"
 msgstr "Apie"

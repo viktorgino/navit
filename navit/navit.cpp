@@ -1098,7 +1098,12 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     /* also needed if the map is drawn by another renderer */
     if (m_ready & 1) layout_switch();
 
-    if (!isPositionValid(vehicle)) {
+    const bool valid_position = isPositionValid(vehicle);
+    if (Navigation *navigation = m_plugins.getNavigation())
+        navigation->setSpeed(
+            valid_position ? getSpeed(vehicle) : 0,
+            std::chrono::duration_cast<Navigation::Time>(time.time_since_epoch()));
+    if (!valid_position) {
         /* it doesn't move, or it isn't known where it is any more */
         std::unique_lock lock(m_vehicle_state_mutex);
         const bool valid = m_vehicle_state.valid && vehicle->isPositionValid();
