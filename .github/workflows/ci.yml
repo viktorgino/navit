@@ -18,6 +18,9 @@ env:
   QT_MODULES: qtpositioning qtquick3d qtshadertools qtspeech qtmultimedia
   # The tests don't need a screen or a graphics card
   QT_QPA_PLATFORM: offscreen
+  # Valhalla is built here and kept in the cache, only for the jobs with NAVIT_ENABLE_VALHALLA. CMake makes a folder in it
+  # for each compiler and version, so an old cache does no harm. It only costs the time for building the library.
+  VALHALLA_OPTIONS: -DNAVIT_ENABLE_VALHALLA=ON -DNAVIT_VALHALLA_DIR=valhalla-library
 
 # So that a step fails if the program in front of "| tee" does
 defaults:
@@ -47,6 +50,15 @@ jobs:
             cxx: g++
             build_type: Release
             quick3d: 'OFF'
+          # These are added to the jobs above. The one with the sanitizers opens damaged files.
+          - compiler: gcc
+            build_type: Release
+            quick3d: 'ON'
+            valhalla: 'ON'
+          - compiler: gcc
+            build_type: Debug
+            quick3d: 'ON'
+            valhalla: 'ON'
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.cxx }}
@@ -57,16 +69,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             ninja-build zlib1g-dev liblzma-dev libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
-            libspeechd2 fonts-dejavu-core
+            libspeechd2 fonts-dejavu-core ${{ matrix.valhalla && 'libboost-dev' || '' }}
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           modules: ${{ env.QT_MODULES }}
           cache: true
+      - name: Get the version of the compiler
+        if: matrix.valhalla
+        id: compiler
+        run: echo "version=$("$CXX" -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - name: Restore Valhalla
+        if: matrix.valhalla
+        uses: actions/cache@v4
+        with:
+          path: valhalla-library
+          key: valhalla-linux-${{ matrix.compiler }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('cmake/valhalla.cmake', 'cmake/valhalla/*') }}
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DNAVIT_ENABLE_QUICK3D=${{ matrix.quick3d }} ${{ matrix.options }}
+          ${{ matrix.valhalla && env.VALHALLA_OPTIONS || '' }}
       - name: Build
         run: cmake --build build 2>&1 | tee build.log
       - name: Test
@@ -113,13 +136,27 @@ jobs:
           arch: win64_msvc2022_64
           modules: ${{ env.QT_MODULES }}
           cache: true
+      - name: Restore the packages of vcpkg
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+      # Valhalla only needs headers of Boost, these are the parts that it uses
       - name: Install dependencies
-        run: vcpkg install zlib:x64-windows liblzma:x64-windows
+        run: >
+          vcpkg install --triplet x64-windows zlib liblzma boost-algorithm boost-foreach boost-format boost-geometry
+          boost-heap boost-optional boost-property-tree boost-range boost-tokenizer
+      - name: Restore Valhalla
+        uses: actions/cache@v4
+        with:
+          path: valhalla-library
+          key: valhalla-windows-${{ env.VCToolsVersion }}-${{ hashFiles('cmake/valhalla.cmake', 'cmake/valhalla/*') }}
       - name: Configure
         shell: pwsh
         # The plugins are part of the programs: a DLL of MSVC doesn't export the data of the classes for Qt's signals
         run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON ${{ env.VALHALLA_OPTIONS }}
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
         run: cmake --build build 2>&1 | tee build.log
@@ -165,11 +202,22 @@ jobs:
             qt6-quick3d-dev qt6-quick3d-dev-tools qt6-shadertools-dev qt6-speech-dev qt6-svg-dev qt6-svg-plugins \
             qt6-tools-dev qt6-l10n-tools qml6-module-qtcore qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-effects \
-            qml6-module-qtquick3d qml6-module-qtqml-workerscript fonts-dejavu-core
+            qml6-module-qtquick3d qml6-module-qtqml-workerscript fonts-dejavu-core \
+            libboost-dev libprotobuf-dev protobuf-compiler
       - uses: actions/checkout@v4
+      - name: Get the version of the compiler
+        id: compiler
+        run: echo "version=$(g++ -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - name: Restore Valhalla
+        uses: actions/cache@v4
+        with:
+          path: valhalla-library
+          key: valhalla-trixie-arm64-${{ steps.compiler.outputs.version }}-${{ hashFiles('cmake/valhalla.cmake', 'cmake/valhalla/*') }}
+      # Debian 13 has version 21 of protobuf, which is the right one. The other jobs build it.
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON
+          ${{ env.VALHALLA_OPTIONS }} -DNAVIT_USE_SYSTEM_PROTOBUF=ON
       - name: Build
         run: cmake --build build 2>&1 | tee build.log
       - name: Test
