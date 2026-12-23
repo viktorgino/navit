@@ -91,6 +91,12 @@ if(NAVIT_ENABLE_VALHALLA)
     add_test(NAME test_valhalla_headers
              COMMAND ${CMAKE_COMMAND} -DBUILD=${CMAKE_BINARY_DIR} -DNINJA=${CMAKE_MAKE_PROGRAM} -P
                      ${CMAKE_SOURCE_DIR}/cmake/valhalla/check_headers.cmake)
+    add_test(
+        NAME test_valhalla_headers_check
+        COMMAND
+            ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/valhalla/check_headers.cmake
+            -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/valhalla_headers -P
+            ${CMAKE_CURRENT_SOURCE_DIR}/checkValhallaHeaders.cmake)
 endif()
 
 navit_add_test(test_file testFile.cpp)
