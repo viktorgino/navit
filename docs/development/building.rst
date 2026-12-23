@@ -77,9 +77,9 @@ It writes JSON, so that the results of two versions or of two computers can be c
 measured. The test ``benchmark`` only checks that the program works.
 
 The program ``navit_tile_times`` measures how long it takes to build the tiles of the renderer from a map, and on Windows
-also the memory that this needs. It compares maps of the same region in different formats: a binfile, or vector tiles with
-the ending ``.pmtiles``. With ``--to`` it builds what a driver sees on the way, otherwise the tiles around the place from
-near to far:
+also the memory that this needs. It compares maps of the same region in different formats: a binfile, vector tiles with
+the ending ``.pmtiles``, or the folder of a map package. Several maps are drawn together. With ``--to`` it builds what a
+driver sees on the way, otherwise the tiles around the place from near to far:
 
 .. code-block:: bash
 

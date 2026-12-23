@@ -28,7 +28,7 @@ class NavitFixture {
     /**
      * @brief Start Navit
      *
-     * @param map_type "textfile" or "binfile"
+     * @param map_type "textfile", "binfile", "pmtiles" or "package"
      * @param map The path of the map, an absolute one
      * @return Why it isn't possible, empty if it is
      */
@@ -89,7 +89,7 @@ class NavitFixture {
         config["center"] = "5130 N 0000 E";
         config["plugins"] = QJsonArray{
             QJsonObject{{"path", "graphics_qt"}, {"active", true}},
-            QJsonObject{{"path", "map_" + map_type}, {"active", true}},
+            QJsonObject{{"path", map_type == "package" ? "map_pmtiles" : "map_" + map_type}, {"active", true}},
         };
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", map_type}, {"data", map}}}}},

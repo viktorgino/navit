@@ -129,7 +129,8 @@ int main(int argc, char **argv) {
     parser.setApplicationDescription("Measures how long it takes to build the tiles of the renderer from a map.");
     parser.addHelpOption();
     parser.addOptions({
-        {"map", "The map, a .bin or .pmtiles file.", "file"},
+        {"map", "The map: a .bin or .pmtiles file, or the folder of a package. Several ones are drawn together.",
+         "path"},
         {"center", "The place on this map, for example 51.813,-1.28.", "latitude,longitude"},
         {"to", "Where the drive from there ends.", "latitude,longitude"},
         {"cache", "Capacity of the cache for the data of the files in MB, otherwise the default.", "MB"},
@@ -144,10 +145,16 @@ int main(int argc, char **argv) {
     if (!parser.isSet("map") || !parser.isSet("center")) parser.showHelp(1);
 
     NavitFixture navit;
-    const QFileInfo file(parser.value("map"));
-    const MapOptions options{
-        .type = file.suffix() == "pmtiles" ? "pmtiles" : "binfile", .path = file.absoluteFilePath()};
-    if (const QString error = navit.start(options.type, options.path); !error.isEmpty()) {
+    std::vector<MapOptions> options;
+    for (const QString &path : parser.values("map")) {
+        const QFileInfo file(path);
+        options.push_back(
+            {.type = file.isDir()                 ? "package"
+                     : file.suffix() == "pmtiles" ? "pmtiles"
+                                                  : "binfile",
+             .path = file.absoluteFilePath()});
+    }
+    if (const QString error = navit.start(options[0].type, options[0].path); !error.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
     }
@@ -158,15 +165,17 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 20; i++) {
         QElapsedTimer timer;
         timer.start();
-        const Map map = Map::open(options);
-        if (!map) return 1;
+        const MapCollection maps = MapCollection::open(options);
+        if (maps.all().size() != options.size()) return 1;
         open_times.push_back(timer.nsecsElapsed() / 1e6);
     }
     std::printf(
         "open again: first %.2f ms, median %.2f ms\n", open_times[0], (std::ranges::sort(open_times), open_times[10]));
 
     const QPointF center = position(parser.value("center"));
-    TileTimes times(navit.navit().getMaps().maps(), style, std::max(parser.value("threads").toInt(), 1));
+    TileTimes times(
+        MapCollection::open(options, navit.navit().getMaps()).maps(), style,
+        std::max(parser.value("threads").toInt(), 1));
     const auto before = memory();
     std::printf("milliseconds   tiles   median     95 %%    worst     mean  total s   items       MB  labels\n");
     if (parser.isSet("to")) {
