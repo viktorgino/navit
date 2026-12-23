@@ -52,6 +52,13 @@ Rectangle {
 
     }
 
+    //* The map also moves when there is one more route, but the rows don't
+    function chooseOnMap(row) {
+        if (!mapSettling.running)
+            choose(row);
+
+    }
+
     implicitWidth: Theme.touchSize * 6
     implicitHeight: Math.max(routesPage.implicitHeight, optionsPage.implicitHeight) + Theme.spacing * 2
     color: Theme.panel
@@ -71,9 +78,24 @@ Rectangle {
         interval: 400
     }
 
+    Timer {
+        id: mapSettling
+
+        interval: settling.interval
+    }
+
     Connections {
         function onModelReset() {
             settling.restart();
+        }
+
+        // the vehicle has passed the place where it turns off, and the next ones have moved up
+        function onRowsRemoved() {
+            settling.restart();
+        }
+
+        function onRowsInserted() {
+            mapSettling.restart();
         }
 
         target: __root.routes
@@ -138,6 +160,7 @@ Rectangle {
             readonly property real wantedRowHeight: largeMetrics.height + smallMetrics.height * 2 + Theme.spacing * 1.5
             readonly property real rowHeight: Math.max(Theme.touchSize, Math.min(wantedRowHeight, Math.floor(height / 3)))
 
+            objectName: "routeList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: wantedRowHeight * 3

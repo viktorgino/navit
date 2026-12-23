@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <limits>
-#include <numeric>
 #include <span>
 #include <unordered_map>
 
@@ -16,29 +16,45 @@ static bool is_calculating(RouteStatus status) {
     return status == RouteStatus::BuildingGraph || status == RouteStatus::BuildingPath;
 }
 
-/** Get the place in the middle of some segments of a route */
-static QPoint middle(std::span<const RouteSegment> segments) {
-    double left = 0;
-    for (const RouteSegment &segment : segments) left += segment.length;
-    left /= 2;
-    QPoint ret;
+/** Go through the lines of some segments, until `visit` returns `true` for one */
+static void visit_lines(std::span<const RouteSegment> segments, auto visit) {
     for (const RouteSegment &segment : segments) {
-        if (segment.coords.empty()) continue;
-        ret = {segment.coords.back().x, segment.coords.back().y};
-        if (left > segment.length) {
-            left -= segment.length;
-            continue;
+        for (std::size_t i = 1; i < segment.coords.size(); ++i) {
+            const Point2i &from = segment.coords[i - 1], &to = segment.coords[i];
+            if (visit(from, to, std::hypot(static_cast<double>(to.x) - from.x, static_cast<double>(to.y) - from.y)))
+                return;
         }
-        const auto point = static_cast<std::size_t>(left / std::max(segment.length, 1) * (segment.coords.size() - 1));
-        const Point2i &from = segment.coords[point],
-                      &to = segment.coords[std::min(point + 1, segment.coords.size() - 1)];
-        return {std::midpoint(from.x, to.x), std::midpoint(from.y, to.y)};
+    }
+}
+
+/** @param parts Of the length of these segments, 0.5 is the middle */
+static QList<QPoint> places_on(std::span<const RouteSegment> segments, std::initializer_list<double> parts) {
+    double total = 0;
+    visit_lines(segments, [&](const Point2i &, const Point2i &, double length) {
+        total += length;
+        return false;
+    });
+    QList<QPoint> ret;
+    for (const double part : parts) {
+        double left = total * part;
+        visit_lines(segments, [&](const Point2i &from, const Point2i &to, double length) {
+            if (left <= length && length > 0) {
+                const double x = to.x - from.x, y = to.y - from.y;
+                ret << QPoint(from.x + qRound(x * left / length), from.y + qRound(y * left / length));
+                return true;
+            }
+            left -= length;
+            return false;
+        });
     }
     return ret;
 }
 
-/** Find a place for the label of each route, in the middle of the longest part that no other one uses */
-static QList<QPoint> find_places(const std::vector<std::shared_ptr<const RouteResult>> &routes) {
+/**
+ * Find some places for the label of each route on the longest part that no other one uses. Two routes can be so close
+ * together in the middle that only one label has enough space there.
+ */
+static std::vector<QList<QPoint>> find_places(const std::vector<std::shared_ptr<const RouteResult>> &routes) {
     std::unordered_map<ItemRef, int, ItemRefHash> users;
     for (const auto &route : routes) {
         const RouteSegment *last = nullptr;
@@ -48,7 +64,7 @@ static QList<QPoint> find_places(const std::vector<std::shared_ptr<const RouteRe
             last = &segment;
         }
     }
-    QList<QPoint> ret;
+    std::vector<QList<QPoint>> ret;
     for (const auto &route : routes) {
         const std::span<const RouteSegment> segments = route->segments;
         std::span<const RouteSegment> best = segments;
@@ -63,7 +79,7 @@ static QList<QPoint> find_places(const std::vector<std::shared_ptr<const RouteRe
             }
             begin = end + 1;
         }
-        ret.append(middle(best));
+        ret.push_back(places_on(best, {0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875}));
     }
     return ret;
 }
@@ -103,7 +119,7 @@ void RouteChoicesReader::read() {
                  .roads = roads,
                  .unavoidable = roads.kinds() & route->unavoidable(),
                  .current = route == state.route,
-                 .place = m_places[i],
+                 .places = m_places[i],
                  .route = route});
         }
     }
@@ -137,7 +153,7 @@ QHash<int, QByteArray> NavitAlternativesModel::roleNames() const {
         {NoticesRole, "notices"},
         {UnwantedRole, "unwanted"},
         {CurrentRole, "current"},
-        {PlaceRole, "place"},
+        {PlacesRole, "places"},
     };
 }
 
@@ -177,8 +193,8 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
             return choice.unavoidable != RoadKinds();
         case CurrentRole:
             return choice.current;
-        case PlaceRole:
-            return choice.place;
+        case PlacesRole:
+            return QVariantList(choice.places.begin(), choice.places.end());
         default:
             return {};
     }

@@ -480,7 +480,11 @@ Item {
 
         // only the 3D map knows what is selected
         function onPoiClicked(label, coordinate, position) {
-            __root.openPlace(coordinate, label);
+            // it is behind the label of a route
+            if (routeTimes.rowAt(position) >= 0)
+                controls.chooseRouteAt(position);
+            else
+                __root.openPlace(coordinate, label);
         }
 
         target: navit1
@@ -495,20 +499,13 @@ Item {
         active: placeSheet.visible
     }
 
-    Repeater {
-        model: __root.overview && !placeSheet.visible && alternatives.count > 1 ? alternatives : null
+    RouteTimes {
+        id: routeTimes
 
-        delegate: RouteLabel {
-            required property var model
-
-            map: __root.navit1
-            coordinate: model.place
-            area: controls.routeArea
-            text: model.time
-            current: model.current
-            onClicked: routePreview.choose(model.index)
-        }
-
+        anchors.fill: parent
+        map: __root.navit1
+        area: controls.routeArea
+        routes: __root.overview && !placeSheet.visible && alternatives.count > 1 ? alternatives : null
     }
 
     // Everything but the map keeps away from the edges that can't be used
@@ -525,11 +522,16 @@ Item {
             return Qt.rect(x, y, right - x, routePreview.y);
         }
 
-        //* Not only exactly on the line, it is thinner than a finger
+        //* Not only exactly on the line, it is thinner than a finger. A label is what the driver has aimed at.
         function chooseRouteAt(position) {
+            const labelRow = routeTimes.rowAt(position);
+            if (labelRow >= 0) {
+                routePreview.chooseOnMap(labelRow);
+                return ;
+            }
             const place = navit1.coordinateAt(position.x, position.y);
             const beside = navit1.coordinateAt(position.x + Theme.touchSize / 2, position.y);
-            routePreview.choose(alternatives.rowAt(place, Math.hypot(beside.x - place.x, beside.y - place.y)));
+            routePreview.chooseOnMap(alternatives.rowAt(place, Math.hypot(beside.x - place.x, beside.y - place.y)));
         }
 
         anchors.fill: parent

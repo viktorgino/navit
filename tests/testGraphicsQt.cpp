@@ -14,6 +14,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QPointingDevice>
+#include <algorithm>
 #include <memory>
 
 #include "config_loader.h"
@@ -59,6 +60,20 @@ Window {
     MapView2D { objectName: "map"; anchors.fill: parent; navit: NavitController }
 }
 )";
+
+/** Routes that don't come from the core, and the row that was chosen last */
+class FakeRoutes : public NavitAlternativesModel {
+    Q_OBJECT
+
+   public:
+    using NavitAlternativesModel::show;
+    int chosen = -1;
+    Q_INVOKABLE void select(int row) { chosen = row; }
+
+    static RouteChoice route(quint64 number, int minutes, const QList<QPoint> &places = {}, bool current = false) {
+        return {.number = number, .seconds = minutes * 60, .current = current, .places = places};
+    }
+};
 
 /**
  * Runs Navit with the graphics plugin and a map in a window. There can only be one event thread per process, so that
@@ -795,9 +810,13 @@ class TestGraphicsQt : public QObject {
             return QPoint(c.x, c.y);
         };
         for (int row = 0; row < 3; row++) {
-            const QPoint label = get(row, Model::PlaceRole).toPoint();
-            QCOMPARE(model.rowAt(label, 50), row);
-            QCOMPARE(model.rowAt(label + QPoint(0, 40), 50), row);
+            const QVariantList places = get(row, Model::PlacesRole).toList();
+            QVERIFY(places.size() > 3);
+            for (const QVariant &label : places) {
+                QCOMPARE(model.rowAt(label.toPoint(), 50), row);
+                QCOMPARE(std::ranges::count(places, label), 1);
+            }
+            QCOMPARE(model.rowAt(places[0].toPoint() + QPoint(0, 40), 50), row);
         }
         QCOMPARE(model.rowAt(place_at(51.5080, 2.05), 50), 1);
         QCOMPARE(model.rowAt(place_at(51.4860, 2.05), 50), 2);
@@ -881,6 +900,165 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(resets.size(), 1);
         model.show({}, false);
         QCOMPARE(model.count(), 0);
+    }
+
+    /** Each time can be read and touched, also if the routes are close together. A tap never chooses another route. */
+    void timesOfRoutesDontCoverEachOther() {
+        FakeRoutes model;
+        QQmlComponent component(m_engine.get());
+        component.setData(
+            R"(import QtQuick
+               import NavitGUI
+               RouteTimes {
+                   width: 800; height: 480
+                   area: Qt.rect(300, 0, 500, 480)
+                   map: QtObject { signal viewChanged(); function positionOf(c) { return c.x < 0 ? undefined : c; } }
+               })",
+            QUrl("qrc:/test.qml"));
+        const std::unique_ptr<QObject> object(component.create());
+        auto *times = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY2(times, qPrintable(component.errorString()));
+        times->setProperty("routes", QVariant::fromValue<NavitAlternativesModel *>(&model));
+        const auto labels = [&] {
+            CoreThread::run([] {}, true);
+            QCoreApplication::processEvents();
+            QHash<int, QRectF> ret;
+            for (QQuickItem *item : times->childItems()) {
+                if (item->property("placed").toBool())
+                    ret[item->property("index").toInt()] = QRectF(item->position(), item->size());
+            }
+            return ret;
+        };
+        const auto row_at = [&](QPointF position) {
+            QVariant ret;
+            QMetaObject::invokeMethod(times, "rowAt", Q_RETURN_ARG(QVariant, ret), Q_ARG(QVariant, position));
+            return ret.toInt();
+        };
+
+        /* the bubbles are separate, but a finger needs more space than there is between them */
+        for (const int distance : {40, 32, 0, 12}) {
+            for (int current = 0; current < 3; current++) {
+                const QPoint middle(500, 200), step(0, distance);
+                QList<RouteChoice> routes;
+                for (int row = 0; row < 3; row++) {
+                    const QPoint place = middle + row * step;
+                    routes << FakeRoutes::route(
+                        row + 1, 20 + row, {place, place - QPoint(110, 0), place + QPoint(110, 0)}, row == current);
+                }
+                model.show({}, false);
+                model.show(routes, false);
+                const QHash<int, QRectF> placed = labels();
+                QCOMPARE(placed.size(), 3);
+                QCOMPARE(placed[current].center().toPoint(), middle + current * step);
+                for (int row = 0; row < 3; row++) {
+                    for (int other = 0; other < row; other++) QVERIFY(!placed[row].intersects(placed[other]));
+                    for (const QPointF &p :
+                         {placed[row].center(), placed[row].topLeft() + QPointF(1, 1),
+                          placed[row].bottomRight() - QPointF(1, 1)})
+                        QCOMPARE(row_at(p), row);
+                }
+            }
+        }
+        /* only on one of them, or beside it */
+        const QRectF first = labels()[0];
+        QCOMPARE(row_at(first.center() - QPointF(0, first.height() / 2 + 5)), 0);
+        QCOMPARE(row_at(first.center() - QPointF(0, 100)), -1);
+
+        /* there is no space for the second one, and none in the visible part of the map for the third one */
+        model.show(
+            {FakeRoutes::route(7, 20, {{500, 200}}), FakeRoutes::route(8, 25, {{510, 205}}, true),
+             FakeRoutes::route(9, 30, {{100, 200}, {-1, 0}})},
+            false);
+        QCOMPARE(labels().keys(), QList<int>{1});
+        QCOMPARE(row_at({500, 200}), 1);
+        /* the other one is used now */
+        model.show(
+            {FakeRoutes::route(7, 20, {{500, 200}}, true), FakeRoutes::route(8, 25, {{510, 205}}),
+             FakeRoutes::route(9, 30, {{100, 200}, {-1, 0}})},
+            false);
+        QCOMPARE(labels().keys(), QList<int>{0});
+        times->setProperty("routes", QVariant::fromValue<NavitAlternativesModel *>(nullptr));
+        QVERIFY(labels().isEmpty());
+        QCOMPARE(row_at({500, 200}), -1);
+    }
+
+    /** What happens to the list while there is a finger on it, or on its way */
+    void listDoesntMoveUnderTheFinger() {
+        FakeRoutes model;
+        QQmlComponent component(m_engine.get());
+        component.setData(
+            R"(import QtQuick
+               import QtQuick.Window
+               import NavitGUI
+               Window {
+                   property NavitAlternativesModel fakes
+                   width: 400; height: 480; visible: true
+                   RoutePreview { anchors.fill: parent; routes: fakes; route: RouteController {} }
+               })",
+            QUrl("qrc:/test.qml"));
+        const std::unique_ptr<QObject> object(
+            component.createWithInitialProperties({{"fakes", QVariant::fromValue<NavitAlternativesModel *>(&model)}}));
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *list = window->findChild<QQuickItem *>("routeList");
+        QVERIFY(list);
+        const double height = list->property("rowHeight").toDouble();
+        const auto place_of = [&](int row) { return list->mapToScene({100, (row + 0.5) * height}).toPoint(); };
+        const auto settle = [&] {
+            QTest::qWait(450);
+            window->grabWindow();
+            model.chosen = -1;
+        };
+        /* the rows get their places with the next picture. This must not wait: a tap is only refused for some time. */
+        const auto press = [&](int row) {
+            window->grabWindow();
+            QTest::mousePress(window, Qt::LeftButton, {}, place_of(row));
+        };
+        const auto release = [&](int row) {
+            window->grabWindow();
+            QTest::mouseRelease(window, Qt::LeftButton, {}, place_of(row));
+        };
+        const RouteChoice first = FakeRoutes::route(1, 10), second = FakeRoutes::route(2, 12),
+                          third = FakeRoutes::route(3, 14);
+
+        /* the others arrive below it */
+        model.show({first}, false);
+        settle();
+        press(0);
+        model.show({first, second, third}, false);
+        release(0);
+        QCOMPARE(model.chosen, 0);
+
+        /* the vehicle passes the place where the second one turns off */
+        settle();
+        model.show({first, third}, false);
+        press(1);
+        release(1);
+        QCOMPARE(model.chosen, -1);
+        settle();
+        press(1);
+        release(1);
+        QCOMPARE(model.chosen, 1);
+        model.show({first, third, second}, false);
+        settle();
+        press(1);
+        model.show({first, second}, false);
+        settle();
+        release(1);
+        QCOMPARE(model.chosen, -1);
+
+        /* they are calculated again, however long the finger stays there */
+        settle();
+        press(1);
+        model.show({FakeRoutes::route(4, 10), FakeRoutes::route(5, 12)}, false);
+        settle();
+        release(1);
+        QCOMPARE(model.chosen, -1);
+        model.show({FakeRoutes::route(6, 10), FakeRoutes::route(7, 12)}, false);
+        press(1);
+        release(1);
+        QCOMPARE(model.chosen, -1);
     }
 
     /** All of them are in the part of the map that nothing covers, and the ones that aren't used have less colour */

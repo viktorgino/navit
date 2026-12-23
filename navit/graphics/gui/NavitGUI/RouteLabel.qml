@@ -1,73 +1,67 @@
 import QtQuick
 
-//* The time that a route needs, on a part of the map that only this route uses
-Item {
+//* The time that a route needs, RouteTimes finds a place for it on the map
+Rectangle {
     id: root
 
-    //* MapView2D, MapView3D or MapViewGpu
-    property var map
-    property point coordinate
-    //* The part of the map that nothing covers, there is no label anywhere else
-    property rect area
+    //* Map coordinates on a part that only this route uses, the best one first
+    property var places: []
     property alias text: label.text
     property bool current: false
-    //* The place on the screen, undefined if it can't be seen
-    property var position
-
-    signal clicked()
-
-    function update() {
-        position = map ? map.positionOf(coordinate) : undefined;
-    }
+    //* There is a place where it can be seen
+    property bool placed: false
+    //* Index of the one that is used, it stays there as long as possible
+    property int used: 0
 
     function bounded(value, minimum, size, available) {
         return Math.max(minimum, Math.min(minimum + available - size, value - size / 2));
     }
 
-    // can be touched, also if the text is short
-    width: Math.max(Theme.touchSize, frame.width)
-    height: Theme.touchSize
-    visible: position !== undefined && position.x >= area.left && position.x <= area.right && position.y >= area.top && position.y <= area.bottom
-    x: position ? bounded(position.x, area.x, width, area.width) : 0
-    y: position ? bounded(position.y, area.y, height, area.height) : 0
-    z: current ? 1 : 0
-    onMapChanged: update()
-    onCoordinateChanged: update()
-    Component.onCompleted: update()
+    /**
+     * Go to the first place that can be seen and is free
+     *
+     * @param area the part of the map that nothing covers
+     * @param others labels that are at their places already
+     * @param space to the other ones
+     */
+    function findPlace(map, area, others, space) {
+        for (let i = -1; i < places.length; i++) {
+            const index = i < 0 ? used : i;
+            const position = index < places.length ? map.positionOf(places[index]) : undefined;
+            if (!position || position.x < area.left || position.x > area.right || position.y < area.top || position.y > area.bottom)
+                continue;
 
-    Connections {
-        function onViewChanged() {
-            root.update();
+            const left = bounded(position.x, area.x, width, area.width);
+            const top = bounded(position.y, area.y, height, area.height);
+            if (others.some((other) => {
+                return left < other.x + other.width + space && other.x < left + width + space && top < other.y + other.height + space && other.y < top + height + space;
+            }))
+                continue;
+
+            used = index;
+            x = left;
+            y = top;
+            placed = true;
+            return ;
         }
-
-        target: root.map
+        placed = false;
     }
 
-    Rectangle {
-        id: frame
+    width: label.implicitWidth + Theme.spacing * 2
+    height: label.implicitHeight + Theme.spacing
+    radius: height / 2
+    visible: placed
+    color: current ? Theme.accent : Theme.surface
+    border.color: Theme.border
+    border.width: 1
+
+    Text {
+        id: label
 
         anchors.centerIn: parent
-        width: label.implicitWidth + Theme.spacing * 2
-        height: label.implicitHeight + Theme.spacing
-        radius: height / 2
-        color: root.current ? Theme.accent : Theme.surface
-        border.color: Theme.border
-        border.width: 1
-
-        Text {
-            id: label
-
-            anchors.centerIn: parent
-            color: root.current ? Theme.surface : Theme.foreground
-            font.pixelSize: Theme.textSize
-            font.bold: root.current
-        }
-
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        onClicked: root.clicked()
+        color: root.current ? Theme.surface : Theme.foreground
+        font.pixelSize: Theme.textSize
+        font.bold: root.current
     }
 
 }

@@ -163,6 +163,7 @@ set(NAVIT_GUI_QML_FILES
     POIs.qml
     RouteLabel.qml
     RoutePreview.qml
+    RouteTimes.qml
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml
     SearchDrawerContextMenu.qml

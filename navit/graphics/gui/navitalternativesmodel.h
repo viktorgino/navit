@@ -21,7 +21,7 @@ struct RouteChoice {
     RoadKindLengths roads; /**< Also from the vehicle, but the street where it is counts until its end */
     RoadKinds unavoidable; /**< See RouteResult::unavoidable(), what the vehicle has passed isn't part of it */
     bool current = false;
-    QPoint place; /**< Map coordinate for its label, where no other route is */
+    QList<QPoint> places; /**< Map coordinates for its label, where no other route is, the best one first */
     std::shared_ptr<const RouteResult> route;
 
     bool operator==(const RouteChoice &) const = default;
@@ -52,7 +52,7 @@ class RouteChoicesReader : public QObject {
     RoadKindLengths m_passed;
     /* the places for the labels are only searched again if there are other routes */
     std::vector<std::shared_ptr<const RouteResult>> m_routes;
-    QList<QPoint> m_places;
+    std::vector<QList<QPoint>> m_places;
 
     void updatePassed(const RouteResult &route, const RouteProgress &progress);
 };
@@ -89,7 +89,7 @@ class NavitAlternativesModel : public QAbstractListModel {
         /** Whether it uses something that the driver wants to avoid. There is no better way then. */
         UnwantedRole,
         CurrentRole,
-        PlaceRole, /**< Map coordinate (QPoint) for a label, where the other routes aren't */
+        PlacesRole, /**< Map coordinates (QPoint) for a label, where the other routes aren't, the best one first */
     };
 
     explicit NavitAlternativesModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
