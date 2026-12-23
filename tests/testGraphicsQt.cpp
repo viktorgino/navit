@@ -785,11 +785,28 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(get(1, Model::NoticesRole).toStringList(), QStringList("Includes a toll road (7.1 km)"));
         QVERIFY(!get(1, Model::UnwantedRole).toBool());
 
+        /* each label is on its own street, and a tap finds the one that is close */
+        const auto place_at = [&](double lat, double lng) {
+            const struct pcoord c = place(lat, lng);
+            return QPoint(c.x, c.y);
+        };
+        for (int row = 0; row < 3; row++) {
+            const QPoint label = get(row, Model::PlaceRole).toPoint();
+            QCOMPARE(model.rowAt(label, 50), row);
+            QCOMPARE(model.rowAt(label + QPoint(0, 40), 50), row);
+        }
+        QCOMPARE(model.rowAt(place_at(51.5080, 2.05), 50), 1);
+        QCOMPARE(model.rowAt(place_at(51.4860, 2.05), 50), 2);
+        QCOMPARE(model.rowAt(place_at(51.4830, 2.05), 50), -1);
+        /* the start is the same for all of them */
+        QCOMPARE(model.rowAt(place_at(51.5, 1.993), 50), 0);
+
         const std::shared_ptr<const RouteResult> first = m_navit->get_route()->result();
         rows.clear();
         model.select(2);
         QTRY_COMPARE(model.currentRow(), 2);
         QCOMPARE(rows.size(), 1);
+        QCOMPARE(model.rowAt(place_at(51.5, 1.993), 50), 2);
         QCOMPARE(model.count(), 3);
         QVERIFY(m_navit->get_route()->result() != first);
         NavigationState state;
@@ -823,6 +840,43 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(model.count(), 0);
         QCOMPARE(model.currentRow(), -1);
         model.setNavit(nullptr);
+    }
+
+    /** What the driver is about to touch stays where it is when more routes arrive */
+    void alternativesKeepTheirRows() {
+        struct Model : NavitAlternativesModel {
+            using NavitAlternativesModel::show;
+            QStringList times() const {
+                QStringList ret;
+                for (int row = 0; row < count(); row++) ret << data(index(row), TimeRole).toString();
+                return ret;
+            }
+        } model;
+        QAbstractItemModelTester tester(&model);
+        QSignalSpy resets(&model, SIGNAL(modelReset()));
+        const auto route = [](quint64 number, int minutes, bool current = false) {
+            return RouteChoice{.number = number, .seconds = minutes * 60, .current = current};
+        };
+        model.show({route(1, 10, true)}, false);
+        model.show({route(1, 10, true), route(2, 14)}, false);
+        resets.clear();
+        /* it is better than the second one, but it has come later */
+        model.show({route(1, 10, true), route(3, 12), route(2, 14)}, false);
+        QCOMPARE(model.times(), (QStringList{"10 min", "14 min", "12 min"}));
+        QCOMPARE(model.data(model.index(2), Model::TimeDifferenceRole).toString(), "+2 min");
+        model.show({route(1, 9), route(3, 11, true), route(2, 13)}, false);
+        QCOMPARE(model.times(), (QStringList{"9 min", "13 min", "11 min"}));
+        QCOMPARE(model.currentRow(), 2);
+        model.show({route(1, 8), route(3, 10, true)}, false);
+        QCOMPARE(model.times(), (QStringList{"8 min", "10 min"}));
+        QCOMPARE(model.currentRow(), 1);
+        QCOMPARE(resets.size(), 0);
+        /* calculated again */
+        model.show({route(4, 20, true), route(5, 30)}, false);
+        QCOMPARE(model.times(), (QStringList{"20 min", "30 min"}));
+        QCOMPARE(resets.size(), 1);
+        model.show({}, false);
+        QCOMPARE(model.count(), 0);
     }
 
     void showsRouteAndProgress() {

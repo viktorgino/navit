@@ -1,17 +1,83 @@
 #include "navitalternativesmodel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <numeric>
+#include <span>
+#include <unordered_map>
 
 #include "core/navigation.h"
 #include "core/router.h"
 #include "navigationstate.h"
+
+static bool is_calculating(RouteStatus status) {
+    return status == RouteStatus::BuildingGraph || status == RouteStatus::BuildingPath;
+}
+
+/** Get the place in the middle of some segments of a route */
+static QPoint middle(std::span<const RouteSegment> segments) {
+    double left = 0;
+    for (const RouteSegment &segment : segments) left += segment.length;
+    left /= 2;
+    QPoint ret;
+    for (const RouteSegment &segment : segments) {
+        if (segment.coords.empty()) continue;
+        ret = {segment.coords.back().x, segment.coords.back().y};
+        if (left > segment.length) {
+            left -= segment.length;
+            continue;
+        }
+        const auto point = static_cast<std::size_t>(left / std::max(segment.length, 1) * (segment.coords.size() - 1));
+        const Point2i &from = segment.coords[point],
+                      &to = segment.coords[std::min(point + 1, segment.coords.size() - 1)];
+        return {std::midpoint(from.x, to.x), std::midpoint(from.y, to.y)};
+    }
+    return ret;
+}
+
+/** Find a place for the label of each route, in the middle of the longest part that no other one uses */
+static QList<QPoint> find_places(const std::vector<std::shared_ptr<const RouteResult>> &routes) {
+    std::unordered_map<ItemRef, int, ItemRefHash> users;
+    for (const auto &route : routes) {
+        const RouteSegment *last = nullptr;
+        for (const RouteSegment &segment : route->segments) {
+            /* a street that is used in both directions is counted twice, it isn't a good place anyway */
+            if (!last || last->item != segment.item) users[segment.item]++;
+            last = &segment;
+        }
+    }
+    QList<QPoint> ret;
+    for (const auto &route : routes) {
+        const std::span<const RouteSegment> segments = route->segments;
+        std::span<const RouteSegment> best = segments;
+        int best_length = 0;
+        for (std::size_t begin = 0; begin < segments.size();) {
+            std::size_t end = begin;
+            int length = 0;
+            for (; end < segments.size() && users[segments[end].item] == 1; ++end) length += segments[end].length;
+            if (length > best_length) {
+                best = segments.subspan(begin, end - begin);
+                best_length = length;
+            }
+            begin = end + 1;
+        }
+        ret.append(middle(best));
+    }
+    return ret;
+}
 
 RouteChoicesReader::RouteChoicesReader(NavitInterface &navit) : m_navit(navit) {
     const NavitSignals *signal = &navit.getSignals();
     connect(signal, &NavitSignals::routesChanged, this, &RouteChoicesReader::read);
     connect(signal, &NavitSignals::routeChanged, this, &RouteChoicesReader::read);
     connect(signal, &NavitSignals::routeProgressChanged, this, &RouteChoicesReader::read);
+    if (const Router *router = navit.get_route()) {
+        connect(router, &Router::statusChanged, this, [this](RouteStatus status) {
+            emit calculatingRead(is_calculating(status));
+        });
+    }
 }
 
 void RouteChoicesReader::read() {
@@ -22,7 +88,13 @@ void RouteChoicesReader::read() {
         const int timeDone = state.route->totalTime - state.progress.remainingTime;
         const int distanceDone = state.route->totalDistance - state.progress.remainingDistance;
         updatePassed(*state.route, state.progress);
-        for (const std::shared_ptr<const RouteResult> &route : router->routes()) {
+        std::vector<std::shared_ptr<const RouteResult>> routes = router->routes();
+        if (routes != m_routes) {
+            m_places = find_places(routes);
+            m_routes = std::move(routes);
+        }
+        for (std::size_t i = 0; i < m_routes.size(); ++i) {
+            const std::shared_ptr<const RouteResult> &route = m_routes[i];
             const RoadKindLengths roads = route->roadLengths.without(m_passed);
             choices.append(
                 {.number = route->number,
@@ -30,9 +102,12 @@ void RouteChoicesReader::read() {
                  .meters = std::max(route->totalDistance - distanceDone, 0),
                  .roads = roads,
                  .unavoidable = roads.kinds() & route->unavoidable(),
-                 .current = route == state.route});
+                 .current = route == state.route,
+                 .place = m_places[i],
+                 .route = route});
         }
     }
+    if (const Router *router = m_navit.get_route()) emit calculatingRead(is_calculating(router->state().status));
     const Navigation *navigation = m_navit.get_navigation();
     emit choicesRead(choices, navigation && navigation->isImperial());
 }
@@ -62,6 +137,7 @@ QHash<int, QByteArray> NavitAlternativesModel::roleNames() const {
         {NoticesRole, "notices"},
         {UnwantedRole, "unwanted"},
         {CurrentRole, "current"},
+        {PlaceRole, "place"},
     };
 }
 
@@ -98,6 +174,8 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
             return choice.unavoidable != RoadKinds();
         case CurrentRole:
             return choice.current;
+        case PlaceRole:
+            return choice.place;
         default:
             return {};
     }
@@ -139,12 +217,14 @@ void NavitAlternativesModel::setNavit(NavitController *navit) {
     if (navit) {
         m_reader.reset(new RouteChoicesReader(navit->getNavit()));
         connect(m_reader.get(), &RouteChoicesReader::choicesRead, this, &NavitAlternativesModel::show);
+        connect(m_reader.get(), &RouteChoicesReader::calculatingRead, this, &NavitAlternativesModel::setCalculating);
         CoreThread::adopt(m_reader.get());
         CoreThread::run([reader = m_reader.get()] { reader->read(); });
     }
     else {
         show({}, false);
     }
+    setCalculating(false);
     emit navitChanged();
 }
 
@@ -153,19 +233,43 @@ int NavitAlternativesModel::currentRow() const {
     return current == m_choices.end() ? -1 : static_cast<int>(current - m_choices.begin());
 }
 
-void NavitAlternativesModel::show(const QList<RouteChoice> &choices, bool imperial) {
+/**
+ * The routes that are there already keep their rows and the items of a view, so that the finger of the driver still
+ * finds the right one. That is why a new one comes last, also if it is better than the one before.
+ */
+void NavitAlternativesModel::show(QList<RouteChoice> choices, bool imperial) {
+    const auto find = [](QList<RouteChoice> &list, quint64 number) {
+        return std::ranges::find(list, number, &RouteChoice::number);
+    };
+    const auto position = [&](const RouteChoice &choice) { return find(m_choices, choice.number) - m_choices.begin(); };
+    std::ranges::stable_sort(choices, {}, position);
     if (choices == m_choices && imperial == m_imperial) return;
+
     const int oldCount = count(), oldRow = currentRow();
     m_imperial = imperial;
-    /* a view keeps its position and the item that is touched while the vehicle moves */
-    if (std::ranges::equal(choices, m_choices, {}, &RouteChoice::number, &RouteChoice::number)) {
-        m_choices = choices;
-        if (count()) emit dataChanged(index(0), index(count() - 1));
-    }
-    else {
+    if (choices.isEmpty() || position(choices.first()) == count()) {
         beginResetModel();
         m_choices = choices;
         endResetModel();
+    }
+    else {
+        for (int row = count() - 1; row >= 0; --row) {
+            const auto choice = find(choices, m_choices[row].number);
+            if (choice != choices.end()) {
+                m_choices[row] = *choice;
+                continue;
+            }
+            beginRemoveRows({}, row, row);
+            m_choices.removeAt(row);
+            endRemoveRows();
+        }
+        /* the differences depend on the first one */
+        emit dataChanged(index(0), index(count() - 1));
+        if (choices.size() > count()) {
+            beginInsertRows({}, count(), choices.size() - 1);
+            m_choices = choices;
+            endInsertRows();
+        }
     }
     if (count() != oldCount) emit countChanged();
     if (currentRow() != oldRow) emit currentRowChanged();
@@ -173,4 +277,36 @@ void NavitAlternativesModel::show(const QList<RouteChoice> &choices, bool imperi
 
 void NavitAlternativesModel::select(int row) {
     if (m_navit && row >= 0 && row < count()) m_navit->getNavit().chooseRoute(m_choices[row].number);
+}
+
+void NavitAlternativesModel::setCalculating(bool calculating) {
+    if (m_calculating == calculating) return;
+    m_calculating = calculating;
+    emit calculatingChanged();
+}
+
+int NavitAlternativesModel::rowAt(QPoint coordinate, double radius) const {
+    /* square of the distance to a line */
+    const auto distance = [&](const Point2i &from, const Point2i &to) {
+        const double x = to.x - from.x, y = to.y - from.y;
+        const double px = coordinate.x() - from.x, py = coordinate.y() - from.y;
+        const double length = x * x + y * y;
+        const double part = length > 0 ? std::clamp((px * x + py * y) / length, 0., 1.) : 0;
+        return std::pow(px - part * x, 2) + std::pow(py - part * y, 2);
+    };
+    int ret = -1;
+    double best = radius * radius;
+    for (int row = 0; row < count(); ++row) {
+        const RouteChoice &choice = m_choices[row];
+        double closest = std::numeric_limits<double>::infinity();
+        for (const RouteSegment &segment : choice.route->segments) {
+            for (std::size_t i = 1; i < segment.coords.size(); ++i)
+                closest = std::min(closest, distance(segment.coords[i - 1], segment.coords[i]));
+        }
+        if (closest < best || (closest == best && choice.current)) {
+            best = closest;
+            ret = row;
+        }
+    }
+    return ret;
 }
