@@ -1055,7 +1055,7 @@ class TestRenderer3d : public QObject {
         QVERIFY(settle());
         QVERIFY(!controller.animating());
         const double parked = controller.zoomLevel();
-        controller.setCoveredTop(viewport.height() * 0.4);
+        controller.setCoveredTop(viewport.height() * 0.6);
         QVERIFY(controller.animating());
         QVERIFY(settle());
         if (pitch > 0) QCOMPARE_LT(controller.zoomLevel(), parked - 0.1);

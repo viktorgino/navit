@@ -22,8 +22,11 @@
  * Before a maneuver, the view comes closer than the speed asks for, so that the junction can be read. This is the same
  * movement as with a lower speed: the slowest one is used that still shows the vehicle, the maneuver and a bit of the
  * street behind it. It never moves out for that. Maneuvers that follow each other are one approach, the view doesn't go
- * back to the one for the speed between them. On a small screen, the view for a town is so close that a turn would be
- * seen too late. That is why it isn't quite as close there as long as the vehicle follows a route.
+ * back to the one for the speed between them.
+ *
+ * On a small screen, the view for a town is so close that a turn would be seen too late. That is why it isn't quite as
+ * close there as long as the vehicle follows a route, until the turn is reached. It also moves out a bit if two
+ * maneuvers are so close to each other that they have to be seen together, before the approach begins.
  *
  * What the user has chosen stays as it is: without the automatic zoom nothing depends on the speed, and a flat map or a
  * pitch that was set by hand is kept.
@@ -132,8 +135,9 @@ class CameraDirector {
     /* for the maneuvers */
     static constexpr double no_limit = std::numeric_limits<double>::infinity();
     double m_limit = no_limit; /**< The view isn't further away than the one for this speed */
-    double m_closest = 0;      /**< And not closer than the one for this speed, 0 if it may be as close as in a town */
-    bool m_holds = false;      /**< A maneuver was passed, the view waits for the next one */
+    double m_closest = 0; /**< It isn't closer than the one for this speed without a limit, 0 if any view is fine */
+    bool m_holds = false; /**< The view waits for the next maneuver and hardly moves out for it */
+    double m_front = 0;   /**< Distance to the next maneuver in the last frame of an approach */
     double m_lost = std::numeric_limits<double>::infinity(); /**< Seconds since the vehicle was on the route */
     bool m_at_once = false; /**< The next frame begins with the right view, and doesn't move there */
 
@@ -143,10 +147,15 @@ class CameraDirector {
     bool followsSpeed() const { return followsVehicle() && m_auto_zoom; }
     void showAtOnce();
     std::span<const Junction> findJunctions(const Scene &scene) const;
+    bool followsSoon(double distance) const;
+    bool isClose(std::span<const Junction> junctions) const;
     bool shows(double speed, const Scene &scene, std::span<const QPointF> places) const;
-    double speedFor(const Scene &scene, double way, std::span<const Junction> junctions, double highest) const;
+    double speedFor(const Scene &scene, std::span<const QPointF> places, double highest) const;
+    double speedForWay(const Scene &scene, double way, double side = 0) const;
+    double closestFor(const Scene &scene, double way, double side) const;
+    double speedForJunctions(const Scene &scene, std::span<const Junction> junctions, double highest) const;
     bool isLost() const;
-    void findClosest(double seconds, const Scene &scene);
-    void approach(double seconds, const Scene &scene);
+    void findClosest(double seconds, const Scene &scene, std::span<const Junction> junctions);
+    void approach(double seconds, const Scene &scene, std::span<const Junction> junctions);
     void endApproach();
 };

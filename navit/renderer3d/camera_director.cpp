@@ -46,9 +46,14 @@ static constexpr double after_junction = 30;
 static constexpr double pair_distance = 150;
 /** In meters, how much of the street behind a maneuver is shown. The shape of the junction can't be seen otherwise. */
 static constexpr double behind_junction = 25;
-/** In meters and in seconds. The view doesn't come closer if the way ahead would be shorter than one of them. A turn is
- * seen too late otherwise, and a fast vehicle would leave the view too soon. */
-static constexpr double min_way = 60, min_way_time = 4;
+/** In meters. This much of the way ahead is shown on a route, a turn is seen too late on a small screen otherwise. */
+static constexpr double min_way = 60;
+/** In seconds. An approach doesn't come closer than what a fast vehicle drives in this time. */
+static constexpr double min_way_time = 4;
+/** In km/h, this is a level of the zoom. The view may be this much further away for two maneuvers. */
+static constexpr double pair_tolerance = 30;
+/** In seconds. The view moves out for them this long before the approach, which only has to come closer then. */
+static constexpr double pair_time = 8;
 /** In meters and in seconds. The next maneuver belongs to the same approach if it is closer than one of them. */
 static constexpr double next_distance = 300, next_time = 20;
 /** In km/h, this is two thirds of a level of the zoom. The view moves out for the next maneuver by this much less than
@@ -58,8 +63,12 @@ static constexpr double hold_tolerance = 20;
 static constexpr double lost_time = 5;
 /** In km/h per second. This is a level of the zoom in about 3 s. */
 static constexpr double limit_change = 9;
+/** In seconds, how much later something is shown because the view starts and stops smoothly */
+static constexpr double view_delay = 1;
 /** Parts of the viewport at its edges, a maneuver isn't shown there */
 static constexpr double side_margin = 0.08, upper_margin = 0.06, lower_margin = 0.15;
+/** In meters. The next maneuver is another one if it is suddenly further away by more than this. */
+static constexpr double same_distance = 20;
 
 /** Part of the way that is covered in some seconds */
 static double ease(double seconds, double duration) { return 1 - std::exp(-seconds / duration); }
@@ -159,17 +168,26 @@ void CameraDirector::addSpeed(double speed, double seconds) {
         m_closer = true;
 }
 
-/** Get the maneuver that has to be shown now, and the one after it if they belong together */
+/** Get the next maneuver, and the one after it if they belong together */
 std::span<const CameraDirector::Junction> CameraDirector::findJunctions(const Scene &scene) const {
     const auto first =
         std::ranges::find_if(scene.junctions, [](const Junction &j) { return j.distance > -after_junction; });
     if (first == scene.junctions.end()) return {};
     auto end = first + 1;
     if (end != scene.junctions.end() && end->distance - first->distance <= pair_distance) ++end;
-    const std::span<const Junction> ret(first, end);
-    if (std::ranges::any_of(ret, [](const Junction &j) { return j.distance <= j.begin; })) return ret;
-    if (m_mode == Mode::Approach && first->distance <= std::max(next_distance, next_time * m_speed / 3.6)) return ret;
-    return {};
+    return {first, end};
+}
+
+/** Whether another maneuver follows so soon that the view stays close until then */
+bool CameraDirector::followsSoon(double distance) const {
+    return distance <= std::max(next_distance, next_time * m_speed / 3.6);
+}
+
+/** Whether some maneuvers have to be shown now */
+bool CameraDirector::isClose(std::span<const Junction> junctions) const {
+    if (junctions.empty()) return false;
+    if (std::ranges::any_of(junctions, [](const Junction &j) { return j.distance <= j.begin; })) return true;
+    return m_mode == Mode::Approach && followsSoon(junctions.front().distance);
 }
 
 /** Whether some places can be seen in the view for a speed. They are relative to the vehicle, in Mercator units. */
@@ -192,16 +210,50 @@ bool CameraDirector::shows(double speed, const Scene &scene, std::span<const QPo
 }
 
 /**
- * @brief Get the lowest speed whose view still shows the way ahead
+ * @brief Get the lowest speed whose view still shows some places
  *
- * @param way In meters. This much has to be visible as if it went straight on.
- * @param junctions These also have to be visible
- * @param highest It isn't more than this, also if the view is too close then
+ * @param highest It isn't more than this, also if the places aren't visible then
  */
-double CameraDirector::speedFor(
-    const Scene &scene, double way, std::span<const Junction> junctions, double highest) const {
-    const double angle = scene.heading * std::numbers::pi / 180;
-    const QPointF ahead(std::sin(angle), std::cos(angle));
+double CameraDirector::speedFor(const Scene &scene, std::span<const QPointF> places, double highest) const {
+    double low = slowest, high = std::clamp(highest, slowest, fastest);
+    if (low == high || shows(low, scene, places)) return low;
+    if (!shows(high, scene, places)) return high;
+    /* this is more exact than what can be seen */
+    while (high - low > 0.05) {
+        const double middle = (low + high) / 2;
+        (shows(middle, scene, places) ? high : low) = middle;
+    }
+    return high;
+}
+
+/** The place that is some meters ahead in a direction */
+static QPointF place_ahead(double direction, double way, double meter) {
+    const double angle = direction * std::numbers::pi / 180;
+    return QPointF(std::sin(angle), std::cos(angle)) * (way * meter);
+}
+
+/**
+ * @brief Get the lowest speed whose view shows some meters of the way ahead
+ *
+ * It is always measured upwards. The view would depend on the direction of each street otherwise if the map doesn't
+ * turn with the vehicle: there is much less space below it.
+ *
+ * @param side In meters. This much of a street to the left and to the right is visible as well.
+ */
+double CameraDirector::speedForWay(const Scene &scene, double way, double side) const {
+    const std::array places{
+        place_ahead(scene.yaw, way, scene.meter), place_ahead(scene.yaw + 90, side, scene.meter),
+        place_ahead(scene.yaw - 90, side, scene.meter)};
+    return speedFor(scene, places, fastest);
+}
+
+/** Get the lowest speed whose view shows some maneuvers, and the way ahead as if it went straight on */
+double CameraDirector::speedForJunctions(
+    const Scene &scene, std::span<const Junction> junctions, double highest) const {
+    /* In a bend, this is more than the distance to the maneuver. But the vehicle also has to be seen on the way there,
+     * and the view would go back and forth. */
+    const double way = std::max(min_way_time * m_speed / 3.6, junctions.back().distance + behind_junction);
+    const QPointF ahead = place_ahead(scene.heading, 1, 1);
     std::array<QPointF, 3> places{ahead * (way * scene.meter)};
     std::size_t count = 1;
     for (const Junction &junction : junctions) {
@@ -210,16 +262,7 @@ double CameraDirector::speedFor(
         const double behind = std::min(0.0, QPointF::dotProduct(junction.position, ahead));
         places[count++] = junction.position - ahead * behind;
     }
-    double low = slowest, high = std::clamp(highest, slowest, fastest);
-    const std::span<const QPointF> shown(places.data(), count);
-    if (low == high || shows(low, scene, shown)) return low;
-    if (!shows(high, scene, shown)) return high;
-    /* this is more exact than what can be seen */
-    while (high - low > 0.05) {
-        const double middle = (low + high) / 2;
-        (shows(middle, scene, shown) ? high : low) = middle;
-    }
-    return high;
+    return speedFor(scene, std::span<const QPointF>(places).first(count), highest);
 }
 
 /** A vehicle that has only just left the route comes back, or gets another one */
@@ -230,10 +273,39 @@ static double move(double value, double target, double seconds) {
     return value + std::clamp(target - value, -limit_change * seconds, limit_change * seconds);
 }
 
-/** Find out how close the view may be, so that there is enough time to see a turn */
-void CameraDirector::findClosest(double seconds, const Scene &scene) {
+/** The distance between two maneuvers if they are shown together, otherwise 0 */
+static double pair_way(const CameraDirector::Junction &first, const CameraDirector::Junction &second) {
+    const double way = second.distance - first.distance;
+    return way <= pair_distance ? way : 0;
+}
+
+/**
+ * @brief Find out how close the view may be, so that there is enough time to see a turn
+ *
+ * @param way The next two maneuvers are this far apart if they have to be shown together. The view may move out a bit.
+ * @param side One of them may be beside the vehicle by this much
+ */
+double CameraDirector::closestFor(const Scene &scene, double way, double side) const {
+    const double speed = speedForWay(scene, min_way);
+    if (way <= 0) return speed;
+    const double highest = std::max(speed, m_view_speed) + pair_tolerance;
+    return std::max(speed, std::min(speedForWay(scene, way + behind_junction, side), highest));
+}
+
+/** How close the view may be now */
+void CameraDirector::findClosest(double seconds, const Scene &scene, std::span<const Junction> junctions) {
     if (!scene.on_route && !isLost()) return;
-    const double speed = scene.on_route ? speedFor(scene, min_way, {}, fastest) : slowest;
+    double way = 0, side = 0;
+    if (!junctions.empty()) {
+        const Junction &front = junctions.front();
+        if (junctions.size() > 1 && front.distance <= front.begin + pair_time * m_speed / 3.6)
+            /* what has to be visible when the first one is reached, the second one may be beside it then */
+            way = side = pair_way(front, junctions.back());
+        else if (&front != &scene.junctions.front() && pair_way(*(&front - 1), front) > 0)
+            /* the first one was passed, the other one is still shown */
+            way = front.distance;
+    }
+    const double speed = scene.on_route ? closestFor(scene, way, side) : slowest;
     m_closest = m_at_once ? speed : move(std::max(m_closest, slowest), speed, seconds);
     if (m_closest <= slowest) m_closest = 0;
 }
@@ -252,10 +324,9 @@ void CameraDirector::endApproach() {
 }
 
 /** Find out how close the view has to be for the next maneuver */
-void CameraDirector::approach(double seconds, const Scene &scene) {
-    const std::span<const Junction> junctions = findJunctions(scene);
+void CameraDirector::approach(double seconds, const Scene &scene, std::span<const Junction> junctions) {
     const double cruise = std::max(m_view_speed, m_closest);
-    if (junctions.empty()) {
+    if (!isClose(junctions)) {
         if (m_mode == Mode::Approach) {
             if (!scene.on_route && !isLost()) return;
             endApproach();
@@ -264,10 +335,23 @@ void CameraDirector::approach(double seconds, const Scene &scene) {
         if (m_limit >= cruise) m_limit = no_limit;
         return;
     }
-    /* In a bend, this is more than the distance to the maneuver. But the vehicle also has to be seen on the way there,
-     * and the view would go back and forth. */
-    const double way = std::max({min_way, min_way_time * m_speed / 3.6, junctions.back().distance + behind_junction});
-    double speed = speedFor(scene, way, junctions, cruise);
+    const Junction &front = junctions.front(), &back = junctions.back();
+    /* The way ahead only has to be visible up to the maneuver, a small screen can also show it from close then. The
+     * view is always a bit later than what it follows. */
+    double closest = m_closest;
+    const double left = std::max(0.0, back.distance - view_delay * m_speed / 3.6);
+    if (closest > slowest && left < min_way + pair_distance) closest = std::min(closest, speedForWay(scene, left));
+    /* the view would have to move out again if it came closer than what it holds until the next one, see below */
+    const auto others = std::span(scene.junctions).subspan(&back + 1 - scene.junctions.data());
+    if (!others.empty() && followsSoon(others.front().distance - std::max(0.0, back.distance))) {
+        double way = pair_way(back, others.front());
+        if (others.size() > 1) way = std::max(way, pair_way(others[0], others[1]));
+        closest = std::max(closest, closestFor(scene, way, way) - hold_tolerance);
+    }
+    /* the second one of two maneuvers may be beside the first one */
+    const bool is_pair = junctions.size() > 1 && front.distance > 0;
+    const double highest = std::max(m_view_speed, is_pair ? m_closest : closest);
+    double speed = std::max(speedForJunctions(scene, junctions, highest), closest);
     if (m_at_once) m_limit = speed;
     if (m_mode != Mode::Approach) {
         m_mode = Mode::Approach;
@@ -279,7 +363,12 @@ void CameraDirector::approach(double seconds, const Scene &scene) {
         }
         if (m_limit == no_limit) m_limit = std::min(std::max(m_shown_speed, speed), cruise);
     }
-    if (junctions.front().distance <= 0)
+    else if (front.distance > m_front + same_distance) {
+        /* a new route after a missed turn, the position wasn't on the old one behind it */
+        m_holds = true;
+    }
+    m_front = front.distance;
+    if (front.distance <= 0)
         m_holds = true;
     else if (speed <= m_limit)
         m_holds = false;
@@ -292,9 +381,10 @@ bool CameraDirector::advance(double seconds, const Scene &scene) {
     /* nobody knows how long that was if nothing was shown before */
     m_lost = scene.on_route ? 0 : m_at_once ? lost_time : m_lost + seconds;
     const double limit = m_limit, closest = m_closest;
-    findClosest(seconds, scene);
-    approach(seconds, scene);
-    const double speed = std::max(std::min(m_view_speed, m_limit), m_closest);
+    const std::span<const Junction> junctions = findJunctions(scene);
+    findClosest(seconds, scene, junctions);
+    approach(seconds, scene, junctions);
+    const double speed = std::min(std::max(m_view_speed, m_closest), m_limit);
     if (std::exchange(m_at_once, false)) {
         m_shown_speed = speed;
         m_shown_change = 0;

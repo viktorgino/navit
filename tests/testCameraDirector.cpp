@@ -130,6 +130,18 @@ class Drive {
         director.advance(0, scene);
     }
 
+    /**
+     * @param pitch Of a map that isn't tilted automatically, or less than 0
+     * @param heading_up The map turns with the vehicle
+     */
+    void setMap(double pitch, bool heading_up = true) {
+        director.setAutoPitch(pitch < 0);
+        scene.pitch = std::max(0., pitch);
+        scene.heading_up = heading_up;
+        if (!heading_up) scene.yaw = 0;
+        director.resetSpeed(speed);
+        director.advance(0, scene);
+    }
     void updateScene() {
         const Way::Place vehicle = way.at(distance);
         scene.on_route = on_route;
@@ -546,8 +558,7 @@ class TestCameraDirector : public QObject {
         const double turn = begin + 500;
         const Way way{.line = {{0, 0}, {0, turn}, {1000, turn}}, .maneuvers = {1}, .begin = begin};
         Drive drive(way, speed, viewport, viewport.height() * 0.17);
-        drive.scene.pitch = pitch;
-        drive.director.setAutoPitch(pitch < 0);
+        drive.setMap(pitch);
         drive.wait(8);
         const double cruise = drive.zooms.back();
         const double cruise_pitch = drive.camera().pitch;
@@ -569,65 +580,130 @@ class TestCameraDirector : public QObject {
             check();
             if (QTest::currentTestFailed()) return;
         }
-        /* as close as in a town, or only the next 60 m can be seen */
-        const double way_shown =
-            drive.camera().screenToGround({viewport.width() / 2, drive.scene.covered})->y() / Drive::meter;
-        QVERIFY2(before > 16.95 || way_shown < 85, qPrintable(QString::number(way_shown)));
+        /* it isn't further away than without a route, and close enough to see the shape of the junction */
+        QVERIFY2(before >= zoom_for(speed) - 0.1 && before > 15, qPrintable(QString::number(before)));
 
         /* It is shown until the vehicle is 30 m behind it. The view goes back with the speed then, and not to the one
-         * from before. */
+         * from before. A small screen shows more of the way again. */
         drive.driveTo(turn + 29, 25);
         QCOMPARE(drive.director.mode(), Mode::Approach);
-        QVERIFY(std::abs(drive.zooms.back() - before) < 0.05);
+        QVERIFY(drive.zooms.back() >= before - 0.001);
         drive.driveTo(turn + 31, 25);
         QCOMPARE(drive.director.mode(), Mode::Cruise);
         drive.driveTo(turn + 100, 25);
-        QVERIFY(std::abs(drive.zooms.back() - before) < 0.05);
+        Drive slow({.line = {{0, 0}, {0, 1000}}}, 25, viewport, viewport.height() * 0.17);
+        slow.setMap(pitch);
+        slow.wait(1);
+        QVERIFY(std::abs(drive.zooms.back() - slow.zooms.back()) < 0.05);
         drive.driveTo(turn + 900, speed);
         QVERIFY(std::abs(drive.zooms.back() - cruise) < 0.05);
         QCOMPARE_LT(drive.fastest(), 0.4);
         QCOMPARE_LE(drive.turns(), 1);
     }
 
-    void maneuversCloseToEachOtherAreShownTogether() {
-        for (const double between : {60., 140., 160.}) {
-            const Way way{
-                .line = {{0, 0}, {0, 1000}, {between, 1000}, {between, 2500}}, .maneuvers = {1, 2}, .begin = 400};
-            Drive drive(way, 80);
-            for (const int point : {1, 2}) {
-                while (drive.distance < way.distanceTo(point)) {
-                    drive.speed = std::max(30., drive.speed - (drive.distance > 850 ? 6 * Drive::frame : 0));
-                    drive.nextFrame();
-                    const double left = way.distanceTo(1) - drive.distance, next = way.distanceTo(2) - drive.distance;
-                    const QByteArray text = QString("%1 and %2 m before them").arg(left).arg(next).toLatin1();
-                    QVERIFY2(left < 0 || left > 350 || drive.isVisible(1), text);
-                    QVERIFY2(next > (between <= 150 ? 300 : 80) || drive.isVisible(2), text);
-                }
+    void maneuversCloseToEachOtherAreShownTogether_data() {
+        QTest::addColumn<QSizeF>("viewport");
+        QTest::addColumn<bool>("flat");
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<double>("between");
+        QTest::addColumn<double>("both");
+        const auto add = [](QSizeF viewport, bool flat, double speed, double between, double both) {
+            QTest::addRow("%.0f, %s, %.0f km/h, %.0f m", viewport.width(), flat ? "flat" : "tilted", speed, between)
+                << viewport << flat << speed << between << both;
+        };
+        const QSizeF small(800, 480), large(1920, 1080);
+        for (const double speed : {48., 80.}) {
+            for (const double between : {60., 100., 140.}) {
+                /* On the small screen, they are too far apart for a view that is only a level further away. The second
+                 * one is seen when the first one is reached. */
+                add(small, false, speed, between, between > 60 && speed < 50 ? 2 : 70);
+                add(small, true, speed, between, 70);
+                add(large, false, speed, between, speed < 50 ? 100 : 300);
+                add(large, true, speed, between, 70);
             }
-            drive.driveTo(2300, 80);
-            QCOMPARE_LE(drive.turns(), between <= 150 ? 1 : 3);
-            QCOMPARE_LT(drive.fastest(), 0.4);
         }
+    }
+    void maneuversCloseToEachOtherAreShownTogether() {
+        QFETCH(QSizeF, viewport);
+        QFETCH(bool, flat);
+        QFETCH(double, speed);
+        QFETCH(double, between);
+        QFETCH(double, both);
+        const Way way{
+            .line = {{0, 0}, {0, 1000}, {between, 1000}, {between, 2500}},
+            .maneuvers = {1, 2},
+            .begin = speed < 50 ? 200. : 400.};
+        Drive drive(way, speed, viewport, viewport.height() * 0.17);
+        drive.setMap(flat ? 0 : -1);
+        double shown = 0;
+        for (const int point : {1, 2}) {
+            while (drive.distance < way.distanceTo(point) - 1) {
+                const double left = way.distanceTo(point) - drive.distance;
+                if (drive.speed > 25 && left < (drive.speed * drive.speed - 25 * 25) / (2 * 6 * 3.6))
+                    drive.speed -= 6 * Drive::frame;
+                /* the approach only comes closer */
+                if (point == 1 && left > way.begin) shown = drive.camera().zoom;
+                drive.nextFrame();
+                const QByteArray text = QString("%1 m before maneuver %2, zoom %3")
+                                            .arg(left)
+                                            .arg(point)
+                                            .arg(drive.camera().zoom)
+                                            .toLatin1();
+                QVERIFY2(point == 2 || left > way.begin || drive.camera().zoom >= shown - 0.05, text);
+                QVERIFY2(point == 2 || left > both || drive.isVisible(1), text);
+                QVERIFY2((point == 1 && left > both) || drive.isVisible(2), text);
+            }
+        }
+        drive.driveTo(2300, speed);
+        QCOMPARE_LE(drive.turns(), 2);
+        QCOMPARE_LT(drive.fastest(), 0.4);
+    }
+
+    /** They aren't close enough to be shown together. The view may move, but the second one isn't seen late. */
+    void maneuversFurtherApart() {
+        const Way way{.line = {{0, 0}, {0, 1000}, {160, 1000}, {160, 2500}}, .maneuvers = {1, 2}};
+        Drive drive(way, 80);
+        drive.brakeFor(1000, 30);
+        while (drive.distance < way.distanceTo(2)) {
+            drive.nextFrame();
+            QVERIFY(way.distanceTo(2) - drive.distance > 80 || drive.isVisible(2));
+        }
+        drive.driveTo(2300, 80);
+        QCOMPARE_LE(drive.turns(), 3);
+        QCOMPARE_LT(drive.fastest(), 0.4);
     }
 
     void viewIsCalmBetweenManeuvers_data() {
         QTest::addColumn<double>("block");
         QTest::addColumn<QSizeF>("viewport");
+        QTest::addColumn<bool>("flat");
+        QTest::addColumn<bool>("headingUp");
         for (const double block : {80., 120., 200., 250., 300.}) {
-            QTest::addRow("%.0f m", block) << block << QSizeF(1920, 1080);
-            QTest::addRow("%.0f m, small", block) << block << QSizeF(800, 480);
+            for (const QSizeF viewport : {QSizeF(1920, 1080), QSizeF(800, 480)}) {
+                const auto add = [&](const char *map, bool flat, bool headingUp) {
+                    QTest::addRow("%.0f m, %.0f, %s", block, viewport.width(), map)
+                        << block << viewport << flat << headingUp;
+                };
+                add("tilted", false, true);
+                add("flat", true, true);
+                add("north is up", false, false);
+                add("flat, north is up", true, false);
+            }
         }
     }
     /** A city with a turn at each corner, to the left and to the right */
     void viewIsCalmBetweenManeuvers() {
         QFETCH(double, block);
         QFETCH(QSizeF, viewport);
+        QFETCH(bool, flat);
+        QFETCH(bool, headingUp);
         Way way{.line = {{0, 0}}, .begin = 200};
         for (int i = 1; i <= 20; i++) {
             way.line.push_back(way.line.back() + (i % 2 ? QPointF(0, block) : QPointF(block, 0)));
             way.maneuvers.push_back(i);
         }
         Drive drive(way, 48, viewport, viewport.height() * 0.17);
+        drive.setMap(flat ? 0 : -1, headingUp);
         for (int i = 1; i <= 20; i++) {
             const double corner = way.distanceTo(i);
             drive.driveTo(corner - std::min(60., block / 2), 48);
@@ -658,7 +734,7 @@ class TestCameraDirector : public QObject {
         QFETCH(bool, headingUp);
         for (const QSizeF viewport : {QSizeF(1920, 1080), QSizeF(800, 480)}) {
             Drive drive(way, 60, viewport, viewport.height() * 0.17);
-            drive.scene.heading_up = headingUp;
+            drive.setMap(-1, headingUp);
             const size_t maneuver = way.maneuvers.front();
             const double end = way.distanceTo(maneuver);
             drive.driveTo(end - 400, 60);
@@ -673,6 +749,62 @@ class TestCameraDirector : public QObject {
             QCOMPARE_LE(drive.turns(), headingUp ? 0 : 1);
             QCOMPARE_LT(drive.fastest(), 0.4);
         }
+    }
+
+    void viewDoesNotDependOnTheDirection_data() {
+        QTest::addColumn<QSizeF>("viewport");
+        QTest::addColumn<double>("pitch");
+        for (const QSizeF viewport : {QSizeF(1920, 1080), QSizeF(1280, 720), QSizeF(800, 480)}) {
+            for (const double pitch : {-1., 0., 30., 75.})
+                QTest::addRow("%.0f, pitch %.0f", viewport.width(), pitch) << viewport << pitch;
+        }
+    }
+    /** The map doesn't turn with the vehicle. There is less space below it than above it. */
+    void viewDoesNotDependOnTheDirection() {
+        QFETCH(QSizeF, viewport);
+        QFETCH(double, pitch);
+        /* round a block without anything to do */
+        const Way block{.line = {{0, 0}, {0, 400}, {400, 400}, {400, 0}, {0, 0}, {-400, 0}}};
+        const auto start = [&](const Way &way) {
+            Drive drive(way, 48, viewport, viewport.height() * 0.17);
+            drive.setMap(pitch, false);
+            return drive;
+        };
+        Drive round = start(block);
+        round.driveTo(1900, 48);
+        const auto [least, most] = std::ranges::minmax(round.zooms);
+        QVERIFY2(most - least < 0.05, qPrintable(QString("%1 to %2").arg(least).arg(most)));
+
+        /* a turn in each direction, it is never seen from further away than without a route */
+        for (const QPointF direction : {QPointF(0, 1), {1, 0}, {0, -1}, {-1, 0}, {0.6, -0.8}}) {
+            const QPointF turn = direction * 700, end = turn + QPointF(-direction.y(), direction.x()) * 500;
+            Drive drive = start({.line = {{0, 0}, turn, end}, .maneuvers = {1}, .begin = 200});
+            drive.brakeFor(699, 20);
+            const QByteArray text =
+                QString("to %1, %2: zoom %3").arg(direction.x()).arg(direction.y()).arg(drive.zooms.back()).toLatin1();
+            /* the way there from a view that shows 60 m on a small flat map takes a bit longer than the last seconds */
+            const double late = viewport.width() < 1000 && pitch == 0 ? 0.4 : 0.1;
+            QVERIFY2(drive.zooms.back() >= zoom_for(48) - late, text);
+            QVERIFY2(drive.zooms.back() >= drive.zooms.front(), text);
+            QCOMPARE(drive.turns(), 0);
+            QCOMPARE_LT(drive.fastest(), 0.4);
+        }
+    }
+
+    /** It is close when the driver has to look for the exit, and not when he is already inside */
+    void roundaboutOnAFastRoadIsShownInTime() {
+        const Way way{.line = {{0, 0}, {0, 2000}, {20, 2020}, {0, 2040}, {0, 4000}}, .maneuvers = {1}};
+        Drive drive(way, 80);
+        const auto left = [&] { return 2000 - drive.distance; };
+        while (left() > 0) {
+            if (left() < (drive.speed * drive.speed - 25 * 25) / (2 * 6 * 3.6)) drive.speed -= 6 * Drive::frame;
+            drive.nextFrame();
+            const QByteArray text = QString("%1 m before it, zoom %2").arg(left()).arg(drive.zooms.back()).toLatin1();
+            QVERIFY2(left() > 300 || drive.isVisible(1), text);
+            /* 5 s before it */
+            QVERIFY2(left() > 50 || drive.zooms.back() > 16.3, text);
+        }
+        QCOMPARE_GT(drive.zooms.back(), 16.9);
     }
 
     /** The vehicle leaves a motorway, and the driver has to turn at the end of the exit */
@@ -734,6 +866,26 @@ class TestCameraDirector : public QObject {
         QVERIFY(std::abs(missed.zooms.back() - zoom_for(80)) < 0.05);
         QCOMPARE(missed.turns(), 1);
         QCOMPARE_LT(missed.fastest(), 0.4);
+        /* the next route has another maneuver soon, the view waits for it like after a maneuver */
+        for (const double next : {150., 250.}) {
+            for (const QSizeF viewport : {QSizeF(1920, 1080), QSizeF(800, 480)}) {
+                Drive again({.line = {{0, 0}, {0, 1000}, {1500, 1000}}, .maneuvers = {1}, .begin = 200}, 48, viewport);
+                again.brakeFor(995, 25);
+                again.on_route = false;
+                again.driveTo(1040, 48);
+                const double zoom = again.zooms.back();
+                again.on_route = true;
+                again.way = {.line = {{0, 0}, {0, 1040 + next}, {500, 1040 + next}}, .maneuvers = {1}, .begin = 200};
+                double furthest = 20;
+                while (again.distance < 1040 + next) {
+                    again.nextFrame();
+                    furthest = std::min(furthest, again.zooms.back());
+                }
+                QCOMPARE(again.director.mode(), Mode::Approach);
+                QVERIFY2(furthest > zoom - 0.2, qPrintable(QString("%1 after %2").arg(furthest).arg(zoom)));
+                QCOMPARE(again.turns(), 0);
+            }
+        }
         /* the navigation has ended, also while the vehicle stands */
         Drive ended(way, 60);
         ended.driveTo(970, 60);
