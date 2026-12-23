@@ -60,7 +60,7 @@ struct RegionPackage {
         QString licence; /**< From the list of SPDX, like `ODbL-1.0` */
         QString licence_url;
     };
-    /** The outline and then the holes, each one is a closed line */
+    /** The outline and then the holes. Each one is a closed line, its last point is the first one. */
     using Polygon = std::vector<std::vector<GeoCoord>>;
 
     /**

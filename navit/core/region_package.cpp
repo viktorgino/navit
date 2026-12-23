@@ -44,8 +44,8 @@ constexpr const char *routing_file = "routing.tar";
 QString tooOld() { return translate("this version of Navit is too old"); }
 QString damaged(const QString &field) { return translate("its description is damaged (%1)").arg(field); }
 
-bool matches(const QString &text, const char *pattern) {
-    return QRegularExpression(QRegularExpression::anchoredPattern(QLatin1String(pattern))).match(text).hasMatch();
+QRegularExpression wholeText(const char *pattern) {
+    return QRegularExpression(QRegularExpression::anchoredPattern(QLatin1String(pattern)));
 }
 
 /** The parser of Qt has a limit of its own, but it is a lot higher */
@@ -107,7 +107,7 @@ class Fields {
     /** @param pattern All of the text has to match it, `nullptr` for any text */
     QString text(const char *name, qsizetype max_size, const char *pattern = nullptr) {
         const std::optional<QString> ret = toText(value(name), max_size);
-        if (ret && (!pattern || matches(*ret, pattern))) return *ret;
+        if (ret && (!pattern || wholeText(pattern).match(*ret).hasMatch())) return *ret;
         fail(name);
         return {};
     }
@@ -244,12 +244,15 @@ Found<RegionPackage::Routing> readRouting(Fields &fields, const QDir &folder, co
 }
 
 /** The manifest has all variants, the user has chosen one of them. Its size tells which one it is. */
-Found<RegionPackage::Routing> findRouting(Entries &entries, const QDir &folder, const RegionPackageReader &reader) {
+Found<RegionPackage::Routing> findRouting(
+    Entries &entries, const QDir &folder, const RegionPackageReader &reader, bool is_required) {
     using Routing = RegionPackage::Routing;
+    /* there may have been others that aren't known */
+    if (entries.empty()) return {{}, is_required ? tooOld() : QString()};
     const QString path = folder.filePath(QLatin1String(routing_file));
     if (!isFile(path)) {
         /* nobody misses them if the user has decided against them */
-        if (folder.dirName().endsWith(QLatin1String("-none"))) return {};
+        if (!is_required && folder.dirName().endsWith(QLatin1String("-none"))) return {};
         return {{}, translate("the file is missing")};
     }
     const qint64 size = QFileInfo(path).size();
@@ -297,6 +300,7 @@ std::optional<std::vector<RegionPackage::Polygon>> readArea(const QJsonValue &va
                 if (!lng || !lat) return std::nullopt;
                 line.push_back({*lat, *lng});
             }
+            if (line.front() != line.back()) return std::nullopt;
         }
     }
     return ret;
@@ -304,17 +308,19 @@ std::optional<std::vector<RegionPackage::Polygon>> readArea(const QJsonValue &va
 
 void readNames(Fields &fields, std::map<QString, QString> &names) {
     const QJsonObject object = fields.value("name").toObject();
-    if (object.size() > max_names) fields.fail("name");
+    if (object.size() > max_names) return fields.fail("name");
+    static const QRegularExpression language = wholeText("[A-Za-z0-9-]{1,35}");
     for (auto entry = object.begin(); entry != object.end(); ++entry) {
         const std::optional<QString> name = toText(entry.value(), 100);
-        if (!name || !matches(entry.key(), "[A-Za-z0-9-]{1,35}")) return fields.fail("name");
+        if (!name || !language.match(entry.key()).hasMatch()) return fields.fail("name");
         names[entry.key()] = *name;
     }
     if (!names.contains(QStringLiteral("en"))) fields.fail("name");
 }
 
 void readAttribution(Fields &fields, std::vector<RegionPackage::Attribution> &result) {
-    if (!fields.has("attribution")) return;
+    /* the licence of the data needs somebody to name */
+    if (fields.value("attribution").toArray().isEmpty()) return fields.fail("attribution");
     for (const QJsonValue &value : fields.list("attribution", max_attributions)) {
         Fields entry(value);
         RegionPackage::Attribution attribution;
@@ -415,12 +421,12 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
         const bool is_required = part.flag("required");
         if (!part.wrong().isEmpty()) return refuse(damaged(part.wrong()));
         if (name == QLatin1String("tiles") || name == QLatin1String("search") || name == QLatin1String("routing")) {
+            required[name] |= is_required;
             /* there are others to choose from if this one isn't known */
             if (name == QLatin1String("routing") && part.has("variant") &&
                 part.value("variant") != QLatin1String("car") && part.value("variant") != QLatin1String("all"))
                 continue;
             entries[name].push_back(std::move(part));
-            required[name] |= is_required;
         }
         else if (is_required)
             return refuse(tooOld() + QStringLiteral(" (") + name + u')');
@@ -452,10 +458,9 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
         if (!use(QStringLiteral("search"), translate("search"), findSearch(all, dir), package->search))
             return refusePart();
     }
-    if (Entries &all = entries[QStringLiteral("routing")]; !all.empty()) {
-        if (!use(QStringLiteral("routing"), translate("routes"), findRouting(all, dir, reader), package->routing))
-            return refusePart();
-    }
+    if (const QString name = QStringLiteral("routing");
+        !use(name, translate("routes"), findRouting(entries[name], dir, reader, required[name]), package->routing))
+        return refusePart();
     if (!problems.isEmpty()) package->problem = package->name() + QStringLiteral(", ") + problems.join(u"; ");
     return {std::move(package), {}};
 }

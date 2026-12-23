@@ -186,9 +186,12 @@ class TestRegionPackage : public QObject {
         QJsonArray points;
         for (int i = 0; i < 2001; i++) points.append(QJsonArray{0.05 * i, 0});
         damaged("too many points", "area.coordinates.0.0", points, "area");
+        damaged("area that isn't closed", "area.coordinates.0.0.4.0", 11.5, "area");
         damaged("dangerous address", "attribution.0.url", "file:///C:/Windows/calc.exe", "attribution");
         damaged("no text of the attribution", "attribution.0.text", nothing, "attribution");
         damaged("another kind of attribution", "attribution", "OpenStreetMap", "attribution");
+        damaged("nobody to name", "attribution", nothing, "attribution");
+        damaged("empty attribution", "attribution", QJsonArray(), "attribution");
         damaged("no parts", "parts", nothing, "parts");
         damaged("part without a name", "parts.1.part", nothing, "parts[1].part");
         damaged("number instead of a part", "parts.1", 5, "parts[1]");
@@ -207,6 +210,9 @@ class TestRegionPackage : public QObject {
 
         const QString too_old = "this version of Navit is too old";
         QTest::newRow("major version") << "version" << QJsonValue("2.0") << "Testland: " + too_old;
+        QTest::newRow("needs unknown routes")
+            << "parts.2" << QJsonValue(QJsonObject{{"part", "routing"}, {"variant", "boats"}, {"required", true}})
+            << "Testland, routes: " + too_old;
         QTest::newRow("needs a newer Navit")
             << "min_navit" << QJsonValue("0.6.1") << "Testland: " + too_old + ", 0.6.1 is needed";
         QTest::newRow("needs an unknown part")
@@ -269,6 +275,21 @@ class TestRegionPackage : public QObject {
         /* there is no name that could be shown */
         const QString name = m_dir.path().section('/', -1) + folder.sliced(m_dir.path().size());
         QCOMPARE(result.error, name + ": its description is damaged (manifest.json)");
+    }
+
+    /** Each name costs more than other fields, so there must not be too many of them */
+    void readsLargeDescriptionsQuickly() {
+        const auto open = [&](const char *field, const QJsonObject &values) {
+            const QString folder = write(PackageFolder().set(field, values)).path;
+            QElapsedTimer time;
+            time.start();
+            RegionPackage::open(folder, reader());
+            return time.elapsed();
+        };
+        QJsonObject many{{"en", "Testland"}};
+        for (int i = 0; i < 40000; i++) many[QString::number(i)] = "x";
+        const qint64 others = open("other", many), names = open("name", many);
+        QVERIFY2(names < 5 * others + 200, qPrintable(QString("%1 ms and %2 ms").arg(names).arg(others)));
     }
 
     void refusesOtherFolders() {
@@ -417,6 +438,12 @@ class TestRegionPackage : public QObject {
         const RegionPackageResult result = RegionPackage::open(path, reader());
         QVERIFY(result.package && !result.package->routing);
         QCOMPARE(result.package->problem, QString());
+
+        /* that isn't up to the user if the package needs them */
+        QVERIFY(folder.set("parts.2.required", true).write(path));
+        const RegionPackageResult refused = RegionPackage::open(path, reader());
+        QVERIFY(!refused.package);
+        QCOMPARE(refused.error, "Testland, routes: the file is missing");
     }
 
     void checksTheVersionOfTheLibrary_data() {

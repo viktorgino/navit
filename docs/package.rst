@@ -70,8 +70,10 @@ Field                          Meaning
 ``build``                      The date of the data and two more digits, like ``2026110101``
 ``min_navit``                  The oldest version of Navit that can use it, like ``0.6.0``
 ``edge``                       ``complete`` or ``cut``, see above
-``area``                       Where the package has everything: a MultiPolygon of GeoJSON with at most 2000 points
-``attribution``                Who has made the data: a list with ``text``, ``url``, ``licence`` and ``licence_url``
+``area``                       Where the package has everything: a MultiPolygon of GeoJSON with at most 2000 points. The
+                               last point of each line has to be the first one.
+``attribution``                Who has made the data: a list with ``text``, ``url``, ``licence`` and ``licence_url``. At least
+                               one entry with a ``text`` has to be there.
 ``parts``                      A list of at most 16 parts
 ============================== ===================================================================
 
