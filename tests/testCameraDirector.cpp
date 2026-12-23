@@ -935,6 +935,31 @@ class TestCameraDirector : public QObject {
         QCOMPARE(director.mode(), Mode::Approach);
         QVERIFY(std::abs(*director.zoom() - zoom) < 0.1);
 
+        /* zooming by hand is only for a while, the vehicle stays at its place and A is still chosen */
+        const double lead = director.lead();
+        QVERIFY(lead > 0);
+        director.pauseZoom();
+        QCOMPARE(director.mode(), Mode::Cruise);
+        QVERIFY(director.zoomPaused() && director.autoZoom() && director.followsVehicle());
+        QVERIFY(!director.advance(1, drive.scene));
+        QVERIFY(!director.zoom() && !director.pitch());
+        QCOMPARE(director.lead(), lead);
+        director.resumeZoom();
+        QVERIFY(!director.zoomPaused());
+        director.advance(0, drive.scene);
+        QCOMPARE(director.mode(), Mode::Approach);
+        QVERIFY(std::abs(*director.zoom() - zoom) < 0.1);
+        /* nothing can be paused if M is chosen, also during a pause */
+        director.pauseZoom();
+        director.setAutoZoom(false);
+        QVERIFY(!director.zoomPaused() && !director.autoZoom());
+        director.pauseZoom();
+        QVERIFY(!director.zoomPaused());
+        director.resumeZoom();
+        QVERIFY(!director.autoZoom());
+        director.setAutoZoom(true);
+        director.advance(0, drive.scene);
+
         /* the map was moved */
         for (const Mode mode : {Mode::Free, Mode::Overview}) {
             director.setMode(mode);

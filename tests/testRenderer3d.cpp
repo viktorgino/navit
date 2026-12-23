@@ -836,9 +836,26 @@ class TestRenderer3d : public QObject {
         controller.zoomIn(2);
         for (int frame = 0; frame < 30; frame++) controller.tick(1 / 60.0);
         QVERIFY2(controller.zoomLevel() > before + 0.9, qPrintable(QString::number(controller.zoomLevel() - before)));
-        QVERIFY(!controller.autoZoom());
+        QVERIFY(controller.autoZoom() && controller.isAway() && controller.followVehicle());
         drive(40, 40);
         QVERIFY(fuzzy(controller.zoomLevel(), before + 1, 0.01));
+        /* the automatic zoom was only paused, unless the user wants to keep this one */
+        fastest = 0;
+        controller.returnToVehicle();
+        QVERIFY(controller.followVehicle() && !controller.isAway());
+        drive(40, 10);
+        QVERIFY(fuzzy(controller.zoomLevel(), CameraDirector::viewForSpeed(40).zoom, 0.25));
+        QVERIFY2(fastest < 4, qPrintable(QString::number(fastest)));
+        controller.zoomBy(-1, {400, 300});
+        controller.setAutoZoom(false);
+        QVERIFY(!controller.isAway());
+        drive(40, 10);
+        const double own = controller.zoomLevel();
+        controller.transformAt({400, 300}, -1, 0);
+        QVERIFY(!controller.autoZoom() && !controller.isAway());
+        controller.returnToVehicle();
+        drive(100, 40);
+        QVERIFY(fuzzy(controller.zoomLevel(), own - 1, 0.01));
     }
 
     void speedDecidesThePitchUnlessTheUserDoes() {
@@ -934,7 +951,7 @@ class TestRenderer3d : public QObject {
         /* a gesture that only rotates doesn't tilt it */
         controller.changeYaw(20);
         controller.changePitch(0);
-        controller.setOrientation(-1);
+        controller.returnToVehicle();
         drive(20);
         QVERIFY(shows(25, 45));
         drive(120);
@@ -946,6 +963,182 @@ class TestRenderer3d : public QObject {
         controller.setAutoZoom(true);
         drive(20);
         QVERIFY(shows(25, 45));
+    }
+
+    /** The camera goes back calmly, and everything is like before */
+    void returnsToTheVehicle_data() {
+        QTest::addColumn<QPointF>("pan"); /**< In pixels */
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<double>("rotation");
+        QTest::addColumn<bool>("auto_zoom");
+        QTest::addColumn<double>("heading"); /**< Of the vehicle on the way back, it is 0 before */
+        QTest::addColumn<bool>("at_once");
+        QTest::newRow("moved") << QPointF(300, 200) << 0. << 0. << true << 0. << false;
+        QTest::newRow("moved, M") << QPointF(300, 200) << 0. << 0. << false << 0. << false;
+        QTest::newRow("rotated") << QPointF(0, 0) << 0. << 170. << true << 0. << false;
+        QTest::newRow("rotated while the vehicle turns") << QPointF(0, 0) << 0. << 170. << true << 40. << false;
+        QTest::newRow("everything") << QPointF(-400, 300) << -2. << 60. << true << 10. << false;
+        QTest::newRow("everything, M") << QPointF(-400, -300) << 1.5 << -60. << false << 10. << false;
+        QTest::newRow("far away") << QPointF(3000, 0) << 0. << 0. << true << 0. << true;
+        QTest::newRow("the whole country") << QPointF(100, 0) << -6. << 0. << true << 0. << true;
+    }
+    void returnsToTheVehicle() {
+        QFETCH(QPointF, pan);
+        QFETCH(double, zoom);
+        QFETCH(double, rotation);
+        QFETCH(bool, auto_zoom);
+        QFETCH(double, heading);
+        QFETCH(bool, at_once);
+        TestCamera controller;
+        controller.setViewport({1280, 720});
+        GeoCoord place = map_center;
+        const double speed = 50;
+        const auto drive = [&](double seconds, double direction, const auto &each_frame) {
+            for (int frame = 0; frame < seconds * 60; frame++) {
+                if (frame % 60 == 0) {
+                    place.lat += speed / 3.6 / 111320;
+                    controller.updateVehicle(place, direction, speed);
+                }
+                controller.tick(1 / 60.);
+                each_frame();
+            }
+        };
+        const auto nothing = [] {};
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(auto_zoom);
+        drive(40, 0, nothing);
+        const MapCamera before = controller.camera();
+        const auto vehicle_position = [&] {
+            return controller.camera().groundToScreen(controller.vehicleCoordinate()).value_or(QPointF(-1e4, -1e4));
+        };
+        const QPointF usual = vehicle_position();
+
+        QVERIFY(!controller.isAway());
+        for (int i = 1; i <= 10; i++) {
+            /* only so much of the map can be moved at once */
+            if (!pan.isNull()) {
+                controller.grab({640, 360});
+                controller.moveGrabbed(QPointF(640, 360) + pan / 10);
+            }
+            if (rotation != 0) controller.changeYaw(rotation / 10);
+        }
+        if (zoom != 0) controller.transformAt({640, 360}, zoom, 0);
+        controller.changePitch(-10);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+        QVERIFY(controller.isAway());
+        QCOMPARE(controller.autoZoom(), auto_zoom);
+        const MapCamera moved = controller.camera();
+        drive(3, 0, nothing);
+        QCOMPARE(controller.camera(), moved);
+
+        QPointF last = vehicle_position();
+        double last_yaw = moved.yaw, last_zoom = moved.zoom, step = 0, turn = 0, levels = 0, time = 0;
+        controller.returnToVehicle();
+        QVERIFY(controller.followVehicle() && !controller.isAway());
+        QCOMPARE(controller.orientation(), -1);
+        QCOMPARE(controller.pitch(), 45.);
+        const auto is_there = [&] {
+            const MapCamera &camera = controller.camera();
+            return is_near(vehicle_position(), usual, 1) && fuzzy(camera.zoom, before.zoom, 0.05) &&
+                   fuzzy(camera.pitch, before.pitch, 0.5) &&
+                   std::abs(std::remainder(camera.yaw - controller.vehicleHeading(), 360)) < 0.5;
+        };
+        drive(4, heading, [&] {
+            const QPointF position = vehicle_position(), way = position - last;
+            step = std::max(step, std::hypot(way.x(), way.y()));
+            turn = std::max(turn, std::abs(std::remainder(controller.camera().yaw - last_yaw, 360)));
+            levels = std::max(levels, std::abs(controller.camera().zoom - last_zoom));
+            last = position;
+            last_yaw = controller.camera().yaw;
+            last_zoom = controller.camera().zoom;
+            if (!is_there()) time += 1 / 60.;
+        });
+        QVERIFY(is_there());
+        if (at_once) {
+            QVERIFY2(time < 0.1, qPrintable(QString::number(time)));
+        }
+        else {
+            const QString values = QString("%1 pixels, %2 degrees, %3 levels, %4 s").arg(step).arg(turn).arg(levels);
+            QVERIFY2(time > 0.7 && time < 2.1, qPrintable(values.arg(time)));
+            QVERIFY2(step < 40 && turn < 6 && levels < 0.06, qPrintable(values.arg(time)));
+        }
+    }
+
+    /** What the user does goes first, and what was set meanwhile is kept */
+    void returningCanBeInterrupted() {
+        TestCamera controller;
+        controller.setViewport({1280, 720});
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        const auto move_away = [&] {
+            controller.grab({640, 360});
+            controller.moveGrabbed({340, 260});
+        };
+        const auto fly_half_way = [&] {
+            move_away();
+            controller.zoomOut(4);
+            settle();
+            controller.returnToVehicle();
+            for (int i = 0; i < 30; i++) controller.tick(1 / 60.);
+        };
+        QVERIFY(settle());
+        const MapCamera usual = controller.camera();
+
+        /* the map stays below the finger, and it is a new way back afterwards */
+        fly_half_way();
+        const MapCamera half_way = controller.camera();
+        QVERIFY(half_way.zoom < usual.zoom - 0.2);
+        move_away();
+        QVERIFY(controller.isAway());
+        QVERIFY(settle());
+        QCOMPARE(controller.zoomLevel(), half_way.zoom);
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QVERIFY(fuzzy(controller.zoomLevel(), usual.zoom, 0.01));
+
+        /* it still goes to the vehicle if the user only zooms */
+        fly_half_way();
+        controller.zoomIn(2);
+        QVERIFY(controller.followVehicle() && controller.isAway());
+        QVERIFY(settle());
+        QVERIFY(fuzzy(controller.zoomLevel(), usual.zoom + 1, 0.01));
+        QVERIFY(is_near(*controller.camera().groundToScreen(controller.vehicleCoordinate()), {640, 495}, 1));
+        controller.returnToVehicle();
+
+        /* the buttons are for all of the time, gestures aren't */
+        move_away();
+        controller.setPitch(0);
+        controller.changeYaw(50);
+        controller.changePitch(20);
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QCOMPARE(controller.pitch(), 0.);
+        QCOMPARE(controller.currentPitch(), 0.);
+        move_away();
+        controller.setAutoZoom(false);
+        controller.zoomOut(8);
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QVERIFY(!controller.autoZoom());
+        QVERIFY(fuzzy(controller.zoomLevel(), usual.zoom, 0.01));
+        /* another direction than the one of the vehicle can be up */
+        controller.setOrientation(0);
+        controller.updateVehicle(map_center, 90, 0);
+        controller.transformAt({640, 360}, 0, 30);
+        QCOMPARE(controller.orientation(), 30);
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QCOMPARE(controller.orientation(), 0);
+        QCOMPARE(controller.yaw(), 0.);
     }
 
     /** One position per second on a straight road with a turn, as the core sends them */

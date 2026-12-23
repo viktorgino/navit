@@ -112,17 +112,32 @@ void CameraDirector::setMode(Mode mode) {
     m_mode = mode;
 }
 
+void CameraDirector::leaveApproach() {
+    if (m_mode == Mode::Approach) m_mode = Mode::Cruise;
+}
+
 void CameraDirector::setAutoZoom(bool auto_zoom) {
-    if (auto_zoom && !m_auto_zoom) showAtOnce();
+    if (auto_zoom && (!m_auto_zoom || m_zoom_paused)) showAtOnce();
     m_auto_zoom = auto_zoom;
-    if (!auto_zoom && m_mode == Mode::Approach) m_mode = Mode::Cruise;
+    m_zoom_paused = false;
+    if (!auto_zoom) leaveApproach();
+}
+
+void CameraDirector::pauseZoom() {
+    if (!m_auto_zoom) return;
+    m_zoom_paused = true;
+    leaveApproach();
+}
+
+void CameraDirector::resumeZoom() {
+    if (m_zoom_paused) setAutoZoom(true);
 }
 
 void CameraDirector::resetSpeed(double speed) {
     m_speed = m_view_speed = m_lowest = m_highest = speed;
     m_slower = m_much_slower = 0;
     m_closer = false;
-    if (m_mode == Mode::Approach) m_mode = Mode::Cruise;
+    leaveApproach();
     showAtOnce();
 }
 
@@ -411,4 +426,5 @@ std::optional<double> CameraDirector::pitch() const {
     return followsSpeed() && m_auto_pitch ? std::optional(viewForSpeed(m_shown_speed).pitch) : std::nullopt;
 }
 
-double CameraDirector::lead() const { return followsSpeed() ? viewForSpeed(m_shown_speed).lead : 0; }
+/** The vehicle also stays at its place while the zoom is paused */
+double CameraDirector::lead() const { return followsVehicle() && m_auto_zoom ? viewForSpeed(m_shown_speed).lead : 0; }

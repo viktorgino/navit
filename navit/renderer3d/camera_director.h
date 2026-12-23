@@ -29,7 +29,8 @@
  * maneuvers are so close to each other that they have to be seen together, before the approach begins.
  *
  * What the user has chosen stays as it is: without the automatic zoom nothing depends on the speed, and a flat map or a
- * pitch that was set by hand is kept.
+ * pitch that was set by hand is kept. Zooming by hand isn't such a choice, it only pauses the automatic zoom until
+ * resumeZoom().
  *
  * It has no clock of its own.
  */
@@ -38,7 +39,7 @@ class CameraDirector {
     enum class Mode {
         Cruise,   /**< Follows the vehicle, the view depends on its speed */
         Approach, /**< The same close to a maneuver. Begins and ends by itself. */
-        Free,     /**< The user has moved the map, it stays there */
+        Free,     /**< The user has moved or rotated the map to look at something, it stays there */
         Overview, /**< Shows an area, like the route */
     };
 
@@ -87,7 +88,14 @@ class CameraDirector {
     /** An approach goes on if this is Mode::Cruise */
     void setMode(Mode mode);
     bool autoZoom() const { return m_auto_zoom; }
+    /** Also ends a pause */
     void setAutoZoom(bool auto_zoom);
+    /** Whether the automatic zoom waits, because the user has zoomed */
+    bool zoomPaused() const { return m_zoom_paused; }
+    /** The view stays as it is while the vehicle is followed. Does nothing without the automatic zoom. */
+    void pauseZoom();
+    void resumeZoom();
+    bool autoPitch() const { return m_auto_pitch; }
     /** Whether the pitch may change together with the zoom. It doesn't if the map is flat, or was tilted by hand. */
     void setAutoPitch(bool auto_pitch) { m_auto_pitch = auto_pitch; }
 
@@ -117,6 +125,7 @@ class CameraDirector {
     Mode m_mode = Mode::Free;
     bool m_auto_zoom = false;
     bool m_auto_pitch = false;
+    bool m_zoom_paused = false;
 
     double m_speed = 0;       /**< Without its fast changes. All speeds are in km/h. */
     double m_view_speed = 0;  /**< The one to show the map for, see addSpeed() */
@@ -144,8 +153,9 @@ class CameraDirector {
     double m_shown_speed = 0;  /**< Follows m_view_speed or m_limit smoothly */
     double m_shown_change = 0; /**< Of m_shown_speed, per second */
 
-    bool followsSpeed() const { return followsVehicle() && m_auto_zoom; }
+    bool followsSpeed() const { return followsVehicle() && m_auto_zoom && !m_zoom_paused; }
     void showAtOnce();
+    void leaveApproach();
     std::span<const Junction> findJunctions(const Scene &scene) const;
     bool followsSoon(double distance) const;
     bool isClose(std::span<const Junction> junctions) const;

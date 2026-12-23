@@ -23,6 +23,11 @@
  *
  * Moves the camera to what CameraDirector wants to show while the vehicle is followed, and to what the user asks for.
  *
+ * The user can move or rotate the map to look at something, the vehicle isn't followed then. Whatever is done with the
+ * map by hand in this time is only for this time: after returnToVehicle(), or if it is followed again in another way,
+ * everything is like before. Settings like #orientation that are changed in this time are kept. A zoom by hand while
+ * the vehicle is followed pauses the automatic zoom until then.
+ *
  * Offers the same properties and functions as NavitMap, so that the user interface can use either of them. Movements
  * are animated by calling tick() for every frame while #animating is set.
  *
@@ -57,7 +62,10 @@ class MapCameraController : public QObject {
     /** Direction that is up in degrees, -1 to follow the direction of the vehicle */
     Q_PROPERTY(int orientation READ orientation WRITE setOrientation NOTIFY settingsChanged)
     Q_PROPERTY(bool followVehicle READ followVehicle WRITE setFollowVehicle NOTIFY settingsChanged)
+    /** What the user has chosen, also while it is paused by a zoom by hand */
     Q_PROPERTY(bool autoZoom READ autoZoom WRITE setAutoZoom NOTIFY settingsChanged)
+    /** The map isn't where it goes by itself: the vehicle isn't followed, or the automatic zoom is paused */
+    Q_PROPERTY(bool away READ isAway NOTIFY settingsChanged)
     Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY settingsChanged)
 
     Q_PROPERTY(bool vehicleValid READ vehicleValid NOTIFY vehicleChanged)
@@ -100,6 +108,7 @@ class MapCameraController : public QObject {
     void setFollowVehicle(bool follow);
     bool autoZoom() const { return m_director.autoZoom(); }
     void setAutoZoom(bool auto_zoom);
+    bool isAway() const { return !followVehicle() || m_director.zoomPaused(); }
     bool tracking() const { return m_tracking; }
     void setTracking(bool tracking);
 
@@ -134,13 +143,18 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void changePitch(double degrees);
     Q_INVOKABLE void changeYaw(double degrees);
 
-    /** Zoom smoothly. The factor is the change of the scale, like for NavitMap. This turns off the automatic zoom if
-     * the vehicle is followed, it would be undone otherwise. */
+    /** Zoom smoothly. The factor is the change of the scale, like for NavitMap. This pauses the automatic zoom if the
+     * vehicle is followed, it would be undone otherwise. */
     Q_INVOKABLE void zoomIn(int factor);
     Q_INVOKABLE void zoomOut(int factor);
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
     Q_INVOKABLE void zoomToRoute();
+    /** Show the vehicle at its place at once */
     Q_INVOKABLE void centerOnPosition();
+    /** @brief Follow the vehicle again with everything as it was before the user has looked at something else
+     *
+     * The camera moves there calmly, or is there at once if this is far away. */
+    Q_INVOKABLE void returnToVehicle();
     /** Show a map coordinate at a position of the item, instead of the vehicle */
     Q_INVOKABLE void showAt(QPoint coordinate, QPointF position);
     /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera or too far away
@@ -192,6 +206,26 @@ class MapCameraController : public QObject {
     bool m_tracking = true;
     bool m_animating = false;
 
+    /** What was chosen for the time when the vehicle is followed */
+    struct Settings {
+        int orientation;
+        double pitch;
+        bool auto_pitch;
+        double zoom; /**< Without the automatic zoom */
+    };
+    std::optional<Settings> m_settings; /**< Only while it isn't followed, see setMode() */
+
+    /** The way back to the vehicle, see flyToVehicle() */
+    struct Flight {
+        MapCamera from;
+        double lead;
+        QPointF offset; /**< From where the vehicle would be at its place to the center, in pixels */
+        double turn;    /**< From the first direction to the one of the vehicle, which can also turn meanwhile */
+        double duration;
+        double passed = 0;
+    };
+    std::optional<Flight> m_flight;
+
     Clock m_clock = &std::chrono::steady_clock::now;
     VehicleMotion m_motion;
     VehicleMotion::Sample m_vehicle;                  /**< For the current frame */
@@ -204,7 +238,12 @@ class MapCameraController : public QObject {
     void setAnimating(bool animating);
     void setMode(CameraDirector::Mode mode);
     void setTargetZoom(double zoom);
+    void restoreSettings();
     void zoomByHand(double levels);
+    void pauseZoom();
+    void flyToVehicle();
+    void advanceFlight(MapCamera &camera, double seconds);
+    bool moveToTargets(MapCamera &camera, double seconds);
     void rotateTo(double yaw);
     double targetLead() const;
     void followPosition(MapCamera &camera) const;
