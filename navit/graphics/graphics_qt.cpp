@@ -154,11 +154,16 @@ void GraphicsQt::draw_lines(NavitGraphicsContextInterface *gc, std::span<const P
     m_painter->drawPolyline(to_polygon(points));
 }
 
+/** The pen for the border of an area, it hides gaps. In a transparent area it would be a darker line. */
+static QPen border_pen(const GraphicsContextQt &context) {
+    return context.brush().color().alpha() == 255 ? context.pen() : QPen(Qt::NoPen);
+}
+
 void GraphicsQt::draw_polygon(NavitGraphicsContextInterface *gc, std::span<const Point2i> points) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
     if (!m_painter) return;
 
-    m_painter->setPen(context->pen());
+    m_painter->setPen(border_pen(*context));
     m_painter->setBrush(context->brush());
     m_painter->drawPolygon(to_polygon(points));
 }
@@ -167,7 +172,7 @@ void GraphicsQt::draw_polygon_with_holes(
     NavitGraphicsContextInterface *gc, std::span<const Point2i> outline, std::span<const PointList> holes) {
     GraphicsContextQt *context = dynamic_cast<GraphicsContextQt *>(gc);
     if (!m_painter) return;
-    m_painter->setPen(context->pen());
+    m_painter->setPen(border_pen(*context));
     m_painter->setBrush(context->brush());
 
     QPainterPath path;
