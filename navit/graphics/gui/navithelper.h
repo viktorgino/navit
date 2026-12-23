@@ -18,7 +18,7 @@
 class NavitHelper {
    public:
     /** The maps that can be read by the thread of the user interface, or another one */
-    static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use = MapUse::Display);
+    static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use);
     /**
      * @brief Get the last known place of the vehicle, for a driver who wants to know what is near
      *

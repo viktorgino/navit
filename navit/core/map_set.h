@@ -14,9 +14,6 @@
 #include "core/sea_merger.h"
 #include "point2i.h"
 
-/** What the maps are needed for, each of them can be disabled separately */
-enum class MapUse { Any, Display, Route, Search };
-
 /**
  * @brief A map that was opened by a plugin
  *
@@ -42,9 +39,11 @@ class Map {
     const MapOptions &options() const { return m_state->options; }
     LandCounter &land() const { return m_state->land; }
 
-    /** @brief Whether the map is enabled for a use. For `Route` and `Search` that is the same as for `Display`, unless
-     * it is set. */
+    /** @brief Whether the map is used for something: it has the data, see MapDriver::supports(), and it is enabled. For
+     * `Route` and `Search` that is the same as for `Display`, unless it is set. */
     bool isActive(MapUse use = MapUse::Display) const;
+    /** @brief Whether the user wants to have this map, also if it is one that can't be drawn */
+    bool isEnabled() const { return m_state->display; }
     void setActive(bool active, MapUse use = MapUse::Display);
 
    private:
@@ -93,7 +92,7 @@ class MapCollection {
         const std::vector<MapOptions> &options, const MapCollection &current = MapCollection(),
         const std::atomic<bool> *canceled = nullptr);
 
-    /** The maps that are enabled */
+    /** The maps that are enabled and have the data */
     std::vector<Map> maps(MapUse use = MapUse::Display) const;
     std::span<const Map> all() const { return m_maps; }
     bool contains(MapId id) const { return find_map(m_maps, id) != nullptr; }

@@ -13,6 +13,7 @@
 #include "core/router.h"
 #include "core/traffic.h"
 #include "core/vehicle_profile.h"
+#include "limited_map.h"
 #include "map_fixture.h"
 #include "recording_map.h"
 
@@ -359,6 +360,21 @@ class TestTraffic : public QObject {
 
         m_traffic.reset();
         QVERIFY(!running);
+    }
+
+    /** The router doesn't know the streets of a map that is only drawn, although they are in the same place */
+    void ignoresMapsWithoutRoutes() {
+        const Map drawn = LimitedMap::of(m_map, {MapUse::Display});
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        for (const std::vector<Map> &maps : {std::vector<Map>{drawn, m_map}, {m_map, drawn}}) {
+            m_router->setMaps(MapCollection(maps));
+            m_traffic->setMaps(MapCollection(maps));
+            m_traffic->update({{closed}, {}});
+            QVERIFY(usesDetour());
+            m_traffic->update({{}, {closed.id}});
+            QVERIFY(!usesDetour());
+        }
     }
 
     /** The items have the same ids there, but they belong to another map */

@@ -24,6 +24,9 @@
  * The rest of Navit uses the classes of core/map_set.h, which are based on these.
  */
 
+/** What maps are needed for. The user can switch a map off for some of it, and not every map has the data for all. */
+enum class MapUse { Any, Display, Route, Search };
+
 /** @brief The place of an item in its map. What the numbers mean is up to the driver. */
 struct ItemId {
     int hi = 0;
@@ -192,6 +195,16 @@ class MapDriver {
 
     /** Of all coordinates of the map */
     virtual enum projection projection() const { return projection_mg; }
+
+    /**
+     * @brief Whether the map has the data for a use
+     *
+     * A map that says no is never asked for it. It would be in the way of the others: a route could begin on one of its
+     * streets, which isn't connected with anything, although another map has the same street.
+     *
+     * @param use Not `Any`
+     */
+    virtual bool supports([[maybe_unused]] MapUse use) const { return true; }
 
     /**
      * Whether the map has squares of sea (`type_poly_water_tiled`) everywhere outside of its region, like maptool makes

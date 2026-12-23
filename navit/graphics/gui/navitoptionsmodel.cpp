@@ -141,7 +141,7 @@ QList<NavitOptionsModel::Option> NavitMapsModel::read(NavitInterface &navit) {
     // TODO : Internal GUI has option for download? gui_internal_cmd_map_download
     QList<Option> ret;
     m_maps = navit.getMaps();
-    for (const Map &map : m_maps.all()) ret.append({map.options().type + ':' + map.options().path, map.isActive()});
+    for (const Map &map : m_maps.all()) ret.append({map.options().type + ':' + map.options().path, map.isEnabled()});
     return ret;
 }
 

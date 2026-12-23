@@ -67,14 +67,14 @@ void NavitPOIModel::search(QString filter, int screenX, int screenY, int distanc
         .distance = static_cast<double>(distance),
     };
     if (!filter.isEmpty()) m_request.type = ItemType::fromName(filter.toUtf8().constData());
-    m_service.searchPois(NavitHelper::mapFiles(navit), m_request);
+    m_service.searchPois(NavitHelper::mapFiles(navit, MapUse::Search), m_request);
 }
 
 /** What was found stays, it doesn't need the maps any more. Only a search that isn't finished begins again. */
 void NavitPOIModel::updateMaps() {
     if (!m_service.isRunning()) return;
     reset();
-    m_service.searchPois(NavitHelper::mapFiles(m_navit->getNavit()), m_request);
+    m_service.searchPois(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), m_request);
 }
 
 void NavitPOIModel::addResults(const QList<PoiResult> &results) {

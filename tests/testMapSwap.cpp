@@ -22,6 +22,7 @@
 #include "graphics/gui/navitsearchmodel.h"
 #include "graphics/gui/placecontroller.h"
 #include "gui_fixture.h"
+#include "limited_map.h"
 #include "watched_map.h"
 
 Q_IMPORT_PLUGIN(RecordingMapFactory)
@@ -271,6 +272,89 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(isActive(1));
         model.select(0);
         QTRY_VERIFY(!isActive(0));
+    }
+
+    /** A map that isn't drawn is in the settings, too, and can be switched off and on again */
+    void switchesMapsThatAreNotDrawn() {
+        const Map map = LimitedMap::of(Map::open(copyOf("roads.txt", "textfile")), {MapUse::Route});
+        m_navit->setMaps(MapCollection({map}));
+        NavitMapsModel model;
+        model.setNavit(m_controller);
+        const auto isShown = [&] {
+            return model.rowCount() == 1 && model.data(model.index(0), NavitOptionsModel::ActiveRole).toBool();
+        };
+        QTRY_VERIFY(isShown());
+        QVERIFY(map.isActive(MapUse::Route));
+        model.select(0);
+        QTRY_VERIFY(!isShown());
+        QVERIFY(!map.isActive(MapUse::Route));
+        model.select(0);
+        QTRY_VERIFY(isShown());
+        QVERIFY(map.isActive(MapUse::Route));
+    }
+
+    /** Maps that can only be drawn are like none for everything else, and are not in the way of the other ones */
+    void usesMapsForWhatTheyHave() {
+        const Map all[] = {Map::open(copyOf("map.bin", "binfile")), Map::open(copyOf("roads.txt", "textfile"))};
+        std::vector<Map> maps;
+        for (const Map &map : all) maps.push_back(LimitedMap::of(map, {MapUse::Display}));
+        m_navit->setMaps(MapCollection(maps));
+        QTRY_COMPARE(m_navit->getMaps().maps().size(), std::size_t(2));
+
+        const struct pcoord house = place(48.1004, 11.502), end = place(51.5, 2.105);
+        PlaceController controller;
+        controller.setNavit(m_controller);
+        const auto address = [&] {
+            controller.clear();
+            controller.select({house.x, house.y});
+            return QTest::qWaitFor([&] { return !controller.isSearching(); }) ? controller.address() : "searching";
+        };
+        NavitPOIModel pois;
+        pois.setNavit(m_controller);
+        const auto find_pois = [&] {
+            pcoord center = house;
+            m_navit->set_center(&center, 0);
+            CoreThread::run([] {}, true);
+            pois.search("", -1, -1, 100000);
+            QTest::qWait(100);
+            return pois.rowCount();
+        };
+        NavitSearchModel towns;
+        towns.setNavit(m_controller);
+        const auto find_towns = [&] {
+            towns.setSearchType(NavitSearchModel::SearchCountry);
+            towns.setSearchQuery("Germany");
+            if (!QTest::qWaitFor([&] { return towns.rowCount() > 0; })) return -1;
+            towns.select(0);
+            towns.setSearchQuery("Alphav");
+            QTest::qWait(400); /* it begins a bit later than the user has typed */
+            return towns.rowCount();
+        };
+        QCOMPARE(address(), "");
+        QCOMPARE(find_pois(), 0);
+        QCOMPARE(find_towns(), 0);
+
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
+        pcoord destination = end;
+        m_navit->set_destination(&destination, "End", 1);
+        QTRY_COMPARE(m_navit->get_route()->state().status, RouteStatus::NotFound);
+        QTRY_COMPARE(m_gui.findItem("RoutePreview")->property("message").toString(), "No route found");
+
+        for (const Map &map : all) maps.push_back(map);
+        m_navit->setMaps(MapCollection(maps));
+        QTRY_COMPARE_WITH_TIMEOUT(m_navit->get_route()->state().status, RouteStatus::Done, timeout);
+        const std::shared_ptr<const RouteResult> route = m_navit->get_route()->result();
+        QVERIFY(!route->segments.empty());
+        for (const RouteSegment &segment : route->segments) QVERIFY(segment.item.map == all[1].id());
+        QVERIFY(!address().isEmpty());
+        QCOMPARE_GT(find_pois(), 0);
+        QCOMPARE(find_towns(), 1);
+        const int found = find_pois();
+        m_navit->setMaps(MapCollection({all[0], all[1]}));
+        QTRY_COMPARE(m_navit->getMaps().all().size(), std::size_t(2));
+        QCOMPARE(find_pois(), found);
+        stopToDrive();
     }
 
     /** The routes that are shown don't exist any more without their streets, and the driver has to know that */

@@ -8,6 +8,7 @@
 
 #include "core/address.h"
 #include "core/map_set.h"
+#include "limited_map.h"
 #include "map_fixture.h"
 
 /** Everything that can be read of the current item */
@@ -178,6 +179,29 @@ class TestMap : public QObject {
         QCOMPARE(maps.maps(MapUse::Route).size(), size_t(1));
         QCOMPARE(maps.maps(MapUse::Any).size(), size_t(2));
         QVERIFY(MapCollection().maps().empty());
+    }
+
+    /** What a map has no data for can't be enabled either */
+    void isOnlyUsedForWhatItHas() {
+        const Map all = MapFixture::open("binfile", "search_test.bin");
+        Map drawn = LimitedMap::of(all, {MapUse::Display}), streets = LimitedMap::of(all, {MapUse::Route});
+        const MapCollection maps({drawn, streets, all});
+        QCOMPARE(maps.maps(), (std::vector<Map>{drawn, all}));
+        QCOMPARE(maps.maps(MapUse::Route), (std::vector<Map>{streets, all}));
+        QCOMPARE(maps.maps(MapUse::Search), std::vector<Map>{all});
+        QCOMPARE(maps.maps(MapUse::Any).size(), size_t(3));
+
+        drawn.setActive(true, MapUse::Route);
+        drawn.setActive(true, MapUse::Search);
+        QCOMPARE(maps.maps(MapUse::Route), (std::vector<Map>{streets, all}));
+        QCOMPARE(maps.maps(MapUse::Search), std::vector<Map>{all});
+
+        /* the user can also switch off a map that isn't drawn */
+        QVERIFY(streets.isEnabled() && !streets.isActive());
+        streets.setActive(false);
+        QVERIFY(!streets.isEnabled() && !streets.isActive(MapUse::Route));
+        streets.setActive(true);
+        QVERIFY(streets.isEnabled() && streets.isActive(MapUse::Route));
     }
 
     void findsAddress() {

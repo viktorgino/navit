@@ -60,6 +60,7 @@ class RecordingMap : public MapDriver {
     RecordingMap(const Map &map, std::shared_ptr<Log> log) : m_map(map), m_log(std::move(log)) {}
 
     enum projection projection() const override { return m_map.projection(); }
+    bool supports(MapUse use) const override { return m_map.driver().supports(use); }
     bool hasTiledSea() const override { return m_map.driver().hasTiledSea(); }
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
         return wrap(m_map.driver().read(selection));

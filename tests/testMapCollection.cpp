@@ -24,6 +24,7 @@
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
+#include "limited_map.h"
 #include "map_fixture.h"
 #include "simulated_drive.h"
 #include "street_network.h"
@@ -654,6 +655,47 @@ class TestMapCollection : public QObject {
         QCOMPARE(counts->open(), 0);
         QCOMPARE(update(200), "");
         QVERIFY(!tracking.current().matchedItem);
+    }
+
+    /** A map that can only be drawn has a street that is closer, but isn't connected with anything */
+    void usesOnlyMapsWithConnectedStreets_data() {
+        QTest::addColumn<bool>("first");
+        QTest::newRow("before the other map") << true;
+        QTest::newRow("after the other map") << false;
+    }
+    void usesOnlyMapsWithConnectedStreets() {
+        QFETCH(bool, first);
+        const Map all = Map::open(write("connected.txt", town())),
+                  tiles = Map::open(write("tiles.txt", {{"Tile Road", {{5, 90}, {5, 150}}}}));
+        const auto together = [&](const Map &other) {
+            return MapCollection(first ? std::vector<Map>{other, all} : std::vector<Map>{all, other});
+        };
+        Car car(together(tiles), this->car());
+        car.drive(5, 100, 0);
+        QCOMPARE(car.tracking.current().streetName, "Tile Road");
+
+        const Map drawn = LimitedMap::of(tiles, {MapUse::Display});
+        car.use(together(drawn));
+        car.drive(5, 101, 0);
+        QCOMPARE(car.tracking.current().streetName, "Main Road");
+        car.goTo(1000, 1900);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        for (const RouteSegment &segment : car.state().route->segments) QVERIFY(segment.item.map == all.id());
+
+        /* the same as without any map */
+        for (const MapCollection &maps :
+             {MapCollection({drawn, LimitedMap::of(all, {MapUse::Display, MapUse::Search})}), MapCollection()}) {
+            Car lost(maps, this->car());
+            lost.drive(0, 100, 0);
+            QVERIFY(!lost.tracking.current().matchedItem);
+            QCOMPARE(lost.tracking.current().streetName, "");
+            lost.goTo(1000, 1900);
+            QCOMPARE(lost.state().status, RouteStatus::NotFound);
+            QVERIFY(lost.router.routes().empty());
+            lost.drive(0, 200, 0);
+            lost.wait();
+            QCOMPARE(lost.state().status, RouteStatus::NotFound);
+        }
     }
 
 #pragma endregion
