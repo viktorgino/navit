@@ -192,6 +192,27 @@ SITUATIONS (voice | screen, if it is different)
   destination 300 m beside the road, now | The route ends 300 meters from your destination | The route ends 300 m from your destination
   destination 300 m beside it, 500 m     | In 500 meters, the route ends 300 meters from your destination | In 500 m, the route ends 300 m from your destination
 
+TWO MANEUVERS IN ONE PROMPT (voice)
+  left, then slightly left               | Turn left onto High Street. Then immediately turn slightly left
+  left, then left                        | Turn left onto High Street. Then immediately turn left
+  left, then sharply left                | Turn left onto High Street. Then immediately turn sharply left
+  left, then slightly right              | Turn left onto High Street. Then immediately turn slightly right
+  left, then right                       | Turn left onto High Street. Then immediately turn right
+  left, then sharply right               | Turn left onto High Street. Then immediately turn sharply right
+  left, then keep left                   | Turn left onto High Street. Then immediately keep left
+  left, then keep right                  | Turn left onto High Street. Then immediately keep right
+  left, then exit on the left            | Turn left onto High Street. Then immediately take the exit on the left
+  left, then exit on the right           | Turn left onto High Street. Then immediately take the exit on the right
+  left, then merge left                  | Turn left onto High Street. Then immediately merge left
+  left, then merge right                 | Turn left onto High Street. Then immediately merge right
+  left, then turn around                 | Turn left onto High Street. Then immediately make a U-turn
+  left, then a roundabout                | Turn left onto High Street. Then, at the roundabout, take the second exit
+  left, then the waypoint                | Turn left onto High Street. Then you will reach your waypoint
+  left, then the destination             | Turn left onto High Street. Then you will reach your destination
+  200 m, left, then right                | In 200 meters, turn left onto High Street. Then immediately turn right
+  roundabout, then right                 | At the roundabout, take the second exit onto High Street. Then immediately turn right
+  exit, then keep left                   | Take the exit on the right towards Watford. Then immediately keep left
+
 ROADS (name and number on the map | voice | screen)
   Station Rd                             | Turn left onto Station Road | Turn left onto Station Rd
   High Street + A 41                     | Turn left onto High Street | Turn left onto High Street (A 41)

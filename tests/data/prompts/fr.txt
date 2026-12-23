@@ -192,6 +192,27 @@ SITUATIONS (voice | screen, if it is different)
   destination 300 m beside the road, now | L'itinéraire se termine à 300 mètres de votre destination | L'itinéraire se termine à 300 m de votre destination
   destination 300 m beside it, 500 m     | Dans 500 mètres, l'itinéraire se terminera à 300 mètres de votre destination | Dans 500 m, l'itinéraire se terminera à 300 m de votre destination
 
+TWO MANEUVERS IN ONE PROMPT (voice)
+  left, then slightly left               | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez légèrement à gauche
+  left, then left                        | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez à gauche
+  left, then sharply left                | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez franchement à gauche
+  left, then slightly right              | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez légèrement à droite
+  left, then right                       | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez à droite
+  left, then sharply right               | Tournez à gauche sur Rue de la Paix. Tout de suite après, tournez franchement à droite
+  left, then keep left                   | Tournez à gauche sur Rue de la Paix. Tout de suite après, serrez à gauche
+  left, then keep right                  | Tournez à gauche sur Rue de la Paix. Tout de suite après, serrez à droite
+  left, then exit on the left            | Tournez à gauche sur Rue de la Paix. Tout de suite après, prenez la sortie à gauche
+  left, then exit on the right           | Tournez à gauche sur Rue de la Paix. Tout de suite après, prenez la sortie à droite
+  left, then merge left                  | Tournez à gauche sur Rue de la Paix. Tout de suite après, insérez-vous à gauche
+  left, then merge right                 | Tournez à gauche sur Rue de la Paix. Tout de suite après, insérez-vous à droite
+  left, then turn around                 | Tournez à gauche sur Rue de la Paix. Tout de suite après, faites demi-tour
+  left, then a roundabout                | Tournez à gauche sur Rue de la Paix. Ensuite, au rond-point, prenez la deuxième sortie
+  left, then the waypoint                | Tournez à gauche sur Rue de la Paix. Ensuite, vous arriverez à votre étape
+  left, then the destination             | Tournez à gauche sur Rue de la Paix. Ensuite, vous arriverez à destination
+  200 m, left, then right                | Dans 200 mètres, tournez à gauche sur Rue de la Paix. Tout de suite après, tournez à droite
+  roundabout, then right                 | Au rond-point, prenez la deuxième sortie sur Rue de la Paix. Tout de suite après, tournez à droite
+  exit, then keep left                   | Prenez la sortie à droite, direction Lyon. Tout de suite après, serrez à gauche
+
 ROADS (name and number on the map | voice | screen)
   Av. Jean Jaurès                        | Tournez à gauche sur Avenue Jean Jaurès | Tournez à gauche sur Av. Jean Jaurès
   Rue de la Paix + D 906                 | Tournez à gauche sur Rue de la Paix | Tournez à gauche sur Rue de la Paix (D 906)

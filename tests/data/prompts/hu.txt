@@ -192,6 +192,27 @@ SITUATIONS (voice | screen, if it is different)
   destination 300 m beside the road, now | Az útvonal 300 méter távolságra ér véget az úti céljától | Az útvonal 300 m távolságra ér véget az úti céljától
   destination 300 m beside it, 500 m     | 500 méter múlva az útvonal 300 méter távolságra ér véget az úti céljától | 500 m múlva az útvonal 300 m távolságra ér véget az úti céljától
 
+TWO MANEUVERS IN ONE PROMPT (voice)
+  left, then slightly left               | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon enyhén balra
+  left, then left                        | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon balra
+  left, then sharply left                | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon élesen balra
+  left, then slightly right              | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon enyhén jobbra
+  left, then right                       | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon jobbra
+  left, then sharply right               | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon élesen jobbra
+  left, then keep left                   | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön tartson balra
+  left, then keep right                  | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön tartson jobbra
+  left, then exit on the left            | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön hajtson ki a bal oldali kijáraton
+  left, then exit on the right           | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön hajtson ki a jobb oldali kijáraton
+  left, then merge left                  | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön soroljon be balra
+  left, then merge right                 | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön soroljon be jobbra
+  left, then turn around                 | Forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon vissza
+  left, then a roundabout                | Forduljon balra, erre: Kossuth Lajos utca. Utána a körforgalomban a második kijáraton hajtson ki
+  left, then the waypoint                | Forduljon balra, erre: Kossuth Lajos utca. Utána megérkezik a köztes céljához
+  left, then the destination             | Forduljon balra, erre: Kossuth Lajos utca. Utána megérkezik az úti céljához
+  200 m, left, then right                | 200 méter múlva forduljon balra, erre: Kossuth Lajos utca. Utána rögtön forduljon jobbra
+  roundabout, then right                 | A körforgalomban a második kijáraton hajtson ki, erre: Kossuth Lajos utca. Utána rögtön forduljon jobbra
+  exit, then keep left                   | Hajtson ki a jobb oldali kijáraton, Budapest felé. Utána rögtön tartson balra
+
 ROADS (name and number on the map | voice | screen)
   Szent István krt.                      | Forduljon balra, erre: Szent István körút | Forduljon balra, erre: Szent István krt.
   Kossuth Lajos utca + 81                | Forduljon balra, erre: Kossuth Lajos utca | Forduljon balra, erre: Kossuth Lajos utca (81)

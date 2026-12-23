@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <vector>
 
@@ -40,8 +41,12 @@ struct Prompt {
  * number is written in one word ("A9"), voices then read the letter as a letter and not as the word "a". It isn't
  * spelled out, because they know the numbers of their language.
  *
+ * Two maneuvers that follow in quick succession are two sentences in one prompt: "Turn left onto High Street. Then
+ * immediately turn right." The second one is a complete sentence, too. This way there is only one more for each kind of
+ * maneuver and not one for each combination, and no language has to connect two sentences that were made for
+ * themselves.
+ *
  * To say more later: everything about a maneuver is in RouteManeuver, so lanes and signs get their own sentences here.
- * A second maneuver ("then immediately left") would be another argument of spoken().
  */
 class NAVIT_CORE_EXPORT PromptBuilder {
    public:
@@ -66,9 +71,16 @@ class NAVIT_CORE_EXPORT PromptBuilder {
      * @brief What the voice says about a maneuver
      *
      * @param distance To the maneuver in meters, 0 if it has to be done now
+     * @param second What has to be done right after it, `nullptr` if there is time for another prompt. Is left out if
+     * it can't follow, see canFollow().
      * @return Nothing if there is nothing to do
      */
-    Prompt spoken(const RouteManeuver &maneuver, int distance, bool imperial) const;
+    Prompt spoken(
+        const RouteManeuver &maneuver, int distance, bool imperial, const RouteManeuver *second = nullptr) const;
+    /** Whether the language has a sentence for a maneuver after another one. The old ones don't have it. */
+    bool canFollow(const RouteManeuver &maneuver) const;
+    /** Estimate how long the voice needs for a text. It isn't known, because it depends on the voice. */
+    static std::chrono::milliseconds duration(const QString &text);
     /** What the voice says if the route begins somewhere else */
     Prompt spokenBeginning(int distance, bool imperial) const;
 

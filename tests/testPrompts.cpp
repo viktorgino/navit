@@ -222,6 +222,28 @@ class TestPrompts : public QObject {
             add(title + " 300 m beside it, 500 m", {.action = action, .distanceToPlace = 300}, 500);
         }
 
+        ret += "\nTWO MANEUVERS IN ONE PROMPT (voice)\n";
+        const auto both = [&](const QString &title, const RouteManeuver &first, const RouteManeuver &second,
+                              int distance) {
+            ret += QStringLiteral("  %1 | %2\n")
+                       .arg(title, -38)
+                       .arg(prompts.spoken(first, distance, false, &second).text());
+        };
+        const RouteManeuver left{.action = Left, .streetName = language.street};
+        for (const auto &[name, action] : actions) {
+            if (action != Straight)
+                both(QStringLiteral("left, then %1").arg(QLatin1String(name)), left, {.action = action}, 0);
+        }
+        both("left, then turn around", left, {.action = UTurnLeft}, 0);
+        both("left, then a roundabout", left, {.action = RoundaboutExit, .exitNumber = 2}, 0);
+        both("left, then the waypoint", left, {.action = Waypoint}, 0);
+        both("left, then the destination", left, {.action = Arrive}, 0);
+        both("200 m, left, then right", left, {.action = Right}, 200);
+        both(
+            "roundabout, then right", {.action = RoundaboutExit, .streetName = language.street, .exitNumber = 2},
+            {.action = Right}, 0);
+        both("exit, then keep left", {.action = ExitRight, .destination = language.places}, {.action = KeepLeft}, 0);
+
         ret += "\nROADS (name and number on the map | voice | screen)\n";
         const auto road = [&](ManeuverAction action, const QString &name, const QString &number,
                               ItemType type = type_street_3_city) {
@@ -386,6 +408,51 @@ class TestPrompts : public QObject {
                 }
             }
         }
+    }
+
+    void twoManeuversInOnePrompt_data() { allLanguagesArePlausible_data(); }
+
+    /** The second sentence has the same language as the first one, otherwise there are two prompts */
+    void twoManeuversInOnePrompt() {
+        QFETCH(QString, language);
+        QVERIFY(load(language));
+        const PromptBuilder prompts;
+        const RouteManeuver first{.action = Left, .streetName = "Xaver"};
+        QSet<QString> texts;
+        for (const RouteManeuver &second : allManeuvers({"", "Xaver", "", "", "", ""})) {
+            const QString alone = prompts.spoken(first, 200, false).text();
+            const QString text = prompts.spoken(first, 200, false, &second).text();
+            /* nobody has to go straight on, and the distance to the place would be too much */
+            const bool isMissing = prompts.source() == PromptBuilder::Source::OldSentences ||
+                                   second.action == Straight || PromptBuilder::isAway(second);
+            QCOMPARE(prompts.canFollow(second), !isMissing);
+            QCOMPARE(text == alone, isMissing);
+            if (isMissing) continue;
+            QVERIFY2(text.startsWith(alone + ". "), qPrintable(text));
+            const QString then = text.sliced(alone.size() + 2);
+            QVERIFY2(then[0].isUpper() && !then.contains('%') && !then.contains('|'), qPrintable(then));
+            QCOMPARE(then.contains("Then"), prompts.source() == PromptBuilder::Source::English);
+            texts << then;
+        }
+        /* a sentence of its own for each of them, and for 8 exits of a roundabout. Both ways to turn around are the
+         * same. */
+        if (!texts.isEmpty()) QCOMPARE(texts.size(), 12 + 1 + 8 + 2);
+    }
+
+    void durations() {
+        const auto seconds = [](const QString &text) { return PromptBuilder::duration(text).count() / 1000.; };
+        /* measured with a voice of Windows */
+        for (const auto &[text, measured] :
+             {std::pair("Turn left", 0.8), std::pair("Turn left onto Station Road", 2.4),
+              std::pair("In 400 meters, turn right towards Watford", 3.2),
+              std::pair("In 500 meters, merge left onto M1", 4.0),
+              std::pair("In 300 feet, at the roundabout, take the second exit onto A41", 5.8),
+              std::pair("In 200 meters, turn left onto Station Road. Then immediately turn right.", 5.7)}) {
+            const QString both = QStringLiteral("%1: %2").arg(QLatin1String(text)).arg(seconds(QLatin1String(text)));
+            QVERIFY2(std::abs(seconds(QLatin1String(text)) - measured) <= 0.25 * measured + 0.3, qPrintable(both));
+        }
+        /* fewer letters, but as many syllables */
+        QCOMPARE_GT(seconds(QStringLiteral("左转进入南京路")), 1.5);
     }
 
     void everythingIsTold_data() { allLanguagesArePlausible_data(); }

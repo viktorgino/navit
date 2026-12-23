@@ -192,6 +192,27 @@ SITUATIONS (voice | screen, if it is different)
   destination 300 m beside the road, now | Die Route endet 300 Meter von Ihrem Ziel entfernt | Die Route endet 300 m von Ihrem Ziel entfernt
   destination 300 m beside it, 500 m     | In 500 Metern endet die Route 300 Meter von Ihrem Ziel entfernt | In 500 m endet die Route 300 m von Ihrem Ziel entfernt
 
+TWO MANEUVERS IN ONE PROMPT (voice)
+  left, then slightly left               | Links auf Hauptstraße abbiegen. Danach sofort leicht links abbiegen
+  left, then left                        | Links auf Hauptstraße abbiegen. Danach sofort links abbiegen
+  left, then sharply left                | Links auf Hauptstraße abbiegen. Danach sofort scharf links abbiegen
+  left, then slightly right              | Links auf Hauptstraße abbiegen. Danach sofort leicht rechts abbiegen
+  left, then right                       | Links auf Hauptstraße abbiegen. Danach sofort rechts abbiegen
+  left, then sharply right               | Links auf Hauptstraße abbiegen. Danach sofort scharf rechts abbiegen
+  left, then keep left                   | Links auf Hauptstraße abbiegen. Danach sofort links halten
+  left, then keep right                  | Links auf Hauptstraße abbiegen. Danach sofort rechts halten
+  left, then exit on the left            | Links auf Hauptstraße abbiegen. Danach sofort die Ausfahrt links nehmen
+  left, then exit on the right           | Links auf Hauptstraße abbiegen. Danach sofort die Ausfahrt rechts nehmen
+  left, then merge left                  | Links auf Hauptstraße abbiegen. Danach sofort links einfädeln
+  left, then merge right                 | Links auf Hauptstraße abbiegen. Danach sofort rechts einfädeln
+  left, then turn around                 | Links auf Hauptstraße abbiegen. Danach sofort wenden
+  left, then a roundabout                | Links auf Hauptstraße abbiegen. Danach im Kreisverkehr die zweite Ausfahrt nehmen
+  left, then the waypoint                | Links auf Hauptstraße abbiegen. Danach erreichen Sie Ihr Zwischenziel
+  left, then the destination             | Links auf Hauptstraße abbiegen. Danach erreichen Sie Ihr Ziel
+  200 m, left, then right                | In 200 Metern links auf Hauptstraße abbiegen. Danach sofort rechts abbiegen
+  roundabout, then right                 | Im Kreisverkehr die zweite Ausfahrt auf Hauptstraße nehmen. Danach sofort rechts abbiegen
+  exit, then keep left                   | Die Ausfahrt rechts Richtung Nürnberg nehmen. Danach sofort links halten
+
 ROADS (name and number on the map | voice | screen)
   Bahnhofstr.                            | Links auf Bahnhofstraße abbiegen | Links auf Bahnhofstr. abbiegen
   Hauptstraße + B 13                     | Links auf Hauptstraße abbiegen | Links auf Hauptstraße (B 13) abbiegen

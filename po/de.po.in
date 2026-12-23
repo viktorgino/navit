@@ -3270,6 +3270,9 @@ msgstr "In %1 leicht links auf %2 abbiegen"
 msgid "In %1, turn slightly left towards %2"
 msgstr "In %1 leicht links Richtung %2 abbiegen"
 
+msgid "Then immediately turn slightly left"
+msgstr "Danach sofort leicht links abbiegen"
+
 msgid "Turn left"
 msgstr "Links abbiegen"
 
@@ -3287,6 +3290,9 @@ msgstr "In %1 links auf %2 abbiegen"
 
 msgid "In %1, turn left towards %2"
 msgstr "In %1 links Richtung %2 abbiegen"
+
+msgid "Then immediately turn left"
+msgstr "Danach sofort links abbiegen"
 
 msgid "Turn sharply left"
 msgstr "Scharf links abbiegen"
@@ -3306,6 +3312,9 @@ msgstr "In %1 scharf links auf %2 abbiegen"
 msgid "In %1, turn sharply left towards %2"
 msgstr "In %1 scharf links Richtung %2 abbiegen"
 
+msgid "Then immediately turn sharply left"
+msgstr "Danach sofort scharf links abbiegen"
+
 msgid "Turn slightly right"
 msgstr "Leicht rechts abbiegen"
 
@@ -3323,6 +3332,9 @@ msgstr "In %1 leicht rechts auf %2 abbiegen"
 
 msgid "In %1, turn slightly right towards %2"
 msgstr "In %1 leicht rechts Richtung %2 abbiegen"
+
+msgid "Then immediately turn slightly right"
+msgstr "Danach sofort leicht rechts abbiegen"
 
 msgid "Turn right"
 msgstr "Rechts abbiegen"
@@ -3342,6 +3354,9 @@ msgstr "In %1 rechts auf %2 abbiegen"
 msgid "In %1, turn right towards %2"
 msgstr "In %1 rechts Richtung %2 abbiegen"
 
+msgid "Then immediately turn right"
+msgstr "Danach sofort rechts abbiegen"
+
 msgid "Turn sharply right"
 msgstr "Scharf rechts abbiegen"
 
@@ -3359,6 +3374,9 @@ msgstr "In %1 scharf rechts auf %2 abbiegen"
 
 msgid "In %1, turn sharply right towards %2"
 msgstr "In %1 scharf rechts Richtung %2 abbiegen"
+
+msgid "Then immediately turn sharply right"
+msgstr "Danach sofort scharf rechts abbiegen"
 
 msgid "Keep left"
 msgstr "Links halten"
@@ -3378,6 +3396,9 @@ msgstr "In %1 links halten auf %2"
 msgid "In %1, keep left towards %2"
 msgstr "In %1 links halten Richtung %2"
 
+msgid "Then immediately keep left"
+msgstr "Danach sofort links halten"
+
 msgid "Keep right"
 msgstr "Rechts halten"
 
@@ -3395,6 +3416,9 @@ msgstr "In %1 rechts halten auf %2"
 
 msgid "In %1, keep right towards %2"
 msgstr "In %1 rechts halten Richtung %2"
+
+msgid "Then immediately keep right"
+msgstr "Danach sofort rechts halten"
 
 msgid "Take the exit on the left"
 msgstr "Die Ausfahrt links nehmen"
@@ -3414,6 +3438,9 @@ msgstr "In %1 die Ausfahrt links auf %2 nehmen"
 msgid "In %1, take the exit on the left towards %2"
 msgstr "In %1 die Ausfahrt links Richtung %2 nehmen"
 
+msgid "Then immediately take the exit on the left"
+msgstr "Danach sofort die Ausfahrt links nehmen"
+
 msgid "Take the exit on the right"
 msgstr "Die Ausfahrt rechts nehmen"
 
@@ -3431,6 +3458,9 @@ msgstr "In %1 die Ausfahrt rechts auf %2 nehmen"
 
 msgid "In %1, take the exit on the right towards %2"
 msgstr "In %1 die Ausfahrt rechts Richtung %2 nehmen"
+
+msgid "Then immediately take the exit on the right"
+msgstr "Danach sofort die Ausfahrt rechts nehmen"
 
 msgid "Merge left"
 msgstr "Links einfädeln"
@@ -3450,6 +3480,9 @@ msgstr "In %1 links auf %2 einfädeln"
 msgid "In %1, merge left towards %2"
 msgstr "In %1 links Richtung %2 einfädeln"
 
+msgid "Then immediately merge left"
+msgstr "Danach sofort links einfädeln"
+
 msgid "Merge right"
 msgstr "Rechts einfädeln"
 
@@ -3468,11 +3501,17 @@ msgstr "In %1 rechts auf %2 einfädeln"
 msgid "In %1, merge right towards %2"
 msgstr "In %1 rechts Richtung %2 einfädeln"
 
+msgid "Then immediately merge right"
+msgstr "Danach sofort rechts einfädeln"
+
 msgid "Make a U-turn"
 msgstr "Bitte wenden"
 
 msgid "In %1, make a U-turn"
 msgstr "In %1 bitte wenden"
+
+msgid "Then immediately make a U-turn"
+msgstr "Danach sofort wenden"
 
 msgid "At the roundabout, take %1"
 msgstr "Im Kreisverkehr %1 nehmen"
@@ -3492,17 +3531,26 @@ msgstr "In %1 im Kreisverkehr %2 auf %3 nehmen"
 msgid "In %1, at the roundabout, take %2 towards %3"
 msgstr "In %1 im Kreisverkehr %2 Richtung %3 nehmen"
 
+msgid "Then, at the roundabout, take %1"
+msgstr "Danach im Kreisverkehr %1 nehmen"
+
 msgid "You have reached your waypoint"
 msgstr "Sie haben Ihr Zwischenziel erreicht"
 
 msgid "In %1, you will reach your waypoint"
 msgstr "In %1 erreichen Sie Ihr Zwischenziel"
 
+msgid "Then you will reach your waypoint"
+msgstr "Danach erreichen Sie Ihr Zwischenziel"
+
 msgid "You have reached your destination"
 msgstr "Sie haben Ihr Ziel erreicht"
 
 msgid "In %1, you will reach your destination"
 msgstr "In %1 erreichen Sie Ihr Ziel"
+
+msgid "Then you will reach your destination"
+msgstr "Danach erreichen Sie Ihr Ziel"
 
 msgid "The route passes %1 from your waypoint"
 msgstr "Die Route verläuft %1 von Ihrem Zwischenziel entfernt"

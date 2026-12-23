@@ -27,6 +27,8 @@ struct Situation {
     bool isAway; /**< From the place where the driver wants to go */
     const char *now, *nowOnto, *nowTowards;
     const char *ahead, *aheadOnto, *aheadTowards; /**< The first argument is the distance, like "500 meters|in" */
+    /** A sentence behind the one for another maneuver. It is short, so it doesn't tell the road. */
+    const char *then = nullptr;
 };
 
 constexpr Situation kSituations[] = {
@@ -34,50 +36,62 @@ constexpr Situation kSituations[] = {
      * short, because they are also spoken. "In %1" gets a distance like "500 meters|in". The last argument after "onto"
      * is the name or the number of a road, and after "towards" it is a place. They can't be changed, so choose a
      * sentence that doesn't need another form of them. A language only uses these sentences if all of them are
-     * translated. */
+     * translated, but the ones that begin with "Then" may be missing.
+     *
+     * "Then immediately turn right" follows as a second sentence when there are only a few seconds between two turns:
+     * "Turn left onto High Street. Then immediately turn right." */
     {ManeuverAction::Straight, false, _n("Continue straight"), _n("Continue straight onto %1"),
      _n("Continue straight towards %1"), _n("In %1, continue straight"), _n("In %1, continue straight onto %2"),
      _n("In %1, continue straight towards %2")},
     {ManeuverAction::SlightLeft, false, _n("Turn slightly left"), _n("Turn slightly left onto %1"),
      _n("Turn slightly left towards %1"), _n("In %1, turn slightly left"), _n("In %1, turn slightly left onto %2"),
-     _n("In %1, turn slightly left towards %2")},
+     _n("In %1, turn slightly left towards %2"), _n("Then immediately turn slightly left")},
     {ManeuverAction::Left, false, _n("Turn left"), _n("Turn left onto %1"), _n("Turn left towards %1"),
-     _n("In %1, turn left"), _n("In %1, turn left onto %2"), _n("In %1, turn left towards %2")},
+     _n("In %1, turn left"), _n("In %1, turn left onto %2"), _n("In %1, turn left towards %2"),
+     _n("Then immediately turn left")},
     {ManeuverAction::SharpLeft, false, _n("Turn sharply left"), _n("Turn sharply left onto %1"),
      _n("Turn sharply left towards %1"), _n("In %1, turn sharply left"), _n("In %1, turn sharply left onto %2"),
-     _n("In %1, turn sharply left towards %2")},
+     _n("In %1, turn sharply left towards %2"), _n("Then immediately turn sharply left")},
     {ManeuverAction::SlightRight, false, _n("Turn slightly right"), _n("Turn slightly right onto %1"),
      _n("Turn slightly right towards %1"), _n("In %1, turn slightly right"), _n("In %1, turn slightly right onto %2"),
-     _n("In %1, turn slightly right towards %2")},
+     _n("In %1, turn slightly right towards %2"), _n("Then immediately turn slightly right")},
     {ManeuverAction::Right, false, _n("Turn right"), _n("Turn right onto %1"), _n("Turn right towards %1"),
-     _n("In %1, turn right"), _n("In %1, turn right onto %2"), _n("In %1, turn right towards %2")},
+     _n("In %1, turn right"), _n("In %1, turn right onto %2"), _n("In %1, turn right towards %2"),
+     _n("Then immediately turn right")},
     {ManeuverAction::SharpRight, false, _n("Turn sharply right"), _n("Turn sharply right onto %1"),
      _n("Turn sharply right towards %1"), _n("In %1, turn sharply right"), _n("In %1, turn sharply right onto %2"),
-     _n("In %1, turn sharply right towards %2")},
+     _n("In %1, turn sharply right towards %2"), _n("Then immediately turn sharply right")},
     {ManeuverAction::KeepLeft, false, _n("Keep left"), _n("Keep left onto %1"), _n("Keep left towards %1"),
-     _n("In %1, keep left"), _n("In %1, keep left onto %2"), _n("In %1, keep left towards %2")},
+     _n("In %1, keep left"), _n("In %1, keep left onto %2"), _n("In %1, keep left towards %2"),
+     _n("Then immediately keep left")},
     {ManeuverAction::KeepRight, false, _n("Keep right"), _n("Keep right onto %1"), _n("Keep right towards %1"),
-     _n("In %1, keep right"), _n("In %1, keep right onto %2"), _n("In %1, keep right towards %2")},
+     _n("In %1, keep right"), _n("In %1, keep right onto %2"), _n("In %1, keep right towards %2"),
+     _n("Then immediately keep right")},
     {ManeuverAction::ExitLeft, false, _n("Take the exit on the left"), _n("Take the exit on the left onto %1"),
      _n("Take the exit on the left towards %1"), _n("In %1, take the exit on the left"),
-     _n("In %1, take the exit on the left onto %2"), _n("In %1, take the exit on the left towards %2")},
+     _n("In %1, take the exit on the left onto %2"), _n("In %1, take the exit on the left towards %2"),
+     _n("Then immediately take the exit on the left")},
     {ManeuverAction::ExitRight, false, _n("Take the exit on the right"), _n("Take the exit on the right onto %1"),
      _n("Take the exit on the right towards %1"), _n("In %1, take the exit on the right"),
-     _n("In %1, take the exit on the right onto %2"), _n("In %1, take the exit on the right towards %2")},
+     _n("In %1, take the exit on the right onto %2"), _n("In %1, take the exit on the right towards %2"),
+     _n("Then immediately take the exit on the right")},
     {ManeuverAction::MergeLeft, false, _n("Merge left"), _n("Merge left onto %1"), _n("Merge left towards %1"),
-     _n("In %1, merge left"), _n("In %1, merge left onto %2"), _n("In %1, merge left towards %2")},
+     _n("In %1, merge left"), _n("In %1, merge left onto %2"), _n("In %1, merge left towards %2"),
+     _n("Then immediately merge left")},
     {ManeuverAction::MergeRight, false, _n("Merge right"), _n("Merge right onto %1"), _n("Merge right towards %1"),
-     _n("In %1, merge right"), _n("In %1, merge right onto %2"), _n("In %1, merge right towards %2")},
+     _n("In %1, merge right"), _n("In %1, merge right onto %2"), _n("In %1, merge right towards %2"),
+     _n("Then immediately merge right")},
     {ManeuverAction::UTurnLeft, false, _n("Make a U-turn"), nullptr, nullptr, _n("In %1, make a U-turn"), nullptr,
-     nullptr},
+     nullptr, _n("Then immediately make a U-turn")},
     /* the exit is "the second exit" */
     {ManeuverAction::RoundaboutExit, false, _n("At the roundabout, take %1"), _n("At the roundabout, take %1 onto %2"),
      _n("At the roundabout, take %1 towards %2"), _n("In %1, at the roundabout, take %2"),
-     _n("In %1, at the roundabout, take %2 onto %3"), _n("In %1, at the roundabout, take %2 towards %3")},
+     _n("In %1, at the roundabout, take %2 onto %3"), _n("In %1, at the roundabout, take %2 towards %3"),
+     _n("Then, at the roundabout, take %1")},
     {ManeuverAction::Waypoint, false, _n("You have reached your waypoint"), nullptr, nullptr,
-     _n("In %1, you will reach your waypoint"), nullptr, nullptr},
+     _n("In %1, you will reach your waypoint"), nullptr, nullptr, _n("Then you will reach your waypoint")},
     {ManeuverAction::Arrive, false, _n("You have reached your destination"), nullptr, nullptr,
-     _n("In %1, you will reach your destination"), nullptr, nullptr},
+     _n("In %1, you will reach your destination"), nullptr, nullptr, _n("Then you will reach your destination")},
     /* the street next to the place is some way from it, the last distance is the one between them */
     {ManeuverAction::Waypoint, true, _n("The route passes %1 from your waypoint"), nullptr, nullptr,
      _n("In %1, the route passes %2 from your waypoint"), nullptr, nullptr},
@@ -468,7 +482,23 @@ Prompt PromptBuilder::sentence(
     return ret;
 }
 
-Prompt PromptBuilder::spoken(const RouteManeuver &maneuver, int distance, bool imperial) const {
+bool PromptBuilder::canFollow(const RouteManeuver &maneuver) const {
+    const Situation *situation = situationOf(maneuver);
+    if (!situation || !situation->then || m_parts) return false;
+    return m_source != Source::Sentences || !Translations::find(situation->then).isEmpty();
+}
+
+Prompt PromptBuilder::spoken(
+    const RouteManeuver &maneuver, int distance, bool imperial, const RouteManeuver *second) const {
+    if (second && canFollow(*second)) {
+        Prompt ret = spoken(maneuver, distance, imperial);
+        Prompt then = fill(translate(situationOf(*second)->then), {exitText(second->exitNumber)}, -1);
+        capitalize(then.pieces.front().text, m_language);
+        const QString end = QLatin1String(ret.text().endsWith(QLatin1Char('.')) ? " " : ". ");
+        if (!ret.pieces.back().fixed) ret.pieces.push_back({});
+        ret.pieces.back().text += end + then.pieces.front().text;
+        return ret;
+    }
     if (!m_parts) return sentence(maneuver, distance, imperial, true, true);
     const QString road = spokenRoad(maneuver);
     QString text = m_parts->spoken(maneuver, distance, imperial, road);
@@ -485,6 +515,35 @@ Prompt PromptBuilder::spokenBeginning(int distance, bool imperial) const {
         ret = fill(translate(kBeginning), {spokenDistance(distance, imperial, false)}, -1);
     capitalize(ret.pieces.front().text, m_language);
     return ret;
+}
+
+std::chrono::milliseconds PromptBuilder::duration(const QString &text) {
+    /* measured with the voices of Windows for English, which need a bit less in most cases */
+    int ret = 400;
+    for (const QChar c : text) {
+        if (c.isDigit())
+            ret += 300;
+        else if (c == QLatin1Char(',') || c == QLatin1Char('.'))
+            ret += 500;
+        else if (c.isLetter()) {
+            switch (c.script()) {
+                case QChar::Script_Latin:
+                case QChar::Script_Cyrillic:
+                case QChar::Script_Greek:
+                    ret += 70;
+                    break;
+                case QChar::Script_Han:
+                case QChar::Script_Hiragana:
+                case QChar::Script_Katakana:
+                case QChar::Script_Hangul:
+                    ret += 200; /* one is a whole syllable */
+                    break;
+                default:
+                    ret += 100; /* the vowels often aren't letters of their own */
+            }
+        }
+    }
+    return std::chrono::milliseconds(ret);
 }
 
 QString PromptBuilder::shown(const RouteManeuver &maneuver, int distance, bool imperial) const {
