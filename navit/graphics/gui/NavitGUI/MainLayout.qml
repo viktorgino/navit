@@ -661,6 +661,38 @@ Item {
             street: navigationState.nextTurn
         }
 
+        // The driver can go on with the last route after the maps were replaced
+        Rectangle {
+            objectName: "noRoute"
+            width: Math.min(noRouteText.implicitWidth + height, instructions.maximumWidth)
+            height: noRouteText.implicitHeight * 1.4
+            anchors.topMargin: Theme.spacing
+            anchors.top: instructions.bottom
+            anchors.right: instructions.right
+            visible: navigationState.routeOutdated && instructions.visible
+            color: Theme.surface
+            radius: height / 2
+            border.color: Theme.warning
+            border.width: 1
+
+            Text {
+                id: noRouteText
+
+                anchors.fill: parent
+                anchors.leftMargin: parent.radius
+                anchors.rightMargin: parent.radius
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No route found on the new maps")
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.smallTextSize
+                elide: Text.ElideRight
+            }
+
+        }
+
         RoutePreview {
             id: routePreview
 
@@ -682,6 +714,7 @@ Item {
             timeLeft: navigationState.timeLeft
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
+            outdated: navigationState.routeOutdated
             newTrip: navigation.newTrip
             onVisibleChanged: choosingOptions = false
             onStarted: navigation.startNavigation()

@@ -15,6 +15,7 @@
 #include "core/router.h"
 #include "core/track_file.h"
 #include "core/tracking.h"
+#include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitoptionsmodel.h"
 #include "graphics/gui/navitpoimodel.h"
@@ -301,6 +302,38 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(alternatives.rowCount() >= 2, timeout);
         m_navit->setAvoided(RoadKind::Toll, false);
         stopToDrive();
+    }
+
+    /** The driver goes on with the last route, but he is told about it */
+    void tellsThatTheRouteIsOutdated() {
+        const MapOptions map = copyOf("map.bin", "binfile"), roads = copyOf("roads.txt", "textfile");
+        use({map, roads});
+        startToDrive();
+        if (QTest::currentTestFailed()) return;
+        const auto *state = m_gui.layout->findChild<NavigationState *>();
+        QVERIFY(state);
+        QVERIFY(!state->isRouteOutdated());
+        QQuickItem *preview = m_gui.findItem("RoutePreview"),
+                   *notice = m_gui.layout->findChild<QQuickItem *>("noRoute");
+        QVERIFY(preview && notice);
+        QTRY_COMPARE(m_gui.layout->state(), "routeOverview");
+        use({map});
+        QTRY_VERIFY(state->isRouteOutdated());
+        QTRY_COMPARE(preview->property("hint").toString(), "No route found on the new maps");
+        QVERIFY(m_gui.findButton("Start")->isEnabled());
+        QVERIFY(!notice->isVisible());
+        m_gui.click(m_gui.findButton("Start"));
+        QTRY_VERIFY(notice->isVisible());
+        /* not only until the next position */
+        QTest::qWait(300);
+        QVERIFY(notice->isVisible());
+        QCOMPARE(state->status(), NavigationState::Navigating);
+
+        use({map, roads});
+        QTRY_VERIFY_WITH_TIMEOUT(!state->isRouteOutdated(), timeout);
+        QTRY_VERIFY(!notice->isVisible());
+        stopToDrive();
+        QTRY_COMPARE(m_gui.layout->state(), "");
     }
 
     /** Also while the map is shown and there is a route with other ones to choose from */
