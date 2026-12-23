@@ -36,6 +36,9 @@ struct RoutePosition {
  * The first positions of a new route can be beside it, for example on a car park or if the vehicle has to turn around.
  * The distance is counted from there then, otherwise the same route would be calculated again and again.
  *
+ * While there is no route on new maps, the old one is followed. The streets can't be compared then, so only the place
+ * and the direction of the vehicle are used.
+ *
  * It only knows positions but no time, and what it does with one doesn't depend on the length of the route.
  */
 class NAVIT_CORE_EXPORT RouteFollower {
@@ -54,10 +57,10 @@ class NAVIT_CORE_EXPORT RouteFollower {
     };
 
     /** @param start Where the calculation of the route has started */
-    RouteFollower(std::shared_ptr<const RouteLocator> locator, const RoutePosition &start);
+    RouteFollower(std::shared_ptr<const RouteLocator> locator, RoutePosition start);
 
     /** @brief Use the next position. It can be on the route again after it was left. */
-    State update(const RoutePosition &position);
+    State update(RoutePosition position);
 
     /**
      * How far the vehicle has got. If it is beside the route this is the place next to it, as long as it drives into
@@ -73,6 +76,7 @@ class NAVIT_CORE_EXPORT RouteFollower {
     int m_misses = 0;            /**< Number of positions in a row that weren't on the route */
     int m_later = 0;             /**< How many of the last ones were on a part of the route that comes much later */
 
+    void forgetUnknownStreet(RoutePosition &position) const;
     double distanceTo(const RouteProgress &progress, Point2i point) const;
     double distanceToWaypoint() const;
     std::optional<RouteProgress> find(const RoutePosition &position, double ahead) const;

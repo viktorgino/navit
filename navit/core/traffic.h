@@ -63,6 +63,7 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     struct Entry {
         TrafficEvent event;
         std::vector<Match> matches;
+        bool outdated = false; /**< The matches are for other maps, or for another vehicle */
     };
     using Key = std::pair<int, QString>;
 
@@ -72,10 +73,12 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     int m_last_source = 0;
     std::map<Key, Entry> m_events;
     QTimer m_expiry_timer{this};
+    QTimer m_match_timer{this}; /**< Runs as long as some events are outdated */
 
     std::vector<Match> match(const TrafficLocation &location) const;
     std::vector<Match> matchLine(const PointList &line) const;
     std::vector<Match> matchPoint(Point2i point) const;
+    void matchOutdated();
     void applyToRouter();
     void startExpiryTimer();
 };

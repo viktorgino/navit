@@ -77,7 +77,8 @@ void Tracking::setConfig(const TrackingConfig &config) {
 
 void Tracking::setMaps(MapCollection maps) {
     m_maps = std::move(maps);
-    flush();
+    /* the old streets are used until the next position, they don't need their map */
+    m_linesLoaded = false;
 }
 
 void Tracking::setProfile(const VehicleProfile *profile) { m_profile = profile; }

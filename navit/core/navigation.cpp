@@ -36,6 +36,18 @@ bool isRoundabout(const RouteSegment &segment) {
     return (segment.flags & AF_ROUNDABOUT) || segment.item.type == type_roundabout;
 }
 
+/** Whether something is at the same place on another version of a map */
+bool isSamePlace(projection pro, Point2i a, Point2i b) { return map_distance(pro, a, b) < 50; }
+
+/** @return Where the route leaves the roundabout that has a segment, nothing if it isn't in one or ends there */
+std::optional<Point2i> find_exit(const RouteResult &route, std::size_t segment) {
+    if (segment >= route.segments.size() || !isRoundabout(route.segments[segment])) return std::nullopt;
+    const auto exit = std::find_if_not(
+        route.segments.begin() + static_cast<std::ptrdiff_t>(segment), route.segments.end(), isRoundabout);
+    if (exit == route.segments.end() || exit->coords.empty()) return std::nullopt;
+    return exit->coords.front();
+}
+
 }  // namespace
 
 Navigation::Navigation(QObject *parent) : QObject(parent) {
@@ -158,7 +170,8 @@ void Navigation::showRouteStatus(RouteStatus routeStatus) {
             setStatus(NavigationStatus::PositionWait);
             break;
         case RouteStatus::NotFound:
-            reset();
+            /* the last one is still used if there is none on new maps */
+            if (!m_router || !m_router->hasPath()) reset();
             setStatus(NavigationStatus::NoRoute);
             break;
         case RouteStatus::BuildingGraph:
@@ -176,6 +189,8 @@ void Navigation::reset() {
     m_told.reset();
     m_toldSecond.reset();
     m_beginningIsKnown = false;
+    m_expected.reset();
+    m_knownExit.reset();
     m_next = {};
     {
         std::lock_guard lock(m_mutex);
@@ -348,6 +363,10 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     m_fastest = fastest / 3.6;
 
     bool changed, isElsewhere;
+    const Place last = [this] {
+        std::lock_guard lock(m_mutex);
+        return m_place;
+    }();
     {
         std::lock_guard lock(m_mutex);
         isElsewhere = !m_place.route || m_place.route->waypoints != route->waypoints;
@@ -364,10 +383,54 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
         m_told.reset();
         m_toldSecond.reset();
     }
+    if (!isElsewhere && last.route->maps != route->maps) {
+        keepPrompts(*last.route, last.progress, *route);
+    }
+    else {
+        m_expected.reset();
+        m_knownExit.reset();
+    }
     if (isElsewhere || m_wasOnRoute) m_beginningIsKnown = false;
     m_tellAnyway = true;
     m_wasOnRoute = false;
+    m_next = {};
     if (changed) emit maneuversChanged();
+}
+
+/**
+ * @brief Remember what the driver knows although there are other maps
+ *
+ * The user interface or a download has changed them, so there is no reason to say anything if the way is the same. On
+ * another version of a map the places can be slightly different.
+ */
+void Navigation::keepPrompts(const RouteResult &last, const RouteProgress &progress, const RouteResult &route) {
+    const auto findAgain = [&route](Point2i position, ManeuverAction action) -> const RouteManeuver * {
+        const RouteManeuver *ret = nullptr;
+        double best = 0;
+        for (const RouteManeuver &maneuver : route.maneuvers) {
+            if (maneuver.action != action || !isSamePlace(route.pro, position, maneuver.position)) continue;
+            const double distance = map_distance(route.pro, position, maneuver.position);
+            if (ret && distance >= best) continue;
+            ret = &maneuver;
+            best = distance;
+        }
+        return ret;
+    };
+    if (last.pro != route.pro) return;
+
+    /* otherwise there was no position since the last time */
+    if (m_next.maneuver) {
+        m_knownExit = isLeavingRoundabout(m_next, progress) ? find_exit(last, progress.segment) : std::nullopt;
+        m_expected.reset();
+        const RouteManeuver *next =
+            m_tellAnyway ? nullptr : findAgain(m_next.maneuver->position, m_next.maneuver->action);
+        if (next) m_expected = {.position = next->position, .action = next->action};
+    }
+    for (std::optional<Told> *told : {&m_told, &m_toldSecond}) {
+        if (!*told) continue;
+        if (const RouteManeuver *maneuver = findAgain((*told)->position, (*told)->action))
+            (*told)->position = maneuver->position;
+    }
 }
 
 void Navigation::updateProgress(const RouteProgress &progress) {
@@ -389,6 +452,8 @@ void Navigation::updateProgress(const RouteProgress &progress) {
                 m_router->destinationReached();
         /* the driver wants to know that he is right after a turn if nothing happens for a long time */
         if (next.route == m_next.route && next.maneuver != m_next.maneuver) m_tellAnyway = distance >= longWay;
+        if (m_expected && m_expected->isAbout(*next.maneuver)) m_tellAnyway = false;
+        m_expected.reset();
         m_next = next;
         place.announceAt = announceAt(next, place);
         if (isEnd) place.announceAt->level0 = std::max(place.announceAt->level0, distance);
@@ -462,6 +527,10 @@ AnnounceThreshold Navigation::announceAt(const Next &next, const Place &place) c
 bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &progress) const {
     const RouteSegment &segment = next.route->segments[progress.segment];
     if (!isRoundabout(segment)) return false;
+    if (m_knownExit) {
+        const std::optional<Point2i> exit = find_exit(*next.route, progress.segment);
+        if (exit && isSamePlace(next.route->pro, *exit, *m_knownExit)) return true;
+    }
     if (!m_told || next.maneuver == next.route->maneuvers.data()) return false;
     /* the way ends inside of it, there is no exit */
     if (isPlace(*next.maneuver) && isRoundabout(next.route->segments[next.maneuver->segment])) return false;

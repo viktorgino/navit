@@ -14,6 +14,7 @@
 #include "core/traffic.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "recording_map.h"
 
 namespace {
 
@@ -358,6 +359,67 @@ class TestTraffic : public QObject {
 
         m_traffic.reset();
         QVERIFY(!running);
+    }
+
+    /** The items have the same ids there, but they belong to another map */
+    void findsTheStreetsOfOtherMaps() {
+        const auto other = [this] { return MapCollection::open({m_map.options()}); };
+        const auto use = [this](const MapCollection &maps) {
+            m_router->setMaps(maps);
+            m_traffic->setMaps(maps);
+        };
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        m_traffic->update({{closed}, {}});
+        QVERIFY(usesDetour());
+        use(other());
+        QVERIFY(usesDetour());
+
+        /* nothing is known about a street of the last maps, but there may be a line */
+        closed.location.street = m_base->segments[1].item;
+        m_traffic->update({{closed}, {}});
+        QVERIFY(usesDetour());
+        closed.location.line.clear();
+        m_traffic->update({{closed}, {}});
+        QVERIFY(!usesDetour());
+        use(m_mapset);
+        QVERIFY(usesDetour());
+
+        use({});
+        additionalTime();
+        QCOMPARE(m_router->state().status, RouteStatus::NotFound);
+        QCOMPARE(m_traffic->events().size(), std::size_t(1));
+        use(m_mapset);
+        QVERIFY(usesDetour());
+    }
+
+    /** The core is only busy for a moment, the last streets are used until all of them are known */
+    void findsTheStreetsOfManyEvents() {
+        TrafficUpdate update;
+        TrafficEvent closed = event(m_directLine);
+        closed.closed = true;
+        for (int i = 0; i < 100; i++) {
+            closed.id = QString::number(i);
+            update.events.push_back(closed);
+        }
+        m_traffic->update(update);
+        QVERIFY(usesDetour());
+
+        const auto log = std::make_shared<RecordingMap::Log>();
+        log->beforeItem = [] { QThread::msleep(1); };
+        const MapCollection slow({Map(std::make_shared<RecordingMap>(m_map, log), {})});
+        m_traffic->setMaps(slow);
+        const int items = log->count();
+        QVERIFY(items > 0);
+        m_traffic->setMaps(slow);
+        /* events can come and go in the meantime */
+        m_traffic->update({{}, {"0", "1", "99"}});
+        closed.id = "new";
+        m_traffic->update({{closed}, {}});
+        QCOMPARE(m_traffic->events().size(), std::size_t(98));
+        QTRY_VERIFY(log->count() > 10 * items);
+        m_router->setMaps(slow);
+        QTRY_VERIFY(usesDetour());
     }
 
     /** The plugin reports a delay after a while, which goes away again */

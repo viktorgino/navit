@@ -68,7 +68,7 @@ const Map *find_map(std::span<const Map> maps, MapId id);
 /**
  * @brief The maps that are used together
  *
- * It never changes, another collection replaces it if there are other maps. Who is still busy
+ * It never changes, another collection replaces it if there are other maps, see Navit::setMaps(). Who is still busy
  * with the last one has a copy of it, or of some of its maps, which stay open as long as that exists.
  *
  * Can be used by any thread.

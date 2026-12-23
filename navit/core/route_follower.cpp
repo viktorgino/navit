@@ -23,16 +23,18 @@ int angle_between(int a, int b) { return std::abs(std::remainder(a - b, 360)); }
 
 }  // namespace
 
-RouteFollower::RouteFollower(std::shared_ptr<const RouteLocator> locator, const RoutePosition &start)
+RouteFollower::RouteFollower(std::shared_ptr<const RouteLocator> locator, RoutePosition start)
     : m_locator(std::move(locator)), m_progress(m_locator->route()->start()) {
     if (m_locator->route()->segments.empty()) return;
+    forgetUnknownStreet(start);
     m_joined = find(start, possible_way(0)).has_value();
     if (!m_joined) m_start_distance = distanceTo(m_progress, start.point);
     m_progress.onRoute = m_joined;
 }
 
-RouteFollower::State RouteFollower::update(const RoutePosition &position) {
+RouteFollower::State RouteFollower::update(RoutePosition position) {
     if (m_locator->route()->segments.empty()) return State::Left;
+    forgetUnknownStreet(position);
     const auto follow = [this](const RouteProgress &progress) {
         m_progress = progress;
         m_joined = true;
@@ -75,6 +77,14 @@ RouteFollower::State RouteFollower::update(const RoutePosition &position) {
         m_progress.onRoute = false;
     }
     return State::Beside;
+}
+
+/** A street that is on none of the maps of the route doesn't tell anything about it */
+void RouteFollower::forgetUnknownStreet(RoutePosition &position) const {
+    const std::vector<Map> &maps = m_locator->route()->maps;
+    if (!position.street || maps.empty() || find_map(maps, position.street->map)) return;
+    position.street.reset();
+    position.streetDirection = 0;
 }
 
 double RouteFollower::distanceTo(const RouteProgress &progress, Point2i point) const {

@@ -160,7 +160,7 @@ class TestMap : public QObject {
         for (size_t result : results) QCOMPARE(result, expected);
     }
 
-    void mapSetHasTheEnabledMaps() {
+    void collectionHasTheEnabledMaps() {
         Map sample = MapFixture::open("binfile", "sample_test.bin");
         const Map search = MapFixture::open("binfile", "search_test.bin");
         const MapCollection maps({sample, search});

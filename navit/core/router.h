@@ -57,6 +57,12 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     explicit Router(int destinationDistance = 50, QObject *parent = nullptr);
     ~Router() override;
 
+    /**
+     * @brief Use these maps from now on
+     *
+     * The current route is followed until there is one on the new maps. It also stays if there is none: the status is
+     * `NotFound` then, but it still leads to the destinations. The other routes() are calculated again.
+     */
     void setMaps(MapCollection maps);
     void setProjection(projection pro);
     void setProfile(const VehicleProfile *profile);
@@ -164,6 +170,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     enum class Reason {
         LeftRoute, /**< The current route would be fine if the vehicle came back */
         Costs,     /**< The current route leads to the destinations, but there may be a better one */
+        Maps,      /**< The same, but it is for other maps. It is better than none if these have no route. */
         Request,   /**< The current route is for something else */
     };
 
@@ -238,4 +245,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      */
     bool useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower);
     void applyEmptyRoute(RouteStatus status);
+    void dropGraph();
+    /** Whether the maps of a route are still in use */
+    bool hasMapsOf(const RouteResult &route) const;
 };

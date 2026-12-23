@@ -6,6 +6,8 @@
 #include <span>
 #include <unordered_map>
 
+#include <QElapsedTimer>
+
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/router.h"
@@ -169,6 +171,8 @@ int event_speed(const TrafficEvent &event, int usual_speed) {
 TrafficService::TrafficService(Router &router, QObject *parent) : QObject(parent), m_router(router) {
     m_expiry_timer.setSingleShot(true);
     connect(&m_expiry_timer, &QTimer::timeout, this, [this] { removeExpired(); });
+    m_match_timer.setSingleShot(true);
+    connect(&m_match_timer, &QTimer::timeout, this, &TrafficService::matchOutdated);
 }
 
 TrafficService::~TrafficService() { stopProviders(); }
@@ -200,7 +204,25 @@ void TrafficService::setMaps(MapCollection maps) {
 }
 
 void TrafficService::refresh() {
-    for (auto &[key, entry] : m_events) entry.matches = match(entry.event.location);
+    for (auto &[key, entry] : m_events) entry.outdated = true;
+    matchOutdated();
+}
+
+/** There can be thousands of events, the core has to do something else in between then */
+void TrafficService::matchOutdated() {
+    constexpr int max_time = 20; /* in ms */
+    QElapsedTimer time;
+    time.start();
+    m_match_timer.stop();
+    for (auto &[key, entry] : m_events) {
+        if (!entry.outdated) continue;
+        if (time.hasExpired(max_time)) {
+            m_match_timer.start(0);
+            return;
+        }
+        entry.matches = match(entry.event.location);
+        entry.outdated = false;
+    }
     applyToRouter();
 }
 
@@ -219,6 +241,7 @@ void TrafficService::update(const TrafficUpdate &update, int source) {
         Entry &entry = it->second;
         if (inserted || entry.event.location != event.location) {
             entry.matches = match(event.location);
+            entry.outdated = false;
             if (entry.matches.empty()) qCInfo(lcTraffic) << "There is no street for the event" << event.id;
         }
         entry.event = event;
@@ -275,7 +298,7 @@ std::vector<TrafficService::Match> TrafficService::match(const TrafficLocation &
     if (!profile) return {};
     std::vector<Match> ret;
 
-    if (location.street) {
+    if (location.street && m_maps.contains(location.street->map)) {
         const int speed = usual_speed(*profile, location.street->type, std::nullopt);
         if (location.direction != Direction::Backward) ret.push_back({*location.street, 1, 1.0, speed});
         if (location.direction != Direction::Forward) ret.push_back({*location.street, -1, 1.0, speed});
@@ -373,6 +396,7 @@ std::vector<TrafficService::Match> TrafficService::matchLine(const PointList &li
  * same traffic jam.
  */
 void TrafficService::applyToRouter() {
+    if (m_match_timer.isActive()) return; /* the last streets are used until all of them are known */
     std::vector<RouteTrafficPenalty> penalties;
     std::unordered_map<ItemRef, std::pair<int, int>, ItemRefHash> known; /* index + 1 for each direction */
     for (const auto &[key, entry] : m_events) {

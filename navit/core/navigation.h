@@ -215,6 +215,10 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     bool m_tellAnyway = false;       /**< The next maneuver is told even if it is far away */
     bool m_wasOnRoute = false;       /**< The vehicle was on the current route */
     bool m_beginningIsKnown = false; /**< The driver knows that the route begins somewhere else */
+    /** The next maneuver before there were other maps, if it is so far away that the driver wasn't told about it */
+    std::optional<Told> m_expected;
+    /** Where the vehicle leaves the roundabout in which it was when there were other maps, and the driver knows it */
+    std::optional<Point2i> m_knownExit;
     Next m_next;
     std::optional<Told> m_told;       /**< The last one */
     std::optional<Told> m_toldSecond; /**< The one that was told together with it */
@@ -233,6 +237,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Next findNext(const Place &place) const;
     int lastPromptAt(const RouteManeuver &maneuver, const AnnounceThreshold &distances) const;
     AnnounceThreshold announceAt(const Next &next, const Place &place) const;
+    void keepPrompts(const RouteResult &last, const RouteProgress &progress, const RouteResult &route);
     bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
     void say(const QString &text);
     bool announceBeginning();
