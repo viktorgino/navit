@@ -111,8 +111,9 @@ Measuring the graphics hardware
 
 The program ``navit_frame_times``, which is built together with the tests, measures how long a device needs to draw the
 map with ``"renderer": "gpu"``: at 1280 x 720 and 1920 x 1080 pixels, without smooth edges (0 samples) and with them
-(4 samples), for the view while driving and for the map from above. Use a build of the type ``Release``, and close other
-programs. It needs a platform with graphics hardware, but nothing is shown:
+(4 samples), for the view while driving, for the map from above, and for all of a long trip without a route, with one and
+with three to choose from. Use a build of the type ``Release``, and close other programs. It needs a platform with
+graphics hardware, but nothing is shown:
 
 .. code-block:: bash
 

@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QTest>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <tuple>
@@ -11,6 +12,7 @@
 #include "navit_fixture.h"
 #include "offscreen_view.h"
 #include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
 #include "town_map.h"
 
@@ -42,6 +44,22 @@ struct Options {
     GeoCoord center;
 };
 
+/**
+ * A way of 450 km to the north with as many points as the one from London to Newcastle
+ *
+ * @param bend How far it gets away from the straight line, in units of the map
+ */
+static RoutePath long_route(QPointF from, double bend) {
+    constexpr int points = 8000;
+    constexpr double length = 720000; /* in units of the map at 51.5 degrees */
+    RoutePath ret{from};
+    for (int i = 1; i <= points; i++) {
+        const double part = double(i) / points;
+        ret.push_back(from + QPointF(bend * std::sin(3.14159 * part) + 300 * std::sin(i * 0.12), length * part));
+    }
+    return ret;
+}
+
 /** @return Whether everything could be measured */
 static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &options, QSize size, bool smooth) {
     auto *controller = navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
@@ -51,8 +69,8 @@ static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &op
     if (!view) return false;
     auto *camera = view->item()->property("controller").value<MapCameraController *>();
     auto *tiles = view->item()->property("tileManager").value<MapTileManager *>();
-    /* what the driver sees, and the map from above */
-    for (const auto &[name, zoom, pitch] : {std::tuple("driving", 16.4, 55.), {"overview", 14., 0.}}) {
+    auto *route = view->item()->property("route").value<MapRoute *>();
+    const auto measure_view = [&](const char *name, double zoom, double pitch) {
         camera->setCenter(options.center);
         camera->setZoomLevel(zoom);
         camera->changePitch(pitch - camera->currentPitch());
@@ -72,7 +90,21 @@ static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &op
             "%4d x %-4d  %d samples  %-8s  %8.2f  %8.2f  %8.2f\n", size.width(), size.height(), smooth ? 4 : 0, name,
             map.median, map.slow, copy.median);
         std::fflush(stdout);
-    }
+        return true;
+    };
+    /* what the driver sees, and the map from above */
+    if (!measure_view("driving", 16.4, 55) || !measure_view("overview", 14, 0)) return false;
+
+    /* before a long trip: all of it, with the route and with two others to choose */
+    const QPointF start = mercator_from_geo(options.center);
+    const RoutePath path = long_route(start, 0);
+    if (!measure_view("no route", 7, 0)) return false;
+    route->setPaths({path});
+    if (!measure_view("1 route", 7, 0)) return false;
+    const RouteLines current({path});
+    route->setOthers({{{long_route(start, 60000)}, current}, {{long_route(start, -60000)}, current}});
+    view->item()->setProperty("showOtherRoutes", true);
+    if (!measure_view("3 routes", 7, 0)) return false;
     return true;
 }
 
