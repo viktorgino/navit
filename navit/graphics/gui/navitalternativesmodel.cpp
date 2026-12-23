@@ -175,11 +175,14 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
             return Navigation::formatDistance(choice.meters, m_imperial);
         case MetersRole:
             return choice.meters;
-        case TimeDifferenceRole:
+        case TimeDifferenceRole: {
             if (!index.row()) return QString();
-            /* nobody knows it that exactly, and both would have the same time beside "+6 seconds" */
-            if (std::abs(seconds) < 60) return tr("same time");
-            return signedText(seconds, NavigationState::formatDuration(std::abs(seconds)));
+            /* between the minutes that are shown. The one of the seconds would be "+10 min" for 45 min and 56 min if
+             * these are 45:50 and 56:10. */
+            const int minutes = choice.seconds / 60 - first.seconds / 60;
+            if (!minutes) return tr("same time");
+            return signedText(minutes, NavigationState::formatDuration(std::abs(minutes) * 60));
+        }
         case SecondsDifferenceRole:
             return seconds;
         case DistanceDifferenceRole:

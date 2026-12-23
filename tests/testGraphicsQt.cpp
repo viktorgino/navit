@@ -793,10 +793,10 @@ class TestGraphicsQt : public QObject {
             const int seconds = get(row, Model::SecondsDifferenceRole).toInt();
             QCOMPARE(seconds, get(row, Model::SecondsRole).toInt() - get(0, Model::SecondsRole).toInt());
             QVERIFY(seconds > 0);
-            /* a difference of some seconds isn't worth a number */
+            const int minutes = get(row, Model::SecondsRole).toInt() / 60 - get(0, Model::SecondsRole).toInt() / 60;
             QCOMPARE(
                 get(row, Model::TimeDifferenceRole).toString(),
-                seconds < 60 ? "same time" : "+" + NavigationState::formatDuration(seconds));
+                minutes ? "+" + NavigationState::formatDuration(minutes * 60) : "same time");
             QVERIFY(get(row, Model::MetersDifferenceRole).toInt() > 0);
             QVERIFY(get(row, Model::DistanceDifferenceRole).toString().startsWith("+"));
         }
@@ -863,6 +863,31 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(model.count(), 0);
         QCOMPARE(model.currentRow(), -1);
         model.setNavit(nullptr);
+    }
+
+    /** The difference has to be the one between the two times that the driver sees */
+    void differencesFitTheTimes() {
+        struct Model : NavitAlternativesModel {
+            using NavitAlternativesModel::show;
+        } model;
+        const auto route = [](quint64 number, int seconds) {
+            return RouteChoice{.number = number, .seconds = seconds, .current = number == 1};
+        };
+        const auto get = [&](int row, int role) { return model.data(model.index(row), role).toString(); };
+        const auto minutes = [](int m, int s) { return m * 60 + s; };
+        model.show({route(1, minutes(45, 50)), route(2, minutes(56, 10)), route(3, minutes(45, 59))}, false);
+        QCOMPARE(get(0, Model::TimeRole), "45 min");
+        QCOMPARE(get(1, Model::TimeRole), "56 min");
+        QCOMPARE(get(1, Model::TimeDifferenceRole), "+11 min"); /* and not 10, which is what 10:20 would give */
+        QCOMPARE(get(2, Model::TimeRole), "45 min");
+        QCOMPARE(get(2, Model::TimeDifferenceRole), "same time");
+        /* over an hour, and one that is faster than the first one */
+        model.show({route(1, minutes(191, 55)), route(4, minutes(255, 5)), route(5, minutes(189, 58))}, false);
+        QCOMPARE(get(0, Model::TimeRole), "3 h 11 min");
+        QCOMPARE(get(1, Model::TimeRole), "4 h 15 min");
+        QCOMPARE(get(1, Model::TimeDifferenceRole), "+1 h 4 min");
+        QCOMPARE(get(2, Model::TimeRole), "3 h 9 min");
+        QCOMPARE(get(2, Model::TimeDifferenceRole), "-2 min");
     }
 
     /** What the driver is about to touch stays where it is when more routes arrive */
