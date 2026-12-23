@@ -1,6 +1,9 @@
 /*
  * earcut.hpp v2.2.4, https://github.com/mapbox/earcut.hpp
  *
+ * Changed for Navit: it can stop after a number of steps (Earcut::steps), because the time can grow with the third
+ * power of the number of points.
+ *
  * ISC License
  *
  * Copyright (c) 2015, Mapbox
@@ -46,6 +49,8 @@ class Earcut {
    public:
     std::vector<N> indices;
     std::size_t vertices = 0;
+    // how often it may still look at a point, there is no useful result once this is 0
+    std::size_t steps = std::numeric_limits<std::size_t>::max();
 
     template <typename Polygon>
     void operator()(const Polygon& points);
@@ -108,6 +113,11 @@ class Earcut {
     template <typename Point>
     Node* insertNode(std::size_t i, const Point& p, Node* last);
     void removeNode(Node* p);
+    void spend(std::size_t count) { steps -= std::min(steps, count); }
+
+    // each one is a level of recursion
+    static constexpr int maxSplits = 1000;
+    int splits = 0;
 
     bool hashing;
     double minX, maxX;
@@ -286,7 +296,7 @@ void Earcut<N>::earcutLinked(Node* ear, int pass) {
     int iterations = 0;
 
     // iterate through ears, slicing them one by one
-    while (ear->prev != ear->next) {
+    while (ear->prev != ear->next && steps) {
         iterations++;
         prev = ear->prev;
         next = ear->next;
@@ -339,14 +349,17 @@ bool Earcut<N>::isEar(Node* ear) {
 
     // now make sure we don't have other points inside the potential ear
     Node* p = ear->next->next;
+    std::size_t count = 1;
+    bool found = false;
 
-    while (p != ear->prev) {
-        if (pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) && area(p->prev, p, p->next) >= 0)
-            return false;
+    while (p != ear->prev && !found) {
+        found = pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) && area(p->prev, p, p->next) >= 0;
         p = p->next;
+        count++;
     }
+    spend(count);
 
-    return true;
+    return !found;
 }
 
 template <typename N>
@@ -369,25 +382,28 @@ bool Earcut<N>::isEarHashed(Node* ear) {
 
     // first look for points inside the triangle in increasing z-order
     Node* p = ear->nextZ;
+    std::size_t count = 1;
+    bool found = false;
 
-    while (p && p->z <= maxZ) {
-        if (p != ear->prev && p != ear->next && pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) &&
-            area(p->prev, p, p->next) >= 0)
-            return false;
+    while (p && p->z <= maxZ && !found) {
+        found = p != ear->prev && p != ear->next && pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) &&
+                area(p->prev, p, p->next) >= 0;
         p = p->nextZ;
+        count++;
     }
 
     // then look for points in decreasing z-order
     p = ear->prevZ;
 
-    while (p && p->z >= minZ) {
-        if (p != ear->prev && p != ear->next && pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) &&
-            area(p->prev, p, p->next) >= 0)
-            return false;
+    while (p && p->z >= minZ && !found) {
+        found = p != ear->prev && p != ear->next && pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y) &&
+                area(p->prev, p, p->next) >= 0;
         p = p->prevZ;
+        count++;
     }
+    spend(count);
 
-    return true;
+    return !found;
 }
 
 // go through all polygon nodes and cure small local self-intersections
@@ -419,11 +435,12 @@ typename Earcut<N>::Node* Earcut<N>::cureLocalIntersections(Node* start) {
 // try splitting polygon into two and triangulate them independently
 template <typename N>
 void Earcut<N>::splitEarcut(Node* start) {
+    if (++splits > maxSplits) steps = 0;
     // look for a valid diagonal that divides the polygon into two
     Node* a = start;
     do {
         Node* b = a->next->next;
-        while (b != a->prev) {
+        while (b != a->prev && steps) {
             if (a->i != b->i && isValidDiagonal(a, b)) {
                 // split the polygon in two by the diagonal
                 Node* c = splitPolygon(a, b);
@@ -440,7 +457,7 @@ void Earcut<N>::splitEarcut(Node* start) {
             b = b->next;
         }
         a = a->next;
-    } while (a != start);
+    } while (a != start && steps);
 }
 
 // link every hole into the outer loop, producing a single-ring polygon without holes
@@ -460,7 +477,7 @@ typename Earcut<N>::Node* Earcut<N>::eliminateHoles(const Polygon& points, Node*
     std::sort(queue.begin(), queue.end(), [](const Node* a, const Node* b) { return a->x < b->x; });
 
     // process holes from left to right
-    for (size_t i = 0; i < queue.size(); i++) {
+    for (size_t i = 0; i < queue.size() && steps; i++) {
         outerNode = eliminateHole(queue[i], outerNode);
     }
 
@@ -505,6 +522,7 @@ typename Earcut<N>::Node* Earcut<N>::findHoleBridge(Node* hole, Node* outerNode)
             }
         }
         p = p->next;
+        spend(1);
     } while (p != outerNode);
 
     if (!m) return 0;
@@ -556,6 +574,7 @@ void Earcut<N>::indexCurve(Node* start) {
         p->prevZ = p->prev;
         p->nextZ = p->next;
         p = p->next;
+        spend(1);
     } while (p != start);
 
     p->prevZ->nextZ = nullptr;
@@ -735,6 +754,7 @@ template <typename N>
 bool Earcut<N>::intersectsPolygon(const Node* a, const Node* b) {
     const Node* p = a;
     do {
+        spend(1);
         if (p->i != a->i && p->next->i != a->i && p->i != b->i && p->next->i != b->i && intersects(p, p->next, a, b))
             return true;
         p = p->next;
@@ -826,6 +846,17 @@ template <typename N = uint32_t, typename Polygon>
 std::vector<N> earcut(const Polygon& poly) {
     mapbox::detail::Earcut<N> earcut;
     earcut(poly);
+    return std::move(earcut.indices);
+}
+
+/// @param[in,out] steps How many it may need, and how many are left. If that is 0 the result is empty.
+template <typename N = uint32_t, typename Polygon>
+std::vector<N> earcut(const Polygon& poly, std::size_t& steps) {
+    mapbox::detail::Earcut<N> earcut;
+    earcut.steps = steps;
+    if (steps) earcut(poly);
+    steps = earcut.steps;
+    if (!steps) return {};
     return std::move(earcut.indices);
 }
 }  // namespace mapbox

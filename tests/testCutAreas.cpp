@@ -1,6 +1,8 @@
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <QPainter>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -476,6 +478,38 @@ class TestCutAreas : public QObject {
             qInfo("%d pixels are different%s, %d without tolerance", missing, kind, differences(expected, actual));
             QVERIFY2(missing <= 10, qPrintable(QString("%1 pixels are different").arg(missing)));
         }
+    }
+
+    /** A small file is enough for an area that would take hours. The tile is built without it. */
+    void aComplexAreaDoesNotTakeLong_data() {
+        QTest::addColumn<bool>("tiles");
+        QTest::newRow("CPU") << false;
+        QTest::newRow("GPU") << true;
+    }
+    void aComplexAreaDoesNotTakeLong() {
+        QFETCH(bool, tiles);
+        static constexpr int zoom = 14;
+        /* it crosses itself nearly everywhere, that is the worst case */
+        QRandomGenerator random(1);
+        PointList ring;
+        for (int i = 0; i < 30000; i++) ring.push_back({random.bounded(4096), random.bounded(4096)});
+        VectorMap::Archive archive;
+        const TileAddress tile = VectorMap::tileAt(center, zoom);
+        archive.tile(tile) = VectorMap::layer(
+            {{VectorMap::Kind::Areas, {{"type", "poly_park"}}, {ring}},
+             {VectorMap::Kind::Areas, {{"type", "poly_park"}}, {{{0, 0}, {4096, 0}, {4096, 4096}, {0, 4096}}}}});
+        const QString path = m_dir.filePath(QString("complex %1.pmtiles").arg(QTest::currentDataTag()));
+        QVERIFY(archive.write(path));
+        const Map map = Map::open({.type = "pmtiles", .path = path});
+        const std::unique_ptr<Layout> layout = makeLayout("");
+        QVERIFY(map && layout);
+        QElapsedTimer time;
+        time.start();
+        const QImage image = draw(tiles, map, *layout);
+        qInfo("%lld ms", time.elapsed());
+        /* a lot more than it should be, other tests can run at the same time */
+        QCOMPARE_LT(time.elapsed(), 10000);
+        QCOMPARE(image.pixelColor(400, 300), fill);
     }
 
     void cleanupTestCase() { m_navit.stop(); }

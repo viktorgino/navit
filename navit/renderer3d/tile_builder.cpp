@@ -24,6 +24,7 @@
 #endif
 
 #include "core/attribute_type.h"
+#include "core/logging.h"
 #include "core/street_flags.h"
 #include "coord.h"
 #include "core/item_type.h"
@@ -35,6 +36,13 @@ using Position = std::array<double, 2>; /**< Relative to the south west corner o
 using Ring = std::vector<Position>;
 
 constexpr double default_building_height = 8; /**< In meters */
+
+/**
+ * How often the triangulation may look at a point, for an area and for all areas of a tile. A damaged area with some
+ * ten thousands of points could keep us busy for hours otherwise. This takes a few seconds at most. Real areas need
+ * less than a million, and all of a tile in London 2.3 million.
+ */
+constexpr std::size_t max_area_steps = 20'000'000, max_tile_steps = 100'000'000;
 
 struct BuildItem {
     int flags = 0;
@@ -177,6 +185,7 @@ class TileMesher {
         Ring points;
         std::vector<uint32_t> indices;
     };
+    std::size_t m_steps = max_tile_steps; /**< What is left of them */
     /** Polygons may be drawn more than once, by different elements */
     std::unordered_map<const BuildItem *, Triangles> m_triangles;
 
@@ -218,6 +227,19 @@ class TileMesher {
         }
     }
 
+    /** @return Nothing if it would take too long */
+    std::vector<uint32_t> cutIntoTriangles(const std::vector<Ring> &rings) {
+        const std::size_t limit = std::min(max_area_steps, m_steps);
+        std::size_t left = limit;
+        std::vector<uint32_t> ret = mapbox::earcut<uint32_t>(rings, left);
+        m_steps -= limit - left;
+        if (!left) {
+            static std::atomic<bool> reported = false;
+            if (!reported.exchange(true)) qCWarning(lcGraphics, "An area of the map is too complex, it is not drawn");
+        }
+        return ret;
+    }
+
     const Triangles &triangulate(const BuildItem &item) {
         const auto [it, inserted] = m_triangles.try_emplace(&item);
         Triangles &ret = it->second;
@@ -234,7 +256,7 @@ class TileMesher {
         };
         if (!add(item.points)) return ret;
         for (const Ring &hole : item.holes) add(hole);
-        ret.indices = mapbox::earcut<uint32_t>(rings);
+        ret.indices = cutIntoTriangles(rings);
         for (const Ring &ring : rings) ret.points.insert(ret.points.end(), ring.begin(), ring.end());
         return ret;
     }
@@ -398,7 +420,7 @@ class TileMesher {
             for (const Ring &hole : item.holes) {
                 if (hole.size() >= 3) rings.push_back(hole);
             }
-            const std::vector<uint32_t> indices = mapbox::earcut<uint32_t>(rings);
+            const std::vector<uint32_t> indices = cutIntoTriangles(rings);
             if (indices.empty()) continue;
 
             Ring points;
