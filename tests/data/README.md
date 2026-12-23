@@ -21,6 +21,17 @@
 - **Content:** Towns in two countries with the index of maptool, a district, streets (one with the same name in two towns), house numbers with interpolation in both directions, addresses that lack the direction of their street or belong to a street that has a similar name, POIs and a lake with an island. The members are compressed.
 - **Purpose:** Searching for addresses and points of interest, reading all kinds of items.
 
+## `routing/town.tar`
+
+- **License:** CC0-1.0, the town is invented (it is in the Atlantic, at 45.1 N 30 W)
+- **Source:** `routing/town.osm`, which has a drawing of the town. `routing/make_town.py` makes the file with the programs of Valhalla 3.9.3, always with the same content. It has data for cars only.
+- **Content:** Four tiles on three levels, the border between two of them goes through the town. A one-way street and an island without a connection to the town.
+- **Purpose:** `test_valhalla` calculates routes in it, and makes damaged copies of it.
+
+### Real routing data
+
+`realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.
+
 ## `prompts/<language>.txt`
 
 What Navit says and shows in English, German, French and Hungarian, written by `test_prompts` for a route that is made in the test, and for all situations. They are for people who speak the language: read them after a change of the sentences in `po/` or `core/prompt_builder.cpp`. `NAVIT_UPDATE_GOLDEN=1` writes them again. To add a language, translate all of the sentences and add it to the lists in `testPrompts.cpp`.

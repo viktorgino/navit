@@ -1,0 +1,432 @@
+#include <QElapsedTimer>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QtEndian>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <numbers>
+#include <thread>
+#include <vector>
+
+#include "NavitRoutingPlugin.h"
+#include "core/plugin_registry.h"
+
+namespace {
+
+using Status = RoutingAnswer::Status;
+
+/* Places in the town of data/routing/town.osm, it has a drawing of it */
+constexpr GeoCoord harbour_west{45.09, -30.03};
+constexpr GeoCoord church_north{45.11, -29.99};
+constexpr GeoCoord island_west{45.10, -29.81}, island_east{45.10, -29.80};
+
+constexpr quint64 town_dataset = 20261101;
+
+const QString town_path = QStringLiteral(NAVIT_TEST_DATA_DIR "/routing/town.tar");
+
+double distance(const GeoCoord &a, const GeoCoord &b) {
+    constexpr double meters = 6378137 * std::numbers::pi / 180;
+    const double lat = (b.lat - a.lat) * meters;
+    const double lng = (b.lng - a.lng) * meters * std::cos((a.lat + b.lat) / 2 * std::numbers::pi / 180);
+    return std::hypot(lat, lng);
+}
+
+double length(const std::vector<GeoCoord> &line) {
+    double ret = 0;
+    for (std::size_t i = 1; i < line.size(); i++) ret += distance(line[i - 1], line[i]);
+    return ret;
+}
+
+bool nearly_equal(double a, double b, double part = 0.01) { return std::abs(a - b) <= part * std::abs(b); }
+
+/* The positions in the file. Its index is in the second block, with 16 bytes for each tile. */
+constexpr qsizetype index_start = 512;
+
+struct Entry {
+    qsizetype position; /**< Of the entry */
+    qsizetype offset;   /**< Of the tile */
+    qsizetype size;
+};
+
+Entry entry(const QByteArray &file, int number) {
+    const qsizetype position = index_start + 16 * number;
+    return {
+        position, static_cast<qsizetype>(qFromLittleEndian<quint64>(file.constData() + position)),
+        static_cast<qsizetype>(qFromLittleEndian<quint32>(file.constData() + position + 12))};
+}
+
+template <class T>
+void put(QByteArray &file, qsizetype position, T value) {
+    qToLittleEndian<T>(value, file.data() + position);
+}
+
+/* Parts of the header of a tile: the version is a text with 16 bytes, then there is the number of the build */
+constexpr qsizetype version_offset = 16, dataset_offset = 32, header_size = 272;
+
+}  // namespace
+
+class TestValhalla : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    NavitRoutingFactory *m_factory = nullptr;
+    std::unique_ptr<NavitRoutingData> m_town;
+
+    std::unique_ptr<NavitRoutingData> openTown() const {
+        QString error;
+        auto ret = m_factory->open({town_path, town_dataset}, &error);
+        if (!ret) qWarning().noquote() << error;
+        return ret;
+    }
+
+    /** What the user would see for a file, empty if it can be opened */
+    QString openError(const QString &path, std::optional<quint64> dataset = std::nullopt) const {
+        QString error;
+        return m_factory->open({path, dataset}, &error) ? QString() : error;
+    }
+
+    QString write(const QByteArray &data) const {
+        const QString path = m_dir.filePath("changed.tar");
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size()) return {};
+        return path;
+    }
+
+   private slots:
+    void initTestCase();
+    void opens();
+    void calculates();
+    void respectsOneWayStreets();
+    void goesThroughPlaces();
+    void describesProblems_data();
+    void describesProblems();
+    void needsTwoPlaces();
+    void goesOnAfterErrors();
+    void cancels();
+    void cancelsFromOtherThread();
+    void worksInTwoThreads();
+    void refusesDamagedFiles_data();
+    void refusesDamagedFiles();
+    void refusesOtherFiles();
+    void realData_data();
+    void realData();
+};
+
+void TestValhalla::initTestCase() {
+    QVERIFY(m_dir.isValid());
+    QVERIFY(PluginRegistry::instance().add("routing_valhalla"));
+    m_factory = PluginRegistry::instance().find<NavitRoutingFactory>("valhalla");
+    QVERIFY(m_factory);
+    m_town = openTown();
+    QVERIFY(m_town);
+}
+
+void TestValhalla::opens() {
+    const RoutingDataInfo info = m_town->info();
+    QCOMPARE(info.version, "3.9.3");
+    QCOMPARE(info.dataset, town_dataset);
+    QCOMPARE(info.tiles, 4);
+
+    /* the name of the file doesn't have to be in the code page of Windows */
+    const QString path = m_dir.filePath(QString::fromUtf8("Straßen 道路.tar"));
+    QVERIFY(QFile::copy(town_path, path));
+    QCOMPARE(openError(path), QString());
+}
+
+void TestValhalla::calculates() {
+    const RoutingAnswer answer = m_town->calculate({{harbour_west, church_north}});
+    QCOMPARE(answer.error, QString());
+    QCOMPARE(answer.status, Status::Done);
+    QCOMPARE(
+        answer.streets,
+        QStringList({"Harbour Road", "Station Road", "Main Street", QString::fromUtf8("Rue de l'Église")}));
+    const std::vector<GeoCoord> corners{harbour_west, {45.09, -30.01}, {45.10, -30.01}, {45.10, -29.99}, church_north};
+    QVERIFY2(nearly_equal(answer.length, length(corners)), qPrintable(QString::number(answer.length)));
+    QVERIFY2(nearly_equal(length(answer.line), length(corners)), qPrintable(QString::number(length(answer.line))));
+    QVERIFY(distance(answer.line.front(), harbour_west) < 5);
+    QVERIFY(distance(answer.line.back(), church_north) < 5);
+    for (const GeoCoord &corner : corners) {
+        QVERIFY(std::ranges::any_of(answer.line, [&](const GeoCoord &point) { return distance(point, corner) < 5; }));
+    }
+    /* between 30 and 60 km/h on average */
+    const double speed = answer.length / answer.duration * 3.6;
+    QVERIFY2(speed > 30 && speed < 60, qPrintable(QString::number(speed)));
+}
+
+void TestValhalla::respectsOneWayStreets() {
+    const RoutingAnswer answer = m_town->calculate({{church_north, harbour_west}});
+    QCOMPARE(answer.status, Status::Done);
+    QCOMPARE(answer.streets, QStringList({QString::fromUtf8("Rue de l'Église"), "Mill Lane", "Harbour Road"}));
+    const double expected = length({church_north, {45.10, -29.99}, {45.09, -30.01}, harbour_west});
+    QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
+}
+
+void TestValhalla::goesThroughPlaces() {
+    const GeoCoord station_north{45.11, -30.01}, crossing{45.10, -30.01}, harbour_east{45.09, -30.01};
+    const RoutingAnswer answer = m_town->calculate({{harbour_west, station_north, church_north}});
+    QCOMPARE(answer.status, Status::Done);
+    /* there and back again in Station Road */
+    const double expected =
+        length({harbour_west, harbour_east, station_north, crossing, {45.10, -29.99}, church_north});
+    QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
+    QVERIFY2(nearly_equal(length(answer.line), expected), qPrintable(QString::number(length(answer.line))));
+}
+
+void TestValhalla::describesProblems_data() {
+    QTest::addColumn<GeoCoord>("start");
+    QTest::addColumn<GeoCoord>("destination");
+    QTest::addColumn<QString>("profile");
+    QTest::addColumn<QString>("error");
+
+    const char *no_street = "There is no street near the start or the destination in the routing data.";
+    const char *no_profile = "There is no routing data for this vehicle.";
+    QTest::newRow("destination outside") << harbour_west << GeoCoord{45.5, -30.0} << "car" << no_street;
+    QTest::newRow("start outside") << GeoCoord{51.48, -3.18} << harbour_west << "car" << no_street;
+    QTest::newRow("no coordinates") << GeoCoord{1000, 1000} << harbour_west << "car"
+                                    << "The route can't be calculated.";
+    QTest::newRow("not a number") << GeoCoord{std::nan(""), 0} << harbour_west << "car"
+                                  << "The route can't be calculated.";
+    QTest::newRow("island") << harbour_west << island_west << "car" << "There is no route to the destination.";
+    /* Valhalla would find a route for it, but only on streets for cars */
+    QTest::newRow("profile without data") << harbour_west << church_north << "pedestrian" << no_profile;
+    QTest::newRow("unknown profile") << harbour_west << church_north << "submarine" << no_profile;
+}
+
+void TestValhalla::describesProblems() {
+    QFETCH(GeoCoord, start);
+    QFETCH(GeoCoord, destination);
+    QFETCH(QString, profile);
+    const RoutingAnswer answer = m_town->calculate({{start, destination}, profile});
+    QCOMPARE(answer.status, Status::Failed);
+    QTEST(answer.error, "error");
+    QVERIFY(answer.line.empty());
+}
+
+void TestValhalla::needsTwoPlaces() {
+    for (const std::vector<GeoCoord> &places : {std::vector<GeoCoord>{}, {harbour_west}}) {
+        const RoutingAnswer answer = m_town->calculate({places});
+        QCOMPARE(answer.status, Status::Failed);
+        QCOMPARE(answer.error, "The route needs a start and a destination.");
+    }
+}
+
+/** The same engine is used again, so nothing of the last request can be left in it */
+void TestValhalla::goesOnAfterErrors() {
+    const RoutingAnswer before = m_town->calculate({{harbour_west, church_north}});
+    QCOMPARE(m_town->calculate({{harbour_west, island_west}}).status, Status::Failed);
+    QCOMPARE(m_town->calculate({{island_east, island_west}}).streets, QStringList("Island Road"));
+    const RoutingAnswer after = m_town->calculate({{harbour_west, church_north}});
+    QCOMPARE(after.status, Status::Done);
+    QCOMPARE(after.length, before.length);
+    QCOMPARE(after.streets, before.streets);
+}
+
+void TestValhalla::cancels() {
+    std::atomic<bool> canceled = true;
+    const RoutingAnswer answer = m_town->calculate({{harbour_west, church_north}}, &canceled);
+    QCOMPARE(answer.status, Status::Canceled);
+    QCOMPARE(answer.error, QString());
+    QVERIFY(answer.line.empty());
+
+    canceled = false;
+    QCOMPARE(m_town->calculate({{harbour_west, church_north}}, &canceled).status, Status::Done);
+}
+
+void TestValhalla::cancelsFromOtherThread() {
+    std::atomic<bool> canceled = false, wrong = false;
+    std::atomic<int> done = 0;
+    std::thread thread([&] {
+        while (true) {
+            const RoutingAnswer answer = m_town->calculate({{harbour_west, church_north}}, &canceled);
+            if (answer.status == Status::Canceled) return;
+            if (answer.status != Status::Done) {
+                wrong = true;
+                return;
+            }
+            done++;
+        }
+    });
+    QTRY_VERIFY(done > 0 || wrong);
+    canceled = true;
+    thread.join();
+    QVERIFY(!wrong);
+}
+
+void TestValhalla::worksInTwoThreads() {
+    std::atomic<int> right = 0;
+    constexpr int count = 200;
+    const auto calculate = [&](const GeoCoord &start, const GeoCoord &destination) {
+        const RoutingAnswer expected = m_town->calculate({{start, destination}});
+        for (int i = 0; i < count; i++) {
+            const RoutingAnswer answer = m_town->calculate({{start, destination}});
+            if (answer.status == Status::Done && answer.length == expected.length && answer.streets == expected.streets)
+                right++;
+        }
+    };
+    std::thread one(calculate, harbour_west, church_north);
+    std::thread two(calculate, church_north, harbour_west);
+    one.join();
+    two.join();
+    QCOMPARE(right.load(), 2 * count);
+}
+
+void TestValhalla::refusesDamagedFiles_data() {
+    using Change = std::function<void(QByteArray &)>;
+    QTest::addColumn<Change>("change");
+    QTest::addColumn<QString>("error");
+    const auto add = [](const char *name, const char *error, const Change &change) {
+        QTest::newRow(name) << change << error;
+    };
+    const char *no_data = "This is not a file with routing data.";
+    const char *damaged = "The routing data is damaged.";
+    const char *version = "The routing data is for another version of Navit.";
+    const char *dataset = "The routing data doesn't belong to this map.";
+
+    add("empty", no_data, [](QByteArray &file) { file.clear(); });
+    add("shorter than a block", no_data, [](QByteArray &file) { file.truncate(100); });
+    add("not a tar file", no_data, [](QByteArray &file) { file.fill('x'); });
+    add("no index", no_data, [](QByteArray &file) { file.remove(0, 2 * 512); });
+    add("other name of the index", no_data, [](QByteArray &file) { file[0] = 'x'; });
+    add("empty index", no_data, [](QByteArray &file) { file.replace(124, 11, "00000000000"); });
+    add("part of an entry", no_data, [](QByteArray &file) { file.replace(124, 11, "00000000101"); });
+    add("index has no number as size", no_data, [](QByteArray &file) { file.replace(124, 11, "0000000009x"); });
+    add("index is longer than the file", damaged, [](QByteArray &file) { file.replace(124, 11, "00000100000"); });
+    add("index with too many tiles", "The routing data is too large.",
+        [](QByteArray &file) { file.replace(124, 11, "77777777760"); });
+    add("only the index", damaged, [](QByteArray &file) { file.truncate(1024); });
+    add("truncated in the index", damaged, [](QByteArray &file) { file.truncate(520); });
+    add("truncated in the last tile", damaged,
+        [](QByteArray &file) { file.truncate(entry(file, 3).offset + entry(file, 3).size - 1); });
+    add("tile is behind the end", damaged,
+        [](QByteArray &file) { put<quint64>(file, entry(file, 1).position, 1 << 30); });
+    add("tile is far behind the end", damaged,
+        [](QByteArray &file) { put<quint64>(file, entry(file, 1).position, ~quint64{511}); });
+    add("tile is in the index", damaged, [](QByteArray &file) { put<quint64>(file, entry(file, 1).position, 512); });
+    add("tile doesn't start at a block", damaged,
+        [](QByteArray &file) { put<quint64>(file, entry(file, 1).position, entry(file, 1).offset + 8); });
+    add("tiles overlap", damaged, [](QByteArray &file) {
+        put<quint32>(file, entry(file, 0).position + 12, entry(file, 1).offset - entry(file, 0).offset + 1);
+    });
+    add("same place twice", damaged,
+        [](QByteArray &file) { put<quint64>(file, entry(file, 1).position, entry(file, 0).offset); });
+    add("same tile twice", damaged, [](QByteArray &file) {
+        for (int i = 0; i < 4; i++) file[entry(file, 1).position + 8 + i] = file[entry(file, 0).position + 8 + i];
+    });
+    add("level that doesn't exist", damaged,
+        [](QByteArray &file) { put<quint32>(file, entry(file, 0).position + 8, 5); });
+    add("number that doesn't exist", damaged,
+        [](QByteArray &file) { put<quint32>(file, entry(file, 0).position + 8, 0x1ffffff << 3); });
+    add("other number than in the tile", damaged,
+        [](QByteArray &file) { put<quint32>(file, entry(file, 0).position + 8, 9 << 3); });
+    add("tile is smaller than its header", damaged,
+        [](QByteArray &file) { put<quint32>(file, entry(file, 0).position + 12, header_size - 1); });
+    add("other size than in the tile", damaged,
+        [](QByteArray &file) { put<quint32>(file, entry(file, 0).position + 12, entry(file, 0).size - 8); });
+    add("tile without content", damaged,
+        [](QByteArray &file) { file.replace(entry(file, 2).offset, header_size, QByteArray(header_size, '\0')); });
+    add("version 2", version, [](QByteArray &file) {
+        for (int i = 0; i < 4; i++) file.replace(entry(file, i).offset + version_offset, 5, "2.9.3");
+    });
+    add("version 30", version, [](QByteArray &file) {
+        for (int i = 0; i < 4; i++) file.replace(entry(file, i).offset + version_offset, 6, "30.9.3");
+    });
+    add("version without an end", version,
+        [](QByteArray &file) { file.replace(entry(file, 0).offset + version_offset, 16, QByteArray(16, 'x')); });
+    add("one tile has another version", damaged,
+        [](QByteArray &file) { file.replace(entry(file, 2).offset + version_offset, 5, "3.9.4"); });
+    add("one tile is from another build", dataset,
+        [](QByteArray &file) { put<quint64>(file, entry(file, 2).offset + dataset_offset, 7); });
+}
+
+void TestValhalla::refusesDamagedFiles() {
+    QFETCH(std::function<void(QByteArray &)>, change);
+    QFile town(town_path);
+    QVERIFY(town.open(QIODevice::ReadOnly));
+    QByteArray data = town.readAll();
+    QCOMPARE(entry(data, 0).offset, 1536); /* the file is as expected */
+    change(data);
+    const QString path = write(data);
+    QVERIFY(!path.isEmpty());
+    QTEST(openError(path), "error");
+}
+
+void TestValhalla::refusesOtherFiles() {
+    const QString missing = "The file with the routing data is missing.";
+    QCOMPARE(openError(m_dir.path()), missing);
+    QCOMPARE(openError(m_dir.filePath("nothing.tar")), missing);
+    QCOMPARE(openError(QString()), missing);
+    QCOMPARE(openError(NAVIT_TEST_DATA_DIR "/search_test.bin"), "This is not a file with routing data.");
+    QCOMPARE(openError(town_path, town_dataset + 1), "The routing data doesn't belong to this map.");
+    QVERIFY(!m_factory->open({town_path, 1}, nullptr));
+}
+
+/** Routes in a real file, see tests/data/README.md. Run it with the name of one route to measure the first one. */
+void TestValhalla::realData_data() {
+    QTest::addColumn<GeoCoord>("start");
+    QTest::addColumn<GeoCoord>("destination");
+    QFile file(qEnvironmentVariable("NAVIT_TEST_ROUTES"));
+    if (file.fileName().isEmpty() || !file.open(QIODevice::ReadOnly)) return;
+    while (!file.atEnd()) {
+        const QList<QByteArray> parts = file.readLine().trimmed().split(';');
+        if (parts.size() != 5 || parts[0].startsWith('#')) continue;
+        QTest::newRow(parts[0].constData())
+            << GeoCoord{parts[1].toDouble(), parts[2].toDouble()} << GeoCoord{parts[3].toDouble(), parts[4].toDouble()};
+    }
+}
+
+void TestValhalla::realData() {
+    const QString path = qEnvironmentVariable("NAVIT_TEST_ROUTING_DATA");
+    if (path.isEmpty()) QSKIP("NAVIT_TEST_ROUTING_DATA isn't set");
+    QFETCH(GeoCoord, start);
+    QFETCH(GeoCoord, destination);
+    QElapsedTimer timer;
+    const auto milliseconds = [&] { return static_cast<double>(timer.nsecsElapsed()) / 1e6; };
+
+    timer.start();
+    QString error;
+    const auto data = m_factory->open({path}, &error);
+    QVERIFY2(data, qPrintable(error));
+    const double opened = milliseconds();
+    timer.start();
+    const RoutingAnswer answer = data->calculate({{start, destination}});
+    const double first = milliseconds();
+    QCOMPARE(answer.error, QString());
+    timer.start();
+    QCOMPARE(data->calculate({{start, destination}}).length, answer.length);
+    const double again = milliseconds();
+
+    /* another thread stops it after a third of the time */
+    std::atomic<bool> canceled = false;
+    Status status = Status::Failed;
+    std::thread thread([&] { status = data->calculate({{start, destination}}, &canceled).status; });
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(again / 3));
+    timer.start();
+    canceled = true;
+    thread.join();
+    const double stopped = milliseconds();
+    QVERIFY(status != Status::Failed);
+
+    const RoutingDataInfo info = data->info();
+    qInfo().noquote() << QStringLiteral(
+                             "%1 km, %2 min, %3 points; open %4 ms (%5 tiles, version %6, dataset %7), first %8 ms, "
+                             "again %9 ms, ")
+                             .arg(answer.length / 1000, 0, 'f', 3)
+                             .arg(answer.duration / 60, 0, 'f', 1)
+                             .arg(answer.line.size())
+                             .arg(opened, 0, 'f', 1)
+                             .arg(info.tiles)
+                             .arg(info.version)
+                             .arg(info.dataset)
+                             .arg(first, 0, 'f', 1)
+                             .arg(again, 0, 'f', 1)
+                      << (status == Status::Canceled ? "canceled" : "done") << stopped << "ms after the request";
+}
+
+QTEST_GUILESS_MAIN(TestValhalla)
+#include "testValhalla.moc"

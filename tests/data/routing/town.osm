@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented town in the middle of the Atlantic. 0.01 degrees are 1113 m to the north and 786 m to the east. The
+     tiles of the routing data have a border at 30 degrees west, it goes through the town.
+
+       45.11              |          Rue de l'Église
+                          |                |
+       45.10  ==== Main Street ===========+====          - Island Road -
+                          |  Station   /
+       45.09  - Harbour Road -+ Mill Lane (only to the west)
+                30.03    30.01     29.99                 29.80 W
+-->
+<osm version="0.6" generator="navit-test">
+  <node id="1" lat="45.090" lon="-30.030"/>
+  <node id="2" lat="45.090" lon="-30.010"/>
+  <node id="3" lat="45.100" lon="-30.040"/>
+  <node id="4" lat="45.100" lon="-30.010"/>
+  <node id="5" lat="45.100" lon="-29.990"/>
+  <node id="6" lat="45.100" lon="-29.980"/>
+  <node id="7" lat="45.110" lon="-30.010"/>
+  <node id="8" lat="45.110" lon="-29.990"/>
+  <node id="9" lat="45.100" lon="-29.810"/>
+  <node id="10" lat="45.100" lon="-29.800"/>
+  <way id="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Harbour Road"/>
+  </way>
+  <way id="2">
+    <nd ref="2"/>
+    <nd ref="4"/>
+    <nd ref="7"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Station Road"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="3">
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Main Street"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="4">
+    <nd ref="5"/>
+    <nd ref="8"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Rue de l'Église"/>
+  </way>
+  <way id="5">
+    <nd ref="5"/>
+    <nd ref="2"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Mill Lane"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="6">
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Island Road"/>
+  </way>
+</osm>

@@ -78,6 +78,15 @@ if(NAVIT_ENABLE_TRAFFIC)
     navit_add_test(test_traffic testTraffic.cpp)
 endif()
 
+if(NAVIT_ENABLE_VALHALLA)
+    navit_add_test(test_valhalla testValhalla.cpp)
+    # Protozero is partly under the Apache License 2.0, and Navit can't be combined with that. The library is checked
+    # after it was built, this checks the files of Navit.
+    add_test(NAME test_valhalla_headers
+             COMMAND ${CMAKE_COMMAND} -DBUILD=${CMAKE_BINARY_DIR} -DNINJA=${CMAKE_MAKE_PROGRAM} -P
+                     ${CMAKE_SOURCE_DIR}/cmake/valhalla/check_headers.cmake)
+endif()
+
 navit_add_test(test_file testFile.cpp)
 target_link_libraries(test_file PRIVATE ZLIB::ZLIB)
 
