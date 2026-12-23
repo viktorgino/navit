@@ -56,6 +56,8 @@ navit_add_test(test_map_drivers testMapDrivers.cpp ../navit/map/pmtiles/tile_add
 target_link_libraries(test_map_drivers PRIVATE ZLIB::ZLIB)
 navit_add_test(test_pmtiles testPmtiles.cpp ../navit/map/pmtiles/tile_address.cpp ../navit/map/pmtiles/vector_tile.cpp)
 target_link_libraries(test_pmtiles PRIVATE ZLIB::ZLIB)
+navit_add_test(test_region_package testRegionPackage.cpp ../navit/map/pmtiles/tile_address.cpp)
+target_link_libraries(test_region_package PRIVATE ZLIB::ZLIB)
 navit_add_test(test_search testSearch.cpp)
 navit_add_test(test_plugins testPlugins.cpp)
 navit_add_test(test_transform testTransform.cpp)

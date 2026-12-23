@@ -1,0 +1,537 @@
+/**
+ * @file
+ * @brief Reads the folders of map packages: their description, and which files can be used
+ *
+ * `survivesDamage` always reads the same damaged descriptions. To look for more, for example with AddressSanitizer:
+ *
+ * - `NAVIT_TEST_FUZZ_SECONDS`: how long to go on with other ones
+ * - `NAVIT_TEST_FUZZ_SEED`: a number, so that several processes don't do the same
+ */
+
+#include <QElapsedTimer>
+#include <QRandomGenerator>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <cmath>
+
+#include "core/map_set.h"
+#include "core/region_package.h"
+#include "map_fixture.h"
+#include "package_folder.h"
+
+class TestRegionPackage : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    int m_folders = 0;
+
+    QString newFolder() { return m_dir.filePath(QString("package%1").arg(m_folders++)); }
+    MapOptions write(const PackageFolder &package) {
+        const QString folder = newFolder();
+        return package.write(folder) ? MapOptions{.type = "package", .path = folder} : MapOptions{};
+    }
+
+    /** A Navit that has a library for routes, unlike the one that is built usually */
+    static RegionPackageReader reader() {
+        return {.navit = QVersionNumber(0, 6, 0), .valhalla = QVersionNumber(3, 9, 3)};
+    }
+    RegionPackageResult read(const PackageFolder &package) {
+        return RegionPackage::open(write(package).path, reader());
+    }
+
+   private slots:
+    void initTestCase() {
+        /* the names are the ones for the language of the user */
+        qputenv("LC_ALL", "C");
+        QVERIFY(m_dir.isValid() && MapFixture::init());
+    }
+
+#pragma region Description
+
+    void readsTheDescription() {
+        PackageFolder folder;
+        const MapOptions options = write(folder);
+        const RegionPackageResult result = RegionPackage::open(options.path + '/', reader());
+        QVERIFY2(result.package, qPrintable(result.error));
+        QVERIFY(result.error.isEmpty());
+        const RegionPackage &package = *result.package;
+        QCOMPARE(package.problem, QString());
+        QCOMPARE(package.region, "xx-one");
+        QCOMPARE(package.name(), "Testland");
+        QCOMPARE(package.build, 2026110101);
+        QVERIFY(!package.complete);
+        QCOMPARE(package.area.size(), 1u);
+        QCOMPARE(package.area[0].size(), 1u);
+        QCOMPARE(package.area[0][0].size(), 5u);
+        QVERIFY(package.area[0][0][1] == (GeoCoord{.lat = 48, .lng = 12}));
+        QCOMPARE(package.attribution.size(), 1u);
+        QCOMPARE(package.attribution[0].text, QString::fromUtf8("© OpenStreetMap contributors"));
+        QCOMPARE(package.attribution[0].licence, "ODbL-1.0");
+
+        QCOMPARE(package.tiles.path, options.path + "/tiles.pmtiles");
+        QCOMPARE(package.tiles.size, folder.tiles.size());
+        QVERIFY(package.search);
+        QCOMPARE(package.search->path, options.path + "/search.sqlite");
+        QCOMPARE(package.search->normaliser, 1);
+        QVERIFY(package.routing);
+        QCOMPARE(package.routing->path, options.path + "/routing.tar");
+        QVERIFY(package.routing->version == (RegionPackage::Version{1, 0}));
+        QCOMPARE(package.routing->variant, "car");
+        QCOMPARE(package.routing->profiles, QStringList({"car", "truck"}));
+        QCOMPARE(package.routing->dataset, 14339399306);
+        QVERIFY(!package.routing->joins);
+        QCOMPARE(package.routing->engine, QVersionNumber(3, 9, 3));
+    }
+
+    void hasANameForEachLanguage() {
+        const RegionPackageResult result = read(PackageFolder());
+        QVERIFY(result.package);
+        const auto name = [&](const QStringList &languages) { return result.package->name(languages); };
+        QCOMPARE(name({"de"}), "Land Testland");
+        QCOMPARE(name({"de_AT"}), "Land Testland");
+        QCOMPARE(name({"pt_BR"}), "Terra");
+        QCOMPARE(name({"pt"}), "Testland");
+        QCOMPARE(name({"cy_GB", "de"}), "Land Testland");
+        QCOMPARE(name({"C"}), "Testland");
+        QCOMPARE(name({}), "Testland");
+    }
+
+    /** What was added later isn't in the way */
+    void readsNewerMinorVersions() {
+        PackageFolder folder;
+        folder.set("version", "1.1").set("signature_hint", QJsonArray{1, 2});
+        folder.set("edge", "complete").set("parts.0.version", "1.7").set("parts.0.colours", 5);
+        folder.set("parts.2.joins", true).set("parts.2.profiles", QJsonArray{"car", "hovercraft"});
+        QJsonObject other = folder.get("parts.2").toObject();
+        other["variant"] = "boats"; /* with nothing else that can be understood */
+        other["installed"] = "../../boats.tar";
+        folder.set("parts.3", other);
+        folder.set("parts.4", QJsonObject{{"part", "voices"}, {"installed", QJsonObject{{"name", "../../secret"}}}});
+        const RegionPackageResult result = read(folder);
+        QVERIFY2(result.package, qPrintable(result.error));
+        QCOMPARE(result.package->problem, QString());
+        QVERIFY(result.package->complete);
+        QVERIFY(result.package->tiles.version == (RegionPackage::Version{1, 7}));
+        QVERIFY(result.package->routing && result.package->routing->joins);
+        QCOMPARE(result.package->routing->profiles, QStringList{"car"});
+    }
+
+    /** It is split there, no polygon goes over it */
+    void readsAnAreaAtTheDateLine() {
+        PackageFolder folder;
+        QJsonArray polygons;
+        for (const double side : {-1, 1}) {
+            const QJsonValue polygon = PackageFolder::area(
+                {{side * 180, -16}, {side * 178, -16}, {side * 178, -19}, {side * 180, -16}})["coordinates"][0];
+            polygons.append(polygon);
+        }
+        folder.set("area.coordinates", polygons).set("bounds", QJsonArray{178, -19, -178, -16});
+        const RegionPackageResult result = read(folder);
+        QVERIFY2(result.package, qPrintable(result.error));
+        QCOMPARE(result.package->area.size(), 2u);
+        QCOMPARE(result.package->area[0][0][0].lng, -180.0);
+        QCOMPARE(result.package->area[1][0][0].lng, 180.0);
+    }
+
+    void refusesOtherDescriptions_data() {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<QString>("error");
+        const QJsonValue nothing(QJsonValue::Undefined);
+        const auto damaged = [](const char *name, const QString &field, const QJsonValue &value, const char *place) {
+            QTest::newRow(name) << field << value << QString("Testland: its description is damaged (%1)").arg(place);
+        };
+        damaged("another format", "format", "something", "format");
+        damaged("no version", "version", nothing, "version");
+        damaged("number as version", "version", 1.0, "version");
+        damaged("version of one number", "version", "1", "version");
+        damaged("huge version", "version", "99999999999999999999.0", "version");
+        damaged("version before the first one", "version", "0.9", "version");
+        damaged("line break after the version", "version", "1.0\n", "version");
+        damaged("region with a path", "region", "../gb", "region");
+        damaged("long region", "region", QString(41, 'a'), "region");
+        damaged("build as text", "build", "2026110101", "build");
+        damaged("fraction as build", "build", 2026110101.5, "build");
+        damaged("negative build", "build", -2026110101, "build");
+        damaged("huge build", "build", 1e300, "build");
+        damaged("build without a number", "build", 20261101, "build");
+        damaged("no edge", "edge", nothing, "edge");
+        damaged("no version of Navit", "min_navit", nothing, "min_navit");
+        damaged("strange version of Navit", "min_navit", "new", "min_navit");
+        damaged("no area", "area", nothing, "area");
+        damaged("another kind of area", "area.type", "Polygon", "area");
+        damaged("area without polygons", "area.coordinates", QJsonArray(), "area");
+        damaged("area outside of the world", "area.coordinates.0.0.1.0", 190, "area");
+        damaged("latitude outside of the world", "area.coordinates.0.0.1.1", -90.5, "area");
+        damaged("text in the area", "area.coordinates.0.0.1.1", "48", "area");
+        damaged("number instead of a point", "area.coordinates.0.0.1", 48, "area");
+        damaged("line instead of a polygon", "area.coordinates.0.0", QJsonArray{QJsonArray{1, 2}}, "area");
+        QJsonArray points;
+        for (int i = 0; i < 2001; i++) points.append(QJsonArray{0.05 * i, 0});
+        damaged("too many points", "area.coordinates.0.0", points, "area");
+        damaged("dangerous address", "attribution.0.url", "file:///C:/Windows/calc.exe", "attribution");
+        damaged("no text of the attribution", "attribution.0.text", nothing, "attribution");
+        damaged("another kind of attribution", "attribution", "OpenStreetMap", "attribution");
+        damaged("no parts", "parts", nothing, "parts");
+        damaged("part without a name", "parts.1.part", nothing, "parts[1].part");
+        damaged("number instead of a part", "parts.1", 5, "parts[1]");
+        damaged("strange requirement", "parts.1.required", "maybe", "parts[1].required");
+        QJsonArray parts;
+        for (int i = 0; i < 17; i++) parts.append(QJsonObject{{"part", "other"}});
+        damaged("too many parts", "parts", parts, "parts");
+
+        QTest::newRow("no name") << "name" << nothing << "xx-one: its description is damaged (name)";
+        QTest::newRow("no English name") << "name.en" << nothing << "xx-one: its description is damaged (name)";
+        QTest::newRow("number as name") << "name.de" << QJsonValue(5) << "xx-one: its description is damaged (name)";
+        QTest::newRow("several lines") << "name.en" << QJsonValue("A\nB")
+                                       << "xx-one: its description is damaged (name)";
+        QTest::newRow("long name") << "name.en" << QJsonValue(QString(101, 'a'))
+                                   << "xx-one: its description is damaged (name)";
+
+        const QString too_old = "this version of Navit is too old";
+        QTest::newRow("major version") << "version" << QJsonValue("2.0") << "Testland: " + too_old;
+        QTest::newRow("needs a newer Navit")
+            << "min_navit" << QJsonValue("0.6.1") << "Testland: " + too_old + ", 0.6.1 is needed";
+        QTest::newRow("needs an unknown part")
+            << "parts.1" << QJsonValue(QJsonObject{{"part", "voices"}, {"required", true}})
+            << "Testland: " + too_old + " (voices)";
+
+        /* without the tiles there is no map */
+        QTest::newRow("major version of the tiles")
+            << "parts.0.version" << QJsonValue("2.0") << "Testland, map: " + too_old;
+        QTest::newRow("no tiles") << "parts.0" << nothing << "Testland, map: the file is missing";
+        QTest::newRow("tiles in another folder")
+            << "parts.0.installed.name" << QJsonValue("../tiles.pmtiles")
+            << "Testland, map: its description is damaged (parts[0].installed.name)";
+        QTest::newRow("tiles without a size") << "parts.0.installed.size" << nothing
+                                              << "Testland, map: its description is damaged (parts[0].installed.size)";
+        QTest::newRow("tiles that are too big")
+            << "parts.0.installed.size" << QJsonValue(65e9)
+            << "Testland, map: its description is damaged (parts[0].installed.size)";
+        QTest::newRow("wrong size of the tiles")
+            << "parts.0.installed.size" << QJsonValue(5) << "Testland, map: the file has the wrong size";
+        QTest::newRow("tiles twice") << "parts.1.part" << QJsonValue("tiles")
+                                     << "Testland, map: its description is damaged (parts[1].part)";
+    }
+    void refusesOtherDescriptions() {
+        QFETCH(QString, field);
+        QFETCH(QJsonValue, value);
+        QFETCH(QString, error);
+        const RegionPackageResult result = read(PackageFolder().set(field, value));
+        QVERIFY(!result.package);
+        QCOMPARE(result.error, error);
+    }
+
+    void refusesOtherFiles_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<bool>("isRead");
+        const QByteArray good = QJsonDocument(PackageFolder().manifest).toJson().trimmed();
+        const auto with = [&](const QByteArray &value) { return good.chopped(1) + ",\"new\":" + value + '}'; };
+        QTest::newRow("empty") << QByteArray() << false;
+        QTest::newRow("not JSON") << QByteArray("PMTiles\3") << false;
+        QTest::newRow("list") << QByteArray("[]") << false;
+        QTest::newRow("truncated") << good.first(good.size() / 2) << false;
+        QTest::newRow("not a number") << with("NaN") << false;
+        QTest::newRow("infinite number") << with("1e999") << false;
+        QTest::newRow("invalid UTF-8") << with("\"\xc3\x28\"") << false;
+        QTest::newRow("largest one") << good + QByteArray(1000000 - good.size(), ' ') << true;
+        QTest::newRow("too large") << good + QByteArray(1000001 - good.size(), ' ') << false;
+        QTest::newRow("as deep as allowed") << with(QByteArray(15, '[') + QByteArray(15, ']')) << true;
+        QTest::newRow("too deep") << with(QByteArray(16, '[') + QByteArray(16, ']')) << false;
+        QTest::newRow("far too deep") << QByteArray(500000, '[') << false;
+        QTest::newRow("brackets in a text") << with("\"\\\"[[[[[[[[[[[[[[[[[[[[\"") << true;
+    }
+    void refusesOtherFiles() {
+        QFETCH(QByteArray, json);
+        QFETCH(bool, isRead);
+        const QString folder = write(PackageFolder()).path;
+        QVERIFY(VectorMap::Archive::writeFile(folder + "/manifest.json", json));
+        const RegionPackageResult result = RegionPackage::open(folder, reader());
+        QCOMPARE(result.package != nullptr, isRead);
+        if (isRead) return;
+        /* there is no name that could be shown */
+        const QString name = m_dir.path().section('/', -1) + folder.sliced(m_dir.path().size());
+        QCOMPARE(result.error, name + ": its description is damaged (manifest.json)");
+    }
+
+    void refusesOtherFolders() {
+        QVERIFY(RegionPackage::open(m_dir.filePath("missing")).error.endsWith("there is no map in this folder"));
+        QVERIFY(RegionPackage::open(QString()).package == nullptr);
+        const QString folder = newFolder();
+        QVERIFY(QDir().mkpath(folder + "/manifest.json"));
+        QVERIFY(RegionPackage::open(folder).error.endsWith("there is no map in this folder"));
+    }
+
+#pragma endregion
+#pragma region Parts
+
+    /** The rest of the package can be used then, and there is one message */
+    void disablesOnlyThePart_data() {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<QString>("problem");
+        const QJsonValue nothing(QJsonValue::Undefined);
+        const QString too_old = "this version of Navit is too old";
+        const auto damaged = [](int part, const char *field) {
+            return QString("its description is damaged (parts[%1].%2)").arg(part).arg(field);
+        };
+        QTest::newRow("major version of the search") << "parts.1.version" << QJsonValue("2.0") << "search: " + too_old;
+        QTest::newRow("search without a version") << "parts.1.version" << nothing << "search: " + damaged(1, "version");
+        QTest::newRow("name with a path")
+            << "parts.1.installed.name" << QJsonValue("C:\\search.sqlite") << "search: " + damaged(1, "installed.name");
+        QTest::newRow("wrong size of the search")
+            << "parts.1.installed.size" << QJsonValue(117) << "search: the file has the wrong size";
+        QTest::newRow("search without rules")
+            << "parts.1.normaliser" << nothing << "search: " + damaged(1, "normaliser");
+
+        QTest::newRow("major version of the routes") << "parts.2.version" << QJsonValue("3.1") << "routes: " + too_old;
+        QTest::newRow("wrong size of the routes")
+            << "parts.2.installed.size" << QJsonValue(1) << "routes: the file has the wrong size";
+        QTest::newRow("another engine") << "parts.2.engine" << QJsonValue("graphhopper") << "routes: " + too_old;
+        QTest::newRow("strange version of the engine")
+            << "parts.2.engine_version" << QJsonValue(3.9) << "routes: " + damaged(2, "engine_version");
+        QTest::newRow("no variant") << "parts.2.variant" << nothing << "routes: " + damaged(2, "variant");
+        QTest::newRow("no profiles") << "parts.2.profiles" << nothing << "routes: " + damaged(2, "profiles");
+        QTest::newRow("strange profiles")
+            << "parts.2.profiles" << QJsonValue(QJsonArray{"car", 5}) << "routes: " + damaged(2, "profiles");
+        QTest::newRow("strange dataset") << "parts.2.dataset" << QJsonValue(-1) << "routes: " + damaged(2, "dataset");
+        QTest::newRow("strange joins") << "parts.2.joins" << QJsonValue("no") << "routes: " + damaged(2, "joins");
+    }
+    void disablesOnlyThePart() {
+        QFETCH(QString, field);
+        QFETCH(QJsonValue, value);
+        QFETCH(QString, problem);
+        PackageFolder folder;
+        folder.set(field, value);
+        const RegionPackageResult result = read(folder);
+        QVERIFY2(result.package, qPrintable(result.error));
+        QCOMPARE(result.package->problem, "Testland, " + problem);
+        const bool is_search = problem.startsWith("search");
+        QCOMPARE(result.package->search.has_value(), !is_search);
+        QCOMPARE(result.package->routing.has_value(), is_search);
+
+        /* unless the package makes no sense without it */
+        folder.set(is_search ? "parts.1.required" : "parts.2.required", true);
+        const RegionPackageResult refused = read(folder);
+        QVERIFY(!refused.package);
+        QCOMPARE(refused.error, "Testland, " + problem);
+    }
+
+    void looksAtTheFiles_data() {
+        QTest::addColumn<int>("file");
+        QTest::addColumn<QByteArray>("data");
+        QTest::addColumn<QString>("problem");
+        const PackageFolder folder;
+        QTest::newRow("no tiles") << 0 << QByteArray() << "map: the file is missing";
+        QTest::newRow("truncated tiles") << 0 << folder.tiles.chopped(1) << "map: the file has the wrong size";
+        QTest::newRow("damaged tiles") << 0 << QByteArray(folder.tiles.size(), 'x') << "map: the file is damaged";
+        QTest::newRow("no search") << 1 << QByteArray() << "search: the file is missing";
+        QTest::newRow("truncated search") << 1 << folder.search.chopped(1) << "search: the file has the wrong size";
+        QTest::newRow("damaged search") << 1 << QByteArray(folder.search.size(), 'x') << "search: the file is damaged";
+        QTest::newRow("no routes") << 2 << QByteArray() << "routes: the file is missing";
+        QTest::newRow("truncated routes") << 2 << folder.routing.chopped(1) << "routes: the file has the wrong size";
+        QTest::newRow("another file first")
+            << 2 << QByteArray(folder.routing).replace("index.bin", "0/000.gph") << "routes: the file is damaged";
+        QTest::newRow("not a tar") << 2 << QByteArray(folder.routing).replace("ustar", "other")
+                                   << "routes: the file is damaged";
+    }
+    void looksAtTheFiles() {
+        QFETCH(int, file);
+        QFETCH(QByteArray, data);
+        QFETCH(QString, problem);
+        PackageFolder folder;
+        (file == 0 ? folder.tiles : file == 1 ? folder.search : folder.routing) = data;
+        const RegionPackageResult result = read(folder);
+        QCOMPARE(result.package != nullptr, file != 0);
+        QCOMPARE(result.package ? result.package->problem : result.error, "Testland, " + problem);
+    }
+
+    void tellsAllProblemsAtOnce() {
+        PackageFolder folder;
+        folder.search.clear();
+        folder.set("parts.2.version", "2.0");
+        const RegionPackageResult result = read(folder);
+        QVERIFY(result.package && !result.package->search && !result.package->routing);
+        QCOMPARE(
+            result.package->problem, "Testland, search: the file is missing; routes: this version of Navit is too old");
+    }
+
+    /** The manifest has all of them, but only one is installed */
+    void findsTheVariantOfTheRoutes() {
+        PackageFolder folder;
+        QJsonObject all = folder.get("parts.2").toObject();
+        all["variant"] = "all";
+        all["profiles"] = QJsonArray{"car", "truck", "bicycle", "pedestrian"};
+        all["installed"] = QJsonObject{{"name", "routing.tar"}, {"size", folder.routing.size() + 512}};
+        folder.set("parts.3", all);
+        RegionPackageResult result = read(folder);
+        QVERIFY(result.package && result.package->routing);
+        QCOMPARE(result.package->routing->variant, "car");
+
+        PackageFolder bigger = folder;
+        bigger.routing += QByteArray(512, 'r');
+        result = read(bigger);
+        QVERIFY(result.package && result.package->routing);
+        QCOMPARE(result.package->routing->variant, "all");
+        QCOMPARE(result.package->routing->profiles.size(), 4);
+        /* the other one doesn't matter then */
+        result = read(bigger.set("parts.2.version", "2.0"));
+        QVERIFY(result.package && result.package->routing);
+        QCOMPARE(result.package->problem, QString());
+
+        /* a route for bicycles would be wrong if it isn't sure that there is data for it */
+        for (const int first : {2, 3}) {
+            PackageFolder same = folder;
+            same.set("parts.3.installed", folder.get("parts.2.installed"));
+            const QJsonValue car = same.get("parts.2"), other = same.get("parts.3");
+            same.set("parts.2", first == 2 ? car : other).set("parts.3", first == 2 ? other : car);
+            result = read(same);
+            QVERIFY(result.package && result.package->routing);
+            QCOMPARE(result.package->routing->variant, "car");
+        }
+    }
+
+    /** Who doesn't want routes shouldn't get a message at each start */
+    void canBeInstalledWithoutRoutes() {
+        PackageFolder folder;
+        folder.routing.clear();
+        const QString path = newFolder() + "/2026110101-none";
+        QVERIFY(folder.write(path));
+        const RegionPackageResult result = RegionPackage::open(path, reader());
+        QVERIFY(result.package && !result.package->routing);
+        QCOMPARE(result.package->problem, QString());
+    }
+
+    void checksTheVersionOfTheLibrary_data() {
+        QTest::addColumn<QString>("library");
+        QTest::addColumn<QString>("madeBy");
+        QTest::addColumn<QString>("oldest");
+        QTest::addColumn<QString>("problem");
+        const QString too_old = "Testland, routes: this version of Navit is too old", ok;
+        QTest::newRow("the same") << "3.9.3" << "3.9.3" << "3.9.0" << ok;
+        QTest::newRow("the oldest one") << "3.9.0" << "3.9.3" << "3.9.0" << ok;
+        QTest::newRow("without the last number") << "3.9" << "3.9.3" << "3.9.0" << ok;
+        QTest::newRow("too old") << "3.8.12" << "3.9.3" << "3.9.0" << too_old;
+        QTest::newRow("newer") << "3.11.0" << "3.9.3" << "3.9.0" << ok;
+        QTest::newRow("newer major version") << "4.0.0" << "3.9.3" << "3.9.0"
+                                             << "Testland, routes: the data is too old for this Navit";
+        QTest::newRow("older major version") << "3.9.3" << "4.0.0" << "3.9.0" << too_old;
+        QTest::newRow("no library") << QString() << "4.0.0" << "4.0.0" << ok;
+    }
+    void checksTheVersionOfTheLibrary() {
+        QFETCH(QString, library);
+        QFETCH(QString, madeBy);
+        QFETCH(QString, oldest);
+        QFETCH(QString, problem);
+        PackageFolder folder;
+        folder.set("parts.2.engine_version", madeBy).set("parts.2.engine_min", oldest);
+        RegionPackageReader navit = reader();
+        navit.valhalla.reset();
+        if (!library.isEmpty()) navit.valhalla = QVersionNumber::fromString(library);
+        const RegionPackageResult result = RegionPackage::open(write(folder).path, navit);
+        QVERIFY(result.package);
+        QCOMPARE(result.package->problem, problem);
+        QCOMPARE(result.package->routing.has_value(), problem.isEmpty());
+    }
+
+    void survivesDamage() {
+        const PackageFolder good;
+        const QString folder = write(good).path;
+        QByteArray json = QJsonDocument(good.manifest).toJson(QJsonDocument::Compact);
+        const int seconds = qEnvironmentVariableIntValue("NAVIT_TEST_FUZZ_SECONDS");
+        QRandomGenerator random(static_cast<quint32>(qEnvironmentVariableIntValue("NAVIT_TEST_FUZZ_SEED") + 1));
+        const auto any = [&](qsizetype size) { return random.bounded(static_cast<int>(std::max<qsizetype>(size, 1))); };
+        /* most changes of single bytes only make it unreadable, so there are also values that are allowed in JSON */
+        const QList<QByteArray> values{
+            "null",
+            "true",
+            "-1",
+            "0",
+            "1e308",
+            "-0.0",
+            "18446744073709551616",
+            "9223372036854775807",
+            "[]",
+            "{}",
+            "\"\"",
+            "\"\\u0000\"",
+            "\"\\ud800\"",
+            "\"../../x\"",
+            "\"1.1\"",
+            "\"tiles\"",
+            "\"routing\"",
+            "\"search\"",
+            "[[[[]]]]",
+            "\"" + QByteArray(3000, 'a') + "\"",
+            "[" + QByteArray("0,").repeated(3000) + "0]"};
+        const auto damage = [&](QByteArray data) {
+            for (int i = random.bounded(1, 4); i; i--) {
+                const qsizetype place = any(data.size());
+                if (random.bounded(3)) {
+                    /* from a colon or a comma to the next one */
+                    const qsizetype start = data.indexOf(':', place), comma = data.indexOf(',', start);
+                    if (start < 0 || comma < 0) continue;
+                    data.replace(start + 1, comma - start - 1, values[any(values.size())]);
+                    continue;
+                }
+                switch (random.bounded(5)) {
+                    case 0:
+                        data[place] = static_cast<char>(random.bounded(256));
+                        break;
+                    case 1:
+                        data.remove(place, random.bounded(1, 40));
+                        break;
+                    case 2:
+                        data.insert(place, data.mid(any(data.size()), 40));
+                        break;
+                    case 3:
+                        data[place] = "0123456789.-+eE\"[]{}:,\\"[random.bounded(23)];
+                        break;
+                    default:
+                        data.truncate(place);
+                }
+                if (data.isEmpty()) break;
+            }
+            return data;
+        };
+        int used = 0, refused = 0;
+        QElapsedTimer time;
+        time.start();
+        for (int i = 0; i < 500 || time.elapsed() < seconds * 1000; i++) {
+            const QByteArray data = damage(json);
+            QVERIFY(VectorMap::Archive::writeFile(folder + "/manifest.json", data));
+            const RegionPackageResult result = RegionPackage::open(folder, reader());
+            const auto context = [&] { return data.constData(); };
+            if (!result.package) {
+                refused++;
+                QVERIFY2(!result.error.isEmpty() && !result.error.contains('\n'), context());
+                continue;
+            }
+            used++;
+            const RegionPackage &package = *result.package;
+            QVERIFY2(!package.region.isEmpty() && !package.name().isEmpty() && package.build > 0, context());
+            QVERIFY2(package.tiles.path == folder + "/tiles.pmtiles", context());
+            QVERIFY2(package.tiles.size == good.tiles.size(), context());
+            QVERIFY2(!package.search || package.search->path == folder + "/search.sqlite", context());
+            QVERIFY2(!package.routing || package.routing->path == folder + "/routing.tar", context());
+            std::size_t points = 0;
+            for (const RegionPackage::Polygon &polygon : package.area) {
+                for (const std::vector<GeoCoord> &line : polygon) {
+                    points += line.size();
+                    for (const GeoCoord &p : line) QVERIFY2(std::abs(p.lng) <= 180 && std::abs(p.lat) <= 90, context());
+                }
+            }
+            QVERIFY2(points >= 4 && points <= 2000, context());
+        }
+        /* it has to come further than the parser in many cases */
+        QCOMPARE_GT(used, 50);
+        QCOMPARE_GT(refused, 50);
+        if (seconds) qInfo() << used << "packages were used and" << refused << "refused";
+    }
+
+#pragma endregion
+};
+
+QTEST_GUILESS_MAIN(TestRegionPackage)
+#include "testRegionPackage.moc"

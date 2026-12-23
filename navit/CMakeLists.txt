@@ -54,6 +54,8 @@ add_library(
     core/nmea.h
     core/nmea.cpp
     core/plugin_registry.cpp
+    core/region_package.h
+    core/region_package.cpp
     core/position.h
     core/position_vehicle.h
     core/position_vehicle.cpp
@@ -118,6 +120,13 @@ if(NAVIT_ENABLE_TRAFFIC)
     target_sources(navit_core PRIVATE core/traffic.h core/traffic.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_ENABLE_TRAFFIC=1)
 endif()
+
+# For the packages that need a newer version
+set_property(
+    SOURCE core/region_package.cpp
+    APPEND
+    PROPERTY COMPILE_DEFINITIONS NAVIT_VERSION="${PROJECT_VERSION}"
+             $<$<BOOL:${NAVIT_ENABLE_VALHALLA}>:NAVIT_VALHALLA_VERSION="${VALHALLA_VERSION}">)
 
 generate_export_header(navit_core EXPORT_MACRO_NAME NAVIT_CORE_EXPORT EXPORT_FILE_NAME
                        "${CMAKE_BINARY_DIR}/navit_core_export.h")
