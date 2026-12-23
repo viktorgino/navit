@@ -9,6 +9,7 @@
 #include <QList>
 #include <QMargins>
 #include <QObject>
+#include <QRect>
 #include <QString>
 
 #include "coord.h"
@@ -122,7 +123,14 @@ class NavitInterface {
     virtual void transformView(Point2i from, Point2i to, double zoom, int rotation) = 0;
     virtual void zoom_in(int factor, struct point *p) = 0;
     virtual void zoom_out(int factor, struct point *p) = 0;
-    virtual void zoom_to_route(int orientation) = 0;
+    /**
+     * @brief Show all of the route with north up, or the vehicle and the destinations as long as there is no route
+     *
+     * @param viewport The part of the map where it has to be, all of the map if this is empty
+     */
+    virtual void zoom_to_route(const QRect &viewport) = 0;
+    /** Draw the other routes that can be chosen, too. A route for another destination isn't drawn then. */
+    virtual void setShowOtherRoutes(bool show) = 0;
     virtual void set_center_cursor_draw() = 0;
     virtual int set_layout_by_name(const QString &name) = 0;
     virtual void setPitch(const int &pitch) = 0;

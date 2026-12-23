@@ -879,6 +879,86 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(model.count(), 0);
     }
 
+    /** All of them are in the part of the map that nothing covers, and the ones that aren't used have less colour */
+    void overviewShowsAllRoutes() {
+        const auto find = [&](double lat, double lng, const QColor &color) {
+            const struct pcoord c = place(lat, lng);
+            const QPoint p = toScreen({c.x, c.y});
+            const QImage map = m_graphics->frame().map;
+            for (int x = p.x() - 3; x <= p.x() + 3; x++) {
+                for (int y = p.y() - 3; y <= p.y() + 3; y++) {
+                    if (map.rect().contains(x, y) && map.pixelColor(x, y) == color) return true;
+                }
+            }
+            return false;
+        };
+        const QColor used("#4597ff"), muted("#6889b2");
+        const std::array<std::pair<double, double>, 3> middles{{{51.5, 2.055}, {51.5072, 2.055}, {51.4874, 2.055}}};
+        const auto shows = [&](int row) {
+            for (int i = 0; i < 3; i++) {
+                const auto &[lat, lng] = middles[i];
+                if (!find(lat, lng, i == row ? used : muted) || find(lat, lng, i == row ? muted : used)) return false;
+            }
+            return true;
+        };
+        /* the lowest place of the routes, and both ends */
+        const auto is_inside = [&](const QRect &part) {
+            for (const auto &[lat, lng] : {std::pair(51.5, 1.991), {51.5, 2.109}, {51.486, 2.05}, {51.508, 2.05}}) {
+                const struct pcoord c = place(lat, lng);
+                if (!part.contains(toScreen({c.x, c.y}))) return false;
+            }
+            return true;
+        };
+        const auto width = [&] {
+            const struct pcoord from = place(51.5, 1.991), to = place(51.5, 2.109);
+            return toScreen({to.x, to.y}).x() - toScreen({from.x, from.y}).x();
+        };
+
+        const QRect beside(160, 0, 240, 300);
+        m_map->setProperty("routeViewport", QRectF(beside));
+        m_map->setProperty("showOtherRoutes", true);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
+        struct pcoord start = place(51.5, 1.991), end = place(51.5, 2.109);
+        m_navit->set_position(&start);
+        m_navit->set_destination(&end, "East Village", 1);
+        QTRY_VERIFY(m_navit->get_route()->routes().size() == 3 && is_inside(beside) && shows(0));
+        QCOMPARE_GT(width(), beside.width() * 2 / 3);
+        const std::vector<std::shared_ptr<const RouteResult>> routes = m_navit->get_route()->routes();
+        CoreThread::run([&] { m_navit->chooseRoute(routes[2]->number); }, true);
+        QTRY_VERIFY(shows(2));
+
+        /* something else covers the map */
+        const QRect above(0, 0, 400, 150);
+        m_map->setProperty("routeViewport", QRectF(above));
+        QTRY_VERIFY(is_inside(above) && shows(2));
+
+        /* the user looks at something, and that stays there */
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomIn", Q_ARG(int, 2)));
+        const int zoomed = width();
+        m_map->setProperty("routeViewport", QRectF());
+        CoreThread::run([] {}, true);
+        QCOMPARE(width(), zoomed);
+
+        /* only the one that is used */
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
+        m_map->setProperty("showOtherRoutes", false);
+        QTRY_VERIFY(find(51.4874, 2.055, used) && !find(51.5, 2.055, muted) && !find(51.5072, 2.055, muted));
+
+        /* the destination is shown as long as there is no route: nothing leads there. There is no vehicle here. */
+        m_map->setProperty("showOtherRoutes", true);
+        QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
+        struct pcoord far = place(51.5, 3);
+        m_navit->set_destination(&far, "Nowhere", 1);
+        const auto shows_place = [&](const struct pcoord &c) {
+            return QRect(0, 0, 400, 300).contains(toScreen({c.x, c.y}));
+        };
+        QTRY_VERIFY(shows_place(far) && !shows_place(start));
+        m_map->setProperty("showOtherRoutes", false);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+        QVERIFY(QMetaObject::invokeMethod(m_map, "returnToVehicle"));
+    }
+
     void showsRouteAndProgress() {
         auto *navit = m_map->property("navit").value<NavitController *>();
         RouteController route;

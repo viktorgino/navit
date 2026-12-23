@@ -77,9 +77,11 @@ void QNavitQuick_2::requestResize() {
     postToNavit([graphics = m_graphics, size](NavitInterface &) {
         if (graphics) graphics->resize(size.width(), size.height());
     });
+    showRoute();
 }
 
 void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double rotation) {
+    m_overview = false;
     m_gesture =
         QTransform::fromTranslate(to.x(), to.y()).rotate(rotation).scale(zoom, zoom).translate(-from.x(), -from.y());
     update();
@@ -87,6 +89,7 @@ void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double
 }
 
 void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double rotation) {
+    m_overview = false;
     if (zoom != 1) pauseAutoZoom();
     const QPoint start = from.toPoint(), end = to.toPoint();
     postToNavit([=, degrees = qRound(rotation)](NavitInterface &navit) {
@@ -110,6 +113,7 @@ void QNavitQuick_2::onMapUpdated(qlonglong scale) {
     }
 }
 void QNavitQuick_2::mapMove(int originX, int originY, int destinationX, int destinationY) {
+    m_overview = false;
     postToNavit([=](NavitInterface &navit) {
         struct point origin = {originX, originY}, destination = {destinationX, destinationY};
         navit.drag_map(&origin, &destination);
@@ -118,6 +122,7 @@ void QNavitQuick_2::mapMove(int originX, int originY, int destinationX, int dest
 
 /** The user zooms while the vehicle is followed, the automatic zoom would undo that. See returnToVehicle(). */
 void QNavitQuick_2::pauseAutoZoom() {
+    m_overview = false;
     if (!m_followVehicle || !m_autoZoom || m_autoZoomPaused) return;
     m_autoZoomPaused = true;
     m_pausedScale = readScale();
@@ -152,7 +157,29 @@ void QNavitQuick_2::zoomOutFromPoint(int zoomLevel, int x, int y) {
 void QNavitQuick_2::zoomToRoute() {
     setFollowVehicle(false);
     sendPitch(0);
-    postToNavit([](NavitInterface &navit) { navit.zoom_to_route(1); });
+    m_overview = true;
+    showRoute();
+}
+
+/** Only while the overview is there: something else has to fit into the view */
+void QNavitQuick_2::showRoute() {
+    if (!m_overview) return;
+    postToNavit([viewport = m_routeViewport.toRect()](NavitInterface &navit) { navit.zoom_to_route(viewport); });
+}
+
+void QNavitQuick_2::setRouteViewport(const QRectF &viewport) {
+    if (m_routeViewport == viewport) return;
+    m_routeViewport = viewport;
+    emit propertiesChanged();
+    showRoute();
+}
+
+void QNavitQuick_2::setShowOtherRoutes(bool show) {
+    if (m_showOtherRoutes == show) return;
+    m_showOtherRoutes = show;
+    postToNavit([show](NavitInterface &navit) { navit.setShowOtherRoutes(show); });
+    emit propertiesChanged();
+    showRoute();
 }
 
 void QNavitQuick_2::setPitch(int pitch) {
@@ -170,6 +197,7 @@ void QNavitQuick_2::sendPitch(int pitch) {
 
 void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
     if (!m_navit) return;
+    if (followVehicle) m_overview = false;
     if (m_followVehicle != followVehicle) {
         m_followVehicle = followVehicle;
         if (!followVehicle)
@@ -227,6 +255,7 @@ void QNavitQuick_2::returnToVehicle() {
 
 void QNavitQuick_2::turnByHand(int orientation, int pitch) {
     setFollowVehicle(false);
+    m_overview = false;
     sendOrientation(orientation);
     sendPitch(pitch);
 }
@@ -275,6 +304,8 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
         connect(navit, &NavitController::overlayUpdated, this, [this] { update(); }, Qt::QueuedConnection);
 
         const NavitSignals *signal = &navit_interface.getSignals();
+        connect(signal, &NavitSignals::destinationChanged, this, &QNavitQuick_2::showRoute);
+        connect(signal, &NavitSignals::routesChanged, this, &QNavitQuick_2::showRoute);
         connect(signal, &NavitSignals::orientationChanged, this, [this](int degrees) {
             m_orientation = degrees;
             emit propertiesChanged();
@@ -300,6 +331,8 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
         m_autoZoomPaused = false;
         m_settings.reset();
         if (!m_followVehicle) saveSettings();
+        m_overview = false;
+        navit_interface.setShowOtherRoutes(m_showOtherRoutes);
 
         navit_interface.setAutozoom(1, 0, 30);
 
@@ -317,6 +350,7 @@ QPoint QNavitQuick_2::coordinateAt(int x, int y) {
 }
 
 void QNavitQuick_2::showAt(QPoint coordinate, QPointF position) {
+    m_overview = false;
     setFollowVehicle(false);
     postToNavit([coordinate, to = position.toPoint()](NavitInterface &navit) {
         const Transform &view = *navit.get_trans();

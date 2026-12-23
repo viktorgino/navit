@@ -128,8 +128,26 @@ void GraphicsDisplayList::set_route_progress(const RouteProgress &progress) {
     if (m_route && m_route->number == progress.route) m_route_progress = progress;
 }
 
+void GraphicsDisplayList::set_other_routes(std::vector<std::shared_ptr<const RouteResult>> routes) {
+    m_other_routes = std::move(routes);
+}
+
+/** Get the place where a route turns off from another one */
+static RouteProgress find_fork(const RouteResult &route, const RouteResult &other) {
+    const auto same = [](const RouteSegment &a, const RouteSegment &b) {
+        return a.item == b.item && a.coords == b.coords;
+    };
+    RouteProgress ret = route.start();
+    const auto fork = std::ranges::mismatch(route.segments, other.segments, same).in1;
+    if (fork == route.segments.begin() || fork == route.segments.end() || fork->coords.empty()) return ret;
+    ret.segment = static_cast<std::size_t>(fork - route.segments.begin());
+    ret.point = 0;
+    ret.position = fork->coords.front();
+    return ret;
+}
+
 void GraphicsDisplayList::append_route_items() {
-    if (!m_trans || !m_route) return;
+    if (!m_trans || !m_route || m_route_outdated) return;
     const projection dstPro = m_trans->pro();
     const auto toView = [&](Point2i p) {
         return m_route->pro == dstPro ? p : convert_projection(p, m_route->pro, dstPro);
@@ -142,6 +160,16 @@ void GraphicsDisplayList::append_route_items() {
             di.item.type = type_street_route;
             di.coords.reserve(poly.size());
             for (const Point2i &p : poly) di.coords.push_back(toView(p));
+        }
+        /* the last ones are drawn first, below the others */
+        for (const std::shared_ptr<const RouteResult> &route : m_other_routes) {
+            for (const PointList &poly : route->geometryAhead(find_fork(*route, *m_route))) {
+                displayitem &di = items->emplace_back();
+                di.item.type = type_street_route;
+                di.muted = true;
+                di.coords.reserve(poly.size());
+                for (const Point2i &p : poly) di.coords.push_back(toView(p));
+            }
         }
     }
     if (!geometry.empty()) {

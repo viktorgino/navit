@@ -54,6 +54,11 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_PROPERTY(bool tracking MEMBER m_tracking WRITE setTracking NOTIFY propertiesChanged)
     Q_PROPERTY(int orientation MEMBER m_orientation WRITE setOrientation NOTIFY propertiesChanged)
     Q_PROPERTY(int zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
+    /** The part of the item where zoomToRoute() shows the route, something else covers the rest. All of it if this is
+     * empty. */
+    Q_PROPERTY(QRectF routeViewport MEMBER m_routeViewport WRITE setRouteViewport NOTIFY propertiesChanged)
+    /** Show the other routes that the driver can choose, too. A route for another destination isn't shown then. */
+    Q_PROPERTY(bool showOtherRoutes MEMBER m_showOtherRoutes WRITE setShowOtherRoutes NOTIFY propertiesChanged)
     Q_PROPERTY(NavitController *navit READ navitController WRITE setNavitController NOTIFY navitChanged)
 
    public:
@@ -65,7 +70,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_INVOKABLE void zoomOut(int zoomLevel);
     Q_INVOKABLE void zoomInToPoint(int zoomLevel, int x, int y);
     Q_INVOKABLE void zoomOutFromPoint(int zoomLevel, int x, int y);
-    /** Show all of the route from above. The vehicle isn't followed then, and the pitch is only for this time. */
+    /** Show all of the route from above, with north up. The vehicle isn't followed then, and the pitch is only for this
+     * time. It is also shown if there is another route or another size, until the user moves the map. */
     Q_INVOKABLE void zoomToRoute();
     Q_INVOKABLE void mapMove(int originX, int originY, int destinationX, int destinationY);
     /**
@@ -98,6 +104,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void setFollowVehicle(bool followVehicle);
     void setTracking(bool tracking);
     void setOrientation(int orientation);
+    void setRouteViewport(const QRectF &viewport);
+    void setShowOtherRoutes(bool show);
     NavitController *navitController();
     void setNavitController(NavitController *navit);
     int getZoomLevel() const { return m_zoomLevel; }
@@ -117,6 +125,9 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     int m_zoomLevel = 0;
     bool m_autoZoomPaused = false;       /**< The core doesn't use it then */
     std::shared_ptr<long> m_pausedScale; /**< From before that */
+    QRectF m_routeViewport;
+    bool m_showOtherRoutes = false;
+    bool m_overview = false; /**< All of the route is shown, see zoomToRoute() */
     /** Only the core thread uses what the pointers point to */
     struct Settings {
         std::shared_ptr<int> orientation;
@@ -128,6 +139,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
 
     void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
+    void showRoute();
     void pauseAutoZoom();
     void resumeAutoZoom();
     void saveSettings();

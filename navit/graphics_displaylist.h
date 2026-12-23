@@ -63,6 +63,10 @@ class GraphicsDisplayList {
     void set_route(const std::shared_ptr<const RouteResult> &route);
     /** Only the part of the route that is ahead of the vehicle is drawn */
     void set_route_progress(const RouteProgress &progress);
+    /** Routes that can be chosen instead, each one is drawn from the place where it turns off */
+    void set_other_routes(std::vector<std::shared_ptr<const RouteResult>> routes);
+    /** The route is for another destination until the next one is there */
+    void set_route_outdated(bool outdated) { m_route_outdated = outdated; }
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
     void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
@@ -92,6 +96,8 @@ class GraphicsDisplayList {
     // Direct route geometry overlay (rendered without a virtual map layer)
     std::shared_ptr<const RouteResult> m_route; /**< `nullptr` before the first route */
     RouteProgress m_route_progress;
+    std::vector<std::shared_ptr<const RouteResult>> m_other_routes;
+    bool m_route_outdated = false;
 
     void set_transform(const Transform &trans);
     void update_types();

@@ -25,6 +25,7 @@
 #include <ctime>
 #include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QDateTime>
@@ -614,8 +615,12 @@ int Navit::init() {
         connect(router, &Router::statusChanged, this, &Navit::onRouteStatusChanged, Qt::DirectConnection);
         connect(
             router, &Router::routeChanged, this,
-            [this](const std::shared_ptr<const RouteResult> &route) { m_displaylist.set_route(route); },
+            [this](const std::shared_ptr<const RouteResult> &route) {
+                m_displaylist.set_route(route);
+                updateOtherRoutes();
+            },
             Qt::DirectConnection);
+        connect(router, &Router::routesChanged, this, &Navit::updateOtherRoutes, Qt::DirectConnection);
         connect(router, &Router::progressChanged, this, &Navit::onRouteProgressChanged, Qt::DirectConnection);
         connect(router, &Router::routesChanged, &m_signals, &NavitSignals::routesChanged, Qt::DirectConnection);
     }
@@ -667,44 +672,72 @@ void Navit::setMapActive(Map map, bool active) {
     });
 }
 
-void Navit::zoom_to_rect(struct coord_rect *r) {
-    int scale = 16;
-    const int w = m_trans.width(), h = m_trans.height();
-
-    m_trans.setCenter({std::midpoint(r->rl.x, r->lu.x), std::midpoint(r->rl.y, r->lu.y)});
-    qCDebug(lcCore, "%x,%x-%x,%x", r->lu.x, r->lu.y, r->rl.x, r->rl.y);
-    while (scale < 1 << 20) {
-        m_trans.setScale(scale);
-        const std::optional<Point2i> p1 = m_trans.toScreen(m_trans.pro(), to_point2i(r->lu));
-        const std::optional<Point2i> p2 = m_trans.toScreen(m_trans.pro(), to_point2i(r->rl));
-        const auto visible = [w, h](const std::optional<Point2i> &p) {
-            return p && p->x >= 0 && p->x <= w && p->y >= 0 && p->y <= h;
-        };
-        if (visible(p1) && visible(p2)) break;
-        scale *= 2;
-    }
-    qCDebug(lcCore, "scale=%d (0x%x) of %d (0x%x)", scale, scale, 1 << 20, 1 << 20);
-    if (m_ready == 3) draw_async(0);
+void Navit::setShowOtherRoutes(bool show) {
+    CoreThread::run([this, show] {
+        if (std::exchange(m_show_other_routes, show) == show) return;
+        updateOtherRoutes();
+        requestDraw();
+    });
 }
 
-void Navit::zoom_to_route(int orientation) {
-    CoreThread::run([this, orientation] {
-        Router *router = m_plugins.getRoute();
+/** The core draws them only for who has asked for them, it is a part of the time for each picture */
+void Navit::updateOtherRoutes() {
+    const Router *router = m_plugins.getRoute();
+    if (!router) return;
+    std::vector<std::shared_ptr<const RouteResult>> routes;
+    if (m_show_other_routes) routes = router->routes();
+    m_displaylist.set_route_outdated(m_show_other_routes && routes.empty());
+    std::erase(routes, router->result());
+    m_displaylist.set_other_routes(std::move(routes));
+    if (m_show_other_routes) requestDraw();
+}
+
+void Navit::zoom_to_route(const QRect &viewport) {
+    CoreThread::run([this, viewport] {
+        const Router *router = m_plugins.getRoute();
         if (!router) return;
-        const RouteState state = router->state();
-        const projection pro = state.route->pro;
         std::optional<CoordRect> area;
-        for (const PointList &poly : state.route->geometryAhead(state.progress)) {
-            for (const Point2i &p : poly) {
-                const Point2i c = pro == m_trans.pro() ? p : convert_projection(p, pro, m_trans.pro());
+        const auto add = [&](const Point2i &point, projection pro, int space = 0) {
+            const Point2i p = pro == m_trans.pro() ? point : convert_projection(point, pro, m_trans.pro());
+            for (const Point2i &c : {Point2i{p.x - space, p.y - space}, Point2i{p.x + space, p.y + space}}) {
                 if (!area) area = CoordRect::at(c);
                 area->extend(c);
             }
+        };
+        const RouteState state = router->state();
+        const std::vector<std::shared_ptr<const RouteResult>> routes = router->routes();
+        for (const std::shared_ptr<const RouteResult> &route : routes) {
+            const bool current = route == state.route;
+            if (!current && !m_show_other_routes) continue;
+            for (const PointList &line : route->geometryAhead(current ? state.progress : route->start())) {
+                for (const Point2i &p : line) add(p, route->pro);
+            }
+        }
+        if (!area) {
+            const std::vector<RouteWaypoint> destinations = router->destinations();
+            for (const RouteWaypoint &waypoint : destinations) add(waypoint.point, waypoint.pro, 200);
+            const std::optional<GeoCoord> vehicle = getVehicleState().knownPosition();
+            const std::optional<Point2i> p = vehicle ? from_geo(m_trans.pro(), *vehicle) : std::nullopt;
+            if (p && !destinations.empty()) add(*p, m_trans.pro(), 200);
         }
         if (!area) return;
-        if (orientation != -1) m_trans.setYaw(orientation);
-        struct coord_rect rect = area->toMap();
-        zoom_to_rect(&rect);
+
+        const Point2i middle{m_trans.width() / 2, m_trans.height() / 2};
+        const QRect shown = viewport.isEmpty() ? QRect(0, 0, m_trans.width(), m_trans.height()) : viewport;
+        const struct coord_rect rect = area->toMap();
+        m_trans.setYaw(0);
+        m_trans.setCenter({std::midpoint(rect.rl.x, rect.lu.x), std::midpoint(rect.rl.y, rect.lu.y)});
+        const auto fits = [&](const struct coord &corner) {
+            const std::optional<Point2i> p = m_trans.toScreen(m_trans.pro(), to_point2i(corner));
+            /* with some space around it */
+            return p && std::abs(p->x - middle.x) * 2.4 <= shown.width() &&
+                   std::abs(p->y - middle.y) * 2.4 <= shown.height();
+        };
+        long scale = 16;
+        for (m_trans.setScale(scale); scale < 1 << 20 && !(fits(rect.lu) && fits(rect.rl)); m_trans.setScale(scale))
+            scale += scale / 16;
+        const QPoint to = shown.center();
+        transformView(middle, {to.x(), to.y()}, 1, 0);
     });
 }
 

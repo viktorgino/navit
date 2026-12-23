@@ -81,7 +81,8 @@ class Navit : public QObject, public NavitInterface {
     void transformView(Point2i from, Point2i to, double zoom, int rotation) override;
     void zoom_in(int factor, struct point *p) override;
     void zoom_out(int factor, struct point *p) override;
-    void zoom_to_route(int orientation) override;
+    void zoom_to_route(const QRect &viewport) override;
+    void setShowOtherRoutes(bool show) override;
     void set_center_cursor_draw() override;
 
     void setPitch(const int &pitch) override;
@@ -129,7 +130,6 @@ class Navit : public QObject, public NavitInterface {
     void say(const char *text);
     void speak();
     int init();
-    void zoom_to_rect(struct coord_rect *r);
     void set_center_cursor(int autozoom_, int keep_orientation);
     void set_center_screen(struct point *p, int set_timeout_);
     Layout *get_layout_by_name(const QString &name);
@@ -150,6 +150,7 @@ class Navit : public QObject, public NavitInterface {
     PluginLoader m_plugins;
     Graphics m_graphics;
     GraphicsDisplayList m_displaylist;
+    bool m_show_other_routes = false;
     Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
 
     Transform m_trans;        /**< The view on the map */
@@ -178,6 +179,7 @@ class Navit : public QObject, public NavitInterface {
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
+    void updateOtherRoutes();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();

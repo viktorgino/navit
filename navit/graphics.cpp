@@ -1279,6 +1279,12 @@ void Graphics::displayitem_draw_image(displayitem *di, display_context *dc, Poin
     if (img) draw_image_warp(&m_gcBackground, pos, img);
 }
 
+/** Every layout has its own colour for a type. It is opaque, the parts of a line would be seen where they overlap. */
+static QColor muted_color(const QColor &color) {
+    const auto mix = [](int part) { return (part * 2 + 0x80 * 3) / 5; };
+    return QColor(mix(color.red()), mix(color.green()), mix(color.blue()), color.alpha());
+}
+
 /**
  * @brief Draw items with one element of the layout
  *
@@ -1290,7 +1296,7 @@ void Graphics::displayitem_draw_image(displayitem *di, display_context *dc, Poin
  */
 void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, display_context *dc) {
     LayoutItemGraphElement *element = dc->element;
-    int draw_underground = 0;
+    QColor foreground = element->getColor();
 
     /* buffers for the transformed coordinates, reused for all items */
     DisplayitemPolyHoles t_holes;
@@ -1316,19 +1322,12 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
 
         /* If the element id flagged AF_UNDERGROUND, we apply predefined transparenc to it if
          * it's not the text. */
-        if ((di->flags & AF_UNDERGROUND) && (dc->element->getType() != LayoutElementType::Text)) {
-            if (!draw_underground) {
-                QColor fg_color = element->getColor();
-                fg_color.setAlpha(layout ? layout->getUndergroundAlpha() : UNDERGROUND_ALPHA_);
-                dc->gc->set_foreground(fg_color);
-                draw_underground = 1;
-            }
-        }
-        else {
-            if (draw_underground) {
-                dc->gc->set_foreground(element->getColor());
-                draw_underground = 0;
-            }
+        QColor color = di->muted ? muted_color(element->getColor()) : element->getColor();
+        if ((di->flags & AF_UNDERGROUND) && (dc->element->getType() != LayoutElementType::Text))
+            color.setAlpha(layout ? layout->getUndergroundAlpha() : UNDERGROUND_ALPHA_);
+        if (color != foreground) {
+            dc->gc->set_foreground(color);
+            foreground = color;
         }
 
         displayitem_transform_holes(*dc->trans, dc->pro, di->holes, t_holes, mindist);

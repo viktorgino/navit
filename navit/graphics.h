@@ -125,6 +125,7 @@ struct displayitem {
     DisplayitemPolyHoles holes; /**< Polygons to cut out of the area described by `coords` */
     int z_order = 0;
     int flags = 0;
+    bool muted = false; /**< Drawn with less colour, something of the same type is more important */
     PointList coords;
 };
 
