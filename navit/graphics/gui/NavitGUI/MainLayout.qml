@@ -79,6 +79,9 @@ Item {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
 
+        if (state === "")
+            navigation.previousPitch = -1;
+
         closePlace();
     }
     // the size of the window or the instructions
@@ -356,11 +359,13 @@ Item {
     QtObject {
         id: navigation
 
-        property int previous_pitch: 0
-        property int previous_zoom: 0
+        //* Before the overview of the route, which is always flat. Negative if it isn't open.
+        property int previousPitch: -1
 
         function routeOverview() {
-            previous_pitch = navit1.pitch;
+            if (previousPitch < 0)
+                previousPitch = navit1.pitch;
+
             __root.state = "routeOverview";
             navit1.pitch = 0;
             navit1.followVehicle = false;
@@ -381,10 +386,13 @@ Item {
         }
 
         function cancelNavigation() {
+            const pitch = previousPitch;
             __root.state = __root.prevState;
             __root.prevState = "";
+            if (pitch >= 0)
+                navit1.pitch = pitch;
+
             navit1.followVehicle = true;
-            navit1.pitch = 0;
         }
 
     }
@@ -849,7 +857,9 @@ Item {
             visible: false
             route: navigationState
             onCloseMenu: {
-                navigation.cancelNavigation();
+                // the buttons on the map were about to disappear
+                __root.state = __root.prevState === "mapControlsVisible" ? "" : __root.prevState;
+                __root.prevState = "";
             }
             onRouteOverview: {
                 navigation.routeOverview();

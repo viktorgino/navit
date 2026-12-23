@@ -765,6 +765,41 @@ class TestGui : public QObject {
         QVERIFY(!timer->property("running").toBool());
     }
 
+    /** Closing the menu doesn't move the map, and the overview is only flat as long as it is open */
+    void keepsTheViewWhenSomethingIsClosed() {
+        QQuickItem *map = findItem("MapView2D");
+        const auto pitch = [&] { return map->property("pitch").toInt(); };
+        m_layout->setState("");
+        waitForTheDrawers();
+        map->setProperty("pitch", 45);
+        map->setProperty("followVehicle", false);
+        for (const bool shows_buttons : {false, true}) {
+            if (shows_buttons) {
+                waitForTheDrawers();
+                QTest::mouseClick(m_window, Qt::LeftButton, {}, {500, 250});
+                QCOMPARE(m_layout->state(), "mapControlsVisible");
+            }
+            QVERIFY(QMetaObject::invokeMethod(findItem("MapNavigationBar"), "menuButtonClicked"));
+            QCOMPARE(m_layout->state(), "menuDrawerOpen");
+            QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "closeMenu"));
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(!map->property("followVehicle").toBool());
+            QCOMPARE(pitch(), 45);
+        }
+
+        for (int i = 0; i < 2; i++) { /* it can be asked for again while it is open */
+            QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "routeOverview"));
+            QCOMPARE(m_layout->state(), "routeOverview");
+            QCOMPARE(pitch(), 0);
+        }
+        QVERIFY(QMetaObject::invokeMethod(findItem("DestinationBar"), "cancelButtonClicked"));
+        QCOMPARE(m_layout->state(), "");
+        QCOMPARE(pitch(), 45);
+        QVERIFY(map->property("followVehicle").toBool());
+        map->setProperty("pitch", 0);
+        waitForTheDrawers();
+    }
+
     void calculatesARoute() {
         struct pcoord start = place(48.0970, 11.4993), end = place(48.1030, 11.5031);
         m_navit->set_position(&start);
