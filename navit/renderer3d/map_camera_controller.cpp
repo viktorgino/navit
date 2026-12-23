@@ -107,6 +107,8 @@ void MapCameraController::setViewport(QSizeF viewport) {
     MapCamera camera = m_camera;
     camera.viewport = viewport;
     setCamera(camera);
+    /* nothing else moves a parked vehicle to its place, and the free area may have changed before the size */
+    if (targetShift() != m_camera.shift || isVehicleOffPlace()) setAnimating(true);
     changeScene();
     if (mode() == CameraDirector::Mode::Overview) emit routeAreaRequested();
 }
@@ -129,6 +131,13 @@ void MapCameraController::setCoveredTop(double height) {
 
 /** A vehicle that stands before a junction doesn't send anything new, but the view has to fit again */
 void MapCameraController::changeScene() {
+    if (m_flight && m_flight->passed == 0) {
+        /* A panel closes when the map goes back to the vehicle, and that is told in any order. The view was chosen for
+         * the space beside the panel then. */
+        m_director.showAtOnce();
+        flyToVehicle();
+        return;
+    }
     if (m_director.mode() == CameraDirector::Mode::Approach) setAnimating(true);
 }
 

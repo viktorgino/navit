@@ -121,7 +121,6 @@ void CameraDirector::follow(double &value, double &change, double target, double
     change = (change - stiffness * rate * seconds) * fading;
 }
 
-/** The camera has another way to go from what was shown until now, it doesn't have to be a slow one */
 void CameraDirector::showAtOnce() {
     m_shown_speed = m_view_speed;
     m_shown_change = 0;

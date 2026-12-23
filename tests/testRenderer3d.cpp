@@ -779,7 +779,6 @@ class TestRenderer3d : public QObject {
         QVERIFY(!controller.followVehicle());
     }
 
-    /** The frames are prepared at irregular times, but they are shown at regular ones */
     void vehicleIsBesideTheDrawer_data() {
         QTest::addColumn<double>("speed");
         QTest::addColumn<double>("pitch");
@@ -1003,6 +1002,109 @@ class TestRenderer3d : public QObject {
         QCOMPARE(controller.viewShift(), 0.);
     }
 
+    /** The window can get the space for a drawer while it is open, and the program tells both in any order */
+    void parkedVehicleRestsBesideADrawerInAnotherWindow_data() {
+        QTest::addColumn<bool>("size_first");
+        QTest::newRow("size first") << true;
+        QTest::newRow("free area first") << false;
+    }
+    void parkedVehicleRestsBesideADrawerInAnotherWindow() {
+        QFETCH(bool, size_first);
+        TestCamera controller;
+        controller.setViewport({480, 800});
+        controller.setPitch(45);
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setFollowVehicle(true);
+        const auto shows_vehicle_at = [&](QSizeF size, QRectF free, QPointF place) {
+            if (size_first) controller.setViewport(size);
+            controller.setFreeArea(free);
+            if (!size_first) controller.setViewport(size);
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            const QPointF vehicle = *controller.camera().groundToScreen(controller.vehicleCoordinate());
+            if (is_near(vehicle, place, 0.1) && !controller.animating()) return true;
+            qWarning() << vehicle << "instead of" << place;
+            return false;
+        };
+        /* there is hardly any space beside the drawer at first */
+        QVERIFY(shows_vehicle_at({480, 800}, {432, 0, 48, 800}, {240, 550}));
+        QVERIFY(shows_vehicle_at({800, 480}, {400, 0, 400, 480}, {600, 330}));
+        QVERIFY(shows_vehicle_at({480, 800}, {432, 0, 48, 800}, {240, 550}));
+        QVERIFY(shows_vehicle_at({1400, 480}, {0, 0, 700, 480}, {350, 330}));
+    }
+
+    void overviewEndsWithTheRightZoom_data() {
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<bool>("starts");
+        QTest::addColumn<bool>("area_first");
+        for (const double speed : {0., 50.}) {
+            for (const bool starts : {false, true}) {
+                for (const bool area_first : {false, true}) {
+                    QTest::addRow(
+                        "%s at %.0f km/h, %s first", starts ? "start" : "close", speed, area_first ? "area" : "vehicle")
+                        << speed << starts << area_first;
+                }
+            }
+        }
+    }
+    /** The panel beside the routes closes when the map goes back to the vehicle. It doesn't matter for a junction ahead
+     * any more, and what is told first doesn't either. */
+    void overviewEndsWithTheRightZoom() {
+        QFETCH(double, speed);
+        QFETCH(bool, starts);
+        QFETCH(bool, area_first);
+        TestCamera controller;
+        controller.setViewport({800, 480});
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        const QPointF start = mercator_from_geo(map_center).toPoint();
+        const double meter = mercator_scale(start.y());
+        const Point2i first{qRound(start.x()), qRound(start.y() + 90 * meter)};
+        const Point2i second{qRound(start.x() + 40 * meter), first.y};
+        const Point2i end{second.x, qRound(first.y + 900 * meter)};
+        const auto run = [&](int frames) {
+            for (int i = 0; i < frames; i++) {
+                /* it doesn't get closer, so that the zoom always has to be the same */
+                if (i % 6 == 0) {
+                    controller.updateVehicle(
+                        {.valid = true,
+                         .position = {.lng = map_center.lng, .lat = map_center.lat},
+                         .speed = speed,
+                         .time = controller.now(),
+                         .ahead = {first, second, end},
+                         .progress = RouteProgress{.route = 1, .remainingDistance = 1030},
+                         .maneuvers = {
+                             {.position = first, .remainingDistance = 940, .announceDistance = 400},
+                             {.position = second, .remainingDistance = 900, .announceDistance = 400}}});
+                }
+                controller.tick(1 / 60.);
+            }
+        };
+        controller.setCoveredTop(100);
+        run(1200);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Approach);
+        const double usual = controller.zoomLevel();
+
+        controller.setFreeArea({350, 0, 375, 480});
+        controller.setCoveredTop(0);
+        controller.zoomToRoute();
+        controller.zoomToArea({start, QSizeF(4000, 2000)});
+        run(60);
+        QVERIFY(controller.zoomLevel() < usual - 1);
+        if (area_first) controller.setFreeArea({});
+        controller.setFollowVehicle(true);
+        controller.setFreeArea({});
+        controller.setCoveredTop(100);
+        if (starts) controller.centerOnPosition();
+        run(121); /* the longest way back */
+        QVERIFY2(
+            fuzzy(controller.zoomLevel(), usual, 0.01),
+            qPrintable(QString("%1 instead of %2").arg(controller.zoomLevel()).arg(usual)));
+        QCOMPARE(controller.viewShift(), 0.);
+    }
+
+    /** The frames are prepared at irregular times, but they are shown at regular ones */
     void vehicleDoesNotJerk() {
         MapCameraController controller;
         double now = 1000;

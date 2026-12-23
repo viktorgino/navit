@@ -125,6 +125,8 @@ class CameraDirector {
     void addSpeed(double speed, double seconds);
     /** The same for a position that has nothing to do with the one before */
     void resetSpeed(double speed);
+    /** The camera has another way to go from what was shown until now. The next view doesn't have to be a slow one. */
+    void showAtOnce();
 
     /**
      * @brief Continue to the view for the speed or for the next maneuver, to be called for each frame
@@ -171,7 +173,6 @@ class CameraDirector {
     double m_shown_change = 0; /**< Of m_shown_speed, per second */
 
     bool followsSpeed() const { return followsVehicle() && m_auto_zoom && !m_zoom_paused; }
-    void showAtOnce();
     void leaveApproach();
     std::span<const Junction> findJunctions(const Scene &scene) const;
     bool followsSoon(double distance) const;

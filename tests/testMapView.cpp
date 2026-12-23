@@ -226,9 +226,12 @@ class TestMapView : public QObject {
     }
 
     /** The map of the whole user interface */
-    static QQuickItem *findMap(const QQuickWindow &window) {
+    static QQuickItem *findMap(const QQuickWindow &window) { return findItem(window, "MapViewGpu"); }
+
+    /** Find an item by the name of its QML file */
+    static QQuickItem *findItem(const QQuickWindow &window, const char *type) {
         for (QQuickItem *child : window.findChildren<QQuickItem *>()) {
-            if (QByteArray(child->metaObject()->className()).startsWith("MapViewGpu")) return child;
+            if (QByteArray(child->metaObject()->className()).startsWith(type)) return child;
         }
         return nullptr;
     }
@@ -656,22 +659,36 @@ class TestMapView : public QObject {
             }
         }
 
-        /* what was there before the drawer isn't built again */
-        const std::vector<TileKey> before = view.tiles()->visibleKeys();
-        const auto is_there = [&] {
-            const std::vector<TileKey> now = view.tiles()->visibleKeys();
-            return std::ranges::all_of(
-                before, [&](const TileKey &key) { return std::ranges::find(now, key) != now.end(); });
+        /* a tile that was there once isn't built again because of a drawer */
+        const auto open_and_close = [&] {
+            layout->setProperty("state", "searchDrawerOpen");
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == 0.25, timeout);
+            layout->setProperty("state", "");
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == 0, timeout);
         };
-        QVERIFY(!before.empty());
-        layout->setProperty("state", "searchDrawerOpen");
-        QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == 0.25, timeout);
-        layout->setProperty("state", "");
-        bool complete = true;
-        for (int i = 0; i < 100 && (complete = is_there()) && camera->animating(); i++) QTest::qWait(10);
-        QVERIFY(complete || camera->animating());
-        QTRY_VERIFY(camera->viewShift() == 0 && is_there());
-        QCOMPARE(view.tiles()->pendingTiles(), 0);
+        open_and_close();
+        QVERIFY(view.tiles()->rowCount() > 0);
+        QSignalSpy built(view.tiles(), &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(view.tiles(), &QAbstractItemModel::rowsRemoved);
+        QSignalSpy replaced(view.tiles(), &QAbstractItemModel::modelReset);
+        open_and_close();
+        QCOMPARE(built.size() + removed.size() + replaced.size(), 0);
+
+        /* the window can be turned while a drawer is open */
+        for (const auto &[state, x] : {std::pair("menuDrawerOpen", 0.25), {"searchDrawerOpen", 0.75}}) {
+            window->resize(480, 800);
+            layout->setProperty("state", state);
+            QTRY_COMPARE(camera->viewport().toSize(), QSize(480, 800));
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && std::abs(vehicle().x() - 240) < 0.1, timeout);
+            window->resize(800, 480);
+            QTRY_COMPARE(camera->viewport().toSize(), QSize(800, 480));
+            QTRY_VERIFY2(
+                rests() && std::abs(vehicle().x() - 800 * x) < 0.1,
+                qPrintable(QString("%1: %2").arg(state).arg(vehicle().x())));
+            QVERIFY(std::abs(vehicle().y() - 480 * 0.6875) < 0.1);
+            layout->setProperty("state", "");
+            QTRY_VERIFY_WITH_TIMEOUT(rests(), timeout);
+        }
 
         /* a tap beside the drawer closes it, and doesn't choose a place on the map */
         layout->setProperty("state", "menuDrawerOpen");
@@ -680,6 +697,63 @@ class TestMapView : public QObject {
         QTRY_COMPARE(layout->property("state").toString(), "");
         QTRY_COMPARE_WITH_TIMEOUT(camera->viewShift(), 0., timeout);
         QVERIFY(camera->followVehicle());
+    }
+
+    void overviewClosesBeforeAJunction_data() {
+        QTest::addColumn<QByteArray>("signal");
+        QTest::newRow("close") << QByteArray("closed");
+        QTest::newRow("start") << QByteArray("started");
+    }
+    /** The view is chosen for the whole map then, and not for the part beside the panel with the routes */
+    void overviewClosesBeforeAJunction() {
+        QFETCH(QByteArray, signal);
+        const std::unique_ptr<QQuickWindow> window = createWindow("opengl", true, program_qml);
+        if (!window) QSKIP("There is no graphics hardware");
+        window->resize(800, 480);
+        QQuickItem *item = findMap(*window);
+        QVERIFY(item);
+        const MapView view(item);
+        MapCameraController *camera = view.camera();
+        QTRY_COMPARE(camera->viewport().toSize(), QSize(800, 480));
+        camera->setPitch(45);
+        camera->setOrientation(-1);
+        camera->setAutoZoom(true);
+        camera->setFollowVehicle(true);
+        const GeoCoord place = TownMap::place({0, 0});
+        const QPointF start = mercator_from_geo(place).toPoint();
+        const double meter = mercator_scale(start.y());
+        const Point2i first{qRound(start.x()), qRound(start.y() + 90 * meter)};
+        const Point2i second{qRound(start.x() + 40 * meter), first.y};
+        camera->updateVehicle(
+            {.valid = true,
+             .position = {.lng = place.lng, .lat = place.lat},
+             .time = std::chrono::steady_clock::now(),
+             .ahead = {first, second},
+             .progress = RouteProgress{.route = 1, .remainingDistance = 1030},
+             .maneuvers = {
+                 {.position = first, .remainingDistance = 940, .announceDistance = 400},
+                 {.position = second, .remainingDistance = 900, .announceDistance = 400}}});
+        QTRY_VERIFY_WITH_TIMEOUT(!camera->animating(), timeout);
+        QCOMPARE(camera->mode(), CameraDirector::Mode::Approach);
+        const double usual = camera->zoomLevel();
+
+        QQuickItem *panel = findItem(*window, "RoutePreview");
+        QVERIFY(panel);
+        QQuickItem *layout = item;
+        while (!QByteArray(layout->metaObject()->className()).startsWith("MainLayout")) layout = layout->parentItem();
+        layout->setProperty("state", "routeOverview");
+        QVERIFY(!camera->freeArea().isEmpty());
+        camera->zoomToRoute();
+        QTRY_VERIFY_WITH_TIMEOUT(!camera->animating(), timeout);
+        QVERIFY(camera->zoomLevel() < usual - 0.5);
+
+        QVERIFY(QMetaObject::invokeMethod(panel, signal.constData()));
+        QVERIFY(camera->freeArea().isEmpty());
+        QVERIFY(camera->followVehicle());
+        /* the frames of the window need more or less time, depending on what else the PC does */
+        for (int i = 0; i < 121; i++) camera->tick(1 / 60.);
+        const double zoom = camera->zoomLevel();
+        QVERIFY2(std::abs(zoom - usual) < 0.01, qPrintable(QString("%1 instead of %2").arg(zoom).arg(usual)));
     }
 
     void windowCanBeHidden_data() { addWindowApis(); }
