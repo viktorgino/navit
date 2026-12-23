@@ -31,6 +31,7 @@ class Navigation;
 class Router;
 class SpeechService;
 class Tracking;
+struct NavitDrivingRestrictionsConfig;
 struct NavitSpeedWarningConfig;
 
 /**
@@ -160,6 +161,8 @@ class NavitInterface {
     virtual bool isDeveloper() const = 0;
     /** See NavitConfig::getSpeedWarning() */
     virtual NavitSpeedWarningConfig getSpeedWarning() const = 0;
+    /** See NavitConfig::getDrivingRestrictions() */
+    virtual NavitDrivingRestrictionsConfig getDrivingRestrictions() const = 0;
 
     /**
      * @brief Use another vehicle, which is where the position comes from

@@ -8,6 +8,8 @@ Item {
     property string town: ""
     property string street: ""
     property string house: ""
+    //* Only the last step, there is less space while driving
+    property bool reduced: false
 
     signal countryClicked()
     signal townClicked()
@@ -54,14 +56,16 @@ Item {
         spacing: 0
 
         Crumb {
+            visible: !__root.reduced || !__root.town
             text: __root.country
             first: true
             onClicked: __root.countryClicked()
         }
 
         Crumb {
-            visible: __root.town
+            visible: __root.town && !(__root.reduced && __root.street)
             text: __root.town
+            first: __root.reduced
             last: !__root.street
             onClicked: __root.townClicked()
         }
@@ -69,6 +73,7 @@ Item {
         Crumb {
             visible: __root.street
             text: __root.street
+            first: __root.reduced
             last: true
             onClicked: __root.streetClicked()
         }

@@ -25,6 +25,7 @@ class NavitSearchModel : public QAbstractListModel {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(SearchType currentSearchType READ getSearchType WRITE setSearchType NOTIFY searchTypeChanged)
     Q_PROPERTY(QString searchQuery READ getSearchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
+    Q_PROPERTY(bool bestFirst READ isBestFirst WRITE setBestFirst NOTIFY bestFirstChanged)
     Q_PROPERTY(QString country READ getCountry NOTIFY addressChanged)
     Q_PROPERTY(QString town READ getTown NOTIFY addressChanged)
     Q_PROPERTY(QString street READ getStreet NOTIFY addressChanged)
@@ -54,9 +55,19 @@ class NavitSearchModel : public QAbstractListModel {
     QString getSearchQuery() const { return m_queries[m_type]; }
     /** Starts a search when the text hasn't changed for a moment */
     void setSearchQuery(const QString &query);
+    bool isBestFirst() const { return m_best_first; }
+    /**
+     * @brief Sort the results as soon as all of them are found
+     *
+     * They have the order of the map otherwise. That is enough for a list that can be scrolled, but not if only the
+     * first ones are shown. This is for a driver, so that the distances are the ones from the vehicle then, and not
+     * from the center of the map.
+     */
+    void setBestFirst(bool bestFirst);
 
    public slots:
-    void setAsDestination(int index);
+    /** @return Whether this is possible, a country has no position */
+    bool setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
     void addStop(int index);
@@ -70,12 +81,21 @@ class NavitSearchModel : public QAbstractListModel {
     /** Go to the next step with a result. The last step sets the destination. */
     void select(int index);
     void reset();
+    /**
+     * @brief Somebody goes on with this later: go back to the last step with a text
+     *
+     * It would look like a new search otherwise, but only find something in a town that was selected before.
+     */
+    void goBackToText();
 
    signals:
     void navitChanged();
     void searchTypeChanged();
     void searchQueryChanged();
     void addressChanged();
+    void bestFirstChanged();
+    /** The results that were already there have another order now */
+    void sorted();
     /** The user wants to see a place on the map */
     void placeRequested(QPoint coordinate, QString label);
 
@@ -94,9 +114,12 @@ class NavitSearchModel : public QAbstractListModel {
     MapCoord m_center; /**< To show the distance of the results */
     SearchService m_service;
     QTimer m_delay;
+    bool m_best_first = false;
 
     void search();
     void clearResults();
+    void updateCenter();
+    void sortResults();
     void selectDefaultCountry();
     void addResults(const QList<SearchResult> &results);
     std::vector<SearchResult> pathTo(const SearchResult &result) const;

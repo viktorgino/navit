@@ -13,6 +13,8 @@ class NavitPOIModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    /** Search around the vehicle instead of the center of the map, and tell the distance from there */
+    Q_PROPERTY(bool aroundVehicle MEMBER m_around_vehicle NOTIFY aroundVehicleChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1,
@@ -32,7 +34,7 @@ class NavitPOIModel : public QAbstractListModel {
    public slots:
     /**
      * @param filter Name of the item type to search for, empty for all points of interest
-     * @param screenX Position on the screen, negative to use the center of the map
+     * @param screenX Position on the screen, negative to use the center of the map, see also #aroundVehicle
      * @param distance In meters
      */
     void search(QString filter, int screenX = -1, int screenY = -1, int distance = 15000);
@@ -47,6 +49,7 @@ class NavitPOIModel : public QAbstractListModel {
 
    signals:
     void navitChanged();
+    void aroundVehicleChanged();
     /** The user wants to see a place on the map */
     void placeRequested(QPoint coordinate, const QString &label);
 
@@ -54,6 +57,7 @@ class NavitPOIModel : public QAbstractListModel {
     QPointer<NavitController> m_navit;
     QList<PoiResult> m_pois;
     SearchService m_service;
+    bool m_around_vehicle = false;
 
     void addResults(const QList<PoiResult> &results);
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }

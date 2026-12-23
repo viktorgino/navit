@@ -1,5 +1,9 @@
 #include "navitsearchmodel.h"
 
+#include <algorithm>
+#include <limits>
+#include <tuple>
+
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/tracking.h"
@@ -13,6 +17,7 @@ NavitSearchModel::NavitSearchModel(QObject *parent) : QAbstractListModel(parent)
     m_delay.setInterval(search_delay);
     connect(&m_delay, &QTimer::timeout, this, &NavitSearchModel::search);
     connect(&m_service, &SearchService::resultsFound, this, &NavitSearchModel::addResults);
+    connect(&m_service, &SearchService::finished, this, &NavitSearchModel::sortResults);
 }
 
 QHash<int, QByteArray> NavitSearchModel::roleNames() const {
@@ -61,6 +66,51 @@ void NavitSearchModel::addResults(const QList<SearchResult> &results) {
     endInsertRows();
 }
 
+void NavitSearchModel::setBestFirst(bool bestFirst) {
+    if (m_best_first == bestFirst) return;
+    m_best_first = bestFirst;
+    updateCenter();
+    if (!m_results.isEmpty()) emit dataChanged(index(0), index(m_results.size() - 1), {DistanceRole});
+    sortResults();
+    emit bestFirstChanged();
+}
+
+/** Without accents, because the text can be found without them as well */
+static QString plain_letters(const QString &text) {
+    QString ret = text.normalized(QString::NormalizationForm_D);
+    ret.removeIf([](QChar c) { return c.isMark(); });
+    return ret;
+}
+
+void NavitSearchModel::sortResults() {
+    /* they are sorted once at the end, and not again whenever some more are found */
+    if (!m_best_first || m_service.isRunning() || m_results.size() < 2) return;
+    const QString query = plain_letters(m_queries[m_type].trimmed());
+    /* the name itself, names that begin with the text, and then those where another word was found. A town is before
+     * its districts, unless the name of the district is what was typed. */
+    const auto rank = [&](const SearchResult &result) {
+        const QString name = plain_letters(result.district.isEmpty() ? result.name : result.district);
+        const bool begins = name.startsWith(query, Qt::CaseInsensitive);
+        const int match = !begins ? 2 : name.size() == query.size() ? 0 : 1;
+        const bool is_near = result.position && result.position->pro == m_center.pro;
+        return std::tuple(
+            match, is_near ? map_distance(m_center.pro, m_center.point, result.position->point)
+                           : std::numeric_limits<double>::max());
+    };
+    beginResetModel();
+    std::ranges::stable_sort(m_results, {}, rank);
+    endResetModel();
+    emit sorted();
+}
+
+void NavitSearchModel::updateCenter() {
+    if (!m_navit) return;
+    NavitInterface &navit = m_navit->getNavit();
+    const Transform *trans = navit.get_trans();
+    m_center = {trans->center(), trans->pro()};
+    if (m_best_first) m_center = NavitHelper::vehiclePlace(navit).value_or(m_center);
+}
+
 void NavitSearchModel::clearResults() {
     m_delay.stop();
     m_service.cancel();
@@ -76,11 +126,10 @@ void NavitSearchModel::search() {
     /* all house numbers of a street can be shown, but not all towns */
     if (query.isEmpty() && m_type != SearchHouse) return;
 
-    NavitInterface &navit = m_navit->getNavit();
-    m_center = {navit.get_trans()->center(), navit.get_trans()->pro()};
+    updateCenter();
     SearchRequest request{.level = static_cast<SearchLevel>(m_type), .text = query};
     if (m_type != SearchCountry) request.parent = m_selected[m_type - 1];
-    m_service.search(NavitHelper::mapFiles(navit, MapUse::Search), std::move(request));
+    m_service.search(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), std::move(request));
 }
 
 void NavitSearchModel::setSearchQuery(const QString &query) {
@@ -138,6 +187,15 @@ void NavitSearchModel::reset() {
     setSearchType(SearchTown);
 }
 
+void NavitSearchModel::goBackToText() {
+    int step = m_type;
+    while (step >= SearchCountry && m_queries[step].isEmpty()) step--;
+    if (step < SearchCountry)
+        reset();
+    else if (step != m_type)
+        setSearchType(static_cast<SearchType>(step));
+}
+
 #pragma region Places
 
 std::vector<SearchResult> NavitSearchModel::pathTo(const SearchResult &result) const {
@@ -190,7 +248,11 @@ void NavitSearchModel::view(const std::optional<Place> &place) {
     if (place) emit placeRequested(place->coordinate, place->label);
 }
 
-void NavitSearchModel::setAsDestination(int index) { setDestination(resultPlace(index)); }
+bool NavitSearchModel::setAsDestination(int index) {
+    const std::optional<Place> place = resultPlace(index);
+    setDestination(place);
+    return place.has_value();
+}
 void NavitSearchModel::setAsPosition(int index) { setPosition(resultPlace(index)); }
 void NavitSearchModel::addAsBookmark(int index) { addBookmark(resultPlace(index)); }
 void NavitSearchModel::addStop(int index) { addStop(resultPlace(index)); }

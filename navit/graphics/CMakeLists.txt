@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/drivingstate.h
+    gui/drivingstate.cpp
     gui/icon.h
     gui/icon.cpp
     gui/navigationstate.h
@@ -152,6 +154,8 @@ endif()
 
 set(NAVIT_GUI_QML_FILES
     DebugTexts.qml
+    DrivingNotice.qml
+    GlanceList.qml
     Instructions.qml
     MainLayout.qml
     MapControls.qml

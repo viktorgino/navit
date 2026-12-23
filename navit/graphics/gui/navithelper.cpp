@@ -12,6 +12,14 @@ std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) {
     return maps;
 }
 
+std::optional<MapCoord> NavitHelper::vehiclePlace(NavitInterface &navit) {
+    const NavitVehicleState vehicle = navit.getVehicleState();
+    if (!vehicle.valid && vehicle.position.lat == 0 && vehicle.position.lng == 0) return std::nullopt;
+    const enum projection pro = navit.get_trans()->pro();
+    const std::optional<Point2i> point = from_geo(pro, {.lat = vehicle.position.lat, .lng = vehicle.position.lng});
+    return point ? std::optional(MapCoord{*point, pro}) : std::nullopt;
+}
+
 coord NavitHelper::positionToCoord(NavitInterface &navit, int x, int y) {
     const Transform *trans = navit.get_trans();
     /* use the center if there is only sky at this place */

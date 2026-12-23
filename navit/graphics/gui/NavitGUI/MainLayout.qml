@@ -17,13 +17,21 @@ Item {
     property bool manualZoom: false
     //* The driver looks at the routes to the destination
     readonly property bool overview: state === "routeOverview" || state === "routeOverviewPOIs"
+    readonly property bool portrait: controls.width < controls.height
+    readonly property bool menuOpen: state === "menuDrawerOpen"
+    readonly property bool drawerOpen: menuOpen || ["searchDrawerOpen", "searchDrawerSearchActive", "routeOverviewPOIs"].includes(state)
+    //* Drawers never cover all of the map while driving
+    readonly property real drawerWidth: controls.width * (portrait ? 0.9 : 0.5)
+    readonly property real drawerHeight: controls.height * (portrait && drivingState.reduced ? 0.6 : 1)
+    //* The driver still has to see the map
+    readonly property color scrim: drivingState.reduced ? "transparent" : Theme.scrim
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
     readonly property rect freeArea: {
         const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
         const right = placeSheet.beside ? speedGauge.x : controls.width;
-        const top = instructions.visible ? instructions.y + instructions.height : 0;
+        const top = instructions.visible ? instructions.usualY + instructions.height : 0;
         const bottom = placeSheet.beside ? mapNavigationBar.y : placeSheet.y;
         return Qt.rect(controls.x + left, controls.y + top, right - left, bottom - top);
     }
@@ -116,7 +124,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: Theme.scrim
+                color: __root.scrim
                 visible: true
             }
 
@@ -127,13 +135,13 @@ Item {
             PropertyChanges {
                 target: searchDrawer
                 x: 0
-                width: parent.width
+                width: drivingState.reduced ? __root.drawerWidth : parent.width
                 visible: true
             }
 
             PropertyChanges {
                 target: overlay
-                color: Theme.scrim
+                color: __root.scrim
                 visible: true
             }
 
@@ -158,7 +166,7 @@ Item {
 
             PropertyChanges {
                 target: overlay
-                color: Theme.scrim
+                color: __root.scrim
                 visible: true
             }
 
@@ -359,6 +367,20 @@ Item {
         navit: NavitController
     }
 
+    DrivingState {
+        id: drivingState
+
+        navit: NavitController
+        // a finger that is on its way doesn't hit something else than what it was meant for
+        onReducedChanged: settling.restart()
+    }
+
+    Timer {
+        id: settling
+
+        interval: 400
+    }
+
     RouteController {
         id: routeController
 
@@ -366,6 +388,14 @@ Item {
         onDestinationAdded: {
             if (destinations.length === 1)
                 navigation.newTrip = true;
+
+            // it begins with the last destinations again the next time
+            if (searchDrawer.visible)
+                searchDrawer.close();
+
+            // the search goes on after another stop, like one for fuel
+            if (destinations.length === 1)
+                searchDrawer.forgetAddress();
 
             navigation.routeOverview();
         }
@@ -400,7 +430,7 @@ Item {
     Binding {
         target: __root.navit1
         property: "coveredTop"
-        value: instructions.visible ? controls.y + instructions.y + instructions.height : 0
+        value: instructions.visible ? controls.y + instructions.usualY + instructions.height : 0
         when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
     }
 
@@ -645,17 +675,27 @@ Item {
             anchors.verticalCenter: mapNavigationBar.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
             street: navigationState.currentStreet
+            // a drawer would cover a part of the name
+            opacity: instructions.besideDrawer && !__root.portrait ? 0 : 1
         }
 
         Instructions {
             id: instructions
 
-            maximumWidth: parent.width * 0.6
+            readonly property real margin: parent.width * 0.025
+            readonly property real usualY: parent.height * 0.025
+            //* The driver needs them while something else is open, too. They are next to the drawer, or below it.
+            readonly property bool besideDrawer: drivingState.reduced && __root.drawerOpen
+
+            maximumWidth: {
+                if (!besideDrawer)
+                    return parent.width * 0.6;
+
+                return __root.portrait ? speedGauge.x - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
+            }
             visible: mapNavigationBar.state == "navigationState" && !__root.overview
-            anchors.rightMargin: parent.width * 0.025
-            anchors.right: parent.right
-            anchors.topMargin: parent.height * 0.025
-            anchors.top: parent.top
+            x: besideDrawer && (__root.menuOpen || __root.portrait) ? margin : parent.width - width - margin
+            y: besideDrawer && __root.portrait ? __root.drawerHeight + usualY : usualY
             icon: navigationState.nextTurnIcon
             distance: navigationState.nextTurnDistance
             street: navigationState.nextTurn
@@ -869,9 +909,10 @@ Item {
 
             x: -width
             y: 0
-            width: parent.width < parent.height ? parent.width * 0.9 : parent.width / 2
-            height: parent.height
+            width: __root.drawerWidth
+            height: __root.drawerHeight
             visible: false
+            driving: drivingState
             onOpenSearch: {
                 __root.state = "searchDrawerSearchActive";
             }
@@ -879,6 +920,7 @@ Item {
                 __root.state = "searchDrawerOpen";
             }
             onCloseDrawer: __root.closeDrawer()
+            onEntriesMoved: settling.restart()
             onPlaceRequested: (coordinate, label) => {
                 closeDrawer();
                 __root.openPlace(coordinate, label);
@@ -890,10 +932,11 @@ Item {
 
             x: parent.width
             y: 0
-            width: parent.width < parent.height ? parent.width * 0.9 : parent.width / 2
-            height: parent.height
+            width: __root.drawerWidth
+            height: __root.drawerHeight
             visible: false
             route: navigationState
+            driving: drivingState
             onCloseMenu: __root.closeDrawer()
             onRouteOverview: {
                 navigation.routeOverview();
@@ -903,6 +946,12 @@ Item {
                 mapNavigationBar.setNormalState();
                 routeController.cancelNavigation();
             }
+        }
+
+        // Only in front of the drawers, nothing else changes
+        MouseArea {
+            anchors.fill: parent
+            visible: settling.running && __root.drawerOpen
         }
 
     }

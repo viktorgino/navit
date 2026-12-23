@@ -1104,9 +1104,10 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
             valid_position ? getSpeed(vehicle) : 0,
             std::chrono::duration_cast<Navigation::Time>(time.time_since_epoch()));
     if (!valid_position) {
-        /* it doesn't move, or it isn't known where it is any more */
+        /* It doesn't move, or it isn't known where it is any more. A vehicle that doesn't move is still close to the
+         * last position of the tracking, also if the position was lost since then. */
+        const bool valid = tracking && tracking->current().validity == TrackingValidity::Static;
         std::unique_lock lock(m_vehicle_state_mutex);
-        const bool valid = m_vehicle_state.valid && vehicle->isPositionValid();
         const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid;
         m_vehicle_state.speed = 0;
         m_vehicle_state.valid = valid;

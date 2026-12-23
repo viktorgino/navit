@@ -5,20 +5,44 @@ import QtQuick.Controls.Basic
 Item {
     id: __root
 
+    required property DrivingState driving
+
     signal openSearch()
     signal closeSearch()
     signal closeDrawer()
+    //* Something else may be under a finger now
+    signal entriesMoved()
     signal placeRequested(point coordinate, string label)
 
     function close() {
         stackView.clear();
         stackView.push(mainComponent);
-        searchController.reset();
+        // somebody who couldn't finish an address while driving goes on with it later
+        if (driving.reduced)
+            searchController.addresses.goBackToText();
+        else
+            searchController.addresses.reset();
+        searchController.pois.reset();
+        // the keyboard would come back when the vehicle stops
+        search.focus = false;
         __root.state = "";
     }
 
+    //* There is a destination now, but close() has kept what was typed while driving
+    function forgetAddress() {
+        if (searchController.addresses.searchQuery !== "" || searchController.addresses.town !== "")
+            searchController.addresses.reset();
+
+    }
+
+    function navigateToAddress() {
+        searchController.addresses.setAddressAsDestination();
+        closeDrawer();
+        forgetAddress();
+    }
+
     /**
-     * Search points of interest around the center of the map
+     * Search points of interest around the center of the map, or around the vehicle while it drives
      *
      * @param type name of the item type, empty for all of them
      * @param title what is searched, for the user
@@ -133,11 +157,20 @@ Item {
         id: searchController
 
         navit: NavitController
+        // only a few are shown, and there is no way to the others
+        addresses.bestFirst: __root.driving.reduced
+        // the driver may have moved the map, or looks at the route
+        pois.aroundVehicle: __root.driving.reduced
     }
 
     Connections {
         function onPlaceRequested(coordinate, label) {
             __root.placeRequested(coordinate, label);
+            __root.forgetAddress();
+        }
+
+        function onSorted() {
+            __root.entriesMoved();
         }
 
         target: searchController.addresses
@@ -198,9 +231,11 @@ Item {
                 StackView {
                     id: stackView
 
+                    initialItem: mainComponent
                     anchors.topMargin: pois.height > 0 ? Theme.spacing : 0
                     anchors.top: pois.bottom
-                    anchors.bottom: parent.bottom
+                    anchors.bottom: notice.top
+                    anchors.bottomMargin: notice.height > 0 ? Theme.spacing : 0
                     anchors.left: parent.left
                     anchors.right: parent.right
 
@@ -246,6 +281,35 @@ Item {
 
                 }
 
+                // The next step is to type something, so that there is nothing else to do with it while driving
+                ThemeButton {
+                    readonly property string place: searchController.addresses.street || searchController.addresses.town
+
+                    visible: __root.driving.reduced && __root.state === "searchOpen" && place !== "" && stackView.currentItem !== null && stackView.currentItem.count === 0
+                    primary: true
+                    text: qsTr("Navigate to %1").arg(place)
+                    anchors.top: stackView.top
+                    anchors.left: stackView.left
+                    anchors.right: stackView.right
+                    anchors.margins: Theme.spacing
+                    onClicked: __root.navigateToAddress()
+                }
+
+                // There is always space for it while driving, so that nothing moves when more is found
+                DrivingNotice {
+                    id: notice
+
+                    readonly property bool isNeeded: __root.state === "searchOpen" || (stackView.currentItem !== null && stackView.currentItem.isCut === true)
+
+                    height: __root.driving.reduced && __root.state !== "" ? Theme.touchSize : 0
+                    visible: height > 0 && isNeeded
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    driving: __root.driving
+                    text: __root.state === "searchOpen" ? qsTr("Addresses and more when parked") : qsTr("More when parked")
+                }
+
             }
 
             Item {
@@ -280,6 +344,7 @@ Item {
                     Rectangle {
                         id: searchBar
 
+                        visible: !searchNotice.visible
                         height: parent.height
                         color: Theme.surface
                         border.color: Theme.border
@@ -295,11 +360,13 @@ Item {
                         TextField {
                             id: search
 
+                            // the text stays, and the keys come back with it
+                            enabled: !__root.driving.reduced
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
                             placeholderText: qsTr("Enter destination")
-                            color: Theme.foreground
-                            placeholderTextColor: Theme.secondary
+                            color: enabled ? Theme.foreground : Theme.disabled
+                            placeholderTextColor: enabled ? Theme.secondary : Theme.disabled
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.surface
                             font.pixelSize: Theme.textSize
@@ -338,9 +405,18 @@ Item {
                             anchors.rightMargin: height / 2
                             anchors.right: parent.right
                             source: "assets/ionicons/md-search.svg"
-                            color: Theme.foreground
+                            color: search.enabled ? Theme.foreground : Theme.disabled
                         }
 
+                    }
+
+                    DrivingNotice {
+                        id: searchNotice
+
+                        visible: __root.driving.reduced && __root.state === ""
+                        anchors.fill: searchBar
+                        driving: __root.driving
+                        text: qsTr("Addresses and more when parked")
                     }
 
                     ThemeButton {
@@ -422,6 +498,9 @@ Item {
                     SearchDrawerBreadcrumbs {
                         id: breadcrumbs
 
+                        // the next step is to type something else
+                        enabled: !__root.driving.reduced
+                        reduced: __root.driving.reduced
                         anchors.rightMargin: Theme.spacing
                         anchors.right: viewAddress.left
                         anchors.bottom: parent.bottom
@@ -451,11 +530,7 @@ Item {
                         anchors.right: addressMenu.left
                         visible: searchController.addresses.town
                         icon: "assets/ionicons/md-arrow-forward.svg"
-                        onClicked: {
-                            // closing it forgets the address
-                            searchController.addresses.setAddressAsDestination();
-                            __root.closeDrawer();
-                        }
+                        onClicked: __root.navigateToAddress()
                     }
 
                     ThemeButton {
@@ -488,6 +563,7 @@ Item {
                                     return ;
                                 }
                                 __root.closeDrawer();
+                                __root.forgetAddress();
                             }
                         }
 
@@ -509,6 +585,7 @@ Item {
             height: stackView.height
             boxRadius: contentRect.radius / 2
             controller: searchController
+            driving: __root.driving
         }
 
     }
@@ -518,11 +595,16 @@ Item {
 
         SearchDrawerSearchResults {
             boxRadius: contentRect.radius / 2
+            reduced: __root.driving.reduced
             onItemClicked: (index) => {
-                if (__root.state == "poiView")
+                if (__root.state == "poiView") {
                     searchController.pois.setAsDestination(index);
-                else if (__root.state == "searchOpen")
-                    searchController.addresses.select(index);
+                } else if (__root.state == "searchOpen") {
+                    // nothing can be typed for the next step while driving, the route is shown at once then
+                    if (!__root.driving.reduced || !searchController.addresses.setAsDestination(index))
+                        searchController.addresses.select(index);
+
+                }
             }
             onItemRightClicked: (index) => {
                 if (__root.state == "poiView")

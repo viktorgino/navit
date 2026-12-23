@@ -77,6 +77,8 @@ add_library(
     core/search_service.cpp
     core/speech.h
     core/speech.cpp
+    core/driving_monitor.h
+    core/driving_monitor.cpp
     core/speed_monitor.h
     core/speed_monitor.cpp
     core/stop_position.h

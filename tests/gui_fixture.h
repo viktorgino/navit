@@ -168,6 +168,8 @@ class GuiFixture {
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
         };
         config["speech"] = QJsonObject{{"enabled", false}};
+        /* most tests use everything while the vehicle moves, see test_driving for the user interface of a driver */
+        config["driving_restrictions"] = QJsonObject{{"enabled", false}};
         change(config);
         QFile::remove(file.fileName());
         QVERIFY(file.open(QIODevice::WriteOnly));

@@ -7,6 +7,7 @@ Item {
 
     property int boxRadius: 10
     required property SearchController controller
+    required property DrivingState driving
 
     signal menuItemClicked(var index)
 
@@ -67,6 +68,7 @@ Item {
 
         SearchDrawerRecentsList {
             model: __root.controller.recents
+            reduced: __root.driving.reduced
         }
 
     }
@@ -76,6 +78,7 @@ Item {
 
         SearchDrawerFavouritesList {
             model: __root.controller.favourites
+            reduced: __root.driving.reduced
         }
 
     }

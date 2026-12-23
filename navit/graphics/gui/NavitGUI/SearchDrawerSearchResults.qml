@@ -5,6 +5,9 @@ Item {
 
     property alias results: listView.model
     property int boxRadius: 10
+    property alias reduced: listView.reduced
+    readonly property alias isCut: listView.isCut
+    readonly property alias count: listView.count
 
     signal itemClicked(var index)
     signal itemRightClicked(var index)
@@ -17,12 +20,10 @@ Item {
         radius: __root.boxRadius
     }
 
-    ListView {
+    GlanceList {
         id: listView
 
-        clip: true
-        anchors.fill: parent
-        anchors.margins: Theme.spacing
+        margin: Theme.spacing
         currentIndex: -1
 
         delegate: Item {

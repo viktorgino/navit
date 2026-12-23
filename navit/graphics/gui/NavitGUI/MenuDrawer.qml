@@ -7,6 +7,7 @@ Item {
 
     //* Where the instructions come from
     required property NavigationState route
+    required property DrivingState driving
 
     signal closeMenu()
     signal routeOverview()
@@ -24,7 +25,11 @@ Item {
         case "routeOverview":
             return route.status !== NavigationState.Idle;
         case "routeDetails":
-            return route.distance !== "";
+            return route.distance !== "" && !driving.reduced;
+        case "mapRules":
+        case "settings":
+        case "layers":
+            return !driving.reduced;
         default:
             return true;
         }
@@ -52,7 +57,8 @@ Item {
         case "mapRules":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": mapRules
+                "model": mapRules,
+                "onlyParked": true
             });
             break;
         case "display":
@@ -64,10 +70,12 @@ Item {
         case "settings":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": menuSettingsModel
+                "model": menuSettingsModel,
+                "onlyParked": true
             });
             break;
         case "layouts":
+            layoutsModel.sort();
             menuStack.push(menuListView, {
                 "menuName": name,
                 "model": layoutsModel
@@ -82,25 +90,29 @@ Item {
         case "layers":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": layersModel
+                "model": layersModel,
+                "onlyParked": true
             });
             break;
         case "vehicleProfiles":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": vehicleProfilesModel
+                "model": vehicleProfilesModel,
+                "onlyParked": true
             });
             break;
         case "vehicles":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": vehiclesModel
+                "model": vehiclesModel,
+                "onlyParked": true
             });
             break;
         case "maps":
             menuStack.push(menuListView, {
                 "menuName": name,
-                "model": mapsModel
+                "model": mapsModel,
+                "onlyParked": true
             });
             break;
         }
@@ -119,6 +131,8 @@ Item {
 
             property alias model: listView.model
             property string menuName: ""
+            //* Nothing of it can be used while driving
+            property bool onlyParked: false
 
             PageHeader {
                 id: header
@@ -127,60 +141,83 @@ Item {
                 hasBack: menuListViewComponent.StackView.index > 0
             }
 
-            ListView {
-                id: listView
-
-                clip: true
+            Item {
                 anchors.topMargin: Theme.spacing
                 anchors.top: header.bottom
                 anchors.right: parent.right
-                anchors.bottom: parent.bottom
+                anchors.bottom: notice.reserved ? notice.top : parent.bottom
+                anchors.bottomMargin: notice.reserved ? Theme.spacing : 0
                 anchors.left: parent.left
-                model: menuModel
+                visible: !notice.large
 
-                delegate: Rectangle {
-                    id: item1
+                GlanceList {
+                    id: listView
 
-                    width: listView.width
-                    height: Theme.touchSize
-                    radius: Theme.radius / 2
-                    color: mouseArea.pressed ? Theme.highlight : Theme.panel
-                    enabled: __root.isAvailable(action)
+                    reduced: __root.driving.reduced
+                    model: menuModel
 
-                    Icon {
-                        id: itemImage
+                    delegate: Rectangle {
+                        id: item1
 
-                        width: height
-                        height: parent.height * 0.5
-                        anchors.left: parent.left
-                        anchors.leftMargin: (parent.height - height) / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: imageUrl
-                        color: item1.enabled ? Theme.foreground : Theme.disabled
-                    }
+                        width: listView.width
+                        height: Theme.touchSize
+                        radius: Theme.radius / 2
+                        color: mouseArea.pressed ? Theme.highlight : Theme.panel
+                        enabled: __root.isAvailable(action)
 
-                    Text {
-                        text: name
-                        color: item1.enabled ? Theme.foreground : Theme.disabled
-                        font.pixelSize: Theme.textSize
-                        font.bold: true
-                        elide: Text.ElideRight
-                        anchors.left: itemImage.right
-                        anchors.leftMargin: Theme.spacing * 2
-                        anchors.right: parent.right
-                        anchors.rightMargin: Theme.spacing
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
+                        Icon {
+                            id: itemImage
 
-                    MouseArea {
-                        id: mouseArea
+                            width: height
+                            height: parent.height * 0.5
+                            anchors.left: parent.left
+                            anchors.leftMargin: (parent.height - height) / 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: imageUrl
+                            color: item1.enabled ? Theme.foreground : Theme.disabled
+                        }
 
-                        anchors.fill: parent
-                        onClicked: __root.menuItemClicked(name, action, listView.model, index)
+                        Text {
+                            text: name
+                            color: item1.enabled ? Theme.foreground : Theme.disabled
+                            font.pixelSize: Theme.textSize
+                            font.bold: true
+                            elide: Text.ElideRight
+                            anchors.left: itemImage.right
+                            anchors.leftMargin: Theme.spacing * 2
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.spacing
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        MouseArea {
+                            id: mouseArea
+
+                            anchors.fill: parent
+                            onClicked: __root.menuItemClicked(name, action, listView.model, index)
+                        }
+
                     }
 
                 }
 
+            }
+
+            DrivingNotice {
+                id: notice
+
+                //* There is space for it below the list
+                readonly property bool reserved: __root.driving.reduced && !menuListViewComponent.onlyParked
+
+                large: __root.driving.reduced && menuListViewComponent.onlyParked
+                // all layouts can be used
+                visible: large || (reserved && (listView.isCut || listView.model !== layoutsModel))
+                height: large ? parent.height - header.height - Theme.spacing : Theme.touchSize
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                driving: __root.driving
+                text: large ? qsTr("Available when parked") : qsTr("More when parked")
             }
 
         }
@@ -194,6 +231,14 @@ Item {
             id: routeDetails
 
             property var directions: []
+            readonly property bool reduced: __root.driving.reduced
+
+            // the vehicle has moved on
+            onReducedChanged: {
+                if (!reduced)
+                    directions = __root.route.directions();
+
+            }
 
             PageHeader {
                 id: routeHeader
@@ -212,6 +257,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 spacing: 1
+                visible: !routeDetails.reduced
                 model: routeDetails.directions
 
                 delegate: Rectangle {
@@ -238,6 +284,14 @@ Item {
 
             }
 
+            // the next instructions are on the map
+            DrivingNotice {
+                visible: routeDetails.reduced
+                large: true
+                anchors.fill: directionsList
+                driving: __root.driving
+            }
+
         }
 
     }
@@ -249,6 +303,7 @@ Item {
         //            imageUrl: ""
         //        }
 
+        // What can be used while driving is at the top, so that nothing has to move then
         id: menuModel
 
         ListElement {
@@ -264,6 +319,12 @@ Item {
         }
 
         ListElement {
+            name: qsTr("Display Settings")
+            action: "display"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
+        }
+
+        ListElement {
             name: qsTr("Route Details")
             action: "routeDetails"
             imageUrl: ""
@@ -273,12 +334,6 @@ Item {
             name: qsTr("Map Rules")
             action: "mapRules"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
-        }
-
-        ListElement {
-            name: qsTr("Display Settings")
-            action: "display"
-            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
         }
 
         ListElement {

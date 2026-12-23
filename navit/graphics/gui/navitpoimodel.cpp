@@ -52,12 +52,15 @@ void NavitPOIModel::search(QString filter, int screenX, int screenY, int distanc
     reset();
     if (!m_navit) return;
     NavitInterface &navit = m_navit->getNavit();
+    std::optional<MapCoord> center;
     if (screenX < 0) {
+        if (m_around_vehicle) center = NavitHelper::vehiclePlace(navit);
         screenX = navit.get_width() / 2;
         screenY = navit.get_height() / 2;
     }
+    if (!center) center = {to_point2i(NavitHelper::positionToCoord(navit, screenX, screenY)), navit.get_trans()->pro()};
     PoiRequest request{
-        .center = {to_point2i(NavitHelper::positionToCoord(navit, screenX, screenY)), navit.get_trans()->pro()},
+        .center = *center,
         .distance = static_cast<double>(distance),
     };
     if (!filter.isEmpty()) request.type = ItemType::fromName(filter.toUtf8().constData());
