@@ -350,7 +350,9 @@ class TestDriving : public QObject {
         QCOMPARE(addresses()->property("town").toString(), town);
         waitForTheGuard();
         clickText("Alphaville");
-        QCOMPARE(addresses()->property("town").toString(), "Alphaville");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(m_navit->get_route()->destinationDescription(0).contains("Alphaville"));
+        cancelRoute();
     }
 
     void findsPetrolStations() {
@@ -423,13 +425,67 @@ class TestDriving : public QObject {
         drive();
         const QStringList shown = rows(m_search);
         QVERIFY(!shown.isEmpty() && shown.size() <= 6);
+        /* the street can't be typed, so that this is the destination */
         clickText("Alphastadt");
-        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
-        clickButton("md-arrow-forward.svg");
-        QTRY_COMPARE(m_navit->get_route()->destinationCount(), 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(m_navit->get_route()->destinationCount(), 1);
+        QVERIFY(m_navit->get_route()->destinationDescription(0).contains("Alphastadt"));
         QCOMPARE(addresses()->property("town").toString(), "");
         QCOMPARE(addresses()->getSearchQuery(), "");
+        cancelRoute();
+        park();
+
+        /* the vehicle starts when there is a town, but nothing is typed for the street yet */
+        typeTown("Al");
+        clickText("Alphastadt");
+        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
+        QVERIFY(!m_gui.findButton("Navigate to Alphastadt"));
+        drive();
+        clickButton("Navigate to Alphastadt");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(addresses()->property("town").toString(), "");
+        cancelRoute();
+    }
+
+    /** The start page only shows the text, a town that was selected would be a surprise later */
+    void keepsOnlyWhatCanBeSeen() {
+        typeTown("Al");
+        if (QTest::currentTestFailed()) return;
+        clickText("Alphastadt");
+        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
+        drive();
+        clickButton("md-close.svg");
+        QCOMPARE(addresses()->property("town").toString(), "");
+        QCOMPARE(textField()->property("text").toString(), "Al");
+        park();
+        QVERIFY(!textField()->hasActiveFocus()); /* the keyboard would come back above the map */
+        openSearch();
+        m_gui.click(textField());
+        QTRY_VERIFY(textField()->hasActiveFocus());
+        QTest::keyClick(m_gui.window, Qt::Key_End);
+        typeText("p");
+        QTRY_VERIFY(findText("Alphaville"));
+
+        /* a street has begun, the town is needed for it */
+        clickText("Alphastadt");
+        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
+        QTRY_VERIFY(textField()->hasActiveFocus());
+        typeText("H");
+        drive();
+        clickButton("md-close.svg");
+        QCOMPARE(addresses()->property("town").toString(), "Alphastadt");
+        QCOMPARE(textField()->property("text").toString(), "H");
+
+        /* the driver goes somewhere else, but another stop on the way changes nothing */
+        navigate();
+        QCOMPARE(addresses()->property("town").toString(), "");
+        QCOMPARE(addresses()->getSearchQuery(), "");
+        addresses()->setSearchQuery("Al");
+        const struct pcoord stop = GuiFixture::place(48.0990, 11.4995);
+        m_navit->add_stop({{stop.x, stop.y}, stop.pro}, "Stop", {});
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(m_navit->get_route()->destinationCount(), 2);
+        QCOMPARE(addresses()->getSearchQuery(), "Al");
         cancelRoute();
     }
 
@@ -651,13 +707,13 @@ class TestDriving : public QObject {
         const QPoint middle = rect(m_layout).center().toPoint();
         QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, middle);
         QCOMPARE(m_layout->state(), "mapControlsVisible");
-        const double before = m_navit->get_trans()->scale();
-        clickButton("md-add.svg");
-        QTRY_VERIFY2(
-            m_navit->get_trans()->scale() < before,
-            qPrintable(QString("%1, %2").arg(before).arg(m_navit->get_trans()->scale())));
+        /* it can be as close as possible already */
+        const auto scale = [this] { return m_navit->get_trans()->scale(); };
+        const long before = scale();
         clickButton("md-remove.svg");
-        QTRY_COMPARE(m_navit->get_trans()->scale(), before);
+        QTRY_VERIFY2(scale() > before, qPrintable(QString("%1, %2").arg(before).arg(scale())));
+        clickButton("md-add.svg");
+        QTRY_COMPARE(scale(), before);
 
         QTest::mousePress(m_gui.window, Qt::LeftButton, {}, middle);
         for (int i = 1; i <= 10; i++) QTest::mouseMove(m_gui.window, middle + QPoint(-10 * i, 5 * i));

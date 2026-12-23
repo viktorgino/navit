@@ -187,6 +187,15 @@ void NavitSearchModel::reset() {
     setSearchType(SearchTown);
 }
 
+void NavitSearchModel::goBackToText() {
+    int step = m_type;
+    while (step >= SearchCountry && m_queries[step].isEmpty()) step--;
+    if (step < SearchCountry)
+        reset();
+    else if (step != m_type)
+        setSearchType(static_cast<SearchType>(step));
+}
+
 #pragma region Places
 
 std::vector<SearchResult> NavitSearchModel::pathTo(const SearchResult &result) const {
@@ -239,7 +248,11 @@ void NavitSearchModel::view(const std::optional<Place> &place) {
     if (place) emit placeRequested(place->coordinate, place->label);
 }
 
-void NavitSearchModel::setAsDestination(int index) { setDestination(resultPlace(index)); }
+bool NavitSearchModel::setAsDestination(int index) {
+    const std::optional<Place> place = resultPlace(index);
+    setDestination(place);
+    return place.has_value();
+}
 void NavitSearchModel::setAsPosition(int index) { setPosition(resultPlace(index)); }
 void NavitSearchModel::addAsBookmark(int index) { addBookmark(resultPlace(index)); }
 void NavitSearchModel::addStop(int index) { addStop(resultPlace(index)); }

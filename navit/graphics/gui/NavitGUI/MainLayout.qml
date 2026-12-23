@@ -393,6 +393,10 @@ Item {
             if (searchDrawer.visible)
                 searchDrawer.close();
 
+            // the search goes on after another stop, like one for fuel
+            if (destinations.length === 1)
+                searchDrawer.forgetAddress();
+
             navigation.routeOverview();
         }
         onNavigationFinished: {

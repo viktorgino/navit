@@ -764,6 +764,11 @@ class TestScreens : public QObject {
         drive();
         show_drive("search-town");
         if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(addresses, "select", Q_ARG(int, 0)));
+        const QString navigate = german ? "Nach %1 navigieren" : "Navigate to %1";
+        QVERIFY(m_gui.findButton(navigate.arg(addresses->property("town").toString())));
+        show_drive("search-street");
+        if (QTest::currentTestFailed()) return;
         QVERIFY(QMetaObject::invokeMethod(addresses, "reset"));
         reset();
 

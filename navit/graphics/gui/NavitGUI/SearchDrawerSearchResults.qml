@@ -7,6 +7,7 @@ Item {
     property int boxRadius: 10
     property alias reduced: listView.reduced
     readonly property alias isCut: listView.isCut
+    readonly property alias count: listView.count
 
     signal itemClicked(var index)
     signal itemRightClicked(var index)

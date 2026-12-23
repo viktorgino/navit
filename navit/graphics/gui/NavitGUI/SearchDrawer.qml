@@ -18,18 +18,27 @@ Item {
         stackView.clear();
         stackView.push(mainComponent);
         // somebody who couldn't finish an address while driving goes on with it later
-        if (!driving.reduced)
+        if (driving.reduced)
+            searchController.addresses.goBackToText();
+        else
             searchController.addresses.reset();
-
         searchController.pois.reset();
+        // the keyboard would come back when the vehicle stops
+        search.focus = false;
         __root.state = "";
     }
 
-    //* The address was used, close() has kept it while driving
+    //* There is a destination now, but close() has kept what was typed while driving
     function forgetAddress() {
-        if (driving.reduced)
+        if (searchController.addresses.searchQuery !== "" || searchController.addresses.town !== "")
             searchController.addresses.reset();
 
+    }
+
+    function navigateToAddress() {
+        searchController.addresses.setAddressAsDestination();
+        closeDrawer();
+        forgetAddress();
     }
 
     /**
@@ -272,6 +281,20 @@ Item {
 
                 }
 
+                // The next step is to type something, so that there is nothing else to do with it while driving
+                ThemeButton {
+                    readonly property string place: searchController.addresses.street || searchController.addresses.town
+
+                    visible: __root.driving.reduced && __root.state === "searchOpen" && place !== "" && stackView.currentItem !== null && stackView.currentItem.count === 0
+                    primary: true
+                    text: qsTr("Navigate to %1").arg(place)
+                    anchors.top: stackView.top
+                    anchors.left: stackView.left
+                    anchors.right: stackView.right
+                    anchors.margins: Theme.spacing
+                    onClicked: __root.navigateToAddress()
+                }
+
                 // There is always space for it while driving, so that nothing moves when more is found
                 DrivingNotice {
                     id: notice
@@ -342,8 +365,8 @@ Item {
                             anchors.right: searchIcon.left
                             anchors.rightMargin: 0
                             placeholderText: qsTr("Enter destination")
-                            color: Theme.foreground
-                            placeholderTextColor: Theme.secondary
+                            color: enabled ? Theme.foreground : Theme.disabled
+                            placeholderTextColor: enabled ? Theme.secondary : Theme.disabled
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.surface
                             font.pixelSize: Theme.textSize
@@ -382,7 +405,7 @@ Item {
                             anchors.rightMargin: height / 2
                             anchors.right: parent.right
                             source: "assets/ionicons/md-search.svg"
-                            color: Theme.foreground
+                            color: search.enabled ? Theme.foreground : Theme.disabled
                         }
 
                     }
@@ -477,6 +500,7 @@ Item {
 
                         // the next step is to type something else
                         enabled: !__root.driving.reduced
+                        reduced: __root.driving.reduced
                         anchors.rightMargin: Theme.spacing
                         anchors.right: viewAddress.left
                         anchors.bottom: parent.bottom
@@ -506,11 +530,7 @@ Item {
                         anchors.right: addressMenu.left
                         visible: searchController.addresses.town
                         icon: "assets/ionicons/md-arrow-forward.svg"
-                        onClicked: {
-                            searchController.addresses.setAddressAsDestination();
-                            __root.closeDrawer();
-                            __root.forgetAddress();
-                        }
+                        onClicked: __root.navigateToAddress()
                     }
 
                     ThemeButton {
@@ -577,10 +597,14 @@ Item {
             boxRadius: contentRect.radius / 2
             reduced: __root.driving.reduced
             onItemClicked: (index) => {
-                if (__root.state == "poiView")
+                if (__root.state == "poiView") {
                     searchController.pois.setAsDestination(index);
-                else if (__root.state == "searchOpen")
-                    searchController.addresses.select(index);
+                } else if (__root.state == "searchOpen") {
+                    // nothing can be typed for the next step while driving, the route is shown at once then
+                    if (!__root.driving.reduced || !searchController.addresses.setAsDestination(index))
+                        searchController.addresses.select(index);
+
+                }
             }
             onItemRightClicked: (index) => {
                 if (__root.state == "poiView")

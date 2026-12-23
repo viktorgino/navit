@@ -2680,6 +2680,10 @@ msgstr "Adressen und mehr im Stand"
 msgid "I'm a passenger"
 msgstr "Ich fahre mit"
 
+#. The name of a town or a street
+msgid "Navigate to %1"
+msgstr "Nach %1 navigieren"
+
 #. Android resource: @strings/address_search_not_found
 msgid "Address not found"
 msgstr "Keine Adresse gefunden"

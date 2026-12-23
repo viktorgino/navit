@@ -66,7 +66,8 @@ class NavitSearchModel : public QAbstractListModel {
     void setBestFirst(bool bestFirst);
 
    public slots:
-    void setAsDestination(int index);
+    /** @return Whether this is possible, a country has no position */
+    bool setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
     void addStop(int index);
@@ -80,6 +81,12 @@ class NavitSearchModel : public QAbstractListModel {
     /** Go to the next step with a result. The last step sets the destination. */
     void select(int index);
     void reset();
+    /**
+     * @brief Somebody goes on with this later: go back to the last step with a text
+     *
+     * It would look like a new search otherwise, but only find something in a town that was selected before.
+     */
+    void goBackToText();
 
    signals:
     void navitChanged();
