@@ -41,7 +41,9 @@ All packages together are drawn like one map. The tiles at the border of two reg
 * If all of them have ``"edge": "cut"``, something is missing in each of them, so they are drawn on top of each other.
 * If a tile of a complete package is damaged, the one of another package is drawn.
 
-If there are several packages of the same region, only the one with the newest data is used.
+If there are several packages of the same region, only the one with the newest data is used. The path can have wildcards:
+``$HOME/maps/*/*`` finds the packages of all regions, and the newest build of each of them is used. Folders without a
+manifest, and the ones that end with ``.part`` or ``.old``, are left out then.
 
 If something is wrong
 ~~~~~~~~~~~~~~~~~~~~~

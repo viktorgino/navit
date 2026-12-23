@@ -59,7 +59,7 @@ Any number of maps can be used at the same time:
   ]
 
 * **type**: ``binfile`` for the maps that are made by maptool, ``package`` for the folder of a map package, ``pmtiles`` for a single file with vector tiles, which can only be drawn, or ``textfile``. See :ref:`maps`.
-* **data**: the file or the folder. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``.
+* **data**: the file or the folder. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``. If several files match, only the first one is used. For packages it is the newest one of each region.
 * **enabled**: ``false`` if the map shouldn't be used. Maps can also be switched off in the menu.
 
 Layout

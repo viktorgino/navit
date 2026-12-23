@@ -233,6 +233,8 @@ QStringList qmlImportPaths() {
 }
 
 QStringList expand(const QString &path) {
+    /* what was expanded already can have such characters in the name of a folder */
+    if (QFileInfo::exists(path)) return {path};
     const QString expanded = expandVariables(path);
     if (!hasWildcard(expanded)) return {expanded};
     QStringList ret;

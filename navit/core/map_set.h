@@ -102,7 +102,8 @@ class MapCollection {
      * That can take long if the disk is slow, so the threads of the core and of the user interface shouldn't do this
      * while the program is used, see Navit::openMaps().
      *
-     * If several packages are of the same region, only the newest build is used.
+     * If several packages are of the same region, only the newest build is used. The path of a package can have
+     * wildcards, then these are all folders that match. Their options have the path without wildcards and variables.
      *
      * @param options A map that can't be opened is left out, and the reason is logged
      * @param current Maps with the same options are taken from here instead of opening them again. They stay as they

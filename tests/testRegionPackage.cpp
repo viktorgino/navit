@@ -813,6 +813,79 @@ class TestRegionPackage : public QObject {
         QCOMPARE(names(MapCollection::open({old, write(damaged)}).maps(), std::nullopt), QStringList{"Old"});
     }
 
+    /** What is wrong with a build that isn't used would look like a problem of the other one */
+    void tellsNoProblemsOfOldBuilds() {
+        PackageFolder old("xx-one", "One", 2026110101);
+        old.search.clear();
+        const std::vector<MapOptions> options{write(old), write(PackageFolder("xx-one", "One", 2026120101))};
+        const QStringList problems{"One: only the newest one of its maps is used (2026120101)"};
+        MapCollection maps;
+        for (int i = 0; i < 2; i++) {
+            if (!i) ignoreMessage(QtCriticalMsg, "One, search: the file is missing");
+            ignoreMessage(QtWarningMsg, "One: only the newest one of its maps is used");
+            maps = MapCollection::open(options, maps);
+            QCOMPARE(maps.all().size(), 1u);
+            QVERIFY(maps.all()[0].options() == options[1]);
+            QCOMPARE(maps.problems(), problems);
+        }
+    }
+
+    void usesAFolderOnce() {
+        const MapOptions package = write(PackageFolder("xx-one", "One"));
+        const MapOptions same{.type = "package", .path = package.path + '/'};
+        const MapCollection maps = MapCollection::open({package, package, same});
+        QCOMPARE(names(maps.maps(), std::nullopt), QStringList{"One"});
+        QCOMPARE(maps.problems(), QStringList());
+        const MapCollection again = MapCollection::open({same, package}, maps);
+        QVERIFY(again == maps);
+        QCOMPARE(names(again.maps(), std::nullopt), QStringList{"One"});
+    }
+
+    /** The names of the folders are sorted by their age, so the first one would be the wrong one */
+    void findsPackagesWithWildcards() {
+        const QString maps = newFolder(), one = maps + "/xx-one/", two = maps + "/xx-two/";
+        const auto add = [](const QString &folder, const char *region, const char *name, qint64 build) {
+            QVERIFY(PackageFolder(region, name, build).write(folder));
+        };
+        add(one + "2026100101-car", "xx-one", "October", 2026100101);
+        add(one + "2026110101-car", "xx-one", "November", 2026110101);
+        add(one + "2026120101-car.part", "xx-one", "Not ready", 2026120101);
+        add(one + "2026090101-car.old", "xx-one", "September", 2026090101);
+        add(two + "2026110101-car", "xx-two", "Two", 2026110101);
+        QVERIFY(VectorMap::Archive::writeFile(maps + "/installed.json", "{}"));
+        ignoreMessage(QtWarningMsg, "October: only the newest one of its maps is used .2026110101");
+        const MapOptions all{.type = "package", .path = maps + "/*/*"};
+        MapCollection used = MapCollection::open({all});
+        QCOMPARE(names(used.maps(), std::nullopt), QStringList({"November", "Two"}));
+        QCOMPARE(used.problems().size(), 1);
+        QCOMPARE(used.all()[0].options().path, one + "2026110101-car");
+
+        /* a new build is found, and what stays is still open */
+        QVERIFY(QDir(one + "2026100101-car").removeRecursively());
+        const Map kept = used.all()[1];
+        add(one + "2026120101-car", "xx-one", "December", 2026120101);
+        ignoreMessage(QtWarningMsg, "November: only the newest one of its maps is used .2026120101");
+        used = MapCollection::open({all}, used);
+        QCOMPARE(names(used.maps(), std::nullopt), QStringList({"December", "Two"}));
+        QVERIFY(used.all()[1] == kept);
+
+        ignoreMessage(QtCriticalMsg, "there is no map in this folder");
+        QVERIFY(MapCollection::open({{.type = "package", .path = maps + "/*.missing"}}).all().empty());
+    }
+
+    /** What is in a variable, like the name of the user, can look like another one */
+    void opensFoldersWithADollar() {
+        const QString home = newFolder() + "/us$er";
+        QVERIFY(PackageFolder().write(home + "/maps"));
+        qputenv("NAVIT_TEST_HOME", home.toUtf8());
+        const MapOptions options{.type = "package", .path = "$NAVIT_TEST_HOME/maps"};
+        const MapCollection maps = MapCollection::open({options});
+        QCOMPARE(maps.problems(), QStringList());
+        QCOMPARE(names(maps.maps(), std::nullopt), QStringList{"Testland"});
+        QVERIFY(Map::open(options));
+        qunsetenv("NAVIT_TEST_HOME");
+    }
+
 #pragma endregion
 };
 

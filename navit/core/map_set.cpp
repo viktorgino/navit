@@ -1,6 +1,10 @@
 #include "core/map_set.h"
 
 #include <algorithm>
+#include <iterator>
+
+#include <QDir>
+#include <QFileInfo>
 
 #include "NavitMapPlugin.h"
 #include "core/geometry.h"
@@ -18,8 +22,21 @@ MapId MapDriver::nextId() {
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
     : m_state(std::make_shared<State>(std::move(driver), std::move(options), std::move(package))) {}
 
+/** The folders for the path of a package, at least one */
+static QStringList package_folders(const QString &path) {
+    const QStringList found = NavitPaths::expand(path);
+    if (found.size() == 1) return found;
+    QStringList ret;
+    std::ranges::copy_if(found, std::back_inserter(ret), [](const QString &folder) {
+        /* one that is being installed or deleted */
+        if (folder.endsWith(QLatin1String(".part")) || folder.endsWith(QLatin1String(".old"))) return false;
+        return QFileInfo::exists(folder + QStringLiteral("/manifest.json"));
+    });
+    return ret.isEmpty() ? QStringList{path} : ret;
+}
+
 Map Map::openPackage(const MapOptions &options, QString &problem) {
-    RegionPackageResult result = RegionPackage::open(NavitPaths::expand(options.path).first());
+    RegionPackageResult result = RegionPackage::open(package_folders(options.path).first());
     problem = result.package ? result.package->problem : result.error;
     if (!result.package) return {};
     MapOpenResult tiles;
@@ -86,25 +103,48 @@ const Map *find_map(std::span<const Map> maps, MapId id) {
     return map == maps.end() ? nullptr : &*map;
 }
 
+/**
+ * Each folder of a package gets options of its own, if it is there several times only the first one is kept
+ *
+ * A folder that is found with a wildcard later has another path then, so that a new build isn't mixed up with the last
+ * one.
+ */
+static std::vector<MapOptions> with_package_folders(const std::vector<MapOptions> &options) {
+    std::vector<MapOptions> ret;
+    for (const MapOptions &option : options) {
+        if (option.type != QLatin1String("package")) {
+            ret.push_back(option);
+            continue;
+        }
+        for (const QString &folder : package_folders(option.path)) {
+            MapOptions package = option;
+            package.path = QDir::cleanPath(folder);
+            if (std::ranges::find(ret, package) == ret.end()) ret.push_back(std::move(package));
+        }
+    }
+    return ret;
+}
+
 /** Only the newest package of each region is used, the first one if they have the same data */
 static void remove_old_builds(std::vector<Map> &maps, QStringList &problems) {
     const auto newest = [&](const RegionPackage &package) {
-        const RegionPackage *ret = nullptr;
+        const Map *ret = nullptr;
         for (const Map &map : maps) {
             const RegionPackage *other = map.package();
-            if (other && other->region == package.region && (!ret || other->build > ret->build)) ret = other;
+            if (other && other->region == package.region && (!ret || other->build > ret->package()->build)) ret = &map;
         }
         return ret;
     };
     std::vector<Map> used;
     for (const Map &map : maps) {
-        const RegionPackage *package = map.package(), *best = package ? newest(*package) : nullptr;
-        if (package == best) {
+        const RegionPackage *package = map.package();
+        const Map *best = package ? newest(*package) : &map;
+        if (&map == best) {
             used.push_back(map);
             continue;
         }
         const QString problem = Translations::translate("%1: only the newest one of its maps is used (%2)")
-                                    .arg(package->name(), QString::number(best->build));
+                                    .arg(package->name(), QString::number(best->package()->build));
         qCWarning(lcMap).noquote() << "Not using the map" << map.options().path + ":" << problem;
         problems << problem;
     }
@@ -115,16 +155,21 @@ MapCollection MapCollection::open(
     const std::vector<MapOptions> &options, const MapCollection &current, const std::atomic<bool> *canceled) {
     std::vector<Map> maps;
     QStringList problems;
-    for (const MapOptions &option : options) {
+    for (const MapOptions &option : with_package_folders(options)) {
         if (canceled && *canceled) break;
         const auto known = std::ranges::find(current.m_maps, option, &Map::options);
         QString problem;
         Map map = known != current.m_maps.end() ? *known : Map::open(option, &problem);
-        if (known != current.m_maps.end() && map.package()) problem = map.package()->problem;
-        if (map) maps.push_back(std::move(map));
-        if (!problem.isEmpty()) problems << problem;
+        if (map)
+            maps.push_back(std::move(map));
+        else if (!problem.isEmpty())
+            problems << problem;
     }
     remove_old_builds(maps, problems);
+    /* what is missing in a build that isn't used doesn't matter, the message would look like one about the other */
+    for (const Map &map : maps) {
+        if (map.package() && !map.package()->problem.isEmpty()) problems << map.package()->problem;
+    }
     return MapCollection(std::move(maps), std::move(problems));
 }
 

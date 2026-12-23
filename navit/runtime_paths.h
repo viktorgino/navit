@@ -48,7 +48,8 @@ QStringList qmlImportPaths();
 /**
  * Replace variables ("$NAVIT_SHAREDIR/...", "${HOME}"), a leading "~" and the wildcards "*" and "?" in a path.
  *
- * Spaces and quotes don't have a special meaning.
+ * Spaces and quotes don't have a special meaning. The path of an existing file or folder stays as it is, so that it is
+ * possible to do this more than once.
  *
  * @return The existing files and folders that match, only the path without the variables if there is none
  */

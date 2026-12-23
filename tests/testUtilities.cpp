@@ -244,6 +244,10 @@ class TestUtilities : public QObject {
         QCOMPARE(expand("$NAVIT_TEST_DIR/*.missing"), QStringList{"DIR/*.missing"});
         QCOMPARE(expand("$NAVIT_TEST_DIR/with space.bin"), QStringList{"DIR/with space.bin"});
         QCOMPARE(expand("costs $ 5"), QStringList{"costs $ 5"});
+        /* the name of a folder can look like a variable */
+        QVERIFY(QDir(dir.path()).mkdir("us$er"));
+        QCOMPARE(expand("$NAVIT_TEST_DIR/us$er"), QStringList{"DIR/us"});
+        QCOMPARE(expand(dir.path() + "/us$er"), QStringList{"DIR/us$er"});
         QCOMPARE(expand("$NAVIT_TEST_MISSING/x"), QStringList{"/x"});
         QCOMPARE(expand("~/x"), QStringList{QDir::homePath() + "/x"});
         /* the variables in the value of a variable aren't replaced, that could be an endless loop */
