@@ -1958,7 +1958,12 @@ class TestRenderer3d : public QObject {
         QCOMPARE(manager.night(), 0.);
         QCOMPARE(manager.nextStyle(), night.get());
         QTRY_VERIFY_WITH_TIMEOUT(manager.isFading(), timeout);
-        QVERIFY(finish_fading());
+        /* exactly 400 ms, also if the numbers are rounded */
+        for (int i = 0; i < 24; i++) {
+            QVERIFY(manager.isFading() && manager.night() < 0.99);
+            manager.tick(1 / 60.0);
+        }
+        QVERIFY(!manager.isFading());
         QCOMPARE(manager.night(), 1.);
         QVERIFY(!manager.nextStyle());
 
