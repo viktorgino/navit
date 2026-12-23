@@ -248,7 +248,7 @@ class TestRouteAlternatives : public QObject {
         QVERIFY(!opened.expired());
         std::optional<RouteResult> route = alternatives->next();
         QVERIFY(route);
-        QCOMPARE(find_maneuvers(*route, &alternatives->graph()).back().action, ManeuverAction::Arrive);
+        QCOMPARE(find_maneuvers(*route).back().action, ManeuverAction::Arrive);
         alternatives.reset();
         /* the segments of the route can still be read */
         QVERIFY(!opened.expired());

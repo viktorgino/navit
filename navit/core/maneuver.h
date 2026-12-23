@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <cstddef>
 #include <vector>
 
@@ -11,7 +10,6 @@
 #include "core/item_type.h"
 #include "navit_core_export.h"
 
-struct RouteGraph;
 struct RouteResult;
 
 /**
@@ -89,24 +87,18 @@ struct ManeuverPlace {
 /**
  * @brief Find everything that the driver has to do on a route
  *
- * Reads the names of all streets on the way from the map. This takes a while, so it is done where the route is
- * calculated and only once for each route.
+ * Needs nothing but the route, so it doesn't matter who has calculated it. This is done only once for each route.
  *
- * @param route Complete, see RouteResult::finalize()
- * @param graph The one of the route. All places are taken for crossings without it.
- * @param canceled The result isn't needed any more if this is set
+ * @param route Complete, see RouteResult::finalize(), with names, branches and roundabouts
  * @return In the order of the way, the last one is the arrival. Empty if the route has no segments.
  */
-NAVIT_CORE_EXPORT std::vector<RouteManeuver> find_maneuvers(
-    const RouteResult &route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
+NAVIT_CORE_EXPORT std::vector<RouteManeuver> find_maneuvers(const RouteResult &route);
 
 /**
  * @brief Get the same route after its first waypoint was reached
  *
  * All segments stay as they are, also the ones that the vehicle has passed, and the way to the waypoint belongs to the
  * next leg. If the driver has to turn there, that is a maneuver now.
- *
- * Reads the name of at most one street from the map.
  *
  * @param route Has more than one leg
  */

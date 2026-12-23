@@ -63,6 +63,8 @@ add_library(
     core/route.cpp
     core/route_alternatives.h
     core/route_alternatives.cpp
+    core/route_details.h
+    core/route_details.cpp
     core/route_follower.h
     core/route_follower.cpp
     core/route_graph.h

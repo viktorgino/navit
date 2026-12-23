@@ -243,7 +243,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** @brief Make the list for routes() again
      * @return Whether it isn't the same as before */
     bool updateRoutes();
-    /** Find the maneuvers of a route and make it ready to be shared, on any thread. Reads from the map. */
+    /**
+     * @brief Add the details and the maneuvers to a route and make it ready to be shared, on any thread
+     * @param graph Can be `nullptr` if the route has no segments
+     */
     std::shared_ptr<const RouteLocator> prepare(
         RouteResult route, const RouteGraph *graph, const std::atomic<bool> *canceled = nullptr);
     void applyRoute(Calculated calculated, bool async);
