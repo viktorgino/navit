@@ -57,7 +57,9 @@ Router::~Router() {
 
 void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBackend>> backends) {
     m_maps = std::move(maps);
-    m_backends = std::move(backends);
+    m_backends.swap(backends);
+    /* closing the data and the engine of one can take some ms, like the graph in dropKept() */
+    if (!backends.empty()) m_pool.start([backends = std::move(backends)] {});
     dropKept();
     if (m_position && m_position->street && !m_maps.contains(m_position->street->map)) {
         m_position->street.reset();

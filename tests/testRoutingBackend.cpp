@@ -44,6 +44,7 @@ class InventedBackend : public RoutingBackend {
     struct Log {
         std::atomic<int> calculations = 0, canceled = 0, attempts = 0;
         std::atomic<bool> closed = false;
+        std::atomic<std::thread::id> closedBy;
         std::atomic<bool> usedClosed = false; /**< The backend was gone while something was calculated */
         /** Nothing is finished as long as this is set, unless it is canceled */
         std::atomic<bool> stopped = false, stoppedMore = false;
@@ -57,7 +58,10 @@ class InventedBackend : public RoutingBackend {
     };
 
     InventedBackend(Map map, Settings settings) : m_map(std::move(map)), m_settings(std::move(settings)) {}
-    ~InventedBackend() override { m_log->closed = true; }
+    ~InventedBackend() override {
+        m_log->closedBy = std::this_thread::get_id();
+        m_log->closed = true;
+    }
 
     const std::shared_ptr<Log> &log() const { return m_log; }
 
@@ -564,6 +568,18 @@ class TestRoutingBackend : public QObject {
             car.log->tasks.clear();
             QVERIFY(region.expired());
         }
+    }
+
+    /** Closing it can take some time, so that is done on the other thread, also if nothing is calculated */
+    void isClosedOnTheOtherThread() {
+        Car car(m_car);
+        car.goTo({stop(11.65)});
+        car.backend.reset();
+        QVERIFY(!car.log->closed);
+        car.router.setMaps(MapCollection({car.map}));
+        car.wait();
+        QVERIFY(car.log->closed);
+        QVERIFY(car.log->closedBy.load() != std::this_thread::get_id());
     }
 
     /** The new version of a map comes with another backend, the route is followed until that has a new one */
