@@ -839,6 +839,10 @@ class TestScreens : public QObject {
         QVERIFY(model->data(model->index(0), NavitAlternativesModel::UnwantedRole).toBool());
         show("route-stops");
         if (QTest::currentTestFailed()) return;
+        replace("RoutePreview", "outdated", true);
+        show("route-outdated");
+        if (QTest::currentTestFailed()) return;
+        replace("RoutePreview", "outdated", false);
         CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Toll, false); }, true);
 
         /* the screen is turned */
@@ -919,6 +923,8 @@ class TestScreens : public QObject {
         show("routes-german");
         if (QTest::currentTestFailed()) return;
         QVERIFY(m_gui.findButton("Abbrechen"));
+        item("RoutePreview")->setProperty("outdated", true);
+        QCOMPARE(item("RoutePreview")->property("hint").toString(), "Keine Route auf den neuen Karten");
         for (const QQuickItem *text : GuiFixture::findItems(item("RoutePreview"), "QQuickText"))
             QVERIFY2(!text->property("truncated").toBool(), describe(text));
         item("RoutePreview")->setProperty("choosingOptions", true);

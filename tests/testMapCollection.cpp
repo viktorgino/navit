@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -371,6 +372,34 @@ class TestMapCollection : public QObject {
         QCOMPARE(car.router.destinationReached(), 2);
         QCOMPARE(car.prompts.count("You have reached your waypoint"), 2);
         QCOMPARE(car.prompts.last(), "You have reached your destination");
+    }
+
+    /** It is reached while the route on the new maps is calculated, or there is none */
+    void saysTheSameAtAWaypoint() {
+        const MapOptions options = write("same.txt", town());
+        const auto drive = [&](const std::function<MapCollection()> &swap) {
+            Car car(MapCollection::open({options}), this->car());
+            car.drive(0, 100, 0);
+            car.router.setDestinations({{at(0, 500), projection_mg, {}}, {at(1000, 1900), projection_mg, {}}});
+            car.wait();
+            int reached = 0;
+            for (int north = 110; north <= 990; north += 14) {
+                if (swap && north >= 432 && north < 446) car.use(swap());
+                car.drive(0, north, 0);
+                if (car.router.destinationReached() == 1) {
+                    ++reached;
+                    car.router.removeWaypoint();
+                }
+                if (north > 480) car.wait();
+            }
+            car.prompts << QString("%1 waypoints").arg(reached);
+            return car.prompts;
+        };
+        const QStringList expected = drive({});
+        QCOMPARE(expected.last(), "1 waypoints");
+        QCOMPARE_GE(expected.size(), 4);
+        QCOMPARE(drive([] { return MapCollection(); }), expected);
+        QCOMPARE(drive([&] { return MapCollection::open({options}); }), expected);
     }
 
     /** The driver was told to turn around, and it has to stay like that */
