@@ -22,6 +22,10 @@ compressed, or with gzip. The tiles have a projection for the whole world, and t
 Navit takes the tiles of the zoom level that is drawn. Not every level has to be there: the next higher one is used for
 one that is missing, and the highest one for everything above it. The highest possible level is 15.
 
+A map of a region needs tiles for an overview, too. Navit reads at most 32 MB of decoded tiles for a part of the picture,
+which is enough for much more than the tiles of its own level. If there are only tiles with a lot more details, some of
+them are missing when the map is seen from far away.
+
 Attributes
 ~~~~~~~~~~
 Maps of other programs, like the ones of Protomaps, can't be used, because Navit has to know the type of each feature.
@@ -49,8 +53,18 @@ no name where it was cut. Without an overlap these lines would be seen.
 
 Damaged files
 ~~~~~~~~~~~~~
-A feature, a layer or a tile that is damaged is left out, and there is one message for the file in the log. Nothing in the
-file can make Navit use more memory than a fixed limit: 32 MB for a tile and 64 MB for its decoded content.
+A feature, a layer or a tile that is damaged is left out, and there is one message for the file in the log.
+
+There are limits for what a file can contain, so that a small one can't need all of the memory or keep Navit busy
+forever:
+
+* 32 MB for a tile, and also for its decoded content
+* 32 MB of decoded tiles for a part of the picture, and the rest of the tile that reached this limit. Several parts are
+  built at the same time, and what is made of the tiles for drawing can need some hundred MB for each of them.
+* 32768 points for an area with its holes. The largest one in Wales has 2462.
+
+An area that takes too long to be split into triangles isn't drawn either. That happens if its border crosses itself very
+often.
 
 The classes that read the file are in ``navit/map/pmtiles``: ``PmtilesArchive`` finds a tile in the file, ``VectorTile``
 has its decoded content, and ``PmtilesReader`` reads the items of an area. The decoded tiles are in the same cache as the

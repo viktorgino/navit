@@ -126,9 +126,9 @@ int PmtilesArchive::zoomFor(int order) const {
     return zoom == m_zooms.end() ? m_zooms.back() : *zoom;
 }
 
-void PmtilesArchive::reportDamage(const QString &problem) const {
-    if (m_damage_reported.exchange(true)) return;
-    qCCritical(lcMap).noquote() << "The map" << m_path << "is damaged, some parts are missing:" << problem;
+void PmtilesArchive::report(const QString &problem) const {
+    if (m_reported.exchange(true)) return;
+    qCCritical(lcMap).noquote() << "Some parts of the map" << m_path << "are missing:" << problem;
 }
 
 std::span<const PmtilesArchive::Entry> PmtilesArchive::entries(const Directory &directory) {
@@ -200,7 +200,7 @@ CachedFile::Made PmtilesArchive::decodeDirectory(Bytes part) const {
 
 PmtilesArchive::Directory PmtilesArchive::readLeaf(const Entry &entry) const {
     Directory ret = readDirectory(m_leaves.offset + entry.offset, entry.size);
-    if (entries(ret).empty()) reportDamage(QStringLiteral("a directory can't be read"));
+    if (entries(ret).empty()) report(QStringLiteral("a directory can't be read"));
     return ret;
 }
 
@@ -225,7 +225,7 @@ std::optional<VectorTile> PmtilesArchive::read(const TileAddress &tile) const {
     Directory leaf;
     for (int level = 0; entry && !entry->run; level++) {
         if (level == max_levels) {
-            reportDamage(QStringLiteral("the directories refer to each other"));
+            report(QStringLiteral("the directories refer to each other"));
             return std::nullopt;
         }
         leaf = readLeaf(*entry);
@@ -233,8 +233,8 @@ std::optional<VectorTile> PmtilesArchive::read(const TileAddress &tile) const {
     }
     if (!entry || number - entry->tile >= entry->run) return std::nullopt;
 
-    const auto report = [&](const char *problem) {
-        reportDamage(QStringLiteral("tile %1/%2/%3: %4").arg(tile.zoom).arg(tile.x).arg(tile.y).arg(problem));
+    const auto report_tile = [&](const char *problem) {
+        report(QStringLiteral("tile %1/%2/%3: %4").arg(tile.zoom).arg(tile.x).arg(tile.y).arg(problem));
     };
     CachedFile::Data data = m_file->make(
         static_cast<qint64>(m_tiles.offset + entry->offset), static_cast<int>(entry->size), made_tile, [&](Bytes part) {
@@ -242,10 +242,10 @@ std::optional<VectorTile> PmtilesArchive::read(const TileAddress &tile) const {
             const char *problem = content.bytes() ? nullptr : "it can't be uncompressed";
             /* also kept if there is nothing in it, otherwise it would be read again and again */
             CachedFile::Made ret = VectorTile::decode(content.bytes().value_or(Bytes()), problem);
-            if (problem) report(problem);
+            if (problem) report_tile(problem);
             return ret;
         });
     if (data) return VectorTile(std::move(data));
-    report("it can't be read");
+    report_tile("it can't be read");
     return std::nullopt;
 }

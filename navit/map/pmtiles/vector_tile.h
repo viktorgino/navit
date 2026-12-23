@@ -68,6 +68,8 @@ class VectorTile {
     /** This keeps the data */
     explicit VectorTile(CachedFile::Data decoded) : VectorTile(decoded.bytes()) { m_data = std::move(decoded); }
 
+    /** How much memory it needs */
+    std::size_t bytes() const { return m_data.size(); }
     std::size_t size() const { return m_items.size() - 1; }
     const Item &item(std::size_t i) const { return m_items[i]; }
     /** The number of lines of the item. An area has its border and then its holes. */

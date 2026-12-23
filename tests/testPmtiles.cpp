@@ -123,7 +123,7 @@ class TestPmtiles : public QObject {
 
     static void ignoreDamage(const char *problem) {
         QTest::ignoreMessage(
-            QtCriticalMsg, QRegularExpression(QString("is damaged, some parts are missing:.*%1").arg(problem)));
+            QtCriticalMsg, QRegularExpression(QString("Some parts of the map .* are missing:.*%1").arg(problem)));
     }
 
    private slots:
@@ -853,6 +853,16 @@ class TestPmtiles : public QObject {
         QCOMPARE(read(map).size(), 2u);
     }
 
+    /** To draw it could take minutes */
+    void leavesOutAreasWithTooManyPoints() {
+        PointList comb;
+        for (int i = 0; i < 40000; i++)
+            comb.push_back({i < 20000 ? i / 5 : 7999 - i / 5, (i < 20000 ? 10 : 3000) + i % 2});
+        const Map map = openTile({fuel({1, 1}), {Kind::Areas, {{"type", "poly_wood"}}, {comb}}, fuel({2, 2})});
+        ignoreDamage("an area has too many points");
+        QCOMPARE(read(map).size(), 2u);
+    }
+
     /** Looking for the part of the area that each of them is in could take minutes */
     void leavesOutAreasWithTooManyHoles() {
         PointList comb;
@@ -874,6 +884,41 @@ class TestPmtiles : public QObject {
         const Map map = openTile({fuel({1, 1}), feature, fuel({2, 2})});
         ignoreDamage("an area has too many holes");
         QCOMPARE(read(map).size(), 2u);
+    }
+
+    /** A few hundred bytes are enough to say that the same tile is everywhere */
+    void readsOnlyAsMuchAsCanBeSeen_data() {
+        QTest::addColumn<int>("features");
+        QTest::newRow("small tiles") << 1;
+        QTest::newRow("full tiles") << 2000;
+    }
+    void readsOnlyAsMuchAsCanBeSeen() {
+        QFETCH(int, features);
+        const Archive archive;
+        const QByteArray content = archive.compress(VectorMap::layer(std::vector<Feature>(features, fuel({9, 9}))));
+        const QByteArray root = archive.directory({{TileAddress::firstNumber(14), 0, content.size(), 1 << 2 * 14}});
+        const QString path = newPath();
+        const QByteArray data = archive.data(root, {}, content);
+        QCOMPARE_LT(data.size(), 20000);
+        QVERIFY(Archive::writeFile(path, data));
+        const Map map = MapFixture::open("pmtiles", path);
+        QVERIFY(map);
+        /* near enough */
+        const Point2i place = toMap(left, {9, 9});
+        QCOMPARE(read(map, MapSelection{.area = CoordRect::at(place), .order = 14}).size(), std::size_t(features));
+
+        ignoreDamage("an area has too many tiles");
+        const std::unique_ptr<ItemReader> reader =
+            map.driver().read(MapSelection{.area = {-20000000, -20000000, 20000000, 20000000}, .order = 0});
+        int items = 0;
+        QElapsedTimer time;
+        time.start();
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;)
+            items += step == ItemReader::Step::Item;
+        QVERIFY(reader->next() == ItemReader::Step::End);
+        qInfo("%d items in %lld ms", items, time.elapsed());
+        QCOMPARE_GT(items, 1000);
+        QCOMPARE_LT(items, 1000000);
     }
 
     /** Whatever is in the file, it is read to its end without a crash */

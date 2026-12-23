@@ -12,6 +12,15 @@ namespace {
 /** For more tiles than this it is better to look for the ones that the map has */
 constexpr std::int64_t max_small_range = 64;
 
+/**
+ * How much the tiles for an area may have together. It is a lot more than what can be seen on a screen: the largest
+ * four tiles beside each other in Wales have 12 MB. Without a limit a few bytes in a damaged file could say that there
+ * are millions of the same tile. A map without tiles for an overview can have too many for it, too.
+ */
+constexpr std::size_t max_read_size = 32 << 20;
+/** At least this is counted for a tile, because a small one also takes time */
+constexpr std::size_t min_tile_size = 1024;
+
 /** The width of the world in units of the map */
 constexpr double world_size = 2 * std::numbers::pi * earth_radius;
 
@@ -96,6 +105,7 @@ void PmtilesReader::setTile(const TileAddress &address) {
     m_address = address;
     m_item.id_hi = static_cast<int>(address.number());
     m_tile = m_archive.read(address);
+    m_read += std::max(m_tile ? m_tile->bytes() : 0, min_tile_size);
     m_next = 0;
     m_box_extent = 0;
 }
@@ -134,6 +144,10 @@ ItemReader::Step PmtilesReader::next() {
             return Step::Item;
         }
         m_tile.reset();
+    }
+    if (m_area && m_read > max_read_size) {
+        m_archive.report(QStringLiteral("an area has too many tiles, there are none for an overview"));
+        return Step::End;
     }
     const Step step = nextAddress();
     if (step != Step::Item) return step;

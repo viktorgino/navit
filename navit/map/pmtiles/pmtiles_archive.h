@@ -47,6 +47,9 @@ class PmtilesArchive {
      */
     std::optional<std::uint64_t> nextTile(std::uint64_t number) const { return nextTile(m_root, number, 0); }
 
+    /** @brief Log why something can't be shown, but only once for each file: a map is read again and again */
+    void report(const QString &problem) const;
+
    private:
     /** A part of the file */
     struct Section {
@@ -76,14 +79,12 @@ class PmtilesArchive {
     int m_max_zoom = 0;
     std::vector<int> m_zooms; /**< The ones that have tiles, there is at least one */
     Directory m_root;
-    mutable std::atomic<bool> m_damage_reported = false;
+    mutable std::atomic<bool> m_reported = false;
 
     PmtilesArchive(const QString &path, std::unique_ptr<CachedFile> file) : m_path(path), m_file(std::move(file)) {}
 
     /** @return Why the file can't be used, empty if it can */
     QString readHeader();
-    /** @brief Log that something is damaged, but only once for each file: a map is read again and again */
-    void reportDamage(const QString &problem) const;
 
     static std::span<const Entry> entries(const Directory &directory);
     /** @return The entry that can have a tile, `nullptr` if there is none */

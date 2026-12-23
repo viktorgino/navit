@@ -49,10 +49,12 @@ constexpr std::uint64_t max_extent = 16384;
  * 4 MB. Without a limit a damaged file of a few kB could need gigabytes, because repeated points and values compress
  * very well.
  */
-constexpr std::size_t max_memory = 64 << 20;
+constexpr std::size_t max_memory = 32 << 20;
 
-/** How many points of areas are compared with a hole of them in a tile, that
- * could take minutes otherwise */
+/** With its holes. The largest area of Wales has 2462. Drawing one with a lot more could take minutes. */
+constexpr std::size_t max_area_points = 32768;
+
+/** How many points of areas are compared with a hole of them in a tile, for the same reason */
 constexpr std::size_t max_hole_checks = 100'000'000;
 
 std::string_view to_text(Bytes data) { return {reinterpret_cast<const char *>(data.data()), data.size()}; }
@@ -539,6 +541,7 @@ class Decoder {
     /** @param end One after the last hole, the first one follows the border */
     void addArea(enum item_type type, std::size_t border, std::size_t end) {
         const Line points = lines(border, end);
+        if (points.size() > max_area_points) return report("an area has too many points");
         const VertexBox box = VertexBox::around(line(border));
         if (box.x0 >= m_extent || box.y0 >= m_extent || box.x1 <= 0 || box.y1 <= 0) return;
         const int cut = (box.x0 < 0 ? VectorTile::West : 0) | (box.y0 < 0 ? VectorTile::North : 0) |

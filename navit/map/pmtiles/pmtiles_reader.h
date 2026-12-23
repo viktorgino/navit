@@ -31,6 +31,7 @@ class PmtilesReader : public ItemReader {
     /** The next tile of a big range, which is read in the order of the file. Nothing for a small one. */
     std::optional<std::uint64_t> m_number;
     TileAddress m_address;
+    std::size_t m_read = 0;           /**< The size of all tiles up to now */
     std::optional<VectorTile> m_tile; /**< The current one */
     std::size_t m_next = 0;           /**< Its next item */
     VectorTile::Box m_box;            /**< The part of it to read. Only used if there is an area. */
