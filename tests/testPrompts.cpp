@@ -332,12 +332,11 @@ class TestPrompts : public QObject {
         /* words that are the same, or that were borrowed */
         static const QSet<QString> borrowed = {"fr destination", "fr continue", "fr_CH destination", "fr_CH continue",
                                                "fr miles",       "fr_CH miles", "pt continue",       "sv destination",
-                                               "ta turn",        "tr feet"};
+                                               "ta turn",        "tr feet",     "da destination",    "it waypoint"};
         const Language names{"", "Xaver", "", "Q 4711", "", "Zagreb"};
         std::vector<std::vector<Prompt>> english;
         const std::vector<RouteManeuver> maneuvers = allManeuvers(names);
         const QList<int> distances{0, 30, 500, 1000, 1500, 3000, 5000, 20000};
-        const auto isFar = [](const RouteManeuver &m) { return m.distanceToPlace > PromptBuilder::farFromStreet; };
 
         const PromptBuilder original;
         QVERIFY(load(language));
@@ -350,15 +349,21 @@ class TestPrompts : public QObject {
                     const QString voice = prompts.spoken(maneuver, distance, imperial).text();
                     /* the old translations don't have it, and find_maneuvers() doesn't use it */
                     if (isOld && maneuver.action == Straight && voice.isEmpty()) continue;
+                    /* the old ones only say it at the end */
+                    const bool isAway = PromptBuilder::isAway(maneuver);
+                    QCOMPARE(voice.isEmpty(), isOld && isAway && distance > 0);
                     if (isEnglish) {
                         QCOMPARE(voice, original.spoken(maneuver, distance, imperial).text());
                         continue;
                     }
+                    const QString screen = prompts.shown(maneuver, distance, imperial);
+                    QVERIFY2(
+                        !distance || screen.contains(PromptBuilder::shownDistance(distance, imperial)),
+                        qPrintable(screen));
                     for (const QString &text :
-                         {voice, prompts.shown(maneuver, distance, imperial),
-                          prompts.shownAction(maneuver, imperial)}) {
+                         {voice.isEmpty() ? screen : voice, screen, prompts.shownAction(maneuver, imperial)}) {
                         QVERIFY2(!text.isEmpty(), qPrintable(QString::number(int(maneuver.action))));
-                        for (const char *wrong : {"%", "|", "  ", " ,", "()"})
+                        for (const char *wrong : {"%", "|", "  ", " ,", " :", "()"})
                             QVERIFY2(!text.contains(QLatin1String(wrong)), qPrintable(text));
                         QCOMPARE(text.trimmed(), text);
                         QVERIFY2(!text[0].isLower(), qPrintable(text));
@@ -370,13 +375,68 @@ class TestPrompts : public QObject {
                         }
                     }
                     /* the numbers are right */
-                    if (imperial || isFar(maneuver) || maneuver.action == RoundaboutExit || !distance) continue;
+                    if (imperial || isAway || maneuver.action == RoundaboutExit || !distance) continue;
                     for (const QRegularExpressionMatch &match : number.globalMatch(QString(voice).remove("Q4711"))) {
                         const int value = match.captured().toInt();
                         QVERIFY2(value == distance || value * 1000 == distance, qPrintable(voice));
                     }
                 }
             }
+        }
+    }
+
+    void everythingIsTold_data() { allLanguagesArePlausible_data(); }
+
+    /** The driver hears the difference between distances, sides, exits and places in each language */
+    void everythingIsTold() {
+        QFETCH(QString, language);
+        static const QRegularExpression numbers("\\d+( ?[.,點] ?\\d)?");
+        QVERIFY(load(language));
+        const PromptBuilder prompts;
+        const RouteManeuver left{.action = Left, .streetName = "Xaver"};
+        for (const bool imperial : {false, true}) {
+            QSet<QString> texts;
+            const QList<int> distances{30, 100, 200, 400, 800, 1609, 2414, 3219, 5000, 8000, 12000, 20000, 80467};
+            for (const int distance : distances) {
+                const QString text = prompts.spoken(left, distance, imperial).text();
+                texts << text;
+                QString value = numbers.match(text).captured();
+                if (value.isEmpty()) continue; /* like "one mile" */
+                const double number = value.remove(' ').replace(',', '.').replace(QStringLiteral("點"), ".").toDouble();
+                bool isRight = false;
+                for (const double unit : {1., 1000., 1 / SpokenDistance::feetPerMeter, SpokenDistance::metersPerMile})
+                    isRight |= std::abs(number * unit - distance) <= 0.21 * distance;
+                QVERIFY2(isRight, qPrintable(text));
+            }
+            QCOMPARE(texts.size(), distances.size());
+
+            const QString waypoint = prompts.spoken({.action = Waypoint}, 0, imperial).text(),
+                          arrival = prompts.spoken({.action = Arrive}, 0, imperial).text(),
+                          passed = prompts.spoken({.action = Waypoint, .distanceToPlace = 2000}, 0, imperial).text(),
+                          away = prompts.spoken({.action = Arrive, .distanceToPlace = 2000}, 0, imperial).text(),
+                          farther = prompts.spoken({.action = Arrive, .distanceToPlace = 9000}, 0, imperial).text(),
+                          beginning = prompts.spokenBeginning(2000, imperial).text();
+            QCOMPARE((QSet<QString>{waypoint, arrival, passed, away, farther, beginning, {}}).size(), 7);
+            QVERIFY2(!beginning[0].isLower(), qPrintable(beginning));
+        }
+
+        QSet<QString> exits;
+        for (int exit = 1; exit <= 11; exit++)
+            exits << prompts.spoken({.action = RoundaboutExit, .exitNumber = exit}, 0, false).text();
+        QCOMPARE(exits.size(), 11);
+
+        const bool isOld = prompts.source() == PromptBuilder::Source::OldSentences;
+        const QString leftWord = Translations::find("left"), rightWord = Translations::find("right");
+        for (const auto &[toLeft, toRight] :
+             {std::pair(SlightLeft, SlightRight), std::pair(Left, Right), std::pair(SharpLeft, SharpRight),
+              std::pair(KeepLeft, KeepRight), std::pair(ExitLeft, ExitRight), std::pair(MergeLeft, MergeRight)}) {
+            const QString a = prompts.spoken({.action = toLeft}, 0, false).text(),
+                          b = prompts.spoken({.action = toRight}, 0, false).text();
+            QVERIFY2(a != b, qPrintable(a));
+            /* "maldekstren" is Esperanto for "left" */
+            if (!isOld || leftWord.contains(rightWord)) continue;
+            QVERIFY2(!a.contains(rightWord, Qt::CaseInsensitive), qPrintable(a));
+            QVERIFY2(!b.contains(leftWord, Qt::CaseInsensitive), qPrintable(b));
         }
     }
 
@@ -388,20 +448,47 @@ class TestPrompts : public QObject {
         QCOMPARE(spanish.spoken(left, 500, false).text(), "Gire a la izquierda en 500 metros en Calle Mayor");
         QCOMPARE(spanish.spoken(left, 0, false).text(), "Gire a la izquierda ahora en Calle Mayor");
         QCOMPARE(spanish.shownAction(left, false), "Gire a la izquierda");
-        /* the screen has the exact distance */
         QCOMPARE(spanish.spoken(left, 23900, false).text(), "Gire a la izquierda en 25 kilómetros en Calle Mayor");
-        QCOMPARE(spanish.shown(left, 23900, false), "Gire a la izquierda en 24 kilómetros en Calle Mayor");
+        /* the screen has the exact distance */
+        QCOMPARE(spanish.shown(left, 1609, false), "Gire a la izquierda en Calle Mayor (1,6 km)");
+        QCOMPARE(spanish.shown(left, 1609, true), "Gire a la izquierda en Calle Mayor (1,0 mi)");
         QCOMPARE(spanish.spoken({.action = Arrive}, 0, false).text(), "Ha llegado a su destino ahora");
-        /* there is no sentence for it, but the number can be shown */
+        QCOMPARE(spanish.spoken({.action = Waypoint}, 500, false).text(), "Punto de paso: en 500 metros");
+        QCOMPARE(spanish.spoken({.action = Waypoint}, 0, false).text(), "Punto de paso");
+        QCOMPARE(spanish.shown({.action = Waypoint}, 1609, false), "Punto de paso (1,6 km)");
+        /* it doesn't say that the driver has arrived */
         const RouteManeuver away{.action = Arrive, .distanceToPlace = 300};
-        QCOMPARE(spanish.shownAction(away, false), "Ha llegado a su destino (300 m)");
-        QVERIFY(spanish.spokenBeginning(300, false).text().isEmpty());
+        QCOMPARE(spanish.spoken(away, 0, false).text(), "Destino: 300 metros");
+        QCOMPARE(spanish.shownAction(away, false), "Destino: 300 m");
+        QCOMPARE(spanish.spokenBeginning(300, false).text(), "Ruta: en 300 metros");
         QVERIFY(load("ru"));
         const PromptBuilder russian;
         QCOMPARE(
             russian.spoken({.action = SlightRight}, 1000, false).text(), "Через 1 километр сверните немного направо");
         QCOMPARE(
             russian.spoken({.action = SlightRight}, 3000, false).text(), "Через 3 километра сверните немного направо");
+        /* there are no texts for miles, a distance in meters is better than none */
+        QVERIFY(load("da"));
+        const PromptBuilder danish;
+        const RouteManeuver gade{.action = Left, .streetName = "Nygade"};
+        QCOMPARE(danish.spoken(gade, 5000, true).text(), "Drej venstre om 5 kilometer ind i Nygade");
+        QCOMPARE(danish.shown(gade, 5000, true), "Drej venstre ind i Nygade (3,1 mi)");
+        QCOMPARE(danish.spoken({.action = UTurnLeft}, 500, false).text(), "Vend om om 500 meter");
+
+        /* mistakes that the translations had */
+        const auto now = [&](const char *language, ManeuverAction action) {
+            load(language);
+            return PromptBuilder().spoken({.action = action, .streetNameSystematic = "A1"}, 0, false).text();
+        };
+        QCOMPARE(now("pt_BR", Left), "Vire à esquerda agora na A1");
+        QCOMPARE(now("pt_BR", MergeLeft), "Entre à esquerda agora na A1");
+        QCOMPARE(now("nb", Left), "Sving til venstre nå inn på A1");
+        QCOMPARE(now("nds", Left), "Jetzt links in die A1 abbiegen");
+        QCOMPARE(now("lt", MergeLeft), "Pasukite lengvai kairėn dabar į A1");
+        QCOMPARE(now("lv", Left), "Pagriezties pa kreisi tagad uz A1");
+        /* the capital letter of i has a dot there */
+        QVERIFY(load("tr"));
+        QVERIFY(PromptBuilder().spoken({.action = RoundaboutExit, .exitNumber = 1}, 0, false).text().startsWith("İ"));
     }
 
     void roadsForTheVoice_data() {

@@ -78,7 +78,7 @@ msgid "fifth exit"
 msgstr "ஐந்தாவது வெளியேற்றம்"
 
 msgid "sixth exit"
-msgstr "ஐந்தாவது வெளியேற்றம்"
+msgstr "ஆறாவது வெளியேற்றம்"
 
 #, c-format
 msgid "%d feet"
@@ -94,7 +94,7 @@ msgstr "%d.%d மைல்கள்"
 
 #, c-format
 msgid "in %d.%d miles"
-msgstr "%d. %d மைல்கள்"
+msgstr "%d.%d மைல்களில்"
 
 #, c-format
 msgid "one mile"
@@ -244,7 +244,7 @@ msgstr "பின்னர்%1$s ஐ இணைக்கவும்"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "%1$s %2$s ஐ இணைக்கவும்"
+msgstr ""
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -256,7 +256,7 @@ msgstr "பின்னர்%1$s ஐ இணைக்கவும்"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "%1$s %2$s ஐ இணைக்கவும்"
+msgstr ""
 
 msgid "on your left"
 msgstr "உங்கள் இடதுபுறத்தில்"

@@ -15,7 +15,7 @@ Navit announces the next maneuver:
 * **rate**: how fast it is, from -1 to 1. The default is 0.
 * **volume**: from 0 to 1
 
-The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
+The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
 
 How early a maneuver is announced depends on the type of the road, see ``announce`` in the section ``navigation`` of ``navit.json``.
 The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.

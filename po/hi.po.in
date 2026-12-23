@@ -83,7 +83,7 @@ msgstr "%d फ़ीट"
 
 #, c-format
 msgid "in %d feet"
-msgstr "%d फ़ीट"
+msgstr "%d फ़ीट में"
 
 #, c-format
 msgid "%d.%d miles"
@@ -91,7 +91,7 @@ msgstr "%d.%d मील"
 
 #, c-format
 msgid "in %d.%d miles"
-msgstr "%d.%d मील"
+msgstr "%d.%d मील में"
 
 #, c-format
 msgid "one mile"
@@ -2165,7 +2165,7 @@ msgid "Tools"
 msgstr ""
 
 msgid "Route"
-msgstr ""
+msgstr "मार्ग"
 
 msgid "About"
 msgstr ""

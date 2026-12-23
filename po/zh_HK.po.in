@@ -428,7 +428,7 @@ msgstr ""
 
 #, c-format
 msgid "Waypoint %d"
-msgstr ""
+msgstr "中途點 %d"
 
 msgid "Visit before..."
 msgstr ""
@@ -2165,7 +2165,7 @@ msgid "Tools"
 msgstr "工具"
 
 msgid "Route"
-msgstr "路"
+msgstr "路線"
 
 msgid "About"
 msgstr "關於"

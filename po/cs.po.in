@@ -230,7 +230,7 @@ msgstr "Brzy najeďte na kruhový objezd"
 #. TRANSLATORS: %s is the distance to the roundabout
 #, c-format
 msgid "Enter the roundabout %s"
-msgstr "Vjeďte na kruhový objezd po %s"
+msgstr "Vjeďte na kruhový objezd %s"
 
 msgid "then enter the roundabout"
 msgstr "poté vjeďte na kruhový objezd"

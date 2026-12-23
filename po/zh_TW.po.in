@@ -205,7 +205,7 @@ msgstr "即將進入圓環"
 #. TRANSLATORS: %s is the distance to the roundabout
 #, c-format
 msgid "Enter the roundabout %s"
-msgstr "在 %s 進入圓環"
+msgstr "%s 進入圓環"
 
 msgid "then enter the roundabout"
 msgstr "然後進入圓環"
@@ -234,7 +234,7 @@ msgstr "然後匯入右方車道 %1$s"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "%1$s 靠 %2$s 行駛"
+msgstr "%1$s 向右併入%2$s"
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -246,13 +246,13 @@ msgstr "然後并入左線 %1$s 行駛"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "在 %1$s 併入%2$s 線行駛 |left"
+msgstr "%1$s 向左併入%2$s"
 
 msgid "on your left"
-msgstr "切入右線"
+msgstr "切入左線"
 
 msgid "on your right"
-msgstr "切入左線"
+msgstr "切入右線"
 
 #. TRANSLATORS: the first arg. is exit ref and/or name, the second is the direction of exit and the
 #. * third is distance
@@ -303,7 +303,7 @@ msgstr "然後繼續靠左 %1$s"
 #. * destination
 #, c-format
 msgid "Keep left %1$s%2$s%3$s"
-msgstr "在 %1$s 繼續靠左 下 %2$s 往 %3$s"
+msgstr "繼續靠左 %1$s%2$s%3$s"
 
 #. TRANSLATORS: "right" as in "turn right"
 msgid "right"

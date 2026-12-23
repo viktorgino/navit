@@ -171,9 +171,7 @@ bool forAllTexts(const auto &text, const auto &plural) {
 const Situation *situationOf(const RouteManeuver &maneuver) {
     const ManeuverAction action =
         maneuver.action == ManeuverAction::UTurnRight ? ManeuverAction::UTurnLeft : maneuver.action;
-    const bool isPlace = action == ManeuverAction::Waypoint || action == ManeuverAction::Arrive;
-    /* otherwise the driver would look for it beside the street */
-    const bool isAway = isPlace && maneuver.distanceToPlace > PromptBuilder::farFromStreet;
+    const bool isAway = PromptBuilder::isAway(maneuver);
     const Situation *ret =
         std::ranges::find_if(kSituations, [&](const Situation &s) { return s.action == action && s.isAway == isAway; });
     return ret == std::end(kSituations) ? nullptr : ret;
@@ -200,8 +198,9 @@ Prompt fill(const QString &sentence, const QStringList &arguments, qsizetype nam
     return ret;
 }
 
-void capitalize(QString &text) {
-    if (!text.isEmpty()) text[0] = text[0].toUpper();
+/** The capital letter depends on the language, in Turkish "i" has a dot then */
+void capitalize(QString &text, const QString &language) {
+    if (!text.isEmpty()) text.replace(0, 1, QLocale(language).toUpper(text.first(1)));
 }
 
 /** An abbreviation that a voice may not know, in the names of roads */
@@ -289,19 +288,17 @@ QString shownRoad(const RouteManeuver &maneuver) {
     return ret.replace(separator, QStringLiteral(", "));
 }
 
-/** The old Navit has no sentence for a place that is away from the street, so there is only the number */
-QString shownAway(const RouteManeuver &maneuver, bool imperial) {
-    const Situation *situation = situationOf(maneuver);
-    if (!situation || !situation->isAway) return {};
-    return QStringLiteral(" (%1)").arg(PromptBuilder::shownDistance(maneuver.distanceToPlace, imperial));
-}
-
 }  // namespace
 
 QString Prompt::text() const {
     QString ret;
     for (const PromptPiece &piece : pieces) ret += piece.text;
     return ret;
+}
+
+bool PromptBuilder::isAway(const RouteManeuver &maneuver) {
+    const bool isPlace = maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
+    return isPlace && maneuver.distanceToPlace > farFromStreet;
 }
 
 PromptBuilder::PromptBuilder() {
@@ -446,40 +443,39 @@ Prompt PromptBuilder::sentence(
         arguments << road;
     }
     Prompt ret = fill(translate(sentence), arguments, name);
-    capitalize(ret.pieces.front().text);
+    capitalize(ret.pieces.front().text, m_language);
     return ret;
 }
 
 Prompt PromptBuilder::spoken(const RouteManeuver &maneuver, int distance, bool imperial) const {
     if (!m_parts) return sentence(maneuver, distance, imperial, true, true);
     const QString road = spokenRoad(maneuver);
-    QString text = m_parts->sentence(
-        maneuver, distance > 0 ? PromptParts::When::Ahead : PromptParts::When::Now,
-        SpokenDistance::from(distance, imperial), road);
+    QString text = m_parts->spoken(maneuver, distance, imperial, road);
     if (text.isEmpty()) return {};
-    capitalize(text);
+    capitalize(text, m_language);
     return {{{text, road.isEmpty()}}};
 }
 
 Prompt PromptBuilder::spokenBeginning(int distance, bool imperial) const {
-    if (m_parts) return {};
-    Prompt ret = fill(translate(kBeginning), {spokenDistance(distance, imperial, false)}, -1);
-    capitalize(ret.pieces.front().text);
+    Prompt ret;
+    if (m_parts)
+        ret.pieces.push_back({m_parts->spokenBeginning(distance, imperial)});
+    else
+        ret = fill(translate(kBeginning), {spokenDistance(distance, imperial, false)}, -1);
+    capitalize(ret.pieces.front().text, m_language);
     return ret;
 }
 
 QString PromptBuilder::shown(const RouteManeuver &maneuver, int distance, bool imperial) const {
     if (!m_parts) return sentence(maneuver, distance, imperial, false, true).text();
-    QString ret = m_parts->sentence(
-        maneuver, distance > 0 ? PromptParts::When::Ahead : PromptParts::When::Now,
-        SpokenDistance::from(distance, imperial, false), shownRoad(maneuver));
-    capitalize(ret);
-    return ret + shownAway(maneuver, imperial);
+    QString ret = m_parts->shown(maneuver, distance, imperial, shownRoad(maneuver));
+    capitalize(ret, m_language);
+    return ret;
 }
 
 QString PromptBuilder::shownAction(const RouteManeuver &maneuver, bool imperial) const {
     if (!m_parts) return sentence(maneuver, 0, imperial, false, false).text();
-    QString ret = m_parts->sentence(maneuver, PromptParts::When::Unknown, {}, {});
-    capitalize(ret);
-    return ret + shownAway(maneuver, imperial);
+    QString ret = m_parts->shown(maneuver, 0, imperial, {});
+    capitalize(ret, m_language);
+    return ret;
 }

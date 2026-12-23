@@ -259,7 +259,7 @@ msgstr "luego entre%1$s"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "Entre%2$s %1$s"
+msgstr "Incorpórese por la derecha %1$s%2$s"
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -271,7 +271,7 @@ msgstr "luego entre%1$s"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "Entre%2$s %1$s"
+msgstr "Incorpórese por la izquierda %1$s%2$s"
 
 msgid "on your left"
 msgstr "a la izquierda"

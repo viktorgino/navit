@@ -14,8 +14,7 @@ struct NAVIT_CORE_EXPORT SpokenDistance {
     Unit unit = Unit::Meters;
     int twelfths = 0; /**< Twelve times the number, there are thirds and quarters of a mile */
 
-    /** @param roughly Like somebody who speaks: 200 instead of 180 meters. There is more time to read a number. */
-    static SpokenDistance from(int meters, bool imperial, bool roughly = true);
+    static SpokenDistance from(int meters, bool imperial);
     bool operator==(const SpokenDistance &) const = default;
 };
 
@@ -23,19 +22,29 @@ struct NAVIT_CORE_EXPORT SpokenDistance {
  * @brief The sentences of the old Navit, for languages that don't have the ones of PromptBuilder yet
  *
  * Translators have written them for 45 languages. They are put together from parts ("Turn %1$s%2$s
- * %3$s%4$s"), so not all of them are good. Where an old translation lacks a sentence, a similar one is used.
+ * %3$s%4$s"), so not all of them are good. Where an old translation lacks a sentence, a similar one is used, but never
+ * one that says something wrong: a waypoint isn't called a destination, and a distance isn't left out.
  */
 class PromptParts {
    public:
     /** Whether the language that is loaded has enough of them for all situations */
     static bool areComplete();
 
-    enum class When {
-        Now,
-        Ahead,   /**< In the distance */
-        Unknown, /**< The time isn't told */
-    };
+    PromptParts();
 
-    /** @param road After the maneuver, or its direction if there is only that. May be empty. */
-    QString sentence(const RouteManeuver &maneuver, When when, SpokenDistance distance, const QString &road) const;
+    /**
+     * @param distance To the maneuver in meters, 0 if it has to be done now
+     * @param imperial The distances are in meters nevertheless if the language doesn't have all of the texts for miles
+     * @param road After the maneuver, or its direction if there is only that. May be empty.
+     * @return Empty if there is no sentence for it
+     */
+    QString spoken(const RouteManeuver &maneuver, int distance, bool imperial, const QString &road) const;
+    QString spokenBeginning(int distance, bool imperial) const;
+    /** The number stands behind the sentence, so it can be the exact one and has the units of the user */
+    QString shown(const RouteManeuver &maneuver, int distance, bool imperial, const QString &road) const;
+
+   private:
+    bool m_hasMiles;
+
+    QString timeText(int distance, bool imperial) const;
 };

@@ -238,7 +238,7 @@ msgstr "pastaj futuni%1$s"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "Udhëtoni tek %1$s%2$s"
+msgstr ""
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -250,7 +250,7 @@ msgstr "pastaj udhëtoni tek%1$s"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "Udhëtoni tek %1$s%2$s"
+msgstr ""
 
 msgid "on your left"
 msgstr "në të majtën"
@@ -1639,7 +1639,7 @@ msgid "Bookmark"
 msgstr ""
 
 msgid "Destination"
-msgstr ""
+msgstr "Destinacioni"
 
 #. TRANSLATORS: These texts are for menu items in GTK GUI. The _ indicates the mnemonic key (=underlined character)
 #. for this menu item. Please place the _ before a suitable character in the translation (or omit it if no mnemonic
@@ -2162,7 +2162,7 @@ msgid "Tools"
 msgstr ""
 
 msgid "Route"
-msgstr ""
+msgstr "Itinerari"
 
 msgid "About"
 msgstr ""

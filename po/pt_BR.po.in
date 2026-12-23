@@ -256,7 +256,7 @@ msgstr "em seguida vire a %1$s|direita"
 #. * the stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|right"
-msgstr "Vire a %1$s%2$s|direita"
+msgstr "Entre à direita %1$s%2$s"
 
 #. TRANSLATORS: the arg. is the phrase 'onto ...'. Left merge, the stuff after | doesn't have to
 #. * be included.
@@ -268,7 +268,7 @@ msgstr "em seguida vire a %1$s|esquerda"
 #. * stuff after | doesn't have to be included.
 #, c-format
 msgid "Merge %1$s%2$s|left"
-msgstr "Vire a %1$s%2$s|esquerda"
+msgstr "Entre à esquerda %1$s%2$s"
 
 msgid "on your left"
 msgstr "à sua esquerda"
@@ -359,7 +359,7 @@ msgstr "após %i vias"
 #. * fourth is destination
 #, c-format
 msgid "Turn %1$s%2$s %3$s%4$s"
-msgstr "Vire a %1$s%2$s %3$s%4$s"
+msgstr "Vire %1$s%2$s %3$s%4$s"
 
 #. TRANSLATORS: Left U-turn, the stuff after | doesn't have to be included.
 msgid "then make a U-turn|left"

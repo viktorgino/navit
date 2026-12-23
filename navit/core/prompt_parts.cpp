@@ -5,6 +5,7 @@
 
 #include <QRegularExpression>
 
+#include "core/prompt_builder.h"
 #include "core/translations.h"
 
 namespace {
@@ -47,47 +48,60 @@ QString counted(const char *text, int number) {
     return number == 1 || found.contains(QLatin1String("%d")) ? format(found, {QString::number(number)}) : QString();
 }
 
-QString distanceText(SpokenDistance distance) {
+/** The texts for a distance, there is one for the time until the maneuver and one for the length */
+struct DistanceTexts {
+    const char *meters, *kilometer, *feet, *mile, *partOfMiles;
+};
+constexpr DistanceTexts kIn = {"in %d meters", "in one kilometer", "in %d feet", "in one mile", "in %d.%d miles"};
+constexpr DistanceTexts kLength = {"%d meters", "one kilometer", "%d feet", "one mile", "%d.%d miles"};
+
+bool hasMiles() {
+    /* some have forgotten the separator between the two numbers */
+    static const QRegularExpression separated(QStringLiteral("%d\\s?[^\\s%]\\s?%d"));
+    return std::ranges::all_of(std::initializer_list<DistanceTexts>{kIn, kLength}, [](const DistanceTexts &texts) {
+        return !find(texts.feet).isEmpty() && find(texts.partOfMiles).contains(separated) &&
+               std::ranges::none_of(std::initializer_list<int>{1, 2, 3, 5, 20, 100}, [&](int number) {
+                   return counted(texts.mile, number).isEmpty();
+               });
+    });
+}
+
+QString distanceText(SpokenDistance distance, const DistanceTexts &texts) {
     using enum SpokenDistance::Unit;
     const int number = distance.twelfths / 12;
     const bool isWhole = distance.twelfths % 12 == 0;
-    QString ret;
     switch (distance.unit) {
         case Meters:
-            ret = filled("in %d meters", {QString::number(number)});
-            break;
-        case Kilometers:
+            return filled(texts.meters, {QString::number(number)});
+        case Kilometers: {
             /* not all translations have a separator between the two numbers of "%d.%d kilometers" */
-            if (isWhole) ret = counted("in one kilometer", number);
-            if (ret.isEmpty()) ret = filled("in %d meters", {QString::number(distance.twelfths * 1000 / 12)});
-            break;
+            const QString ret = isWhole ? counted(texts.kilometer, number) : QString();
+            return ret.isEmpty() ? filled(texts.meters, {QString::number(distance.twelfths * 1000 / 12)}) : ret;
+        }
         case Feet:
-            ret = filled("in %d feet", {QString::number(number)});
-            break;
+            return filled(texts.feet, {QString::number(number)});
         case Miles: {
-            static const QRegularExpression separated(QStringLiteral("%d[.,]%d"));
-            if (isWhole) {
-                ret = counted("in one mile", number);
-            }
-            else if (find("in %d.%d miles").contains(separated)) {
-                const int tenths = qRound(distance.twelfths / 1.2);
-                ret = filled("in %d.%d miles", {QString::number(tenths / 10), QString::number(tenths % 10)});
-            }
-            break;
+            if (isWhole) return counted(texts.mile, number);
+            const int tenths = qRound(distance.twelfths / 1.2);
+            return filled(texts.partOfMiles, {QString::number(tenths / 10), QString::number(tenths % 10)});
         }
     }
-    return ret.isEmpty() ? filled("soon") : ret;
+    return {};
 }
 
-/** Remove what is left if a part is empty, and where the translations don't fit together */
-QString tidy(QString text, const QString &time) {
+/** "Route" and "Destination" are the same in some languages. "Waypoint %d" had a number for each. */
+QString title(const char *text) { return format(Translations::find(text), {}).simplified(); }
+
+/** The name of a place the driver wants to go to */
+QString placeName(ManeuverAction action) {
+    return title(action == ManeuverAction::Waypoint ? "Waypoint %d" : "Destination");
+}
+
+QString withColon(const QString &before, const QString &text) { return QStringLiteral("%1: %2").arg(before, text); }
+
+/** Remove what is left if a part is empty */
+QString tidy(QString text) {
     text = text.simplified().remove(QLatin1Char('\\'));
-    /* the word before the time may already be a part of it, like "om om 500 meter" */
-    if (!time.isEmpty()) {
-        const QString first = time.section(QLatin1Char(' '), 0, 0) + QLatin1Char(' ');
-        const qsizetype twice = text.indexOf(first + time, 0, Qt::CaseInsensitive);
-        if (twice == 0 || (twice > 0 && text[twice - 1].isSpace())) text.remove(twice, first.size());
-    }
     text.replace(QLatin1String(" ,"), QLatin1String(","));
     while (text.endsWith(QLatin1Char(',')) || text.endsWith(QLatin1Char(':'))) text.chop(1);
     return text;
@@ -109,44 +123,10 @@ QString roadText(const RouteManeuver &maneuver, const QString &road) {
     return into.isEmpty() ? filled("%1$sonto the %2$s%3$s%4$s", {space, road, {}, {}}) : into;
 }
 
-}  // namespace
-
-SpokenDistance SpokenDistance::from(int meters, bool imperial, bool roughly) {
-    /* the nearest one of a few parts, then whole numbers, and longer distances only roughly */
-    const auto large = [&](Unit unit, double number, std::initializer_list<int> parts) {
-        if (number < 2.75) {
-            const auto difference = [&](int twelfths) { return std::abs(12 * number - twelfths); };
-            return SpokenDistance{unit, std::ranges::min(parts, {}, difference)};
-        }
-        return SpokenDistance{unit, 12 * roundTo(number, !roughly || number < 20 ? 1 : number < 100 ? 5 : 10)};
-    };
-    if (imperial) {
-        const double feet = meters * feetPerMeter;
-        if (feet < 1150) return {Unit::Feet, 12 * roundTo(feet, !roughly || feet < 95 ? 10 : feet < 475 ? 50 : 100)};
-        /* the usual distances of the prompts are close to 2/3 and 1 1/4 of a mile */
-        return large(Unit::Miles, meters / metersPerMile, {3, 4, 6, 8, 9, 12, 15, 18, 24, 30});
-    }
-    if (meters < 950)
-        return {Unit::Meters, 12 * roundTo(meters, !roughly || meters < 95 ? 10 : meters < 275 ? 50 : 100)};
-    return large(Unit::Kilometers, meters / 1000., {12, 18, 24, 30});
-}
-
-bool PromptParts::areComplete() {
-    const auto has = [](const char *text) { return !find(text).isEmpty(); };
-    return std::ranges::all_of(
-               std::initializer_list<const char *>{
-                   "Turn %1$s%2$s %3$s%4$s", "easily ", "strongly ", "left", "right", "now", "soon", "in %d meters",
-                   "first exit", "second exit", "third exit", "fourth exit", "fifth exit",
-                   "Leave the roundabout at the %1$s %2$s", "You have reached your destination %s"},
-               has) &&
-           (has("Make a U-turn %1$s|left") || has("When possible, please turn around"));
-}
-
-QString PromptParts::sentence(
-    const RouteManeuver &maneuver, When when, SpokenDistance distance, const QString &road) const {
-    const QString words = when == When::Ahead ? distanceText(distance) : when == When::Now ? filled("now") : QString();
+/** @param words When to do it, may be empty */
+QString sentence(const RouteManeuver &maneuver, const QString &words, bool isAhead, const QString &road) {
     /* not all sentences have a space beside it */
-    const QString time = words.isEmpty() ? words : QStringLiteral(" %1 ").arg(words);
+    const QString time = words.isEmpty() ? QString() : QStringLiteral(" %1 ").arg(words);
     const QString target = roadText(maneuver, road);
     const auto turn = [&](const char *strength, const char *direction) {
         return filled("Turn %1$s%2$s %3$s%4$s", {filled(strength), filled(direction), time, target});
@@ -210,18 +190,85 @@ QString PromptParts::sentence(
             QString number = exit <= std::size(exits) ? filled(exits[exit - 1]) : QString();
             if (number.isEmpty()) number = QString::number(exit);
             ret = filled("Leave the roundabout at the %1$s %2$s", {number, target});
-            if (when != When::Ahead) break;
+            if (!isAhead) break;
             /* two sentences, the old one has no place for a distance */
             const QString entry = filled("Enter the roundabout %s", {time});
-            ret = tidy(entry.isEmpty() ? words : entry, words) + QStringLiteral(". ") + ret;
+            ret = tidy(entry.isEmpty() ? words : entry) + QStringLiteral(". ") + ret;
             break;
         }
         case Waypoint:
+            ret = isAhead ? withColon(placeName(Waypoint), words) : placeName(Waypoint);
+            break;
         case Arrive:
             ret = filled("You have reached your destination %s", {time});
             break;
         case None:
             break;
     }
-    return tidy(ret, words);
+    return tidy(ret);
+}
+
+}  // namespace
+
+SpokenDistance SpokenDistance::from(int meters, bool imperial) {
+    /* the nearest one of a few parts, then whole numbers, and longer distances only roughly */
+    const auto large = [&](Unit unit, double number, std::initializer_list<int> parts) {
+        if (number < 2.75) {
+            const auto difference = [&](int twelfths) { return std::abs(12 * number - twelfths); };
+            return SpokenDistance{unit, std::ranges::min(parts, {}, difference)};
+        }
+        return SpokenDistance{unit, 12 * roundTo(number, number < 20 ? 1 : number < 100 ? 5 : 10)};
+    };
+    if (imperial) {
+        const double feet = meters * feetPerMeter;
+        if (feet < 1150) return {Unit::Feet, 12 * roundTo(feet, feet < 95 ? 10 : feet < 475 ? 50 : 100)};
+        /* the usual distances of the prompts are close to 2/3 and 1 1/4 of a mile */
+        return large(Unit::Miles, meters / metersPerMile, {3, 4, 6, 8, 9, 12, 15, 18, 24, 30});
+    }
+    if (meters < 950) return {Unit::Meters, 12 * roundTo(meters, meters < 95 ? 10 : meters < 275 ? 50 : 100)};
+    return large(Unit::Kilometers, meters / 1000., {12, 18, 24, 30});
+}
+
+bool PromptParts::areComplete() {
+    const auto has = [](const char *text) { return !find(text).isEmpty(); };
+    return std::ranges::all_of(
+               std::initializer_list<const char *>{
+                   "Turn %1$s%2$s %3$s%4$s", "easily ", "strongly ", "left", "right", "now", "in %d meters",
+                   "%d meters", "first exit", "second exit", "third exit", "fourth exit", "fifth exit",
+                   "Leave the roundabout at the %1$s %2$s", "You have reached your destination %s"},
+               has) &&
+           (has("Make a U-turn %1$s|left") || has("When possible, please turn around")) &&
+           !title("Destination").isEmpty() && !title("Waypoint %d").isEmpty() && !title("Route").isEmpty();
+}
+
+PromptParts::PromptParts() : m_hasMiles(hasMiles()) {}
+
+QString PromptParts::timeText(int distance, bool imperial) const {
+    return distance > 0 ? distanceText(SpokenDistance::from(distance, imperial && m_hasMiles), kIn) : filled("now");
+}
+
+QString PromptParts::spoken(const RouteManeuver &maneuver, int distance, bool imperial, const QString &road) const {
+    if (PromptBuilder::isAway(maneuver)) {
+        /* "destination: 300 meters" would be misunderstood before the end of the way */
+        if (distance > 0) return {};
+        const SpokenDistance away = SpokenDistance::from(maneuver.distanceToPlace, imperial && m_hasMiles);
+        return withColon(placeName(maneuver.action), distanceText(away, kLength));
+    }
+    return sentence(maneuver, timeText(distance, imperial), distance > 0, road);
+}
+
+QString PromptParts::spokenBeginning(int distance, bool imperial) const {
+    return withColon(title("Route"), timeText(distance, imperial));
+}
+
+QString PromptParts::shown(const RouteManeuver &maneuver, int distance, bool imperial, const QString &road) const {
+    QString ret;
+    if (PromptBuilder::isAway(maneuver))
+        ret = withColon(placeName(maneuver.action), PromptBuilder::shownDistance(maneuver.distanceToPlace, imperial));
+    else if (maneuver.action == ManeuverAction::Arrive && distance > 0)
+        ret = placeName(maneuver.action); /* not reached yet */
+    else
+        ret = sentence(maneuver, {}, false, road);
+    if (distance <= 0 || ret.isEmpty()) return ret;
+    return QStringLiteral("%1 (%2)").arg(ret, PromptBuilder::shownDistance(distance, imperial));
 }

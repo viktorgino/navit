@@ -53,6 +53,8 @@ class NAVIT_CORE_EXPORT PromptBuilder {
 
     /** The driver is told if the street is farther away from the place than this, in meters */
     static constexpr int farFromStreet = 100;
+    /** Whether that is so, otherwise the driver would look for the place beside the street */
+    static bool isAway(const RouteManeuver &maneuver);
 
     /** For the language that is loaded now, see Translations. It is the same one until the end. */
     PromptBuilder();
@@ -67,7 +69,7 @@ class NAVIT_CORE_EXPORT PromptBuilder {
      * @return Nothing if there is nothing to do
      */
     Prompt spoken(const RouteManeuver &maneuver, int distance, bool imperial) const;
-    /** What the voice says if the route begins somewhere else. The old Navit has no sentence for it. */
+    /** What the voice says if the route begins somewhere else */
     Prompt spokenBeginning(int distance, bool imperial) const;
 
     /** The same as spoken(), but for reading */
