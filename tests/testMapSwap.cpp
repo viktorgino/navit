@@ -1,12 +1,14 @@
 #include "testMapPlugin.h"
 
 #include <QAbstractItemModelTester>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QThreadPool>
 
 #include <memory>
 #include <mutex>
 #include <random>
+#include <semaphore>
 
 #include "core/core_thread.h"
 #include "core/navigation.h"
@@ -46,12 +48,19 @@ class TestMapSwap : public QObject {
     /** Windows only deletes a file if nobody has opened it */
     static bool isDeleted(const MapOptions &map) { return QFile::remove(map.path) || !QFile::exists(map.path); }
 
-    /** Like the program should do it: another thread opens the maps */
+    /** Another thread opens the maps like in the program, but this waits for it */
     void use(const std::vector<MapOptions> &options) {
         QThreadPool pool;
         pool.start([this, options] { m_navit->setMaps(MapCollection::open(options, m_navit->getMaps())); });
         pool.waitForDone();
         CoreThread::run([] {}, true);
+    }
+
+    /** Which maps are used now */
+    QStringList paths() const {
+        QStringList ret;
+        for (const Map &map : m_navit->getMaps().all()) ret << map.options().path;
+        return ret;
     }
 
     QQuickItem *findView() const {
@@ -116,6 +125,54 @@ class TestMapSwap : public QObject {
         m_controller = m_gui.engine->singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(m_controller);
         QCOMPARE(m_navit->getMaps().all().size(), std::size_t(2));
+    }
+
+    /** The user interface doesn't have to wait, and only the last maps count */
+    void opensMaps() {
+        const MapOptions a = copyOf("map.bin", "binfile"), b = copyOf("map.bin", "recording"),
+                         c = copyOf("map.bin", "recording"), missing{.type = "binfile", .path = "missing.bin"};
+        m_navit->openMaps({a, missing});
+        QTRY_COMPARE(paths(), QStringList{a.path});
+        const Map first = m_navit->getMaps().all()[0];
+        m_navit->openMaps({b, a});
+        QTRY_COMPARE(paths(), QStringList({b.path, a.path}));
+        QVERIFY(m_navit->getMaps().all()[1] == first);
+
+        std::binary_semaphore slow_disk(0);
+        std::atomic<int> opened = 0;
+        const auto finished = qScopeGuard([&] {
+            slow_disk.release();
+            use({});
+            QThread::msleep(20);
+            RecordingMapFactory::beforeOpen = [] {};
+        });
+        use({});
+        RecordingMapFactory::beforeOpen = [&] {
+            if (++opened == 1) slow_disk.acquire();
+        };
+        QSignalSpy changes(&m_navit->getSignals(), &NavitSignals::mapsChanged);
+        m_navit->openMaps({b, c});
+        QTRY_COMPARE(opened, 1);
+        QCOMPARE(paths(), QStringList());
+        m_navit->openMaps({c});
+        m_navit->openMaps({a});
+        CoreThread::run([] {}, true);
+        slow_disk.release();
+        QTRY_COMPARE(paths(), QStringList{a.path});
+        QTest::qWait(50);
+        QCOMPARE(paths(), QStringList{a.path});
+        QCOMPARE(opened, 1);
+        QCOMPARE(changes.size(), 1);
+
+        /* maps that are set in the meantime are newer, too */
+        opened = 0;
+        m_navit->openMaps({b});
+        QTRY_COMPARE(opened, 1);
+        m_navit->setMaps({});
+        QTRY_COMPARE(paths(), QStringList());
+        slow_disk.release();
+        QTest::qWait(50);
+        QCOMPARE(paths(), QStringList());
     }
 
     /** A step that was found on the last map can't be continued on another one */
@@ -213,6 +270,37 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(isActive(1));
         model.select(0);
         QTRY_VERIFY(!isActive(0));
+    }
+
+    /** The routes that are shown don't exist any more without their streets, and the driver has to know that */
+    void hasNoRouteWithoutTheStreets() {
+        use({copyOf("map.bin", "binfile"), copyOf("roads.txt", "textfile")});
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
+        NavitAlternativesModel alternatives;
+        alternatives.setNavit(m_controller);
+        struct pcoord end = place(51.5, 2.105);
+        m_navit->set_destination(&end, "End", 1);
+        QTRY_COMPARE_WITH_TIMEOUT(alternatives.rowCount(), 3, timeout);
+
+        const auto setActive = [&](bool active) {
+            m_navit->setMapActive(m_navit->getMaps().all()[1], active);
+            CoreThread::run([] {}, true);
+        };
+        setActive(false);
+        QCOMPARE(alternatives.rowCount(), 3); /* the route stays until something else is wanted */
+        m_navit->setAvoided(RoadKind::Motorway, true);
+        QTRY_COMPARE(m_navit->get_route()->state().status, RouteStatus::NotFound);
+        QTRY_COMPARE(alternatives.rowCount(), 0);
+        QTRY_COMPARE(m_gui.findItem("RoutePreview")->property("message").toString(), "No route found");
+        for (int row = 0; row < 3; row++) alternatives.select(row);
+
+        setActive(true);
+        m_navit->setAvoided(RoadKind::Motorway, false);
+        m_navit->setAvoided(RoadKind::Toll, true);
+        QTRY_VERIFY_WITH_TIMEOUT(alternatives.rowCount() >= 2, timeout);
+        m_navit->setAvoided(RoadKind::Toll, false);
+        stopToDrive();
     }
 
     /** Also while the map is shown and there is a route with other ones to choose from */
@@ -352,8 +440,34 @@ class TestMapSwap : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(counts->open(), 0, timeout);
     }
 
+    /** The last test, the program ends while maps are opened */
+    void endsWhileMapsAreOpened() {
+        use({});
+        std::atomic<int> opened = 0, done = 0;
+        RecordingMapFactory::beforeOpen = [&] {
+            ++opened;
+            QThread::msleep(200);
+            ++done;
+        };
+        const MapOptions first = copyOf("map.bin", "recording"), second = copyOf("map.bin", "recording");
+        m_navit->openMaps({first, second});
+        QTRY_COMPARE(opened, 1);
+        m_navit->shutdown();
+        QCOMPARE(done, 1);
+        QVERIFY(m_navit->getMaps().all().empty());
+
+        /* somebody else who doesn't know that yet */
+        const MapCollection late = MapCollection::open({copyOf("map.bin", "binfile")});
+        m_navit->setMaps(late);
+        m_navit->openMaps({second});
+        QThread::msleep(20);
+        QCOMPARE(opened, 1);
+        QVERIFY(m_navit->getMaps().all().empty());
+    }
+
     void cleanupTestCase() {
         m_gui.stop();
+        RecordingMapFactory::beforeOpen = [] {};
         QCOMPARE(m_gui.warnings, QStringList());
     }
 };

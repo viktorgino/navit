@@ -12,15 +12,19 @@ Collections
 A `MapCollection` has all maps that are used together. It never changes, there is a new one instead. Every thread can
 get the current one from `NavitInterface::getMaps()`, without waiting for the core.
 
-`MapCollection::open()` opens the files. Give it the current collection, then maps that are in both stay open, with
-their caches and whether they are enabled. This may have to wait for the disk, so a worker thread should do it.
-`Navit::setMaps()` tells everybody about the new collection, and `NavitSignals::mapsChanged()` follows:
+`Navit::openMaps()` replaces them. Another thread opens the files, because that may have to wait for the disk. Then
+everybody is told about the new collection, and `NavitSignals::mapsChanged()` follows:
 
 .. code-block:: cpp
 
-   QThreadPool::globalInstance()->start([&navit, options] {
-       navit.setMaps(MapCollection::open(options, navit.getMaps()));
-   });
+   navit.openMaps({{.type = "binfile", .path = england}, {.type = "binfile", .path = wales}});
+
+Maps that are in the current collection, too, stay open with their caches, and whether they are enabled. If this is
+called again before the maps are open, only the last call counts. The program waits at its end until the file that is
+being opened is open, and leaves out the next ones.
+
+`Navit::setMaps()` is for maps that are open already. Don't call it from a thread that can still be running when `Navit`
+is destroyed, for example one of `QThreadPool::globalInstance()`.
 
 A new version of a map needs another path than the last one, because a map with the same path is taken from the current
 collection.

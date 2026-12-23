@@ -56,9 +56,11 @@ const Map *find_map(std::span<const Map> maps, MapId id) {
     return map == maps.end() ? nullptr : &*map;
 }
 
-MapCollection MapCollection::open(const std::vector<MapOptions> &options, const MapCollection &current) {
+MapCollection MapCollection::open(
+    const std::vector<MapOptions> &options, const MapCollection &current, const std::atomic<bool> *canceled) {
     std::vector<Map> maps;
     for (const MapOptions &option : options) {
+        if (canceled && *canceled) break;
         const auto known = std::ranges::find(current.m_maps, option, &Map::options);
         Map map = known != current.m_maps.end() ? *known : Map::open(option);
         if (map) maps.push_back(std::move(map));

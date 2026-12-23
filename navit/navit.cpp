@@ -93,6 +93,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_trans(initial_transform(navitConfig)),
       m_trans_cursor(m_trans),
       m_vehicleprofiles(load_vehicle_profiles()) {
+    m_opening.setMaxThreadCount(1);
     m_plugins.loadModules();
 
     m_autozoom_active = 0;
@@ -652,17 +653,46 @@ void Navit::useMaps() {
 #endif
 }
 
+void Navit::openMaps(std::vector<MapOptions> maps) {
+    CoreThread::run([this, maps = std::move(maps)] {
+        if (m_is_shut_down) return;
+        stopOpeningMaps();
+        const auto canceled = std::make_shared<std::atomic<bool>>(false);
+        m_opening_canceled = canceled;
+        m_opening.start([this, maps, canceled] {
+            const MapCollection opened = MapCollection::open(maps, getMaps(), canceled.get());
+            CoreThread::run([this, opened, canceled] {
+                if (*canceled) return;
+                m_opening_canceled.reset();
+                replaceMaps(opened);
+            });
+        });
+    });
+}
+
+void Navit::stopOpeningMaps() {
+    if (m_opening_canceled) *m_opening_canceled = true;
+    m_opening_canceled.reset();
+}
+
 void Navit::setMaps(const MapCollection &maps) {
     CoreThread::run([this, maps] {
-        if (m_plugins.getMaps() == maps) return;
-        qCInfo(lcCore) << "Using" << maps.all().size() << "maps";
-        m_plugins.setMaps(maps);
-        /* it would continue with the old ones */
-        m_displaylist.draw_cancel();
-        useMaps();
-        emit m_signals.mapsChanged();
-        requestDraw();
+        /* there is no other thread any more, so this would be done by the one of the caller */
+        if (m_is_shut_down) return;
+        stopOpeningMaps();
+        replaceMaps(maps);
     });
+}
+
+void Navit::replaceMaps(const MapCollection &maps) {
+    if (m_plugins.getMaps() == maps) return;
+    qCInfo(lcCore) << "Using" << maps.all().size() << "maps";
+    m_plugins.setMaps(maps);
+    /* it would continue with the old ones */
+    m_displaylist.draw_cancel();
+    useMaps();
+    emit m_signals.mapsChanged();
+    requestDraw();
 }
 
 void Navit::setMapActive(Map map, bool active) {
@@ -1483,8 +1513,15 @@ int Navit::get_blocked() { return m_blocked; }
 
 void Navit::shutdown() {
     QThread *caller = QThread::currentThread();
-    /* closes its connections and the recorded track, which belong to the core thread */
-    CoreThread::run([this] { m_plugins.destroyVehicle(); }, true);
+    CoreThread::run(
+        [this] {
+            m_is_shut_down = true;
+            stopOpeningMaps();
+            /* closes its connections and the recorded track, which belong to the core thread */
+            m_plugins.destroyVehicle();
+        },
+        true);
+    m_opening.waitForDone();
 #ifdef NAVIT_ENABLE_TRAFFIC
     if (TrafficService *traffic = m_plugins.getTraffic()) {
         traffic->stopProviders();

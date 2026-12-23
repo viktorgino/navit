@@ -82,13 +82,16 @@ class MapCollection {
      * @brief Open several maps
      *
      * That can take long if the disk is slow, so the threads of the core and of the user interface shouldn't do this
-     * while the program is used.
+     * while the program is used, see Navit::openMaps().
      *
      * @param options A map that can't be opened is left out, and the reason is logged
      * @param current Maps with the same options are taken from here instead of opening them again. They stay as they
      * are, also whether they are enabled. A new version of a map needs another path because of that.
+     * @param canceled No more maps are opened as soon as this is set
      */
-    static MapCollection open(const std::vector<MapOptions> &options, const MapCollection &current = MapCollection());
+    static MapCollection open(
+        const std::vector<MapOptions> &options, const MapCollection &current = MapCollection(),
+        const std::atomic<bool> *canceled = nullptr);
 
     /** The maps that are enabled */
     std::vector<Map> maps(MapUse use = MapUse::Display) const;

@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <QObject>
+#include <QThreadPool>
 
 #include "NavitInterfaces.h"
 #include "graphics.h"
@@ -115,15 +116,22 @@ class Navit : public QObject, public NavitInterface {
 
     // Other public functions
     /**
-     * @brief Use other maps from now on, can be called from any thread
+     * @brief Open some maps and use them instead of the current ones, can be called from any thread
+     *
+     * Returns at once, another thread opens them. Maps that are used already stay open, see MapCollection::open(). The
+     * ones that aren't there yet are left out if other maps are set in the meantime, or if the program ends.
+     */
+    void openMaps(std::vector<MapOptions> maps);
+    /**
+     * @brief Use other maps from now on, can be called from any thread. Does nothing after shutdown().
      *
      * Everybody gets them at once: the map, the search, the position, the route and the traffic. The route is
      * calculated again, and the last one is followed until the new one is there. Maps that are in both collections stay
      * as they are. The other ones are closed as soon as nobody is busy with them any more, usually when there is a new
      * route.
      *
-     * @param maps Should be opened by another thread than the one of the core or the user interface, see
-     * MapCollection::open()
+     * @param maps Opening them can take long, use openMaps() for that. A thread that calls this has to be finished
+     * before Navit is destroyed.
      */
     void setMaps(const MapCollection &maps);
     void draw_async(int async);
@@ -169,6 +177,10 @@ class Navit : public QObject, public NavitInterface {
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
     std::atomic<RouteOptions> m_route_options;
 
+    std::atomic<bool> m_is_shut_down = false;
+    std::shared_ptr<std::atomic<bool>> m_opening_canceled; /**< `nullptr` if no maps are being opened */
+    QThreadPool m_opening; /**< For openMaps(), the core thread doesn't stop before it is done */
+
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */
     int m_blocked = 0; /**< Whether draw operations are currently blocked. This can be a combination of the
@@ -190,6 +202,8 @@ class Navit : public QObject, public NavitInterface {
     void requestDraw();
     void updateOtherRoutes();
     void useMaps();
+    void replaceMaps(const MapCollection &maps);
+    void stopOpeningMaps();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();
