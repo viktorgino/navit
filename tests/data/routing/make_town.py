@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Make town.tar, the routing data of the invented town in town.osm.
+
+It needs the programs of Valhalla, which can be installed in a virtual environment. That has to be active, so that
+they are in PATH:
+
+    pip install pyvalhalla==3.9.3
+    python make_town.py
+
+The file only has to be made again after a change of the town, or if a new version of Valhalla can't read it anymore. The
+driver takes any file with an index, so this also shows how the files of the packages are made.
+"""
+
+import io
+import json
+import pathlib
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import xml.etree.ElementTree as ElementTree
+import zlib
+
+import valhalla
+
+HERE = pathlib.Path(__file__).resolve().parent
+DATASET = 20261101  # in all tiles, tests/testValhalla.cpp expects it
+
+
+# Valhalla only reads .osm.pbf. This writes the few parts of the format that are needed for the town, see
+# https://wiki.openstreetmap.org/wiki/PBF_Format
+
+
+def varint(value):
+    out = bytearray()
+    while value > 127:
+        out.append(value & 127 | 128)
+        value >>= 7
+    out.append(value)
+    return bytes(out)
+
+
+def field(number, value):
+    if isinstance(value, int):
+        return varint(number << 3) + varint(value)
+    if isinstance(value, str):
+        value = value.encode()
+    return varint(number << 3 | 2) + varint(len(value)) + value
+
+
+def packed(number, values):
+    return field(number, b"".join(varint(value) for value in values))
+
+
+def signed(value):
+    return value * 2 if value >= 0 else -value * 2 - 1
+
+
+def differences(values):
+    return [signed(b - a) for a, b in zip([0] + values, values)]
+
+
+def blob(kind, data):
+    content = field(2, len(data)) + field(3, zlib.compress(data, 9))
+    header = field(1, kind) + field(3, len(content))
+    return struct.pack(">I", len(header)) + header + content
+
+
+def to_pbf(osm):
+    texts = [""]
+
+    def text(value):
+        if value not in texts:
+            texts.append(value)
+        return texts.index(value)
+
+    nodes = osm.findall("node")
+    dense = packed(1, differences([int(node.get("id")) for node in nodes]))
+    dense += packed(8, differences([round(float(node.get("lat")) * 1e7) for node in nodes]))
+    dense += packed(9, differences([round(float(node.get("lon")) * 1e7) for node in nodes]))
+    ways = b""
+    for way in osm.findall("way"):
+        tags = [(text(tag.get("k")), text(tag.get("v"))) for tag in way.findall("tag")]
+        ways += field(
+            3,
+            field(1, int(way.get("id")))
+            + packed(2, [key for key, _ in tags])
+            + packed(3, [value for _, value in tags])
+            + packed(8, differences([int(nd.get("ref")) for nd in way.findall("nd")])),
+        )
+    header = field(4, "OsmSchema-V0.6") + field(4, "DenseNodes")
+    data = field(1, b"".join(field(1, value) for value in texts))
+    data += field(2, field(2, dense)) + field(2, ways)
+    return blob("OSMHeader", header) + blob("OSMData", data)
+
+
+def build_tiles(folder):
+    (folder / "town.osm.pbf").write_bytes(to_pbf(ElementTree.parse(HERE / "town.osm")))
+    (folder / "tiles").mkdir()
+    (folder / "tiles.tar").touch()  # only for the check of the configuration, which has more than is needed
+    config = valhalla.get_config(tile_dir=str(folder / "tiles"), tile_extract=str(folder / "tiles.tar"))
+    mjolnir = config["mjolnir"]
+    for key in ("tile_extract", "traffic_extract", "admin", "timezone", "landmarks", "transit_dir"):
+        mjolnir.pop(key, None)
+    # One thread, so that the file is always the same. No streets for bicycles and pedestrians, like the data for cars
+    mjolnir.update(dataset_id=DATASET, concurrency=1, include_bicycle=False, include_pedestrian=False)
+    mjolnir["data_processing"]["use_admin_db"] = False
+    config["additional_data"].pop("elevation", None)
+    (folder / "config.json").write_text(json.dumps(config))
+    subprocess.run(
+        [sys.executable, "-m", "valhalla", "valhalla_build_tiles"]
+        + ["-c", str(folder / "config.json"), "-j", "1", str(folder / "town.osm.pbf")],
+        check=True,
+    )
+
+
+def make_tar(tiles, out):
+    """The first file is index.bin: the position, the id and the size of each tile"""
+    files = sorted(tiles.rglob("*.gph"))
+    position = 512 + (16 * len(files) + 511) // 512 * 512
+    index = b""
+    for file in files:
+        level, *number = file.relative_to(tiles).with_suffix("").parts
+        size = file.stat().st_size
+        index += struct.pack("<QII", position + 512, int(level) | int("".join(number)) << 3, size)
+        position += 512 + (size + 511) // 512 * 512
+    with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as tar:
+
+        def add(name, data):  # without the time and the owner
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+        add("index.bin", index)
+        for file in files:
+            add(file.relative_to(tiles).as_posix(), file.read_bytes())
+    print(out, len(files), "tiles", out.stat().st_size, "bytes")
+
+
+with tempfile.TemporaryDirectory() as temporary:
+    build_tiles(pathlib.Path(temporary))
+    make_tar(pathlib.Path(temporary) / "tiles", HERE / "town.tar")

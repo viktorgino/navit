@@ -6,6 +6,7 @@
 #include <span>
 
 #include "core/geometry.h"
+#include "core/street_flags.h"
 
 namespace {
 
@@ -47,6 +48,10 @@ int travel_time(int meters, int kmh, int delay) {
     if (kmh <= 0) return std::numeric_limits<int>::max() / 4;
     return std::max(static_cast<int>(static_cast<int64_t>(meters) * 36 / kmh) + delay, 1);
 }
+
+// ---- RouteSegment
+
+bool RouteSegment::isRoundabout() const { return (flags & AF_ROUNDABOUT) || item.type == type_roundabout; }
 
 // ---- RouteResult
 

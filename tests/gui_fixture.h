@@ -54,6 +54,12 @@ class GuiFixture {
             for (const char *name : {"arial.ttf", "arialbd.ttf"})
                 QFontDatabase::addApplicationFont(fonts.filePath(name));
         }
+#else
+        /* the letters are as wide as in Arial, so that the same texts fit as on Windows */
+        const QDir fonts(NAVIT_TEST_CONFIG_DIR "/../fonts");
+        for (const char *name : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"})
+            QFontDatabase::addApplicationFont(fonts.filePath(name));
+        app.setFont(QFont("Liberation Sans"));
 #endif
     }
 

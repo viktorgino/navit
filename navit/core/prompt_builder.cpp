@@ -305,10 +305,12 @@ QString withoutAbbreviations(const QString &name, const QString &language) {
             full = text.chopped(abbreviated.size()) + QString::fromUtf8(a.full);
             break;
         }
-        ret += QStringView(name).mid(end, match.capturedStart() - end) + full;
+        ret += QStringView(name).mid(end, match.capturedStart() - end);
+        ret += full;
         end = match.capturedEnd();
     }
-    return ret + QStringView(name).mid(end);
+    ret += QStringView(name).mid(end);
+    return ret;
 }
 
 /** The maps have several numbers or places as "A 9;E 45", the driver has no time to listen to all of them */

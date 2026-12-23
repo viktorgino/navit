@@ -13,6 +13,9 @@ endif()
 if(NAVIT_ENABLE_TRAFFIC)
     add_subdirectory(traffic/mock)
 endif()
+if(NAVIT_ENABLE_VALHALLA)
+    add_subdirectory(routing/valhalla)
+endif()
 
 set(NAVIT_LIBS Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg ZLIB::ZLIB)
 if(TARGET Qt6::TextToSpeech)
@@ -61,6 +64,8 @@ add_library(
     core/route.cpp
     core/route_alternatives.h
     core/route_alternatives.cpp
+    core/route_details.h
+    core/route_details.cpp
     core/route_follower.h
     core/route_follower.cpp
     core/route_graph.h
@@ -153,6 +158,9 @@ target_link_libraries(map_textfile PRIVATE navit_core)
 target_link_libraries(vehicle_demo navit_core)
 if(NAVIT_ENABLE_TRAFFIC)
     target_link_libraries(traffic_mock PRIVATE navit_core)
+endif()
+if(NAVIT_ENABLE_VALHALLA)
+    target_link_libraries(routing_valhalla PRIVATE navit_core)
 endif()
 
 navit_create_plugins_target()
