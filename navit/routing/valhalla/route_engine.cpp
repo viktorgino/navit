@@ -226,9 +226,9 @@ RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
 RouteEngine::~RouteEngine() = default;
 
 RouteEngine::Result RouteEngine::calculate(
-    const std::vector<Coordinate> &places, const std::string &costing, const std::atomic<bool> *canceled) {
-    const std::function<void()> interrupt = [canceled] {
-        if (canceled && canceled->load(std::memory_order_relaxed)) throw Canceled();
+    const std::vector<Coordinate> &places, const std::string &costing, const std::function<bool()> &canceled) {
+    const std::function<void()> interrupt = [&canceled] {
+        if (canceled && canceled()) throw Canceled();
     };
     Result ret;
     try {

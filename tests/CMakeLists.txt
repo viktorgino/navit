@@ -80,6 +80,12 @@ endif()
 
 if(NAVIT_ENABLE_VALHALLA)
     navit_add_test(test_valhalla testValhalla.cpp)
+    # Without the plugins, they have the engine too if they are static
+    add_executable(test_route_engine testRouteEngine.cpp)
+    target_link_libraries(test_route_engine PRIVATE routing_valhalla_engine navit_valhalla Qt6::Test Qt6::Core)
+    target_include_directories(test_route_engine PRIVATE ${CMAKE_SOURCE_DIR}/navit/routing/valhalla)
+    target_compile_definitions(test_route_engine PRIVATE NAVIT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    navit_add_test_run(test_route_engine test_route_engine)
     # Protozero is partly under the Apache License 2.0, and Navit can't be combined with that. The library is checked
     # after it was built, this checks the files of Navit.
     add_test(NAME test_valhalla_headers

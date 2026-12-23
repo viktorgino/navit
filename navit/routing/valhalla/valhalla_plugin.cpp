@@ -62,7 +62,8 @@ class ValhallaRoutingData : public NavitRoutingData {
 
         try {
             std::unique_ptr<RouteEngine> engine = takeEngine();
-            RouteEngine::Result result = engine->calculate(places, *costing, canceled);
+            const RouteEngine::Result result = engine->calculate(
+                places, *costing, [canceled] { return canceled && canceled->load(std::memory_order_relaxed); });
             giveBack(std::move(engine));
             return answer(result);
         } catch (const std::exception &error) {

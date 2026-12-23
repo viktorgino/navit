@@ -1,7 +1,7 @@
 #pragma once
 
-#include <atomic>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -43,9 +43,10 @@ class RouteEngine {
      * @brief Calculate a route
      *
      * @param costing The profile, with the name that Valhalla has for it
+     * @param canceled Is called every few milliseconds, the calculation ends when it returns `true`. Can be empty.
      */
     Result calculate(
-        const std::vector<Coordinate> &places, const std::string &costing, const std::atomic<bool> *canceled);
+        const std::vector<Coordinate> &places, const std::string &costing, const std::function<bool()> &canceled);
 
    private:
     struct Workers;

@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -425,16 +424,19 @@ void TestValhalla::realData() {
     QCOMPARE(data->calculate({{start, destination}}).length, answer.length);
     const double again = milliseconds();
 
-    /* another thread stops it after a third of the time */
+    /* It is stopped after a third of the time. Not with sleep(), which can take 15 ms longer on Windows. */
     std::atomic<bool> canceled = false;
     Status status = Status::Failed;
     std::thread thread([&] { status = data->calculate({{start, destination}}, &canceled).status; });
-    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(again / 3));
+    timer.start();
+    while (milliseconds() < again / 3) std::this_thread::yield();
     timer.start();
     canceled = true;
     thread.join();
     const double stopped = milliseconds();
     QVERIFY(status != Status::Failed);
+    /* Only a long search shows that Valhalla looks at it on the way. Short ones can be done before that. */
+    if (again > 20) QCOMPARE(status, Status::Canceled);
 
     const RoutingDataInfo info = data->info();
     qInfo().noquote() << QStringLiteral(
