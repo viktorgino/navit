@@ -360,7 +360,8 @@ class TestMapSwap : public QObject {
         for (const RouteSegment &segment : route->segments) QVERIFY(segment.item.map == all[1].id());
         QVERIFY(!address().isEmpty());
         QCOMPARE_GT(find_pois(), 0);
-        QCOMPARE(find_towns(), 1);
+        find_towns();
+        QTRY_COMPARE(towns.rowCount(), 1);
         const int found = find_pois();
         m_navit->setMaps(MapCollection({all[0], all[1]}));
         QTRY_COMPARE(m_navit->getMaps().all().size(), std::size_t(2));
