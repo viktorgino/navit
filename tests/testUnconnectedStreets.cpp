@@ -16,6 +16,7 @@
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
+#include "core/water_areas.h"
 #include "street_network.h"
 
 namespace {
@@ -204,6 +205,28 @@ class TestUnconnectedStreets : public QObject {
         /* with a ferry */
         add(*map, {{1000, 800}, {900, 1300}}, AF_ALL, type_ferry);
         QCOMPARE(solve(map, request({start, {900, 1310}})).route.status, RouteStatus::Done);
+    }
+
+    void findsTheWater() {
+        const auto map = std::make_shared<StreetNetwork>();
+        /* a lake that goes on in another area, a ditch, and a coast at the end of a river */
+        add(*map, {{100, -100}, {200, -100}, {200, 100}, {100, 100}, {100, -100}}, AF_ALL, type_poly_water);
+        add(*map, {{201, -100}, {300, -100}, {300, 100}, {201, 100}}, AF_ALL, type_poly_water);
+        add(*map, {{400, -100}, {404, -100}, {404, 100}, {400, 100}}, AF_ALL, type_poly_water);
+        add(*map, {{500, -100}, {600, 0}, {500, 100}}, AF_ALL, type_water_line);
+        const Point2i a = on_map({-900, -900}), b = on_map({900, 900});
+        const WaterAreas water({Map(map, {})}, {a.x, a.y, b.x, b.y}, projection_mg);
+        const auto isBetween = [&](Place from, Place to) { return water.isBetween(on_map(from), on_map(to)); };
+        QVERIFY(isBetween({0, 0}, {350, 0}) && isBetween({350, 0}, {0, 0}));
+        QVERIFY(isBetween({0, 0}, {250, 0}));
+        QVERIFY(!isBetween({0, 0}, {90, 0}) && !isBetween({0, 0}, {0, 90}) && !isBetween({0, 0}, {0, 0}));
+        QVERIFY(!isBetween({0, 110}, {350, 110}));
+        QVERIFY(!isBetween({350, 0}, {450, 0}));
+        /* from a pier to the land */
+        QVERIFY(!isBetween({150, 0}, {350, 0}) && !isBetween({150, 0}, {250, 0}));
+        /* the sea is in the east */
+        QVERIFY(isBetween({560, 0}, {650, 0}) && !isBetween({650, 0}, {560, 0}));
+        QVERIFY(!isBetween({450, 0}, {550, 0}) && !isBetween({650, 0}, {700, 0}));
     }
 
     void doesNotEndOnAFerryOrAMotorway() {
