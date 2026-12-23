@@ -25,6 +25,9 @@ class MapRhiItem : public QQuickRhiItem {
     Q_PROPERTY(MapRoute *route READ route WRITE setRoute NOTIFY routeChanged)
     Q_PROPERTY(QColor routeColor MEMBER m_route_color NOTIFY colorsChanged)
     Q_PROPERTY(QColor routeBorderColor MEMBER m_route_border_color NOTIFY colorsChanged)
+    /** Of the routes that can be chosen instead */
+    Q_PROPERTY(QColor otherRouteColor MEMBER m_other_route_color NOTIFY colorsChanged)
+    Q_PROPERTY(QColor otherRouteBorderColor MEMBER m_other_route_border_color NOTIFY colorsChanged)
     /** Colour of what is far away if the map is tilted */
     Q_PROPERTY(QColor horizonColor MEMBER m_horizon_color NOTIFY colorsChanged)
     /** Show buildings with their height if the map is tilted */
@@ -61,6 +64,8 @@ class MapRhiItem : public QQuickRhiItem {
     QPointer<MapRoute> m_route;
     QColor m_route_color;
     QColor m_route_border_color;
+    QColor m_other_route_color;
+    QColor m_other_route_border_color;
     QColor m_horizon_color;
     bool m_show_buildings = true;
 };

@@ -1718,6 +1718,113 @@ class TestRenderer3d : public QObject {
         QCOMPARE(route.routeArea(), QRectF(6000, 5000, 1, 2001));
     }
 
+    /** The driver chooses between them, so that all of them have to be visible */
+    void otherRoutesAreShownFromTheirFork() {
+        const RoutePath path = {{1000, 2000}, {6000, 2000}, {6000, 7000}};
+        MapRoute route;
+        route.setPaths({path});
+        const RouteLines current({path});
+        const std::vector<OtherRoute> others = {
+            {{{{1000, 2000}, {6000, 2000}, {9000, 2000}, {6000, 7000}}}, current},
+            /* the other way round, and the beginning isn't the same */
+            {{{{1000, 2000}, {1000, 7000}, {6000, 7000}}}, current},
+            {{{{500, 1000}, {6000, 7000}}}, current},
+        };
+        QCOMPARE(others[0].area, QRectF(6000, 2000, 3001, 5001));
+        QCOMPARE(others[1].area, QRectF(1000, 2000, 5001, 5001));
+        /* nothing is drawn before the fork: two corners at each point of a line */
+        const auto left_of = [&](double x) {
+            return std::ranges::count_if(visible_corners(*others[0].ribbon, others[0].start), [&](const auto &corner) {
+                return corner.first.x() < x;
+            });
+        };
+        QCOMPARE(left_of(5999), 0);
+        QVERIFY(left_of(9001) > 0);
+        QCOMPARE(others[2].start.firstIndex, 0u);
+
+        QSignalSpy spy(&route, SIGNAL(othersChanged()));
+        route.setOthers(others);
+        QVERIFY(route.others().empty());
+        QCOMPARE(spy.size(), 0);
+        QCOMPARE(route.routeArea().right(), 6001.);
+        route.setShowOthers(true);
+        QCOMPARE(route.others().size(), others.size());
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(route.routeArea().right(), 9001.);
+
+        /* a route to another destination isn't one of those that can be chosen, but the driver uses it until then */
+        route.setOthers({});
+        route.setEnds({{20000, 0}, {22000, 0}}, true);
+        QVERIFY(route.isEmpty());
+        QCOMPARE(route.routeArea(), QRectF(19800, -200, 2400, 400));
+        route.setShowOthers(false);
+        QVERIFY(!route.isEmpty());
+    }
+
+    /** What covers a part of the map doesn't cover the route. Nothing jumps if another one is calculated. */
+    void overviewStaysOnTheRoute() {
+        TestCamera controller;
+        controller.setViewport({800, 480});
+        controller.setCenter(map_center);
+        controller.setYaw(30);
+        MapRoute route;
+        route.setShowOthers(true);
+        route.setCamera(&controller);
+        const RoutePath path = {{1000, 2000}, {6000, 2000}, {6000, 7000}};
+        const auto shows = [&](const RoutePath &points, const QRectF &part) {
+            return std::ranges::all_of(points, [&](const QPointF &p) {
+                const std::optional<QPointF> position = controller.camera().groundToScreen(p);
+                return position && part.contains(*position);
+            });
+        };
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        route.setPaths({path});
+        const QRectF beside(360, 0, 440, 480);
+        controller.setRouteViewport(beside);
+        controller.zoomToRoute();
+        QVERIFY(settle());
+        QVERIFY(shows(path, beside));
+        QCOMPARE(controller.yaw(), 0.);
+
+        /* another one that needs more space, the camera moves there step by step */
+        const RoutePath other = {{1000, 2000}, {1000, -20000}, {30000, -20000}, {6000, 7000}};
+        route.setOthers({{{other}, RouteLines({path})}});
+        QVERIFY(!shows(other, beside));
+        const QPointF first = *controller.camera().groundToScreen(path[1]);
+        QPointF last = first;
+        double longest = 0;
+        for (int i = 0; i < 1200 && controller.animating(); i++) {
+            controller.tick(1 / 60.);
+            const QPointF position = *controller.camera().groundToScreen(path[1]);
+            longest = std::max(longest, QLineF(last, position).length());
+            last = position;
+        }
+        QVERIFY(!controller.animating());
+        QVERIFY(QLineF(first, last).length() > 200);
+        QVERIFY(longest < QLineF(first, last).length() / 3);
+        QVERIFY(shows(other, beside) && shows(path, beside));
+
+        /* the panel is below the map in the other orientation */
+        controller.setViewport({480, 800});
+        controller.setRouteViewport({0, 0, 480, 400});
+        QVERIFY(settle());
+        QVERIFY(shows(other, {0, 0, 480, 400}));
+
+        /* the user looks at something */
+        const double zoom = controller.camera().zoom;
+        controller.zoomIn(2);
+        QCOMPARE(controller.mode(), CameraDirector::Mode::Free);
+        QVERIFY(settle());
+        QCOMPARE(controller.camera().zoom, zoom + 1);
+        const QPointF center = controller.camera().center;
+        route.setOthers({});
+        QVERIFY(settle());
+        QCOMPARE(controller.camera().center, center);
+    }
+
     /** The graphics hardware only has 24 bits for a position */
     void longRouteIsExactAtItsEnd() {
         RoutePath path;
@@ -2507,7 +2614,23 @@ class TestRenderer3d : public QObject {
         if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 4);
         item->setProperty("smoothEdges", false);
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
-        if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 1);
+        if (file == "MapViewGpu.qml") {
+            QCOMPARE(view->property("sampleCount").toInt(), 1);
+            /* another one turns off to the east, it is below the active one */
+            const QPointF fork = mercator_from_geo({.lat = 51.5015, .lng = -0.00005});
+            const RoutePath east = {crossing, fork, fork + QPointF(300, 0), fork + QPointF(300, 200)};
+            route->setPaths({{crossing, fork, mercator_from_geo({.lat = 51.5030, .lng = -0.0001})}});
+            route->setOthers({{{east}, RouteLines(route->paths())}});
+            const auto color_at = [&](QPointF place) {
+                return window->grabWindow().pixelColor(
+                    (*controller->camera().groundToScreen(place) * window->effectiveDevicePixelRatio()).toPoint());
+            };
+            const QPointF on_other = fork + QPointF(150, 0);
+            QVERIFY(color_at(on_other) != item->property("otherRouteColor").value<QColor>());
+            item->setProperty("showOtherRoutes", true);
+            QTRY_COMPARE_WITH_TIMEOUT(color_at(on_other), item->property("otherRouteColor").value<QColor>(), timeout);
+            QCOMPARE(color_at(fork), item->property("routeColor").value<QColor>());
+        }
 
         if (file != "MapView3D.qml") return;
         /* labels are placed without asking the view, both have to agree */

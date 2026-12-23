@@ -103,6 +103,14 @@ void MapCameraController::setViewport(QSizeF viewport) {
     camera.viewport = viewport;
     setCamera(camera);
     changeScene();
+    if (mode() == CameraDirector::Mode::Overview) emit routeAreaRequested();
+}
+
+void MapCameraController::setRouteViewport(const QRectF &viewport) {
+    if (m_route_viewport == viewport) return;
+    m_route_viewport = viewport;
+    emit settingsChanged();
+    if (mode() == CameraDirector::Mode::Overview) emit routeAreaRequested();
 }
 
 void MapCameraController::setCoveredTop(double height) {
@@ -187,6 +195,7 @@ void MapCameraController::setFollowVehicle(bool follow) {
 void MapCameraController::setMode(CameraDirector::Mode mode) {
     const bool followed = followVehicle();
     m_director.setMode(mode);
+    if (mode != CameraDirector::Mode::Overview) m_target_center.reset();
     if (followVehicle() == followed) return;
     if (followed) {
         saveSettings();
@@ -349,20 +358,35 @@ bool MapCameraController::moveToTargets(MapCamera &camera, double seconds) {
             std::abs(difference) < 0.05 ? m_target_yaw : normalize_angle(camera.yaw + difference * ease(seconds, 0.6));
         active = true;
     }
+    const double before = camera.resolution();
     if (const double difference = m_target_zoom - camera.zoom; difference != 0) {
         const std::optional<QPointF> fixed = m_zoom_at_position ? camera.screenToGround(m_zoom_position) : std::nullopt;
         camera.zoom = std::abs(difference) < 0.002 ? m_target_zoom : camera.zoom + difference * ease(seconds, 0.5);
         if (fixed) camera.moveTo(*fixed, m_zoom_position);
         active = true;
     }
+    if (m_target_center) {
+        const QPointF step = m_target_center->coordinate - camera.center;
+        const double target = std::exp2(14 - m_target_zoom), zoom_left = before - target;
+        const bool with_zoom = m_target_center->with_zoom && zoom_left != 0;
+        if (std::hypot(step.x(), step.y()) < 0.5 * camera.resolution() && !with_zoom) {
+            camera.center = m_target_center->coordinate;
+            m_target_center.reset();
+        }
+        else {
+            /* one place stays where it is on the screen if this is the same part as the one of the resolution */
+            camera.center += step * (with_zoom ? (before - camera.resolution()) / zoom_left : ease(seconds, 0.5));
+        }
+        active = true;
+    }
     if (vehicleValid() && followVehicle()) {
-        const QPointF before = camera.center;
+        const QPointF last = camera.center;
         followPosition(camera);
         /* get there quickly if the vehicle isn't in view yet, and stay on it afterwards */
-        const QPointF step = camera.center - before;
+        const QPointF step = camera.center - last;
         const double pixels = std::hypot(step.x(), step.y()) / camera.resolution();
         if (pixels > 40 && pixels < 5000) {
-            camera.center = before + step * ease(seconds, 0.5);
+            camera.center = last + step * ease(seconds, 0.5);
             active = true;
         }
     }
@@ -441,6 +465,7 @@ void MapCameraController::moveGrabbed(QPointF position) {
 
 void MapCameraController::transformAt(QPointF position, double zoom, double rotation) {
     if (rotation != 0) setFollowVehicle(false);
+    leaveOverview();
     if (zoom != 0) pauseZoom();
     MapCamera camera = m_camera;
     position = camera.movablePosition(position);
@@ -458,6 +483,7 @@ void MapCameraController::changePitch(double degrees) {
     /* a gesture that only rotates the map also calls this */
     if (degrees == 0) return;
     m_flight.reset();
+    leaveOverview();
     MapCamera camera = m_camera;
     camera.pitch += degrees;
     setCamera(camera);
@@ -480,7 +506,16 @@ void MapCameraController::setTargetZoom(double zoom) {
     if (m_target_zoom != m_camera.zoom) setAnimating(true);
 }
 
+/** The user looks at a part of the route, it isn't moved away by the next one */
+void MapCameraController::leaveOverview() {
+    if (mode() != CameraDirector::Mode::Overview) return;
+    setMode(CameraDirector::Mode::Free);
+    m_target_zoom = m_camera.zoom;
+}
+
 void MapCameraController::zoomByHand(double levels) {
+    /* several steps can follow each other quickly, only what was left of the way to the route isn't used any more */
+    leaveOverview();
     pauseZoom();
     setTargetZoom(m_target_zoom + levels);
 }
@@ -504,20 +539,35 @@ void MapCameraController::zoomBy(double levels, QPointF position) {
 }
 
 void MapCameraController::zoomToRoute() {
-    setFollowVehicle(false);
+    if (mode() != CameraDirector::Mode::Overview) m_overview_begins = true;
+    setMode(CameraDirector::Mode::Overview);
     m_director.setAutoPitch(false);
     m_pitch = m_target_pitch = 0;
+    rotateTo(0);
     emit settingsChanged();
     setAnimating(true);
     emit routeAreaRequested();
 }
 
 void MapCameraController::zoomToArea(const QRectF &area) {
+    const bool begins = std::exchange(m_overview_begins, false) || mode() != CameraDirector::Mode::Overview;
     setMode(CameraDirector::Mode::Overview);
     MapCamera camera = m_camera;
-    camera.center = area.center();
+    const QRectF viewport = m_route_viewport.isEmpty() ? QRectF(QPointF(), camera.viewport) : m_route_viewport;
+    camera.zoom =
+        std::clamp(CameraDirector::zoomForArea(area.size(), viewport.size()), MapCamera::min_zoom, MapCamera::max_zoom);
+    const QPointF offset = viewport.center() - QRectF(QPointF(), camera.viewport).center();
+    const QPointF center = area.center() + QPointF(-offset.x(), offset.y()) * camera.resolution();
+    setTargetZoom(camera.zoom);
+    if (!begins) {
+        m_target_center = {.coordinate = center, .with_zoom = std::abs(camera.zoom - m_camera.zoom) > 0.5};
+        setAnimating(true);
+        return;
+    }
+    m_target_center.reset();
+    camera = m_camera;
+    camera.center = center;
     setCamera(camera);
-    setTargetZoom(CameraDirector::zoomForArea(area.size(), camera.viewport));
 }
 
 /** Go back to a pitch with the center in the middle of the view, there would be the sky at the place that is needed */

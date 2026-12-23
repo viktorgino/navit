@@ -42,6 +42,9 @@ class MapCameraController : public QObject {
 
     /** Height of what covers the upper edge of the map, like the instructions. A maneuver is shown below it. */
     Q_PROPERTY(double coveredTop READ coveredTop WRITE setCoveredTop NOTIFY settingsChanged)
+    /** The part of the viewport where zoomToRoute() shows the route, something else covers the rest. All of it if this
+     * is empty. */
+    Q_PROPERTY(QRectF routeViewport READ routeViewport WRITE setRouteViewport NOTIFY settingsChanged)
 
     Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
     Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY cameraChanged)
@@ -82,6 +85,9 @@ class MapCameraController : public QObject {
     void setViewport(QSizeF viewport);
     double coveredTop() const { return m_scene.covered; }
     void setCoveredTop(double height);
+
+    QRectF routeViewport() const { return m_route_viewport; }
+    void setRouteViewport(const QRectF &viewport);
 
     const MapCamera &camera() const { return m_camera; }
     GeoCoord center() const { return geo_from_mercator(m_camera.center); }
@@ -148,7 +154,8 @@ class MapCameraController : public QObject {
     Q_INVOKABLE void zoomIn(int factor);
     Q_INVOKABLE void zoomOut(int factor);
     Q_INVOKABLE void zoomBy(double levels, QPointF position);
-    /** Show all of the route from above. The vehicle isn't followed then, and the pitch is only for this time. */
+    /** Show all of the route from above, with north up. The vehicle isn't followed then, and the pitch is only for this
+     * time. It is also shown if there is another route or another size, until the user moves the map. */
     Q_INVOKABLE void zoomToRoute();
     /** Show the vehicle at its place at once */
     Q_INVOKABLE void centerOnPosition();
@@ -161,7 +168,7 @@ class MapCameraController : public QObject {
     /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera or too far away
      */
     Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
-    /** Show an area, with some space around it */
+    /** Show an area in the routeViewport(), with some space around it */
     void zoomToArea(const QRectF &area);
 
     /** Use the next position of the vehicle, see VehicleMotion */
@@ -181,7 +188,7 @@ class MapCameraController : public QObject {
     void settingsChanged();
     void vehicleChanged();
     void animatingChanged();
-    /** The route has to be shown, see zoomToRoute() */
+    /** The route has to be shown with zoomToArea(), see zoomToRoute() */
     void routeAreaRequested();
 
    private:
@@ -198,6 +205,14 @@ class MapCameraController : public QObject {
     double m_target_zoom = 14;
     double m_target_yaw = 0;
     double m_target_pitch = 0;
+    /** Only while the camera moves to another view of the route */
+    struct Center {
+        QPointF coordinate;
+        bool with_zoom; /**< At the same time as the zoom, the way would be very long before the map is zoomed out */
+    };
+    std::optional<Center> m_target_center;
+    bool m_overview_begins = false; /**< The first view of the route is there at once */
+    QRectF m_route_viewport;
     double m_lead = 0;       /**< How far the vehicle is below the middle, see CameraDirector::View */
     QPointF m_zoom_position; /**< The place shown here doesn't move while zooming */
     bool m_zoom_at_position = false;
@@ -244,6 +259,7 @@ class MapCameraController : public QObject {
     void restoreSettings();
     void zoomByHand(double levels);
     void pauseZoom();
+    void leaveOverview();
     void flyToVehicle();
     void advanceFlight(MapCamera &camera, double seconds);
     bool moveToTargets(MapCamera &camera, double seconds);

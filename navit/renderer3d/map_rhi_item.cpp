@@ -45,8 +45,13 @@ MapRenderer::Frame MapRhiItem::frame() const {
             frame.next = {next->background, m_tiles->nextMeshes(), static_cast<float>(m_tiles->fade().value_or(0))};
         frame.uploads = m_tiles->uploadsPerFrame();
     }
-    if (m_route && !m_route->isEmpty())
-        frame.routes = {{m_route->ribbon(), m_route_color, m_route_border_color, m_route->start()}};
+    if (m_route) {
+        for (const OtherRoute &other : m_route->others())
+            frame.routes.push_back({other.ribbon, m_other_route_color, m_other_route_border_color, other.start});
+        /* on top of the others */
+        if (!m_route->isEmpty())
+            frame.routes.push_back({m_route->ribbon(), m_route_color, m_route_border_color, m_route->start()});
+    }
     return frame;
 }
 
@@ -81,6 +86,7 @@ void MapRhiItem::setRoute(MapRoute *route) {
     if (route) {
         connect(route, &MapRoute::routeChanged, this, &QQuickItem::update);
         connect(route, &MapRoute::startChanged, this, &QQuickItem::update);
+        connect(route, &MapRoute::othersChanged, this, &QQuickItem::update);
     }
     update();
     emit routeChanged();

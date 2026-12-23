@@ -19,6 +19,10 @@ Item {
     property alias tracking: cameraController.tracking
     //* Height of what covers the upper edge of the map, the next maneuver is shown below it
     property alias coveredTop: cameraController.coveredTop
+    //* The part of the item where zoomToRoute() shows the route, all of it if this is empty
+    property alias routeViewport: cameraController.routeViewport
+    //* Show the other routes that the driver can choose. MapView3D can't do it.
+    property alias showOtherRoutes: mapRoute.showOthers
     //* Show buildings with their height if the map is tilted
     property bool enable3DBuildings: true
     //* Smooth edges, can be disabled if the hardware is too slow for it
@@ -35,6 +39,9 @@ Item {
     readonly property color horizonColor: Theme.mix("#dfe9f2", "#1d2430", night)
     readonly property color routeColor: Theme.mix("#4a90ff", "#4d8dff", night)
     readonly property color routeBorderColor: Theme.mix("#1a56c4", "#0f3d91", night)
+    //* Of the routes that can be chosen instead
+    readonly property color otherRouteColor: Theme.mix("#8fa3bf", "#66758c", night)
+    readonly property color otherRouteBorderColor: Theme.mix("#5c6e88", "#39455a", night)
     //* A gesture with two fingers was made, and one of them may still be there
     property bool severalFingers: false
     //* The two fingers move up or down together

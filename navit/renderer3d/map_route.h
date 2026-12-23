@@ -13,6 +13,7 @@
 
 #include "core/core_thread.h"
 #include "core/route.h"
+#include "core/router.h"
 #include "map_camera_controller.h"
 #include "route_ribbon.h"
 
@@ -42,6 +43,22 @@ class RouteLines {
     std::vector<Segment> m_segments;
 };
 
+/** @brief Another route to the destination that the driver can choose */
+struct OtherRoute {
+    /** @param current It is only shown from where it leaves this one */
+    OtherRoute(const RouteResult &route, const RouteLines &current);
+    /** Without a route of the core */
+    OtherRoute(std::vector<RoutePath> paths, const RouteLines &current);
+
+    std::shared_ptr<const RouteLines> lines;
+    std::shared_ptr<const RouteRibbon> ribbon;
+    RouteRibbon::Start start;
+    QRectF area; /**< Of what is shown */
+
+   private:
+    OtherRoute(std::shared_ptr<const RouteLines> lines, const RouteLines &current);
+};
+
 /**
  * @brief Reads the active route when there is another one, and the position on it when that changes
  *
@@ -59,10 +76,24 @@ class RouteReader : public QObject {
     void routeRead(const std::shared_ptr<const RouteLines> &lines, const RoutePlace &progress);
     /** Another position on the same route */
     void progressRead(const RoutePlace &progress);
+    /** There are other routes to choose, also with another active one */
+    void othersRead(const std::vector<OtherRoute> &others);
+    /**
+     * @brief The vehicle and the destinations are at other places
+     * @param outdated Whether the active route is for other destinations, the next one is still being calculated
+     */
+    void endsRead(const std::vector<QPointF> &ends, bool outdated);
 
    private:
     NavitInterface &m_navit;
     std::shared_ptr<const RouteLines> m_lines; /**< What was read last, `nullptr` if there was no router */
+    std::vector<uint64_t> m_others;            /**< The number of the active route, and of the others */
+    std::vector<QPointF> m_ends;
+    bool m_outdated = false;
+
+    void readRoute(const Router *router);
+    void readOthers(const Router *router);
+    void readEnds(const Router *router);
 };
 
 /**
@@ -72,7 +103,10 @@ class RouteReader : public QObject {
  * usually ahead of the last position, so that there is neither a gap in front of the vehicle nor something left behind
  * it. If the vehicle doesn't follow the route, it begins where the vehicle has left it.
  *
- * Also shows all of it if the camera is asked to do so, see MapCameraController::zoomToRoute().
+ * Also shows all of it if the camera is asked to do so, see MapCameraController::zoomToRoute(). As long as there is no
+ * route, this shows the vehicle and the destinations.
+ *
+ * The other routes that the driver can choose are only there if #showOthers is set.
  */
 class MapRoute : public QObject {
     Q_OBJECT
@@ -80,6 +114,8 @@ class MapRoute : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
     Q_PROPERTY(bool empty READ isEmpty NOTIFY routeChanged)
+    /** Show the other routes, too. A route for other destinations isn't shown then. */
+    Q_PROPERTY(bool showOthers READ showsOthers WRITE setShowOthers NOTIFY othersChanged)
 
    public:
     using QObject::QObject;
@@ -89,7 +125,9 @@ class MapRoute : public QObject {
     MapCameraController *camera() const { return m_camera; }
     void setCamera(MapCameraController *camera);
 
-    bool isEmpty() const { return !m_ribbon; }
+    bool isEmpty() const { return !ribbon(); }
+    bool showsOthers() const { return m_show_others; }
+    void setShowOthers(bool show);
     /**
      * @brief Set the coordinates of the route
      *
@@ -103,10 +141,15 @@ class MapRoute : public QObject {
     void setProgress(const RoutePlace &progress);
     const std::vector<RoutePath> &paths() const { return m_lines->paths; }
     /** What is drawn, `nullptr` if there is no route */
-    std::shared_ptr<const RouteRibbon> ribbon() const { return m_ribbon; }
+    std::shared_ptr<const RouteRibbon> ribbon() const { return m_outdated && m_show_others ? nullptr : m_ribbon; }
+    /** Below the active one, empty if they aren't shown */
+    const std::vector<OtherRoute> &others() const;
+    void setOthers(std::vector<OtherRoute> others);
+    /** Set what is shown as long as there is no route, see RouteReader::endsRead() */
+    void setEnds(std::vector<QPointF> ends, bool outdated);
     /** Where to begin with drawing it */
     const RouteRibbon::Start &start() const { return m_start; }
-    /** The area covered by the route that is ahead, or its destinations if there is none */
+    /** The area covered by the routes that are ahead, or by the vehicle and the destinations if there is none */
     QRectF routeArea() const;
 
    signals:
@@ -116,6 +159,8 @@ class MapRoute : public QObject {
     void routeChanged();
     /** Only the start() is another one */
     void startChanged();
+    /** There are other others(), or they are shown or not */
+    void othersChanged();
 
    private:
     QPointer<NavitController> m_navit;
@@ -124,9 +169,14 @@ class MapRoute : public QObject {
     std::shared_ptr<const RouteRibbon> m_ribbon;
     std::optional<RoutePlace> m_progress; /**< The last position of the vehicle */
     RouteRibbon::Start m_start;
+    std::vector<OtherRoute> m_others;
+    bool m_show_others = false;
+    std::vector<QPointF> m_ends;
+    bool m_outdated = false; /**< The route is for other destinations */
     std::unique_ptr<RouteReader, CoreObjectDeleter> m_reader;
 
     void showRoute();
+    void updateOverview();
     RoutePlace ahead(RoutePlace place, double distance) const;
     RoutePlace behind(RoutePlace place, double distance) const;
     RouteRibbon::Start findStart() const;

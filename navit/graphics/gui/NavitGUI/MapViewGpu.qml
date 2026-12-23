@@ -20,6 +20,8 @@ MapViewBase {
         route: root.route
         routeColor: root.routeColor
         routeBorderColor: root.routeBorderColor
+        otherRouteColor: root.otherRouteColor
+        otherRouteBorderColor: root.otherRouteBorderColor
         horizonColor: root.horizonColor
         showBuildings: root.enable3DBuildings
         sampleCount: root.smoothEdges ? 4 : 1
