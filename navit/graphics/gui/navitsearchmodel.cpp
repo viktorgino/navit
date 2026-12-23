@@ -69,6 +69,8 @@ void NavitSearchModel::addResults(const QList<SearchResult> &results) {
 void NavitSearchModel::setBestFirst(bool bestFirst) {
     if (m_best_first == bestFirst) return;
     m_best_first = bestFirst;
+    updateCenter();
+    if (!m_results.isEmpty()) emit dataChanged(index(0), index(m_results.size() - 1), {DistanceRole});
     sortResults();
     emit bestFirstChanged();
 }
@@ -101,6 +103,14 @@ void NavitSearchModel::sortResults() {
     emit sorted();
 }
 
+void NavitSearchModel::updateCenter() {
+    if (!m_navit) return;
+    NavitInterface &navit = m_navit->getNavit();
+    const Transform *trans = navit.get_trans();
+    m_center = {trans->center(), trans->pro()};
+    if (m_best_first) m_center = NavitHelper::vehiclePlace(navit).value_or(m_center);
+}
+
 void NavitSearchModel::clearResults() {
     m_delay.stop();
     m_service.cancel();
@@ -116,11 +126,10 @@ void NavitSearchModel::search() {
     /* all house numbers of a street can be shown, but not all towns */
     if (query.isEmpty() && m_type != SearchHouse) return;
 
-    NavitInterface &navit = m_navit->getNavit();
-    m_center = {navit.get_trans()->center(), navit.get_trans()->pro()};
+    updateCenter();
     SearchRequest request{.level = static_cast<SearchLevel>(m_type), .text = query};
     if (m_type != SearchCountry) request.parent = m_selected[m_type - 1];
-    m_service.search(NavitHelper::mapFiles(navit, MapUse::Search), std::move(request));
+    m_service.search(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), std::move(request));
 }
 
 void NavitSearchModel::setSearchQuery(const QString &query) {

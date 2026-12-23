@@ -3,6 +3,7 @@
 
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
+#include "core/geometry.h"
 #include "core/router.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/routecontroller.h"
@@ -430,6 +431,45 @@ class TestDriving : public QObject {
         QCOMPARE(addresses()->property("town").toString(), "");
         QCOMPARE(addresses()->getSearchQuery(), "");
         cancelRoute();
+    }
+
+    /** The map shows something else */
+    void searchesAroundTheVehicle() {
+        typeTown("Al");
+        drive();
+        if (QTest::currentTestFailed()) return;
+        auto *map = m_layout->property("navit1").value<QQuickItem *>();
+        map->setProperty("followVehicle", false);
+        const auto finished = qScopeGuard([&] { map->setProperty("followVehicle", true); });
+        const auto coordinate = [](double lat, double lng) {
+            const struct pcoord c = GuiFixture::place(lat, lng);
+            return Point2i{c.x, c.y};
+        };
+        const Point2i elsewhere = coordinate(48.16, 11.6);
+        QVERIFY(QMetaObject::invokeMethod(
+            map, "showAt", Q_ARG(QPoint, QPoint(elsewhere.x, elsewhere.y)), Q_ARG(QPointF, QPointF(400, 240))));
+        QTRY_VERIFY(map_distance(projection_mg, m_navit->get_trans()->center(), elsewhere) < 500);
+
+        const Point2i vehicle = coordinate(48.1027, 11.5031);
+        const auto check_distance = [&](const QVariant &shown, QPoint place) {
+            const double distance = shown.toDouble();
+            const double expected = map_distance(projection_mg, vehicle, {place.x(), place.y()});
+            QVERIFY2(std::abs(distance - expected) < 200, qPrintable(QString("%1 %2").arg(distance).arg(expected)));
+        };
+        QSignalSpy place(addresses(), SIGNAL(placeRequested(QPoint, QString)));
+        addresses()->setSearchQuery("Alphaville");
+        QTRY_COMPARE(addresses()->rowCount(), 1);
+        const QVariant distance = addresses()->data(addresses()->index(0, 0), NavitSearchModel::DistanceRole);
+        addresses()->viewResultOnMap(0);
+        check_distance(distance, place.value(0).value(0).toPoint());
+        if (QTest::currentTestFailed()) return;
+
+        openSearch();
+        clickButton("fuel-14.svg");
+        QTRY_COMPARE(pois()->rowCount(), 1);
+        check_distance(
+            pois()->data(pois()->index(0, 0), NavitPOIModel::DistanceRole),
+            pois()->data(pois()->index(0, 0), NavitPOIModel::CoordinatesRole).toPoint());
     }
 
     void coversPagesOfTheMenu() {

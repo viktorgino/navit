@@ -33,7 +33,7 @@ Item {
     }
 
     /**
-     * Search points of interest around the center of the map
+     * Search points of interest around the center of the map, or around the vehicle while it drives
      *
      * @param type name of the item type, empty for all of them
      * @param title what is searched, for the user
@@ -150,6 +150,8 @@ Item {
         navit: NavitController
         // only a few are shown, and there is no way to the others
         addresses.bestFirst: __root.driving.reduced
+        // the driver may have moved the map, or looks at the route
+        pois.aroundVehicle: __root.driving.reduced
     }
 
     Connections {

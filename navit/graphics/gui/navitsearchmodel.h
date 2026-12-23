@@ -60,7 +60,8 @@ class NavitSearchModel : public QAbstractListModel {
      * @brief Sort the results as soon as all of them are found
      *
      * They have the order of the map otherwise. That is enough for a list that can be scrolled, but not if only the
-     * first ones are shown.
+     * first ones are shown. This is for a driver, so that the distances are the ones from the vehicle then, and not
+     * from the center of the map.
      */
     void setBestFirst(bool bestFirst);
 
@@ -110,6 +111,7 @@ class NavitSearchModel : public QAbstractListModel {
 
     void search();
     void clearResults();
+    void updateCenter();
     void sortResults();
     void selectDefaultCountry();
     void addResults(const QList<SearchResult> &results);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QString>
 #include <QDebug>
 #include <QVariant>
@@ -17,6 +19,12 @@ class NavitHelper {
    public:
     /** The maps that can be read by the thread of the user interface, or another one */
     static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use = MapUse::Display);
+    /**
+     * @brief Get the last known place of the vehicle, for a driver who wants to know what is near
+     *
+     * The map can show something else. Nothing if there never was a position.
+     */
+    static std::optional<MapCoord> vehiclePlace(NavitInterface &navit);
     static pcoord positionToPcoord(NavitInterface &navit, int x, int y);
     static coord positionToCoord(NavitInterface &navit, int x, int y);
     static pcoord coordToPcoord(NavitInterface &navit, int x, int y);
