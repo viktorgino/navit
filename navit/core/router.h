@@ -245,6 +245,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      */
     bool useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower);
     void applyEmptyRoute(RouteStatus status);
+    /** Destroy it on the other thread, the next calculation makes a new one */
     void dropGraph();
     /** Whether the maps of a route are still in use */
     bool hasMapsOf(const RouteResult &route) const;

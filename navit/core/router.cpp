@@ -72,8 +72,12 @@ void Router::setMaps(MapCollection maps) {
 
 void Router::dropGraph() {
     std::shared_ptr<const RouteGraph> old;
-    std::lock_guard lock(m_mutex);
-    m_graph.swap(old);
+    {
+        std::lock_guard lock(m_mutex);
+        m_graph.swap(old);
+    }
+    /* the one of a long route takes some 10 ms, that would be a jerk */
+    if (old) m_pool.start([graph = std::move(old)] {});
 }
 
 bool Router::hasMapsOf(const RouteResult &route) const {
