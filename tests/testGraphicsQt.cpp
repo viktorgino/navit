@@ -1122,7 +1122,7 @@ class TestGraphicsQt : public QObject {
         };
 
         const QRect beside(160, 0, 240, 300);
-        m_map->setProperty("routeViewport", QRectF(beside));
+        m_map->setProperty("freeArea", QRectF(beside));
         m_map->setProperty("showOtherRoutes", true);
         QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
         struct pcoord start = place(51.5, 1.991), end = place(51.5, 2.109);
@@ -1152,13 +1152,13 @@ class TestGraphicsQt : public QObject {
 
         /* something else covers the map */
         const QRect above(0, 0, 400, 150);
-        m_map->setProperty("routeViewport", QRectF(above));
+        m_map->setProperty("freeArea", QRectF(above));
         QTRY_VERIFY(is_inside(above) && shows(2));
 
         /* the user looks at something, and that stays there */
         QVERIFY(QMetaObject::invokeMethod(m_map, "zoomIn", Q_ARG(int, 2)));
         const int zoomed = width();
-        m_map->setProperty("routeViewport", QRectF());
+        m_map->setProperty("freeArea", QRectF());
         CoreThread::run([] {}, true);
         QCOMPARE(width(), zoomed);
 

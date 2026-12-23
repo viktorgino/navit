@@ -164,12 +164,12 @@ void QNavitQuick_2::zoomToRoute() {
 /** Only while the overview is there: something else has to fit into the view */
 void QNavitQuick_2::showRoute() {
     if (!m_overview) return;
-    postToNavit([viewport = m_routeViewport.toRect()](NavitInterface &navit) { navit.zoom_to_route(viewport); });
+    postToNavit([area = m_freeArea.toRect()](NavitInterface &navit) { navit.zoom_to_route(area); });
 }
 
-void QNavitQuick_2::setRouteViewport(const QRectF &viewport) {
-    if (m_routeViewport == viewport) return;
-    m_routeViewport = viewport;
+void QNavitQuick_2::setFreeArea(const QRectF &area) {
+    if (m_freeArea == area) return;
+    m_freeArea = area;
     emit propertiesChanged();
     showRoute();
 }

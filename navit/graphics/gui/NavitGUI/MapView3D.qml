@@ -143,10 +143,17 @@ MapViewBase {
             antialiasingQuality: SceneEnvironment.High
         }
 
-        camera: PerspectiveCamera {
+        // The middle of the view can be beside the one of the item, a PerspectiveCamera can't do that
+        camera: FrustumCamera {
+            readonly property real halfWidth: view3D.height > 0 ? top * view3D.width / view3D.height : top
+
             position: root.controller.cameraPosition
             eulerRotation: root.controller.cameraRotation
             fieldOfView: root.controller.fieldOfView
+            top: clipNear * Math.tan(fieldOfView * Math.PI / 360)
+            bottom: -top
+            left: -halfWidth * (1 + 2 * root.controller.viewShift)
+            right: halfWidth * (1 - 2 * root.controller.viewShift)
             clipNear: root.controller.clipNear
             clipFar: root.controller.clipFar
         }

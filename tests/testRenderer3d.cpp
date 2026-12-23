@@ -780,6 +780,229 @@ class TestRenderer3d : public QObject {
     }
 
     /** The frames are prepared at irregular times, but they are shown at regular ones */
+    void vehicleIsBesideTheDrawer_data() {
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<double>("pitch");
+        QTest::addColumn<int>("orientation");
+        for (const double speed : {0., 50., 120.}) {
+            QTest::addRow("tilted, %.0f km/h", speed) << speed << 45. << -1;
+            QTest::addRow("flat, %.0f km/h", speed) << speed << 0. << -1;
+            QTest::addRow("north is up, %.0f km/h", speed) << speed << 0. << 0;
+        }
+    }
+    /** Only the place on the screen changes, and it glides there. The road ahead is above the vehicle. */
+    void vehicleIsBesideTheDrawer() {
+        QFETCH(double, speed);
+        QFETCH(double, pitch);
+        QFETCH(int, orientation);
+        TestCamera controller;
+        controller.setViewport({1024, 600});
+        controller.setPitch(pitch);
+        controller.setOrientation(orientation);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        GeoCoord place = map_center;
+        double seconds = 0;
+        int fixes = 0;
+        const auto position = [&] { return *controller.camera().groundToScreen(controller.vehicleCoordinate()); };
+        const auto frame = [&] {
+            if (seconds >= fixes) {
+                controller.updateVehicle(place, 0, speed);
+                place.lat += speed / 3.6 / 111195;
+                fixes++;
+            }
+            seconds += 1 / 60.;
+            controller.tick(1 / 60.);
+        };
+        for (int i = 0; i < 1200; i++) frame();
+        const MapCamera usual = controller.camera();
+        const QPointF middle = position();
+        QVERIFY(is_near(middle, {512, middle.y()}, 0.01));
+
+        const QRectF search(512, 0, 512, 600), menu(0, 0, 512, 600);
+        struct Step {
+            QRectF free;
+            int frames;
+            double x; /**< Where it is then, less than 0 if it is still on the way */
+        };
+        /* the last ones are closed or opened again half way, and one of them replaces the other one */
+        double last = middle.x(), step = 0, last_step = 0, jerk = 0;
+        for (const Step &next : std::initializer_list<Step>{
+                 {search, 60, 768},
+                 {{}, 60, 512},
+                 {menu, 60, 256},
+                 {{}, 7, -1},
+                 {menu, 5, -1},
+                 {{}, 60, 512},
+                 {search, 6, -1},
+                 {{}, 60, 512},
+                 {menu, 60, 256},
+                 {search, 60, 768},
+                 {{}, 60, 512}}) {
+            controller.setFreeArea(next.free);
+            QVERIFY(controller.animating());
+            for (int i = 0; i < next.frames; i++) {
+                frame();
+                const QPointF now = position();
+                step = std::max(step, std::abs(now.x() - last));
+                jerk = std::max(jerk, std::abs(now.x() - last - last_step));
+                last_step = now.x() - last;
+                last = now.x();
+                QVERIFY(fuzzy(now.y(), middle.y(), 0.5));
+                /* what is ahead isn't covered either */
+                const double up = controller.yaw() * M_PI / 180, way = 100 * controller.resolution();
+                const QPointF ahead = controller.vehicleCoordinate() + QPointF(std::sin(up), std::cos(up)) * way;
+                QVERIFY(fuzzy(controller.camera().groundToScreen(ahead)->x(), now.x(), 0.01));
+                QVERIFY(fuzzy(controller.zoomLevel(), usual.zoom, 0.01));
+                QVERIFY(fuzzy(controller.currentPitch(), usual.pitch, 0.1));
+                QVERIFY(std::abs(std::remainder(controller.yaw() - usual.yaw, 360)) < 0.01);
+            }
+            if (next.x >= 0) QVERIFY2(fuzzy(last, next.x, 0.1), qPrintable(QString::number(last)));
+        }
+        const QString values = QString("%1 pixels per frame, %2 more than before").arg(step).arg(jerk);
+        QVERIFY2(step < 45 && jerk < 25, qPrintable(values));
+
+        /* the drawer covers everything, or there is hardly any space beside it */
+        for (const QRectF &free : {QRectF(1024, 0, 0, 600), {924, 0, 100, 600}}) {
+            controller.setFreeArea(free);
+            frame();
+            QCOMPARE(controller.viewShift(), 0.);
+            QVERIFY(fuzzy(position().x(), 512, 0.01));
+        }
+    }
+
+    /** Nothing is drawn as long as nothing changes, also with an open drawer */
+    void parkedVehicleRestsBesideADrawer() {
+        TestCamera controller;
+        controller.setViewport({800, 480});
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setFollowVehicle(true);
+        const auto settle = [&] {
+            int frames = 0;
+            for (; frames < 1000 && controller.animating(); frames++) controller.tick(1 / 60.);
+            return frames;
+        };
+        settle();
+        const QPointF center = controller.camera().center;
+        QSignalSpy changes(&controller, SIGNAL(cameraChanged()));
+        for (const QRectF &free : {QRectF(400, 0, 400, 480), QRectF()}) {
+            controller.setFreeArea(free);
+            const int frames = settle();
+            QVERIFY2(frames > 15 && frames < 60, qPrintable(QString::number(frames)));
+            QCOMPARE(controller.viewShift(), free.isEmpty() ? 0 : 0.25);
+            /* the same place, so that no tiles are loaded in advance for it */
+            QVERIFY(is_near(controller.camera().center, center, 1e-3));
+            changes.clear();
+            controller.updateVehicle(map_center, 0, 0);
+            settle();
+            controller.setFreeArea(free);
+            QVERIFY(!controller.animating());
+            QCOMPARE(changes.size(), 0);
+        }
+        /* the picture in which the drawer opens needs a long time */
+        controller.setFreeArea({400, 0, 400, 480});
+        controller.tick(0.25);
+        QVERIFY2(controller.viewShift() < 0.05, qPrintable(QString::number(controller.viewShift())));
+        settle();
+        /* another size of the window */
+        controller.setViewport({1024, 600});
+        controller.setFreeArea({512, 0, 512, 600});
+        settle();
+        QCOMPARE(controller.viewShift(), 0.25);
+        QVERIFY(is_near(*controller.camera().groundToScreen(controller.vehicleCoordinate()), {768, 300}, 0.01));
+    }
+
+    /** Nobody wants a map to move that was moved by hand. What is chosen there is where it is shown. */
+    void drawerDoesNotMoveAFreeMap() {
+        TestCamera controller;
+        controller.setViewport({1024, 600});
+        controller.updateVehicle(map_center, 0, 0);
+        controller.setPitch(45);
+        controller.setOrientation(-1);
+        controller.setFollowVehicle(true);
+        controller.setAutoZoom(true);
+        const auto settle = [&] {
+            for (int i = 0; i < 1200 && controller.animating(); i++) controller.tick(1 / 60.);
+            return !controller.animating();
+        };
+        QVERIFY(settle());
+        const MapCamera usual = controller.camera();
+        const QRectF beside(512, 0, 512, 600);
+
+        controller.grab({500, 400});
+        controller.moveGrabbed({600, 450});
+        QVERIFY(settle());
+        const MapCamera moved = controller.camera();
+        controller.setFreeArea(beside);
+        QVERIFY(!controller.animating());
+        QCOMPARE(controller.camera(), moved);
+        /* it goes back to where the vehicle belongs now */
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QCOMPARE(controller.viewShift(), 0.25);
+        const QPointF vehicle = *controller.camera().groundToScreen(controller.vehicleCoordinate());
+        QVERIFY(is_near(vehicle, *usual.groundToScreen(controller.vehicleCoordinate()) + QPointF(256, 0), 0.1));
+
+        /* what is touched is what is shown there */
+        for (const QPointF p : {vehicle, QPointF(900, 550), {600, 200}}) {
+            const QPointF place = controller.coordinateAt(p.x(), p.y());
+            QVERIFY(is_near(controller.positionOf(place.toPoint()).toPointF(), p, 12));
+            QVERIFY(is_near(*controller.camera().screenToGround(p), place, 1));
+        }
+        /* buttons and gestures for the zoom don't move the vehicle */
+        const double zoom = controller.zoomLevel();
+        controller.zoomIn(2);
+        QVERIFY(settle());
+        QCOMPARE(controller.zoomLevel(), zoom + 1);
+        controller.transformAt({700, 300}, -0.5, 0);
+        QVERIFY(settle());
+        QCOMPARE(controller.zoomLevel(), zoom + 0.5);
+        QVERIFY(is_near(*controller.camera().groundToScreen(controller.vehicleCoordinate()), vehicle, 0.1));
+        /* a place stays below the pointer, also while the view goes back to the middle after that */
+        controller.grab({900, 400});
+        const QPointF place = *controller.camera().screenToGround({900, 400});
+        for (int i = 1; i <= 20; i++) {
+            const QPointF pointer = QPointF(900, 400) + QPointF(-10, 3) * i;
+            controller.tick(1 / 60.);
+            controller.moveGrabbed(pointer);
+            QVERIFY(is_near(*controller.camera().groundToScreen(place), pointer, 0.01));
+        }
+        const QPointF middle = *controller.camera().screenToGround({512, 300});
+        QVERIFY(settle());
+        QCOMPARE(controller.viewShift(), 0.);
+        QVERIFY(is_near(*controller.camera().screenToGround({512, 300}), middle, 0.01));
+
+        /* a place from the search is shown at once where it has to be */
+        controller.setFollowVehicle(true);
+        QVERIFY(settle());
+        QCOMPARE(controller.viewShift(), 0.25);
+        controller.showAt(mercator_from_geo(map_center).toPoint(), {300, 200});
+        QCOMPARE(controller.viewShift(), 0.);
+        const QPoint shown = mercator_from_geo(map_center).toPoint();
+        QVERIFY(is_near(controller.positionOf(shown).toPointF(), {300, 200}, 0.1));
+        /* the vehicle is there at once */
+        controller.setFollowVehicle(true);
+        controller.centerOnPosition();
+        QCOMPARE(controller.viewShift(), 0.25);
+        QCOMPARE(controller.camera().groundToScreen(controller.vehicleCoordinate())->x(), 768.);
+
+        /* the overview has its own place for the routes */
+        const QRectF route(360, 0, 560, 600), area(mercator_from_geo(map_center), QSizeF(4000, 2000));
+        controller.setFreeArea(route);
+        controller.zoomToRoute();
+        controller.zoomToArea(area);
+        QCOMPARE(controller.viewShift(), 0.);
+        QVERIFY(settle());
+        QVERIFY(is_near(*controller.camera().groundToScreen(area.center()), route.center(), 0.5));
+        QCOMPARE(controller.viewShift(), 0.);
+        controller.setFreeArea({});
+        controller.returnToVehicle();
+        QVERIFY(settle());
+        QVERIFY(is_near(controller.camera().center, usual.center, 0.01));
+        QVERIFY(fuzzy(controller.zoomLevel(), usual.zoom, 0.01));
+        QCOMPARE(controller.viewShift(), 0.);
+    }
+
     void vehicleDoesNotJerk() {
         MapCameraController controller;
         double now = 1000;
@@ -1819,7 +2042,7 @@ class TestRenderer3d : public QObject {
         };
         route.setPaths({path});
         const QRectF beside(360, 0, 440, 480);
-        controller.setRouteViewport(beside);
+        controller.setFreeArea(beside);
         controller.zoomToRoute();
         QVERIFY(settle());
         QVERIFY(shows(path, beside));
@@ -1845,7 +2068,7 @@ class TestRenderer3d : public QObject {
 
         /* the panel is below the map in the other orientation */
         controller.setViewport({480, 800});
-        controller.setRouteViewport({0, 0, 480, 400});
+        controller.setFreeArea({0, 0, 480, 400});
         QVERIFY(settle());
         QVERIFY(shows(other, {0, 0, 480, 400}));
 
@@ -2667,6 +2890,37 @@ class TestRenderer3d : public QObject {
             QTRY_COMPARE_WITH_TIMEOUT(color_at(on_other), item->property("otherRouteColor").value<QColor>(), timeout);
             QCOMPARE(color_at(fork), item->property("routeColor").value<QColor>());
         }
+
+        /* a drawer covers the left half, and everything is in the middle of the other one */
+        item->setProperty("followVehicle", true);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->animating() && tiles->pendingTiles() == 0, timeout);
+        const auto vehicle_x = [&] {
+            return controller->camera().groundToScreen(controller->vehicleCoordinate())->x();
+        };
+        const double width = controller->viewport().width();
+        QVERIFY(fuzzy(vehicle_x(), width / 2, 0.1));
+        item->setProperty("freeArea", QRectF(width / 2, 0, width / 2, controller->viewport().height()));
+        QVERIFY(controller->animating());
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->animating() && tiles->pendingTiles() == 0, timeout);
+        QVERIFY(fuzzy(vehicle_x(), width * 0.75, 0.1));
+        const auto shows_vehicle = [&] {
+            const QPointF place = controller->vehicleCoordinate() + QPointF(5 * controller->resolution(), 0);
+            const QPointF position = *controller->camera().groundToScreen(place);
+            const QImage image = window->grabWindow();
+            return image.pixelColor((position * image.devicePixelRatio()).toPoint()) == QColor(0x1d, 0x5f, 0xd6);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows_vehicle(), timeout);
+
+        /* a tap hits what is shown there */
+        const QPoint tapped(qRound(width * 0.75) + 30, 100);
+        QSignalSpy taps(item, SIGNAL(rightButtonClicked(QPointF)));
+        QTest::mouseClick(window, Qt::RightButton, {}, tapped);
+        QTRY_COMPARE(taps.size(), 1);
+        const QPointF touched = taps[0][0].toPointF();
+        QPoint coordinate;
+        QVERIFY(
+            QMetaObject::invokeMethod(controller, "coordinateAt", qReturnArg(coordinate), touched.x(), touched.y()));
+        QVERIFY(is_near(controller->positionOf(coordinate).toPointF(), tapped, 1.5));
 
         if (file != "MapView3D.qml") return;
         /* labels are placed without asking the view, both have to agree */

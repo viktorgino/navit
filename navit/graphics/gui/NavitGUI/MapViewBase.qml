@@ -19,8 +19,8 @@ Item {
     property alias tracking: cameraController.tracking
     //* Height of what covers the upper edge of the map, the next maneuver is shown below it
     property alias coveredTop: cameraController.coveredTop
-    //* The part of the item where zoomToRoute() shows the route, all of it if this is empty
-    property alias routeViewport: cameraController.routeViewport
+    //* The part of the item that isn't covered, for the vehicle and for zoomToRoute(). All of it if this is empty.
+    property alias freeArea: cameraController.freeArea
     //* Show the other routes that the driver can choose. MapView3D can't do it.
     property alias showOtherRoutes: mapRoute.showOthers
     //* Show buildings with their height if the map is tilted

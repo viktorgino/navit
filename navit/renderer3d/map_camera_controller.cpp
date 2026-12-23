@@ -28,6 +28,11 @@ static constexpr double max_flight = 2;
 /** The same for the zoom, in levels */
 static constexpr double max_flight_zoom = 4;
 
+/** Per second, how fast the vehicle gets to the middle of the free part of the map. A drawer needs 0.25 s to open. */
+static constexpr double shift_stiffness = 14;
+/** In seconds. The picture in which a drawer opens can take longer than the other ones, the map would jump after it. */
+static constexpr double max_shift_step = 1 / 30.;
+
 /** Part of the way that is covered in a frame, independent of the frame rate */
 static double ease(double seconds, double duration) { return 1 - std::exp(-seconds * 4 / duration); }
 
@@ -106,11 +111,13 @@ void MapCameraController::setViewport(QSizeF viewport) {
     if (mode() == CameraDirector::Mode::Overview) emit routeAreaRequested();
 }
 
-void MapCameraController::setRouteViewport(const QRectF &viewport) {
-    if (m_route_viewport == viewport) return;
-    m_route_viewport = viewport;
+void MapCameraController::setFreeArea(const QRectF &area) {
+    if (freeArea() == area) return;
+    m_scene.free = area;
     emit settingsChanged();
     if (mode() == CameraDirector::Mode::Overview) emit routeAreaRequested();
+    if (targetShift() != m_camera.shift) setAnimating(true);
+    changeScene();
 }
 
 void MapCameraController::setCoveredTop(double height) {
@@ -128,6 +135,7 @@ void MapCameraController::changeScene() {
 void MapCameraController::setCenter(const GeoCoord &center) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
+    resetShift(camera);
     camera.center = mercator_from_geo(center);
     setCamera(camera);
 }
@@ -196,6 +204,7 @@ void MapCameraController::setMode(CameraDirector::Mode mode) {
     const bool followed = followVehicle();
     m_director.setMode(mode);
     if (mode != CameraDirector::Mode::Overview) m_target_center.reset();
+    if (targetShift() != m_camera.shift) setAnimating(true);
     if (followVehicle() == followed) return;
     if (followed) {
         saveSettings();
@@ -307,8 +316,40 @@ void MapCameraController::setAnimating(bool animating) {
 /** There is only more space ahead of the vehicle if this is always above it */
 double MapCameraController::targetLead() const { return m_orientation == -1 ? m_director.lead() : 0; }
 
+/** Only a map that follows the vehicle makes space for something else, the user has chosen the place of any other */
+double MapCameraController::targetShift() const {
+    return vehicleValid() && followVehicle() ? CameraDirector::shiftFor(freeArea(), m_camera.viewport) : 0;
+}
+
+/**
+ * @brief Move the vehicle to the middle of the part that isn't covered, or back
+ *
+ * @return Whether something has changed
+ */
+bool MapCameraController::moveToFreeArea(MapCamera &camera, double seconds) {
+    const double target = targetShift();
+    if (camera.shift == target && m_shift_change == 0) return false;
+    /* the place in the middle of a map that doesn't follow the vehicle stays there */
+    const QPointF middle(camera.viewport.width() / 2, camera.viewport.height() / 2);
+    const std::optional<QPointF> fixed = followVehicle() ? std::nullopt : camera.screenToGround(middle);
+    CameraDirector::follow(camera.shift, m_shift_change, target, shift_stiffness, std::min(seconds, max_shift_step));
+    /* less than a tenth of a pixel */
+    if (std::abs(camera.shift - target) < 5e-5 && std::abs(m_shift_change) < 1e-3) {
+        camera.shift = target;
+        m_shift_change = 0;
+    }
+    if (fixed) camera.moveTo(*fixed, middle);
+    return true;
+}
+
+/** The map is shown at another place at once, nothing has to glide there */
+void MapCameraController::resetShift(MapCamera &camera) {
+    camera.shift = targetShift();
+    m_shift_change = 0;
+}
+
 void MapCameraController::followPosition(MapCamera &camera) const {
-    camera.moveTo(vehicleCoordinate(), CameraDirector::placeOfVehicle(camera.pitch, m_lead, camera.viewport));
+    camera.moveTo(vehicleCoordinate(), CameraDirector::placeOfVehicle(camera, m_lead));
 }
 
 /** Find out where the next maneuvers are from the vehicle that is shown. It moves between two positions. */
@@ -427,6 +468,7 @@ void MapCameraController::tick(double seconds) {
         if (const std::optional<double> pitch = m_director.pitch()) m_target_pitch = *pitch;
     }
 
+    if (moveToFreeArea(camera, seconds)) active = true;
     if (m_flight) {
         advanceFlight(camera, seconds);
         active = true;
@@ -553,7 +595,7 @@ void MapCameraController::zoomToArea(const QRectF &area) {
     const bool begins = std::exchange(m_overview_begins, false) || mode() != CameraDirector::Mode::Overview;
     setMode(CameraDirector::Mode::Overview);
     MapCamera camera = m_camera;
-    const QRectF viewport = m_route_viewport.isEmpty() ? QRectF(QPointF(), camera.viewport) : m_route_viewport;
+    const QRectF viewport = freeArea().isEmpty() ? QRectF(QPointF(), camera.viewport) : freeArea();
     camera.zoom =
         std::clamp(CameraDirector::zoomForArea(area.size(), viewport.size()), MapCamera::min_zoom, MapCamera::max_zoom);
     const QPointF offset = viewport.center() - QRectF(QPointF(), camera.viewport).center();
@@ -566,6 +608,7 @@ void MapCameraController::zoomToArea(const QRectF &area) {
     }
     m_target_center.reset();
     camera = m_camera;
+    resetShift(camera);
     camera.center = center;
     setCamera(camera);
 }
@@ -581,6 +624,7 @@ void MapCameraController::lowerView(MapCamera &camera) {
 void MapCameraController::showAt(QPoint coordinate, QPointF position) {
     setFollowVehicle(false);
     MapCamera camera = m_camera;
+    resetShift(camera);
     if (camera.movablePosition(position) != position) lowerView(camera);
     camera.moveTo(coordinate, camera.movablePosition(position));
     setCamera(camera);
@@ -599,6 +643,7 @@ void MapCameraController::centerOnPosition() {
     /* it has faded away while the vehicle wasn't followed */
     m_lead = targetLead();
     MapCamera camera = m_camera;
+    resetShift(camera);
     followPosition(camera);
     setCamera(camera);
     if (autoZoom()) setAnimating(true);

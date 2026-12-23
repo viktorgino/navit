@@ -28,7 +28,7 @@ Item {
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
-    readonly property rect freeArea: {
+    readonly property rect placeArea: {
         const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
         const right = placeSheet.beside ? speedGauge.x : controls.width;
         const top = instructions.visible ? instructions.usualY + instructions.height : 0;
@@ -66,7 +66,7 @@ Item {
         if (!placeSheet.visible || movedFromPlace || placeMoves >= 5)
             return ;
 
-        const area = freeArea;
+        const area = placeArea;
         const position = navit1.positionOf(placeController.coordinate);
         if (!position || position.x < area.left + mapPin.width / 2 || position.x > area.right - mapPin.width / 2 || position.y < area.top + mapPin.height || position.y > area.bottom) {
             placeMoves++;
@@ -99,7 +99,7 @@ Item {
         closePlace();
     }
     // the size of the window or the instructions
-    onFreeAreaChanged: {
+    onPlaceAreaChanged: {
         placeMoves = 0;
         showPlace();
     }
@@ -319,12 +319,13 @@ Item {
 
         function startNavigation() {
             newTrip = false;
-            __root.state = "";
-            __root.prevState = "";
             mapNavigationBar.setNavigationState();
             navit1.pitch = 45;
             navit1.orientation = -1;
+            // before the state, the routes would be shown once more for the area without the panel otherwise
             navit1.followVehicle = true;
+            __root.state = "";
+            __root.prevState = "";
             navit1.autoZoom = true;
             __root.manualZoom = false;
             navit1.centerOnPosition();
@@ -332,9 +333,10 @@ Item {
 
         //* A trip that has started goes on
         function closeOverview() {
+            // before the state, like in startNavigation()
+            navit1.followVehicle = true;
             __root.state = "";
             __root.prevState = "";
-            navit1.followVehicle = true;
             if (newTrip)
                 routeController.cancelNavigation();
 
@@ -434,11 +436,11 @@ Item {
         when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
     }
 
-    // The routes are beside the panel, or above it if the screen is high
+    // The routes are beside the panel, or above it if the screen is high. The vehicle is beside a drawer.
     Binding {
         target: __root.navit1
-        property: "routeViewport"
-        value: controls.routeArea
+        property: "freeArea"
+        value: controls.freeArea
         when: __root.navit1 !== null
     }
 
@@ -550,6 +552,18 @@ Item {
                 return Qt.rect(left, y, right - left, height);
             }
             return Qt.rect(x, y, right - x, routePreview.y);
+        }
+        //* The part of the map that isn't covered, empty if that is all of it. There is nothing beside a drawer if the
+        //* screen is high, or if the vehicle is parked and the search needs all of the width.
+        readonly property rect freeArea: {
+            if (!__root.drawerOpen || __root.portrait)
+                return __root.overview ? routeArea : Qt.rect(0, 0, 0, 0);
+
+            const all = __root.state === "searchDrawerSearchActive" && !drivingState.reduced;
+            const covered = all ? width : __root.drawerWidth;
+            const left = __root.menuOpen ? 0 : x + covered;
+            const right = x + (__root.menuOpen ? width - covered : __root.overview ? overviewButtons.x : width);
+            return Qt.rect(left, y, Math.max(0, right - left), height);
         }
 
         //* Not only exactly on the line, it is thinner than a finger. A label is what the driver has aimed at.

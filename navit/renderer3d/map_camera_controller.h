@@ -42,9 +42,10 @@ class MapCameraController : public QObject {
 
     /** Height of what covers the upper edge of the map, like the instructions. A maneuver is shown below it. */
     Q_PROPERTY(double coveredTop READ coveredTop WRITE setCoveredTop NOTIFY settingsChanged)
-    /** The part of the viewport where zoomToRoute() shows the route, something else covers the rest. All of it if this
-     * is empty. */
-    Q_PROPERTY(QRectF routeViewport READ routeViewport WRITE setRouteViewport NOTIFY settingsChanged)
+    /** The part of the viewport that isn't covered by something large, like a drawer. All of it if this is empty. The
+     * vehicle is shown in the middle between its left and its right edge while it is followed, the map glides there if
+     * it changes. zoomToRoute() shows the route in it. */
+    Q_PROPERTY(QRectF freeArea READ freeArea WRITE setFreeArea NOTIFY settingsChanged)
 
     Q_PROPERTY(GeoCoord center READ center WRITE setCenter NOTIFY cameraChanged)
     Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY cameraChanged)
@@ -57,6 +58,8 @@ class MapCameraController : public QObject {
 
     Q_PROPERTY(QVector3D cameraPosition READ cameraPosition NOTIFY cameraChanged)
     Q_PROPERTY(QVector3D cameraRotation READ cameraRotation NOTIFY cameraChanged)
+    /** See MapCamera::shift */
+    Q_PROPERTY(double viewShift READ viewShift NOTIFY cameraChanged)
     Q_PROPERTY(double fieldOfView READ fieldOfView CONSTANT)
     Q_PROPERTY(double clipNear READ clipNear NOTIFY cameraChanged)
     Q_PROPERTY(double clipFar READ clipFar NOTIFY cameraChanged)
@@ -86,8 +89,8 @@ class MapCameraController : public QObject {
     double coveredTop() const { return m_scene.covered; }
     void setCoveredTop(double height);
 
-    QRectF routeViewport() const { return m_route_viewport; }
-    void setRouteViewport(const QRectF &viewport);
+    QRectF freeArea() const { return m_scene.free; }
+    void setFreeArea(const QRectF &area);
 
     const MapCamera &camera() const { return m_camera; }
     GeoCoord center() const { return geo_from_mercator(m_camera.center); }
@@ -103,6 +106,7 @@ class MapCameraController : public QObject {
 
     QVector3D cameraPosition() const { return m_camera.scenePosition(m_origin); }
     QVector3D cameraRotation() const { return m_camera.sceneRotation(); }
+    double viewShift() const { return m_camera.shift; }
     double fieldOfView() const { return MapCamera::field_of_view; }
     double clipNear() const { return m_camera.clipNear(); }
     double clipFar() const { return m_camera.clipFar(); }
@@ -168,7 +172,7 @@ class MapCameraController : public QObject {
     /** Get the position of the item that shows a map coordinate, undefined if it is behind the camera or too far away
      */
     Q_INVOKABLE QVariant positionOf(QPoint coordinate) const;
-    /** Show an area in the routeViewport(), with some space around it */
+    /** Show an area in the freeArea(), with some space around it */
     void zoomToArea(const QRectF &area);
 
     /** Use the next position of the vehicle, see VehicleMotion */
@@ -212,9 +216,9 @@ class MapCameraController : public QObject {
     };
     std::optional<Center> m_target_center;
     bool m_overview_begins = false; /**< The first view of the route is there at once */
-    QRectF m_route_viewport;
-    double m_lead = 0;       /**< How far the vehicle is below the middle, see CameraDirector::View */
-    QPointF m_zoom_position; /**< The place shown here doesn't move while zooming */
+    double m_shift_change = 0;      /**< Of MapCamera::shift, per second */
+    double m_lead = 0;              /**< How far the vehicle is below the middle, see CameraDirector::View */
+    QPointF m_zoom_position;        /**< The place shown here doesn't move while zooming */
     bool m_zoom_at_position = false;
     QPointF m_grabbed;
 
@@ -265,6 +269,9 @@ class MapCameraController : public QObject {
     bool moveToTargets(MapCamera &camera, double seconds);
     void rotateTo(double yaw);
     double targetLead() const;
+    double targetShift() const;
+    bool moveToFreeArea(MapCamera &camera, double seconds);
+    void resetShift(MapCamera &camera);
     void followPosition(MapCamera &camera) const;
     void lowerView(MapCamera &camera);
     bool isVehicleOffPlace() const;

@@ -67,6 +67,8 @@ static constexpr double limit_change = 9;
 static constexpr double view_delay = 1;
 /** Parts of the viewport at its edges, a maneuver isn't shown there */
 static constexpr double side_margin = 0.08, upper_margin = 0.06, lower_margin = 0.15;
+/** As a part of the width. The map stays as it is if less than this is left of it beside a drawer. */
+static constexpr double min_free = 0.3;
 /** In meters. The next maneuver is another one if it is suddenly further away by more than this. */
 static constexpr double same_distance = 20;
 
@@ -89,11 +91,34 @@ double CameraDirector::zoomForArea(QSizeF area, QSizeF viewport) {
     return 14 - std::log2(units * 1.2);
 }
 
-QPointF CameraDirector::placeOfVehicle(double pitch, double lead, QSizeF viewport) {
-    const double t = std::min(1.0, pitch / 60);
+QPointF CameraDirector::placeOfVehicle(const MapCamera &camera, double lead) {
+    const double t = std::min(1.0, camera.pitch / 60);
     /* it would be small and far away if it stayed there while the view is raised to the horizon */
-    const double raised = std::clamp((pitch - 60) / 30, 0.0, 1.0);
-    return {viewport.width() / 2, viewport.height() * (0.5 + std::max(0.25 * t + 0.1 * raised, lead))};
+    const double raised = std::clamp((camera.pitch - 60) / 30, 0.0, 1.0);
+    return {
+        camera.viewport.width() * (0.5 + camera.shift),
+        camera.viewport.height() * (0.5 + std::max(0.25 * t + 0.1 * raised, lead))};
+}
+
+/** The left and the right edge of the part of the map that is used */
+static std::pair<double, double> free_columns(const QRectF &free, QSizeF viewport) {
+    const double left = std::max(0.0, free.left()), right = std::min(viewport.width(), free.right());
+    if (free.isEmpty() || right - left < min_free * viewport.width()) return {0, viewport.width()};
+    return {left, right};
+}
+
+double CameraDirector::shiftFor(const QRectF &free, QSizeF viewport) {
+    const auto [left, right] = free_columns(free, viewport);
+    return (left + right) / 2 / viewport.width() - 0.5;
+}
+
+void CameraDirector::follow(double &value, double &change, double target, double stiffness, double seconds) {
+    /* this is exact for any time between frames */
+    const double missing = target - value;
+    const double fading = std::exp(-stiffness * seconds);
+    const double rate = change - stiffness * missing;
+    value = target + (-missing + rate * seconds) * fading;
+    change = (change - stiffness * rate * seconds) * fading;
 }
 
 /** The camera has another way to go from what was shown until now, it doesn't have to be a slow one */
@@ -212,14 +237,16 @@ bool CameraDirector::shows(double speed, const Scene &scene, std::span<const QPo
         .zoom = view.zoom,
         .yaw = scene.yaw,
         .pitch = m_auto_pitch ? view.pitch : scene.pitch,
-        .viewport = scene.viewport};
-    camera.moveTo({0, 0}, placeOfVehicle(camera.pitch, scene.heading_up ? view.lead : 0, scene.viewport));
-    const double width = scene.viewport.width(), height = scene.viewport.height();
+        .viewport = scene.viewport,
+        .shift = shiftFor(scene.free, scene.viewport)};
+    camera.moveTo({0, 0}, placeOfVehicle(camera, scene.heading_up ? view.lead : 0));
+    const auto [left, right] = free_columns(scene.free, scene.viewport);
+    const double margin = side_margin * (right - left), height = scene.viewport.height();
     /* what is above that is in the fog */
     const double top = camera.movablePosition({0, scene.covered + upper_margin * height}).y();
     return std::ranges::all_of(places, [&](QPointF place) {
         const std::optional<QPointF> p = camera.groundToScreen(place);
-        return p && p->x() >= side_margin * width && p->x() <= (1 - side_margin) * width && p->y() >= top &&
+        return p && p->x() >= left + margin && p->x() <= right - margin && p->y() >= top &&
                p->y() <= (1 - lower_margin) * height;
     });
 }
@@ -410,11 +437,7 @@ bool CameraDirector::advance(double seconds, const Scene &scene) {
         m_shown_change = 0;
         return m_limit != limit || m_closest != closest || (!scene.on_route && !isLost());
     }
-    /* a spring that doesn't swing: the view starts and stops smoothly. This is exact for any time between frames. */
-    const double fading = std::exp(-stiffness * seconds);
-    const double rate = m_shown_change - stiffness * missing;
-    m_shown_speed = speed + (-missing + rate * seconds) * fading;
-    m_shown_change = (m_shown_change - stiffness * rate * seconds) * fading;
+    follow(m_shown_speed, m_shown_change, speed, stiffness, seconds);
     return true;
 }
 

@@ -55,8 +55,8 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     Q_PROPERTY(int orientation MEMBER m_orientation WRITE setOrientation NOTIFY propertiesChanged)
     Q_PROPERTY(int zoomLevel READ getZoomLevel NOTIFY zoomLevelChanged)
     /** The part of the item where zoomToRoute() shows the route, something else covers the rest. All of it if this is
-     * empty. */
-    Q_PROPERTY(QRectF routeViewport MEMBER m_routeViewport WRITE setRouteViewport NOTIFY propertiesChanged)
+     * empty. Doesn't change where the vehicle is shown, the core decides that. */
+    Q_PROPERTY(QRectF freeArea MEMBER m_freeArea WRITE setFreeArea NOTIFY propertiesChanged)
     /** Show the other routes that the driver can choose, too. A route for another destination isn't shown then. */
     Q_PROPERTY(bool showOtherRoutes MEMBER m_showOtherRoutes WRITE setShowOtherRoutes NOTIFY propertiesChanged)
     Q_PROPERTY(NavitController *navit READ navitController WRITE setNavitController NOTIFY navitChanged)
@@ -104,7 +104,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     void setFollowVehicle(bool followVehicle);
     void setTracking(bool tracking);
     void setOrientation(int orientation);
-    void setRouteViewport(const QRectF &viewport);
+    void setFreeArea(const QRectF &area);
     void setShowOtherRoutes(bool show);
     NavitController *navitController();
     void setNavitController(NavitController *navit);
@@ -125,7 +125,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     int m_zoomLevel = 0;
     bool m_autoZoomPaused = false;       /**< The core doesn't use it then */
     std::shared_ptr<long> m_pausedScale; /**< From before that */
-    QRectF m_routeViewport;
+    QRectF m_freeArea;
     bool m_showOtherRoutes = false;
     bool m_overview = false; /**< All of the route is shown, see zoomToRoute() */
     /** Only the core thread uses what the pointers point to */

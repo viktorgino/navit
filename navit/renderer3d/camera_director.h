@@ -6,7 +6,10 @@
 #include <vector>
 
 #include <QPointF>
+#include <QRectF>
 #include <QSizeF>
+
+struct MapCamera;
 
 /**
  * @brief Decides what the map shows, MapCameraController moves the camera there
@@ -64,6 +67,7 @@ class CameraDirector {
         double meter = 1;                /**< In Mercator units */
         QSizeF viewport{1, 1};
         double covered = 0;     /**< Height of what is in front of the upper edge of the map */
+        QRectF free;            /**< See shiftFor() */
         double yaw = 0;         /**< Of the map, in degrees */
         double pitch = 0;       /**< Of the map if it isn't automatic */
         bool heading_up = true; /**< The map turns with the vehicle */
@@ -78,7 +82,20 @@ class CameraDirector {
      *
      * @param lead See View::lead, it is used if this is more
      */
-    static QPointF placeOfVehicle(double pitch, double lead, QSizeF viewport);
+    static QPointF placeOfVehicle(const MapCamera &camera, double lead);
+    /**
+     * @brief Get the MapCamera::shift that shows the vehicle in the middle between what covers the sides of the map
+     *
+     * It is 0 if hardly anything is left of the map, there would be no space for what is ahead.
+     *
+     * @param free The part of the viewport that isn't covered, all of it if this is empty. Only its left and its right
+     * edge matter.
+     */
+    static double shiftFor(const QRectF &free, QSizeF viewport);
+    /** @brief Let a value follow another one, like a spring that doesn't swing: it starts and stops smoothly
+     * @param change Of the value per second
+     * @param stiffness Per second, how fast it follows */
+    static void follow(double &value, double &change, double target, double stiffness, double seconds);
     /** The zoom that shows an area in Mercator units, with some space around it */
     static double zoomForArea(QSizeF area, QSizeF viewport);
 

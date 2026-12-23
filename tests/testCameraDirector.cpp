@@ -185,9 +185,10 @@ class Drive {
             .zoom = *director.zoom(),
             .yaw = scene.yaw,
             .pitch = director.pitch().value_or(scene.pitch),
-            .viewport = scene.viewport};
+            .viewport = scene.viewport,
+            .shift = CameraDirector::shiftFor(scene.free, scene.viewport)};
         const double lead = scene.heading_up ? director.lead() : 0;
-        ret.moveTo({0, 0}, CameraDirector::placeOfVehicle(ret.pitch, lead, ret.viewport));
+        ret.moveTo({0, 0}, CameraDirector::placeOfVehicle(ret, lead));
         return ret;
     }
     /** Whether a point of the way is in the part of the map that can be seen, and not in the fog */
@@ -195,7 +196,8 @@ class Drive {
         const MapCamera shown = camera();
         const QPointF place = (way.line[point] - way.at(distance).position) * meter;
         const std::optional<QPointF> p = shown.groundToScreen(place);
-        return p && p->x() > 0 && p->x() < shown.viewport.width() && p->y() > scene.covered &&
+        const QRectF part = scene.free.isEmpty() ? QRectF(QPointF(), shown.viewport) : scene.free;
+        return p && p->x() > part.left() && p->x() < part.right() && p->y() > scene.covered &&
                p->y() < shown.viewport.height() && shown.depth(place) < shown.distance() * 3.05;
     }
     /** How often the zoom goes into the other direction by more than can be overlooked */
@@ -1009,6 +1011,94 @@ class TestCameraDirector : public QObject {
         }
         QVERIFY2(zooms[0] > 15.8, qPrintable(QString::number(zooms[0])));
         QVERIFY(std::abs(zooms[1] - zooms[0]) < 0.05 && std::abs(zooms[2] - zooms[1]) < 0.02);
+    }
+
+    void vehicleIsInTheMiddleOfTheFreePart_data() {
+        QTest::addColumn<QRectF>("free");
+        QTest::addColumn<double>("shift");
+        QTest::newRow("nothing is covered") << QRectF() << 0.;
+        QTest::newRow("all of it") << QRectF(0, 0, 800, 480) << 0.;
+        QTest::newRow("search") << QRectF(400, 0, 400, 480) << 0.25;
+        QTest::newRow("menu") << QRectF(0, 0, 400, 480) << -0.25;
+        QTest::newRow("beside a notch") << QRectF(420, 0, 340, 480) << 0.2375;
+        QTest::newRow("covered from both sides") << QRectF(300, 0, 300, 480) << 0.0625;
+        QTest::newRow("the height doesn't matter") << QRectF(400, 100, 400, 50) << 0.25;
+        QTest::newRow("larger than the window") << QRectF(400, 0, 900, 480) << 0.25;
+        QTest::newRow("just enough") << QRectF(0, 0, 250, 480) << -0.34375;
+        QTest::newRow("hardly anything") << QRectF(0, 0, 230, 480) << 0.;
+        QTest::newRow("a drawer on a high screen") << QRectF(720, 0, 80, 480) << 0.;
+        QTest::newRow("nothing is left") << QRectF(800, 0, 0, 480) << 0.;
+        QTest::newRow("of a larger window") << QRectF(900, 0, 900, 480) << 0.;
+    }
+    void vehicleIsInTheMiddleOfTheFreePart() {
+        QFETCH(QRectF, free);
+        QTEST(CameraDirector::shiftFor(free, {800, 480}), "shift");
+    }
+
+    void maneuversAreShownBesideADrawer_data() {
+        QTest::addColumn<QSizeF>("viewport");
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<double>("between");
+        QTest::addColumn<bool>("both");
+        for (const QSizeF viewport : {QSizeF(800, 480), {1024, 600}, {1920, 1080}}) {
+            for (const auto &[speed, between] : {std::pair(48., 60.), {48., 100.}, {80., 60.}, {80., 1000.}}) {
+                /* the view only moves out by a level for them, that isn't always enough on a small screen */
+                const bool both = between == 60 || (between == 100 && viewport.width() > 1900);
+                QTest::addRow("%.0f, %.0f km/h, %.0f m", viewport.width(), speed, between)
+                    << viewport << speed << between << both;
+            }
+        }
+    }
+    /** The second one is beside the vehicle when the first one is reached. It doesn't matter which side is covered, or
+     * to which side the turn goes. */
+    void maneuversAreShownBesideADrawer() {
+        QFETCH(QSizeF, viewport);
+        QFETCH(double, speed);
+        QFETCH(double, between);
+        QFETCH(bool, both);
+        const double half = viewport.width() / 2, height = viewport.height();
+        std::vector<double> first;
+        for (const QRectF &free : {QRectF(half, 0, half, height), {0, 0, half, height}}) {
+            for (const double side : {-1., 1.}) {
+                const Way way{
+                    .line = {{0, 0}, {0, 1000}, {side * between, 1000}, {side * between, 2500}},
+                    .maneuvers = {1, 2},
+                    .begin = speed < 50 ? 200. : 400.};
+                Drive drive(way, speed, viewport, height * 0.17);
+                drive.scene.free = free;
+                drive.setMap(-1);
+                for (const int point : {1, 2}) {
+                    while (drive.distance < way.distanceTo(point) - 1) {
+                        const double left = way.distanceTo(point) - drive.distance;
+                        if (drive.speed > 25 && left < (drive.speed * drive.speed - 25 * 25) / (2 * 6 * 3.6))
+                            drive.speed -= 6 * Drive::frame;
+                        drive.nextFrame();
+                        const QByteArray text = QString("%1 m before maneuver %2").arg(left).arg(point).toLatin1();
+                        QVERIFY2(left > 55 || drive.isVisible(point), text);
+                        QVERIFY2(!both || point == 2 || left > 2 || drive.isVisible(2), text);
+                    }
+                }
+                QCOMPARE_LT(drive.fastest(), 0.4);
+                if (first.empty()) first = drive.zooms;
+                QCOMPARE(drive.zooms.size(), first.size());
+                for (size_t i = 0; i < first.size(); i++) QVERIFY(std::abs(drive.zooms[i] - first[i]) < 0.01);
+            }
+        }
+    }
+
+    /** The view for the speed is the same, it is only further away for junctions that don't fit into it any more */
+    void drawerOnlyMattersForAJunction() {
+        const Way way{.line = {{0, 0}, {0, 1000}, {60, 1000}, {60, 2500}}, .maneuvers = {1, 2}, .begin = 200};
+        const auto zoom_at = [&](double distance, const QRectF &free) {
+            Drive drive(way, 48, {1024, 600}, 100);
+            drive.scene.free = free;
+            drive.driveTo(distance, 48);
+            return drive.zooms.back();
+        };
+        const QRectF beside(512, 0, 512, 600);
+        QCOMPARE(zoom_at(500, beside), zoom_at(500, {}));
+        const double usual = zoom_at(990, {}), further = zoom_at(990, beside);
+        QVERIFY2(further < usual - 0.2 && further > usual - 1.2, qPrintable(QString("%1 %2").arg(usual).arg(further)));
     }
 
     void areaFitsIntoTheView() {

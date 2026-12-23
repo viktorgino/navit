@@ -613,6 +613,75 @@ class TestMapView : public QObject {
         QTRY_COMPARE(view.camera()->coveredTop(), 0.);
     }
 
+    void vehicleIsBesideTheDrawers_data() { addWindowApis(false); }
+    /** The program tells the map what its drawers cover */
+    void vehicleIsBesideTheDrawers() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api, true, program_qml);
+        if (!window) QSKIP("There is no graphics hardware");
+        QQuickItem *item = findMap(*window);
+        QVERIFY(item);
+        const MapView view(item);
+        MapCameraController *camera = view.camera();
+        QQuickItem *layout = item;
+        while (!QByteArray(layout->metaObject()->className()).startsWith("MainLayout")) layout = layout->parentItem();
+        camera->setPitch(45);
+        camera->setOrientation(-1);
+        camera->setFollowVehicle(true);
+        const auto rests = [&] { return !camera->animating() && view.tiles()->pendingTiles() == 0; };
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), timeout);
+        const MapCamera usual = camera->camera();
+        const auto vehicle = [&] { return *camera->camera().groundToScreen(camera->vehicleCoordinate()); };
+
+        /* on a high screen, there isn't enough space beside a drawer */
+        for (const QSize size : {QSize(480, 800), {800, 480}}) {
+            const bool high = size.width() < size.height();
+            window->resize(size);
+            QTRY_COMPARE(camera->viewport().toSize(), size);
+            for (const auto &[state, x] :
+                 {std::pair("menuDrawerOpen", 0.25),
+                  {"searchDrawerOpen", 0.75},
+                  {"menuDrawerOpen", 0.25},
+                  /* the search needs all of it if the vehicle doesn't move */
+                  {"searchDrawerSearchActive", 0.5},
+                  {"", 0.5}}) {
+                layout->setProperty("state", state);
+                QTRY_VERIFY_WITH_TIMEOUT(rests(), timeout);
+                QTRY_VERIFY2(
+                    std::abs(vehicle().x() - size.width() * (high ? 0.5 : x)) < 0.1,
+                    qPrintable(QString("%1: %2 of %3").arg(state).arg(vehicle().x()).arg(size.width())));
+                QCOMPARE(camera->zoomLevel(), usual.zoom);
+                QCOMPARE(camera->yaw(), usual.yaw);
+                QVERIFY(camera->followVehicle());
+            }
+        }
+
+        /* what was there before the drawer isn't built again */
+        const std::vector<TileKey> before = view.tiles()->visibleKeys();
+        const auto is_there = [&] {
+            const std::vector<TileKey> now = view.tiles()->visibleKeys();
+            return std::ranges::all_of(
+                before, [&](const TileKey &key) { return std::ranges::find(now, key) != now.end(); });
+        };
+        QVERIFY(!before.empty());
+        layout->setProperty("state", "searchDrawerOpen");
+        QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == 0.25, timeout);
+        layout->setProperty("state", "");
+        bool complete = true;
+        for (int i = 0; i < 100 && (complete = is_there()) && camera->animating(); i++) QTest::qWait(10);
+        QVERIFY(complete || camera->animating());
+        QTRY_VERIFY(camera->viewShift() == 0 && is_there());
+        QCOMPARE(view.tiles()->pendingTiles(), 0);
+
+        /* a tap beside the drawer closes it, and doesn't choose a place on the map */
+        layout->setProperty("state", "menuDrawerOpen");
+        QTRY_VERIFY_WITH_TIMEOUT(rests() && camera->viewShift() == -0.25, timeout);
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, vehicle().toPoint());
+        QTRY_COMPARE(layout->property("state").toString(), "");
+        QTRY_COMPARE_WITH_TIMEOUT(camera->viewShift(), 0., timeout);
+        QVERIFY(camera->followVehicle());
+    }
+
     void windowCanBeHidden_data() { addWindowApis(); }
     void windowCanBeHidden() {
         QFETCH(QByteArray, api);
