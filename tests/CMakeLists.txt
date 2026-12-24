@@ -118,6 +118,16 @@ if(NAVIT_ENABLE_VALHALLA)
             ${CMAKE_CURRENT_SOURCE_DIR}/checkValhallaHeaders.cmake)
 endif()
 
+if(NAVIT_ENABLE_PACKAGE_SEARCH)
+    # Without the plugins, they have the same classes if they are static
+    add_executable(test_house_list testHouseList.cpp search_file.h)
+    foreach(TEST_NAME test_house_list)
+        target_link_libraries(${TEST_NAME} PRIVATE map_package_index navit_core Qt6::Test Qt6::Core)
+        target_compile_definitions(${TEST_NAME} PRIVATE NAVIT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        navit_add_test_run(${TEST_NAME} ${TEST_NAME})
+    endforeach()
+endif()
+
 navit_add_test(test_file testFile.cpp)
 target_link_libraries(test_file PRIVATE ZLIB::ZLIB)
 
