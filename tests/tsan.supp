@@ -1,0 +1,27 @@
+# What ThreadSanitizer finds in Qt and is not a fault of Navit, for TSAN_OPTIONS=suppressions=<this file>, see
+# docs/development/building.rst. Seen with Qt 6.8.2 that is built with ThreadSanitizer itself.
+#
+# Only add something that is understood, and say here why it can't do any harm. "race_top" looks at the function that has
+# used the memory, "race" also at everything that has called it: everything of Navit is called by some function of Qt.
+
+# The thread of the user interface connects something to a signal that the core thread is emitting. QObject::connect() is
+# made for that: whoever emits a signal goes through the connections without the lock, and a new one is only added to
+# them when it is complete. Qt has no memory barrier there. The lock is released right afterwards, and x86 keeps the
+# order of the writes in any case. No slot is called from within this function.
+race:QObjectPrivate::connectImpl
+
+# A window that becomes visible once more tells the thread that renders it which window it has, which is the same one as
+# before.
+race_top:QSGThreadedRenderLoop::handleExposure
+
+# QQuickWindow::update() looks for the window in the list of all windows, also on the thread that renders. This is how
+# QQuickRhiItemRenderer::update() works, which MapRhiItem uses like it is documented. Another window that is opened at
+# this time changes the list. Only the tests have several windows, the one of Navit is in the list before it is rendered.
+race:QList<QSGThreadedRenderLoop::Window>
+
+# Each window writes into the same static variable whether a category of messages is shown. That never changes.
+race_top:QRhiImplementation::prepareForCreate
+
+# The last picture is still being drawn when the destructor of a window from QML begins. ~QQuickWindow() waits for that
+# before it destroys anything. The render thread only calls functions that QQuickWindowQmlImpl doesn't have itself.
+race_top:QQuickWindowQmlImpl::~QQuickWindowQmlImpl

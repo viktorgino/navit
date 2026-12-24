@@ -62,6 +62,39 @@ checks the QML files.
 
     NAVIT_TEST_SCREENSHOTS=before build/test_screens
 
+Checking the threads
+====================
+
+The core, the user interface, the drawing and the map tiles have their own threads. ThreadSanitizer finds data that two
+of them use at the same time, but only with a Qt that is built with it, too. With the Qt of a distribution it reports
+hundreds of things that are right.
+
+On Debian, get the sources of the Qt version that is installed, with ``apt-get source`` and ``apt-get build-dep``. Build
+qtbase, qtshadertools, qtsvg and qtdeclarative one after the other, and install all of them into the same folder:
+
+* qtbase with ``-DFEATURE_sanitize_thread=ON -DFEATURE_reduce_relocations=OFF`` and the same features as the package of
+  the distribution (ICU, GLib, fontconfig, XCB and so on), because the other plugins and modules still come from there
+* the other ones with ``-DFEATURE_sanitize_thread=ON -DECM_ENABLE_SANITIZERS=thread`` and with ``CMAKE_PREFIX_PATH`` set
+  to that folder
+* all of them with ``-DQT_HOST_PATH=/usr``, so that the tools of the distribution are used, and with
+  ``-DCMAKE_BUILD_TYPE=RelWithDebInfo``, so that the reports have line numbers
+
+This takes some hours on a small computer, but only once. Navit itself is built with the Qt of the distribution, the
+script takes the other one when the tests run:
+
+.. code-block:: bash
+
+    cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" \
+        -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread \
+        -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=thread
+    cmake --build build-tsan
+    scripts/thread_check.sh build-tsan /opt/qt-tsan
+    scripts/thread_check.sh build-tsan /opt/qt-tsan test_gui
+
+Everything is about ten times slower, so tests must not depend on how long something takes. A test fails if anything is
+reported. ``tests/tsan.supp`` lists what is known to be harmless in Qt, with the reasons.
+
 Measuring
 =========
 
