@@ -286,11 +286,34 @@ std::optional<GeoCoord> readUtm(QStringView text) {
     return parsed ? std::optional(parsed->geo) : std::nullopt;
 }
 
+/** @return What is between two quotes or brackets, as mail programs write links. What is behind them doesn't count. */
+QStringView withoutBrackets(QStringView text) {
+    constexpr QStringView opening = u"<([{\"'\u201C\u201E\u2018\u00AB", closing = u">)]}\"'\u201D\u201C\u2019\u00BB";
+    for (int i = 0; i < 3 && !text.isEmpty(); i++) {
+        const qsizetype bracket = opening.indexOf(text.front());
+        if (bracket < 0) break;
+        const qsizetype end = text.lastIndexOf(closing[bracket]);
+        text = end > 0 ? text.first(end).sliced(1) : text.sliced(1);
+    }
+    return text;
+}
+
+/** "@51.48,-3.18,17z", from the address of Google Maps: the zoom level, height and direction are left out */
+QStringView withoutView(QStringView text) {
+    static const QRegularExpression view(
+        QStringLiteral(R"((?:,\s?-?\d{1,9}(?:\.\d{1,20})?\s?[zmayhtr])+(?:/\S*)?$)"),
+        QRegularExpression::DontCaptureOption);
+    if (text.startsWith(u'@')) text = text.sliced(1);
+    const QRegularExpressionMatch match = view.matchView(text);
+    return match.hasMatch() ? text.first(match.capturedStart()) : text;
+}
+
 }  // namespace
 
 std::optional<GeoCoord> read_coordinates(QStringView text, bool o_is_east) {
     text = text.trimmed();
     if (text.isEmpty() || text.size() > max_coordinate_length) return std::nullopt;
+    text = withoutView(withoutBrackets(text));
     if (text.startsWith(u"utm", Qt::CaseInsensitive)) return readUtm(text);
     const std::optional<std::vector<Token>> tokens = Lexer(text, o_is_east).read();
     return tokens ? CoordinateParser(*tokens).read() : std::nullopt;
@@ -314,10 +337,18 @@ std::optional<GeoCoord> position(double lat, double lng) {
 /** The position in a part of a link, it can have a height, a zoom level or a name behind it */
 std::optional<GeoCoord> linkedPosition(const QString &text, bool longitude_first = false) {
     static const QRegularExpression expression(
-        QStringLiteral(R"(^(?:loc:|ll\.|point\.)?\s*([-+]?\d{1,3}(?:\.\d{1,20})?)\s*[,~_]\s*)"
-                       R"(([-+]?\d{1,3}(?:\.\d{1,20})?)(?![\d.°]))"));
+        QStringLiteral(R"(^(?:loc:|ll\.|point\.|pos\.)?\s*([-+]?\d{1,3}(?:\.\d{1,20})?)\s*[,~_]\s*)"
+                       R"(([-+]?\d{1,3}(?:\.\d{1,20})?)(?![\d.°])(.*)$)"),
+        QRegularExpression::DotMatchesEverythingOption);
     const QRegularExpressionMatch match = expression.match(text);
     if (!match.hasMatch()) return read_coordinates(text);
+    /* "12, 14 High Street" is an address, and "51.48, 3.18 W" isn't in the east */
+    static const QRegularExpression end(
+        QStringLiteral(R"(^\s*(?:$|[(_]|,\s*-?\d{1,9}(?:\.\d{1,20})?[a-z]?\s*(?:$|,)))"));
+    if (!end.matchView(match.capturedView(3)).hasMatch()) {
+        if (const std::optional<GeoCoord> ret = read_coordinates(text)) return ret;
+        if (!match.capturedView(1).contains(u'.') || !match.capturedView(2).contains(u'.')) return std::nullopt;
+    }
     const double first = match.captured(1).toDouble(), second = match.captured(2).toDouble();
     return longitude_first ? position(second, first) : position(first, second);
 }
@@ -329,23 +360,23 @@ struct MapSite {
     std::vector<const char *> texts;  /**< What it is called, or what was searched for */
     std::vector<const char *> views;  /**< What the map shows */
     bool longitude_first = false;
+    /** The stops of a route with their separator, the last one is the destination. Always with the latitude first. */
+    const char *route = nullptr;
+    char separator = ';';
 };
 
 const std::vector<MapSite> &mapSites() {
     static const std::vector<MapSite> sites = {
-        {"google",
-         {"q", "query", "destination", "daddr", "cbll"},
-         {"q", "query", "destination", "daddr"},
-         {"ll", "center"}},
-        {"maps.apple.com", {"coordinate", "q", "daddr", "ll"}, {"q", "daddr", "address"}, {"sll", "center"}},
-        {"openstreetmap.org", {"to", "query"}, {"query"}, {}},
-        {"osm.org", {"to", "query"}, {"query"}, {}},
-        {"bing.com", {"sp", "q", "where1"}, {"q", "where1"}, {"cp"}},
+        {"google", {"q", "query", "cbll"}, {"q", "query"}, {"ll", "center"}},
+        {"maps.apple.com", {"coordinate", "q", "ll"}, {"q", "address"}, {"sll", "center"}},
+        {"openstreetmap.org", {"to", "query"}, {"query"}, {}, false, "route", ';'},
+        {"osm.org", {"to", "query"}, {"query"}, {}, false, "route", ';'},
+        {"bing.com", {"sp", "q", "where1"}, {"q", "where1"}, {"cp"}, false, "rtp", '~'},
         {"here.com", {}, {}, {"map"}},
         {"waze.com", {"ll", "latlng", "to"}, {"q"}, {}},
         {"osmand.net", {"pin"}, {}, {}},
-        {"yandex.com", {"pt"}, {"text"}, {"ll"}, true},
-        {"yandex.ru", {"pt"}, {"text"}, {"ll"}, true},
+        {"yandex.com", {"pt"}, {"text"}, {"ll"}, true, "rtext", '~'},
+        {"yandex.ru", {"pt"}, {"text"}, {"ll"}, true, "rtext", '~'},
     };
     return sites;
 }
@@ -384,6 +415,33 @@ LinkedPlace readGeoLink(QStringView link) {
     return ret;
 }
 
+/**
+ * @brief The destination of a route in the path of a link of Google
+ *
+ * @param stops What is between `dir` and the view, not empty
+ * @param data The last part of the path
+ */
+LinkedPlace readRoute(const QStringList &stops, const QString &data) {
+    LinkedPlace ret;
+    ret.text = decoded(stops.last());
+    ret.position = linkedPosition(ret.text);
+    if (ret.position) return ret;
+    /* The exact positions, with the longitude first. Usually only the stops with a name have one, so if there are fewer
+     * of them it isn't known which one is the destination. A point where the route was dragged to has "!1m2". */
+    static const QRegularExpression stop(QStringLiteral(R"(!2m2!1d(-?\d{1,3}\.\d{1,20})!2d(-?\d{1,3}\.\d{1,20}))"));
+    std::vector<std::optional<GeoCoord>> positions;
+    for (auto i = stop.globalMatch(data); i.hasNext();) {
+        const QRegularExpressionMatch match = i.next();
+        positions.push_back(position(match.captured(2).toDouble(), match.captured(1).toDouble()));
+    }
+    const auto with_name =
+        std::ranges::count_if(stops, [](const QString &text) { return !linkedPosition(decoded(text)); });
+    if (!positions.empty() &&
+        (std::cmp_equal(positions.size(), with_name) || std::cmp_equal(positions.size(), stops.size())))
+        ret.position = positions.back();
+    return ret;
+}
+
 LinkedPlace readSiteLink(const QUrl &url) {
     LinkedPlace ret;
     const QUrlQuery query(url.query(QUrl::FullyEncoded));
@@ -409,8 +467,25 @@ LinkedPlace readSiteLink(const QUrl &url) {
         }
         return std::nullopt;
     };
-    /* .../place/Cardiff+Castle/@51.482,-3.183,17z/data=..., with "dir" there are several places, the last one is the
-     * destination */
+    /* what a route shows is somewhere between its start and the destination, so that is never used */
+    if (site->route && query.hasQueryItem(QLatin1StringView(site->route))) {
+        ret.text = decoded(query.queryItemValue(QLatin1StringView(site->route), QUrl::FullyEncoded)
+                               .replace(QLatin1StringView("%3B"), QLatin1StringView(";"), Qt::CaseInsensitive)
+                               .replace(QLatin1StringView("%7E"), QLatin1StringView("~"), Qt::CaseInsensitive)
+                               .section(QLatin1Char(site->separator), -1));
+        ret.position = linkedPosition(ret.text);
+        /* the address in a link of Bing */
+        if (ret.text.startsWith(QLatin1StringView("adr."))) ret.text.remove(0, 4);
+        return ret;
+    }
+    for (const char *name : {"daddr", "destination"}) {
+        ret.text = value(name);
+        if (ret.text.isEmpty()) continue;
+        ret.position = linkedPosition(ret.text);
+        return ret;
+    }
+
+    /* .../place/Cardiff+Castle/@51.482,-3.183,17z/data=..., with "dir" there are several places */
     const QStringList path = url.path(QUrl::FullyEncoded).split(u'/', Qt::SkipEmptyParts);
     const auto action = std::ranges::find_if(path, [](const QString &part) {
         return part == QLatin1StringView("place") || part == QLatin1StringView("search") ||
@@ -421,27 +496,25 @@ LinkedPlace readSiteLink(const QUrl &url) {
         if (part.startsWith(u'@')) view = linkedPosition(decoded(QStringView(part).sliced(1)));
     }
     if (action != path.end()) {
-        const bool is_route = *action == QLatin1StringView("dir");
-        for (auto part = action + 1; part != path.end(); ++part) {
-            if (part->startsWith(u'@') || part->startsWith(QLatin1StringView("data="))) break;
-            ret.text = decoded(*part);
-            if (!is_route) break;
-        }
+        const auto end = std::find_if(action + 1, path.end(), [](const QString &part) {
+            return part.startsWith(u'@') || part.startsWith(QLatin1StringView("data="));
+        });
+        const QString data = end != path.end() && !path.last().startsWith(u'@') ? path.last() : QString();
+        if (*action == QLatin1StringView("dir"))
+            return action + 1 != end ? readRoute(QStringList(action + 1, end), data) : ret;
+
+        if (action + 1 != end) ret.text = decoded(action[1]);
         ret.position = linkedPosition(ret.text);
-        /* the exact positions, the longitude is first in the ones of a route */
-        static const QRegularExpression place(QStringLiteral(R"(!3d(-?\d{1,3}\.\d{1,20})!4d(-?\d{1,3}\.\d{1,20}))")),
-            stop(QStringLiteral(R"(!1d(-?\d{1,3}\.\d{1,20})!2d(-?\d{1,3}\.\d{1,20}))"));
-        for (auto i = (is_route ? stop : place).globalMatch(path.last());
-             i.hasNext() && !path.last().startsWith(u'@');) {
+        static const QRegularExpression place(QStringLiteral(R"(!3d(-?\d{1,3}\.\d{1,20})!4d(-?\d{1,3}\.\d{1,20}))"));
+        for (auto i = place.globalMatch(data); i.hasNext();) {
             const QRegularExpressionMatch match = i.next();
-            const double first = match.captured(1).toDouble(), second = match.captured(2).toDouble();
-            ret.position = is_route ? position(second, first) : position(first, second);
+            ret.position = position(match.captured(1).toDouble(), match.captured(2).toDouble());
         }
         /* it is in the middle of the picture */
         if (!ret.position && *action == QLatin1StringView("place")) ret.position = view;
     }
     if (!ret.position) ret.position = find(site->places);
-    if (ret.position) return ret;
+    if (ret.position || path.contains(QLatin1StringView("directions"))) return ret;
 
     for (const char *name : site->texts) {
         if (ret.text.isEmpty()) ret.text = value(name);
@@ -469,7 +542,8 @@ std::optional<LinkedPlace> read_map_link(QStringView text) {
 
     for (qsizetype start = 0; start < text.size();) {
         const auto end = std::find_if(text.begin() + start, text.end(), [](QChar c) { return c.isSpace(); });
-        const QStringView word = text.sliced(start, end - text.begin() - start);
+        const QStringView whole_word = text.sliced(start, end - text.begin() - start);
+        const QStringView word = withoutBrackets(whole_word);
         const bool has_scheme =
             word.startsWith(u"https://", Qt::CaseInsensitive) || word.startsWith(u"http://", Qt::CaseInsensitive);
         const qsizetype slash = word.indexOf(u'/');
@@ -480,10 +554,11 @@ std::optional<LinkedPlace> read_map_link(QStringView text) {
             ret = readSiteLink(QUrl(has_scheme ? word.toString() : u"https://" + word.toString()));
         if (ret) {
             if (ret->text.isEmpty())
-                ret->text = (text.first(start).toString() + text.sliced(start + word.size()).toString()).trimmed();
+                ret->text =
+                    (text.first(start).toString() + text.sliced(start + whole_word.size()).toString()).trimmed();
             return ret;
         }
-        start += word.size() + 1;
+        start += whole_word.size() + 1;
     }
     return std::nullopt;
 }

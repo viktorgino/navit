@@ -42,6 +42,9 @@ class TestCoordinateText : public QObject {
               /* and seconds */
               "51°28'57\"N 3°10'51.6\"W", "51° 28' 57\" N, 3° 10' 51.6\" W", "51°28′57″N 3°10′51.6″W",
               "51°28’57”N 3°10’51.6”W", "51°28'57''N 3°10'51.6''W", "N 51°28'57\" W 3°10'51.6\"",
+              /* from the address of Google Maps, and in quotes or brackets */
+              "@51.4825,-3.1810,17z", "51.4825,-3.1810,17z", "@51.4825,-3.1810,120m/data=!3m1!1e3",
+              "@51.4825,-3.1810,3a,75y,90.5t,-10.2h", "\"51.4825, -3.1810\"", "“51.4825, -3.1810”.",
               "51 28 57 N 3 10 51.6 W", "51°28'57\" -3°10'51.6\"", "51°28'57N 3°10'51.6W"})
             QTest::newRow(text) << QString::fromUtf8(text) << castle;
 
@@ -78,6 +81,11 @@ class TestCoordinateText : public QObject {
               "51.4825,",
               "12 14",
               "12, 14",
+              "12, 14, 16m",
+              "51.4825, 16m",
+              "\"",
+              "<>",
+              "@",
               "12-14",
               "12 -14",
               "2024",
@@ -133,7 +141,7 @@ class TestCoordinateText : public QObject {
              {"geo:51.4825,-3.1810", "geo:51.4825,-3.1810?z=15", "GEO:51.4825,-3.1810,20", "geo: 51.4825, -3.1810",
               "geo:51.4825,-3.1810;u=35", "geo:51.4825,-3.1810;crs=wgs84;u=35", "geo:0,0?q=51.4825,-3.1810",
               "geo:0,0?z=12&q=51.4825,-3.1810(Cardiff+Castle)", "geo:0,0?q=51.4825%2C-3.1810(Cardiff%20Castle)",
-              "geo:51.4,-3.1?q=51.4825,-3.1810",
+              "geo:51.4,-3.1?q=51.4825,-3.1810", "geo:0,0?q=51.4825, 3.1810 W",
               /* Google */
               "https://www.google.com/maps/place/Cardiff+Castle/@51.40,-3.10,17z/"
               "data=!3m1!4b1!4m6!3m5!1s0x486e1cb6b!8m2!3d51.4825!4d-3.1810!16zL20",
@@ -147,6 +155,13 @@ class TestCoordinateText : public QObject {
               "https://www.google.com/maps/dir/Tenby/51.4825,-3.1810/@52.10,-4.10,9z",
               "https://www.google.com/maps/dir/Tenby/Cardiff+Castle/@52.10,-4.10,9z/"
               "data=!3m1!4b1!4m13!1m5!2m2!1d-4.7037!2d51.6725!1m5!2m2!1d-3.1810!2d51.4825!3e0",
+              /* a stop that is only a coordinate has no position in the data, the one there is the start */
+              "https://www.google.com/maps/dir/Tenby/51.4825,-3.1810/@52.10,-4.10,9z/"
+              "data=!3m1!4b1!4m9!4m8!1m5!1m1!1s0x486e1:0x1!2m2!1d-4.7037!2d51.6725!1m1!4e1!3e0",
+              /* the start is the coordinate, and the route was dragged to another point */
+              "https://www.google.com/maps/dir/51.67,-4.70/Cardiff+Castle/@52.10,-4.10,9z/"
+              "data=!4m14!4m13!1m5!3m4!1m2!1d-4.1!2d52.1!3s0x1!1m5!1m1!1s0x2!2m2!1d-3.1810!2d51.4825!3e0",
+              "https://maps.google.com/maps?saddr=52.1,-4.1&daddr=51.4825,-3.1810&ll=51.8,-3.6",
               "google.com/maps/@51.4825,-3.1810,15z", "maps.google.de/?ll=51.4825,-3.1810&z=15",
               /* the others */
               "https://maps.apple.com/?ll=51.4825,-3.1810&q=Cardiff%20Castle&t=m",
@@ -155,7 +170,10 @@ class TestCoordinateText : public QObject {
               "https://www.openstreetmap.org/#map=15/51.4825/-3.1810",
               "openstreetmap.org/#map=15/51.4825/-3.1810&layers=T",
               "https://www.openstreetmap.org/directions?from=52.1%2C-4.1&to=51.4825%2C-3.1810#map=9/52.1/-4.1",
+              "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=52.1%2C-4.1%3B51.4825%2C-3.1810"
+              "#map=9/51.80/-3.60",
               "https://www.bing.com/maps?cp=51.4825~-3.1810&lvl=15",
+              "https://www.bing.com/maps?rtp=pos.52.1_-4.1~pos.51.4825_-3.1810_Cardiff%20Castle&cp=51.8~-3.6",
               "https://www.bing.com/maps?cp=51.40~-3.10&sp=point.51.4825_-3.1810_Cardiff%20Castle",
               "https://wego.here.com/?map=51.4825,-3.1810,15,normal", "https://share.here.com/l/51.4825,-3.1810,Castle",
               "https://www.waze.com/ul?ll=51.4825%2C-3.1810&navigate=yes",
@@ -164,6 +182,11 @@ class TestCoordinateText : public QObject {
               "https://example.org/show?lat=51.4825&lon=-3.1810",
               /* it has the longitude first */
               "https://yandex.com/maps/?ll=-3.10%2C51.40&pt=-3.1810%2C51.4825",
+              "https://yandex.com/maps/?ll=-3.60%2C51.80&rtext=52.1%2C-4.1~51.4825%2C-3.1810&rtt=auto",
+              /* as mail programs write them */
+              "<https://www.google.com/maps?q=51.4825,-3.1810>", "\"https://www.google.com/maps?q=51.4825,-3.1810\"",
+              "(https://www.google.com/maps?q=51.4825,-3.1810).", "(geo:51.4825,-3.1810)",
+              "The castle (see https://www.google.com/maps?q=51.4825,-3.1810)",
               /* shared with some text */
               "Cardiff Castle https://www.google.com/maps/@51.4825,-3.1810,15z",
               "Meet me here:\nhttps://maps.apple.com/?ll=51.4825,-3.1810\n"})
@@ -188,8 +211,28 @@ class TestCoordinateText : public QObject {
         QTest::newRow("Google, with the view")
             << "https://www.google.com/maps/search/petrol+station/@51.4825,-3.1810,14z"
             << "petrol station" << true;
+        /* The view of a route is somewhere on the way */
         QTest::newRow("Google, a route") << "https://www.google.com/maps/dir/Tenby/Cardiff+Castle/@51.4825,-3.1810,9z"
-                                         << "Cardiff Castle" << true;
+                                         << "Cardiff Castle" << false;
+        QTest::newRow("Google, a route with only one position")
+            << "https://www.google.com/maps/dir/Tenby/Cardiff+Castle/@51.4825,-3.1810,9z/"
+               "data=!4m8!4m7!1m5!1m1!1s0x1!2m2!1d-4.7037!2d51.6725!1m0!3e0"
+            << "Cardiff Castle" << false;
+        QTest::newRow("OpenStreetMap, a route without a destination")
+            << "https://www.openstreetmap.org/directions?route=52.1%2C-4.1%3B#map=9/51.80/-3.60" << "" << false;
+        QTest::newRow("OpenStreetMap, an empty route")
+            << "https://www.openstreetmap.org/directions#map=9/51.80/-3.60" << "" << false;
+        QTest::newRow("Bing, a route to an address")
+            << "https://www.bing.com/maps?rtp=pos.52.1_-4.1~adr.Cardiff%20Castle&cp=51.8~-3.6" << "Cardiff Castle"
+            << false;
+        /* addresses that begin with two numbers */
+        QTest::newRow("Google, two numbers")
+            << "https://www.google.com/maps/search/?api=1&query=12,+14+High+Street,+Cardiff"
+            << "12, 14 High Street, Cardiff" << false;
+        QTest::newRow("Google, two numbers with the view")
+            << "https://www.google.com/maps?q=5,+7+Mill+Lane+Cardiff&ll=51.4825,-3.1810" << "5, 7 Mill Lane Cardiff"
+            << true;
+        QTest::newRow("geo, two numbers") << "geo:0,0?q=12, 14 High Street" << "12, 14 High Street" << false;
         QTest::newRow("OpenStreetMap") << "https://www.openstreetmap.org/search?query=Tenby#map=12/51.4825/-3.1810"
                                        << "Tenby" << true;
         QTest::newRow("Apple") << "https://maps.apple.com/?address=1%20High%20Street,%20Tenby" << "1 High Street, Tenby"
