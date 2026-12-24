@@ -306,10 +306,11 @@ void search_maps(
 }
 
 /** The ones without an index
+ * @param types The ones that are wanted, all if it isn't set
  * @return Whether they have any point of interest there, see PoiSummary::has_map */
 static bool read_pois(
-    const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
-    const SearchProgress &progress, const std::atomic<bool> *canceled) {
+    const std::vector<Map> &maps, const PoiRequest &request, const std::optional<std::vector<ItemType>> &types,
+    const std::function<void(PoiResult)> &found, const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
     const Point2i center = request.center.point;
     std::vector<PoiResult> results;
@@ -319,7 +320,7 @@ static bool read_pois(
     while (MapItem *item = cursor.next()) {
         if (!progress()) return has_map;
         const ItemType type = item->type();
-        const bool is_wanted = !request.type || type == *request.type;
+        const bool is_wanted = !types || std::ranges::find(*types, type) != types->end();
         if (!type.isPoi() || (has_map && !is_wanted)) continue;
         const std::optional<Point2i> position = item->position();
         if (!position) continue;
@@ -371,13 +372,34 @@ PoiSummary search_pois(
     PoiSummary ret{.distance = request.distance};
     const GeoCoord center = to_geo(request.center.pro, request.center.point);
     QStringList tags;
+    std::optional<std::vector<ItemType>> types;
+    if (!request.categories.isEmpty()) {
+        const SearchWords words = SearchWords::load({});
+        types.emplace();
+        for (const QString &id : request.categories) {
+            const SearchCategory *category = words.category(id);
+            if (!category) continue;
+            tags += category->tags;
+            types->insert(types->end(), category->items.begin(), category->items.end());
+        }
+    }
+    else if (request.type) {
+        types = {*request.type};
+    }
+    std::vector<Map> elsewhere;
     for (const Map &package : maps.all()) {
-        if (!package.package() || !package.isEnabled(MapUse::Search) || !package.package()->contains(center)) continue;
+        if (!package.package() || !package.isEnabled(MapUse::Search)) continue;
         const Map map = package.forUse(MapUse::Search);
         const bool has_index = map && map.driver().placeIndex();
-        if (request.more_of != MapId::None && (!has_index || request.more_of != map.id())) continue;
-        if (request.type && tags.isEmpty()) {
-            tags = SearchWords::load({}).tagsOf(*request.type);
+        if (request.more_of != MapId::None) {
+            if (!has_index || request.more_of != map.id()) continue;
+        }
+        else if (!package.package()->contains(center)) {
+            if (has_index) elsewhere.push_back(map);
+            continue;
+        }
+        if (types && tags.isEmpty()) {
+            if (request.categories.isEmpty()) tags = SearchWords::load({}).tagsOf(*request.type);
             if (tags.isEmpty()) break;
         }
         if (has_index) {
@@ -392,7 +414,20 @@ PoiSummary search_pois(
         if (ret.failed.isEmpty()) ret.failed = package.package()->name();
     }
     /* the results of two sources in one list would have places twice */
-    if (request.more_of == MapId::None)
-        ret.has_map = read_pois(maps.maps(MapUse::Search), request, found, progress, canceled);
+    if (request.more_of != MapId::None) return ret;
+    bool is_empty = true;
+    const auto add = [&](PoiResult result) {
+        is_empty = false;
+        found(std::move(result));
+    };
+    ret.has_map = read_pois(maps.maps(MapUse::Search), request, types, add, progress, canceled);
+    /* The search for a text finds the ones on the other side of the border, too. Its list must not have less. */
+    if (tags.isEmpty() || request.categories.isEmpty() || !ret.failed.isEmpty()) return ret;
+    for (const Map &map : elsewhere) {
+        const SearchStop stop = SearchStop(canceled).within(request.index_time);
+        if (!is_empty || stop.isCanceled()) break;
+        const std::optional<PoiSummary> summary = search_index(map, request, center, tags, add, stop);
+        if (summary && !is_empty) return *summary;
+    }
     return ret;
 }

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 
 #include "core/address.h"
 #include "core/countries.h"
@@ -82,8 +83,11 @@ struct PoiResult {
 struct PoiRequest {
     MapCoord center;
     double distance = 1000;            /**< In meters */
-    std::optional<ItemType> type = {}; /**< All if it isn't set */
-    size_t limit = 200;                /**< Leave out the ones that are further away */
+    std::optional<ItemType> type = {}; /**< All if it isn't set, and there are no #categories */
+    /** Instead of the #type: the places of all of these, see SearchCategory::id. If the #center is outside of all
+     * packages and the other maps have nothing there, the closest ones in a package are found. */
+    QStringList categories = {};
+    size_t limit = 200; /**< Leave out the ones that are further away */
 
     /* The same for a map with an index. It is so fast that it can look further, and the user can ask for more. */
     double index_distance = 50'000;
