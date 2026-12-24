@@ -34,6 +34,6 @@ You can add a language, or change the words of one: put the file into the folder
 
 In ``common.json`` a category has an ``id``, its ``tags`` in OpenStreetMap for map packages, and its ``items``, which are the types for other maps. The first ones in the list are the most important ones. A postcode has two regular expressions: ``whole`` finds a complete one, its parts are groups. ``part`` is for one that isn't complete, and ``rest`` is the number of characters that a complete one has after the first group.
 
-The buttons for places nearby, like petrol stations, use the same categories. In the area of a map package the list has the closest places with these tags, up to 50 km away. Everywhere else it has the items of the other maps.
+The buttons for places nearby, like petrol stations, use the same categories. In the area of a map package the list has the closest places with these tags, up to 50 km away. Car parks with a name, a fee or public access come before others at a similar distance. Everywhere else it has the items of the other maps.
 
 If something in a file can't be used, there is a message in the log, and everything else works.

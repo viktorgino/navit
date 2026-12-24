@@ -522,6 +522,14 @@ class TestPackageIndex : public QObject {
         /* the private car park is never there */
         QCOMPARE(
             nearest({.center = center, .distance = 1'000'000, .tags = {"amenity=parking"}}), QList<qint64>{poi(5)});
+        for (const char *access : {"no", "disabled", "coach"}) {
+            const QString path =
+                write("access.sqlite", "update detail set value='" + QByteArray(access) + "' where poi=5 and key=9;");
+            const PackageIndex index(path);
+            QCOMPARE(
+                ids(index.nearest({.center = center, .distance = 1000, .tags = {"amenity=parking"}}, SearchStop())),
+                QList<qint64>());
+        }
         const QStringList both{"amenity=dentist", "amenity=fuel"};
         QCOMPARE(
             nearest({.center = center, .distance = 500'000, .tags = both}), (QList<qint64>{poi(2), poi(1), poi(3)}));

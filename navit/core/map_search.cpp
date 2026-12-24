@@ -7,6 +7,7 @@
 #include <tuple>
 #include <utility>
 
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "core/geometry.h"
@@ -212,6 +213,37 @@ PoiResult to_poi(const PlaceIndex::Row &row, MapId map, const MapCoord &position
     return ret;
 }
 
+/** In meters. What is in the same step from the center is at a similar distance for somebody who drives there. */
+constexpr int similar_distance = 500;
+
+/** Leave out the places that are closed for good, and put the car parks first that are likely to be for everybody */
+void use_details(std::vector<PoiResult> &results, const PlaceIndex &index, bool are_car_parks, const SearchStop &stop) {
+    static const QRegularExpression never_open(
+        "^\\s*(24/7 |Mo-Su )?(closed|off)\\s*$", QRegularExpression::CaseInsensitiveOption);
+    std::vector<qint64> ids;
+    for (const PoiResult &result : results) ids.push_back(result.ref.row);
+    std::set<qint64> closed, open_to_all, for_customers;
+    /* what is missing because there was no time isn't known, the places are shown anyway */
+    for (const PlaceIndex::Detail &detail : index.details(ids, stop)) {
+        if (detail.key == QLatin1String("opening_hours") && never_open.match(detail.value).hasMatch())
+            closed.insert(detail.poi);
+        else if (detail.key == QLatin1String("access") && detail.value == QLatin1String("customers"))
+            for_customers.insert(detail.poi);
+        else if (
+            detail.key == QLatin1String("fee") ||
+            (detail.key == QLatin1String("access") &&
+             (detail.value == QLatin1String("yes") || detail.value == QLatin1String("permissive"))))
+            open_to_all.insert(detail.poi);
+    }
+    std::erase_if(results, [&](const PoiResult &result) { return closed.contains(result.ref.row); });
+    if (!are_car_parks) return;
+    std::ranges::stable_sort(results, {}, [&](const PoiResult &result) {
+        const qint64 row = result.ref.row;
+        const bool is_first = !for_customers.contains(row) && (!result.name.isEmpty() || open_to_all.contains(row));
+        return std::pair(result.distance / similar_distance, !is_first);
+    });
+}
+
 /**
  * @param tags Of the places, empty for all that have a name
  * @return Nothing if the index can't be used, or not now
@@ -248,6 +280,7 @@ std::optional<PoiSummary> search_index(
 
     std::ranges::stable_sort(results, {}, &PoiResult::distance);
     if (results.size() > limit) results.resize(limit);
+    use_details(results, index, tags.contains(QStringLiteral("amenity=parking")), stop);
     for (PoiResult &result : results) found(std::move(result));
     return PoiSummary{
         .distance = request.index_distance, .has_more = has_more && limit < max_index_results, .has_map = true};

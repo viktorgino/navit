@@ -296,6 +296,59 @@ class TestPoiSearch : public QObject {
         QCOMPARE(found.summary.failed, "Testland");
     }
 
+    /** What the package knows about them is used, but a place that nobody has described is shown */
+    void leavesOutClosedPlaces() {
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        const QStringList hours{"closed", "Off", "24/7 closed", "Mo-Su off", "24/7", "Mo-Fr 08:00-18:00; Sa,Su off",
+                                ""};
+        for (qsizetype i = 0; i < hours.size(); i++) {
+            auto &entry = index->add(
+                {.type = PlaceIndex::Type::Poi,
+                 .tag = "amenity=fuel",
+                 .names = {QString::number(i)},
+                 .position = {50.5 + 0.001 * i, 10.5}});
+            if (!hours[i].isEmpty()) entry.details.push_back({.key = "opening_hours", .value = hours[i]});
+        }
+        for (const char *type : {"poi_fuel", ""})
+            QCOMPARE(
+                search({IndexMap::of(index, square)}, near(50.5, 10.5, type)).names(), (QStringList{"4", "5", "6"}));
+    }
+
+    /** Most car parks have no name, the driver would only see six times "Car Park" */
+    void putsPublicCarParksFirst() {
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](int meters, const char *name, std::vector<PlaceIndex::Detail> details = {}) {
+            index
+                ->add(
+                    {.type = PlaceIndex::Type::Poi,
+                     .tag = "amenity=parking",
+                     .names = *name ? QStringList{name} : QStringList(),
+                     .position = {50.5 + meters / 111195., 10.5}})
+                .details = std::move(details);
+        };
+        add(20, "");
+        add(100, "Hotel", {{.key = "access", .value = "customers"}, {.key = "fee", .value = "yes"}});
+        add(200, "Station");
+        add(300, "", {{.key = "fee", .value = "no"}});
+        add(350, "", {{.key = "access", .value = "unknown"}});
+        add(400, "", {{.key = "access", .value = "yes"}});
+        add(600, "");
+        add(1010, "Far");
+        const Map map = IndexMap::of(index, square);
+        const auto distances = [](const Found &found) {
+            QList<int> ret;
+            for (const PoiResult &poi : found.pois) ret << (poi.distance + 5) / 10 * 10;
+            return ret;
+        };
+        PoiRequest request = near(50.5, 10.5, "poi_car_parking");
+        QCOMPARE(distances(search({map}, request)), (QList<int>{200, 300, 400, 20, 100, 350, 600, 1010}));
+        /* a page still has the closest ones */
+        request.index_limit = 3;
+        QCOMPARE(distances(search({map}, request)), (QList<int>{200, 20, 100}));
+        /* not in a list where all have a name */
+        QCOMPARE(distances(search({map}, near(50.5, 10.5, ""))), (QList<int>{100, 200, 1010}));
+    }
+
     void doesNotWaitForASlowDisk() {
         const auto index = petrolStations();
         index->asked = [] { std::this_thread::sleep_for(30ms); };

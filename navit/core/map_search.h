@@ -115,6 +115,10 @@ struct PoiSummary {
  * these. There the addresses are known. Otherwise all maps without an index are read, and finding the addresses takes
  * some time. That is also what happens if the index of the package can't be used.
  *
+ * What a package knows to be closed for good is left out. Most of its car parks have no name, and nobody has noted
+ * whether they are for everybody. So the ones with a name, a fee or public access come before the others at a similar
+ * distance.
+ *
  * @param maps The ones that are enabled for MapUse::Search are used
  * @param found Is called with the results, the closest one is the first
  * @param canceled Return as soon as this is set, `progress` is only called now and then
