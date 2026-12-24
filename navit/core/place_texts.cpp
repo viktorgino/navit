@@ -277,7 +277,8 @@ QString place_detail(const FoundPlace &place) {
         const Address &address = place.address;
         street = street_text(address.street, address.house_number, address.near_street);
     }
-    parts += join({street, place.context}, QStringLiteral(", "));
+    /* a county often has the name of its town */
+    parts += join({street, place.context == place.other_name ? QString() : place.context}, QStringLiteral(", "));
     return join(parts, QStringLiteral(" \u00b7 ")).simplified();
 }
 

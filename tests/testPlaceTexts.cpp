@@ -64,6 +64,13 @@ class TestPlaceTexts : public QObject {
                                       << "Caerdydd | Cardiff · City · Wales" << "Caerdydd | Cardiff · Stadt · Wales"
                                       << "Caerdydd, Wales";
 
+        QTest::newRow("town like its county") << FoundPlace{.kind = Kind::Town,
+                                                            .tag = "place=city",
+                                                            .name = "Abertawe",
+                                                            .other_name = "Swansea",
+                                                            .context = "Swansea"}
+                                              << "Abertawe | Swansea · City" << "Abertawe | Swansea · Stadt"
+                                              << "Abertawe, Swansea";
         FoundPlace street{
             .kind = Kind::Street,
             .name = "High Street",
