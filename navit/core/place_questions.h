@@ -1,0 +1,93 @@
+#pragma once
+
+#include <deque>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include <QString>
+#include <QStringList>
+
+#include "core/geo_coord.h"
+#include "core/place_index.h"
+#include "core/place_search.h"
+#include "core/query_parser.h"
+#include "core/search_words.h"
+
+/**
+ * @file
+ * @brief What find_places() asks the maps
+ */
+
+/** @brief What a row has to have */
+struct PlaceQuestion {
+    std::vector<std::vector<PlaceIndex::Word>> words; /**< See PlaceIndex::Query::words */
+    /** The ones of them that are several words of the user without the spaces between them */
+    QStringList joined = {};
+
+    bool operator==(const PlaceQuestion &) const = default;
+};
+
+/**
+ * @brief Make the question for rows that have all words
+ *
+ * It has all ways to write them, so that one question is enough, also "bridge end" for Bridgend and "coop" for Co-op.
+ * How well a name really fits is decided later, by NameMatcher.
+ *
+ * @param exact Only the words as they were typed, and their abbreviations
+ */
+PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, bool exact);
+
+struct MapRow {
+    const SearchedMap *map = nullptr;
+    PlaceIndex::Row row;
+};
+using MapRows = std::vector<MapRow>;
+
+/**
+ * @brief Asks all maps, and nothing more after the search has stopped
+ *
+ * The answers stay where they are until the end of the search. Several readings of a text often have the same words,
+ * find() only asks for these once.
+ */
+class PlaceQuestions {
+   public:
+    PlaceQuestions(std::span<const SearchedMap> maps, const SearchStop &stop) : m_maps(maps), m_stop(stop) {}
+
+    const SearchStop &stop() const { return m_stop; }
+
+    /** @return The most important rows with the words. If there are too many, also the ones that are close. */
+    const MapRows &find(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type, const GeoCoord &center);
+    /** @return The closest ones first */
+    const MapRows &nearest(const PlaceIndex::Nearest &query);
+    const MapRows &streetsAround(const GeoCoord &center, double distance);
+
+    struct House {
+        std::size_t street = 0; /**< Its number in the list */
+        PlaceIndex::House house;
+    };
+    /** @return The houses of all these streets */
+    std::vector<House> houses(const std::vector<const MapRow *> &streets);
+
+    /** @return The one in the first map that has it */
+    std::optional<PlaceIndex::Postcode> postcode(const QString &code, int length);
+
+   private:
+    struct Found {
+        PlaceQuestion question;
+        std::optional<PlaceIndex::Type> type;
+        GeoCoord center;
+        MapRows rows = {};
+    };
+
+    const std::span<const SearchedMap> m_maps;
+    const SearchStop &m_stop;
+    /* a deque doesn't move them when there are more */
+    std::deque<Found> m_found;
+    std::deque<MapRows> m_around;
+};
+
+/** @return The distance in a straight line. For what is far away it is only roughly right, but there it doesn't matter.
+ */
+double meters_between(const GeoCoord &a, const GeoCoord &b);

@@ -26,7 +26,7 @@ struct TextRequest {
     /** Results that are close to it are better. The vehicle, or the center of the map if the user has moved it. */
     GeoCoord center;
     std::optional<GeoCoord> vehicle = {}; /**< For the distances. They are from the #center if it isn't known. */
-    bool exact = false;                   /**< Don't correct typing errors */
+    bool exact = false;                   /**< Don't correct typing errors, and don't leave out words */
     std::size_t limit = 50;               /**< Number of results, a driver gets less */
     QList<SavedPlace> saved = {};         /**< Favourites and so on, which are searched as well. Best first. */
 };
@@ -86,7 +86,8 @@ struct PlaceResults {
         bool operator==(const Category &) const = default;
     };
 
-    std::vector<FoundPlace> places; /**< Best first. With a #category these are its closest ones. */
+    /** Best first. With a #category its closest ones come first, then others that only have the words of the text. */
+    std::vector<FoundPlace> places;
     std::optional<Category> category;
     /** What was searched instead, because there is nothing for the text. Empty if it wasn't changed. */
     QString corrected_text;

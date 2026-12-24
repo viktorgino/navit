@@ -61,6 +61,10 @@ add_library(
     core/plugin_registry.cpp
     core/found_place.h
     core/place_index.h
+    core/place_questions.h
+    core/place_questions.cpp
+    core/place_search.h
+    core/place_search.cpp
     core/query_parser.h
     core/query_parser.cpp
     core/region_package.h
