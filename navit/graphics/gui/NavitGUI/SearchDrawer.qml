@@ -331,6 +331,11 @@ Item {
             __root.showResults();
         }
 
+        function onCorrectionShown() {
+            // Enter opens the first one now, so the field keeps the keys
+            Qt.inputMethod.hide();
+        }
+
         function onPlaceRequested(coordinate, label, name, detail) {
             field.release();
             __root.resultRequested(coordinate, label, name, detail);

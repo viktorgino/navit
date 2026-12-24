@@ -977,6 +977,47 @@ class TestResultsModel : public QObject {
         QCOMPARE(requested.size(), 3);
     }
 
+    /** Glasgow isn't in the package, but Glasgoed. Nobody should get a card of that without a word. */
+    void showsTheCorrectionBeforeTheBestPlace() {
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy shown(m_model.get(), SIGNAL(correctionShown()));
+        PlaceResults corrected = shops({"Glasgoed", "Glascoed"});
+        corrected.corrected_text = "glasgoed";
+        for (const bool leaves_words_out : {false, true}) {
+            corrected.leaves_words_out = leaves_words_out;
+            requested.clear();
+            shown.clear();
+            /* before the result is there */
+            m_model->setText("glasgow");
+            m_model->openBest();
+            m_finder->answer(corrected);
+            QCOMPARE(shown.size(), 1);
+            QCOMPARE(requested.size(), 0);
+            QCOMPARE(names().size(), 2);
+            m_model->openBest();
+            QCOMPARE(shown.size(), 1);
+            QCOMPARE(requested.size(), 1);
+            QCOMPARE(requested[0][2].toString(), "Glasgoed");
+            /* it is another text again */
+            find("glasgowe", corrected);
+            m_model->openBest();
+            QCOMPARE(shown.size(), 2);
+            QCOMPARE(requested.size(), 1);
+            m_model->reset();
+            find("glasgowe", corrected);
+            m_model->openBest();
+            QCOMPARE(shown.size(), 3);
+        }
+        /* the user wanted exactly this */
+        corrected.leaves_words_out = false;
+        find("tesko", corrected);
+        m_model->searchExactly();
+        m_finder->answer(shops({"Tesko"}));
+        m_model->openBest();
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(requested.back()[2].toString(), "Tesko");
+    }
+
     /** Somebody who taps on something after Enter wants that, and not what is found later */
     void forgetsTheBestPlace_data() {
         QTest::addColumn<QString>("way");

@@ -140,7 +140,8 @@ class NavitResultsModel : public QAbstractListModel {
     void open(int id);
     /** Show the list of the #category, also if it has no row */
     void openCategory();
-    /** The same for the best place. If the search still runs it waits for that, until there is another #text. */
+    /** The same for the best place. If the search still runs it waits for that, until there is another #text. If
+     * something was corrected the user has to see it first, then this only emits correctionShown() the first time. */
     void openBest();
     /** Show the route */
     void navigate(int id);
@@ -169,6 +170,8 @@ class NavitResultsModel : public QAbstractListModel {
      * if only some rows are different for the same text, the user can go on reading then.
      */
     void topRequested();
+    /** openBest() doesn't open what was found for the #correctedText yet. Nothing should be in front of the results. */
+    void correctionShown();
     /**
      * @brief The user wants to see a place on the map
      *
@@ -236,6 +239,7 @@ class NavitResultsModel : public QAbstractListModel {
     bool m_running = false;                /**< It has no result yet */
     bool m_exact = false;                  /**< See searchExactly() */
     bool m_opens_best = false;             /**< Somebody waits for its result, see openBest() */
+    bool m_correction_shown = false;       /**< correctionShown() was there for the #text */
     bool m_prepared = false;               /**< prepare() was called, and nothing was reset since then */
     bool m_released = false;               /**< release() was called, and nobody has come back since then */
     bool m_unfinished = false;             /**< The rows aren't the ones for the #text, release() has stopped it */

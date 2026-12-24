@@ -64,6 +64,7 @@ void NavitResultsModel::setText(const QString &text) {
     if (m_reduced && !is_empty) return;
     m_text = text;
     m_exact = false;
+    m_correction_shown = false;
     m_opens_best = false;
     m_unfinished = false;
     stopSearch();
@@ -78,6 +79,7 @@ void NavitResultsModel::reset() {
     stopSearch();
     m_exact = false;
     m_opens_best = false;
+    m_correction_shown = false;
     m_unfinished = false;
     if (std::exchange(m_prepared, false)) m_finder->cancel();
     clear();
@@ -641,7 +643,14 @@ void NavitResultsModel::openBest() {
         return;
     }
     const auto best = std::ranges::find_if(m_rows, [](const Row &row) { return row.place.has_value(); });
-    if (best != m_rows.end()) open(best->id);
+    if (best == m_rows.end()) return;
+    /* Glasgow can become Glasgoed, and nothing on the card would say that. Whoever wants it asks once more. */
+    const bool is_other_text = !m_results.corrected_text.isEmpty() && !m_results.is_exact;
+    if (is_other_text && !std::exchange(m_correction_shown, true)) {
+        emit correctionShown();
+        return;
+    }
+    open(best->id);
 }
 
 void NavitResultsModel::navigate(int id) {
