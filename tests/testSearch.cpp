@@ -518,7 +518,9 @@ class TestSearch : public QObject {
         const MapCollection maps({Map(std::make_shared<RecordingMap>(m_maps[0], log), {})});
         const PoiRequest request{{{1278908, 6116704}, projection_mg}, 5000};
         /* no results, no addresses */
-        search_pois(maps, {request.center, request.distance, {}, 0}, [](const PoiResult &) {}, [] { return true; });
+        search_pois(
+            maps, {.center = request.center, .distance = request.distance, .limit = 0}, [](const PoiResult &) {},
+            [] { return true; });
         const int in_address = log->count() + 5;
 
         SearchService service;
