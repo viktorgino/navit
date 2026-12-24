@@ -1204,6 +1204,65 @@ class TestNavigation : public QObject {
         QVERIFY2(waited <= count / 50, qPrintable(QString::number(waited)));
     }
 
+    /** A U-turn over the link between two carriageways, and another turn behind it. It is told as one turn, and the
+     * next one isn't told between its bends. */
+    void announcesATurnOverTwoCarriageways() {
+        const QByteArray road = "street_4_city";
+        const double width = 20;
+        bool isTogether = false;
+        for (double gap = 40; gap <= 260; gap += 10) {
+            const SyntheticMap m = openStreets(
+                "carriageways.txt", {{road, "Castle Street", {{-800, 0}, {0, 0}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{0, 0}, {500, 0}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{500, -width}, {0, -width}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{0, -width}, {-gap, -width}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{-gap, -width}, {-800, -width}}, AF_ONEWAY},
+                                     {"street_1_city", "Westgate Street", {{0, 0}, {0, -width}}},
+                                     {"street_1_city", "Bridge Street", {{-gap, -width}, {-gap, -400}}}});
+            QVERIFY(m.map);
+            Router router;
+            router.setMaps(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            SimulatedDrive drive(router, nav);
+            nav.setRouter(&router);
+            router.setPosition(at(-790, 0), projection_mg, false);
+            router.setDestination({at(-gap, -380), projection_mg, {}}, false);
+            const std::shared_ptr<const RouteResult> route = router.result();
+            const std::vector<const RouteManeuver *> maneuvers = route->maneuversAhead(route->start());
+            QCOMPARE(maneuvers.size(), std::size_t(3));
+            QCOMPARE(maneuvers[0]->action, ManeuverAction::UTurnRight);
+            const double begin = maneuvers[0]->distanceTo, end = begin + maneuvers[0]->lengthInside;
+            QVERIFY(std::abs(end - begin - width) <= 1);
+            drive.slowPlaces = {{begin, 15}, {end, 15}, {static_cast<double>(maneuvers[1]->distanceTo), 22}};
+            /* who waits on the link sees where he has to go, and hears nothing about it. The position also jumps to the
+             * end of the link and around it. */
+            int shown = 0;
+            drive.afterPosition = [&] {
+                const std::optional<Maneuver> next = nav.nextManeuver();
+                if (drive.driven() <= begin + 1 || drive.driven() >= end - 1 || !next) return;
+                shown += next->action == ManeuverAction::Right && next->streetName == "Castle Street";
+                /* the route doesn't use the other carriageway on this side, so this is still the end of the link */
+                for (const double y : {width - 1, width, width - 1, width}) {
+                    for (const double x : {0., 3.}) router.setPosition(at(x, -y), projection_mg, false);
+                }
+            };
+            drive.run();
+
+            const QString what = QStringLiteral("%1 m:\n").arg(gap) + texts(drive).join('\n');
+            QVERIFY(shown > 0);
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Make a U-turn")).size(), 1);
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Turn left onto Bridge Street")).size(), 1);
+            QVERIFY2(texts(drive).filter("Westgate").isEmpty(), qPrintable(what));
+            /* the second bend isn't another turn */
+            QVERIFY2(texts(drive).filter(QRegularExpression("right|Castle")).isEmpty(), qPrintable(what));
+            isTogether |= texts(drive).contains("Make a U-turn. Then immediately turn left");
+            for (const SimulatedDrive::Prompt &prompt : drive.prompts)
+                QVERIFY2(prompt.driven <= begin || prompt.driven >= end - 1, qPrintable(what));
+        }
+        QVERIFY(isTogether);
+    }
+
     /** Where nothing happens for a long time, the driver hears that he is right */
     void tellsHowLongTheWayIs() {
         const SyntheticMap m = openStreets(

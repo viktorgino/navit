@@ -239,6 +239,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     AnnounceThreshold announceAt(const Next &next, const Place &place) const;
     void keepPrompts(const RouteResult &last, const RouteProgress &progress, const RouteResult &route);
     bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
+    bool isTurning(const Next &next, int driven) const;
     void say(const QString &text);
     bool announceBeginning();
     void announce(const Maneuver &next, bool imperial, bool isEnd);

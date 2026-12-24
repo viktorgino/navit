@@ -438,9 +438,9 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         place = m_place;
     }
     std::optional<Maneuver> maneuver;
+    const int driven = place.route->totalDistance - progress.remainingDistance;
     bool isEnd = false;
     if (const Next next = findNext(place); next.maneuver) {
-        const int driven = place.route->totalDistance - progress.remainingDistance;
         const int distance = next.maneuver->distanceTo - driven;
         /* The program ends the route or the leg as soon as the vehicle is near enough to its place, and there is no
          * other position then. A place behind it isn't reached yet. */
@@ -460,7 +460,8 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         maneuver = present(*next.maneuver, place, true);
     }
     m_wasOnRoute |= progress.onRoute;
-    if (maneuver && !isLeavingRoundabout(m_next, progress) && (m_wasOnRoute || !announceBeginning()))
+    if (maneuver && !isLeavingRoundabout(m_next, progress) && (isEnd || !isTurning(m_next, driven)) &&
+        (m_wasOnRoute || !announceBeginning()))
         announce(*maneuver, place.imperial, isEnd);
     setStatus(NavigationStatus::Routing);
     if (maneuver) emit nextManeuverChanged(*maneuver);
@@ -532,6 +533,24 @@ bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &prog
     if (isPlace(*next.maneuver) && next.route->segments[next.maneuver->segment].isRoundabout()) return false;
     const RouteManeuver &entry = *std::prev(next.maneuver);
     return entry.action == ManeuverAction::RoundaboutExit && m_told->isAbout(entry);
+}
+
+/**
+ * @brief Whether the vehicle is on the link between two carriageways, and the driver knows how to turn there
+ *
+ * The next bend belongs to the same turn then, and what comes after it would be taken for this bend.
+ */
+bool Navigation::isTurning(const Next &next, int driven) const {
+    if (!m_told) return false;
+    const RouteManeuver *turn = next.maneuver, *const begin = next.route->maneuvers.data();
+    do {
+        if (turn == begin) return false;
+        turn--;
+    } while (turn->firstSegment > 0);
+    if (turn->action == ManeuverAction::RoundaboutExit || !m_told->isAbout(*turn)) return false;
+    /* the last bend is also a part of the turn where the link ends, and there the position often waits for the next
+     * street */
+    return next.maneuver->firstSegment > 0 || driven < turn->distanceTo + turn->lengthInside;
 }
 
 void Navigation::say(const QString &text) {

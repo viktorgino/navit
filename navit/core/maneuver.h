@@ -46,7 +46,8 @@ struct RouteManeuver {
     ManeuverAction action = ManeuverAction::None;
     std::size_t segment = 0; /**< Index into RouteResult::segments, the last one before the maneuver */
     /** Isn't shown before the vehicle is on this segment. Who enters a roundabout is only told which exit to take, the
-     * turn at the exit is for those who are already in it. */
+     * turn at the exit is for those who are already in it. It is the same with the other bends of a turn over a road
+     * with two carriageways, the driver may have to wait between them. */
     std::size_t firstSegment = 0;
     bool onlyTurnAround = false;       /**< Only if the vehicle points into the wrong direction at the start */
     int distanceTo = 0;                /**< From the start of the route in meters */
@@ -61,9 +62,11 @@ struct RouteManeuver {
      * is to the right. Going back where one came from, once around it, is 180 with left-hand traffic and otherwise
      * -180. If the roads bend near the roundabout, the angle is limited to what suits the way around it. */
     int roundaboutTurn = 0;
-    int lengthInside = 0;              /**< From the entry to the exit of the roundabout in meters */
+    /** From the beginning to the end of the maneuver in meters: from the entry to the exit of a roundabout, or from the
+     * first to the last bend of a turn over a road with two carriageways. It is 0 for other maneuvers. */
+    int lengthInside = 0;
     int durationInside = 0;            /**< The same in tenths of a second */
-    Point2i position{};                /**< Map coordinate of the maneuver */
+    Point2i position{};                /**< Map coordinate of the maneuver, where it begins */
     ItemType roadType = type_none;     /**< Approaching road type (used for announce thresholds) */
     ItemType nextRoadType = type_none; /**< Of the road after the maneuver, like streetName */
     int distanceToPlace = 0;           /**< From here to the chosen place in meters, for Waypoint and Arrive */
