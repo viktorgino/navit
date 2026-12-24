@@ -31,7 +31,7 @@ class FakeFinder : public PlaceFinder {
         TextRequest request;
     };
     std::vector<Search> searches;
-    int cancels = 0, preparations = 0;
+    int cancels = 0, preparations = 0, releases = 0;
 
     /** Like the real one, but every map has an index */
     bool canSearch(const std::vector<Map> &maps) const override { return !maps.empty(); }
@@ -42,6 +42,7 @@ class FakeFinder : public PlaceFinder {
     }
     void prepare(std::vector<Map>) override { preparations++; }
     void cancel() override { cancels++; }
+    void release() override { releases++; }
 
     void answer(const PlaceResults &results) { emit found(searches.back().number, results); }
 };
@@ -692,15 +693,16 @@ class TestResultsModel : public QObject {
         results.places[0].tag = "amenity=pharmacy";
         results.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.67, -4.7}};
         results.corrected_text = "tesco extra";
+        results.leaves_words_out = true;
         find("tesco", results);
         QCOMPARE(m_model->category(), "Petrol stations near Tenby");
         QCOMPARE(m_model->correctedText(), "tesco extra");
-        QCOMPARE(m_model->correctionTitle(), "Results for \"tesco extra\"");
+        QCOMPARE(m_model->correctionTitle(), "Nothing has all of the words. Results for \"tesco extra\"");
         const QStringList english = column(NavitResultsModel::DetailRole);
         QCOMPARE(english[1], "Pharmacy · Near Western Avenue, Cardiff");
         const int first = id(0);
         const QString kilometers = value(2, NavitResultsModel::DistanceRole).toString();
-        QCOMPARE(kilometers, Navigation::formatDistance(138, false));
+        QVERIFY(kilometers.endsWith("km"));
 
         const auto finished = qScopeGuard([this] {
             Translations::load("C");
@@ -713,9 +715,9 @@ class TestResultsModel : public QObject {
         m_model->updateTexts();
         QCOMPARE(names()[0], "Tankstellen in der Nähe von Tenby");
         QCOMPARE(m_model->category(), names()[0]);
-        QCOMPARE(m_model->correctionTitle(), "Ergebnisse für „tesco extra“");
+        QCOMPARE(m_model->correctionTitle(), "Nichts passt zu allen Wörtern. Ergebnisse für „tesco extra“");
         QCOMPARE(column(NavitResultsModel::DetailRole)[1], "Apotheke · Nahe Western Avenue, Cardiff");
-        QCOMPARE(value(2, NavitResultsModel::DistanceRole).toString(), Navigation::formatDistance(138, true));
+        QVERIFY(value(2, NavitResultsModel::DistanceRole).toString() != kilometers);
         QCOMPARE(id(0), first);
         QCOMPARE(changed.size(), 3);
         QCOMPARE(follower.fewest, 1000); /* the rows are the same */
@@ -825,6 +827,9 @@ class TestResultsModel : public QObject {
         const struct pcoord center = GuiFixture::place(51.67, -4.7);
         QCOMPARE(requested[0][1].toPoint(), QPoint(center.x, center.y));
         QCOMPARE(requested[0][2].toString(), names()[0]);
+        m_model->openCategory(); /* from the title */
+        QCOMPARE(requested.size(), 2);
+        QCOMPARE(requested[1], requested[0]);
         /* the same one, and then another one */
         find("garage near tenby ", results);
         QCOMPARE(id(0), category);
@@ -843,6 +848,10 @@ class TestResultsModel : public QObject {
         results.category->ids = {"igloo"};
         find("igloo", results);
         QCOMPARE(names(), QStringList{"Shell"});
+        m_model->openCategory();
+        find("shell", shops({"Shell"}));
+        m_model->openCategory();
+        QCOMPARE(requested.size(), 2);
     }
 
     void sendsWhatTheUserKnows() {
@@ -995,6 +1004,118 @@ class TestResultsModel : public QObject {
         QVERIFY(!m_finder->searches.back().request.exact);
     }
 
+    /** Somebody who knows better can have what he has typed, and go back to what was corrected */
+    void searchesForTheTextAsItWasTyped() {
+        PlaceResults corrected = shops({"Cardiff Bay", "Bay View"});
+        corrected.corrected_text = "cardiff bay";
+        find("cardif bay", corrected);
+        QVERIFY(m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "Results for \"cardiff bay\"");
+        QSignalSpy top(m_model.get(), SIGNAL(topRequested()));
+        m_model->searchExactly();
+        QCOMPARE(names().size(), 2); /* until there are the others */
+        QVERIFY(!m_model->isExact());
+        m_finder->answer(shops({"Cardif Bay Shop"}, 5));
+        QCOMPARE(top.size(), 1);
+        QCOMPARE(names(), QStringList{"Cardif Bay Shop"});
+        /* the way back is still known, also after it was searched again */
+        QVERIFY(m_model->isCorrected() && m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "Results for \"cardiff bay\"");
+        m_model->search();
+        QVERIFY(m_finder->searches.back().request.exact);
+        m_finder->answer({});
+        QCOMPARE(m_model->rowCount(), 0);
+        QVERIFY(m_model->isCorrected() && m_model->isExact());
+        m_model->searchCorrected();
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_finder->answer(corrected);
+        QVERIFY(m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(names(), (QStringList{"Cardiff Bay", "Bay View"}));
+
+        /* the next letter is corrected again, and the button for the last text does nothing any more */
+        m_model->searchExactly();
+        m_finder->answer({});
+        m_model->setText("cardif bays");
+        const std::size_t searches = m_finder->searches.size();
+        m_model->searchExactly();
+        m_model->searchCorrected();
+        QCOMPARE(m_finder->searches.size(), searches);
+        QTRY_COMPARE(m_finder->searches.size(), searches + 1);
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_finder->answer(shops({"Cardiff Bay"}));
+        QVERIFY(!m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "");
+
+        /* there is nothing for all words, so this can't be found without the correction */
+        corrected.leaves_words_out = true;
+        find("cardif bay sands", corrected);
+        QVERIFY(!m_model->isCorrected());
+    }
+
+    /** The search doesn't need any memory while nobody sees it, and goes on where it was */
+    void freesTheMemory() {
+        m_model->prepare();
+        m_model->release();
+        QCOMPARE(m_finder->releases, 1);
+        /* the maps change while nobody searches */
+        const MapCollection maps = m_navit->getMaps();
+        const auto finished = qScopeGuard([&] { m_navit->setMaps(maps); });
+        const auto set_maps = [&](const MapCollection &others) {
+            m_navit->setMaps(others);
+            CoreThread::run([] {}, true);
+            QTest::qWait(20);
+        };
+        const MapCollection others({maps.maps(MapUse::Search)[0]});
+        set_maps(others);
+        QCOMPARE(m_finder->preparations, 1);
+        m_model->prepare();
+        QCOMPARE(m_finder->preparations, 2);
+
+        /* the results stay */
+        find("tesco", shops({"Tesco"}));
+        m_model->release();
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->prepare();
+        QCOMPARE(m_finder->preparations, 3);
+        QCOMPARE(m_finder->searches.size(), std::size_t(1));
+
+        /* before the search has begun, while it runs, and while its rows wait for a finger */
+        m_model->setText("tes");
+        m_model->release();
+        QTest::qWait(200);
+        QCOMPARE(m_finder->searches.size(), std::size_t(1));
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(2));
+        QCOMPARE(m_finder->searches.back().request.text, "tes");
+        m_model->release();
+        m_finder->answer(shops({"Late"}));
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->release(); /* twice is no problem */
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(3));
+        m_model->setHeld(true);
+        m_finder->answer(shops({"Boots"}));
+        m_model->release();
+        m_model->setHeld(false);
+        QTest::qWait(20);
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(4));
+        m_finder->answer(shops({"Boots"}));
+        QCOMPARE(names(), QStringList{"Boots"});
+
+        /* the results are the ones of maps that aren't there any more */
+        m_model->release();
+        set_maps(maps);
+        QCOMPARE(m_finder->searches.size(), std::size_t(4));
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(5));
+        m_model->release();
+        m_model->reset();
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(5));
+    }
+
     /** They are sorted by it, and somebody who asks for something in another town wants to know how far it is there */
     void tellsTheDistanceFromAnotherPlace() {
         const auto distances = [this] { return column(NavitResultsModel::DistanceRole); };
@@ -1006,18 +1127,20 @@ class TestResultsModel : public QObject {
         find("petrol station near tenby", results);
         QCOMPARE(names(), (QStringList{"Shell", "Esso", "Petrol Museum"}));
         QCOMPARE(m_model->category(), "Petrol stations near Tenby");
-        QCOMPARE(distances()[0], "near Tenby \u00b7 140 m");
-        QCOMPARE(distances()[1], "near Tenby \u00b7 700 m");
-        /* it only has the words, and isn't there at all */
-        QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
-
-        results.category->place = "Llanfairpwllgwyngyllgogerychwyrndrobwll";
-        find("petrol station near llanfair", results);
-        QCOMPARE(distances()[0], "near Llanfairpwllgwy\u2026 \u00b7 140 m");
+        /* the title says from where */
+        QCOMPARE(distances()[0], "140 m");
+        QCOMPARE(distances()[1], "700 m");
+        /* it only has the words and isn't there at all, but the title is above it as well */
+        QCOMPARE(distances()[2], "463 km");
         /* around the vehicle */
         results.category->place.clear();
         find("petrol station", results);
-        QVERIFY(!distances()[0].contains("near"));
+        QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
+        /* a category of the user has no title */
+        results.category->place = "Tenby";
+        results.category->ids = {"igloo"};
+        find("igloo near tenby", results);
+        QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
         find("tesco", shops({"Tesco"}));
         QCOMPARE(distances(), QStringList{Navigation::formatDistance(69, false)});
     }

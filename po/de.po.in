@@ -2741,10 +2741,6 @@ msgstr "%1 in der Nähe von %2"
 msgid "%1 nearby"
 msgstr "%1 in der Nähe"
 
-#. How far a result of the search is from the place in the text: "near Tenby · 0.8 km"
-msgid "near %1 · %2"
-msgstr "bei %1 · %2"
-
 #. The one search field of the maps that can be searched as a whole, see SearchField.qml and SearchResults.qml
 msgid "Address, place or postcode"
 msgstr "Adresse, Ort oder PLZ"
@@ -2773,9 +2769,6 @@ msgstr "Nochmals versuchen"
 msgid "Not everything could be searched in time"
 msgstr "Es konnte nicht alles rechtzeitig durchsucht werden"
 
-msgid "The map of %1 can't be searched"
-msgstr "Die Karte von %1 kann nicht durchsucht werden"
-
 msgid "These maps can't be searched: %1"
 msgstr "Diese Karten können nicht durchsucht werden: %1"
 
@@ -2794,9 +2787,16 @@ msgstr "Keine Nummer %1"
 msgid "Approximate"
 msgstr "Ungefähr"
 
-#. Some words of the text were left out
+#. A typing error in the text was corrected
 msgid "Results for \"%1\""
 msgstr "Ergebnisse für „%1“"
+
+msgid "Nothing has all of the words. Results for \"%1\""
+msgstr "Nichts passt zu allen Wörtern. Ergebnisse für „%1“"
+
+#. Opens the list of all petrol stations, the closest ones are below it
+msgid "Show all"
+msgstr "Alle zeigen"
 
 #. What a result of the search is
 msgid "Village"

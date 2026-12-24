@@ -39,13 +39,16 @@ class NavitResultsModel : public QAbstractListModel {
     Q_PROPERTY(QString searchedText READ searchedText NOTIFY resultsChanged)
     /** `false` if there was no time to look for everything. No rows doesn't mean that there is nothing then. */
     Q_PROPERTY(bool complete READ isComplete NOTIFY resultsChanged)
-    /** What was searched instead, because there is nothing with all the words. Empty if it was the text of the user. */
+    /** What was searched instead, because there is nothing with all the words. Empty if it was the text of the user. If
+     * the rows are #exact it is what searchCorrected() goes back to. */
     Q_PROPERTY(QString correctedText READ correctedText NOTIFY resultsChanged)
-    /** `Results for "..."` with the #correctedText, for the user. It doesn't say why, words can also be missing. */
+    /** `Results for "..."` with the #correctedText, for the user. It also tells if words are missing. */
     Q_PROPERTY(QString correctionTitle READ correctionTitle NOTIFY titlesChanged)
     /** The #correctedText has no typing errors any more, so searchExactly() can find something else. If words were left
      * out it can't: there is nothing that has all of them. */
     Q_PROPERTY(bool corrected READ isCorrected NOTIFY resultsChanged)
+    /** The rows are the ones of searchExactly() */
+    Q_PROPERTY(bool exact READ isExact NOTIFY resultsChanged)
     /** The title of the category that the text means, like "Petrol stations near Tenby". Empty if there is none. */
     Q_PROPERTY(QString category READ category NOTIFY titlesChanged)
     /** Whether the #category also is the first row, which opens the list of all its places. Only the next results have
@@ -98,6 +101,7 @@ class NavitResultsModel : public QAbstractListModel {
     QString correctedText() const { return m_results.corrected_text; }
     QString correctionTitle() const;
     bool isCorrected() const { return m_results.is_corrected; }
+    bool isExact() const { return m_results.is_exact; }
     QString category() const;
     bool hasCategoryRow() const { return m_category_row; }
     void setCategoryRow(bool row);
@@ -114,8 +118,11 @@ class NavitResultsModel : public QAbstractListModel {
     Q_INVOKABLE bool isElsewhere() const;
 
    public slots:
-    /** The search field opens: read what the first search needs, it would have to wait for a slow disk otherwise */
+    /** The search field opens: read what the first search needs, it would have to wait for a slow disk otherwise. A
+     * search that release() has stopped begins again. */
     void prepare();
+    /** Nobody sees the search any more: free the memory that it needs. The text and the results stay. */
+    void release();
     /** Forget the text and the results */
     void reset();
     /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
@@ -123,12 +130,16 @@ class NavitResultsModel : public QAbstractListModel {
     void updateTexts();
     /** Search for the #text without waiting, for example once more if there was not enough time */
     void search();
-    /** Search for the #text as it was typed, without correcting it. Another text is corrected again. */
+    /** Search for the text of the rows as it was typed, without correcting it. Another text is corrected again. */
     void searchExactly();
+    /** The way back from searchExactly() */
+    void searchCorrected();
 
     /* What the user does with a row. Nothing happens if there is no row with this id any more. */
     /** Show the card of the place, or the list of the category. A driver gets the route at once. */
     void open(int id);
+    /** Show the list of the #category, also if it has no row */
+    void openCategory();
     /** The same for the best place. If the search still runs it waits for that, until there is another #text. */
     void openBest();
     /** Show the route */
@@ -193,6 +204,8 @@ class NavitResultsModel : public QAbstractListModel {
         std::optional<PlaceResults::Category> category;
         QString corrected_text;
         bool is_corrected = false;
+        bool leaves_words_out = false;
+        bool is_exact = false; /**< The three above are the ones of the search before, for the way back to it */
         bool is_complete = true;
         QStringList searched;
         QStringList failed;
@@ -219,6 +232,8 @@ class NavitResultsModel : public QAbstractListModel {
     bool m_exact = false;                  /**< See searchExactly() */
     bool m_opens_best = false;             /**< Somebody waits for its result, see openBest() */
     bool m_prepared = false;               /**< prepare() was called, and nothing was reset since then */
+    bool m_released = false;               /**< release() was called, and nobody has come back since then */
+    bool m_unfinished = false;             /**< The rows aren't the ones for the #text, release() has stopped it */
     std::vector<MapId> m_searched_maps;    /**< The ones of the last search */
     qsizetype m_favourites = 0;            /**< How many of its saved places are favourites, the others are recent */
     std::optional<PlaceResults> m_waiting; /**< Its result, while the rows are #held */
@@ -228,6 +243,7 @@ class NavitResultsModel : public QAbstractListModel {
     bool m_has_center = false; /**< Whether the last search knew where the user is, or what he looks at */
 
     void stopSearch();
+    bool areOtherMaps(const std::vector<Map> &maps) const;
     void updateMaps();
     std::vector<Map> maps() const;
     TextRequest request();

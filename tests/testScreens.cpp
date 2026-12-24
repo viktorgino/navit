@@ -70,6 +70,7 @@ class InventedFinder : public PlaceFinder {
     void search(int number, std::vector<Map>, TextRequest) override { m_number = number; }
     void prepare(std::vector<Map>) override {}
     void cancel() override {}
+    void release() override {}
     void answer(const PlaceResults &results) { emit found(m_number, results); }
 };
 

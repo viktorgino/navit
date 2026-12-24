@@ -423,7 +423,7 @@ class TestSearchField : public QObject {
         find("petrol station near neustadt");
         QTRY_COMPARE(rows(), (QStringList{"Harbour Fuels", "Mill Garage"}));
         QVERIFY(findText("Petrol stations near Neustadt"));
-        QCOMPARE(findRow("Harbour Fuels")->property("distance").toString(), "near Neustadt \u00b7 130 m");
+        QCOMPARE(findRow("Harbour Fuels")->property("distance").toString(), "130 m");
         /* nothing was corrected */
         QVERIFY(!m_gui.findButton("Only \"petrol station near neustadt\""));
     }
