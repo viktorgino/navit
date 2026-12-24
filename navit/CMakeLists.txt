@@ -37,6 +37,8 @@ add_library(
     core/coordinates.cpp
     core/countries.cpp
     core/attribute_type.cpp
+    core/coordinate_text.h
+    core/coordinate_text.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
     core/geometry.cpp

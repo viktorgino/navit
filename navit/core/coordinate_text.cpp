@@ -1,0 +1,491 @@
+#include "core/coordinate_text.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
+#include <utility>
+#include <vector>
+
+#include <QRegularExpression>
+#include <QStringList>
+#include <QUrl>
+#include <QUrlQuery>
+
+#include "core/coordinates.h"
+
+#pragma region Coordinates
+
+namespace {
+
+/** Longer texts aren't a coordinate, links can be longer */
+constexpr qsizetype max_coordinate_length = 200;
+constexpr qsizetype max_link_length = 2'000;
+/** Both numbers with degrees, minutes, seconds, their signs, letters and names, and what separates them */
+constexpr std::size_t max_tokens = 24;
+/** More digits than anybody has, so that a number is always finite */
+constexpr int max_digits = 20;
+
+struct Token {
+    enum class Type { Number, Degree, Minute, Second, North, South, East, West, Latitude, Longitude, Separator };
+    Type type;
+    /* only of a number */
+    double value = 0;
+    bool negative = false;
+    bool has_sign = false;
+    bool has_fraction = false;
+};
+using Type = Token::Type;
+
+bool isDigit(QChar c) { return c.digitValue() >= 0; }
+
+/** Takes a text apart. All of it has to be something that belongs to a coordinate. */
+class Lexer {
+   public:
+    Lexer(QStringView text, bool o_is_east) : m_text(text), m_o_is_east(o_is_east) {
+        /* with a point in the numbers, a comma is only between them */
+        for (qsizetype i = 1; i + 1 < text.size(); i++)
+            m_has_point |= text[i] == u'.' && isDigit(text[i - 1]) && isDigit(text[i + 1]);
+    }
+
+    /** @return Nothing if there is anything else in the text */
+    std::optional<std::vector<Token>> read() {
+        std::vector<Token> ret;
+        while (m_pos < m_text.size()) {
+            if (ret.size() == max_tokens) return std::nullopt;
+            const QChar c = m_text[m_pos];
+            if (c.isSpace() || QStringView(u"()[]{}:=").contains(c)) {
+                m_pos++;
+            }
+            else if (isDigit(c) || isSign(c)) {
+                const bool after_separator = ret.empty() || ret.back().type != Type::Number;
+                const std::optional<Token> number = this->number(after_separator);
+                if (!number) return std::nullopt;
+                ret.push_back(*number);
+            }
+            else if (const std::optional<Type> type = c.isLetter() ? word() : mark()) {
+                /* two signs for minutes instead of the one for seconds */
+                if (type == Type::Minute && !ret.empty() && ret.back().type == Type::Minute)
+                    ret.back().type = Type::Second;
+                else if (type != Type::Separator || !ret.empty())
+                    ret.push_back({.type = *type});
+            }
+            else if (c == u'.' && m_pos + 1 == m_text.size()) {
+                break;
+            }
+            else {
+                return std::nullopt;
+            }
+        }
+        while (!ret.empty() && ret.back().type == Type::Separator) ret.pop_back();
+        return ret;
+    }
+
+   private:
+    QStringView m_text;
+    qsizetype m_pos = 0;
+    bool m_o_is_east;
+    bool m_has_point = false;
+
+    static bool isSign(QChar c) { return c == u'-' || c == u'+' || c == QChar(0x2212) || c == QChar(0x2013); }
+    bool isDigitAt(qsizetype pos) const { return pos < m_text.size() && isDigit(m_text[pos]); }
+
+    std::optional<Token> number(bool after_separator) {
+        Token ret{.type = Type::Number};
+        if (isSign(m_text[m_pos])) {
+            ret.has_sign = true;
+            ret.negative = m_text[m_pos] != u'+';
+            m_pos++;
+            /* "51.48 - 3.18": nobody knows whether this is a minus */
+            while (after_separator && m_pos < m_text.size() && m_text[m_pos].isSpace()) m_pos++;
+        }
+        if (!isDigitAt(m_pos)) return std::nullopt;
+        QByteArray digits;
+        const auto readDigits = [&] {
+            for (; isDigitAt(m_pos); m_pos++) digits += static_cast<char>('0' + m_text[m_pos].digitValue());
+        };
+        readDigits();
+        if (isDigitAt(m_pos + 1) && (m_text[m_pos] == u'.' || (m_text[m_pos] == u',' && !m_has_point))) {
+            m_pos++;
+            digits += '.';
+            ret.has_fraction = true;
+            readDigits();
+        }
+        if (digits.size() > max_digits) return std::nullopt;
+        ret.value = digits.toDouble();
+        return ret;
+    }
+
+    std::optional<Type> word() {
+        const qsizetype start = m_pos;
+        while (m_pos < m_text.size() && m_text[m_pos].isLetter() && m_text[m_pos] != QChar(0x00BA)) m_pos++;
+        const QStringView word = m_text.sliced(start, m_pos - start);
+        const auto is = [&](std::initializer_list<QStringView> words) {
+            return std::ranges::any_of(
+                words, [&](QStringView other) { return !word.compare(other, Qt::CaseInsensitive); });
+        };
+        if (word.isEmpty()) { /* the sign for "number", which is often taken for the one for degrees */
+            m_pos++;
+            return Type::Degree;
+        }
+        if (is({u"n", u"north"})) return Type::North;
+        if (is({u"s", u"south"})) return Type::South;
+        if (is({u"e", u"east"}) || (m_o_is_east && is({u"o", u"ost"}))) return Type::East;
+        if (is({u"w", u"west"})) return Type::West;
+        if (is({u"lat", u"latitude"})) return Type::Latitude;
+        if (is({u"lon", u"lng", u"long", u"longitude"})) return Type::Longitude;
+        if (is({u"deg", u"degrees"})) return Type::Degree;
+        return std::nullopt;
+    }
+
+    std::optional<Type> mark() {
+        const char16_t c = m_text[m_pos].unicode();
+        const std::optional<Type> ret = [&]() -> std::optional<Type> {
+            switch (c) {
+                case u',':
+                case u';':
+                case u'/':
+                case u'|':
+                    return Type::Separator;
+                case 0x00B0: /* degrees */
+                case 0x02DA: /* a ring */
+                    return Type::Degree;
+                case u'\'':
+                case u'`':
+                case 0x00B4: /* accent */
+                case 0x2018: /* quotes */
+                case 0x2019:
+                case 0x2032: /* minutes */
+                    return Type::Minute;
+                case u'"':
+                case 0x201C: /* quotes */
+                case 0x201D:
+                case 0x2033: /* seconds */
+                    return Type::Second;
+                default:
+                    return std::nullopt;
+            }
+        }();
+        if (ret) m_pos++;
+        return ret;
+    }
+};
+
+bool isHemisphere(Type type) { return type >= Type::North && type <= Type::West; }
+
+/** Makes two angles of the tokens */
+class CoordinateParser {
+   public:
+    explicit CoordinateParser(const std::vector<Token> &tokens) : m_tokens(tokens) {
+        m_hemispheres = std::ranges::count_if(tokens, isHemisphere, &Token::type);
+        const auto first = std::ranges::find_if(
+            tokens, [](Type type) { return type != Type::Latitude && type != Type::Longitude; }, &Token::type);
+        m_letters_first = first != tokens.end() && isHemisphere(first->type);
+    }
+
+    std::optional<GeoCoord> read() {
+        std::optional<Angle> first = angle();
+        if (is(Type::Separator)) m_pos++;
+        std::optional<Angle> second = angle();
+        if (!first || !second || m_pos != m_tokens.size()) return std::nullopt;
+        if (!first->is_clear && !second->is_clear) return std::nullopt;
+        /* "12 e 14" can be anything */
+        const bool is_half = first->is_latitude.has_value() != second->is_latitude.has_value();
+        if (is_half && !(first->is_clear && second->is_clear)) return std::nullopt;
+
+        if (first->is_latitude && second->is_latitude && *first->is_latitude == *second->is_latitude)
+            return std::nullopt;
+        const bool latitude_first = first->is_latitude    ? *first->is_latitude
+                                    : second->is_latitude ? !*second->is_latitude
+                                                          : std::abs(first->value) <= 90;
+        if (!latitude_first) std::swap(first, second);
+        if (std::abs(first->value) > 90 || std::abs(second->value) > 180) return std::nullopt;
+        return GeoCoord{.lat = first->value, .lng = second->value};
+    }
+
+   private:
+    struct Angle {
+        double value = 0;
+        std::optional<bool> is_latitude;
+        /** There is something that a number of a house, for example, doesn't have */
+        bool is_clear = false;
+    };
+
+    const std::vector<Token> &m_tokens;
+    std::size_t m_pos = 0;
+    std::ptrdiff_t m_hemispheres = 0;
+    bool m_letters_first = false; /**< `N 51` and not `51 N` */
+
+    const Token *at(std::size_t pos) const { return pos < m_tokens.size() ? &m_tokens[pos] : nullptr; }
+    bool is(Type type, std::size_t ahead = 0) const {
+        const Token *token = at(m_pos + ahead);
+        return token && token->type == type;
+    }
+
+    /** Reads minutes or seconds, if the next number is that
+     * @return `false` if it can't be right */
+    bool part(double &value, double unit, Type mark, bool is_marked, bool &has_fraction) {
+        const Token *token = at(m_pos);
+        if (has_fraction || !token || token->type != Type::Number || token->has_sign) return true;
+        const bool has_mark = is(mark, 1);
+        if (!has_mark && (is(Type::Degree, 1) || is(Type::Minute, 1) || (!is_marked && m_hemispheres != 2)))
+            return true;
+        if (token->value >= 60) return false;
+        value += token->value / unit;
+        has_fraction = token->has_fraction;
+        m_pos += has_mark ? 2 : 1;
+        return true;
+    }
+
+    std::optional<Angle> angle() {
+        Angle ret;
+        bool negative = false;
+        const auto hemisphere = [&] {
+            const Token *token = at(m_pos);
+            if (!token || !isHemisphere(token->type)) return true;
+            const bool is_latitude = token->type == Type::North || token->type == Type::South;
+            if (ret.is_latitude && *ret.is_latitude != is_latitude) return false;
+            ret.is_latitude = is_latitude;
+            negative = token->type == Type::South || token->type == Type::West;
+            ret.is_clear = true;
+            m_pos++;
+            return true;
+        };
+
+        if (is(Type::Latitude) || is(Type::Longitude)) {
+            ret.is_latitude = is(Type::Latitude);
+            ret.is_clear = true;
+            m_pos++;
+        }
+        if (m_letters_first && !hemisphere()) return std::nullopt;
+        const Token *degrees = at(m_pos);
+        if (!degrees || degrees->type != Type::Number) return std::nullopt;
+        m_pos++;
+        const bool is_marked = is(Type::Degree);
+        if (is_marked) m_pos++;
+        ret.is_clear |= is_marked || degrees->has_fraction;
+        ret.value = degrees->value;
+        bool has_fraction = degrees->has_fraction;
+        const std::size_t before = m_pos;
+        if (!part(ret.value, 60, Type::Minute, is_marked, has_fraction)) return std::nullopt;
+        if (m_pos != before && !part(ret.value, 3600, Type::Second, is_marked, has_fraction)) return std::nullopt;
+        if (!m_letters_first && !hemisphere()) return std::nullopt;
+        if (negative || degrees->negative) ret.value = -ret.value;
+        return ret;
+    }
+};
+
+/** Meters in the UTM grid. Only the names that parse_coordinate() knows, it logs the other ones. */
+std::optional<GeoCoord> readUtm(QStringView text) {
+    static const QRegularExpression expression(
+        QStringLiteral(R"(^utm(?:%1[c-hj-np-x]|ref%1[c-hj-np-x][a-hj-np-z][a-hj-np-v]):\d{1,7} \d{1,8}$)")
+            .arg(QStringLiteral("(?:0?[1-9]|[1-5][0-9]|60)")));
+    const QString simple = text.toString().simplified().toLower();
+    if (!expression.match(simple).hasMatch()) return std::nullopt;
+    const std::optional<ParsedCoordinate> parsed = parse_coordinate(simple.toStdString());
+    return parsed ? std::optional(parsed->geo) : std::nullopt;
+}
+
+}  // namespace
+
+std::optional<GeoCoord> read_coordinates(QStringView text, bool o_is_east) {
+    text = text.trimmed();
+    if (text.isEmpty() || text.size() > max_coordinate_length) return std::nullopt;
+    if (text.startsWith(u"utm", Qt::CaseInsensitive)) return readUtm(text);
+    const std::optional<std::vector<Token>> tokens = Lexer(text, o_is_east).read();
+    return tokens ? CoordinateParser(*tokens).read() : std::nullopt;
+}
+
+#pragma endregion
+#pragma region Links
+
+namespace {
+
+QString decoded(QStringView text) {
+    return QUrl::fromPercentEncoding(text.toString().replace(u'+', u' ').toUtf8()).trimmed();
+}
+
+/** @return Nothing for 0, 0: links have that if they don't know a position */
+std::optional<GeoCoord> position(double lat, double lng) {
+    if (!(std::abs(lat) <= 90 && std::abs(lng) <= 180) || (lat == 0 && lng == 0)) return std::nullopt;
+    return GeoCoord{.lat = lat, .lng = lng};
+}
+
+/** The position in a part of a link, it can have a height, a zoom level or a name behind it */
+std::optional<GeoCoord> linkedPosition(const QString &text, bool longitude_first = false) {
+    static const QRegularExpression expression(
+        QStringLiteral(R"(^(?:loc:|ll\.|point\.)?\s*([-+]?\d{1,3}(?:\.\d{1,20})?)\s*[,~_]\s*)"
+                       R"(([-+]?\d{1,3}(?:\.\d{1,20})?)(?![\d.°]))"));
+    const QRegularExpressionMatch match = expression.match(text);
+    if (!match.hasMatch()) return read_coordinates(text);
+    const double first = match.captured(1).toDouble(), second = match.captured(2).toDouble();
+    return longitude_first ? position(second, first) : position(first, second);
+}
+
+/** @brief A website with a map, and what the parameters of its links mean */
+struct MapSite {
+    const char *host;                 /**< Its end, without `www.` */
+    std::vector<const char *> places; /**< Where the place is */
+    std::vector<const char *> texts;  /**< What it is called, or what was searched for */
+    std::vector<const char *> views;  /**< What the map shows */
+    bool longitude_first = false;
+};
+
+const std::vector<MapSite> &mapSites() {
+    static const std::vector<MapSite> sites = {
+        {"google",
+         {"q", "query", "destination", "daddr", "cbll"},
+         {"q", "query", "destination", "daddr"},
+         {"ll", "center"}},
+        {"maps.apple.com", {"coordinate", "q", "daddr", "ll"}, {"q", "daddr", "address"}, {"sll", "center"}},
+        {"openstreetmap.org", {"to", "query"}, {"query"}, {}},
+        {"osm.org", {"to", "query"}, {"query"}, {}},
+        {"bing.com", {"sp", "q", "where1"}, {"q", "where1"}, {"cp"}},
+        {"here.com", {}, {}, {"map"}},
+        {"waze.com", {"ll", "latlng", "to"}, {"q"}, {}},
+        {"osmand.net", {"pin"}, {}, {}},
+        {"yandex.com", {"pt"}, {"text"}, {"ll"}, true},
+        {"yandex.ru", {"pt"}, {"text"}, {"ll"}, true},
+    };
+    return sites;
+}
+
+/** @param host In small letters */
+const MapSite *findSite(QStringView host) {
+    if (host.startsWith(u"www.")) host = host.sliced(4);
+    /* each country has its own one, and "maps" can be in front of it */
+    static const QRegularExpression google(QStringLiteral(R"(^(?:maps\.)?google(?:\.[a-z]{2,3}){1,2}$)"));
+    if (google.matchView(host).hasMatch()) return &mapSites().front();
+    for (const MapSite &site : mapSites()) {
+        const QLatin1StringView name(site.host);
+        if (host == name || (host.endsWith(name) && host[host.size() - name.size() - 1] == u'.')) return &site;
+    }
+    return nullptr;
+}
+
+LinkedPlace readGeoLink(QStringView link) {
+    LinkedPlace ret;
+    const qsizetype question = link.indexOf(u'?');
+    const QStringView head = question < 0 ? link : link.first(question);
+    const qsizetype semicolon = head.indexOf(u';');
+    const bool other_system = semicolon >= 0 && head.sliced(semicolon).contains(u";crs=", Qt::CaseInsensitive) &&
+                              !head.contains(u";crs=wgs84", Qt::CaseInsensitive);
+    if (!other_system)
+        ret.position = linkedPosition((semicolon < 0 ? head : head.first(semicolon)).trimmed().toString());
+    if (question < 0) return ret;
+    for (const QStringView item : link.sliced(question + 1).split(u'&')) {
+        if (!item.startsWith(u"q=")) continue;
+        const QString query = decoded(item.sliced(2));
+        if (const std::optional<GeoCoord> marker = linkedPosition(query))
+            ret.position = marker;
+        else
+            ret.text = query;
+    }
+    return ret;
+}
+
+LinkedPlace readSiteLink(const QUrl &url) {
+    LinkedPlace ret;
+    const QUrlQuery query(url.query(QUrl::FullyEncoded));
+    const auto value = [&](const char *name) {
+        return decoded(query.queryItemValue(QLatin1StringView(name), QUrl::FullyEncoded));
+    };
+    const auto number = [&](std::initializer_list<const char *> names) -> std::optional<double> {
+        for (const char *name : names) {
+            bool ok = false;
+            if (const double ret = value(name).toDouble(&ok); ok) return ret;
+        }
+        return std::nullopt;
+    };
+    const std::optional<double> lat = number({"mlat", "lat", "latitude"}),
+                                lng = number({"mlon", "lon", "lng", "long", "longitude"});
+    if (lat && lng) ret.position = position(*lat, *lng);
+    const MapSite *site = findSite(url.host().toLower());
+    if (ret.position || !site) return ret;
+
+    const auto find = [&](const std::vector<const char *> &names) -> std::optional<GeoCoord> {
+        for (const char *name : names) {
+            if (const auto found = linkedPosition(value(name), site->longitude_first)) return found;
+        }
+        return std::nullopt;
+    };
+    /* .../place/Cardiff+Castle/@51.482,-3.183,17z/data=..., with "dir" there are several places, the last one is the
+     * destination */
+    const QStringList path = url.path(QUrl::FullyEncoded).split(u'/', Qt::SkipEmptyParts);
+    const auto action = std::ranges::find_if(path, [](const QString &part) {
+        return part == QLatin1StringView("place") || part == QLatin1StringView("search") ||
+               part == QLatin1StringView("dir") || part == QLatin1StringView("l");
+    });
+    std::optional<GeoCoord> view;
+    for (const QString &part : path) {
+        if (part.startsWith(u'@')) view = linkedPosition(decoded(QStringView(part).sliced(1)));
+    }
+    if (action != path.end()) {
+        const bool is_route = *action == QLatin1StringView("dir");
+        for (auto part = action + 1; part != path.end(); ++part) {
+            if (part->startsWith(u'@') || part->startsWith(QLatin1StringView("data="))) break;
+            ret.text = decoded(*part);
+            if (!is_route) break;
+        }
+        ret.position = linkedPosition(ret.text);
+        /* the exact positions, the longitude is first in the ones of a route */
+        static const QRegularExpression place(QStringLiteral(R"(!3d(-?\d{1,3}\.\d{1,20})!4d(-?\d{1,3}\.\d{1,20}))")),
+            stop(QStringLiteral(R"(!1d(-?\d{1,3}\.\d{1,20})!2d(-?\d{1,3}\.\d{1,20}))"));
+        for (auto i = (is_route ? stop : place).globalMatch(path.last());
+             i.hasNext() && !path.last().startsWith(u'@');) {
+            const QRegularExpressionMatch match = i.next();
+            const double first = match.captured(1).toDouble(), second = match.captured(2).toDouble();
+            ret.position = is_route ? position(second, first) : position(first, second);
+        }
+        /* it is in the middle of the picture */
+        if (!ret.position && *action == QLatin1StringView("place")) ret.position = view;
+    }
+    if (!ret.position) ret.position = find(site->places);
+    if (ret.position) return ret;
+
+    for (const char *name : site->texts) {
+        if (ret.text.isEmpty()) ret.text = value(name);
+    }
+    if (!view) view = find(site->views);
+    if (!view) {
+        /* #map=15/51.48/-3.18 or #15/51.48/-3.18 */
+        static const QRegularExpression expression(
+            QStringLiteral(R"((?:^|map=)\d{1,2}(?:\.\d{1,20})?/(-?\d{1,2}\.\d{1,20})/(-?\d{1,3}\.\d{1,20}))"));
+        const QRegularExpressionMatch match = expression.match(url.fragment());
+        if (match.hasMatch()) view = position(match.captured(1).toDouble(), match.captured(2).toDouble());
+    }
+    ret.position = view;
+    ret.is_view = view && !ret.text.isEmpty();
+    return ret;
+}
+
+}  // namespace
+
+std::optional<LinkedPlace> read_map_link(QStringView text) {
+    text = text.first(std::min(text.size(), max_link_length)).trimmed();
+    constexpr QStringView geo = u"geo:";
+    /* its text can have spaces */
+    if (text.startsWith(geo, Qt::CaseInsensitive)) return readGeoLink(text.sliced(geo.size()).trimmed());
+
+    for (qsizetype start = 0; start < text.size();) {
+        const auto end = std::find_if(text.begin() + start, text.end(), [](QChar c) { return c.isSpace(); });
+        const QStringView word = text.sliced(start, end - text.begin() - start);
+        const bool has_scheme =
+            word.startsWith(u"https://", Qt::CaseInsensitive) || word.startsWith(u"http://", Qt::CaseInsensitive);
+        const qsizetype slash = word.indexOf(u'/');
+        std::optional<LinkedPlace> ret;
+        if (word.startsWith(geo, Qt::CaseInsensitive))
+            ret = readGeoLink(word.sliced(geo.size()));
+        else if (has_scheme || (slash > 0 && findSite(word.first(slash).toString().toLower())))
+            ret = readSiteLink(QUrl(has_scheme ? word.toString() : u"https://" + word.toString()));
+        if (ret) {
+            if (ret->text.isEmpty())
+                ret->text = (text.first(start).toString() + text.sliced(start + word.size()).toString()).trimmed();
+            return ret;
+        }
+        start += word.size() + 1;
+    }
+    return std::nullopt;
+}
+
+#pragma endregion
