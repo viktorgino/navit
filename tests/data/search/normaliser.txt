@@ -1,0 +1,118 @@
+# English, and the ways to write an apostrophe
+St David's Road => st davids road
+St David’s Road => st davids road
+St David‘s Road => st davids road
+St David`s Road => st davids road
+St David´s Road => st davids road
+Marks & Spencer => marks spencer
+A470/A4042 (Junction 32) => a470 a4042 junction 32
+flat 2, 14 Mill-Lane => flat 2 14 mill lane
+# Welsh
+Tŷ Ddewi => ty ddewi
+Betws-y-Coed => betws y coed
+Rhodfa'r Môr => rhodfar mor
+LLANRHAEADR-YM-MOCHNANT => llanrhaeadr ym mochnant
+# German
+Straße des 17. Juni => strasse des 17 juni
+GROẞENHAIN => grossenhain
+Bürgermeister-Reuter-Str. 12a => burgermeister reuter str 12a
+Mu\u0308nchen => munchen
+# French
+Cœur-d’Alène => coeur dalene
+L'Haÿ-les-Roses => lhay les roses
+# Polish, Czech, Hungarian, Romanian
+Łódź, Świętokrzyska => lodz swietokrzyska
+Dvořákovo nábřeží => dvorakovo nabrezi
+Győr => gyor
+Țăndărei => tandarei
+# Danish, Norwegian, Icelandic, Croatian, Maltese
+Ærøskøbing => aeroskobing
+Tromsø => tromso
+Þingvellir og Seyðisfjörður => thingvellir og seydisfjordur
+Đakovo => dakovo
+Ħamrun => hamrun
+# Turkish
+İstanbul Caddesi => istanbul caddesi
+IĞDIR => igdir
+Iğdır => igdir
+Diyarbakır => diyarbakir
+# Vietnamese
+Đà Nẵng => da nang
+Hà Nội => ha noi
+# Hawaiian
+Hawaiʻi => hawaii
+# Greek: both forms of the small sigma are the same
+Αθήνα => αθηνα
+ΟΔΟΣ ΕΡΜΟΥ => οδοσ ερμου
+Οδός Ερμού => οδοσ ερμου
+# Russian, Ukrainian
+Йошкар-Ола => иошкар ола
+Орёл => орел
+ОРЕЛ => орел
+Київ => киів
+# Armenian, Georgian
+Երևան => երեւան
+ᲗᲑᲘᲚᲘᲡᲘ => თბილისი
+თბილისი => თბილისი
+# Hindi, Bengali, Tamil: their vowels are marks, and stay
+नई दिल्ली => नई दिल्ली
+\u092c\u095c\u094c\u0926\u093e => बड़ौदा
+কলকাতা => কলকাতা
+சென்னை => சென்னை
+# Arabic: short vowels, the forms of alef, a wider word
+القاهرة => القاهره
+مُحَمَّد => محمد
+أحمد => احمد
+إدارة => اداره
+آباد => اباد
+ٱلرياض => الرياض
+مصطفى => مصطفي
+شـــارع => شارع
+١٢ شارع => ١٢ شارع
+# Persian, with a character that separates letters but isn't seen
+می\u200cخواهم => می خواهم
+# Hebrew, with and without vowels
+יְרוּשָׁלַיִם => ירושלים
+ירושלים => ירושלים
+צ׳רצ׳יל => צרציל
+# Chinese: pairs, also for characters that need two units in UTF-16, and without the form of a character
+東京都 => 東京 京都
+京 => 京
+北京市朝阳区 => 北京 京市 市朝 朝阳 阳区
+𠮷野家 => 𠮷野 野家
+葛\U000E0100城市 => 葛城 城市
+# Japanese
+JR東京駅3丁目 => jr 東京 京駅 3 丁目
+代々木 => 代々 々木
+東京・大阪 => 東京 大阪
+ガーデン => ガー ーデ デン
+ｶﾞｰﾃﾞﾝ => ガー ーデ デン
+# Korean, the second one is taken apart
+서울특별시 => 서울 울특 특별 별시
+\u1109\u1165\u110b\u116e\u11af => 서울
+강남 대로 => 강남 대로
+# Thai, Lao, Khmer, Burmese
+เชียงใหม่ => เช ชี ีย ยง งใ ให หม ม่
+ถนน พระราม ๔ => ถน นน พร ระ ะร รา าม ๔
+ວຽງຈັນ => ວຽ ຽງ ງຈ ຈັ ັນ
+ភ្នំពេញ => ភ្ ្ន នំ ំព ពេ េញ
+ရန်ကုန် => ရန န် ်က ကု ုန န်
+# Other forms of letters and digits
+ＣＡＦＥ　１２ => cafe 12
+ﬁlling ① ½ => filling 1 1 2
+№ 5 => no 5
+Ⅳ => iv
+# Emoji and signs
+☕\uFE0F Café 🇬🇧 => cafe
+1\uFE0F\u20E3 => 1
+👨\u200D👩\u200D👧 =>
+!?&/()= =>
+\uFE0FTenby => tenby
+# What the index uses for itself can't be typed
+\uE0001234 \uE00112 => 1234 12
+"tenby" AND ten* => tenby and ten
+# Half a character, one that doesn't exist, and one that is newer than Unicode 15.0
+a\uD83Cb => a b
+a\uFFFFb => a b
+a\U00010D50b => a b
+a\u1C89b => a b

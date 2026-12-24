@@ -95,6 +95,8 @@ add_library(
     core/stop_position.h
     core/stop_position.cpp
     core/sun.cpp
+    core/text_normaliser.h
+    core/text_normaliser.cpp
     core/track_file.h
     core/track_file.cpp
     core/tracking.h
