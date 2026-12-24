@@ -413,7 +413,7 @@ QString RegionPackage::name(const QStringList &languages) const {
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
 
-bool RegionPackage::Routing::isFor(const VehicleProfile &vehicle) const {
+QString RegionPackage::Routing::profileFor(const VehicleProfile &vehicle) const {
     /* Valhalla doesn't know the others, for example horses */
     static constexpr std::pair<const char *, int> names[] = {
         {"car", AF_CAR},
@@ -425,9 +425,10 @@ bool RegionPackage::Routing::isFor(const VehicleProfile &vehicle) const {
         {"bicycle", AF_BIKE},
         {"pedestrian", int(AF_PEDESTRIAN)},
     };
-    return std::ranges::any_of(names, [&](const auto &entry) {
-        return (vehicle.flags & entry.second) && profiles.contains(QLatin1String(entry.first));
-    });
+    for (const auto &[name, flags] : names) {
+        if ((vehicle.flags & flags) && profiles.contains(QLatin1String(name))) return QLatin1String(name);
+    }
+    return {};
 }
 
 bool RegionPackage::isCompleteAt(const CoordRect &square) const {

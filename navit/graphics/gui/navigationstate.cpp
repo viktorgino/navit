@@ -46,6 +46,7 @@ void NavigationReader::read() {
             ret.seconds = state.progress.remainingTime / 10;
             ret.routeOutdated = state.outdated;
         }
+        ret.routeError = state.route->error;
     }
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     if (const Tracking *tracking = m_navit.get_tracking();
@@ -93,6 +94,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
     if (old.routeOutdated != m_state.routeOutdated) emit routeOutdatedChanged();
+    if (old.routeError != m_state.routeError) emit routeErrorChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);

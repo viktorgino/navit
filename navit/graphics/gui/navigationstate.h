@@ -20,6 +20,7 @@ struct NavigationSnapshot {
     int distance = -1;    /**< To the destination in meters, negative if there is no route */
     int seconds = -1;     /**< Remaining time, negative if there is no route */
     bool routeOutdated = false;
+    QString routeError;
     bool imperial = false;
     QString street;
 };
@@ -61,6 +62,8 @@ class NavigationState : public QObject {
     Q_PROPERTY(QString arrivalTime READ arrivalTime NOTIFY progressChanged)
     /** The maps were replaced and the new ones have no route, so the last one is still used. The driver should know. */
     Q_PROPERTY(bool routeOutdated READ isRouteOutdated NOTIFY routeOutdatedChanged)
+    /** Why there is no route, empty if there is nothing special to tell */
+    Q_PROPERTY(QString routeError READ routeError NOTIFY routeErrorChanged)
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
 
    public:
@@ -90,6 +93,7 @@ class NavigationState : public QObject {
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;
     bool isRouteOutdated() const { return m_state.routeOutdated; }
+    QString routeError() const { return m_state.routeError; }
     QString currentStreet() const { return m_state.street; }
 
     /** All instructions up to the destination, with the distances from the current position. This isn't a property,
@@ -105,6 +109,7 @@ class NavigationState : public QObject {
     void nextTurnChanged();
     void progressChanged();
     void routeOutdatedChanged();
+    void routeErrorChanged();
     void currentStreetChanged();
 
    private:

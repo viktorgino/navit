@@ -235,7 +235,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Everything that a calculation needs, it doesn't depend on the router any more then */
     struct Task;
     Task makeTask(bool startOver);
-    std::shared_ptr<RoutingBackend> chooseBackend(const RouteRequest &request) const;
+    /** @param[out] error Why there is probably no route, for the user. Not changed if there may be one. */
+    std::shared_ptr<RoutingBackend> chooseBackend(const RouteRequest &request, QString &error) const;
     struct MoreRoutes;
     struct Calculated;
     /** @brief Calculate a route on any thread. It isn't complete if it was canceled. */

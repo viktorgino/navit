@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make town.tar and streets.tar, the routing data of the invented places in town.osm and streets.osm.
+"""Make the .tar files, which are the routing data of the invented places in the .osm files with the same names.
 
 It needs the programs of Valhalla, which can be installed in a virtual environment. That has to be active, so that
 they are in PATH:
@@ -89,9 +89,24 @@ def to_pbf(osm):
             + packed(3, [value for _, value in tags])
             + packed(8, differences([int(nd.get("ref")) for nd in way.findall("nd")])),
         )
+    relations = b""
+    for relation in osm.findall("relation"):
+        tags = [(text(tag.get("k")), text(tag.get("v"))) for tag in relation.findall("tag")]
+        members = relation.findall("member")
+        relations += field(
+            4,
+            field(1, int(relation.get("id")))
+            + packed(2, [key for key, _ in tags])
+            + packed(3, [value for _, value in tags])
+            + packed(8, [text(member.get("role")) for member in members])
+            + packed(9, differences([int(member.get("ref")) for member in members]))
+            + packed(10, [["node", "way", "relation"].index(member.get("type")) for member in members]),
+        )
     header = field(4, "OsmSchema-V0.6") + field(4, "DenseNodes")
     data = field(1, b"".join(field(1, value) for value in texts))
     data += field(2, field(2, dense)) + field(2, ways)
+    if relations:
+        data += field(2, relations)
     return blob("OSMHeader", header) + blob("OSMData", data)
 
 
@@ -138,7 +153,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in ("town", "streets"):
+for name in ("town", "streets", "junctions"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

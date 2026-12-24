@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <span>
 #include <utility>
 
 #include <QMetaObject>
@@ -24,11 +25,26 @@ constexpr int kReturnToChosen = 20;
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
 
+/** @brief Why there is no route in any of the data. The one with the vehicle can tell best what is missing. */
+QString reason_against(
+    const std::vector<std::shared_ptr<RoutingBackend>> &backends, const VehicleProfile &profile,
+    const std::vector<GeoCoord> &places) {
+    QString ret;
+    for (const std::shared_ptr<RoutingBackend> &backend : backends) {
+        const QString reason = backend->reasonAgainst(profile, places);
+        if (reason.isEmpty()) continue;
+        if (backend->covers(std::span(places).first(1))) return reason;
+        if (ret.isEmpty()) ret = reason;
+    }
+    return ret;
+}
+
 }  // namespace
 
 struct Router::Task {
     std::shared_ptr<RoutingBackend> backend;
     RoutingBackend::Task task;
+    QString error = {}; /**< Why there is probably no route, for the user */
 };
 
 struct Router::MoreRoutes {
@@ -312,16 +328,19 @@ void Router::computeSync() {
     applyRoute(calculate(makeTask(true), nullptr), false);
 }
 
-std::shared_ptr<RoutingBackend> Router::chooseBackend(const RouteRequest &request) const {
+std::shared_ptr<RoutingBackend> Router::chooseBackend(const RouteRequest &request, QString &error) const {
+    std::vector<Map> maps = m_maps.maps(MapUse::Route);
     if (!m_backends.empty()) {
         std::vector<GeoCoord> places;
         for (const Point2i &point : request.points()) places.push_back(to_geo(request.pro, point));
         for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
             if (backend->hasProfile(request.profile) && backend->covers(places)) return backend;
         }
+        /* our own one can have a route everywhere */
+        if (maps.empty()) error = reason_against(m_backends, request.profile, places);
     }
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
-    return std::make_shared<GraphRouting>(m_maps.maps(MapUse::Route));
+    return std::make_shared<GraphRouting>(std::move(maps));
 }
 
 /** The next route starts at the current position */
@@ -340,13 +359,15 @@ Router::Task Router::makeTask(bool startOver) {
         .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
         .wantsMore = wantsAlternatives(),
     };
-    std::shared_ptr<RoutingBackend> backend = chooseBackend(task.request);
-    return {.backend = std::move(backend), .task = std::move(task)};
+    Task ret{.backend = nullptr, .task = std::move(task)};
+    ret.backend = chooseBackend(ret.task.request, ret.error);
+    return ret;
 }
 
 Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *canceled) {
     RoutingBackend::Answer answer = task.backend->calculate(task.task, canceled);
     if (canceled && canceled->load(std::memory_order_relaxed)) return {};
+    if (answer.route.status == RouteStatus::NotFound && answer.route.error.isEmpty()) answer.route.error = task.error;
     Calculated ret{.route = prepare(std::move(answer.route)), .kept = std::move(answer.kept), .alternatives = {}};
     if (task.task.wantsMore) ret.alternatives = {.backend = task.backend, .routes = std::move(answer.more)};
     return ret;

@@ -55,8 +55,10 @@ struct RegionPackage {
         bool joins = false;    /**< Whether the data continues in other regions with the same #dataset */
         QVersionNumber engine; /**< The version of Valhalla that made it */
 
+        /** @return The one of the #profiles for a vehicle. Empty if it doesn't have all of its streets. */
+        QString profileFor(const VehicleProfile &vehicle) const;
         /** @brief Whether it has all streets for a vehicle, see #profiles */
-        bool isFor(const VehicleProfile &vehicle) const;
+        bool isFor(const VehicleProfile &vehicle) const { return !profileFor(vehicle).isEmpty(); }
     };
     /** Who has to be named because of the licence of the data */
     struct Attribution {

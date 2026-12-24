@@ -90,6 +90,10 @@ class StreetTiles {
      * @return Nothing if there is no such edge, or if it isn't a street: the shortcuts are other ones once more
      */
     std::optional<Direction> streetOf(std::uint64_t edge) const;
+    /** @return The edge of Valhalla for a direction of a street, the opposite of streetOf() */
+    std::optional<std::uint64_t> edgeOf(const Direction &street) const;
+    /** @brief The streets that begin where another one ends, one of them is the way back */
+    std::vector<Direction> streetsAfter(const Direction &street) const;
     /** @param street A number from read() or streetOf(). Everything else gives nothing. */
     std::optional<TileStreet> find(std::uint64_t street) const;
 
@@ -106,4 +110,5 @@ class StreetTiles {
     std::unordered_map<std::uint32_t, const StreetTile *> m_numbers;
 
     const StreetTile *tileOf(std::uint64_t number) const;
+    std::optional<std::uint64_t> oppositeOf(const StreetTile &tile, std::uint64_t edge) const;
 };

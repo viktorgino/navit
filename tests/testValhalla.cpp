@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "NavitRoutingPlugin.h"
+#include "core/geometry.h"
+#include "core/map_set.h"
 #include "core/plugin_registry.h"
 
 namespace {
@@ -42,6 +44,48 @@ double distance(const GeoCoord &a, const GeoCoord &b) {
 double length(const std::vector<GeoCoord> &line) {
     double ret = 0;
     for (std::size_t i = 1; i < line.size(); i++) ret += distance(line[i - 1], line[i]);
+    return ret;
+}
+
+/** The names of the streets in their order, without the ones that have no name */
+QStringList names(const NavitRoutingData &data, const RoutingAnswer &answer) {
+    QStringList ret;
+    const auto reader = data.streets()->read(std::nullopt);
+    for (const RoutedStreet &street : answer.streets) {
+        if (!reader->find(street.street.street)) return {"a street that doesn't exist"};
+        const QString name = MapItem(*reader).text(attr_street_name);
+        if (!name.isEmpty() && (ret.isEmpty() || ret.back() != name)) ret << name;
+    }
+    return ret;
+}
+
+/** The corners of the streets, and where the route begins and ends */
+std::vector<GeoCoord> line(const NavitRoutingData &data, const RoutingAnswer &answer) {
+    std::vector<GeoCoord> ret;
+    const auto reader = data.streets()->read(std::nullopt);
+    for (const RoutedStreet &street : answer.streets) {
+        if (!reader->find(street.street.street)) return {};
+        const std::span<const Point2i> coords = reader->coords();
+        PointList points(coords.begin(), coords.end());
+        if (street.street.direction < 0) std::ranges::reverse(points);
+        /* all streets of the town are straight, or have two parts that are equal */
+        const double length = polyline_length(projection_mg, points);
+        double before = 0;
+        const auto add = [&](double x, double y) {
+            const GeoCoord point = to_geo(projection_mg, {qRound(x), qRound(y)});
+            if (ret.empty() || distance(ret.back(), point) > 1) ret.push_back(point);
+        };
+        for (std::size_t i = 1; i < points.size(); i++) {
+            const Point2i a = points[i - 1], b = points[i];
+            const double part = map_distance(projection_mg, a, b) / length;
+            const double begin = std::max((street.begin - before) / part, 0.),
+                         end = std::min((street.end - before) / part, 1.);
+            before += part;
+            if (begin > end) continue;
+            add(a.x + begin * (b.x - a.x), a.y + begin * (b.y - a.y));
+            add(a.x + end * (b.x - a.x), a.y + end * (b.y - a.y));
+        }
+    }
     return ret;
 }
 
@@ -147,15 +191,16 @@ void TestValhalla::calculates() {
     QCOMPARE(answer.error, QString());
     QCOMPARE(answer.status, Status::Done);
     QCOMPARE(
-        answer.streets,
+        names(*m_town, answer),
         QStringList({"Harbour Road", "Station Road", "Main Street", QString::fromUtf8("Rue de l'Église")}));
     const std::vector<GeoCoord> corners{harbour_west, {45.09, -30.01}, {45.10, -30.01}, {45.10, -29.99}, church_north};
     QVERIFY2(nearly_equal(answer.length, length(corners)), qPrintable(QString::number(answer.length)));
-    QVERIFY2(nearly_equal(length(answer.line), length(corners)), qPrintable(QString::number(length(answer.line))));
-    QVERIFY(distance(answer.line.front(), harbour_west) < 5);
-    QVERIFY(distance(answer.line.back(), church_north) < 5);
+    const std::vector<GeoCoord> way = line(*m_town, answer);
+    QVERIFY2(nearly_equal(length(way), length(corners)), qPrintable(QString::number(length(way))));
+    QVERIFY(distance(way.front(), harbour_west) < 5);
+    QVERIFY(distance(way.back(), church_north) < 5);
     for (const GeoCoord &corner : corners) {
-        QVERIFY(std::ranges::any_of(answer.line, [&](const GeoCoord &point) { return distance(point, corner) < 5; }));
+        QVERIFY(std::ranges::any_of(way, [&](const GeoCoord &point) { return distance(point, corner) < 5; }));
     }
     /* between 30 and 60 km/h on average */
     const double speed = answer.length / answer.duration * 3.6;
@@ -165,7 +210,7 @@ void TestValhalla::calculates() {
 void TestValhalla::respectsOneWayStreets() {
     const RoutingAnswer answer = m_town->calculate({{church_north, harbour_west}});
     QCOMPARE(answer.status, Status::Done);
-    QCOMPARE(answer.streets, QStringList({QString::fromUtf8("Rue de l'Église"), "Mill Lane", "Harbour Road"}));
+    QCOMPARE(names(*m_town, answer), QStringList({QString::fromUtf8("Rue de l'Église"), "Mill Lane", "Harbour Road"}));
     const double expected = length({church_north, {45.10, -29.99}, {45.09, -30.01}, harbour_west});
     QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
 }
@@ -194,9 +239,10 @@ void TestValhalla::goesThroughPlaces() {
     QCOMPARE(answer.error, QString());
     QCOMPARE(answer.status, Status::Done);
     QVERIFY2(nearly_equal(answer.length, length(expected)), qPrintable(QString::number(answer.length)));
-    QVERIFY2(nearly_equal(length(answer.line), length(expected)), qPrintable(QString::number(length(answer.line))));
-    QVERIFY(distance(answer.line.front(), expected.front()) < 5);
-    QVERIFY(distance(answer.line.back(), expected.back()) < 5);
+    const std::vector<GeoCoord> way = line(*m_town, answer);
+    QVERIFY2(nearly_equal(length(way), length(expected)), qPrintable(QString::number(length(way))));
+    QVERIFY(distance(way.front(), expected.front()) < 5);
+    QVERIFY(distance(way.back(), expected.back()) < 5);
 }
 
 void TestValhalla::describesProblems_data() {
@@ -226,7 +272,7 @@ void TestValhalla::describesProblems() {
     const RoutingAnswer answer = m_town->calculate({{start, destination}, profile});
     QCOMPARE(answer.status, Status::Failed);
     QTEST(answer.error, "error");
-    QVERIFY(answer.line.empty());
+    QVERIFY(answer.streets.empty());
 }
 
 void TestValhalla::needsTwoPlaces() {
@@ -243,11 +289,11 @@ void TestValhalla::goesOnAfterErrors() {
     QCOMPARE(m_town->calculate({{harbour_west, island_west}}).status, Status::Failed);
     QCOMPARE(
         m_town->calculate({{harbour_west, island_west, church_north}}).error, "There is no route to the destination.");
-    QCOMPARE(m_town->calculate({{island_east, island_west}}).streets, QStringList("Island Road"));
+    QCOMPARE(names(*m_town, m_town->calculate({{island_east, island_west}})), QStringList("Island Road"));
     const RoutingAnswer after = m_town->calculate({{harbour_west, church_north}});
     QCOMPARE(after.status, Status::Done);
     QCOMPARE(after.length, before.length);
-    QCOMPARE(after.streets, before.streets);
+    QCOMPARE(names(*m_town, after), names(*m_town, before));
 }
 
 void TestValhalla::cancels() {
@@ -255,7 +301,7 @@ void TestValhalla::cancels() {
     const RoutingAnswer answer = m_town->calculate({{harbour_west, church_north}}, &canceled);
     QCOMPARE(answer.status, Status::Canceled);
     QCOMPARE(answer.error, QString());
-    QVERIFY(answer.line.empty());
+    QVERIFY(answer.streets.empty());
 
     canceled = false;
     QCOMPARE(m_town->calculate({{harbour_west, church_north}}, &canceled).status, Status::Done);
@@ -288,7 +334,8 @@ void TestValhalla::worksInTwoThreads() {
         const RoutingAnswer expected = m_town->calculate({{start, destination}});
         for (int i = 0; i < count; i++) {
             const RoutingAnswer answer = m_town->calculate({{start, destination}});
-            if (answer.status == Status::Done && answer.length == expected.length && answer.streets == expected.streets)
+            if (answer.status == Status::Done && answer.length == expected.length &&
+                names(*m_town, answer) == names(*m_town, expected))
                 right++;
         }
     };
@@ -440,11 +487,11 @@ void TestValhalla::realData() {
 
     const RoutingDataInfo info = data->info();
     qInfo().noquote() << QStringLiteral(
-                             "%1 km, %2 min, %3 points; open %4 ms (%5 tiles, version %6, dataset %7), first %8 ms, "
+                             "%1 km, %2 min, %3 streets; open %4 ms (%5 tiles, version %6, dataset %7), first %8 ms, "
                              "again %9 ms, ")
                              .arg(answer.length / 1000, 0, 'f', 3)
                              .arg(answer.duration / 60, 0, 'f', 1)
-                             .arg(answer.line.size())
+                             .arg(answer.streets.size())
                              .arg(opened, 0, 'f', 1)
                              .arg(info.tiles)
                              .arg(info.version)

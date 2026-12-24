@@ -98,8 +98,8 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
   Avoids traffic jams and closed roads. It needs a plugin for the traffic information.
 
 ``NAVIT_ENABLE_VALHALLA``
-  Builds the plugin for the routing data of map packages, see `Routes with Valhalla`_. Navit gets the street of the
-  position from it. It can also calculate routes, but nothing uses that yet.
+  Builds the plugin for the routing data of map packages, see `Routes with Valhalla`_. Navit gets the routes and the
+  street of the position from it.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.

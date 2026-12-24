@@ -31,10 +31,7 @@ class StreetReader : public ItemReader {
         return Step::Busy;
     }
 
-    bool find(ItemId id) override {
-        const auto high = static_cast<std::uint64_t>(static_cast<std::uint32_t>(id.hi));
-        return open(high << 32 | static_cast<std::uint32_t>(id.lo));
-    }
+    bool find(ItemId id) override { return open(StreetDriver::streetOf(id)); }
 
     std::span<const Point2i> coords() override { return m_points; }
 

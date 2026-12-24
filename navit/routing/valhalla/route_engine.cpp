@@ -1,6 +1,7 @@
 #include "route_engine.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <format>
 #include <functional>
@@ -13,7 +14,6 @@
 #include <valhalla/baldr/graphreader.h>
 #include <valhalla/exceptions.h>
 #include <valhalla/loki/worker.h>
-#include <valhalla/midgard/encoded.h>
 #include <valhalla/midgard/pointll.h>
 #include <valhalla/proto/api.pb.h>
 #include <valhalla/thor/worker.h>
@@ -105,13 +105,18 @@ struct Canceled {};
 /* The numbers of the errors in src/exceptions.cc */
 constexpr unsigned too_far = 154, no_street = 171, no_route = 442;
 
-std::string make_request(const std::vector<RouteEngine::Coordinate> &places, const std::string &costing) {
+std::string make_request(const RouteEngine::Request &request) {
     std::string locations;
-    for (const auto &[lat, lng] : places) {
-        if (!locations.empty()) locations += ',';
-        locations += std::format(R"({{"lat":{:.7f},"lon":{:.7f}}})", lat, lng);
+    for (const auto &[lat, lng] : request.places) {
+        const bool is_start = locations.empty();
+        if (!is_start) locations += ',';
+        locations += std::format(R"({{"lat":{:.7f},"lon":{:.7f})", lat, lng);
+        if (is_start && request.heading) locations += std::format(R"(,"heading":{})", *request.heading);
+        locations += '}';
     }
-    return std::format(R"({{"costing":"{}","locations":[{}],"directions_type":"none"}})", costing, locations);
+    return std::format(
+        R"({{"costing":"{0}","costing_options":{{"{0}":{1}}},"locations":[{2}],"directions_type":"none"}})",
+        request.costing, request.options, locations);
 }
 
 valhalla::midgard::PointLL position(const valhalla::PathEdge &edge) { return {edge.ll().lng(), edge.ll().lat()}; }
@@ -146,9 +151,63 @@ class StopStreets {
     google::protobuf::RepeatedPtrField<valhalla::PathEdge> m_rest; /**< At the points that weren't used yet */
 };
 
+/**
+ * @brief Begins the route on the streets where the vehicle is, instead of the ones that Valhalla has found
+ *
+ * It would also take the other side of the road, or another street at a junction.
+ */
+class StartStreets {
+   public:
+    using Edges = google::protobuf::RepeatedPtrField<valhalla::PathEdge>;
+
+    StartStreets(valhalla::Location &location, const std::vector<RouteEngine::Start> &starts) {
+        if (starts.empty()) return;
+        Edges edges;
+        for (const RouteEngine::Start &start : starts) {
+            valhalla::PathEdge &edge = *edges.Add();
+            edge.set_graph_id(start.edge);
+            edge.set_percent_along(start.begin);
+            edge.mutable_ll()->set_lat(start.place.first);
+            edge.mutable_ll()->set_lng(start.place.second);
+            /* Not end_node, also if it is there: Valhalla leaves these out as long as there is another one. At a
+             * junction that would be the opposite direction, so the vehicle would always turn around. */
+            edge.set_begin_node(start.begin <= 0);
+            /* The distance to the place in meters. thor_worker_t::adjust_locations() makes seconds from it, ten times
+             * the square of it. */
+            edge.set_distance(std::sqrt(start.cost / 10));
+            for (const valhalla::PathEdge &found : location.correlation().edges()) {
+                if (found.graph_id() == start.edge && is_connected(found, location, false)) m_is_connected = true;
+            }
+        }
+        m_found.Swap(location.mutable_correlation()->mutable_edges());
+        location.mutable_correlation()->mutable_edges()->Swap(&edges);
+    }
+
+    /** Whether many junctions can be reached from a street, or if `arrive` is set, whether it can be reached from many
+     */
+    static bool is_connected(const valhalla::PathEdge &edge, const valhalla::Location &location, bool arrive) {
+        return arrive ? std::cmp_greater_equal(edge.inbound_reach(), location.minimum_inbound_reachability())
+                      : std::cmp_greater_equal(edge.outbound_reach(), location.minimum_outbound_reachability());
+    }
+
+    /** @return `false` if that was done already, or if there is no route because of something else */
+    bool useFound(valhalla::Location &location) {
+        if (m_is_connected || m_found.empty()) return false;
+        location.mutable_correlation()->mutable_edges()->Swap(&m_found);
+        m_found.Clear();
+        return true;
+    }
+
+   private:
+    Edges m_found;
+    bool m_is_connected = false;
+};
+
 /** Find the way through all places, after loki has found the streets near them */
-void find_route(valhalla::thor::thor_worker_t &thor, valhalla::Api &api) {
+void find_route(
+    valhalla::thor::thor_worker_t &thor, valhalla::Api &api, const std::vector<RouteEngine::Start> &starts) {
     auto &locations = *api.mutable_options()->mutable_locations();
+    StartStreets start_streets(*locations.Mutable(0), starts);
     const int last = locations.size() - 1;
     std::vector<StopStreets> stops;
     for (int i = 1; i < last; i++) stops.emplace_back(*locations.Mutable(i));
@@ -159,49 +218,69 @@ void find_route(valhalla::thor::thor_worker_t &thor, valhalla::Api &api) {
         valhalla::Location &location = *locations.Mutable(number);
         const auto &streets = location.correlation().edges();
         const bool connected = std::any_of(streets.begin(), streets.end(), [&](const valhalla::PathEdge &edge) {
-            return arrive ? std::cmp_greater_equal(edge.inbound_reach(), location.minimum_inbound_reachability())
-                          : std::cmp_greater_equal(edge.outbound_reach(), location.minimum_outbound_reachability());
+            return StartStreets::is_connected(edge, location, arrive);
         });
         return !connected && stops[number - 1].useNext(location);
     };
     while (true) {
+        const google::protobuf::RepeatedPtrField<valhalla::Location> found = locations;
         try {
             thor.route(api);
             return;
         } catch (const valhalla::valhalla_exception_t &error) {
             if (error.code != no_route) throw;
+            /* it has changed the distances, and would do that again */
+            locations = found;
             /* the parts before the one without a route are there already */
             const int part = api.trip().routes().empty() ? 0 : api.trip().routes(0).legs_size();
             const bool start = change(part, false);
             const bool destination = change(part + 1, true);
-            if (!start && !destination) throw;
+            if (!start && !destination && (part > 0 || !start_streets.useFound(*locations.Mutable(0)))) throw;
         }
         thor.cleanup();
         api.clear_trip();
     }
 }
 
+std::string towards(const valhalla::TripLeg::Edge &edge) {
+    std::string ret;
+    const auto add = [&ret](const auto &places) {
+        for (const valhalla::TripSignElement &place : places) ret += (ret.empty() ? "" : ";") + place.text();
+    };
+    add(edge.sign().exit_toward_locations());
+    if (ret.empty()) add(edge.sign().guide_toward_locations());
+    return ret;
+}
+
 void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
+    const valhalla::LatLng *last = nullptr;
+    int number = 0;
     for (const valhalla::TripLeg &leg : trip.routes(0).legs()) {
-        const auto line = valhalla::midgard::decode<std::vector<valhalla::midgard::PointLL>>(leg.shape());
-        if (!line.empty() && !result.line.empty()) {
-            /* better no route than one with a gap */
-            const auto &[lat, lng] = result.line.back();
-            if (line.front().Distance({lng, lat}) > 5) throw std::runtime_error("The parts of the route don't meet");
+        if (leg.location().empty() || leg.node_size() < 2) throw std::runtime_error("A part of the route is empty");
+        const auto place = [](const valhalla::LatLng &ll) { return valhalla::midgard::PointLL(ll.lng(), ll.lat()); };
+        const valhalla::LatLng &start = leg.location().begin()->correlation().projected_ll();
+        /* better no route than one with a gap */
+        if (last && place(start).Distance(place(*last)) > 5)
+            throw std::runtime_error("The parts of the route don't meet");
+        last = &leg.location().rbegin()->correlation().projected_ll();
+        for (int i = 0; i + 1 < leg.node_size(); i++) {
+            /* the time for a junction is part of the edge behind it */
+            const auto &cost = leg.node(i).cost(), &next = leg.node(i + 1).cost();
+            const valhalla::TripLeg::Edge &edge = leg.node(i).edge();
+            result.edges.push_back({
+                .id = edge.id(),
+                .begin = edge.source_along_edge(),
+                .end = edge.target_along_edge(),
+                .leg = number,
+                .duration =
+                    next.elapsed_cost().seconds() - cost.elapsed_cost().seconds() - cost.transition_cost().seconds(),
+                .waiting = next.transition_cost().seconds(),
+                .towards = towards(edge),
+            });
+            result.length += static_cast<double>(edge.length_km()) * 1000;
         }
-        for (const auto &point : line) {
-            const RouteEngine::Coordinate coordinate(point.lat(), point.lng());
-            /* the end of a leg is also the start of the next one */
-            if (result.line.empty() || result.line.back() != coordinate) result.line.push_back(coordinate);
-        }
-        for (const valhalla::TripLeg::Node &node : leg.node()) {
-            if (!node.has_edge()) continue;
-            result.length += static_cast<double>(node.edge().length_km()) * 1000;
-            if (node.edge().name().empty()) continue;
-            const std::string &name = node.edge().name(0).value();
-            if (result.streets.empty() || result.streets.back() != name) result.streets.push_back(name);
-        }
-        if (!leg.node().empty()) result.duration += leg.node().rbegin()->cost().elapsed_cost().seconds();
+        result.duration += leg.node().rbegin()->cost().elapsed_cost().seconds();
+        number++;
     }
 }
 
@@ -225,8 +304,7 @@ RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
 
 RouteEngine::~RouteEngine() = default;
 
-RouteEngine::Result RouteEngine::calculate(
-    const std::vector<Coordinate> &places, const std::string &costing, const std::function<bool()> &canceled) {
+RouteEngine::Result RouteEngine::calculate(const Request &request, const std::function<bool()> &canceled) {
     const std::function<void()> interrupt = [&canceled] {
         if (canceled && canceled()) throw Canceled();
     };
@@ -236,10 +314,10 @@ RouteEngine::Result RouteEngine::calculate(
         m_workers->loki.set_interrupt(&interrupt);
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
-        valhalla::ParseApi(make_request(places, costing), valhalla::Options::route, api);
+        valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
         m_workers->loki.route(api);
         interrupt();
-        find_route(m_workers->thor, api);
+        find_route(m_workers->thor, api, request.starts);
         read_trip(api.trip(), ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {

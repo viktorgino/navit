@@ -66,6 +66,8 @@ add_library(
     core/indexed_heap.h
     core/graph_routing.h
     core/graph_routing.cpp
+    core/package_routing.h
+    core/package_routing.cpp
     core/route.h
     core/route.cpp
     core/route_alternatives.h

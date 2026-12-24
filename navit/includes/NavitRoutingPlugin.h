@@ -11,6 +11,7 @@
 
 #include "core/geo_coord.h"
 #include "core/map_driver.h"
+#include "core/route_options.h"
 
 /** What is known about a file with routing data, from the manifest of its package */
 struct RoutingDataOptions {
@@ -28,9 +29,45 @@ struct RoutingDataInfo {
     int tiles = 0;
 };
 
+/** A street of NavitRoutingData::streets(), and where the vehicle drives on it */
+struct DirectedStreet {
+    ItemId street;
+    int direction = 1; /**< 1 like the street, -1 against it */
+
+    bool operator==(const DirectedStreet &) const = default;
+};
+
 struct RoutingQuery {
+    struct Start {
+        DirectedStreet street;
+        double cost = 0; /**< How many seconds longer another way can take before this one is used */
+    };
+
     std::vector<GeoCoord> places; /**< The start, the places on the way and the destination */
     QString profile = QStringLiteral("car");
+    /** The streets where the vehicle is. The start is on the one with the best route. If they are empty or have no
+     * route, it is on the street that is the closest one to the first place. */
+    std::vector<Start> starts = {};
+    /** Where the vehicle drives to in degrees, only for the closest street. The other ones are used if there is no
+     * route. */
+    std::optional<int> heading = std::nullopt;
+    RoadKinds avoid = {};  /**< Only a wish. The data has no RoadKind::Seasonal. */
+    bool shortest = false; /**< Instead of the fastest route, only for vehicles with an engine */
+    double height = 0;     /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
+    double width = 0;
+    double length = 0;
+    double weight = 0;      /**< In tons */
+    double axle_weight = 0; /**< In tons */
+};
+
+/** A street of a route, or a part of it */
+struct RoutedStreet {
+    DirectedStreet street;
+    double begin = 0, end = 1; /**< The part that is used, from 0 to 1 in the direction of the route */
+    int leg = 0;               /**< The first one leads to the second one of RoutingQuery::places */
+    double duration = 0;       /**< In seconds */
+    double waiting = 0;        /**< How much time the junction at its end takes in addition, in seconds */
+    QString destination;       /**< What is on the signs, several places have a ';' between them */
 };
 
 struct RoutingAnswer {
@@ -41,11 +78,11 @@ struct RoutingAnswer {
     };
 
     Status status = Status::Failed;
-    QString error;              /**< Why there is no route, for the user */
-    double length = 0;          /**< In meters */
-    double duration = 0;        /**< In seconds */
-    std::vector<GeoCoord> line; /**< Begins and ends on the streets, not exactly at the places */
-    QStringList streets;        /**< The names of the streets in their order, without the ones that have no name */
+    QString error;       /**< Why there is no route, for the user */
+    double length = 0;   /**< In meters */
+    double duration = 0; /**< In seconds */
+    /** In the order of the way. Each leg has at least one, and begins where the last one ends. */
+    std::vector<RoutedStreet> streets;
 };
 
 /** @brief An open file with routing data. Can be used by several threads at the same time. */
@@ -58,6 +95,13 @@ class NavitRoutingData {
      * They are the ones that the routes are made of. Exists as long as this, `nullptr` if the plugin doesn't have it.
      */
     virtual const MapDriver *streets() const { return nullptr; }
+
+    /**
+     * @brief The streets that begin where another one ends, also if no vehicle may drive there
+     *
+     * The same street into the other direction is one of them. Empty if there is no such street.
+     */
+    virtual std::vector<DirectedStreet> streetsAfter(const DirectedStreet &street) const = 0;
 
     virtual RoutingDataInfo info() const = 0;
     /**
@@ -84,5 +128,5 @@ class NavitRoutingFactory {
      */
     virtual std::unique_ptr<NavitRoutingData> open(const RoutingDataOptions &options, QString *error) = 0;
 };
-#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/1"
+#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/2"
 Q_DECLARE_INTERFACE(NavitRoutingFactory, NavitRoutingFactory_iid)

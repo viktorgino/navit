@@ -25,16 +25,27 @@ The path of the folder is enough, Navit finds the files in it:
 
 The plugin ``map_pmtiles`` has to be in the list ``plugins``. The list of maps in the settings shows the name of the region.
 
-**A package is drawn, and shows on which street you are.** Navit checks whether the file for the search is there, but can't
-use it yet, and doesn't calculate routes with a package either. For these you also need a binfile of the same region. Then
-both are drawn on top of each other. If you only want to use the package, switch the binfile off in the settings, or with
-``"enabled": false`` in ``navit.json``. There are no routes and no search then.
+**A package is drawn, shows on which street you are, and has routes.** Navit checks whether the file for the search is
+there, but can't use it yet. For that you also need a binfile of the same region. Then both are drawn on top of each other.
+If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in
+``navit.json``. There is no search then.
+
+Routes
+~~~~~~
+They need ``routing.tar``, and the plugin ``routing_valhalla`` in the list ``plugins``. That is only there if Navit was
+built with it, see `Routes with Valhalla`_.
+
+A route is calculated with a package if the start, the destination and all stops are in its ``area``, and if the
+``profiles`` in its manifest have this kind of vehicle. Otherwise Navit uses the binfiles, a route is never put together
+from both. If there are only packages, Navit says what is missing, for example "The destination is outside of Wales.".
+
+The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
+isn't avoided. There is only one route to choose from.
 
 The current street
 ~~~~~~~~~~~~~~~~~~
 The name of the current street, its speed limit and the traffic information need the streets of ``routing.tar``, and
-the plugin ``routing_valhalla`` in the list ``plugins``. That is only there if Navit was built with it, see
-`Routes with Valhalla`_. Without it a package is only drawn.
+the plugin ``routing_valhalla``. Without it a package is only drawn.
 
 If there are other maps too, the streets are only taken from one of them at the same time:
 
