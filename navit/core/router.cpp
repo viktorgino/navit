@@ -658,9 +658,20 @@ int Router::destinationReached() const {
     const RouteSegment &legEnd = *std::prev(nextLeg);
     if (legEnd.coords.empty()) return 0;
 
+    /* The last street can be a very short one, some maps have a new one at each junction. So it is also reached from
+     * the streets before it if there is nothing to do between them. */
+    const auto isOnLastWay = [&] {
+        if (!m_progress.onRoute) return false;
+        const RouteResult &route = *m_locator->route();
+        const int driven = route.totalDistance - m_progress.remainingDistance;
+        if (legEnd.distanceTo + legEnd.length - driven > m_destinationDistance) return false;
+        const std::vector<const RouteManeuver *> next = route.maneuversAhead(m_progress, 1);
+        return !next.empty() &&
+               (next[0]->action == ManeuverAction::Waypoint || next[0]->action == ManeuverAction::Arrive);
+    };
     /* the streets of other maps can't be compared, the vehicle follows the old route until there is a new one then */
     if (m_position->street && find_map(m_locator->route()->maps, m_position->street->map) &&
-        *m_position->street != legEnd.item)
+        *m_position->street != legEnd.item && !isOnLastWay())
         return 0;
 
     const Point2i dstProjected = legEnd.coords.back();

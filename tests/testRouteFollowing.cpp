@@ -610,6 +610,43 @@ class TestRouteFollowing : public QObject {
         QCOMPARE(car.routes, 5);
     }
 
+    /** Some maps have a new street at each junction, so the last one can be too short for a position on it */
+    void arrivesInAShortStreet() {
+        const MapCollection maps = openMap(
+            {{"One", {{0, 0}, {0, 500}}},
+             {"One", {{0, 500}, {0, 504}}},
+             {"Two", {{0, 504}, {0, 1000}}},
+             {"Two", {{0, 1000}, {0, 1003}}},
+             {"Two", {{0, 1003}, {0, 1500}}},
+             {"Side", {{0, 1003}, {300, 1003}}}});
+        Car car(maps, this->car());
+        const auto goTo = [&](const std::vector<Place> &places) {
+            car.start(on_map({0, 10}), 0, on_map(places.back()));
+            std::vector<RouteWaypoint> stops;
+            for (const Place &place : places) stops.push_back({on_map(place), projection_mg, {}});
+            car.router.setDestinations(stops, false);
+        };
+        /* passed at 90 km/h, no position is on the 4 m */
+        goTo({{0, 502}, {0, 1001}});
+        int north = 10;
+        for (; !car.router.destinationReached() && north < 1000; north += 25) car.drive({0, double(north)}, 0, 25);
+        QCOMPARE(car.router.destinationReached(), 1);
+        QVERIFY(north > 460 && north < 540);
+        car.router.removeWaypoint(false);
+        for (; !car.router.destinationReached() && north < 1400; north += 25) car.drive({0, double(north)}, 0, 25);
+        QCOMPARE(car.router.destinationReached(), 2);
+        QVERIFY(north > 950 && north < 1050);
+
+        /* not before the last turn, the driver doesn't know the way there yet */
+        goTo({{20, 1003}});
+        for (north = 10; north < 1000; north += 10) {
+            car.drive({0, double(north)}, 0);
+            QCOMPARE(car.router.destinationReached(), 0);
+        }
+        car.drive({12, 1003}, 90);
+        QCOMPARE(car.router.destinationReached(), 2);
+    }
+
     /** A calculation that takes longer than the time between two positions is finished, and used from where the vehicle
      * is then */
     void finishesALongCalculation() {
