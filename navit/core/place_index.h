@@ -88,11 +88,12 @@ class PlaceIndex {
         ItemType item;     /**< For the icon, `type_none` if there is none for the #tag */
         QString tag;       /**< What it is, like `amenity=dentist` or `place=town`. Streets have none. */
         QStringList names; /**< The one on its signs is the first, then the ones in other languages and older ones */
-        QString brand;     /**< Of a point of interest. It is found by this too, but it isn't its name. */
+        QString brand;     /**< Of a point of interest. If it has a name, it is found by this too. */
         /** Who runs a point of interest. Only to show something if it has no name and no #brand, it isn't found by
          * this. */
         QString operated_by;
-        /* where a point of interest is, the street is the nearest one if its address isn't known */
+        /* Where a point of interest is. Without a #house_number the street is often only the nearest one, so it has to
+         * be shown like that, see Address::near_street. */
         QString street;
         QString house_number;
         /* what a row is in, never the row itself: a town has no #town */
@@ -156,7 +157,7 @@ class PlaceIndex {
         QStringList tags = {}; /**< Any of these, all if it is empty. See SearchCategory::tags */
         int limit = 50;
     };
-    /** @return The closest ones first */
+    /** @return The closest ones first. What isn't for everybody, like a private car park, is left out. */
     virtual Rows nearest(const Nearest &query, const SearchStop &stop) const = 0;
     /**
      * @brief Get the streets that have a house around a position, to look for that house
