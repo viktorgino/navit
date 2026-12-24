@@ -48,8 +48,9 @@ longer, so what is closer than the border comes first.
   you search near it in another one.
 * What is close to a border is in both packages, but only once in the results. It comes from the package that has it in its
   ``area``.
-* With the name of a region at the end, like "newport, wales", the results are only from its package. If there is nothing
-  in it, they are from the other ones.
+* With the name of a region at the end, like "newport, wales", a town, a street or another place with this name in
+  another region is left out. If the region doesn't have such a town but another one does, that one is still found:
+  "chester, wales" is the city, and not only the Chester Roads in Wales.
 * The package with your vehicle is asked first, and then the closest ones. If one can't be read, or is too slow, a line
   below the results tells its name, and the others are still searched.
 

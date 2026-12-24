@@ -159,9 +159,9 @@ class Search {
         GeoCoord position;
         QString name;
         PlaceOfReading place = {};
-        /** Which one of several places is meant: whether it is in the region of the text, whether its name has all
-         * words, whether it has no others, whether it is well-known, and the score. Nobody looks for a car park near
-         * the hamlet that is called like a mountain. */
+        /** Which one of several places is meant: whether its name has all words, whether it has no others, whether it
+         * is in the region of the text, whether it is well-known, and the score. Nobody looks for a car park near the
+         * hamlet that is called like a mountain. */
         std::tuple<bool, bool, bool, bool, int> rank = {};
     };
     using FoundPostcode = PlaceFinder::FoundPostcode;
@@ -274,6 +274,7 @@ class Search {
             /* "Caffi Cymru" is a name, and can be anywhere */
             if (m_has_all_words && &readings != &tries.back()) m_maps_of_region.clear();
         }
+        preferRegion(0);
         m_readings = std::move(tries.front());
     }
 
@@ -470,6 +471,46 @@ class Search {
         return m_maps_of_region.empty() || std::ranges::find(m_maps_of_region, found.map) != m_maps_of_region.end();
     }
 
+    /**
+     * @brief Leave out what is like something in the region of the text, but in another one
+     *
+     * "newport, wales" isn't the one in England. But close to a border people often name the wrong region: the town in
+     * "chester, wales" stays although there is a Chester Road in Wales.
+     *
+     * @param first The first one of #m_found that this is for. The results for a corrected text come from its own
+     * search, which has done this.
+     */
+    void preferRegion(std::size_t first) {
+        if (m_maps_of_region.empty()) return;
+        /** Only something of the same class is a replacement: whether it is a town, and has the house number */
+        const auto classOf = [](const Candidate &candidate) {
+            return std::pair(candidate.named.type == Type::Place, candidate.named.number == NamedResult::Number::Found);
+        };
+        const auto similarityOf = [](const Candidate &candidate) {
+            return std::min(candidate.named.match.similarity, same_name);
+        };
+        /* the closest petrol station to "chepstow, wales" can be on the other side of the border */
+        const auto hasName = [](const Candidate &candidate) { return candidate.row && candidate.category < 0; };
+        std::map<std::pair<bool, bool>, double> best;
+        for (const Candidate &candidate : m_found | std::views::drop(first)) {
+            if (!hasName(candidate) || !isInRegion(*candidate.row)) continue;
+            double &similarity = best.try_emplace(classOf(candidate), 0).first->second;
+            similarity = std::max(similarity, similarityOf(candidate));
+        }
+        const auto hasReplacement = [&](const Candidate &candidate) {
+            const auto [is_town, has_number] = classOf(candidate);
+            return std::ranges::any_of(best, [&](const auto &other) {
+                return (other.first.first || !is_town) && (other.first.second || !has_number) &&
+                       other.second >= similarityOf(candidate);
+            });
+        };
+        const auto others = std::remove_if(
+            m_found.begin() + static_cast<std::ptrdiff_t>(first), m_found.end(), [&](const Candidate &candidate) {
+                return hasName(candidate) && !isInRegion(*candidate.row) && hasReplacement(candidate);
+            });
+        m_found.erase(others, m_found.end());
+    }
+
     /** Take a row instead of `best` if it is more likely the place with the words of the matcher */
     void improve(std::optional<Center> &best, const MapRow &found, const NameMatcher &matcher) const {
         const Row &row = found.row;
@@ -481,7 +522,7 @@ class Search {
             .tag = row.tag,
             .distance = meters_between(m_request.center, row.position)};
         const std::tuple rank(
-            isInRegion(found), match.is_all_in_name, match.similarity >= same_name, is_well_known(row.type, row.tag),
+            match.is_all_in_name, match.similarity >= same_name, isInRegion(found), is_well_known(row.type, row.tag),
             score_of({}, result));
         if (best && rank <= best->rank) return;
         best = Center{row.position, name_of(row, match.name), {0, row.type == Type::Place, match.similarity}, rank};
@@ -498,7 +539,7 @@ class Search {
         for (const MapRow &found : m_finder.rowsWith(place, Type::Place)) {
             if (large.contains(found.row.tag)) improve(ret, found, matcher);
         }
-        return ret && ret->place.similarity >= same_name && std::get<1>(ret->rank) ? ret : std::nullopt;
+        return ret && ret->place.similarity >= same_name && std::get<0>(ret->rank) ? ret : std::nullopt;
     }
 
     /** @param is_sure It was behind a "near", and not only beside a category */
@@ -833,18 +874,21 @@ class Search {
         if (m_address) {
             const std::size_t before = m_found.size();
             add(std::move(m_address->places));
+            preferRegion(before);
             setSearchedText(before, m_address->address);
             return;
         }
+        const std::size_t before = m_found.size();
         answerFirstLines(m_readings, false);
         for (const QueryReading &reading : m_readings) {
-            if (m_questions.stop().isDue() || !m_found.empty()) return;
+            if (m_questions.stop().isDue() || !m_found.empty()) break;
             if (reading.postcode) continue;
             if (reading.kind == Kind::Category && !reading.is_unlikely)
                 leaveOutOfPlace(reading);
             else if (reading.kind == Kind::Name || reading.kind == Kind::Address)
                 leaveOutOfName(reading);
         }
+        preferRegion(before);
     }
 
     /** "tesco extra western avenue", see ShopSearch */
@@ -853,6 +897,7 @@ class Search {
         if (!found) return false;
         const std::size_t before = m_found.size();
         add(std::move(found->places));
+        preferRegion(before);
         if (!found->left_out.isEmpty()) setLeftOut(before, found->left_out);
         return true;
     }
@@ -1053,16 +1098,6 @@ class Search {
             if (candidate.row) candidate.names = wordsOfNames(candidate);
         }
         findRowsOfSavedPlaces();
-        const auto isThere = [&](const Candidate &candidate) {
-            return candidate.row && isInRegion(*candidate.row) && candidate.searched_text.isEmpty();
-        };
-        /* Without anything there, the region is only a part of the text that doesn't help. In "petrol station near
-         * chepstow, wales" it is the town that is there, the closest petrol station can be on the other side of the
-         * border. */
-        if (!m_maps_of_region.empty() && std::ranges::any_of(m_found, isThere))
-            std::erase_if(m_found, [&](const Candidate &candidate) {
-                return candidate.row && candidate.category < 0 && !isInRegion(*candidate.row);
-            });
         std::ranges::sort(m_found, comes_before, &Candidate::rank);
         Candidates best;
         for (Candidate &candidate : m_found) {

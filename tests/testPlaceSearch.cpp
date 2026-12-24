@@ -1423,6 +1423,42 @@ class TestPlaceSearch : public QObject {
             QCOMPARE(find("petrol station near newbridge, east").places.at(0).name, "East Fuels");
             /* it is only there in the other one */
             QCOMPARE(describe(find("eastend, west")), QStringList{"Eastend | Eastshire"});
+            /* the same for a corrected text */
+            for (const char *text : {"newbrigde, west", "petrol station newbrigde west"})
+                QCOMPARE(find(text).corrected_text, QString(text).replace("brigde", "bridge"));
+            QCOMPARE(describe(find("newbrigde, west")), QStringList{"Newbridge | Westshire"});
+            QCOMPARE(describe(find("newbrigde, east")), QStringList{"Newbridge | Eastshire"});
+            QCOMPARE(find("petrol station newbrigde west").places.at(0).name, "West Fuels");
+        }
+    }
+
+    /** Close to a border people often name the wrong one, "chester, wales". The region only has a street with this
+     * name, and that isn't what they are looking for. */
+    void townOutsideOfTheRegionInTheText() {
+        Neighbours both;
+        both.west.street(both.west_town, {"Rightford Road"}, at(-10, 0), {{.number = "5", .position = at(-10, 0)}});
+        both.west.poi(both.west_town, "amenity=pub", {"Rightford"}, at(-10, 1));
+        both.west.poi(both.west_town, "amenity=fuel", {"West Fuels"}, at(-10, 2));
+        both.east.poi(both.east_town, "amenity=fuel", {"East Fuels"}, at(3, 1));
+        both.east.street(both.east_town, {"Rightford Road"}, at(3, 0));
+        both.east.street(both.east_town, {"Long Road"}, at(3, 2), {{.number = "5", .position = at(3, 2)}});
+        both.west.street(both.west_town, {"Long Road"}, at(-10, 3));
+        const std::array maps = both.maps();
+        for (const double east : {-10, 3}) {
+            const auto find = [&](const char *text) {
+                return find_places({.text = text, .center = at(east, 0)}, maps, m_words, {});
+            };
+            const PlaceResults results = find("rightford, west");
+            QCOMPARE(describe(results, 1), QStringList{"Rightford | Eastshire"});
+            QCOMPARE(results.places[0].kind, Kind::Town);
+            /* but the streets are the ones of the region */
+            QCOMPARE(describe(results).count("Rightford Road | Leftbridge, Westshire"), 1);
+            QCOMPARE(describe(results).count("Rightford Road | Rightford, Eastshire"), 0);
+            QCOMPARE(describe(find("rightford road, west")), QStringList{"Rightford Road | Leftbridge, Westshire"});
+            QCOMPARE(find("petrol station near rightford, west").places.at(0).name, "East Fuels");
+            QCOMPARE(find("rigthford, west").places.at(0).kind, Kind::Town);
+            /* only the other one has the house */
+            QVERIFY(describe(find("5 long road, west")).contains("Long Road 5 | Rightford, Eastshire"));
         }
     }
 
