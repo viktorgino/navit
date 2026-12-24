@@ -119,6 +119,9 @@ class TestPlaceTexts : public QObject {
         QCOMPARE(category_title({.ids = {"fuel"}, .place = "Tenby", .center = {}}), "Petrol stations near Tenby");
         QCOMPARE(category_title({.ids = {"fuel"}, .place = {}, .center = {}}), "Petrol stations nearby");
         QCOMPARE(
+            category_title({.ids = {"fuel"}, .place = {}, .center = {}}, true), "Petrol stations near the map center");
+        QCOMPARE(category_title({.ids = {"fuel"}, .place = "Tenby", .center = {}}, true), "Petrol stations near Tenby");
+        QCOMPARE(
             category_title({.ids = {"fuel", "car_repair"}, .place = {}, .center = {}}),
             "Petrol stations / Car repairs nearby");
         QCOMPARE(category_title({.ids = {"fuel"}, .place = "%2\n%1", .center = {}}), "Petrol stations near %2 %1");
@@ -130,6 +133,8 @@ class TestPlaceTexts : public QObject {
         QCOMPARE(
             category_title({.ids = {"fuel"}, .place = "Tenby", .center = {}}), "Tankstellen in der Nähe von Tenby");
         QCOMPARE(category_title({.ids = {"fuel"}, .place = {}, .center = {}}), "Tankstellen in der Nähe");
+        QCOMPARE(
+            category_title({.ids = {"fuel"}, .place = {}, .center = {}}, true), "Tankstellen nahe der Kartenmitte");
     }
 
     /** Whoever adds a category to the search needs texts for it */

@@ -18,6 +18,8 @@ static constexpr int search_delay = 120;
 static constexpr int search_patience = 300;
 /** The most that can be read at a glance, see GlanceList.qml */
 static constexpr std::size_t max_rows_while_driving = 6;
+/** In meters. After that, other places are the closest ones. */
+static constexpr double far_from_search = 1000;
 
 /** On the map, nothing if it isn't on it */
 static std::optional<QPoint> point_of(const GeoCoord &position) {
@@ -98,7 +100,8 @@ void NavitResultsModel::prepare() {
     const bool was_released = std::exchange(m_released, false);
     /* the search does the same */
     if (!m_finder || m_running || m_delay.isActive()) return;
-    if (was_released && !m_text.trimmed().isEmpty() && (m_unfinished || areOtherMaps(maps()))) return search();
+    if (was_released && !m_text.trimmed().isEmpty() && (m_unfinished || areOtherMaps(maps()) || isFarFromSearch()))
+        return search();
     if (!m_available) return;
     m_prepared = true;
     m_finder->prepare(maps());
@@ -119,19 +122,34 @@ bool NavitResultsModel::areOtherMaps(const std::vector<Map> &maps) const {
     return !std::ranges::equal(maps, m_searched_maps, {}, &Map::id);
 }
 
+static std::optional<GeoCoord> geo_of(const std::optional<MapCoord> &place) {
+    return place ? std::optional(to_geo(place->pro, place->point)) : std::nullopt;
+}
+
+NavitResultsModel::Here NavitResultsModel::here() const {
+    if (!m_navit) return {};
+    const std::optional<GeoCoord> vehicle = geo_of(NavitHelper::vehiclePlace(m_navit->getNavit()));
+    const std::optional<GeoCoord> map = geo_of(m_navit->mapCenter());
+    /* somebody who has moved the map is interested in what is there */
+    if (vehicle && (!map || m_reduced || !m_navit->isMapMoved())) return {.place = vehicle};
+    return {.place = map, .is_map = map.has_value()};
+}
+
+/** Whether the vehicle is somewhere else than at the last search. The map doesn't count: it moves to show a result, and
+ * the results have to be the same when the user comes back to them. */
+bool NavitResultsModel::isFarFromSearch() const {
+    const Here now = here();
+    if (!now.place || now.is_map || !m_searched_here.place) return false;
+    return m_searched_here.is_map || meters_between(*now.place, *m_searched_here.place) > far_from_search;
+}
+
 TextRequest NavitResultsModel::request() {
     NavitInterface &navit = m_navit->getNavit();
-    const auto toGeo = [](const std::optional<MapCoord> &place) {
-        return place ? std::optional(to_geo(place->pro, place->point)) : std::nullopt;
-    };
-    m_vehicle = toGeo(NavitHelper::vehiclePlace(navit));
-    const std::optional<GeoCoord> map = toGeo(m_navit->mapCenter());
-    /* somebody who has moved the map is interested in what is there */
-    const bool is_at_vehicle = m_vehicle && (!map || m_reduced || navit.isFollowingVehicle());
-    const std::optional<GeoCoord> center = is_at_vehicle ? m_vehicle : map;
-    m_has_center = center.has_value();
+    m_vehicle = geo_of(NavitHelper::vehiclePlace(navit));
+    m_searched_here = here();
 
-    TextRequest ret{.text = m_text, .center = center.value_or(GeoCoord()), .vehicle = m_vehicle, .exact = m_exact};
+    TextRequest ret{
+        .text = m_text, .center = m_searched_here.place.value_or(GeoCoord()), .vehicle = m_vehicle, .exact = m_exact};
     ret.saved = navit.getBookmarks().favourites();
     m_favourites = ret.saved.size();
     for (const SavedPlace &recent : navit.getBookmarks().recents()) {
@@ -188,9 +206,9 @@ void NavitResultsModel::updateMaps() {
 bool NavitResultsModel::isElsewhere() const {
     if (!m_navit) return false;
     std::vector<GeoCoord> places;
-    for (const std::optional<MapCoord> &place :
-         {NavitHelper::vehiclePlace(m_navit->getNavit()), m_navit->mapCenter()}) {
-        if (place) places.push_back(to_geo(place->pro, place->point));
+    for (const std::optional<GeoCoord> &place :
+         {geo_of(NavitHelper::vehiclePlace(m_navit->getNavit())), geo_of(m_navit->mapCenter())}) {
+        if (place) places.push_back(*place);
     }
     bool ret = false;
     for (const Map &map : maps()) {
@@ -359,6 +377,7 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         .is_corrected = !results.corrected_text.isEmpty() && !results.leaves_words_out,
         .leaves_words_out = results.leaves_words_out,
         .is_exact = m_exact,
+        .is_around_map = m_searched_here.is_map,
         .is_complete = results.is_complete,
         .searched = results.searched,
         .failed = results.failed,
@@ -434,11 +453,14 @@ void NavitResultsModel::setReduced(bool reduced) {
 
 void NavitResultsModel::updateTexts() {
     if (!m_navit || m_results.text.isEmpty()) return;
-    const std::optional<MapCoord> vehicle = NavitHelper::vehiclePlace(m_navit->getNavit());
-    m_vehicle = vehicle ? std::optional(to_geo(vehicle->pro, vehicle->point)) : std::nullopt;
+    m_vehicle = geo_of(NavitHelper::vehiclePlace(m_navit->getNavit()));
     for (Row &row : m_results.rows) describe(row);
     updateRows();
     emit titlesChanged();
+
+    const bool is_busy = m_released || m_running || m_waiting || m_text != m_results.text;
+    const bool is_nearby = m_results.category && m_results.category->place.isEmpty();
+    if (!is_busy && is_nearby && isFarFromSearch()) search();
 }
 
 void NavitResultsModel::setCategoryRow(bool row) {
@@ -446,7 +468,7 @@ void NavitResultsModel::setCategoryRow(bool row) {
 }
 
 QString NavitResultsModel::category() const {
-    return m_results.category ? category_title(*m_results.category) : QString();
+    return m_results.category ? category_title(*m_results.category, m_results.is_around_map) : QString();
 }
 
 QString NavitResultsModel::correctionTitle() const {
@@ -475,12 +497,13 @@ void NavitResultsModel::describe(Row &row) const {
     if (!m_navit) return;
     std::optional<double> meters;
     /* What is near another place is sorted by the distance from there, and that is what the user has asked for. The
-     * title says it for all rows, so they all have to be from the same place. */
-    if (const auto &around = m_results.category; around && !around->place.isEmpty() && !category().isEmpty())
+     * title says it for all rows, so they all have to be from the same place. The list behind it has the same ones. */
+    const auto &around = m_results.category;
+    if (around && (!around->place.isEmpty() || m_results.is_around_map) && !category().isEmpty())
         meters = meters_between(around->center, place.position);
     else if (m_vehicle)
         meters = meters_between(*m_vehicle, place.position);
-    else if (m_has_center && place.distance)
+    else if (m_searched_here.place && place.distance)
         meters = *place.distance;
     else
         return;
@@ -630,7 +653,13 @@ void NavitResultsModel::open(int id) {
 
 void NavitResultsModel::openCategory() {
     if (category().isEmpty()) return;
-    if (const std::optional<QPoint> center = point_of(m_results.category->center))
+    GeoCoord around = m_results.category->center;
+    if (m_results.category->place.isEmpty() && !m_results.is_around_map) {
+        /* The text can be from before a drive. The rows have the distances from where the vehicle is now. */
+        const std::optional<GeoCoord> vehicle = geo_of(NavitHelper::vehiclePlace(m_navit->getNavit()));
+        around = vehicle.value_or(around);
+    }
+    if (const std::optional<QPoint> center = point_of(around))
         emit categoryRequested(m_results.category->ids, *center, category());
 }
 

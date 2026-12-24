@@ -188,17 +188,20 @@ class TestSearchField : public QObject {
     void park() {
         QVERIFY(m_navit->setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
+        QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lat - 48.1012) < 0.001);
         QTRY_VERIFY(!m_state->isReduced());
     }
 
    private slots:
     void initTestCase() {
-        for (const auto &[name, speed] : {std::pair("Parked", 0.), {"Moving", 55.}}) {
+        /* the last one is at the end of a drive of 33 km */
+        for (const auto &[name, speed, lat] :
+             {std::tuple("Parked", 0., 48.1012), {"Moving", 55., 48.1012}, {"Far", 0., 48.4}}) {
             std::vector<PositionRecord> records;
             for (int i = 0; i < 20; i++) {
                 PositionRecord record;
                 record.fix = {
-                    .coord = {48.1012 + (speed > 0 ? 0.00005 * i : 0), 11.503},
+                    .coord = {lat + (speed > 0 ? 0.00005 * i : 0), 11.503},
                     .speed = speed,
                     .direction = 0,
                     .valid = true,
@@ -209,7 +212,7 @@ class TestSearchField : public QObject {
         }
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles;
-            for (const char *name : {"Parked", "Moving"}) {
+            for (const char *name : {"Parked", "Moving", "Far"}) {
                 vehicles.append(QJsonObject{
                     {"name", name},
                     {"enabled", true},
@@ -595,6 +598,43 @@ class TestSearchField : public QObject {
         QCOMPARE(m_layout->state(), "searchDrawerSearchActive"); /* nor does it close the drawer */
         QCOMPARE(m_drawer->state(), "resultsOpen");
         QVERIFY(!findText("Show all"));
+    }
+
+    /** Somebody types, drives 33 km and opens the list then */
+    void listsPlacesWhereTheVehicleIsNow() {
+        const auto map = manyStations(5);
+        for (const auto &[name, lat] : {std::pair("North Fuels", 48.401), {"North Garage", 48.403}})
+            map->index.add(
+                {.type = PlaceIndex::Type::Poi,
+                 .tag = "amenity=fuel",
+                 .names = {name},
+                 .position = {.lat = lat, .lng = 11.503}});
+        setMaps({IndexMap::package(map, "Sampleland", {.lat = 47.6, .lng = 11}, 1)});
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("petrol station");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        const auto distances = [](const QAbstractItemModel &model, int name, int distance) {
+            QMap<QString, QString> ret;
+            for (int i = 0; i < model.rowCount(); i++)
+                ret[model.index(i, 0).data(name).toString()] = model.index(i, 0).data(distance).toString();
+            return ret;
+        };
+        QVERIFY(m_navit->setVehicle("Far"));
+        QTRY_VERIFY(m_navit->getVehicleState().position.lat > 48.3);
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findRow("North Fuels"));
+        QCOMPARE(rows().mid(0, 2), (QStringList{"North Fuels", "North Garage"}));
+        QCOMPARE(findRow("North Fuels")->property("distance").toString(), "110 m");
+        const auto in_list = distances(*pois(), NavitPOIModel::NameRole, NavitPOIModel::DistanceRole);
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(!fullList() && findRow("North Fuels"));
+        QTRY_COMPARE(rows().value(0), "North Fuels");
+        const auto in_results = distances(*m_results, NavitResultsModel::NameRole, NavitResultsModel::DistanceRole);
+        QCOMPARE(in_results["North Fuels"], "110 m");
+        QCOMPARE(in_list["Harbour Fuels"], in_results["Harbour Fuels"]);
+        QCOMPARE(m_results->text(), "petrol station");
     }
 
     /** What was found stays, but there can't be more of it. The results are searched again. */

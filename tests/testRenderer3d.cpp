@@ -2924,6 +2924,19 @@ class TestRenderer3d : public QObject {
             QCOMPARE(navit->mapCenter(), (MapCoord{{shown.x(), shown.y()}, projection_mg}));
             QTRY_COMPARE_WITH_TIMEOUT(center(), mercator_from_geo(geo).toPoint(), timeout);
         }
+        /* and whether the user looks at something else than the vehicle or the route */
+        controller.setFollowVehicle(true);
+        QVERIFY(!navit->isMapMoved());
+        controller.grab({100, 100});
+        controller.moveGrabbed({150, 100});
+        QVERIFY(navit->isMapMoved());
+        controller.zoomToRoute();
+        QVERIFY(!navit->isMapMoved());
+        controller.zoomIn(2);
+        QVERIFY(navit->isMapMoved());
+        controller.setFollowVehicle(true);
+        QVERIFY(!navit->isMapMoved());
+        controller.setCenter({51.48, -0.02});
         /* another view of the map begins at the same place */
         MapCameraController other;
         other.setNavit(navit);

@@ -223,12 +223,13 @@ QString category_title(const QString &id) {
     return category ? translate(category->title) : QString();
 }
 
-QString category_title(const PlaceResults::Category &category) {
+QString category_title(const PlaceResults::Category &category, bool is_around_map) {
     QStringList titles;
     for (const QString &id : category.ids) titles += category_title(id);
     const QString title = join(titles, QStringLiteral(" / "));
     if (title.isEmpty()) return {};
-    if (category.place.isEmpty()) return translate("%1 nearby").arg(title);
+    if (category.place.isEmpty())
+        return (is_around_map ? translate("%1 near the map center") : translate("%1 nearby")).arg(title);
     return translate("%1 near %2").arg(title, category.place.simplified());
 }
 

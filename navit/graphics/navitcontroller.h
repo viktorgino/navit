@@ -50,6 +50,11 @@ class NavitController : public QObject {
     std::optional<MapCoord> mapCenter() const { return m_map_center; }
     /** Called by the item that shows the map */
     void setMapCenter(const MapCoord &center) { m_map_center = center; }
+    /** Whether the user has moved the map to look at something else. It isn't moved while it follows the vehicle or
+     * shows the whole route. This and setMapMoved() are for the same thread as mapCenter(). */
+    bool isMapMoved() const { return m_map_moved; }
+    /** Called by the item that shows the map. The core doesn't know it from all of them. */
+    void setMapMoved(bool moved) { m_map_moved = moved; }
 
     QString renderer() const;
     bool isDeveloper() const { return m_navit.isDeveloper(); }
@@ -81,4 +86,5 @@ class NavitController : public QObject {
     NavitInterface &m_navit;
     NavitGraphicsInterface &m_graphics;
     std::optional<MapCoord> m_map_center;
+    bool m_map_moved = false;
 };

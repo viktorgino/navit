@@ -215,15 +215,29 @@ class TestResultsModel : public QObject {
         }
         return item ? item->property("name").toString() : QString();
     }
+    void driveTo(const char *vehicle, double lat) {
+        QVERIFY(m_navit->setVehicle(vehicle));
+        QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lat - lat) < 0.001);
+    }
     static QPoint middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
 
    private slots:
     void initTestCase() {
         m_gui.start([this](QJsonObject &config) {
             m_gui.addRoads(config);
+            /* where the vehicle is after a drive of 33 km */
+            PositionRecord record;
+            record.fix = {
+                .coord = {51.8, 1.991}, .speed = 0, .direction = 90, .valid = true, .timestampSecs = 1718966400};
+            m_gui.writeTrack("far.nmea", {record});
             QJsonArray vehicles;
             for (QJsonValue vehicle : config["vehicle"].toArray()) {
-                if (vehicle["name"] == "Village") vehicles.append(vehicle);
+                if (vehicle["name"] != "Village") continue;
+                vehicles.append(vehicle);
+                QJsonObject far = vehicle.toObject();
+                far["name"] = "Far";
+                far["source"] = "file:" + m_gui.dir.filePath("far.nmea");
+                vehicles.append(far);
             }
             config["vehicle"] = vehicles;
             config["imperial"] = 1;
@@ -1219,6 +1233,111 @@ class TestResultsModel : public QObject {
         QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
         find("tesco", shops({"Tesco"}));
         QCOMPARE(distances(), QStringList{Navigation::formatDistance(69, false)});
+    }
+
+    /** Somebody types, drives on and comes back to the text. The list has to be the one for where he is now. */
+    void nearbyIsWhereTheVehicleIs() {
+        const auto finished = qScopeGuard([this] { driveTo("Village", 51.5); });
+        QSignalSpy requested(m_model.get(), SIGNAL(categoryRequested(QStringList, QPoint, QString)));
+        const auto searches = [this] { return int(m_finder->searches.size()); };
+        const auto stations = [this] {
+            PlaceResults ret = shops({"Shell"});
+            ret.category = {.ids = {"fuel"}, .place = {}, .center = m_finder->searches.back().request.center};
+            return ret;
+        };
+        type("petrol station");
+        m_finder->answer(stations());
+        m_model->updateTexts();
+        QCOMPARE(searches(), 1);
+        driveTo("Far", 51.8);
+        if (QTest::currentTestFailed()) return;
+        m_model->openCategory();
+        const struct pcoord center = GuiFixture::place(51.8, 1.991);
+        QCOMPARE(requested.size(), 1);
+        QVERIFY((requested[0][1].toPoint() - QPoint(center.x, center.y)).manhattanLength() < 5);
+        QCOMPARE(requested[0][2].toString(), "Petrol stations nearby");
+        /* the results follow, too, but only once */
+        m_model->updateTexts();
+        m_model->updateTexts();
+        QCOMPARE(searches(), 2);
+        QCOMPARE(m_finder->searches.back().request.text, "petrol station");
+        QVERIFY(std::abs(m_finder->searches.back().request.center.lat - 51.8) < 0.001);
+        m_finder->answer(stations());
+        m_model->updateTexts();
+        QCOMPARE(searches(), 2);
+
+        /* the same for somebody who has closed the search, with any text */
+        type("tesco");
+        m_finder->answer(shops({"Tesco"}));
+        m_model->release();
+        driveTo("Village", 51.5);
+        m_model->updateTexts(); /* nobody sees it */
+        QCOMPARE(searches(), 3);
+        m_model->prepare();
+        QCOMPARE(searches(), 4);
+        m_finder->answer(shops({"Tesco"}));
+        m_model->release();
+        m_model->prepare();
+        QCOMPARE(searches(), 4);
+
+        /* what is near a town stays there, and a name isn't searched again while somebody reads */
+        PlaceResults near = shops({"Shell"});
+        near.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.67, -4.7}};
+        find("petrol station near tenby", near);
+        driveTo("Far", 51.8);
+        m_model->updateTexts();
+        QCOMPARE(searches(), 5);
+        m_model->openCategory();
+        const struct pcoord tenby = GuiFixture::place(51.67, -4.7);
+        QCOMPARE(requested.back()[1].toPoint(), QPoint(tenby.x, tenby.y));
+        type("tesco");
+        m_finder->answer(shops({"Tesco"}));
+        driveTo("Village", 51.5);
+        m_model->updateTexts();
+        QCOMPARE(searches(), 6);
+    }
+
+    /** The user looks at another place on the map: the title says so, and the list behind it is around the same place
+     */
+    void nearbyCanBeOnTheMap() {
+        const auto finished = qScopeGuard([this] {
+            CoreThread::run([this] { m_navit->setFollowVehicle(true); }, true);
+            QTRY_VERIFY(!m_controller->isMapMoved());
+        });
+        CoreThread::run([this] { m_navit->setFollowVehicle(false); }, true);
+        struct pcoord moved = GuiFixture::place(51.7, 1.991);
+        m_navit->set_center(&moved, 0);
+        QTRY_VERIFY(m_controller->mapCenter() && std::abs(m_controller->mapCenter()->point.y - moved.y) < 1000);
+        QTRY_VERIFY(m_controller->isMapMoved());
+        type("petrol station");
+        const TextRequest request = m_finder->searches.back().request;
+        QVERIFY(std::abs(request.center.lat - 51.7) < 0.01);
+        PlaceResults results = shops({"Shell"});
+        results.places[0].position = {.lat = request.center.lat + 0.01, .lng = request.center.lng};
+        results.category = {.ids = {"fuel"}, .place = {}, .center = request.center};
+        m_finder->answer(results);
+        QCOMPARE(names()[0], "Petrol stations near the map center");
+        QCOMPARE(value(1, NavitResultsModel::DistanceRole).toString(), "1.1 km"); /* and not 23 km */
+        QSignalSpy requested(m_model.get(), SIGNAL(categoryRequested(QStringList, QPoint, QString)));
+        m_model->openCategory();
+        QVERIFY((requested[0][1].toPoint() - QPoint(moved.x, moved.y)).manhattanLength() < 1000);
+        QCOMPARE(requested[0][2].toString(), names()[0]);
+        /* the map moves to show a result, that doesn't change the others */
+        struct pcoord place = GuiFixture::place(51.75, 1.991);
+        m_navit->set_center(&place, 0);
+        QTRY_VERIFY(std::abs(m_controller->mapCenter()->point.y - place.y) < 1000);
+        m_model->updateTexts();
+        m_model->release();
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(1));
+        /* a driver needs what is around him */
+        m_model->setReduced(true);
+        m_model->updateTexts();
+        QCOMPARE(m_finder->searches.size(), std::size_t(2));
+        QCOMPARE(m_finder->searches.back().request.center, *request.vehicle);
+        results.category->center = *request.vehicle;
+        m_finder->answer(results);
+        QCOMPARE(names()[0], "Petrol stations nearby");
     }
 
     /** Which maps can be searched how, and whether they have the place where the user is */

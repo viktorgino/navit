@@ -119,14 +119,14 @@ class NavitResultsModel : public QAbstractListModel {
 
    public slots:
     /** The search field opens: read what the first search needs, it would have to wait for a slow disk otherwise. A
-     * search that release() has stopped begins again. */
+     * search that release() has stopped begins again, and one that was for another place. */
     void prepare();
     /** Nobody sees the search any more: free the memory that it needs. The text and the results stay. */
     void release();
     /** Forget the text and the results */
     void reset();
     /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
-     * uses another language and other units. */
+     * uses another language and other units. What is nearby is searched again if the vehicle is somewhere else now. */
     void updateTexts();
     /** Search for the #text without waiting, for example once more if there was not enough time */
     void search();
@@ -213,10 +213,17 @@ class NavitResultsModel : public QAbstractListModel {
         QString corrected_text;
         bool is_corrected = false;
         bool leaves_words_out = false;
-        bool is_exact = false; /**< The three above are the ones of the search before, for the way back to it */
+        bool is_exact = false;      /**< The three above are the ones of the search before, for the way back to it */
+        bool is_around_map = false; /**< See Here */
         bool is_complete = true;
         QStringList searched;
         QStringList failed;
+    };
+
+    /** Results that are close to this are better */
+    struct Here {
+        std::optional<GeoCoord> place; /**< Nothing if it isn't known */
+        bool is_map = false;           /**< It is what the map shows, and not the vehicle */
     };
 
     QPointer<NavitController> m_navit;
@@ -249,12 +256,14 @@ class NavitResultsModel : public QAbstractListModel {
 
     /* for the distances */
     std::optional<GeoCoord> m_vehicle;
-    bool m_has_center = false; /**< Whether the last search knew where the user is, or what he looks at */
+    Here m_searched_here; /**< Of the last search */
 
     void stopSearch();
     bool areOtherMaps(const std::vector<Map> &maps) const;
     void updateMaps();
     std::vector<Map> maps() const;
+    Here here() const;
+    bool isFarFromSearch() const;
     TextRequest request();
     void addResults(int number, const PlaceResults &results);
     void showResults(const PlaceResults &results);

@@ -2741,6 +2741,10 @@ msgstr "%1 in der Nähe von %2"
 msgid "%1 nearby"
 msgstr "%1 in der Nähe"
 
+#. The same after the user has moved the map to another place
+msgid "%1 near the map center"
+msgstr "%1 nahe der Kartenmitte"
+
 #. The one search field of the maps that can be searched as a whole, see SearchField.qml and SearchResults.qml
 msgid "Address, place or postcode"
 msgstr "Adresse, Ort oder PLZ"

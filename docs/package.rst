@@ -32,8 +32,11 @@ there is no field, but what was found before can still be used, and each tap sho
 
 If nothing has all of your words, Navit corrects typing errors or leaves out a word. A line above the results tells what it
 has searched for, and the button beside it searches for exactly what you have typed. A place outside of your packages can
-become another one like this: with only Wales, "glasgow" finds Glasgoed. For a kind of place, the title above the results
-opens the list with all of them. The distances in both are the ones from the place in the title.
+become another one like this: with only Wales, "glasgow" finds Glasgoed. So Enter opens the first result at once only if
+nothing was changed.
+
+For a kind of place, the title above the results opens the list with all of them. The distances in both are the ones from
+the place in the title: from your vehicle if it says "nearby", or from the middle of the map if you have moved the map.
 
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
 last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
