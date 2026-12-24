@@ -1,13 +1,16 @@
 #include "core/address.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include <QStringList>
 
 #include "core/countries.h"
 #include "core/geometry.h"
+#include "core/region_package.h"
 #include "core/translations.h"
 
 /* in meters */
@@ -25,6 +28,20 @@ static constexpr double far_town_margin = 2000;
  */
 static constexpr int order_of_towns = 8;
 static constexpr int order_of_everything = 18;
+/** The same for the tiles of a package, which have all places from there on. More detail would be hundreds of tiles. */
+static constexpr int order_of_all_places = 10;
+
+/** In meters. A house or street of another map has to be so much closer than the one of the package that has the place.
+ * It is more than the same house or street is apart in two maps. */
+static constexpr double package_advantage = 10;
+
+/** To open the index of a package on a slow disk. If that isn't enough the next address can go on with it. */
+static constexpr std::chrono::seconds time_to_open(2);
+/** For all questions to it together, usually they take some milliseconds. Until then the user only sees the position,
+ * and the other maps have to be read as well. */
+static constexpr std::chrono::seconds time_for_index(1);
+/** More than there are within max_far_town_distance, the closest ones come first */
+static constexpr int max_places = 1000;
 
 /** Towns with more inhabitants can have districts and several postal codes */
 static constexpr item_type large_town = type_town_label_2e4;
@@ -107,8 +124,38 @@ double town_radius(ItemType town) {
 bool has_inhabitants(ItemType town) { return town == type_town_label || town >= type_town_label_5e0; }
 }  // namespace
 
+struct AddressFinder::Surroundings {
+    Closest house, street;
+    QString street_of_house, postal_of_house;
+    std::vector<Town> towns;    /**< At least the ones within max_town_distance */
+    bool has_far_towns = false; /**< Also all others within max_far_town_distance */
+    Boundary town_boundary, district_boundary;
+    bool is_complete = true; /**< See Match */
+
+    void addStreet(MapItem &item, Point2i place, enum projection pro) {
+        const std::optional<ClosestPoint> closest = closest_point(item.coords(), place);
+        if (!closest) return;
+        const double distance = map_distance(pro, place, closest->point);
+        if (!street.improves(distance, max_near_street_distance)) return;
+        /* the streets of the data for routes have no label */
+        for (const enum attr_type name : {attr_label, attr_street_name, attr_street_name_systematic}) {
+            const QString text = item.text(name);
+            if (text.isEmpty()) continue;
+            street.set(text, distance);
+            return;
+        }
+    }
+};
+
 AddressFinder::AddressFinder(std::vector<Map> maps, const std::atomic<bool> *canceled)
     : m_maps(std::move(maps)), m_canceled(canceled) {}
+
+AddressFinder::AddressFinder(const Map &package, const std::atomic<bool> *canceled)
+    : m_canceled(canceled), m_package(package), m_index(package.driver().placeIndex()) {
+    if (Map tiles = package.forUse(MapUse::Display)) m_maps.push_back(std::move(tiles));
+    m_streets = m_maps;
+    if (Map roads = package.forUse(MapUse::Streets)) m_streets.push_back(std::move(roads));
+}
 
 std::optional<AddressFinder::Town> AddressFinder::read(MapItem &item) {
     const std::optional<Point2i> position = item.position();
@@ -122,6 +169,22 @@ std::optional<AddressFinder::Town> AddressFinder::read(MapItem &item) {
     };
     /* a district whose town isn't known has its own name there */
     if (ret.town == ret.name) ret.town.clear();
+    return ret.name.isEmpty() ? std::nullopt : std::make_optional(std::move(ret));
+}
+
+std::optional<AddressFinder::Town> AddressFinder::read(const PlaceIndex::Row &row, enum projection pro) {
+    const std::optional<Point2i> position = from_geo(pro, row.position);
+    /* also an island or a farm, they have no type */
+    if (!position || !row.item.isTown()) return std::nullopt;
+    const Country *const country = find_country(row.country.toStdString());
+    Town ret{
+        .item = {.type = row.item},
+        .position = *position,
+        .name = row.names.value(0).simplified(),
+        .town = row.item.isDistrict() ? row.town.simplified() : QString(),
+        .postal = row.postcode.simplified(),
+        .country = country ? country->localName() : QString(),
+    };
     return ret.name.isEmpty() ? std::nullopt : std::make_optional(std::move(ret));
 }
 
@@ -190,7 +253,7 @@ const AddressFinder::Town *AddressFinder::guessTown(
                           known.contains({needed.right, needed.top});
     int known_order = is_known ? m_towns.order : 0;
     /* the small places are only needed where nothing else is, and there are not many items then */
-    for (const int order : {order_of_towns, order_of_everything}) {
+    for (const int order : {order_of_towns, m_index ? order_of_all_places : order_of_everything}) {
         if (known_order < order) {
             m_towns = {area_around(place, pro, max_far_town_distance + far_town_margin), pro, order, {}};
             known_order = order;
@@ -219,6 +282,7 @@ QString AddressFinder::countryOf(MapId map) const {
 
 /** @return The name of the country that a town belongs to, empty if the map doesn't tell it */
 QString AddressFinder::country(const Town &town, enum projection pro) {
+    if (!town.country.isEmpty()) return town.country;
     const auto known = m_countries.find(town.item);
     if (known != m_countries.end()) return known->second;
     QString name = countryOf(town.item.map);
@@ -250,12 +314,8 @@ int AddressFinder::findCountry(
     return 0;
 }
 
-Address AddressFinder::find(Point2i place, enum projection pro) {
-    Closest house, street;
-    QString street_of_house, postal_of_house;
-    std::vector<Town> towns;
-    Boundary town_boundary, district_boundary;
-
+void AddressFinder::readItems(Surroundings &around, Point2i place, enum projection pro) {
+    Closest &house = around.house;
     m_country_ids.clear();
     MapCursor cursor(m_maps, {.area = area_around(place, pro, max_town_distance), .pro = pro}, m_canceled);
     while (MapItem *item = cursor.next()) {
@@ -272,31 +332,103 @@ Address AddressFinder::find(Point2i place, enum projection pro) {
             if (number.isEmpty()) number = item->text(attr_label);
             if (number.isEmpty()) continue;
             house.set(number, distance);
-            street_of_house = name;
-            postal_of_house = item->text(attr_postal);
+            around.street_of_house = name;
+            around.postal_of_house = item->text(attr_postal);
         }
-        else if (type.isStreet()) {
-            const std::optional<ClosestPoint> closest = closest_point(item->coords(), place);
-            if (!closest) continue;
-            const double distance = map_distance(pro, place, closest->point);
-            if (street.improves(distance, max_near_street_distance)) street.set(item->text(attr_label), distance);
-        }
+        else if (type.isStreet())
+            around.addStreet(*item, place, pro);
         else if (type.isTown()) {
-            if (std::optional<Town> town = read(*item)) towns.push_back(std::move(*town));
+            if (std::optional<Town> town = read(*item)) around.towns.push_back(std::move(*town));
         }
         else if (type >= type_poly_place3 && type <= type_poly_place6)
-            town_boundary.add(*item, place);
+            around.town_boundary.add(*item, place);
         else if (type == type_poly_place1)
-            district_boundary.add(*item, place);
+            around.district_boundary.add(*item, place);
         else if (type == type_countryindex) {
             if (const std::optional<int> id = item->number(attr_country_id))
                 m_country_ids[item->ref().map].push_back(*id);
         }
     }
+}
+
+/** Get the closest house and the towns. What the index can't tell completely isn't used at all: another house could be
+ * closer, or a city could be missing. */
+void AddressFinder::readIndex(Surroundings &around, Point2i place, enum projection pro) const {
+    m_index->open(SearchStop(m_canceled).within(time_to_open));
+    const SearchStop stop = SearchStop(m_canceled).within(time_for_index);
+    const auto has_answer = [&] { return !stop.isDue() && !m_index->failed(); };
+    const GeoCoord center = to_geo(pro, place);
+
+    const PlaceIndex::Rows streets = m_index->streetsAround(center, max_house_number_distance, stop);
+    std::vector<qint64> ids;
+    for (const PlaceIndex::Row &row : streets.rows) ids.push_back(row.id);
+    const std::vector<PlaceIndex::House> houses =
+        streets.complete ? m_index->houses(ids, stop) : std::vector<PlaceIndex::House>();
+    if (has_answer()) {
+        for (const PlaceIndex::House &house : houses) {
+            /* nobody has seen this number, and an address can't say that it is only a guess */
+            if (house.estimated || house.number.isEmpty()) continue;
+            const std::optional<Point2i> position = from_geo(pro, house.position);
+            if (!position) continue;
+            const double distance = map_distance(pro, place, *position);
+            if (!around.house.improves(distance, max_house_number_distance)) continue;
+            const auto street = std::ranges::find(streets.rows, house.street, &PlaceIndex::Row::id);
+            if (street == streets.rows.end() || street->names.value(0).isEmpty()) continue;
+            around.house.set(house.number.simplified(), distance);
+            around.street_of_house = street->names[0].simplified();
+            around.postal_of_house = house.postcode.simplified();
+        }
+    }
+
+    const PlaceIndex::Rows places = m_index->nearest(
+        {.center = center,
+         .distance = max_far_town_distance,
+         .type = PlaceIndex::Type::Place,
+         .tags = {},
+         .limit = max_places},
+        stop);
+    if (has_answer()) {
+        for (const PlaceIndex::Row &row : places.rows) {
+            if (std::optional<Town> town = read(row, pro)) around.towns.push_back(std::move(*town));
+        }
+        around.has_far_towns = true;
+    }
+    around.is_complete = has_answer();
+    if (stop.isCanceled()) return;
+    /* it can't notice itself that it is too slow */
+    m_index->rate(!stop.isDue());
+}
+
+/** Get what the index doesn't have: the closest street, and the towns if it can't be read */
+void AddressFinder::readStreets(Surroundings &around, Point2i place, enum projection pro) {
+    const double distance = around.has_far_towns ? max_near_street_distance : max_town_distance;
+    MapCursor cursor(m_streets, {.area = area_around(place, pro, distance), .pro = pro}, m_canceled);
+    while (MapItem *item = cursor.next()) {
+        if (item->type().isStreet())
+            around.addStreet(*item, place, pro);
+        else if (item->type().isTown() && !around.has_far_towns) {
+            if (std::optional<Town> town = read(*item)) around.towns.push_back(std::move(*town));
+        }
+    }
+}
+
+AddressFinder::Match AddressFinder::match(Point2i place, enum projection pro) {
+    Surroundings around;
+    if (m_index) {
+        readIndex(around, place, pro);
+        /* the street of a house is known, it doesn't have to be the closest one */
+        if (around.house.text.isEmpty() || !around.has_far_towns) readStreets(around, place, pro);
+    }
+    else {
+        readItems(around, place, pro);
+    }
+    const Closest &house = around.house, &street = around.street;
+    const std::vector<Town> &towns = around.towns;
+    const Boundary &town_boundary = around.town_boundary, &district_boundary = around.district_boundary;
 
     Address ret;
     ret.house_number = house.text;
-    ret.street = house.text.isEmpty() ? street.text : street_of_house;
+    ret.street = house.text.isEmpty() ? street.text : around.street_of_house;
     ret.near_street = house.text.isEmpty() && street.distance > max_street_distance;
     const Town *district = closestDistrict(towns, place, pro, district_boundary.name);
     if (district && district_boundary.name.isEmpty() &&
@@ -329,20 +461,105 @@ Address AddressFinder::find(Point2i place, enum projection pro) {
         in_country = district;
     }
     else {
-        label = guessTown(towns, place, pro);
+        label =
+            around.has_far_towns ? likelyTown(towns, place, pro, max_far_town_distance) : guessTown(towns, place, pro);
         ret.near_town = label && relativeDistance(*label, place, pro) > 1;
         if (label) ret.town = label->name;
         in_country = label;
     }
     if (in_country) ret.country = country(*in_country, pro);
 
-    if (!house.text.isEmpty()) ret.postal = postal_of_house;
+    if (!house.text.isEmpty()) ret.postal = around.postal_of_house;
     /* the map has only one of the postal codes of a town */
     if (ret.postal.isEmpty() && label && !ret.near_town && label->item.type < large_town) ret.postal = label->postal;
+
+    double distance = 0;
+    if (!ret.street.isEmpty())
+        distance = house.text.isEmpty() ? street.distance : house.distance;
+    else if (label)
+        distance = map_distance(pro, place, label->position);
+    return {.address = std::move(ret), .distance = distance, .is_complete = around.is_complete};
+}
+
+namespace {
+
+/** Maps that are used together for an address */
+struct AddressSource {
+    std::vector<Map> maps; /**< Only one if it is a package */
+    bool is_package = false;
+    bool has_place = false; /**< The place is in the area of the package */
+};
+
+constexpr int quality_of_town = 2;
+
+/** @return Higher for a better address, 0 if there is none */
+int quality(const Address &address) {
+    if (!address.house_number.isEmpty()) return 5;
+    if (!address.street.isEmpty()) return address.near_street ? 3 : 4;
+    if (!address.town.isEmpty() || !address.district.isEmpty()) return address.near_town ? 1 : quality_of_town;
+    return 0;
+}
+
+/** An address of one source */
+struct Candidate {
+    AddressFinder::Match match;
+    bool has_place = false; /**< See AddressSource */
+
+    /**
+     * The package that has the place in its area has everything there. It wins if both are equally good, but the
+     * closest street that it knows can also be another one, because the name of the right one is missing in it. A town
+     * that is closer isn't better, that is only for places that no package has.
+     */
+    bool isBetterThan(const Candidate &other) const {
+        const int good = quality(match.address), other_good = quality(other.match.address);
+        if (good != other_good) return good > other_good;
+        const double advantage = good > quality_of_town ? package_advantage : max_far_town_distance;
+        return handicapped(advantage) < other.handicapped(advantage);
+    }
+    double handicapped(double advantage) const {
+        /* a package whose index can't be read may not even know that there is a house */
+        if (!match.is_complete) return match.distance + 2 * advantage;
+        return match.distance + (has_place ? 0 : advantage);
+    }
+};
+
+/** The best source is the first one. A package that is too far away is left out, so that nobody opens its index. */
+std::vector<AddressSource> address_sources(const std::vector<Map> &maps, Point2i place, enum projection pro) {
+    const GeoCoord position = to_geo(pro, place);
+    const std::optional<Point2i> on_tiles = from_geo(projection_mg, position);
+    std::vector<AddressSource> ret;
+    AddressSource others;
+    for (const Map &map : maps) {
+        if (!map.driver().placeIndex()) {
+            others.maps.push_back(map);
+            continue;
+        }
+        const RegionPackage *const package = map.package();
+        if (package && on_tiles && !package->bounds.isEmpty()) {
+            const CoordRect near = area_around(*on_tiles, projection_mg, max_far_town_distance);
+            if (!near.intersects(package->bounds)) continue;
+        }
+        ret.push_back({.maps = {map}, .is_package = true, .has_place = package && package->contains(position)});
+    }
+    const auto behind = std::ranges::stable_partition(ret, &AddressSource::has_place);
+    if (!others.maps.empty()) ret.insert(behind.begin(), std::move(others));
     return ret;
 }
 
+}  // namespace
+
 Address find_address(
     const std::vector<Map> &maps, Point2i place, enum projection pro, const std::atomic<bool> *canceled) {
-    return AddressFinder(maps, canceled).find(place, pro);
+    Candidate best;
+    for (const AddressSource &source : address_sources(maps, place, pro)) {
+        AddressFinder finder =
+            source.is_package ? AddressFinder(source.maps[0], canceled) : AddressFinder(source.maps, canceled);
+        Candidate found{.match = finder.match(place, pro), .has_place = source.has_place};
+        if (canceled && *canceled) return {};
+        if (found.isBetterThan(best)) best = std::move(found);
+        /* no other map can have a better one then, and reading it can take much longer than all of this */
+        const bool is_house = !best.match.address.house_number.isEmpty();
+        if (is_house && best.handicapped(package_advantage) <= package_advantage) break;
+    }
+    return std::move(best.match.address);
 }

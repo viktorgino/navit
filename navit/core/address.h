@@ -9,6 +9,7 @@
 #include <QString>
 
 #include "core/map_set.h"
+#include "core/place_index.h"
 
 /** @brief What is known about the address of a place, everything can be empty */
 struct Address {
@@ -28,7 +29,7 @@ struct Address {
 };
 
 /**
- * @brief Finds the addresses of places on the map
+ * @brief Finds the addresses of places in maps that are used together, see find_address() for all maps
  *
  * The maps have the houses and streets, but only few of them tell where a town ends. If the boundary isn't known, the
  * town is guessed from the distance to the centers of the towns and their size.
@@ -37,10 +38,33 @@ struct Address {
  */
 class AddressFinder {
    public:
-    /** @param canceled find() returns as soon as this is set. The result is not complete then. */
+    /**
+     * @param maps Their items are read. What is only in an index of a map isn't found.
+     * @param canceled find() returns as soon as this is set. The result is not complete then.
+     */
     explicit AddressFinder(std::vector<Map> maps, const std::atomic<bool> *canceled = nullptr);
+    /**
+     * @brief Find addresses in a single map that has an index of its names
+     *
+     * The house numbers and towns come from there, that is faster than reading many tiles. Streets without house
+     * numbers can't be found by their position there, and that are most of them. So the closest street is read from the
+     * tiles and from the data for routes, if there is any: that one has almost no pedestrian streets and paths, and
+     * the tiles may only have the names that are drawn.
+     *
+     * @param package As from MapCollection::maps(MapUse::Search), its driver has the index
+     */
+    AddressFinder(const Map &package, const std::atomic<bool> *canceled);
 
-    Address find(Point2i place, enum projection pro);
+    Address find(Point2i place, enum projection pro) { return match(place, pro).address; }
+
+    /** @brief An address with what is needed to compare it with the one that another map has for the same place */
+    struct Match {
+        Address address;
+        double distance = 0; /**< To the house, the street or the middle of the town, in meters */
+        /** `false` if the index of the map can't be read, or not in time. It may have the number of the house. */
+        bool is_complete = true;
+    };
+    Match match(Point2i place, enum projection pro);
 
    private:
     /** The label of a town or a district */
@@ -48,8 +72,9 @@ class AddressFinder {
         ItemRef item;
         Point2i position;
         QString name;
-        QString town;   /**< Of a district, if it is known */
-        QString postal; /**< One of its postal codes */
+        QString town;         /**< Of a district, if it is known */
+        QString postal;       /**< One of its postal codes */
+        QString country = {}; /**< Its name, only from an index */
 
         bool isDistrict() const { return item.type.isDistrict(); }
     };
@@ -60,13 +85,23 @@ class AddressFinder {
         std::vector<Town> towns;
     };
 
-    std::vector<Map> m_maps;
+    /** What there is around a place */
+    struct Surroundings;
+
+    std::vector<Map> m_maps;    /**< Only the tiles if there is an index */
+    std::vector<Map> m_streets; /**< The same with the data for routes, only if there is an index */
     const std::atomic<bool> *m_canceled;
+    Map m_package;                                                 /**< Keeps the #m_index */
+    const PlaceIndex *m_index = nullptr;                           /**< Of the only map */
     TownsInArea m_towns;                                           /**< See guessTown() */
     std::unordered_map<MapId, std::vector<int>> m_country_ids;     /**< Of the towns of each map */
     std::unordered_map<ItemRef, QString, ItemRefHash> m_countries; /**< The names for towns */
 
     static std::optional<Town> read(MapItem &item);
+    static std::optional<Town> read(const PlaceIndex::Row &row, enum projection pro);
+    void readItems(Surroundings &around, Point2i place, enum projection pro);
+    void readIndex(Surroundings &around, Point2i place, enum projection pro) const;
+    void readStreets(Surroundings &around, Point2i place, enum projection pro);
     static double relativeDistance(const Town &town, Point2i place, enum projection pro);
     /** @param name The one of the district, empty for any */
     static const Town *closestDistrict(
@@ -82,7 +117,16 @@ class AddressFinder {
     int findCountry(const Map &map, const std::vector<int> &ids, const Town &town, enum projection pro) const;
 };
 
-/** @brief Get the address of a single place, see AddressFinder */
+/**
+ * @brief Get the address of a single place
+ *
+ * It is always the one of a single package, or of the other maps together: the street of one with the town of another
+ * would be wrong if they don't agree. The best one is a house number, then a street, a street that is further away, a
+ * town, and a town that the place is outside of. If two are equally good, the package that has the place in its area
+ * wins, unless the house or street of the other one is clearly closer. Without such a package the closest one wins.
+ *
+ * A package whose index can't be read, or not in time, still has the street, and the other maps count as always.
+ */
 Address find_address(
     const std::vector<Map> &maps, Point2i place, enum projection pro, const std::atomic<bool> *canceled = nullptr);
 

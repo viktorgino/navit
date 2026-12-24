@@ -1310,6 +1310,47 @@ class TestPackageIndex : public QObject {
         QCOMPARE(takeLog().filter("Can't search in").size(), 1);
     }
 
+    /** From the real files: the numbers and towns of the index, the streets of the tiles and of the data for routes */
+    void addressOfAPlace() {
+        for (const char *plugin : {"map_pmtiles", "map_package"}) QVERIFY(PluginRegistry::instance().add(plugin));
+        /* there is no plugin for the routes if Navit was built without Valhalla */
+        const bool has_routes = PluginRegistry::instance().add("routing_valhalla");
+        PackageFolder folder = package();
+        folder.set("area", PackageFolder::area({{-31, 45}, {9, 45}, {9, 51}, {-31, 51}, {-31, 45}}));
+        const TileAddress tile = VectorMap::tileAt(*from_geo(projection_mg, {50.505, 8.505}), 14);
+        folder.archive.tile(tile) = VectorMap::layer(
+            {{VectorMap::Kind::Lines,
+              {{"type", "street_pedestrian"}, {"name", "Market Walk"}},
+              {{{0, 900}, {4096, 900}}}},
+             {VectorMap::Kind::Lines, {{"type", "street_1_city"}}, {{{0, 910}, {4096, 910}}}}});
+        folder.describeFiles();
+        const auto find = [](const Map &map, Point2i place) {
+            return find_address({map.forUse(MapUse::Search)}, place, projection_mg).toString();
+        };
+        const Point2i house = *from_geo(projection_mg, {50.51112, 8.51121}),
+                      estimated = *from_geo(projection_mg, {50.5114, 8.5115}),
+                      street = VectorMap::toMap(tile, {2000, 912}),
+                      road = *from_geo(projection_mg, {45.15005, -30.025});
+        const Map map = open(folder);
+        QVERIFY(map);
+        QCOMPARE(find(map, house), "High Street 1, NP1 1AA Castle");
+        QVERIFY(!find(map, estimated).startsWith("High Street 5"));
+        QVERIFY2(find(map, street).startsWith("Market Walk, "), qPrintable(find(map, street)));
+        QCOMPARE(find(map, road), has_routes ? "High Street" : "");
+        QCOMPARE(takeLog(), QStringList());
+
+        /* the rest of the package is still used, and nobody can read in the log where somebody was */
+        folder.search.replace(4096, 4096 * 3, QByteArray(4096 * 3, '\xff'));
+        const Map damaged = open(folder);
+        {
+            const std::lock_guard lock(log_mutex);
+            all_messages.clear();
+        }
+        for (int i = 0; i < 2; i++) QCOMPARE(find(damaged, street), "Market Walk");
+        QCOMPARE(takeLog().filter("Can't search in").size(), 1);
+        QCOMPARE(all_messages.size(), 1);
+    }
+
     void packagesThatCannotBeSearched_data() {
         QTest::addColumn<QString>("path");
         QTest::addColumn<QJsonValue>("value");

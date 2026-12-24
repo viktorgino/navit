@@ -78,6 +78,24 @@ when a map is switched on or off. Traffic information is looked up in all of the
 
 A street can have a European number like "E 30" beside its own one. Only the own one is shown then.
 
+The address of a place
+~~~~~~~~~~~~~~~~~~~~~~
+The address of a place that was touched on the map needs ``search.sqlite`` and the plugin ``map_package``. A house number
+within 15 m comes first, with the street that it belongs to. Otherwise it is the closest street with a name, up to 500 m
+away. The town is the one that the place belongs to most likely, by the distance to its middle and its size. A number that
+the map only has estimated isn't shown.
+
+The names of the streets come from the tiles, and from ``routing.tar`` if Navit was built with Valhalla. Without that, a
+street has no name in an address if it has none on the map.
+
+If there are other maps too, or several packages, the address always comes from a single one of them (all maps that aren't
+packages count as one):
+
+* the one that knows most: a house number is better than a street, and a street is better than a town
+* if they know equally much, the package that has the place in its ``area``, unless the house or street of the other one is
+  more than 10 m closer
+* if no package has the place in its ``area``, the one with the closest house, street or town.
+
 Several packages
 ~~~~~~~~~~~~~~~~
 All packages together are drawn like one map. The tiles at the border of two regions can be in both of them:
