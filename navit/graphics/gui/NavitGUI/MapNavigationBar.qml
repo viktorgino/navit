@@ -130,16 +130,19 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Theme.spacing
 
-            Text {
+            PlainText {
                 id: timeLeft
 
                 width: parent.width
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.largeTextSize
+                // a high screen has less space, and it can take more than a day
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.smallTextSize
             }
 
-            Text {
+            PlainText {
                 id: distanceLeft
 
                 width: parent.width
@@ -193,7 +196,7 @@ Item {
             anchors.right: rightDivider.left
             anchors.rightMargin: Theme.spacing
 
-            Text {
+            PlainText {
                 id: arrivingTimeLabel
 
                 width: parent.width
@@ -204,7 +207,7 @@ Item {
                 font.pixelSize: Theme.textSize
             }
 
-            Text {
+            PlainText {
                 id: arrivingTime
 
                 width: parent.width
@@ -213,6 +216,8 @@ Item {
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.largeTextSize
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.textSize
             }
 
         }

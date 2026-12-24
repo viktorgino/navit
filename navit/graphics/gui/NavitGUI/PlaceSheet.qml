@@ -135,7 +135,7 @@ Rectangle {
                     text: stop ? qsTr("After %1").arg(stop) : qsTr("First stop")
                 }
 
-                Text {
+                PlainText {
                     width: parent.width
                     height: Math.ceil(metrics.lineSpacing) * 2 // each line needs whole pixels
                     verticalAlignment: Text.AlignVCenter
@@ -266,7 +266,7 @@ Rectangle {
 
     }
 
-    component Line: Text {
+    component Line: PlainText {
         width: parent.width
         elide: Text.ElideRight
         color: Theme.secondary

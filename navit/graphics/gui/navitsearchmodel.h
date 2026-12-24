@@ -32,7 +32,14 @@ class NavitSearchModel : public QAbstractListModel {
     Q_PROPERTY(QString house READ getHouse NOTIFY addressChanged)
 
    public:
-    enum SearchModelRoles { LabelRole = Qt::UserRole + 1, NameRole, IconRole, AddressRole, DistanceRole };
+    enum SearchModelRoles {
+        LabelRole = Qt::UserRole + 1,
+        NameRole,
+        IconRole,     /**< None, all results of a step are the same kind of place */
+        DetailRole,   /**< The address */
+        DistanceRole, /**< Like "3.4 km", empty if it isn't known */
+        MetersRole    /**< Negative if it isn't known */
+    };
 
     enum SearchType {
         SearchCountry = static_cast<int>(SearchLevel::Country),

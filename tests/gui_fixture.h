@@ -189,7 +189,8 @@ class GuiFixture {
         qputenv("NAVIT_USER_DATADIR", dir.path().toLocal8Bit());
         qputenv("NAVIT_SHAREDIR", dir.path().toLocal8Bit());
         QVERIFY(QDir().mkdir(dir.filePath("icons")));
-        for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList({"nav_*.svg"}))
+        const QStringList icons = {"nav_*.svg", "charging_station.svg", "fuel.svg", "restaurant.svg", "unknown.svg"};
+        for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList(icons))
             QVERIFY(QFile::copy(icon.filePath(), dir.filePath("icons/" + icon.fileName())));
         for (const QString &name : QDir(NAVIT_TEST_CONFIG_DIR).entryList({"*.json"}))
             QVERIFY(QFile::copy(QString(NAVIT_TEST_CONFIG_DIR "/") + name, dir.filePath(name)));

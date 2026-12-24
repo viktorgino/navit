@@ -171,7 +171,7 @@ if(TARGET graphics_qt)
     navit_add_test_executable(test_gui testGui.cpp testMapPlugin.h ../navit/navit.qrc)
     navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
-    target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Network Qt6::Qml Qt6::Quick Qt6::Svg)
     # Other maps for the whole program
     navit_add_test(test_map_swap testMapSwap.cpp testMapPlugin.h ../navit/map/pmtiles/tile_address.cpp
                    ../navit/navit.qrc)

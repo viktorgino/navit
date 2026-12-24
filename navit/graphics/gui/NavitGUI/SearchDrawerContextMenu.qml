@@ -9,10 +9,17 @@ Menu {
     readonly property alias setPosition: setPosition.visible
     property alias addBookmark: addBookmark.visible
     property alias view: view.visible
+    //* See DrivingState
+    property bool reduced: false
 
     signal itemClicked(var action)
 
     implicitWidth: Theme.textSize * 14
+    // a tap beside it only closes it
+    modal: true
+    dim: false
+    // The driver doesn't have to close it. It would also be at the wrong place, the drawer has another size then.
+    onReducedChanged: close()
 
     Entry {
         id: setDestination
@@ -65,7 +72,7 @@ Menu {
         leftPadding: Theme.spacing * 2
         rightPadding: Theme.spacing
 
-        contentItem: Text {
+        contentItem: PlainText {
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             text: entry.text

@@ -51,7 +51,7 @@ Item {
                 border.width: 2
             }
 
-            Text {
+            PlainText {
                 text: label.labelText
                 visible: text !== ""
                 color: label.labelColor

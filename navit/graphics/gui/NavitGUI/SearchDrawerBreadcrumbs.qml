@@ -10,6 +10,8 @@ Item {
     property string house: ""
     //* Only the last step, there is less space while driving
     property bool reduced: false
+    //* There is only space for two steps. The one before is shown again after going back.
+    readonly property bool onlyTwo: width < Theme.touchSize * 7.5 && street !== ""
 
     signal countryClicked()
     signal townClicked()
@@ -56,7 +58,7 @@ Item {
         spacing: 0
 
         Crumb {
-            visible: !__root.reduced || !__root.town
+            visible: !(__root.reduced && __root.town) && !__root.onlyTwo
             text: __root.country
             first: true
             onClicked: __root.countryClicked()
@@ -65,7 +67,7 @@ Item {
         Crumb {
             visible: __root.town && !(__root.reduced && __root.street)
             text: __root.town
-            first: __root.reduced
+            first: __root.reduced || __root.onlyTwo
             last: !__root.street
             onClicked: __root.townClicked()
         }
@@ -131,7 +133,7 @@ Item {
             anchors.rightMargin: crumb.last ? 0 : height / 2
             color: Theme.surface
 
-            Text {
+            PlainText {
                 id: label
 
                 anchors.fill: parent

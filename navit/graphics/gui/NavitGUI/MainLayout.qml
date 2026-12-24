@@ -708,7 +708,7 @@ Item {
 
             maximumWidth: {
                 if (!besideDrawer)
-                    return parent.width * 0.6;
+                    return parent.width * (__root.portrait ? 0.8 : 0.6);
 
                 return __root.portrait ? speedGauge.x - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
             }
@@ -738,7 +738,7 @@ Item {
             border.color: Theme.warning
             border.width: 1
 
-            Text {
+            PlainText {
                 id: noRouteText
 
                 anchors.fill: parent
@@ -848,7 +848,7 @@ Item {
             border.color: Theme.border
             border.width: 1
 
-            Text {
+            PlainText {
                 id: calculatingText
 
                 text: qsTr("Calculating Route...")
@@ -959,6 +959,9 @@ Item {
 
                 anchors.fill: parent
                 preventStealing: true
+                // a list that is at its end doesn't zoom the map
+                onWheel: {
+                }
                 onClicked: {
                     menuDrawer.close();
                     searchDrawer.close();

@@ -4,6 +4,8 @@
 #include <limits>
 #include <tuple>
 
+#include <QUrl>
+
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/tracking.h"
@@ -22,8 +24,8 @@ NavitSearchModel::NavitSearchModel(QObject *parent) : QAbstractListModel(parent)
 
 QHash<int, QByteArray> NavitSearchModel::roleNames() const {
     return {
-        {LabelRole, "label"},     {NameRole, "name"},         {IconRole, "icon"},
-        {AddressRole, "address"}, {DistanceRole, "distance"},
+        {LabelRole, "label"},   {NameRole, "name"},         {IconRole, "icon"},
+        {DetailRole, "detail"}, {DistanceRole, "distance"}, {MetersRole, "meters"},
     };
 }
 
@@ -35,13 +37,14 @@ QVariant NavitSearchModel::data(const QModelIndex &index, int role) const {
         case NameRole:
             return result.displayName();
         case IconRole:
-            if (result.level == SearchLevel::Country)
-                return QString("country_%1").arg(QString::fromLatin1(find_country(result.item.id_lo)->iso2));
-            return result.level == SearchLevel::Town ? "icons/bigcity.png" : "icons/smallcity.png";
-        case AddressRole:
+            return QUrl();
+        case DetailRole:
             return format_address(pathTo(result));
-        case DistanceRole:
-            /* negative if it isn't known */
+        case DistanceRole: {
+            const std::optional<double> meters = distanceTo(result);
+            return meters ? NavitHelper::distanceText(m_navit->getNavit(), *meters) : QString();
+        }
+        case MetersRole:
             return static_cast<int>(distanceTo(result).value_or(-1));
         default:
             return {};
@@ -72,7 +75,7 @@ void NavitSearchModel::setBestFirst(bool bestFirst) {
     if (m_best_first == bestFirst) return;
     m_best_first = bestFirst;
     updateCenter();
-    if (!m_results.isEmpty()) emit dataChanged(index(0), index(m_results.size() - 1), {DistanceRole});
+    if (!m_results.isEmpty()) emit dataChanged(index(0), index(m_results.size() - 1), {DistanceRole, MetersRole});
     sortResults();
     emit bestFirstChanged();
 }

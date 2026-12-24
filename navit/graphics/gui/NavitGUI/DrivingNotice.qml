@@ -25,7 +25,7 @@ Rectangle {
         columnSpacing: Theme.spacing
         rowSpacing: Theme.spacing * 2
 
-        Text {
+        PlainText {
             id: label
 
             Layout.fillWidth: true

@@ -7,13 +7,17 @@
 #include "core/bookmarks_store.h"
 #include "navitcontroller.h"
 
-/** @brief The base of the models that show places of the BookmarksStore, and always have its current state */
+/**
+ * @brief The base of the models that show places of the BookmarksStore, and always have its current state
+ *
+ * A place only has a label. The name is its beginning, and what follows says where it is.
+ */
 class NavitPlacesModel : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
    public:
-    enum PlacesModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole };
+    enum PlacesModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole, NameRole, DetailRole, DistanceRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -29,6 +33,8 @@ class NavitPlacesModel : public QAbstractListModel {
     Q_INVOKABLE void addAsBookmark(int index);
     Q_INVOKABLE void addStop(int index);
     Q_INVOKABLE void remove(int index);
+    /** The distances are the ones from the last known place of the vehicle, somebody has to ask for them again */
+    Q_INVOKABLE void updateDistances();
 
    signals:
     void navitChanged();
@@ -44,6 +50,8 @@ class NavitPlacesModel : public QAbstractListModel {
    private:
     QList<SavedPlace> m_places;
     QPointer<NavitController> m_navit;
+    std::optional<MapCoord> m_vehicle; /**< Where it was, to show the distances */
 
     QPoint coordinate(int index) const;
+    QString distance(int index) const;
 };

@@ -77,6 +77,8 @@ class TestScreens : public QObject {
         {{1024, 600}, 6.7},  /* 7 inches */
         {{1280, 720}, 5.7},  /* 10 inches */
         {{1920, 1080}, 7.1}, /* 12 inches */
+        {{480, 800}, 5.2},   /* the first and the third one, mounted upright */
+        {{720, 1280}, 5.7},
     };
 
     GuiFixture m_gui;
@@ -212,6 +214,9 @@ class TestScreens : public QObject {
 
         const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
         const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
+        /* a name from a map could be HTML, only what is in an empty field is always from Navit */
+        if (is_text && !item->inherits("QQuickPlaceholderText"))
+            QVERIFY2(item->property("textFormat").toInt() == Qt::PlainText, describe(item));
         if (is_text && !shown.isEmpty()) {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
@@ -351,13 +356,19 @@ class TestScreens : public QObject {
         finishAnimations();
     }
 
-    /** The menu of an entry in the list of recent places or favourites */
+    /** The menu of an entry in the list of recent places or favourites, with the button at its end */
     void showPlaceMenu(const char *name, const QString &place) {
-        QQuickItem *text = findText(place);
-        QVERIFY(text);
-        click(text, Qt::RightButton);
+        QQuickItem *list = item("SearchPlacesList");
+        QVERIFY(list);
+        QQuickItem *button = nullptr;
+        for (QQuickItem *row : GuiFixture::findItems(list, "PlaceRow")) {
+            if (row->property("name").toString() == place)
+                button = GuiFixture::findItems(row, "QQuickMouseArea").last();
+        }
+        QVERIFY(button && button->isVisible());
+        click(button);
         show(name, overlay());
-        for (QObject *menu : text->parentItem()->findChildren<QObject *>()) {
+        for (QObject *menu : list->findChildren<QObject *>()) {
             if (!menu->inherits("QQuickMenu")) continue;
             QVERIFY(menu->property("opened").toBool());
             QVERIFY2(!menu->property("setPosition").toBool(), "This is only for developers");
@@ -475,6 +486,39 @@ class TestScreens : public QObject {
             QVERIFY(file.open(QIODevice::ReadOnly));
             const QRegularExpressionMatch match = fixed.match(QString::fromUtf8(file.readAll()));
             QVERIFY2(!match.hasMatch(), qPrintable(name + ": " + match.captured()));
+        }
+    }
+
+    /**
+     * Names from maps and files are never HTML. This also finds a text that is on none of the screens here.
+     *
+     * All types with a text of their own are forbidden, also the ones of Qt Quick Controls. An entry of a menu and a
+     * tab need a content that is a PlainText.
+     */
+    void usesPlainText() {
+        const QRegularExpression formatted(
+            "(?<![\\w.])(Text|TextEdit|TextArea|Label|ToolTip|Dialog|GroupBox|ComboBox|SpinBox|Switch|CheckBox|"
+            "(Abstract|Round|Tool|Delay|Radio)?Button|(Item|Check|Radio|Switch|Swipe)Delegate)\\s*\\{|"
+            "ToolTip\\.|(createQmlObject|StaticText|textFormat|(Rich|Styled|Auto|Markdown)Text)\\b");
+        const QRegularExpression control("(?<![\\w.])(MenuItem|TabButton|MenuBarItem) \\{"),
+            content("contentItem: PlainText \\{");
+        for (const char *wrong :
+             {"Text {", "delegate: Text {", "component Line: Text {", "Label{", "ToolTip.text: name", "Button {",
+              "textFormat: Text.RichText"})
+            QVERIFY2(formatted.match(wrong).hasMatch(), wrong);
+        for (const char *right : {"PlainText {", "ThemeButton {", "elide: Text.ElideRight", "TextField {"})
+            QVERIFY2(!formatted.match(right).hasMatch(), right);
+
+        QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
+        QVERIFY(files.removeOne("PlainText.qml"));
+        files << "../mainWindow.qml";
+        for (const QString &name : files) {
+            QFile file(QDir::cleanPath(":/NavitGUI/" + name));
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(name));
+            const QString source = QString::fromUtf8(file.readAll());
+            const QRegularExpressionMatch match = formatted.match(source);
+            QVERIFY2(!match.hasMatch(), qPrintable(name + " needs a PlainText: " + match.captured()));
+            QVERIFY2(source.count(control) == source.count(content), qPrintable(name + ": a control has its own text"));
         }
     }
 
@@ -618,7 +662,6 @@ class TestScreens : public QObject {
         QQuickItem *sheet = item("PlaceSheet"), *pin = item("MapPin"), *gauge = item("SpeedGauge");
         std::vector<Display> sizes(std::begin(displays), std::end(displays));
         sizes.push_back({{800, 480}, 6.2});
-        sizes.push_back({{480, 800}, 5.2});
         for (const Display &display : sizes) {
             setSize(display);
             for (const QPointF &part : {QPointF(0.05, 0.95), {0.2, 0.5}, {0.5, 0.02}, {0.95, 0.7}, {0.6, 0.4}}) {
@@ -676,7 +719,7 @@ class TestScreens : public QObject {
 
         QQuickItem *tabs = item("TabBar");
         QVERIFY(tabs);
-        showPlaceMenu("recents-menu", "Hafenweg 3, 80331 Alphastadt");
+        showPlaceMenu("recents-menu", "Hafenweg 3");
         if (QTest::currentTestFailed()) return;
         tabs->setProperty("currentIndex", 1);
         show("search-favourites", drawer);
@@ -979,6 +1022,8 @@ class TestScreens : public QObject {
         finishAnimations();
         QVERIFY(findText("Donaudampfschifffahrtsgesellschaftsweg")->property("truncated").toBool());
         QVERIFY(!findText("600 m")->property("truncated").toBool());
+        /* and so is the longest time that is left, see above */
+        QVERIFY(!findText("1 day 22 h 35 min")->property("truncated").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
         setSize(displays[0]);

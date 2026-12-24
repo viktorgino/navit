@@ -177,9 +177,7 @@ Item {
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
-                        Text {
-                            // names of maps come from somewhere else
-                            textFormat: Text.PlainText
+                        PlainText {
                             text: name
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                             font.pixelSize: Theme.textSize
@@ -271,7 +269,7 @@ Item {
                     height: direction.height + Theme.spacing * 2
                     color: Theme.surface
 
-                    Text {
+                    PlainText {
                         id: direction
 
                         text: parent.modelData
@@ -504,7 +502,7 @@ Item {
             onClicked: menuStack.pop()
         }
 
-        Text {
+        PlainText {
             id: titleText
 
             color: Theme.foreground

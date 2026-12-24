@@ -3,6 +3,8 @@
 #include <QClipboard>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTimer>
 #include <mutex>
 
@@ -68,6 +70,70 @@ class TestGui : public QObject {
     }
 
     static struct pcoord place(double lat, double lng) { return GuiFixture::place(lat, lng); }
+
+    static QPointingDevice *touchScreen() {
+        static QPointingDevice *const screen = QTest::createTouchDevice();
+        return screen;
+    }
+
+    static QPointF middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); }
+
+    /** Press, move and release a finger or the left button of the mouse */
+    void drag(QPointF from, QPointF by, bool finger) {
+        m_window->grabWindow(); /* what has changed gets its place with the next picture */
+        const auto at = [&](int step) { return (from + by * step / 10).toPoint(); };
+        if (finger)
+            QTest::touchEvent(m_window, touchScreen()).press(0, at(0));
+        else
+            QTest::mousePress(m_window, Qt::LeftButton, {}, at(0));
+        for (int i = 1; i <= 10; i++) {
+            QTest::qWait(10); /* a list needs it for its speed */
+            if (finger)
+                QTest::touchEvent(m_window, touchScreen()).move(0, at(i));
+            else
+                QTest::mouseMove(m_window, at(i));
+        }
+        if (finger)
+            QTest::touchEvent(m_window, touchScreen()).release(0, at(10));
+        else
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, at(10));
+    }
+
+    /** The search with the recent places, the last one is at the top */
+    QQuickItem *showRecents(const QStringList &names) {
+        BookmarksStore &store = m_navit->getBookmarks();
+        store.clearRecents();
+        for (const QString &name : names) store.addRecent({name, {48.1004, 11.502}});
+        m_layout->setState("searchDrawerOpen");
+        QQuickItem *list = findItem("SearchPlacesList");
+        [&] {
+            QTRY_COMPARE(findItem("SearchDrawer")->x(), 0);
+            QTRY_COMPARE(list->property("count").toInt(), names.size());
+            QTRY_VERIFY(!GuiFixture::findItems(list, "PlaceRow").isEmpty());
+        }();
+        return list;
+    }
+    void closeRecents() {
+        m_navit->getBookmarks().clearRecents();
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+    }
+
+    static QObject *findMenu(const QObject *parent) {
+        for (QObject *object : parent->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) return object;
+        }
+        return nullptr;
+    }
+    const QQuickItem *findMenuEntry(const QString &text) const {
+        for (QQuickItem *overlay : GuiFixture::findItems(m_window->contentItem(), "QQuickOverlay")) {
+            for (const QQuickItem *item : GuiFixture::findItems(overlay, "QQuickMenuItem")) {
+                if (item->isVisible() && item->property("text").toString() == text) return item;
+            }
+        }
+        return nullptr;
+    }
 
     /** The types of the map in QML that everything has to work with */
     static void addViews() {
@@ -609,6 +675,262 @@ class TestGui : public QObject {
         QVERIFY(m_gui.findButton("Set as position"));
         m_gui.click(m_gui.findButton("Set as position"));
         QVERIFY(!sheet->isVisible());
+    }
+
+    /** A name is never HTML, whoever has made the map. Nothing is loaded from the network. */
+    void showsNamesAsTheyAre() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QString name = QString("<b>Zoo</b> <img src='http://127.0.0.1:%1/zoo.png'>").arg(server.serverPort());
+        /* this is what the server would notice */
+        QQmlComponent component(m_gui.engine.get());
+        component.setData("import QtQuick; Text {}", {});
+        std::unique_ptr<QObject> html(component.create());
+        QVERIFY(html);
+        html->setProperty("text", name);
+        QTRY_VERIFY(server.hasPendingConnections());
+        html.reset();
+        QTest::qWait(100); /* Qt opens several connections */
+        while (server.hasPendingConnections()) delete server.nextPendingConnection();
+
+        const auto shows_name = [&](const QByteArray &type) {
+            return std::ranges::any_of(
+                GuiFixture::findItems(findItem(type), "QQuickText"), [&](const QQuickItem *text) {
+                    return text->isVisible() && text->property("text").toString().contains(name);
+                });
+        };
+        BookmarksStore &store = m_navit->getBookmarks();
+        store.addRecent({name, {48.1004, 11.502}});
+        m_layout->setState("searchDrawerOpen");
+        QTRY_VERIFY(shows_name("SearchDrawer"));
+        m_window->grabWindow();
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+
+        const struct pcoord c = place(48.1004, 11.502);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
+        QVERIFY(shows_name("PlaceSheet"));
+        m_gui.click(m_gui.findButton("Navigate"));
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(shows_name("RoutePreview"));
+        m_window->grabWindow();
+
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        QTest::qWait(300);
+        QVERIFY(!server.hasPendingConnections());
+        m_layout->setState("");
+        store.clearRecents();
+        waitForTheDrawers();
+    }
+
+    /** What else can be done with a recent place, also for somebody who has neither a mouse nor a keyboard */
+    void opensTheMenuOfAPlace_data() {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"button", "button, finger", "long press", "long press, finger", "right button"})
+            QTest::newRow(way) << way;
+    }
+    void opensTheMenuOfAPlace() {
+        QFETCH(QString, way);
+        const bool finger = way.endsWith("finger"), holds = way.startsWith("long press");
+        const auto touch = [&](QPointF position, int time) {
+            m_window->grabWindow(); /* what has changed gets its place with the next picture */
+            const QPoint p = position.toPoint();
+            if (finger)
+                QTest::touchEvent(m_window, touchScreen()).press(0, p);
+            else
+                QTest::mousePress(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
+            QTest::qWait(time);
+            if (finger)
+                QTest::touchEvent(m_window, touchScreen()).release(0, p);
+            else
+                QTest::mouseRelease(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
+        };
+
+        const BookmarksStore &store = m_navit->getBookmarks();
+        QQuickItem *list = showRecents({"Zoo, Park Street 7, Alphastadt", "Museum", "Library, Alphastadt"});
+        if (QTest::currentTestFailed()) return;
+        QTRY_COMPARE(GuiFixture::findItems(list, "PlaceRow").size(), 3);
+        const QObject *menu = findMenu(list);
+        QVERIFY(menu);
+        const auto is_open = [&] { return menu->property("opened").toBool(); };
+        const auto row = [&](const QString &name) -> QQuickItem * {
+            for (QQuickItem *item : GuiFixture::findItems(list, "PlaceRow")) {
+                if (item->property("name").toString() == name) return item;
+            }
+            return nullptr;
+        };
+        const auto open = [&] {
+            QVERIFY(row("Museum"));
+            const QQuickItem *button = GuiFixture::findItems(row("Museum"), "QQuickMouseArea").last();
+            QVERIFY(button->width() >= 48 && button->height() >= 48);
+            touch(middle(way.startsWith("button") ? button : row("Museum")), holds ? 1000 : 0);
+            QTRY_VERIFY(is_open());
+        };
+
+        open();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(row("Museum")->property("selected").toBool());
+        /* what is beside it can't be touched, but this closes it */
+        const QPointF other = middle(row("Library"));
+        if (way == "right button") {
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, other.toPoint());
+        }
+        else {
+            touch(other, 0);
+        }
+        QTRY_VERIFY(!is_open());
+        QCOMPARE(m_gui.destinationCount(), 0);
+        QCOMPARE(store.recents().size(), 3);
+
+        open();
+        if (QTest::currentTestFailed()) return;
+        m_window->grabWindow(); /* the entries are at their places */
+        const QQuickItem *entry = findMenuEntry("Delete");
+        QVERIFY(entry);
+        if (way == "right button")
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, middle(entry).toPoint());
+        else
+            touch(middle(entry), 0);
+        QTRY_COMPARE(store.recents().size(), 2);
+        QCOMPARE(store.recents()[0].label, "Library, Alphastadt");
+        QCOMPARE(store.recents()[1].label, "Zoo, Park Street 7, Alphastadt");
+        QTRY_VERIFY(!is_open());
+
+        /* a tap is still the way to the place */
+        QTRY_VERIFY(row("Zoo"));
+        QCOMPARE(row("Zoo")->property("detail").toString(), "Park Street 7, Alphastadt");
+        QTRY_VERIFY(!m_gui.isSettling());
+        if (way != "right button") {
+            touch(middle(row("Zoo")), 0);
+            QTRY_COMPARE(m_gui.destinationCount(), 1);
+            QCOMPARE(m_navit->get_route()->destinationDescription(0), "Zoo, Park Street 7, Alphastadt");
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            m_navit->set_destination(nullptr, nullptr, 0);
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        }
+        closeRecents();
+    }
+
+    /** Somebody who deletes several places doesn't have to look for the next one each time */
+    void staysWhereSomethingWasDeleted() {
+        QStringList names;
+        for (int i = 10; i >= 1; i--) names << QString("Place %1").arg(i);
+        QQuickItem *list = showRecents(names);
+        if (QTest::currentTestFailed()) return;
+        const double row_height = GuiFixture::findItems(list, "PlaceRow")[0]->height();
+        const auto position = [&] {
+            return list->property("contentY").toDouble() - list->property("originY").toDouble();
+        };
+        list->setProperty("contentY", 2 * row_height);
+        for (const char *name : {"Place 4", "Place 5"}) {
+            m_window->grabWindow();
+            const QQuickItem *button = nullptr;
+            for (QQuickItem *row : GuiFixture::findItems(list, "PlaceRow")) {
+                if (row->property("name").toString() == name)
+                    button = GuiFixture::findItems(row, "QQuickMouseArea").last();
+            }
+            m_gui.click(button);
+            QTRY_VERIFY(findMenu(list)->property("opened").toBool());
+            m_gui.click(findMenuEntry("Delete"));
+            names.removeOne(name);
+            QTRY_COMPARE(m_navit->getBookmarks().recents().size(), names.size());
+            QTRY_VERIFY(!findMenu(list)->property("visible").toBool());
+            QCOMPARE(list->property("count").toInt(), names.size());
+            QTRY_COMPARE(position(), 2 * row_height);
+        }
+        /* the last one, so that the list has to move */
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        const double end = position();
+        m_navit->getBookmarks().removeRecent(names.size() - 1);
+        QTRY_COMPARE(position(), end - row_height);
+        closeRecents();
+    }
+
+    /** All rows look the same, whatever is in a name */
+    void showsOneLineForEachName() {
+        const QString hebrew =
+            QString::fromUtf8("\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df, \u05d7\u05d9\u05e4\u05d4");
+        for (const QSize size : {QSize(800, 480), QSize(480, 800)}) {
+            m_window->resize(size);
+            QTRY_COMPARE(m_layout->size().toSize(), size);
+            QQuickItem *list = showRecents({"Zoo\nSecond line\nThird line, Town\nmore", hebrew, "Museum, Town"});
+            if (QTest::currentTestFailed()) return;
+            m_window->grabWindow();
+            const QList<QQuickItem *> rows = GuiFixture::findItems(list, "PlaceRow");
+            QCOMPARE(rows.size(), 3);
+            for (QQuickItem *row : rows) {
+                const QList<QQuickItem *> texts = GuiFixture::findItems(row, "PlainText");
+                QVERIFY(texts.size() >= 2);
+                for (const QQuickItem *text : texts.mid(0, 2)) {
+                    const QByteArray name = text->property("text").toByteArray();
+                    QVERIFY2(text->property("lineCount").toInt() == 1, name);
+                    QVERIFY2(text->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft, name);
+                    const QRectF place = text->mapRectToItem(row, text->boundingRect());
+                    QVERIFY2(row->boundingRect().contains(place), name);
+                }
+            }
+            closeRecents();
+        }
+        m_window->resize(800, 480);
+        QTRY_COMPARE(m_layout->size().toSize(), QSize(800, 480));
+    }
+
+    /** What is in front of the map gets the gestures that begin there, and the map gets all others */
+    void scrollsTheLists_data() {
+        QTest::addColumn<QByteArray>("view");
+        QTest::addColumn<bool>("finger");
+        QTest::newRow("CPU, mouse") << QByteArray("MapView2D") << false;
+        QTest::newRow("CPU, finger") << QByteArray("MapView2D") << true;
+#ifdef HAVE_GPU_RENDERER
+        QTest::newRow("GPU, mouse") << QByteArray("MapViewGpu") << false;
+        QTest::newRow("GPU, finger") << QByteArray("MapViewGpu") << true;
+#endif
+    }
+    void scrollsTheLists() {
+        QFETCH(QByteArray, view);
+        QFETCH(bool, finger);
+        showView(view);
+        if (QTest::currentTestFailed()) return;
+        QSignalSpy moved(findItem(view), SIGNAL(positionChanged()));
+        QStringList names;
+        for (int i = 1; i <= 10; i++) names << QString("Place %1").arg(i);
+        QQuickItem *list = showRecents(names);
+        if (QTest::currentTestFailed()) return;
+        const auto position = [&] { return list->property("contentY").toDouble(); };
+        QCOMPARE(position(), 0);
+        drag(list->mapToScene({100, list->height() - 20}), {0, -100}, finger);
+        QVERIFY2(position() > 20, qPrintable(QString::number(position())));
+        QTRY_VERIFY(!list->property("moving").toBool());
+        QCOMPARE(m_layout->state(), "searchDrawerOpen");
+        QCOMPARE(m_gui.destinationCount(), 0);
+
+        /* there is nothing more to scroll */
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        const QPointF p = middle(list);
+        for (int i = 0; i < 3; i++) {
+            QWheelEvent event(p, m_window->mapToGlobal(p), {}, {0, -120}, Qt::NoButton, {}, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(m_window, &event);
+        }
+        QCOMPARE(moved.size(), 0);
+        closeRecents();
+
+        /* a card only covers a part of the map */
+        const struct pcoord c = place(48.1004, 11.502);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("Zoo")));
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        QVERIFY(sheet->isVisible());
+        m_window->grabWindow();
+        drag(middle(m_gui.findButton("Save")), {0, -100}, finger);
+        drag(sheet->mapToScene({20, 20}), {100, 0}, finger);
+        QCOMPARE(moved.size(), 0);
+        QVERIFY(m_gui.findButton("Save") && sheet->isVisible());
+        drag(sheet->mapToScene({sheet->width() + 100, 20}), {100, 0}, finger);
+        QVERIFY(moved.size() > 0);
+        QVERIFY(sheet->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        findItem(view)->setProperty("followVehicle", true);
     }
 
     /** The best position is suggested, and the user can change it */

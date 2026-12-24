@@ -137,7 +137,7 @@ Rectangle {
             Layout.leftMargin: Theme.spacing
             Layout.rightMargin: Theme.spacing
 
-            Text {
+            PlainText {
                 width: parent.width
                 height: Math.ceil(boldMetrics.lineSpacing) * 2
                 verticalAlignment: Text.AlignVCenter
@@ -188,7 +188,7 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             model: __root.routes
 
-            Text {
+            PlainText {
                 anchors.fill: parent
                 anchors.margins: Theme.spacing
                 horizontalAlignment: Text.AlignHCenter
@@ -280,7 +280,7 @@ Rectangle {
             Column {
                 Layout.fillWidth: true
 
-                Text {
+                PlainText {
                     width: parent.width
                     elide: Text.ElideRight
                     text: qsTr("Route Options")
@@ -346,7 +346,7 @@ Rectangle {
         font.pixelSize: Theme.smallTextSize
     }
 
-    component SmallText: Text {
+    component SmallText: PlainText {
         elide: Text.ElideRight
         color: Theme.secondary
         font.pixelSize: Theme.smallTextSize
@@ -398,7 +398,7 @@ Rectangle {
                     width: parent.width
                     spacing: Theme.spacing
 
-                    Text {
+                    PlainText {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         text: row.time
@@ -406,7 +406,7 @@ Rectangle {
                         font.pixelSize: Theme.largeTextSize
                     }
 
-                    Text {
+                    PlainText {
                         text: row.distance
                         color: row.textColor
                         font.pixelSize: Theme.textSize
@@ -479,7 +479,7 @@ Rectangle {
             anchors.rightMargin: Theme.spacing * 1.5
             spacing: Theme.spacing
 
-            Text {
+            PlainText {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 text: option.name

@@ -10,7 +10,8 @@ Item {
     readonly property alias count: listView.count
 
     signal itemClicked(var index)
-    signal itemRightClicked(var index)
+    //* The user wants to see it on the map, with the right button of the mouse
+    signal viewRequested(var index)
 
     clip: true
 
@@ -24,97 +25,15 @@ Item {
         id: listView
 
         margin: Theme.spacing
-        currentIndex: -1
 
-        delegate: Item {
-            id: element
-
-            height: Theme.touchSize
-            width: listView.width
-
-            Item {
-                id: distanceItem
-
-                visible: distance >= 0
-                width: awayText.implicitWidth
-                height: distanceText.height + awayText.height
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.spacing
-                anchors.verticalCenter: parent.verticalCenter
-
-                Text {
-                    id: distanceText
-
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: distance >= 0 ? (distance / 1000).toFixed(1) : ""
-                    color: Theme.foreground
-                    font.pixelSize: Theme.largeTextSize
-                }
-
-                Text {
-                    id: awayText
-
-                    anchors.top: distanceText.bottom
-                    text: qsTr("kilometers away")
-                    color: Theme.secondary
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-            }
-
-            Column {
-                anchors.left: distanceItem.right
-                anchors.leftMargin: Theme.spacing * 2
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.spacing
-                anchors.verticalCenter: parent.verticalCenter
-
-                Text {
-                    width: parent.width
-                    elide: Text.ElideRight
-                    text: name
-                    color: Theme.foreground
-                    font.pixelSize: Theme.textSize
-                    font.bold: true
-                }
-
-                Text {
-                    width: parent.width
-                    elide: Text.ElideRight
-                    text: address
-                    color: Theme.secondary
-                    font.pixelSize: Theme.smallTextSize
-                }
-
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: (mouse) => {
-                    if (mouse.button === Qt.LeftButton)
-                        __root.itemClicked(index);
-
-                    if (mouse.button === Qt.RightButton)
-                        __root.itemRightClicked(index);
-
-                }
-                onEntered: {
-                    listView.currentIndex = index;
-                }
-                onPressed: {
-                    listView.currentIndex = index;
-                }
-                onReleased: {
-                    listView.currentIndex = -1;
-                }
-            }
-
-        }
-
-        highlight: Rectangle {
-            color: Theme.highlight
+        delegate: PlaceRow {
+            width: ListView.view.width
+            iconColor: "transparent"
+            hasMenu: !listView.reduced
+            // nothing tells the user about it, and a slow tap is still a tap
+            menuOnHold: false
+            onClicked: __root.itemClicked(index)
+            onMenuRequested: __root.viewRequested(index)
         }
 
     }

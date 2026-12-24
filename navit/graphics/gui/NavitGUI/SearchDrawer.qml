@@ -448,7 +448,7 @@ Item {
                         radius: height / 2
                         anchors.fill: parent
 
-                        Text {
+                        PlainText {
                             id: poisTitle
 
                             // between the buttons
@@ -538,11 +538,13 @@ Item {
 
                         anchors.right: parent.right
                         icon: "assets/ionicons/md-more.svg"
-                        onClicked: contextMenu.popup()
+                        // a finger has no cursor
+                        onClicked: contextMenu.popup(addressMenu, 0, height)
 
                         SearchDrawerContextMenu {
                             id: contextMenu
 
+                            reduced: __root.driving.reduced
                             onItemClicked: (action) => {
                                 switch (action) {
                                 case "addBookmark":
@@ -606,7 +608,7 @@ Item {
 
                 }
             }
-            onItemRightClicked: (index) => {
+            onViewRequested: (index) => {
                 if (__root.state == "poiView")
                     searchController.pois.viewOnMap(index);
                 else

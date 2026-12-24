@@ -46,7 +46,7 @@ Item {
         Column {
             anchors.centerIn: parent
 
-            Text {
+            PlainText {
                 id: speedText
 
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -56,7 +56,7 @@ Item {
                 lineHeight: 0.9
             }
 
-            Text {
+            PlainText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: __root.speedUnit
                 color: Theme.foreground
@@ -80,7 +80,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
 
-            Text {
+            PlainText {
                 anchors.centerIn: parent
                 text: __root.speedLimit
                 color: Theme.foreground
