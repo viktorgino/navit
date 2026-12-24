@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <span>
 
 #include <QString>
@@ -9,6 +11,7 @@
 #include "core/item_type.h"
 #include "core/place_index.h"
 #include "core/search_words.h"
+#include "core/vocabulary.h"
 
 /** @brief A map for find_places() */
 struct SearchedMap {
@@ -18,21 +21,30 @@ struct SearchedMap {
     /** What the region and its country are called, in all languages, and the codes of the country. People write that
      * behind an address, but the index doesn't have it: "cardiff, wales, uk". */
     QStringList region_names = {};
+    /** Gets all words of the #index, or waits for them. It returns `nullptr` if it has to stop, or if they can't be
+     * read. It is only called if a text has typing errors. Without it they are read for each of these searches. */
+    std::function<std::shared_ptr<const Vocabulary>(const SearchStop &)> vocabulary = {};
 };
 
 /**
  * @brief Find what a text means: towns, streets, houses, points of interest, postcodes and coordinates
  *
- * It asks the maps as few questions as possible, for everything that parse_query() has read in the text. If nothing has
- * all of the words, some of them are left out, and PlaceResults::corrected_text has the others. Other typing errors
- * aren't corrected yet.
+ * It asks the maps as few questions as possible, for everything that parse_query() has read in the text. If no map has
+ * something with all of the words, these are the next steps, always for all maps together:
+ *
+ *  -# Typing errors are corrected, see Spelling. First only words that are in no map, then all of them.
+ *  -# Some of the words are left out.
+ *
+ * PlaceResults::corrected_text has what was really searched then. What begins like the text isn't an error: the user
+ * may still type.
  *
  * It takes a while, so it isn't for the thread of the GUI or the core. It needs neither of them, and nothing that it
  * gets is changed. The text is never written to the log.
  *
  * @param maps What all of them have is in one list
  * @param stop Is looked at between the questions, and by the maps. After a cancel there are no results, at the end of
- * the time there is what was found until then.
+ * the time there is what was found until then. The time to read the words of the maps doesn't count, but after some
+ * seconds the search goes on without them.
  */
 PlaceResults find_places(
     const TextRequest &request, std::span<const SearchedMap> maps, const SearchWords &words, const SearchStop &stop);

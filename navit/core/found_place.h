@@ -100,9 +100,16 @@ struct PlaceResults {
     /** Best first. With a #category its closest ones come first, then others that only have the words of the text. */
     std::vector<FoundPlace> places;
     std::optional<Category> category;
-    /** What was searched instead, because there is nothing for the whole text. It is for the first ones of the #places.
-     * Empty if nothing was changed. */
+    /**
+     * What was searched instead, because there is nothing for the whole text. It is for the first ones of the #places,
+     * so it can also be there if others have the whole text. Empty if nothing was changed.
+     *
+     * Either typing errors were corrected, or #leaves_words_out. TextRequest::exact searches only for the text.
+     */
     QString corrected_text;
+    /** The #corrected_text lacks some words, because there is nothing that has all of them. The others can also be
+     * corrected. */
+    bool leaves_words_out = false;
     /** `false` if there was no time to ask for everything. Then an empty list doesn't mean that there is nothing. */
     bool is_complete = true;
     /* the regions in the language of the user, see RegionPackage::name() */

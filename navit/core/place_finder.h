@@ -30,8 +30,9 @@ struct Candidate {
     bool has_numbers = false;
     /** The words of its names, the shown one is the first. To find out whether it is there twice. */
     std::vector<QStringList> names = {};
-    /** Only a part of the text was searched for this one, see PlaceResults::corrected_text */
+    /* another text was searched for this one, see PlaceResults::corrected_text */
     QString searched_text = {};
+    bool leaves_words_out = false;
 };
 using Candidates = std::vector<Candidate>;
 

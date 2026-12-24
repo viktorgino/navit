@@ -38,6 +38,12 @@ class SearchStop {
     SearchStop within(Clock::duration time) const {
         return SearchStop(m_canceled, std::min(m_end, Clock::now() + time));
     }
+    /** @return The same with more time, for something that shouldn't count */
+    SearchStop extended(Clock::duration time) const {
+        return SearchStop(m_canceled, m_end == Clock::time_point::max() ? m_end : m_end + time);
+    }
+    /** @return The same without a limit for the time */
+    SearchStop onlyCanceled() const { return SearchStop(m_canceled); }
     /** @return The time until the end, the longest possible one if there is no limit */
     Clock::duration left() const {
         return m_end == Clock::time_point::max() ? Clock::duration::max() : m_end - Clock::now();
