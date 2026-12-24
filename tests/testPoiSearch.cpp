@@ -1,15 +1,16 @@
 #include <algorithm>
 #include <memory>
+#include <ranges>
 #include <thread>
 
 #include <QFile>
-#include <QRegularExpression>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include "core/map_search.h"
+#include "core/place_texts.h"
 #include "core/search_service.h"
 #include "core/search_words.h"
 #include "indexed_package.h"
@@ -107,26 +108,41 @@ class TestPoiSearch : public QObject {
     void init() { QTest::failOnWarning(); }
 
     /** Every button for a kind of place finds something in packages, and in the other maps */
-    void categoriesOfTheInterfaceHaveTags() {
-        QFile file(NAVIT_TEST_CONFIG_DIR "/../graphics/gui/NavitGUI/POIs.qml");
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        static const QRegularExpression action("\"action\": \"([^\"]*)\"");
+    void buttonsHaveTagsAndTypes() {
         const SearchWords words = SearchWords::load({});
-        QStringList types;
-        for (const QRegularExpressionMatch &match : action.globalMatch(QString::fromUtf8(file.readAll())))
-            types << match.captured(1);
-        QVERIFY(types.contains("poi_fuel") && types.contains("poi_car_parking"));
-        QCOMPARE(types.count(""), 1); /* all of them, that needs no tags */
-        types.removeAll("");
-        for (const QString &type : types) {
-            const ItemType item = ItemType::fromName(type.toStdString());
-            QVERIFY2(item != type_none, qPrintable(type));
-            QVERIFY2(!words.tagsOf(item).isEmpty(), qPrintable(type));
+        QStringList ids;
+        for (const SearchCategory &category : words.categories | std::views::take(10)) {
+            ids << category.id;
+            QVERIFY2(!category.tags.isEmpty() && !category.items.empty(), qPrintable(category.id));
+            QVERIFY2(!category_title(category.id).isEmpty(), qPrintable(category.id));
         }
+        /* the first ones are beside home and work on a small screen */
+        QCOMPARE(ids.first(4), (QStringList{"fuel", "charging", "parking", "food"}));
+        QVERIFY(ids.contains("hospital"));
         /* not the ones of the places to eat, which have more types */
         QCOMPARE(words.tagsOf(ItemType::fromName("poi_restaurant")), QStringList{"amenity=restaurant"});
         QCOMPARE(words.tagsOf(ItemType::fromName("poi_hotel")), (QStringList{"tourism=hotel", "tourism=motel"}));
         QCOMPARE(words.tagsOf(ItemType::fromName("poi_zoo")), QStringList());
+    }
+
+    /** There is no button for what no map has. A map that can't tell it counts as if it had everything. */
+    void findsTheKindsOfTheMaps() {
+        const std::atomic<bool> go_on = false, canceled = true;
+        const Map package = IndexedPackage::of(petrolStations(), square);
+        QCOMPARE(find_categories({}, 10, go_on), QStringList());
+        QCOMPARE(find_categories({package}, 10, go_on), QStringList{"fuel"});
+        /* it isn't one of the first ones */
+        QCOMPARE(find_categories({package}, 100, go_on), (QStringList{"fuel", "dentist"}));
+        QCOMPARE(find_categories({otherMap()}, 10, go_on).size(), 10);
+        QCOMPARE(find_categories({package, otherMap()}, 10, go_on).size(), 10);
+        QVERIFY(!find_categories({otherMap()}, 100, go_on).contains("dentist"));
+        QCOMPARE(find_categories({package}, 10, canceled), QStringList());
+
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::categoriesFound);
+        service.findCategories({package}, 10);
+        QTRY_COMPARE(found.size(), 1);
+        QCOMPARE(found[0][0].toStringList(), QStringList{"fuel"});
     }
 
     void showsWhatThePackageHas() {

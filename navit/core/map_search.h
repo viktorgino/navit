@@ -88,6 +88,9 @@ struct PoiRequest {
      * text, which are only from packages. So if the #center is outside of all packages the closest places in one of
      * them are found, and the other maps are only used if there are none. */
     QStringList categories = {};
+    /** For the #categories outside of all packages: the closest places in one of them are only used if the other maps
+     * have none. It is for a list that doesn't belong to the results for a text. */
+    bool other_maps_first = false;
     size_t limit = 200; /**< Leave out the ones that are further away */
 
     /* The same for a map with an index. It is so fast that it can look further, and the user can ask for more. */
@@ -131,3 +134,15 @@ struct PoiSummary {
 PoiSummary search_pois(
     const MapCollection &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled = nullptr);
+
+/**
+ * @brief Find out what kinds of places the maps have
+ *
+ * A map without an index can't be asked. It counts as if it had all kinds that have a type of item, and so does a map
+ * with an index that can't be read now: the list of the places tells the reason.
+ *
+ * @param maps See MapCollection::maps(MapUse::Search)
+ * @param limit Only look at the first ones, which are the most useful ones for a driver
+ * @return See SearchCategory::id, in the order of the file
+ */
+QStringList find_categories(const std::vector<Map> &maps, std::size_t limit, const std::atomic<bool> &canceled);

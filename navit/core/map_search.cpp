@@ -415,23 +415,41 @@ PoiSummary search_pois(
     }
     /* the results of two sources in one list would have places twice */
     if (request.more_of != MapId::None) return ret;
+    if (tags.isEmpty() || request.categories.isEmpty()) elsewhere.clear();
+    bool is_empty = true;
+    const auto add = [&](PoiResult result) {
+        is_empty = false;
+        found(std::move(result));
+    };
+    const auto read_other_maps = [&] {
+        ret.has_map = read_pois(maps.maps(MapUse::Search), request, types, add, progress, canceled);
+        return !is_empty || (canceled && *canceled);
+    };
+    if (request.other_maps_first && read_other_maps()) return ret;
     /* The search for a text only knows packages, and finds the places on the other side of the border, too. The list
      * behind its results must not have less. The other maps aren't searched that far, so they come after it. */
-    if (!tags.isEmpty() && !request.categories.isEmpty()) {
-        bool is_empty = true;
-        const auto add = [&](PoiResult result) {
-            is_empty = false;
-            found(std::move(result));
-        };
-        for (const Map &map : elsewhere) {
-            const SearchStop stop = SearchStop(canceled).within(request.index_time);
-            std::optional<PoiSummary> summary = search_index(map, request, center, tags, add, stop);
-            if (stop.isCanceled()) return ret;
-            if (!summary || is_empty) continue;
-            summary->failed = ret.failed;
-            return *summary;
-        }
+    for (const Map &map : elsewhere) {
+        const SearchStop stop = SearchStop(canceled).within(request.index_time);
+        std::optional<PoiSummary> summary = search_index(map, request, center, tags, add, stop);
+        if (stop.isCanceled()) return ret;
+        if (!summary || is_empty) continue;
+        summary->failed = ret.failed;
+        return *summary;
     }
-    ret.has_map = read_pois(maps.maps(MapUse::Search), request, types, found, progress, canceled);
+    if (!request.other_maps_first) read_other_maps();
+    return ret;
+}
+
+QStringList find_categories(const std::vector<Map> &maps, std::size_t limit, const std::atomic<bool> &canceled) {
+    const SearchWords words = SearchWords::load({});
+    QStringList ret;
+    for (const SearchCategory &category : words.categories | std::views::take(limit)) {
+        const auto has_it = [&](const Map &map) {
+            const PlaceIndex *index = map.driver().placeIndex();
+            return index ? index->has(category.tags) || index->failed() : !category.items.empty();
+        };
+        if (canceled) return {};
+        if (std::ranges::any_of(maps, has_it)) ret += category.id;
+    }
     return ret;
 }
