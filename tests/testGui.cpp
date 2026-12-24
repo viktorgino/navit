@@ -120,6 +120,12 @@ class TestGui : public QObject {
         waitForTheDrawers();
     }
 
+    /** Open the second page of the buttons */
+    void clickMore() {
+        m_gui.click(m_gui.findButton("More"));
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+
     static QObject *findMenu(const QObject *parent) {
         for (QObject *object : parent->findChildren<QObject *>()) {
             if (object->inherits("QQuickMenu")) return object;
@@ -655,9 +661,13 @@ class TestGui : public QObject {
         BookmarksStore &store = m_navit->getBookmarks();
         const struct pcoord c = place(48.1004, 11.502);
         QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("")));
+        clickMore();
         m_gui.click(m_gui.findButton("Copy coordinates"));
         QCOMPARE(QGuiApplication::clipboard()->text(), "48.10040, 11.50200");
         QVERIFY(m_gui.findButton("Copied"));
+        QTRY_VERIFY(!m_gui.isSettling());
+        m_gui.click(m_gui.findButton("Back"));
+        QTRY_VERIFY(!m_gui.isSettling());
 
         /* it is saved with its address, and only once */
         QVERIFY(store.favourites().isEmpty());
@@ -670,7 +680,9 @@ class TestGui : public QObject {
 
         /* the next place isn't saved */
         QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y + 50)), QVariant("")));
-        QVERIFY(m_gui.findButton("Save") && m_gui.findButton("Copy coordinates"));
+        QVERIFY(m_gui.findButton("Save"));
+        clickMore();
+        QVERIFY(m_gui.findButton("Copy coordinates"));
 
         /* this is only there because "developer" is set */
         QVERIFY(m_gui.findButton("Set as position"));
@@ -774,7 +786,8 @@ class TestGui : public QObject {
         if (QTest::currentTestFailed()) return;
         QVERIFY(row("Museum")->property("selected").toBool());
         /* what is beside it can't be touched, but this closes it */
-        const QPointF other = middle(row("Library"));
+        /* the menu is on the right of the finger, and also above it if there is no space below */
+        const QPointF other = row("Library")->mapToScene(QPointF(20, row("Library")->height() / 2));
         if (way == "right button") {
             QTest::mouseClick(m_window, Qt::LeftButton, {}, other.toPoint());
         }
@@ -1090,9 +1103,10 @@ class TestGui : public QObject {
     void findsPointsOfInterest() {
         QQuickItem *drawer = findItem("SearchDrawer");
         NavitPOIModel *pois = drawer->findChild<SearchController *>()->pois();
+        /* the title depends on where the map is */
         const auto shows_text = [&](const QString &name) {
             return std::ranges::any_of(GuiFixture::findItems(drawer, "QQuickText"), [&](const QQuickItem *text) {
-                return text->isVisible() && text->property("text").toString() == name;
+                return text->isVisible() && text->property("text").toString().startsWith(name);
             });
         };
         const auto open = [&](const char *button) {
@@ -1102,15 +1116,19 @@ class TestGui : public QObject {
             m_gui.click(m_gui.findButton(button));
         };
         open("fuel-14.svg");
-        QTRY_VERIFY(shows_text("Petrol Station"));
+        QTRY_VERIFY(shows_text("Petrol stations near"));
         QTRY_COMPARE(pois->rowCount(), 1);
         QCOMPARE(pois->data(pois->index(0), NavitPOIModel::NameRole).toString(), "Tankstelle Nord");
         QVERIFY(QMetaObject::invokeMethod(drawer, "closeDrawer"));
         waitForTheDrawers();
 
         open("md-more.svg");
-        QTRY_VERIFY(shows_text("Points of Interest"));
-        QVERIFY(!shows_text("Petrol Station"));
+        QTRY_VERIFY(shows_text("Places nearby") && !m_gui.isSettling());
+        for (QQuickItem *text : GuiFixture::findItems(drawer, "QQuickText")) {
+            if (text->isVisible() && text->property("text").toString() == "Points of Interest") m_gui.click(text);
+        }
+        QTRY_VERIFY(!shows_text("Places nearby"));
+        QVERIFY(shows_text("Points of Interest") && !shows_text("Petrol stations near"));
         QTRY_VERIFY(pois->rowCount() > 1);
         QQuickItem *result = nullptr;
         QTRY_VERIFY([&] {
@@ -1120,6 +1138,7 @@ class TestGui : public QObject {
             return result != nullptr;
         }());
         waitUntilItRests([&] { return result->mapToScene({}); }); /* the list is still moving */
+        QTRY_VERIFY(!m_gui.isSettling());
         const int count = pois->rowCount();
         for (const Qt::MouseButton button : {Qt::LeftButton, Qt::RightButton}) {
             m_gui.click(result, button);

@@ -6,6 +6,11 @@ Item {
     id: __root
 
     required property DrivingState driving
+    required property SavedPlaces places
+    //* The user tells where "home" or "work" is, empty otherwise. No place can become a destination then.
+    property string choosing: ""
+    //* A place can also be chosen on the map
+    property bool hasMap: true
     //* Why there are no points of interest. Empty while they are searched, or if there are some.
     readonly property string noPOIs: {
         const pois = searchController.pois;
@@ -39,12 +44,19 @@ Item {
     signal aboutToNavigate()
     //* The user wants to look for a place on the map
     signal mapRequested()
+    //* This is the place for what #choosing says. closeSearch() ends it, the user may want another one until then.
+    signal placeChosen(string label, point coordinate)
+    //* The user doesn't want to have "home" or "work" any more
+    signal removeRequested(string kind)
 
     function close() {
+        const wasChoosing = choosing !== "";
+        choosing = "";
+        vehiclePlace.clear();
         stackView.clear();
         stackView.push(mainComponent);
         // somebody who couldn't finish an address while driving goes on with it later
-        if (driving.reduced) {
+        if (driving.reduced && !wasChoosing) {
             if (!oneField) {
                 searchController.addresses.goBackToText();
             } else {
@@ -79,10 +91,38 @@ Item {
 
         oneField = results.available;
         otherMapsFirst = results.otherMaps && results.isElsewhere();
-        if (state === "textOpen" && !oneField)
+        if (state === "textOpen" && !oneField && choosing === "")
             state = "searchOpen";
         else if (visible && oneField)
             results.prepare();
+    }
+
+    //* The user wants to tell where "home" or "work" is
+    function choose(kind) {
+        close();
+        choosing = kind;
+        chooseSearch();
+        state = "textOpen";
+        // a second tap isn't for what is there now
+        entriesMoved();
+        openSearch();
+    }
+
+    //* The vehicle has started. A finger that is on a place now would make it a destination.
+    function leaveChoice() {
+        stackView.enabled = false;
+        stackView.enabled = true;
+        closeSearch();
+    }
+
+    function chooseVehiclePlace() {
+        const position = searchController.vehiclePosition();
+        if (position === undefined) {
+            positionHint.show();
+            return ;
+        }
+        vehiclePlace.select(position, "");
+        vehiclePlace.requestLabel();
     }
 
     //* Somebody wants to type
@@ -133,6 +173,10 @@ Item {
         if (state === "searchOpen" && oneField) {
             searchController.addresses.reset();
             state = "resultsOpen";
+        } else if (state === "poiView" && stackView.depth > 2 && stackView.get(stackView.depth - 2, StackView.DontLoad) instanceof SearchCategories) {
+            entriesMoved();
+            state = "categories";
+            searchController.pois.reset();
         } else if (state === "poiView" && stackView.depth > 2) {
             // the results for the text are below it, a second tap would close them
             entriesMoved();
@@ -154,6 +198,18 @@ Item {
         showPOIs(title);
     }
 
+    //* The places of a category around the vehicle, or around what the user looks at. All of them if the id is empty.
+    function openNearby(id) {
+        showPOIs(searchController.pois.searchNearby(id === "" ? [] : [id]));
+    }
+
+    function openCategories() {
+        field.release();
+        entriesMoved();
+        headerTitle.text = qsTr("Places nearby");
+        state = "categories";
+    }
+
     //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
     function openCategory(ids, center, title) {
         searchController.pois.searchCategories(ids, center);
@@ -166,7 +222,7 @@ Item {
         searchController.results.forgetBest();
         // a second tap isn't for the rows of the list
         entriesMoved();
-        poisTitle.text = title;
+        headerTitle.text = title;
         stackView.push(searchResultsComponents, {
             "results": searchController.pois
         });
@@ -206,6 +262,13 @@ Item {
             else
                 stackView.push(resultsComponent);
             break;
+        case "categories":
+            // below the list of one of them
+            if (stackView.depth > 1)
+                stackView.pop();
+            else
+                stackView.push(categoriesComponent);
+            break;
         case "poiView":
             break;
         default:
@@ -215,12 +278,6 @@ Item {
     states: [
         State {
             name: "searchOpen"
-
-            PropertyChanges {
-                target: pois
-                height: 0
-                visible: false
-            }
 
             PropertyChanges {
                 target: contentWrapper
@@ -236,12 +293,6 @@ Item {
             name: "resultsOpen"
 
             PropertyChanges {
-                target: pois
-                height: 0
-                visible: false
-            }
-
-            PropertyChanges {
                 target: contentWrapper
                 anchors.topMargin: Theme.spacing
             }
@@ -251,12 +302,7 @@ Item {
             name: "poiView"
 
             PropertyChanges {
-                target: pois
-                height: 0
-            }
-
-            PropertyChanges {
-                target: poisHeader
+                target: pageHeader
                 height: headerContainer.height
                 width: headerContainer.width
             }
@@ -267,6 +313,10 @@ Item {
                 height: 0
             }
 
+        },
+        State {
+            name: "categories"
+            extend: "poiView"
         }
     ]
     transitions: [
@@ -295,6 +345,30 @@ Item {
         results.reduced: __root.driving.reduced
         // the title is above the rows, and opens the list with all of them
         results.categoryRow: false
+        choosing: __root.choosing !== ""
+        onPlaceChosen: (label, coordinate) => {
+            field.release();
+            __root.entriesMoved();
+            __root.placeChosen(label, coordinate);
+        }
+    }
+
+    // The address of the vehicle, for somebody who is at home
+    PlaceController {
+        id: vehiclePlace
+
+        navit: NavitController
+        onLabelReady: __root.placeChosen(label, coordinate)
+    }
+
+    Connections {
+        function onReducedChanged() {
+            if (__root.driving.reduced && __root.choosing !== "")
+                __root.leaveChoice();
+
+        }
+
+        target: __root.driving
     }
 
     Connections {
@@ -390,25 +464,37 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
 
-                POIs {
-                    id: pois
+                // On all pages, so that nobody expects a route
+                Item {
+                    id: choiceTitle
 
-                    height: Theme.touchSize * 1.3
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.left: parent.left
-                    anchors.leftMargin: 0
-                    onPoiClicked: (type, name) => {
-                        __root.searchPOIs(type, name);
+                    height: __root.choosing !== "" ? choiceText.implicitHeight : 0
+                    visible: height > 0
+
+                    PlainText {
+                        id: choiceText
+
+                        objectName: "choiceTitle"
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: __root.choosing === "work" ? qsTr("Choose where you work") : qsTr("Choose your home")
+                        color: Theme.foreground
+                        font.pixelSize: Theme.textSize
+                        font.bold: true
                     }
+
                 }
 
                 StackView {
                     id: stackView
 
                     initialItem: mainComponent
-                    anchors.topMargin: pois.height > 0 ? Theme.spacing : 0
-                    anchors.top: pois.bottom
+                    anchors.topMargin: choiceTitle.visible ? Theme.spacing : 0
+                    anchors.top: choiceTitle.bottom
                     anchors.bottom: notice.top
                     anchors.bottomMargin: notice.height > 0 ? Theme.spacing : 0
                     anchors.left: parent.left
@@ -494,6 +580,12 @@ Item {
                     driving: __root.driving
                     text: isSteps ? searchController.addresses.searchQuery : searchController.results.text
                     oneField: !isSteps
+                    hint: {
+                        if (__root.choosing === "")
+                            return "";
+
+                        return __root.choosing === "work" ? qsTr("Address of your work") : qsTr("Address of your home");
+                    }
                     // the driver sees why there is no field if it is empty, that needs the space of the buttons
                     open: ["searchOpen", "resultsOpen"].includes(__root.state) || (__root.state === "textOpen" && !(__root.driving.reduced && text === ""))
                     onOpened: __root.open()
@@ -540,7 +632,7 @@ Item {
                 }
 
                 Item {
-                    id: poisHeader
+                    id: pageHeader
 
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
@@ -555,7 +647,7 @@ Item {
                         anchors.fill: parent
 
                         PlainText {
-                            id: poisTitle
+                            id: headerTitle
 
                             // between the buttons
                             anchors.fill: parent
@@ -598,15 +690,56 @@ Item {
 
     }
 
+    MapHint {
+        id: positionHint
+
+        objectName: "positionHint"
+        maximumWidth: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: parent.height * 0.05
+        warning: true
+        covered: __root.choosing === ""
+        text: qsTr("The position isn't known")
+    }
+
     Component {
         id: mainComponent
 
-        SearchDrawerMain {
+        SearchStart {
             width: stackView.width
             height: stackView.height
             boxRadius: contentRect.radius / 2
             controller: searchController
+            places: __root.places
             driving: __root.driving
+            choosing: __root.choosing
+            hasMap: __root.hasMap
+            onChoiceRequested: (kind) => {
+                __root.choose(kind);
+            }
+            onRemoveRequested: (kind) => {
+                __root.removeRequested(kind);
+            }
+            onCategoryRequested: (id) => {
+                __root.openNearby(id);
+            }
+            onCategoriesRequested: __root.openCategories()
+            onPositionRequested: __root.chooseVehiclePlace()
+            onMapRequested: __root.mapRequested()
+        }
+
+    }
+
+    Component {
+        id: categoriesComponent
+
+        SearchCategories {
+            controller: searchController
+            driving: __root.driving
+            onCategoryRequested: (id) => {
+                __root.openNearby(id);
+            }
         }
 
     }
@@ -618,6 +751,7 @@ Item {
             boxRadius: contentRect.radius / 2
             addresses: searchController.addresses
             driving: __root.driving
+            choosing: __root.choosing !== ""
             onFinished: {
                 __root.closeDrawer();
                 __root.forgetAddress();
@@ -634,6 +768,7 @@ Item {
             results: searchController.results
             driving: __root.driving
             otherMapsFirst: __root.otherMapsFirst
+            hasMap: __root.hasMap || __root.choosing === ""
             onStepsRequested: __root.openSteps()
             onMapRequested: __root.mapRequested()
             onEntriesMoved: __root.entriesMoved()
@@ -649,6 +784,7 @@ Item {
             reduced: __root.driving.reduced
             emptyText: __root.state == "poiView" ? __root.noPOIs : ""
             hasRoutes: true
+            canView: __root.choosing === ""
             onItemClicked: (index) => {
                 if (__root.driving.reduced)
                     searchController.pois.setAsDestination(index);

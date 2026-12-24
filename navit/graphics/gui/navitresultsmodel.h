@@ -12,6 +12,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "navitcontroller.h"
+#include "placechoice.h"
 #include "placefinder.h"
 
 /**
@@ -88,6 +89,8 @@ class NavitResultsModel : public QAbstractListModel {
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
+    /** @param choice Has to exist as long as this */
+    void setChoice(PlaceChoice *choice) { m_choice = choice; }
     /** Without one nothing is #available */
     void setFinder(std::unique_ptr<PlaceFinder> finder);
 
@@ -225,6 +228,7 @@ class NavitResultsModel : public QAbstractListModel {
     };
 
     QPointer<NavitController> m_navit;
+    PlaceChoice *m_choice = nullptr;
     std::unique_ptr<PlaceFinder> m_finder;
     QString m_text;
     Results m_results;
@@ -277,4 +281,5 @@ class NavitResultsModel : public QAbstractListModel {
     void replaceRow(std::size_t index, const Row &row);
     static QVariant value(const Row &row, int role);
     std::optional<Row> find(int id) const;
+    bool isChosen(const FoundPlace &place, QPoint point) const;
 };

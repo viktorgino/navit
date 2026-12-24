@@ -11,6 +11,8 @@ Item {
     property int boxRadius: 10
     //* The user is where only the other maps can have something, so the way to them comes first
     property bool otherMapsFirst: false
+    //* The map can be used to look for the place
+    property bool hasMap: true
     //* A text can be typed for the next step only while the vehicle is parked
     readonly property bool canUseSteps: results.otherMaps && !driving.reduced
     readonly property bool isCut: results.cut || list.isCut
@@ -272,7 +274,7 @@ Item {
                     }
 
                     MessageButton {
-                        visible: !__root.driving.reduced
+                        visible: __root.hasMap && !__root.driving.reduced
                         text: qsTr("Choose on the map")
                         onClicked: __root.mapRequested()
                     }

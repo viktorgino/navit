@@ -9,13 +9,18 @@ Item {
     required property DrivingState driving
     property alias boxRadius: results.boxRadius
     readonly property alias isCut: results.isCut
+    //* The user looks for his home. A place is only chosen, whatever he does with it, so there is no menu for it.
+    property bool choosing: false
 
     //* Something was done with the address, so that nobody needs it here any more
     signal finished()
 
     function navigateToAddress() {
+        const wasChoosing = choosing;
         addresses.setAddressAsDestination();
-        finished();
+        if (!wasChoosing)
+            finished();
+
     }
 
     SearchDrawerBreadcrumbs {
@@ -60,6 +65,8 @@ Item {
         id: addressMenu
 
         anchors.right: parent.right
+        width: __root.choosing ? 0 : implicitWidth
+        visible: width > 0
         icon: "assets/ionicons/md-more.svg"
         // a finger has no cursor
         onClicked: contextMenu.popup(addressMenu, 0, height)
@@ -103,6 +110,7 @@ Item {
         anchors.left: parent.left
         results: __root.addresses
         reduced: __root.driving.reduced
+        canView: !__root.choosing
         onItemClicked: (index) => {
             // nothing can be typed for the next step while driving, the route is shown at once then
             if (!__root.driving.reduced || !__root.addresses.setAsDestination(index))

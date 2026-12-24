@@ -10,6 +10,7 @@
 #include "core/place_texts.h"
 #include "core/translations.h"
 #include "graphics.h"
+#include "placeicons.h"
 
 /** In ms */
 static constexpr int slow_disk_pause = 2000;
@@ -35,8 +36,9 @@ void NavitPOIModel::setNavit(NavitController *navit) {
 }
 
 QHash<int, QByteArray> NavitPOIModel::roleNames() const {
-    return {{NameRole, "name"}, {TypeRole, "type"},          {DistanceRole, "distance"}, {MetersRole, "meters"},
-            {IconRole, "icon"}, {CoordinatesRole, "coords"}, {DetailRole, "detail"},     {LabelRole, "label"}};
+    return {{NameRole, "name"},     {TypeRole, "type"},   {DistanceRole, "distance"},
+            {MetersRole, "meters"}, {IconRole, "icon"},   {CoordinatesRole, "coords"},
+            {DetailRole, "detail"}, {LabelRole, "label"}, {ColoredIconRole, "coloredIcon"}};
 }
 
 QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
@@ -52,9 +54,11 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         case MetersRole:
             return poi.distance;
         case IconRole: {
-            Layout *layout = m_navit->getNavit().getCurrentLayout();
-            return layout ? icon(*layout, poi) : QUrl();
+            const QUrl own = mapIcon(poi);
+            return own.isEmpty() ? icon_of_tag(poi.tag.isEmpty() ? tag_of_type(poi.type) : poi.tag) : own;
         }
+        case ColoredIconRole:
+            return !mapIcon(poi).isEmpty();
         case CoordinatesRole:
             return QPoint(poi.position.point.x, poi.position.point.y);
         case DetailRole: {
@@ -72,11 +76,14 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
 
 int NavitPOIModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_pois.size(); }
 
-/** Empty if the file isn't there. The map only chooses one of the icons of Navit, it can't name other files. */
-QUrl NavitPOIModel::icon(Layout &layout, const PoiResult &poi) {
+/** The one that a place has on the map. Only for a kind of place that has none in the lists, empty for all others and
+ * if there is no file. The map only chooses one of the icons of Navit, it can't name other files. */
+QUrl NavitPOIModel::mapIcon(const PoiResult &poi) const {
+    Layout *layout = m_navit->getNavit().getCurrentLayout();
+    if (!layout || !poi.tag.isEmpty() || !tag_of_type(poi.type).isEmpty()) return {};
     static const QRegularExpression path(R"([/\\:$])");
     const QString custom = poi.icon.contains(path) ? QString() : poi.icon;
-    const QString file = Graphics::icon_path(NavitHelper::get_icon(layout, poi.type, custom));
+    const QString file = Graphics::icon_path(NavitHelper::get_icon(*layout, poi.type, custom));
     return QFile::exists(file) ? QUrl::fromLocalFile(file) : QUrl();
 }
 
@@ -143,6 +150,25 @@ void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center) {
     start();
 }
 
+QString NavitPOIModel::searchNearby(const QStringList &ids) {
+    reset();
+    m_title.clear();
+    if (!m_navit) return {};
+    const NavitHelper::Surroundings around = NavitHelper::surroundings(*m_navit, m_around_vehicle);
+    if (around.center) {
+        m_request = {.center = *around.center, .distance = default_distance, .categories = ids};
+        if (!ids.isEmpty()) {
+            m_request.index_distance = max_distance_of_category;
+            m_request.other_maps_first = true;
+        }
+        start();
+    }
+    const QString title = category_title({.ids = ids}, around.is_map);
+    if (!title.isEmpty()) return title;
+    const QString all = Translations::translate("Points of Interest");
+    return around.is_map ? Translations::translate("%1 near the map center").arg(all) : all;
+}
+
 void NavitPOIModel::start() {
     m_last_count = m_pois.size();
     m_service.searchPois(m_navit->getNavit().getMaps(), m_request);
@@ -189,9 +215,14 @@ void NavitPOIModel::finish(const PoiSummary &summary) {
     emit completeChanged();
 }
 
+bool NavitPOIModel::isChosen(const PoiResult &poi) const {
+    return m_choice && m_choice->take(label(poi), {poi.position.point.x, poi.position.point.y});
+}
+
 void NavitPOIModel::setAsDestination(int index) {
     if (!isValid(index)) return;
-    const PoiResult &poi = m_pois[index];
+    const PoiResult poi = m_pois[index];
+    if (isChosen(poi)) return;
     emit aboutToNavigate();
     NavitHelper::setDestination(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
 }
@@ -212,7 +243,8 @@ void NavitPOIModel::addAsBookmark(int index) {
 
 void NavitPOIModel::addStop(int index) {
     if (!isValid(index)) return;
-    const PoiResult &poi = m_pois[index];
+    const PoiResult poi = m_pois[index];
+    if (isChosen(poi)) return;
     emit aboutToNavigate();
     NavitHelper::addStop(m_navit->getNavit(), label(poi), {poi.position.point.x, poi.position.point.y});
     reset();
@@ -220,7 +252,8 @@ void NavitPOIModel::addStop(int index) {
 
 void NavitPOIModel::viewOnMap(int index) {
     if (!isValid(index)) return;
-    const PoiResult &poi = m_pois[index];
+    const PoiResult poi = m_pois[index];
+    if (isChosen(poi)) return;
     /* the one of a binfile has no reference, but a name and an address */
     FoundPlace place{
         .kind = FoundPlace::Kind::Poi, .ref = poi.ref, .item = poi.type, .tag = poi.tag, .name = name(poi)};

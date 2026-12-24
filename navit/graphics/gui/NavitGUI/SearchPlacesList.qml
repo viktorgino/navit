@@ -8,6 +8,8 @@ GlanceList {
     //* Of all entries
     property url icon
     property alias canAddBookmark: menu.addBookmark
+    //* Nothing else can be done with a place if the user looks for his home
+    property bool hasMenus: true
 
     // the other places have the distances from when they were shown the last time
     onModelChanged: {
@@ -80,7 +82,7 @@ GlanceList {
 
         width: ListView.view.width
         icon: __root.icon
-        hasMenu: !__root.reduced
+        hasMenu: __root.hasMenus && !__root.reduced
         selected: menu.visible && menu.entry === index
         buttonIcon: hasMenu ? "assets/ionicons/md-more.svg" : ""
         onClicked: __root.model.setAsDestination(index)

@@ -40,13 +40,20 @@ navit_add_plugin(
     gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
     gui/navitsearchmodel.cpp
+    gui/placecategories.h
+    gui/placecategories.cpp
+    gui/placechoice.h
     gui/placecontroller.h
     gui/placecontroller.cpp
     gui/placefinder.h
+    gui/placeicons.h
+    gui/placeicons.cpp
     gui/returntimer.h
     gui/returntimer.cpp
     gui/routecontroller.h
     gui/routecontroller.cpp
+    gui/savedplaces.h
+    gui/savedplaces.cpp
     gui/searchcontroller.h
     gui/searchservicefinder.h
     gui/speedstate.h
@@ -174,18 +181,19 @@ set(NAVIT_GUI_QML_FILES
     PlaceRow.qml
     PlaceSheet.qml
     PlainText.qml
-    POIs.qml
     RouteLabel.qml
     RoutePreview.qml
     RouteTimes.qml
+    SavePlace.qml
+    SearchCategories.qml
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml
     SearchDrawerContextMenu.qml
-    SearchDrawerMain.qml
     SearchDrawerSearchResults.qml
     SearchField.qml
     SearchPlacesList.qml
     SearchResults.qml
+    SearchStart.qml
     SearchSteps.qml
     SpeedGauge.qml
     StreetLabel.qml

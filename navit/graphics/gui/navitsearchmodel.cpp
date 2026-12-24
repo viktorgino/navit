@@ -178,8 +178,9 @@ void NavitSearchModel::setSearchType(SearchType type) {
 void NavitSearchModel::select(int index) {
     if (index < 0 || index >= m_results.size()) return;
     if (m_type == SearchHouse) {
+        const bool is_choice = m_choice && m_choice->isActive();
         setAsDestination(index);
-        reset();
+        if (!is_choice) reset();
         return;
     }
     /* what is searched next belongs to this result */
@@ -248,8 +249,12 @@ std::optional<NavitSearchModel::Place> NavitSearchModel::selectedPlace() const {
     return std::nullopt;
 }
 
+bool NavitSearchModel::isChosen(const std::optional<Place> &place) const {
+    return place && m_choice && m_choice->take(place->label, place->coordinate);
+}
+
 void NavitSearchModel::setDestination(const std::optional<Place> &place) {
-    if (place)
+    if (place && !isChosen(place))
         NavitHelper::setDestination(m_navit->getNavit(), place->label, place->coordinate.x(), place->coordinate.y());
 }
 
@@ -263,11 +268,11 @@ void NavitSearchModel::addBookmark(const std::optional<Place> &place) {
 }
 
 void NavitSearchModel::addStop(const std::optional<Place> &place) {
-    if (place) NavitHelper::addStop(m_navit->getNavit(), place->label, place->coordinate);
+    if (place && !isChosen(place)) NavitHelper::addStop(m_navit->getNavit(), place->label, place->coordinate);
 }
 
 void NavitSearchModel::view(const std::optional<Place> &place) {
-    if (place) emit placeRequested(place->coordinate, place->label);
+    if (place && !isChosen(place)) emit placeRequested(place->coordinate, place->label);
 }
 
 bool NavitSearchModel::setAsDestination(int index) {

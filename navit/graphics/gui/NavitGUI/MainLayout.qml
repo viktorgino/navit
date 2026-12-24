@@ -21,6 +21,8 @@ Item {
     property string stateBehind: ""
     //* The state with this drawer, it can be the one beside the overview
     property string drawerBehind: ""
+    //* The user looks for "home" or "work" on the map, empty otherwise. See SearchDrawer.choosing.
+    property string choosingOnMap: ""
     //* The part of the window that the keyboard covers, empty if there is none
     property rect keyboard: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle : Qt.rect(0, 0, 0, 0)
     //* The driver looks at the routes to the destination
@@ -136,6 +138,24 @@ Item {
 
     }
 
+    function chooseOnMap(kind) {
+        closeDrawer();
+        choosingOnMap = kind;
+        // the buttons for the zoom are useful now
+        mapControls.showControls();
+    }
+
+    //* "home" or "work" is known now
+    function endChoice() {
+        if (searchDrawer.choosing !== "") {
+            searchDrawer.closeSearch();
+        } else if (choosingOnMap !== "") {
+            prevState = "";
+            state = "searchDrawerOpen";
+            settling.restart();
+        }
+    }
+
     //* Go back to what was there before the drawer
     function closeDrawer() {
         // the buttons on the map were about to disappear
@@ -151,6 +171,9 @@ Item {
     onStateChanged: {
         if (state != "mapControlsVisible")
             mapControlsTimer.stop();
+
+        if (state !== "" && state !== "mapControlsVisible")
+            choosingOnMap = "";
 
         closePlace();
         if (state !== "routeOverview")
@@ -465,7 +488,19 @@ Item {
 
         navit: NavitController
         // a finger that is on its way doesn't hit something else than what it was meant for
-        onReducedChanged: settling.restart()
+        onReducedChanged: {
+            settling.restart();
+            if (reduced && __root.choosingOnMap !== "") {
+                __root.choosingOnMap = "";
+                __root.closePlace();
+            }
+        }
+    }
+
+    SavedPlaces {
+        id: savedPlaces
+
+        navit: NavitController
     }
 
     Timer {
@@ -564,7 +599,7 @@ Item {
 
         navit: NavitController
         window: __root.Window.window
-        active: __root.navit1 !== null && __root.navit1.away && !placeSheet.visible && (__root.state === "" || __root.state === "mapControlsVisible")
+        active: __root.navit1 !== null && __root.navit1.away && !placeSheet.visible && __root.choosingOnMap === "" && (__root.state === "" || __root.state === "mapControlsVisible")
         onTimeout: __root.navit1.returnToVehicle()
     }
 
@@ -950,7 +985,18 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.topMargin: instructions.visible ? instructions.usualY + instructions.height + Theme.spacing : parent.height * 0.05
-            text: qsTr("Hold a finger on the place on the map")
+            text: {
+                switch (__root.choosingOnMap) {
+                case "home":
+                    return qsTr("Hold a finger on your home on the map");
+                case "work":
+                    return qsTr("Hold a finger on your work on the map");
+                default:
+                    return qsTr("Hold a finger on the place on the map");
+                }
+            }
+            stays: __root.choosingOnMap !== ""
+            onCanceled: __root.choosingOnMap = ""
             covered: placeSheet.visible || __root.overview || __root.drawerOpen
         }
 
@@ -1065,7 +1111,12 @@ Item {
             place: placeController
             route: routeController
             driving: drivingState
+            places: savedPlaces
+            choosing: __root.choosingOnMap
             canGoBack: __root.resultsBehind
+            onOwnPlaceRequested: (kind, label, coordinate) => {
+                savePlace.save(kind, label, coordinate);
+            }
             onClosed: __root.leavePlace()
             onBackRequested: {
                 __root.closePlace();
@@ -1118,6 +1169,15 @@ Item {
             height: oneField && __root.keyboard.height > 0 ? Math.min(__root.drawerHeight, Math.max(Theme.touchSize * 3, __root.keyboard.y - controls.y)) : __root.drawerHeight
             visible: false
             driving: drivingState
+            places: savedPlaces
+            // the map shows the route then
+            hasMap: __root.prevState !== "routeOverview"
+            onPlaceChosen: (label, coordinate) => {
+                savePlace.save(choosing, label, coordinate);
+            }
+            onRemoveRequested: (kind) => {
+                savedPlaces[kind].clear();
+            }
             onOpenSearch: {
                 __root.state = "searchDrawerSearchActive";
             }
@@ -1135,8 +1195,12 @@ Item {
             }
             onAboutToNavigate: navigation.rememberTrip()
             onMapRequested: {
+                const kind = choosing;
                 closeDrawer();
-                mapHint.show();
+                if (kind !== "")
+                    __root.chooseOnMap(kind);
+                else
+                    mapHint.show();
             }
         }
 
@@ -1159,6 +1223,16 @@ Item {
                 mapNavigationBar.setNormalState();
                 routeController.cancelNavigation();
             }
+        }
+
+        SavePlace {
+            id: savePlace
+
+            anchors.fill: parent
+            barHeight: __root.drawerOpen ? 0 : __root.barHeight
+            places: savedPlaces
+            driving: drivingState
+            onAccepted: __root.endChoice()
         }
 
         // Usually only in front of the drawers, nothing else changes

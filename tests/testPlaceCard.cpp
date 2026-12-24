@@ -331,7 +331,7 @@ class TestPlaceCard : public QObject {
         tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         const auto opened = buttons();
-        for (const char *name : {"Navigate", "Save", "Copy coordinates"}) QCOMPARE(opened[name], before[name]);
+        for (const char *name : {"Navigate", "Save", "More"}) QCOMPARE(opened[name], before[name]);
         QVERIFY(QRectF(QPointF(), size).contains(rect(m_sheet)));
         QVERIFY(findText(m_place->where()));
         QCOMPARE(findText(m_place->where())->property("truncated").toBool(), false);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -137,6 +138,30 @@ class GuiFixture {
         QVERIFY(item);
         window->grabWindow(); /* what has changed gets its place with the next picture */
         QTest::mouseClick(window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+
+    static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
+
+    /** Click something as soon as it is there and doesn't move any more
+     *
+     * @param find returns the item, or null if it isn't there yet
+     */
+    template <class Find>
+    void clickSettled(Find find, const char *name, Qt::MouseButton button = Qt::LeftButton) const {
+        const QQuickItem *drawer = findItem("SearchDrawer");
+        QRectF last;
+        QElapsedTimer rests;
+        const auto is_ready = [&] {
+            const QQuickItem *item = find();
+            const QRectF now = item ? rect(item) : QRectF();
+            const bool is_moving = drawer->isVisible() && drawer->x() != 0;
+            if (!item || is_moving || isSettling() || now != last || !rect(layout).intersects(now)) rests.start();
+            last = now;
+            window->update();
+            return rests.elapsed() > 100;
+        };
+        QTRY_VERIFY2(is_ready(), name);
+        click(find(), button);
     }
 
     /** Write a file with positions into the temporary folder */

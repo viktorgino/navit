@@ -95,7 +95,7 @@ class TestSearchField : public QObject {
         QTRY_VERIFY(pois()->isComplete() && fullList());
     }
 
-    static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
+    static QRectF rect(const QQuickItem *item) { return GuiFixture::rect(item); }
 
     QQuickItem *findText(const QString &text) const {
         for (QQuickItem *item : GuiFixture::findItems(m_layout, "QQuickText")) {
@@ -128,20 +128,7 @@ class TestSearchField : public QObject {
     /** Click something as soon as it is there and doesn't move any more */
     template <class Find>
     void click(Find find, const char *name) {
-        QRectF last;
-        QElapsedTimer rests;
-        const auto is_ready = [&] {
-            const QQuickItem *item = find();
-            const QRectF now = item ? rect(item) : QRectF();
-            const bool is_moving = m_drawer->isVisible() && m_drawer->x() != 0;
-            if (!item || is_moving || m_gui.isSettling() || now != last || !rect(m_layout).intersects(now))
-                rests.start();
-            last = now;
-            m_gui.window->update();
-            return rests.elapsed() > 100;
-        };
-        QTRY_VERIFY2(is_ready(), name);
-        m_gui.click(find());
+        m_gui.clickSettled(find, name);
     }
     void clickButton(const char *name) {
         click([&] { return m_gui.findButton(name); }, name);
@@ -290,13 +277,13 @@ class TestSearchField : public QObject {
         /* the start page is still there */
         QCOMPARE(m_drawer->state(), "textOpen");
         QTRY_VERIFY(findRow("Recent place"));
-        QVERIFY(m_gui.findItem("POIs")->isVisible());
+        QVERIFY(m_gui.findItem("SearchStart")->isVisible());
 
         find("neu");
         if (QTest::currentTestFailed()) return;
         QCOMPARE(m_drawer->state(), "resultsOpen");
         QTRY_COMPARE(rows().value(0), "Neustadt");
-        QVERIFY(!m_gui.findItem("POIs")->isVisible());
+        QTRY_VERIFY(!m_gui.findItem("SearchStart")->isVisible());
         QCOMPARE(m_results->rowCount(), 14);
         QVERIFY(!findRow("Other maps: search step by step"));
         /* the list isn't at its beginning */

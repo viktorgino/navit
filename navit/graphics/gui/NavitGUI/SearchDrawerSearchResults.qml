@@ -12,6 +12,8 @@ Item {
     property string emptyText
     //* There is an arrow in each row that shows the route at once. A driver doesn't need it, a tap does the same.
     property bool hasRoutes: false
+    //* A place can be shown on the map, see viewRequested()
+    property bool canView: true
 
     signal itemClicked(var index)
     signal routeRequested(var index)
@@ -32,9 +34,13 @@ Item {
         margin: Theme.spacing
 
         delegate: PlaceRow {
+            id: row
+
+            required property var model
+
             width: ListView.view.width
-            iconColor: "transparent"
-            hasMenu: !listView.reduced
+            iconColor: row.model.coloredIcon ? "transparent" : Theme.foreground
+            hasMenu: __root.canView && !listView.reduced
             buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
             // nothing tells the user about it, and a slow tap is still a tap
             menuOnHold: false
