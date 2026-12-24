@@ -214,7 +214,7 @@ void PlaceController::clear() {
     updateDistance();
 }
 
-void PlaceController::search() { m_service.findAddress(m_navit->getNavit().getMaps().maps(MapUse::Search), m_place); }
+void PlaceController::search() { m_service.findAddress(address_maps(m_navit->getNavit().getMaps()), m_place); }
 
 void PlaceController::showAddress(const QString &address) {
     m_address = address;

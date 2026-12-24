@@ -268,6 +268,28 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(isDeleted(map));
     }
 
+    /** If its file for the search is missing or damaged, the tiles still have the name of the street */
+    void showsTheAddressOfAPackageWithoutAnIndex() {
+        const struct pcoord c = place(48.1004, 11.502);
+        const TileAddress tile = VectorMap::tileAt({c.x, c.y}, 14);
+        PackageFolder package("xx-one", "One");
+        std::vector<VectorMap::Feature> streets;
+        for (int y = 0; y < 4096; y += 100)
+            streets.push_back(
+                {VectorMap::Kind::Lines, {{"type", "street_1_city"}, {"name", "Tile Street"}}, {{{0, y}, {4096, y}}}});
+        package.archive.tile(tile) = VectorMap::layer(streets);
+        package.describeFiles();
+        package.search.clear();
+        const MapOptions map{.type = "package", .path = m_gui.dir.filePath("without_index")};
+        QVERIFY(package.write(map.path));
+        use({map});
+        QVERIFY(m_navit->getMaps().maps(MapUse::Search).empty());
+        PlaceController controller;
+        controller.setNavit(m_controller);
+        controller.select({c.x, c.y});
+        QTRY_COMPARE(controller.address(), "Tile Street");
+    }
+
     /** The settings show the new maps, and each of them can be switched off */
     void showsTheMapsInTheSettings() {
         const MapOptions a = copyOf("map.bin", "binfile"), b = copyOf("roads.txt", "textfile");
