@@ -26,8 +26,9 @@ struct RegionPackage;
  * Copies of it refer to the same map, which is closed with the last one, by the thread that had it. Its items can be
  * read by several threads at the same time.
  *
- * A package is one map with two drivers: one for the tiles, and one for the streets in the data for routes. This uses
- * the first one unless it is from MapCollection::maps(), forUse() or find_map().
+ * A package is one map with up to three drivers: for the tiles, for the streets in the data for routes, and for the
+ * index of the search, see MapDriver::placeIndex(). This uses the first one unless it is from MapCollection::maps(),
+ * forUse() or find_map().
  */
 class Map {
    public:
@@ -79,6 +80,7 @@ class Map {
         MapOptions options;
         std::shared_ptr<const RegionPackage> package;
         std::shared_ptr<NavitRoutingData> routing; /**< Has the driver for the streets, see drivers() */
+        std::unique_ptr<const MapDriver> search_index;
         /* the core changes them while others look for the maps that they need */
         std::atomic<bool> display = true;
         std::atomic<std::optional<bool>> route{}, search{};
@@ -86,7 +88,7 @@ class Map {
 
         State(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
             : driver(std::move(driver)), options(std::move(options)), package(std::move(package)) {}
-        std::array<const MapDriver *, 2> drivers() const;
+        std::array<const MapDriver *, 3> drivers() const;
         bool isEnabled(MapUse use) const;
     };
     std::shared_ptr<State> m_state;

@@ -39,7 +39,7 @@ class TestRegionPackage : public QObject {
 
     /** A Navit that has a library for routes, unlike the one that is built usually */
     static RegionPackageReader reader() {
-        return {.navit = QVersionNumber(0, 6, 0), .valhalla = QVersionNumber(3, 9, 3)};
+        return {.navit = QVersionNumber(0, 6, 0), .valhalla = QVersionNumber(3, 9, 3), .normaliser = 1};
     }
     RegionPackageResult read(const PackageFolder &package) {
         return RegionPackage::open(write(package).path, reader());
@@ -324,6 +324,7 @@ class TestRegionPackage : public QObject {
             << "parts.1.installed.size" << QJsonValue(117) << "search: the file has the wrong size";
         QTest::newRow("search without rules")
             << "parts.1.normaliser" << nothing << "search: " + damaged(1, "normaliser");
+        QTest::newRow("newer rules") << "parts.1.normaliser" << QJsonValue(2) << "search: " + too_old;
 
         QTest::newRow("major version of the routes") << "parts.2.version" << QJsonValue("3.1") << "routes: " + too_old;
         QTest::newRow("wrong size of the routes")
@@ -500,6 +501,22 @@ class TestRegionPackage : public QObject {
         QVERIFY(result.package);
         QCOMPARE(result.package->problem, problem);
         QCOMPARE(result.package->routing.has_value(), problem.isEmpty());
+    }
+
+    /** The words of the index have to be the ones that Navit looks for */
+    void rulesOfTheSearch() {
+        const PackageFolder folder;
+        const QString path = write(folder).path;
+        RegionPackageReader navit = reader();
+        navit.normaliser = 2;
+        RegionPackageResult result = RegionPackage::open(path, navit);
+        QVERIFY(result.package && !result.package->search);
+        QCOMPARE(result.package->problem, "Testland, search: the data is too old for this Navit");
+        /* A Navit that can't search has no problem with any of them */
+        navit.normaliser.reset();
+        result = RegionPackage::open(path, navit);
+        QVERIFY(result.package && result.package->search);
+        QCOMPARE(result.package->problem, "");
     }
 
     void survivesDamage() {

@@ -58,6 +58,15 @@ static std::shared_ptr<NavitRoutingData> open_routing(std::shared_ptr<const Regi
     return nullptr;
 }
 
+/** Get the driver for the search in a package. Its file isn't opened yet, that is for the first search. */
+static std::unique_ptr<MapDriver> open_search_index(const RegionPackage &package) {
+    if (!package.search) return nullptr;
+    auto *factory = PluginRegistry::instance().find<NavitMapFactory>(QStringLiteral("package_index"));
+    /* then no package can be searched, that isn't a problem of this one */
+    if (!factory) return nullptr;
+    return factory->open({.type = QStringLiteral("package_index"), .path = package.search->path}).map;
+}
+
 Map Map::openPackage(const MapOptions &options, QString &problem) {
     RegionPackageResult result = RegionPackage::open(package_folders(options.path).first());
     if (!result.package) {
@@ -71,9 +80,11 @@ Map Map::openPackage(const MapOptions &options, QString &problem) {
         tiles.error = QStringLiteral("the plugin map_pmtiles is missing");
     if (tiles.map) {
         std::shared_ptr<NavitRoutingData> routing = open_routing(result.package);
+        std::unique_ptr<MapDriver> search_index = open_search_index(*result.package);
         problem = result.package->problem;
         Map ret(std::move(tiles.map), options, std::move(result.package));
         ret.m_state->routing = std::move(routing);
+        ret.m_state->search_index = std::move(search_index);
         return ret;
     }
     problem = result.package->name() + QStringLiteral(", ") + Translations::translate("map") + QStringLiteral(": ") +
@@ -105,8 +116,8 @@ Map Map::open(const MapOptions &options, QString *problem) {
     return {std::move(result.map), options};
 }
 
-std::array<const MapDriver *, 2> Map::State::drivers() const {
-    return {driver.get(), routing ? routing->streets() : nullptr};
+std::array<const MapDriver *, 3> Map::State::drivers() const {
+    return {driver.get(), routing ? routing->streets() : nullptr, search_index.get()};
 }
 
 bool Map::State::isEnabled(MapUse use) const {
