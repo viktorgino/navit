@@ -1098,6 +1098,45 @@ class TestPackageIndex : public QObject {
         QVERIFY(open(package()).isActive(MapUse::Search));
     }
 
+    /** The lists of the user interface with the real index, see also testPoiSearch.cpp */
+    void placesNearby() {
+        for (const char *plugin : {"map_pmtiles", "map_package", "map_textfile"})
+            QVERIFY(PluginRegistry::instance().add(plugin));
+        const QString path = m_folder.filePath("nearby.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(
+            "8.5001 50.5000 type=poi_fuel label=\"Other Garage\"\n"
+            "9.5000 50.5000 type=poi_fuel label=\"Garage Outside\"\n");
+        file.close();
+        const Map other = Map::open({.type = "textfile", .path = path});
+        PackageFolder folder = package();
+        folder.set("area", PackageFolder::area({{8, 50}, {9, 50}, {9, 51}, {8, 51}, {8, 50}}));
+        const auto nearby = [&](const Map &map, double lng, const char *type) {
+            const MapCollection maps({other, map});
+            PoiRequest request{.center = {*from_geo(projection_mg, {50.5, lng}), projection_mg}, .distance = 5000};
+            request.type = ItemType::fromName(type);
+            QStringList ret;
+            search_pois(
+                maps.maps(MapUse::Search), request,
+                [&](const PoiResult &poi) { ret << poi.name + ": " + poi.address.toString(); }, [] { return true; });
+            return ret;
+        };
+        const Map map = open(folder);
+        QVERIFY(map && other);
+        QCOMPARE(
+            nearby(map, 8.5, "poi_fuel"),
+            (QStringList{"Newport Garage: Near Station Road, Newport", "Shell: High Street 12, Castle, Newport"}));
+        QCOMPARE(nearby(map, 8.5, "poi_car_parking"), QStringList{"City Car Park: Newport"}); /* not the private one */
+        QCOMPARE(nearby(map, 8.5, "poi_hotel"), QStringList());
+        QCOMPARE(nearby(map, 9.5, "poi_fuel"), QStringList{"Garage Outside: "});
+        QCOMPARE(takeLog(), QStringList());
+
+        folder.search.replace(4096, 4096 * 3, QByteArray(4096 * 3, '\xff'));
+        QCOMPARE(nearby(open(folder), 8.5, "poi_fuel"), QStringList{"Other Garage: "});
+        QCOMPARE(takeLog().filter("Can't search in").size(), 1);
+    }
+
     /** The map is still drawn after the search has failed, and the file is closed with the last map */
     void packageWithADamagedIndex() {
         QVERIFY(PluginRegistry::instance().add("map_package"));

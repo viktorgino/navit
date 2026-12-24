@@ -37,6 +37,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** Some more results, they are collected for a short time */
     void resultsFound(const QList<SearchResult> &results);
     void poisFound(const QList<PoiResult> &results);
+    /** All results of searchPois() were there */
+    void poisComplete(const PoiSummary &summary);
     /** The only result of findAddress(), everything is empty if nothing is known about the place */
     void addressFound(const Address &address);
     void finished();

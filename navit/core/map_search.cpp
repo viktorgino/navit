@@ -10,6 +10,10 @@
 
 #include "core/geometry.h"
 #include "core/house_numbers.h"
+#include "core/logging.h"
+#include "core/place_questions.h"
+#include "core/region_package.h"
+#include "core/search_words.h"
 #include "linguistics.h"
 
 SearchResult SearchResult::fromCountry(const Country &country) {
@@ -182,6 +186,66 @@ class ItemSearch {
     }
 };
 
+/** Nobody reads more of them */
+constexpr std::size_t max_index_results = 1000;
+
+/** @param position The one of the row */
+PoiResult to_poi(const PlaceIndex::Row &row, MapId map, const MapCoord &position, const GeoCoord &center) {
+    PoiResult ret;
+    ret.type = row.item;
+    for (const QString &name : {row.names.value(0), row.brand, row.operated_by}) {
+        if (ret.name.isEmpty()) ret.name = name.simplified();
+    }
+    ret.position = position;
+    ret.distance = static_cast<int>(meters_between(center, row.position));
+    ret.address.street = row.street;
+    ret.address.house_number = row.house_number;
+    /* without a number it is only the closest one */
+    ret.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
+    ret.address.district = row.district;
+    ret.address.town = row.town;
+    ret.address.postal = row.postcode;
+    if (const Country *country = find_country(row.country.toStdString())) ret.address.country = country->localName();
+    ret.tag = row.tag;
+    ret.ref = {map, row.id};
+    return ret;
+}
+
+/**
+ * @param tags Of the places, empty for all that have a name
+ * @return Nothing if the index can't be used, or not now
+ */
+std::optional<PoiSummary> search_index(
+    const Map &map, const PoiRequest &request, const GeoCoord &center, const QStringList &tags,
+    const std::function<void(PoiResult)> &found, const SearchStop &stop) {
+    const std::size_t limit = std::min(request.index_limit, max_index_results);
+    std::vector<PoiResult> results;
+    PlaceIndex::Rows rows;
+    for (std::size_t count = limit;; count = std::min(count * 4, max_index_results)) {
+        rows = map.driver().placeIndex()->nearest(
+            {.center = center, .distance = request.index_distance, .tags = tags, .limit = static_cast<int>(count)},
+            stop);
+        results.clear();
+        for (const PlaceIndex::Row &row : rows.rows) {
+            const enum projection pro = request.center.pro;
+            const std::optional<Point2i> position = from_geo(pro, row.position);
+            if (!position) continue;
+            PoiResult result = to_poi(row, map.id(), {*position, pro}, center);
+            /* nobody looks for one of a thousand kinds of places without knowing its name */
+            if (!tags.isEmpty() || !result.name.isEmpty()) results.push_back(std::move(result));
+        }
+        if (results.size() >= limit || rows.complete || count == max_index_results || stop.isDue()) break;
+    }
+    /* If it has stopped later, these are still the closest ones. The rest comes when somebody asks for more. */
+    if (results.empty() && !rows.complete && limit > 0) return std::nullopt;
+
+    const bool has_more = !rows.complete || results.size() > limit;
+    std::ranges::stable_sort(results, {}, &PoiResult::distance);
+    if (results.size() > limit) results.resize(limit);
+    for (PoiResult &result : results) found(std::move(result));
+    return PoiSummary{.distance = request.index_distance, .has_more = has_more && limit < max_index_results};
+}
+
 }  // namespace
 
 void search_maps(
@@ -201,7 +265,8 @@ void search_maps(
     }
 }
 
-void search_pois(
+/** The ones without an index */
+static void read_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
@@ -250,4 +315,29 @@ void search_pois(
         own = std::move(address);
         found(std::move(result));
     }
+}
+
+PoiSummary search_pois(
+    const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
+    const SearchProgress &progress, const std::atomic<bool> *canceled) {
+    PoiSummary ret{.distance = request.distance};
+    const GeoCoord center = to_geo(request.center.pro, request.center.point);
+    QStringList tags;
+    for (const Map &map : maps) {
+        if (!map.driver().placeIndex() || !map.package() || !map.package()->contains(center)) continue;
+        if (request.more_of != MapId::None && request.more_of != map.id()) continue;
+        if (request.type && tags.isEmpty()) {
+            tags = SearchWords::load({}).tagsOf(*request.type);
+            if (tags.isEmpty()) break;
+        }
+        const SearchStop stop = SearchStop(canceled).within(request.index_time);
+        const std::optional<PoiSummary> summary = search_index(map, request, center, tags, found, stop);
+        if (summary) return *summary;
+        if (stop.isCanceled()) return ret;
+        qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << map.options().path;
+        if (ret.failed.isEmpty()) ret.failed = map.package()->name();
+    }
+    /* the results of two sources in one list would have places twice */
+    if (request.more_of == MapId::None) read_pois(maps, request, found, progress, canceled);
+    return ret;
 }
