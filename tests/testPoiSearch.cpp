@@ -147,7 +147,7 @@ class TestPoiSearch : public QObject {
         }
         QCOMPARE(found.summary.distance, 50'000);
         QVERIFY(!found.summary.has_more);
-        QCOMPARE(found.summary.failed, "");
+        QCOMPARE(found.summary.failed, QStringList());
     }
 
     /** Only what has a name, like in the other maps */
@@ -183,7 +183,7 @@ class TestPoiSearch : public QObject {
         QCOMPARE(found.names(), (QStringList{"Tesco", "Shell"}));
         QVERIFY(found.summary.has_more);
         request.index_limit = 5;
-        request.more_of = map.id();
+        request.more_of = found.summary.maps;
         found = search({otherMap(), map}, request);
         QCOMPARE(found.pois.size(), 5);
         QVERIFY(!found.summary.has_more);
@@ -211,13 +211,12 @@ class TestPoiSearch : public QObject {
 
     void usesOtherMapsOutsideOfThePackage() {
         const Map map = IndexedPackage::of(petrolStations(), square);
-        /* close to the ones in the package, but this place isn't in it */
         const Map elsewhere = IndexedPackage::of(petrolStations(), {{{52, 10}, {53, 11}}});
         QCOMPARE(search({elsewhere, otherMap()}, near(50.5, 10.5)).names(), QStringList{"Other Station"});
         const Found found = search({map, otherMap()}, near(50.5, 12));
         QCOMPARE(found.names(), QStringList{"Outside"});
         QCOMPARE(found.summary.distance, 5000);
-        QCOMPARE(found.summary.failed, "");
+        QCOMPARE(found.summary.failed, QStringList());
         QVERIFY(!found.pois[0].ref);
     }
 
@@ -278,7 +277,7 @@ class TestPoiSearch : public QObject {
         QCOMPARE(search({map, otherMap()}, request).pois.size(), 0);
     }
 
-    /** The search for a text finds the places of a package also from outside. The list behind it can't be empty. */
+    /** The search for a text finds the places of a package also from outside. The list behind it can't have less. */
     void findsKindsOnTheOtherSideOfTheBorder() {
         const Map map = IndexedPackage::of(petrolStations(), square);
         PoiRequest request = near(50.5, 9.9, "");
@@ -288,17 +287,18 @@ class TestPoiSearch : public QObject {
         QCOMPARE(found.pois.size(), 2);
         QVERIFY(found.summary.has_map && found.summary.has_more);
         request.index_limit = 50;
-        request.more_of = map.id();
+        request.more_of = found.summary.maps;
         found = search({map}, request);
         QCOMPARE(found.pois.size(), 5);
         QVERIFY(!found.summary.has_more);
-        /* The results are only from the package, so this map can't replace them. It has a single one of its kind. */
+        /* the other map only has what is on this side */
         request = near(50.5, 9.9, "");
         request.categories = {"fuel"};
         const Map here =
             textMap("here", "9.9000 50.5005 type=poi_fuel label=Here\n9.9000 50.5005 type=poi_bank label=Bank\n");
-        QCOMPARE(search({map, here}, request).pois.size(), 5);
-        QCOMPARE(search({map, here}, request).names(), search({map}, request).names());
+        const QStringList from_package = search({map}, request).names();
+        QCOMPARE(from_package.size(), 5);
+        QCOMPARE(search({map, here}, request).names(), QStringList{"Here"} + from_package);
         request.categories = {"bank"};
         QCOMPARE(search({map, here}, request).names(), QStringList{"Bank"});
         request.categories = {"fuel"};
@@ -308,10 +308,12 @@ class TestPoiSearch : public QObject {
         const Map damaged = IndexedPackage::of(broken, {{{50, 9}, {51, 10}}}, "Westland");
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package"));
         found = search({damaged, map, here}, request);
-        QCOMPARE(found.pois.size(), 5);
-        QCOMPARE(found.summary.failed, "Westland");
-        /* it isn't there for the buttons, they only have maps of the place */
-        QVERIFY(!search({map}, near(50.5, 9.9)).summary.has_map);
+        QCOMPARE(found.names(), QStringList{"Here"} + from_package);
+        QCOMPARE(found.summary.failed, QStringList{"Westland"});
+        /* it is the same for the buttons */
+        found = search({map}, near(50.5, 9.9));
+        QCOMPARE(found.names(), from_package);
+        QVERIFY(found.summary.has_map);
         /* too far away */
         request = near(50.5, 9, "");
         request.categories = {"fuel"};
@@ -320,14 +322,224 @@ class TestPoiSearch : public QObject {
         QVERIFY(!found.summary.has_map);
     }
 
-    void takesTheFirstPackageThatWorks() {
+    /** Two packages at a border and another map that has everything, but knows less about it. In kilometers. */
+    static GeoCoord at(double east, double north = 0) {
+        return {.lat = 50.5 + north / 111.195, .lng = 10 + east / 70.73};
+    }
+    static PoiRequest nearBorder(double east, const QStringList &categories = {"fuel"}) {
+        const GeoCoord center = at(east);
+        PoiRequest ret = near(center.lat, center.lng, "");
+        ret.categories = categories;
+        return ret;
+    }
+    static void add(
+        MemoryPlaceIndex &index, int osm, const QString &name, GeoCoord position,
+        std::vector<PlaceIndex::Detail> details = {}, const QString &tag = QStringLiteral("amenity=fuel")) {
+        index
+            .add(
+                {.type = PlaceIndex::Type::Poi,
+                 .item = ItemType::fromName("poi_fuel"),
+                 .tag = tag,
+                 .names = name.isEmpty() ? QStringList() : QStringList{name},
+                 .position = position,
+                 .osm = osm})
+            .details = std::move(details);
+    }
+    static Map packageBetween(std::shared_ptr<PlaceIndex> index, double west, double east, const char *name) {
+        return IndexedPackage::of(std::move(index), {{at(west, -100), at(east, 100)}}, name);
+    }
+
+    /** The list goes on behind the border of a package, with each place only once */
+    void mergesPackages() {
+        const auto west = std::make_shared<MemoryPlaceIndex>(), east = std::make_shared<MemoryPlaceIndex>();
+        for (int i = 1; i <= 60; i++) {
+            add(*west, 10 * i, QStringLiteral("West %1").arg(i), at(-0.5 * i));
+            add(*east, 10 * i + 1, QStringLiteral("East %1").arg(i), at(0.5 * i + 0.1));
+        }
+        /* what is close to the border is in both, and the better one has the place in its area */
+        add(*west, 5, "Border", at(0.05), {{.key = "opening_hours", .value = "closed"}});
+        add(*east, 5, "Border East", at(0.05));
+        add(*east, 7, "Closed", at(-0.05), {{.key = "opening_hours", .value = "closed"}});
+        add(*west, 7, "Border West", at(-0.05));
+        const Map west_map = packageBetween(west, -100, 0, "West"), east_map = packageBetween(east, 0, 100, "East");
+        for (const std::vector<Map> &maps : {std::vector{west_map, east_map}, {east_map, west_map}}) {
+            PoiRequest request = nearBorder(0.2);
+            Found found = search(maps, request);
+            QCOMPARE(found.names().first(5), (QStringList{"Border East", "Border West", "East 1", "West 1", "East 2"}));
+            QCOMPARE(found.pois.size(), 50);
+            QVERIFY(std::ranges::is_sorted(found.pois, {}, &PoiResult::distance));
+            QVERIFY(found.summary.has_more && found.summary.has_map);
+            QCOMPARE(found.summary.maps, (std::vector{east_map.id(), west_map.id()}));
+            QCOMPARE(found.summary.distance, 50'000);
+            /* each page has the last one at its beginning, until there is nothing more */
+            QStringList last = found.names();
+            for (const int count : {100, 122}) {
+                request.index_limit += 50;
+                request.more_of = found.summary.maps;
+                found = search(maps, request);
+                QCOMPARE(found.pois.size(), count);
+                QCOMPARE(found.names().first(last.size()), last);
+                last = found.names();
+                QCOMPARE(found.summary.has_more, count == 100);
+            }
+            last.removeDuplicates();
+            QCOMPARE(last.size(), 122);
+            /* from outside of both: the closest one of them comes first */
+            found = search(maps, nearBorder(-110));
+            QCOMPARE(found.pois.size(), 0);
+            QVERIFY(!found.summary.has_map);
+        }
+
+        /* one of them can't be read any more, or is gone: no page without its places */
+        PoiRequest request = nearBorder(0.2);
+        request.more_of = {east_map.id(), west_map.id()};
+        request.index_limit = 100;
+        Found found = search({east_map}, request);
+        QVERIFY(found.pois.empty() && !found.summary.has_more);
+        west->is_broken = true;
+        const QRegularExpression message("can't be read from the package West");
+        QTest::ignoreMessage(QtWarningMsg, message);
+        found = search({east_map, west_map}, request);
+        QVERIFY(found.pois.empty() && found.summary.has_more);
+        QCOMPARE(found.summary.maps, request.more_of);
+        /* a new list has what the other one knows */
+        request.more_of.clear();
+        QTest::ignoreMessage(QtWarningMsg, message);
+        found = search({west_map, east_map}, request);
+        QCOMPARE(found.names().first(3), (QStringList{"Border East", "East 1", "East 2"}));
+        QCOMPARE(found.summary.failed, QStringList{"West"});
+        QCOMPARE(found.summary.maps, std::vector{east_map.id()});
+    }
+
+    /** The steps of the car parks go over the border */
+    void mergesCarParks() {
+        const auto west = std::make_shared<MemoryPlaceIndex>(), east = std::make_shared<MemoryPlaceIndex>();
+        const auto addTo = [](MemoryPlaceIndex &index, int osm, const char *name, double position) {
+            add(index, osm, name, at(position), {}, "amenity=parking");
+        };
+        addTo(*west, 1, "", -0.1);
+        addTo(*west, 2, "West", -0.4);
+        addTo(*east, 3, "", 0.2);
+        addTo(*east, 4, "East", 0.3);
+        addTo(*east, 5, "Far", 0.6);
+        const std::vector<Map> maps{packageBetween(west, -100, 0, "West"), packageBetween(east, 0, 100, "East")};
+        const Found found = search(maps, nearBorder(0, {"parking"}));
+        QCOMPARE(found.names(), (QStringList{"East", "West", "", "", "Far"}));
+        QCOMPARE(found.pois[2].distance / 10, 9);
+    }
+
+    /** Behind the border of the only package there can be another map. It also has what is in the package. */
+    void mergesOtherMaps() {
+        const auto west = std::make_shared<MemoryPlaceIndex>();
+        add(*west, 1, "Near", at(-3));
+        add(*west, 2, "Middle", at(-6));
+        add(*west, 3, "Over the Border", at(0.05));
+        const Map package = packageBetween(west, -100, 0, "West");
+        const auto line = [](const char *name, double east) {
+            return QStringLiteral("%1 %2 type=poi_fuel label=\"%3\"\n")
+                .arg(at(east).lng, 0, 'f', 6)
+                .arg(at(east).lat, 0, 'f', 6)
+                .arg(QLatin1StringView(name));
+        };
+        const QString content = line("Near", -3) + line("Middle", -6) + line("Only in the other map", -5) +
+                                line("Over the border", 0.055) + line("East 1", 1) + line("East 2", 4);
+        const Map other = textMap("border", content.toUtf8().constData());
+        QVERIFY(other);
+        PoiRequest request = nearBorder(-2);
+        Found found = search({package, other}, request);
+        QCOMPARE(found.names(), (QStringList{"Near", "Over the Border", "East 1", "Middle"}));
+        QVERIFY(found.pois[0].ref && !found.pois[2].ref);
+        QCOMPARE(found.summary.distance, 5000); /* the shorter one of both */
+        QVERIFY(!found.summary.has_more);
+        /* from the other side */
+        found = search({package, other}, nearBorder(2));
+        QCOMPARE(found.names(), (QStringList{"East 1", "Over the Border", "East 2", "Near", "Middle"}));
+        QVERIFY(found.summary.has_map);
+        /* far away from the border nobody needs the other map */
+        found = search({package, other}, nearBorder(-6));
+        QCOMPARE(found.names(), (QStringList{"Middle", "Near", "Over the Border"}));
+        QCOMPARE(found.summary.distance, 50'000);
+        /* two packages without a hole between them don't need it either */
+        const auto east = std::make_shared<MemoryPlaceIndex>();
+        add(*east, 4, "East", at(1));
+        found = search({package, packageBetween(east, 0, 100, "East"), other}, nearBorder(-2));
+        QCOMPARE(found.names(), (QStringList{"Near", "Over the Border", "East", "Middle"}));
+        QCOMPARE(found.summary.distance, 50'000);
+
+        /* pages: the next one has no place of the other map again */
+        request.index_limit = 3;
+        found = search({package, other}, request);
+        QCOMPARE(found.names(), (QStringList{"Near", "Over the Border", "East 1"}));
+        QVERIFY(found.summary.has_more);
+        request.more_of = found.summary.maps;
+        request.known = {found.pois[2].position.point};
+        request.index_limit = 6;
+        found = search({package, other}, request);
+        QCOMPARE(found.names(), (QStringList{"Near", "Over the Border", "Middle"}));
+        QVERIFY(!found.summary.has_more);
+        /* without the package the other map has everything */
+        west->is_broken = true;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package"));
+        request = nearBorder(-2);
+        found = search({package, other}, request);
+        QCOMPARE(found.names(), (QStringList{"Near", "Over the border", "Only in the other map", "East 1", "Middle"}));
+        QCOMPARE(found.summary.failed, QStringList{"West"});
+    }
+
+    /** What is closer than the border doesn't wait for the other maps, they can be slow */
+    void showsThePackageBeforeOtherMaps() {
+        const auto west = std::make_shared<MemoryPlaceIndex>();
+        add(*west, 1, "Near", at(-3));
+        add(*west, 2, "Far", at(-10));
+        const Map package = packageBetween(west, -100, 0, "West");
+        const Map other = textMap("behind", "10.0100 50.5000 type=poi_fuel label=East\n");
+        QStringList found;
+        qsizetype before = -1;
+        const auto progress = [&] {
+            if (before < 0) before = found.size();
+            return true;
+        };
+        search_pois(
+            MapCollection({package, other}), nearBorder(-4), [&](const PoiResult &poi) { found += poi.name; },
+            progress);
+        QCOMPARE(found, (QStringList{"Near", "East", "Far"}));
+        QCOMPARE(before, 1);
+        /* canceled at each point */
+        for (int last = 1; last < 5; last++) {
+            int count = 0;
+            found.clear();
+            search_pois(
+                MapCollection({package, other}), nearBorder(-4), [&](const PoiResult &poi) { found += poi.name; },
+                [&] { return ++count < last; });
+            QVERIFY2(
+                found == (last < 4 ? QStringList{"Near"} : QStringList{"Near", "East", "Far"}),
+                qPrintable(found.join(u',')));
+        }
+    }
+
+    /** One of the packages is on a slow disk: the other one still has its turn */
+    void slowPackageBesideAnother() {
+        const auto west = std::make_shared<MemoryPlaceIndex>(), east = std::make_shared<MemoryPlaceIndex>();
+        add(*west, 1, "West", at(-1));
+        add(*east, 2, "East", at(1));
+        west->asked = [] { std::this_thread::sleep_for(600ms); };
+        const std::vector<Map> maps{packageBetween(west, -100, 0, "West"), packageBetween(east, 0, 100, "East")};
+        PoiRequest request = nearBorder(-0.5);
+        request.index_time = 1000ms;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package West"));
+        const Found found = search(maps, request);
+        QCOMPARE(found.names(), QStringList{"East"});
+        QCOMPARE(found.summary.failed, QStringList{"West"});
+    }
+
+    void usesOnlyPackagesThatWork() {
         auto other = std::make_shared<MemoryPlaceIndex>();
         other->add(
             {.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .names = {"Second"}, .position = {50.5, 10.5}});
         const auto first = petrolStations();
         const std::vector<Map> maps = {
             IndexedPackage::of(first, square), IndexedPackage::of(other, square, "Otherland"), otherMap()};
-        QCOMPARE(search(maps, near(50.5, 10.5)).names().first(), "Tesco");
+        QCOMPARE(search(maps, near(50.5, 10.5)).names().first(2), (QStringList{"Second", "Tesco"}));
         first->is_broken = true;
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package Testland"));
         QCOMPARE(search(maps, near(50.5, 10.5)).names(), QStringList{"Second"});
@@ -344,11 +556,11 @@ class TestPoiSearch : public QObject {
         QTest::ignoreMessage(QtWarningMsg, message);
         const Found found = search({map}, near(50.5, 10.5));
         QCOMPARE(found.pois.size(), 0);
-        QCOMPARE(found.summary.failed, "Testland");
+        QCOMPARE(found.summary.failed, QStringList{"Testland"});
         QVERIFY(!found.summary.has_more);
         /* not the other maps in the same list */
         PoiRequest more = near(50.5, 10.5);
-        more.more_of = map.id();
+        more.more_of = {map.id()};
         QTest::ignoreMessage(QtWarningMsg, message);
         const Found page = search({map, otherMap()}, more);
         QCOMPARE(page.pois.size(), 0);
@@ -362,7 +574,7 @@ class TestPoiSearch : public QObject {
         for (const std::vector<Map> &maps : {std::vector<Map>(), {map}, {otherMap()}, {map, otherMap()}}) {
             const PoiSummary summary = search(maps, near(40, 10)).summary;
             QVERIFY(!summary.has_map);
-            QCOMPARE(summary.failed, "");
+            QCOMPARE(summary.failed, QStringList());
         }
         /* only the kind is missing */
         QVERIFY(search({map}, near(50.5, 10.5, "poi_hotel")).summary.has_map);
@@ -370,7 +582,7 @@ class TestPoiSearch : public QObject {
         QVERIFY(search({map}, near(50.5, 10.5)).summary.has_map);
         /* its area is known, but not what is there */
         const Found found = search({IndexedPackage::of(nullptr, square)}, near(50.5, 10.5));
-        QCOMPARE(found.summary.failed, "Testland");
+        QCOMPARE(found.summary.failed, QStringList{"Testland"});
     }
 
     /** What the package knows about them is used, but a place that nobody has described is shown */
@@ -459,7 +671,7 @@ class TestPoiSearch : public QObject {
         QCOMPARE(questions, 2);
         QCOMPARE(found.pois.size(), 25);
         QCOMPARE(found.pois.back().name, "49");
-        QCOMPARE(found.summary.failed, "");
+        QCOMPARE(found.summary.failed, QStringList());
         QVERIFY(found.summary.has_more);
         QCOMPARE(search({map}, request).pois.size(), 50);
     }

@@ -1208,7 +1208,7 @@ class TestPackageIndex : public QObject {
         return search_pois(
                    MapCollection({map}), {.center = {*from_geo(projection_mg, inside), projection_mg}},
                    [](const PoiResult &) {}, [] { return true; })
-            .failed;
+            .failed.join(u',');
     }
 
     /** Has to be the first one, nothing removes a plugin */
