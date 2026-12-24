@@ -321,7 +321,13 @@ class TestSearchWords : public QObject {
         folder.write("search/en.json", R"({"near": ["over yonder"]})");
         folder.write("search/common.json", R"({"categories": []})");
         qputenv("NAVIT_USER_DATADIR", folder.path().toLocal8Bit());
-        const auto reset = qScopeGuard([] { qunsetenv("NAVIT_USER_DATADIR"); });
+        /* the current folder comes first, and there can be files in it if this is started by hand */
+        const QString current = QDir::currentPath();
+        QVERIFY(QDir::setCurrent(folder.path() + "/search"));
+        const auto reset = qScopeGuard([&] {
+            QDir::setCurrent(current);
+            qunsetenv("NAVIT_USER_DATADIR");
+        });
         const SearchWords words = SearchWords::load({});
         QCOMPARE(words.near, QSet<QString>{"over yonder"});
         QVERIFY(words.categories.empty());
