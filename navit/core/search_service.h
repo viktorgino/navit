@@ -11,6 +11,7 @@
 
 #include "core/found_place.h"
 #include "core/map_search.h"
+#include "core/place_details.h"
 #include "navit_core_export.h"
 
 class TextSearch;
@@ -45,6 +46,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
      * @param maps See MapCollection::maps(MapUse::Search). The ones without an index of all names are ignored.
      */
     void searchText(std::vector<Map> maps, TextRequest request);
+    /** Get what the maps know about a point of interest, see find_place_details() */
+    void findDetails(std::vector<Map> maps, PlaceDetailsRequest request);
     /**
      * @brief Open the maps and read what the first searchText() needs, so that this one is faster
      *
@@ -66,6 +69,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     void addressFound(const Address &address);
     /** The only result of searchText(), also if nothing was found */
     void placesFound(const PlaceResults &results);
+    /** The only result of findDetails(), everything is empty if nothing was found */
+    void detailsFound(const PlaceDetails &details);
     void finished();
 
    private:
