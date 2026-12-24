@@ -99,6 +99,10 @@ packages count as one):
   more than 10 m closer
 * if no package has the place in its ``area``, the one with the closest house, street or town.
 
+At a border, a map that doesn't have the place could give the name of a village on the other side. So if a package has the
+place in its ``area``, the others only count if they have a house or a street right there (up to 100 m away), or a street
+that is further away in the same town.
+
 Several packages
 ~~~~~~~~~~~~~~~~
 All packages together are drawn like one map. The tiles at the border of two regions can be in both of them:

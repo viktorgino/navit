@@ -129,6 +129,9 @@ class AddressFinder {
  * town, and a town that the place is outside of. If two are equally good, the package that has the place in its area
  * wins, unless the house or street of the other one is clearly closer. Without such a package the closest one wins.
  *
+ * If a package that has the place knows its town, the ones of the others don't count, also if they are closer: they can
+ * be on the other side of a border. It is the same for a street that is further away and belongs to another town.
+ *
  * A package whose index can't be read, or not in time, still has the street, and the other maps count as always.
  */
 Address find_address(

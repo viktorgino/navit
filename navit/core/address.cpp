@@ -522,8 +522,9 @@ AddressFinder::Match AddressFinder::match(Point2i place, enum projection pro) {
     double distance = 0;
     if (!ret.street.isEmpty())
         distance = has_house ? house.distance : street.distance;
-    else if (label)
-        distance = map_distance(pro, place, label->position);
+    else if (const Town *const center = district ? district : label;
+             center && town_boundary.name.isEmpty() && district_boundary.name.isEmpty())
+        distance = map_distance(pro, place, center->position);
     return {.address = std::move(ret), .distance = distance, .is_complete = around.is_complete};
 }
 
@@ -536,12 +537,12 @@ struct AddressSource {
     bool has_place = false; /**< The place is in the area of the package */
 };
 
-constexpr int quality_of_town = 2;
+constexpr int quality_of_town = 2, quality_of_near_street = 3;
 
 /** @return Higher for a better address, 0 if there is none */
 int quality(const Address &address) {
     if (!address.house_number.isEmpty()) return 5;
-    if (!address.street.isEmpty()) return address.near_street ? 3 : 4;
+    if (!address.street.isEmpty()) return address.near_street ? quality_of_near_street : 4;
     if (!address.town.isEmpty() || !address.district.isEmpty()) return address.near_town ? 1 : quality_of_town;
     return 0;
 }
@@ -553,8 +554,7 @@ struct Candidate {
 
     /**
      * The package that has the place in its area has everything there. It wins if both are equally good, but the
-     * closest street that it knows can also be another one, because the name of the right one is missing in it. A town
-     * that is closer isn't better, that is only for places that no package has.
+     * closest street that it knows can also be another one, because the name of the right one is missing in it.
      */
     bool isBetterThan(const Candidate &other) const {
         const int good = quality(match.address), other_good = quality(other.match.address);
@@ -569,7 +569,19 @@ struct Candidate {
     }
 };
 
-/** The best source is the first one. A package that is too far away is left out, so that nobody opens its index. */
+/**
+ * @brief Whether an address is worse than the one of the package that has the place, although it may tell more
+ *
+ * What isn't right at the place can be on the other side of the border: a town that is closer, even if the place is
+ * within its radius, and a street further away with its town.
+ */
+bool is_elsewhere(const Address &address, const Address &local) {
+    if (quality(local) == 0 || quality(address) > quality_of_near_street) return false;
+    return quality(address) <= quality_of_town || address.town != local.town;
+}
+
+/** The packages that have the place come first. One that is too far away is left out, so that nobody opens its index.
+ */
 std::vector<AddressSource> address_sources(const std::vector<Map> &maps, Point2i place, enum projection pro) {
     const GeoCoord position = to_geo(pro, place);
     const std::optional<Point2i> on_tiles = from_geo(projection_mg, position);
@@ -597,15 +609,23 @@ std::vector<AddressSource> address_sources(const std::vector<Map> &maps, Point2i
 Address find_address(
     const std::vector<Map> &maps, Point2i place, enum projection pro, const std::atomic<bool> *canceled) {
     Candidate best;
-    for (const AddressSource &source : address_sources(maps, place, pro)) {
+    std::optional<Address> local; /* the best one of the packages that have the place */
+    const std::vector<AddressSource> sources = address_sources(maps, place, pro);
+    for (auto it = sources.begin(); it != sources.end(); ++it) {
+        const AddressSource &source = *it;
         AddressFinder finder =
             source.is_package ? AddressFinder(source.maps[0], canceled) : AddressFinder(source.maps, canceled);
         Candidate found{.match = finder.match(place, pro), .has_place = source.has_place};
         if (canceled && *canceled) return {};
+        if (!source.has_place && local && is_elsewhere(found.match.address, *local)) continue;
+        if (source.has_place && found.match.is_complete && (!local || quality(found.match.address) > quality(*local)))
+            local = found.match.address;
         if (found.isBetterThan(best)) best = std::move(found);
-        /* no other map can have a better one then, and reading it can take much longer than all of this */
-        const bool is_house = !best.match.address.house_number.isEmpty();
-        if (is_house && best.handicapped(package_advantage) <= package_advantage) break;
+        /* Stop if no other map can have a better one, reading it can take much longer than all of this. A second
+         * package that has the place can have a closer house. */
+        const auto next = std::next(it);
+        const double least = next != sources.end() && next->has_place ? 0 : package_advantage;
+        if (!best.match.address.house_number.isEmpty() && best.handicapped(package_advantage) <= least) break;
     }
     return std::move(best.match.address);
 }

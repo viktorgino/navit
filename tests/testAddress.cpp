@@ -300,6 +300,17 @@ class TestAddress : public QObject {
             "36001 Village, Germany");
         row("only the other one has the village", "10.0000 50.1000 type=town_label_2e3 label=Pentref\n", 50.1000,
             "Pentref");
+        /* that can be on the other side of a border, although it is right at the place */
+        row("the place is outside of the town of the package", "10.0000 50.2500 type=town_label_2e3 label=Pentref\n",
+            50.2500, "Near Village, Germany");
+        row("a street that is further away",
+            "10.0000 50.2500 type=town_label_2e3 label=Pentref\n"
+            "type=street_1_city label=Mews\n9.99 50.2520\n10.01 50.2520\n",
+            50.2500, "Near Village, Germany");
+        row("a street that is further away in the same town",
+            "10.0000 50.2000 type=town_label_2e3 label=Village\n"
+            "type=street_1_city label=Mews\n9.99 50.2520\n10.01 50.2520\n",
+            50.2500, "Near Mews, Village");
     }
     void packageAndAnotherMap() {
         QFETCH(const QByteArray, other);
@@ -318,6 +329,51 @@ class TestAddress : public QObject {
         QCOMPARE(log->count(), 0);
         QVERIFY(find(maps, 50.0001, 9.9950).startsWith("Main Street,"));
         QVERIFY(log->count() > 0);
+    }
+
+    /** A region and a larger one that has it */
+    void twoPackagesWithTheSamePlace() {
+        const auto with_house = [this](const char *number, double lat) {
+            const auto index = std::make_shared<MemoryPlaceIndex>();
+            index->add({.type = Type::Street, .names = {"Main Street"}, .position = {lat, 10}}).houses = {
+                {.number = number, .position = {lat, 10}}};
+            return package(index, "0 0 type=town_label label=Null\n");
+        };
+        const Map a = with_house("9", 50.00008), b = with_house("7", 50);
+        QCOMPARE(find({a, b}, 50, 10), "Main Street 7");
+        QCOMPARE(find({b, a}, 50, 10), "Main Street 7");
+    }
+
+    /** The closest one is the best guess, a district counts like a town */
+    void placeOutsideOfAllPackages() {
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        index->add({.item = type_town_label_2e5, .names = {"Bigtown"}, .country = "DE", .position = {50.05, 10}});
+        index->add(
+            {.item = type_district_label,
+             .names = {"Suburb"},
+             .town = "Bigtown",
+             .town_id = index->entries.front().row.id,
+             .country = "DE",
+             .position = {50.008, 10}});
+        const Map north = package(index, "0 0 type=town_label label=Null\n", {{50.005, 9.5}, {50.5, 10.5}});
+        const Map other = textMap("10.0 50.0 type=town_label_2e3 label=Village\n");
+        QCOMPARE(find({north}, 50.0005, 10), "Suburb, Bigtown, Germany");
+        QCOMPARE(find({north, other}, 50.0005, 10), "Village");
+        QCOMPARE(find({north, other}, 50.0045, 10), "Suburb, Bigtown, Germany");
+    }
+
+    void townsAtABorder() {
+        const auto with_town = [this](const char *name, const char *country, double lng, const Square &area) {
+            const auto index = std::make_shared<MemoryPlaceIndex>();
+            index->add({.item = type_town_label_2e3, .names = {name}, .country = country, .position = {50, lng}});
+            return package(index, "0 0 type=town_label label=Null\n", area);
+        };
+        const Map west = with_town("Westdorf", "DE", 9.98, {{49.5, 9.5}, {50.5, 10}});
+        const Map east = with_town("Easton", "AT", 10.012, {{49.5, 10}, {50.5, 10.5}});
+        /* within the radius of Easton, but the border is between them */
+        QCOMPARE(find({west, east}, 50, 9.9995), "Near Westdorf, Germany");
+        QCOMPARE(find({east, west}, 50, 9.9995), "Near Westdorf, Germany");
+        QCOMPARE(find({west, east}, 50, 10.0005), "Easton, Austria");
     }
 
     void twoPackagesAtABorder() {
