@@ -943,8 +943,16 @@ class TestSearchField : public QObject {
         setMaps({package()}, true);
         openField();
         if (QTest::currentTestFailed()) return;
-        find("neue strasse");
+        /* it isn't there before the results, somebody who taps on the first one would get this instead */
+        type("neue strasse");
+        bool is_early = false;
+        QTRY_VERIFY([&] {
+            is_early = is_early || (m_results->rowCount() == 0 && findRow(steps));
+            return m_results->rowCount() > 0;
+        }());
+        QVERIFY(!is_early);
         QTRY_COMPARE(rows(), (QStringList{"Neue Straße", steps}));
+        QTRY_COMPARE(m_drawer->width(), m_layout->width());
         clickRow(steps);
         QCOMPARE(m_drawer->state(), "searchOpen");
         NavitSearchModel *addresses = m_drawer->findChild<SearchController *>()->addresses();

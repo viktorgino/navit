@@ -1003,7 +1003,7 @@ class TestResultsModel : public QObject {
 
     /** Glasgow isn't in the package, but Glasgoed. Nobody should get a card of that without a word. */
     void showsTheCorrectionBeforeTheBestPlace() {
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         QSignalSpy shown(m_model.get(), SIGNAL(correctionShown()));
         PlaceResults corrected = shops({"Glasgoed", "Glascoed"});
         corrected.corrected_text = "glasgoed";
@@ -1021,7 +1021,7 @@ class TestResultsModel : public QObject {
             m_model->openBest();
             QCOMPARE(shown.size(), 1);
             QCOMPARE(requested.size(), 1);
-            QCOMPARE(requested[0][2].toString(), "Glasgoed");
+            QCOMPARE(requested[0][2].value<FoundPlace>().name, "Glasgoed");
             /* it is another text again */
             find("glasgowe", corrected);
             m_model->openBest();
@@ -1039,7 +1039,7 @@ class TestResultsModel : public QObject {
         m_finder->answer(shops({"Tesko"}));
         m_model->openBest();
         QCOMPARE(shown.size(), 3);
-        QCOMPARE(requested.back()[2].toString(), "Tesko");
+        QCOMPARE(requested.back()[2].value<FoundPlace>().name, "Tesko");
     }
 
     /** Somebody who taps on something after Enter wants that, and not what is found later */

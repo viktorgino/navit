@@ -321,7 +321,8 @@ Item {
 
             Loader {
                 width: parent.width
-                active: __root.canUseSteps && !__root.otherMapsFirst
+                // without a result it would be the first row, and under the finger that wants the first result
+                active: __root.canUseSteps && !__root.otherMapsFirst && list.count > 0
                 visible: active
                 sourceComponent: otherMaps
             }
