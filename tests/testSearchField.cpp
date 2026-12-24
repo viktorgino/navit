@@ -226,6 +226,7 @@ class TestSearchField : public QObject {
         QCOMPARE(m_results->rowCount(), 14);
         QVERIFY(!findRow("Other maps: search step by step"));
         /* the list isn't at its beginning */
+        QTest::qWait(300); /* the page still gets higher */
         QMetaObject::invokeMethod(list(), "positionViewAtEnd");
         const double position = list()->property("contentY").toDouble();
         QVERIFY(position > 0);
@@ -364,6 +365,26 @@ class TestSearchField : public QObject {
         QTest::keyClick(m_gui.window, Qt::Key_Escape);
         QTRY_COMPARE(m_layout->state(), "searchDrawerOpen");
         QCOMPARE(m_results->text(), "");
+    }
+
+    /** The rows don't change while a finger is on one of them, but only as long as it is there */
+    void looksForAFinger() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QTRY_VERIFY(findRow("Neudorf 1"));
+        QTest::qWait(300);
+        const QPoint finger = rect(findRow("Neudorf 1")).center().toPoint();
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
+        QVERIFY(m_results->isHeld());
+        /* the results disappear below it */
+        for (int i = 0; i < 3; i++) QTest::keyClick(m_gui.window, Qt::Key_Backspace);
+        QCOMPARE(m_drawer->state(), "textOpen");
+        QTRY_VERIFY(!m_results->isHeld());
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        find("neudorf 7");
+        QTRY_VERIFY(findRow("Neudorf 7"));
     }
 
     /** The title and the second line of the card for each kind of result */

@@ -64,7 +64,7 @@ Any number of maps can be used at the same time:
 
 Search
 ''''''
-Which words the search for places in map packages understands. Navit can't search in packages yet, so the files have no effect so far.
+Which words the search field for map packages understands.
 
 .. include:: search.rst
 
