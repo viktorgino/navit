@@ -108,9 +108,11 @@ Item {
         placeController.describe(title, detail);
         stateBehind = before;
         resultsBehind = true;
+        settlingEverywhere.restart();
     }
 
     function backToResults() {
+        settling.restart();
         resultsBehind = false;
         prevState = stateBehind;
         state = "searchDrawerSearchActive";
@@ -369,6 +371,9 @@ Item {
 
         //* The driver may go back to the results, and to the trip that he has now
         function rememberTrip() {
+            if (__root.drawerOpen || __root.resultsBehind)
+                settlingEverywhere.restart();
+
             if (changing)
                 return ;
 
@@ -462,6 +467,13 @@ Item {
         interval: 400
     }
 
+    // The same for the map and all that is above it, after the drawer was closed by a tap: a second one isn't for them
+    Timer {
+        id: settlingEverywhere
+
+        interval: settling.interval
+    }
+
     RouteController {
         id: routeController
 
@@ -478,6 +490,9 @@ Item {
             } else if (searchDrawer.visible) {
                 searchDrawer.close();
             }
+            if (__root.resultsBehind)
+                settlingEverywhere.restart();
+
             // the search goes on after another stop, like one for fuel
             if (destinations.length === 1 && !__root.resultsBehind)
                 searchDrawer.forgetAddress();
@@ -1066,6 +1081,10 @@ Item {
                 onWheel: {
                 }
                 onClicked: {
+                    // it is about to disappear, together with the drawer
+                    if (!__root.drawerOpen)
+                        return ;
+
                     menuDrawer.close();
                     searchDrawer.close();
                     __root.closeDrawer();
@@ -1127,11 +1146,11 @@ Item {
             }
         }
 
-        // Only in front of the drawers, nothing else changes
+        // Usually only in front of the drawers, nothing else changes
         MouseArea {
             objectName: "settling"
             anchors.fill: parent
-            visible: settling.running && __root.drawerOpen
+            visible: settlingEverywhere.running || (settling.running && __root.drawerOpen)
         }
 
     }

@@ -107,6 +107,21 @@ class TestSearchField : public QObject {
         click(arrow, name);
     }
 
+    /** Tap twice on the same place, like somebody who isn't sure whether the first one has worked */
+    template <class Find>
+    void clickTwice(Find find, const char *name, int pause) {
+        QPoint finger;
+        click(
+            [&] {
+                QQuickItem *item = find();
+                if (item) finger = rect(item).center().toPoint();
+                return item;
+            },
+            name);
+        QTest::qWait(pause);
+        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, finger);
+    }
+
     QStringList destinations() const { return m_layout->findChild<RouteController *>()->destinations(); }
 
     /** The buttons on the map: the search and the menu */
@@ -306,6 +321,7 @@ class TestSearchField : public QObject {
             QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
         }
         else if (way == "map") {
+            QTRY_VERIFY(!m_gui.isSettling());
             QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, {600, 100});
             QTRY_VERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
         }
@@ -631,6 +647,71 @@ class TestSearchField : public QObject {
             QVERIFY(!m_gui.findItem("MapView2D")->property("followVehicle").toBool());
             clickButton("Cancel");
             QTRY_COMPARE(m_gui.destinationCount(), 0);
+        }
+    }
+
+    /** What appears below the finger was never meant */
+    void ignoresTheSecondTap_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<int>("pause");
+        for (const char *way : {"row", "arrow", "card back", "overview back", "driving row", "driving back"}) {
+            for (const int pause : {0, 300}) QTest::addRow("%s, %d ms", way, pause) << way << pause;
+        }
+        QTest::newRow("row, 120 ms") << "row" << 120; /* the drawer is on its way */
+    }
+    void ignoresTheSecondTap() {
+        QFETCH(QString, way);
+        QFETCH(int, pause);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QQuickItem *sheet = m_gui.findItem("PlaceSheet");
+        const auto button = [this](const char *name) { return [this, name] { return m_gui.findButton(name); }; };
+        const auto row = [this] { return findRow("Neudorf 1"); };
+        const auto has_results = [&] {
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+            QVERIFY(m_drawer->isVisible() && !sheet->isVisible());
+            QCOMPARE(m_results->text(), "neu");
+            QVERIFY(row());
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        };
+        if (way == "row") {
+            clickTwice(row, "row", pause);
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(sheet->isVisible() && !m_drawer->isVisible());
+            QCOMPARE(m_place->title(), "Neudorf 1");
+            QCOMPARE(m_results->text(), "neu");
+            clickButton("md-arrow-back.svg");
+            has_results();
+        }
+        else if (way == "arrow" || way == "driving row") {
+            if (way == "arrow") {
+                clickTwice([&] { return GuiFixture::findItems(row(), "QQuickMouseArea").last(); }, "arrow", pause);
+            }
+            else {
+                drive();
+                clickTwice(row, "row", pause);
+            }
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "routeOverview");
+            QCOMPARE(destinations(), QStringList{"Neudorf 1, Sample County"});
+            clickButton("Back");
+            has_results();
+        }
+        else if (way == "overview back") {
+            clickArrow("Neudorf 1");
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            clickTwice(button("Back"), "Back", pause);
+            has_results();
+        }
+        else {
+            clickRow("Neudorf 1");
+            QTRY_VERIFY(sheet->isVisible());
+            if (way == "driving back") drive();
+            clickTwice(button("md-arrow-back.svg"), "back", pause);
+            has_results();
         }
     }
 
