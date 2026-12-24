@@ -511,6 +511,36 @@ class TestPlaceSearch : public QObject {
         QVERIFY(describe(results).contains("Elephant | Ridge, Westshire"));
     }
 
+    /** How maps write the numbers of houses */
+    void numbersOfHouses_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("number");
+        const auto row = [](const char *text, const char *number) {
+            QTest::newRow(text) << QString::fromUtf8(text) << QString::fromUtf8(number);
+        };
+        /* two numbers of the same house, and not a range */
+        row("300 long lane", "");
+        row("1432 long lane", "12/1432");
+        row("35 long lane", "730/35");
+        row("41 long lane", "40-42;50");
+        row("50 long lane", "40-42;50");
+        row("62 long lane", "۶۲");
+        row("۶۲ long lane", "۶۲");
+    }
+    void numbersOfHouses() {
+        QFETCH(QString, text);
+        QFETCH(QString, number);
+        Region region;
+        std::vector<PlaceIndex::House> houses;
+        for (const char *one : {"12/1432", "730/35", "40-42;50", "۶۲"})
+            houses.push_back({.number = QString::fromUtf8(one), .position = harbour});
+        region.street({1, {"Westport"}, "Westshire"}, {"Long Lane"}, harbour, houses);
+        const SearchedMap map = mapOf(region);
+        const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
+        QCOMPARE(results.places.at(0).address.house_number, number);
+        QCOMPARE(results.places.at(0).missing_number.isEmpty(), !number.isEmpty());
+    }
+
     void nothing() {
         for (const char *text : {"", " ", "?!", "xyzzy", "xyzzy plugh", "w"}) {
             const PlaceResults results = search(QString::fromLatin1(text));

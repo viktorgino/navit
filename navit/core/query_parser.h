@@ -93,3 +93,10 @@ struct QueryReading {
  * understands.
  */
 std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words);
+
+/** @return Whether it is between the lines of an address. That is a line break, or a comma of any script. */
+bool is_between_lines(QChar c);
+
+/** @return The number of a house as in QueryReading::house_number: small letters without spaces. Arabic and Indian
+ * digits become the ones that a computer reads. */
+QString normalised_house_number(const QString &text);

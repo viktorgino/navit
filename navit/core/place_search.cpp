@@ -122,11 +122,10 @@ QString withoutWords(const QString &text, QStringList left_out, const SearchWord
 /** @brief Whether a house has the number of the user, exactly or as one of several ones */
 enum class NumberFit { No, OneOfSeveral, Exact };
 NumberFit fitOf(const QString &number, const QString &typed) {
-    const QString house = number.toLower().remove(u' ');
+    const QString house = normalised_house_number(number);
     if (house == typed) return NumberFit::Exact;
     const auto range = [](QStringView text) -> std::optional<std::pair<int, int>> {
-        const auto sign =
-            std::ranges::find_if(text, [](QChar c) { return c == u'-' || c == QChar(0x2013) || c == u'/'; });
+        const auto sign = std::ranges::find_if(text, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
         if (sign == text.end()) return std::nullopt;
         bool has_first = false, has_last = false;
         const qsizetype size = sign - text.begin();
@@ -139,11 +138,13 @@ NumberFit fitOf(const QString &number, const QString &typed) {
         const int plain = value.toInt(&is_number);
         return numbers && is_number && numbers->first <= plain && plain <= numbers->second;
     };
-    if (isInRange(house, typed) || isInRange(typed, house)) return NumberFit::OneOfSeveral;
-    for (const QStringView part : QStringView(house).tokenize(u';')) {
-        for (const QStringView one : part.tokenize(u',')) {
-            if (one == typed) return NumberFit::OneOfSeveral;
-        }
+    /* A slash isn't a range: in some countries it is between two numbers of the same house */
+    const auto isSeparator = [](QChar c) { return c == u';' || c == u',' || c == u'/'; };
+    for (auto begin = house.begin(); begin != house.end();) {
+        const auto end = std::find_if(begin, house.end(), isSeparator);
+        const QStringView one(begin, end);
+        if (one == typed || isInRange(one, typed) || isInRange(typed, one)) return NumberFit::OneOfSeveral;
+        begin = end == house.end() ? end : end + 1;
     }
     return NumberFit::No;
 }

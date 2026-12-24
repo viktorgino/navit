@@ -33,16 +33,12 @@ using Tokens = std::vector<Token>;
 
 /** @return The words of the text with what was between them */
 Tokens tokensOf(QStringView text) {
-    const auto isComma = [](QChar c) {
-        return c == u',' || c == u';' || c == u'\n' || c == QChar(0x060C) /* Arabic */ || c == QChar(0x3001) ||
-               c == QChar(0xFF0C) /* Chinese and Japanese */;
-    };
     const auto isJoint = [](QChar c) { return c == u'-' || c == u'/' || c == QChar(0x2013); };
     Tokens ret;
     bool starts_part = true;
     for (qsizetype start = 0; start < text.size() && std::cmp_less_equal(ret.size(), max_words);) {
         const auto end =
-            std::find_if(text.begin() + start, text.end(), [&](QChar c) { return isComma(c) || isJoint(c); });
+            std::find_if(text.begin() + start, text.end(), [&](QChar c) { return is_between_lines(c) || isJoint(c); });
         const QStringView part = text.sliced(start, end - text.begin() - start);
         for (const QString &word : normalised_words(part)) {
             ret.push_back({.word = word, .joined_with = {}, .starts_part = starts_part, .ends_part = false});
@@ -50,7 +46,7 @@ Tokens tokensOf(QStringView text) {
         }
         start += part.size() + 1;
         if (end == text.end() || ret.empty()) continue;
-        if (isComma(*end)) {
+        if (is_between_lines(*end)) {
             ret.back().ends_part = true;
             starts_part = true;
         }
@@ -122,14 +118,6 @@ bool isNumber(const QString &word) {
 }
 bool isPlainNumber(const QString &word) { return isNumber(word) && !word.back().isLetter(); }
 bool isLetter(const QString &word) { return word.size() == 1 && word.front().isLetter(); }
-
-/** Arabic and Indian digits become the ones that a computer reads */
-QString houseNumber(QString text) {
-    for (QChar &c : text) {
-        if (c.isDigit()) c = QChar(static_cast<char16_t>(u'0' + c.digitValue()));
-    }
-    return text;
-}
 
 /** @brief Finds the readings of one text */
 class Parser {
@@ -475,7 +463,7 @@ class Parser {
         for (const auto &[place, number] : numbers) {
             QueryReading reading = common;
             reading.kind = Kind::Address;
-            reading.house_number = houseNumber(number.text);
+            reading.house_number = normalised_house_number(number.text);
             reading.name = wordsOf(without(tokens, number.range.begin, number.range.count));
             if (reading.name.isEmpty() && !reading.postcode) continue;
             add(reading);
@@ -609,6 +597,20 @@ class Parser {
 };
 
 }  // namespace
+
+bool is_between_lines(QChar c) {
+    return c == u',' || c == u';' || c == u'\n' || c == QChar(0x060C) /* Arabic */ || c == QChar(0x3001) ||
+           c == QChar(0xFF0C) /* Chinese and Japanese */;
+}
+
+QString normalised_house_number(const QString &text) {
+    QString ret = text.toLower();
+    ret.removeIf([](QChar c) { return c.isSpace(); });
+    for (QChar &c : ret) {
+        if (c.isDigit()) c = QChar(static_cast<char16_t>(u'0' + c.digitValue()));
+    }
+    return ret;
+}
 
 std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words) {
     /* not if German is only the language of a map: for a French user it is the west */
