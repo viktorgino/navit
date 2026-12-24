@@ -20,6 +20,9 @@ constexpr qint64 max_file_size = 1'000'000;
 
 constexpr QLatin1StringView english("en");
 
+/** Real words have fewer ways to write them. More of them would only make the search slow. */
+constexpr std::size_t max_spellings = 16;
+
 QString normalised(const QString &phrase) { return normalised_words(phrase).join(QLatin1Char(' ')); }
 
 /** @brief One of the files. What is wrong in it is collected, and logged when it is destroyed. */
@@ -162,6 +165,10 @@ void readLanguage(SearchWords &words, WordFile &file) {
     const QJsonObject abbreviations = file.object("abbreviations");
     for (auto i = abbreviations.begin(); i != abbreviations.end(); ++i) {
         const QString abbreviation = normalised(i.key());
+        if (abbreviation.isEmpty()) {
+            file.addProblem(i.key());
+            continue;
+        }
         for (const QString &word : file.phrases(i.value(), i.key())) {
             addWord(words.abbreviations, abbreviation, word);
             addWord(words.abbreviations, word, abbreviation);
@@ -188,6 +195,34 @@ void readLanguage(SearchWords &words, WordFile &file) {
     for (const QString &id : categories.keys()) {
         if (!words.category(id)) file.addProblem(id);
     }
+}
+
+/**
+ * @brief Replace letters, each one of them or not: the first "ue" of "neuenbuerg" is a real one, the second one is "ü"
+ *
+ * @return The word itself is the first one
+ */
+QStringList spellings(const QString &word, const std::vector<std::pair<QString, QString>> &letters) {
+    QStringList ret = {QString()};
+    for (qsizetype i = 0; i < word.size();) {
+        const QStringView rest = QStringView(word).sliced(i);
+        const auto found =
+            std::ranges::find_if(letters, [&](const auto &letter) { return rest.startsWith(letter.first); });
+        if (found == letters.end()) {
+            for (QString &spelling : ret) spelling += word[i];
+            i++;
+            continue;
+        }
+        const auto &[from, to] = *found;
+        const qsizetype count = ret.size();
+        const bool both = 2 * static_cast<std::size_t>(count) <= max_spellings;
+        for (qsizetype n = 0; n < count; n++) {
+            if (both) ret += ret[n] + to;
+            ret[n] += from;
+        }
+        i += from.size();
+    }
+    return ret;
 }
 
 /** @return The language without country and script, empty if it isn't one. It can come from the file of a map. */
@@ -234,21 +269,24 @@ const SearchCategory *SearchWords::category(const QString &id) const {
     return found != categories.end() ? &*found : nullptr;
 }
 
-QStringList SearchWords::alternatives(const QString &word) const {
-    QStringList ret = {word};
-    const auto add = [&ret](const QString &alternative) {
-        if (!ret.contains(alternative)) ret += alternative;
+std::vector<PlaceIndex::Word> SearchWords::alternatives(const QString &word, bool open) const {
+    std::vector<PlaceIndex::Word> ret;
+    const auto add = [&ret](const QString &text, bool is_open = false) {
+        const auto found = std::ranges::find(ret, text, &PlaceIndex::Word::text);
+        if (found == ret.end())
+            ret.push_back({text, is_open});
+        else if (is_open)
+            found->open = true;
     };
+    add(word, open);
     for (const QString &other : abbreviations.value(word)) add(other);
     for (const auto &[from, to] : endings) {
         for (const auto &[ending, other] : {std::pair(from, to), std::pair(to, from)}) {
             if (word.size() > ending.size() && word.endsWith(ending)) add(word.chopped(ending.size()) + other);
         }
     }
-    for (const QString &other : QStringList(ret)) {
-        QString replaced = other;
-        for (const auto &[from, to] : letters) replaced.replace(from, to);
-        add(replaced);
+    for (const PlaceIndex::Word &other : std::vector(ret)) {
+        for (const QString &spelling : spellings(other.text, letters)) add(spelling, other.open);
     }
     return ret;
 }

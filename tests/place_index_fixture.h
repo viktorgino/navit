@@ -37,13 +37,12 @@ class MemoryPlaceIndex : public PlaceIndex {
             if (query.town && std::ranges::find(entry.towns, *query.town) == entry.towns.end()) return false;
             if (query.around && distance(*query.around, entry.row.position) > 20'000) return false;
             const QStringList words = wordsOf(entry.row);
-            return std::ranges::all_of(query.words, [&](const QStringList &alternatives) {
-                const bool open = query.last_is_open && &alternatives == &query.words.back();
-                return std::ranges::any_of(alternatives, [&](const QString &alternative) {
-                    const QStringList parts = alternative.split(' ', Qt::SkipEmptyParts);
+            return std::ranges::all_of(query.words, [&](const std::vector<Word> &alternatives) {
+                return std::ranges::any_of(alternatives, [&](const Word &alternative) {
+                    const QStringList parts = alternative.text.split(' ', Qt::SkipEmptyParts);
                     return !parts.isEmpty() && std::ranges::all_of(parts, [&](const QString &part) {
                         return std::ranges::any_of(words, [&](const QString &word) {
-                            return open && &part == &parts.back() ? word.startsWith(part) : word == part;
+                            return alternative.open && &part == &parts.back() ? word.startsWith(part) : word == part;
                         });
                     });
                 });

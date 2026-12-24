@@ -42,6 +42,12 @@ class WordFolder {
     QTemporaryDir m_dir;
 };
 
+QStringList textsOf(const std::vector<PlaceIndex::Word> &words) {
+    QStringList ret;
+    for (const PlaceIndex::Word &word : words) ret += word.text;
+    return ret;
+}
+
 /** @return The postcode in a text, nothing if there is none */
 QString findPostcode(const SearchWords &words, const QString &text) {
     for (const PostcodePattern &postcode : words.postcodes) {
@@ -132,22 +138,52 @@ class TestSearchWords : public QObject {
 
     void alternatives_data() {
         QTest::addColumn<QString>("word");
+        /* with a star if it may go on while the user is still typing the word */
         QTest::addColumn<QStringList>("expected");
         const auto row = [](const char *word, const QStringList &expected) { QTest::newRow(word) << word << expected; };
-        row("st", {"st", "sankt", "street", "saint"});
-        row("street", {"street", "st"});
-        row("saint", {"saint", "st"});
-        row("cardiff", {"cardiff"});
-        row("hauptstr", {"hauptstr", "hauptstrasse"});
-        row("hauptstrasse", {"hauptstrasse", "hauptstr"});
-        row("strasse", {"strasse", "str"});
-        row("muenchen", {"muenchen", "munchen"});
-        row("muenzstr", {"muenzstr", "muenzstrasse", "munzstr", "munzstrasse"});
+        row("st", {"st*", "sankt", "street", "saint"});
+        row("street", {"street*", "st"});
+        row("south", {"south*", "s", "sth"});
+        row("saint", {"saint*", "st"});
+        row("cardiff", {"cardiff*"});
+        row("hauptstr", {"hauptstr*", "hauptstrasse"});
+        row("hauptstrasse", {"hauptstrasse*", "hauptstr"});
+        row("strasse", {"strasse*", "str"});
+        row("muench", {"muench*", "munch*"});
+        row("muenzstr", {"muenzstr*", "muenzstrasse", "munzstr*", "munzstrasse"});
+        /* only one of them is an umlaut */
+        row("neuenbuerg", {"neuenbuerg*", "neunbuerg*", "neuenburg*", "neunburg*"});
+        row("frauenmuehle", {"frauenmuehle*", "fraunmuehle*", "frauenmuhle*", "fraunmuhle*"});
+        row("bauernhoefe", {"bauernhoefe*", "baurnhoefe*", "bauernhofe*", "baurnhofe*"});
     }
     void alternatives() {
         QFETCH(QString, word);
         QFETCH(QStringList, expected);
-        QCOMPARE(SearchWords::load({"de"}, {}, shipped).alternatives(word), expected);
+        const SearchWords words = SearchWords::load({"de"}, {}, shipped);
+        QStringList open, whole;
+        for (const PlaceIndex::Word &other : words.alternatives(word, true))
+            open += other.open ? other.text + '*' : other.text;
+        for (const PlaceIndex::Word &other : words.alternatives(word)) {
+            QVERIFY(!other.open);
+            whole += other.text;
+        }
+        QCOMPARE(open, expected);
+        QCOMPARE(whole, expected.replaceInStrings("*", ""));
+    }
+
+    /** The search would be slow with all of them */
+    void alternativesHaveALimit() {
+        const SearchWords words = SearchWords::load({"de"}, {}, shipped);
+        const auto alternatives = words.alternatives(QStringLiteral("ue").repeated(500), true);
+        QCOMPARE(alternatives.size(), 16u);
+        QCOMPARE(alternatives.front().text.size(), 1000);
+    }
+
+    /** In Welsh "de" is south, and "dwyrain" is east */
+    void southIsNotEast() {
+        const SearchWords words = SearchWords::load({"cy"}, {}, shipped);
+        QCOMPARE(textsOf(words.alternatives("dwyrain")), QStringList{"dwyrain"});
+        QCOMPARE(textsOf(words.alternatives("de")), QStringList{"de"});
     }
 
     void postcodes() {
@@ -219,7 +255,7 @@ class TestSearchWords : public QObject {
             QVERIFY(words.categories.empty());
             QVERIFY(words.category_phrases.empty());
             QVERIFY(words.postcodes.empty());
-            QCOMPARE(words.alternatives("rd"), (QStringList{"rd", "road"}));
+            QCOMPARE(textsOf(words.alternatives("rd")), (QStringList{"rd", "road"}));
         }
         {
             WordFolder folder;
@@ -233,7 +269,7 @@ class TestSearchWords : public QObject {
             QTest::ignoreMessage(QtWarningMsg, warning("common"));
             QTest::ignoreMessage(QtWarningMsg, warning("en"));
             const SearchWords words = SearchWords::load({"cy"}, {"GB"}, QStringLiteral("no such folder"));
-            QCOMPARE(words.alternatives("st"), QStringList{"st"});
+            QCOMPARE(textsOf(words.alternatives("st")), QStringList{"st"});
         }
     }
 
@@ -252,14 +288,16 @@ class TestSearchWords : public QObject {
     void wrongEntries() {
         WordFolder folder;
         folder.write("hu.json", R"({"near": "mellett", "near_me": [1, null, "", "!", "itt"], "endings": {"u": 5},
-            "abbreviations": {"u": ["utca"], "two words": ["x"], "krt": "körút"},
+            "abbreviations": {"u": ["utca"], "two words": ["x"], "krt": "körút", "&": ["és"]},
             "categories": {"no such category": ["x"], "fuel": ["benzinkút"]}, "small_words": ["a", "az"]})");
         QTest::ignoreMessage(QtWarningMsg, warning("hu"));
         const SearchWords words = SearchWords::load({"hu"}, {}, folder.path());
         QVERIFY(!words.near.contains("mellett"));
         QVERIFY(words.near_me.contains("itt"));
         QVERIFY(!words.near_me.contains(""));
-        QCOMPARE(words.alternatives("u"), (QStringList{"u", "utca"}));
+        QCOMPARE(textsOf(words.alternatives("u")), (QStringList{"u", "utca"}));
+        QVERIFY(!words.abbreviations.contains(""));
+        QCOMPARE(textsOf(words.alternatives("es")), QStringList{"es"});
         QVERIFY(words.category_phrases.contains("benzinkut"));
         QVERIFY(!words.category_phrases.contains("x"));
         QVERIFY(words.small_words.contains("az"));

@@ -114,20 +114,24 @@ class PlaceIndex {
         bool complete = true;
     };
 
+    /** @brief What a row can have for a word of the user, see SearchWords::alternatives() */
+    struct Word {
+        /** In the form of normalised_words(). If it has several words with spaces between them, the row needs all of
+         * these. */
+        QString text;
+        /** It may go on, because the user is still typing: each word that begins with it counts. Of several words only
+         * the last one may. */
+        bool open = false;
+
+        bool operator==(const Word &) const = default;
+    };
     /** @brief Words that a row has to have, in its names or the ones of its towns and counties */
     struct Query {
-        /**
-         * A row needs one alternative of each entry. They are in the form of normalised_words(). If one has several
-         * words with spaces between them, the row needs all of these.
-         *
-         * Nothing is found without any entry, or if one is empty.
-         */
-        std::vector<QStringList> words;
-        /** The user may still type the last word: each word that begins with an alternative of the last entry counts */
-        bool last_is_open = false;
+        /** A row needs one alternative of each entry. Nothing is found without any entry, or if one is empty. */
+        std::vector<std::vector<Word>> words;
         std::optional<Type> type = {};
-        /** Only streets that belong to the place with this id. Also if it is only the town of their district, or the
-         * town in some of their addresses. */
+        /** Only streets that belong to the place with this id. Also if it is only the town of their
+         * district, or the town in some of their addresses. */
         std::optional<qint64> town = {};
         /** Only what is close to it. How far that is is up to the index, but everything within about 10 km has to be
          * there. It is for a second try if the first one wasn't complete. */

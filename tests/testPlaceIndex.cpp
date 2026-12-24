@@ -83,9 +83,10 @@ class TestPlaceIndex : public QObject {
     /** A search as the user types it, with all abbreviations */
     PlaceIndex::Query query(const char *text, bool last_is_open = false) {
         static const SearchWords words = SearchWords::load({}, {}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));
-        PlaceIndex::Query ret{.words = {}, .last_is_open = last_is_open};
-        for (const QString &word : normalised_words(QString::fromUtf8(text)))
-            ret.words.push_back(words.alternatives(word));
+        PlaceIndex::Query ret;
+        const QStringList typed = normalised_words(QString::fromUtf8(text));
+        for (const QString &word : typed)
+            ret.words.push_back(words.alternatives(word, last_is_open && &word == &typed.back()));
         return ret;
     }
 
@@ -103,9 +104,31 @@ class TestPlaceIndex : public QObject {
         QCOMPARE(ids(m_index.find(query("hig str", true), stop)), QList<qint64>());
         QCOMPARE(ids(m_index.find(query("shell"), stop)), QList<qint64>{5});
         QVERIFY(m_index.find({}, stop).rows.empty());
-        QVERIFY(m_index.find({.words = {{"cardiff"}, {}}}, stop).rows.empty());
+        PlaceIndex::Query empty_entry = query("cardiff");
+        empty_entry.words.emplace_back();
+        QVERIFY(m_index.find(empty_entry, stop).rows.empty());
         /* a word that was typed without its spaces, as an alternative */
-        QCOMPARE(ids(m_index.find({.words = {{"penyfan", "pen y fan"}}}, stop)), QList<qint64>{7});
+        PlaceIndex::Query apart = query("penyfan");
+        apart.words.back().push_back({"pen y fan"});
+        QCOMPARE(ids(m_index.find(apart, stop)), QList<qint64>{7});
+        apart.words = {{{"pen y fa"}}};
+        QCOMPARE(ids(m_index.find(apart, stop)), QList<qint64>());
+        /* only the last one may go on */
+        apart.words = {{{"pen y fa", true}}};
+        QCOMPARE(ids(m_index.find(apart, stop)), QList<qint64>{7});
+        apart.words = {{{"pe y fan", true}}};
+        QCOMPARE(ids(m_index.find(apart, stop)), QList<qint64>());
+    }
+
+    /** "south" can be "s" on a sign, but that isn't the beginning of "street" */
+    void abbreviationsAreWholeWords() {
+        MemoryPlaceIndex index;
+        qint64 id = 0;
+        for (const char *name : {"Bridge Street", "Newport South", "S Dock", "Southgate", "Sth Dock"})
+            index.entries.push_back({.row = {.id = ++id, .type = Type::Street, .names = {name}}});
+        QCOMPARE(ids(index.find(query("south", true), SearchStop())), (QList<qint64>{2, 3, 4, 5}));
+        QCOMPARE(ids(index.find(query("south"), SearchStop())), (QList<qint64>{2, 3, 5}));
+        QCOMPARE(ids(index.find(query("s", true), SearchStop())), (QList<qint64>{1, 2, 3, 4, 5}));
     }
 
     void findsOnlySome() {

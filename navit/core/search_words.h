@@ -10,6 +10,7 @@
 #include <QStringList>
 
 #include "core/item_type.h"
+#include "core/place_index.h"
 
 /** @brief A kind of place that can be searched for, like petrol stations */
 struct SearchCategory {
@@ -81,9 +82,12 @@ struct SearchWords {
      * @brief What else the index can have for a word of the user: `st` can be `street` or `saint`, and the other way
      * round
      *
+     * @param open The user may still type this word. Then only what was typed may go on, also with other letters:
+     * `muench` can become `munchen`. Abbreviations and what they mean are whole words, otherwise `south` would find
+     * everything that begins with `s`.
      * @return The word itself is the first one
      */
-    QStringList alternatives(const QString &word) const;
+    std::vector<PlaceIndex::Word> alternatives(const QString &word, bool open = false) const;
 
     /** For alternatives() */
     QHash<QString, QStringList> abbreviations;        /**< In both directions */
