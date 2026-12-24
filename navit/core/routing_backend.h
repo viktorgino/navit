@@ -129,8 +129,8 @@ class RoutingBackend {
     /**
      * @brief Why it can't be used for these places or this vehicle, for the user
      *
-     * It is shown if there is no route because no other backend has the places either. Empty if there is nothing
-     * special to tell.
+     * It is shown if there is no route because no other backend has the places either. The one that covers the start is
+     * asked first. Empty if there is nothing special to tell.
      */
     virtual QString reasonAgainst(const VehicleProfile &, std::span<const GeoCoord>) const { return {}; }
 

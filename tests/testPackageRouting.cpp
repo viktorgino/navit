@@ -520,6 +520,37 @@ class TestPackageRouting : public QObject {
         router.setMaps({});
     }
 
+    /** The one with the vehicle knows best what is missing, whatever the order in the settings is */
+    void tellsTheReasonOfTheRightPackage() {
+        PackageFolder folder = package();
+        folder.set("name", QJsonObject{{"en", "Elsewhere"}});
+        folder.set(
+            "area",
+            PackageFolder::area({{-29.82, 45.29}, {-29.78, 45.29}, {-29.78, 45.32}, {-29.82, 45.32}, {-29.82, 45.29}}));
+        QVERIFY(folder.write(m_dir.filePath("elsewhere")));
+        const Map elsewhere = openPackage(m_dir.filePath("elsewhere"));
+        QVERIFY(elsewhere && elsewhere.package()->contains({45.3, -29.8}));
+        for (const std::vector<Map> &list : {std::vector{m_map, elsewhere}, std::vector{elsewhere, m_map}}) {
+            Router router;
+            const MapCollection maps(list);
+            router.setMaps(maps, PackageRouting::of(maps));
+            router.setProfile(&m_car);
+            const auto error = [&](const GeoCoord &from, const GeoCoord &to) {
+                router.setDestinations({}, false);
+                router.setPosition(at(from), projection_mg);
+                router.setDestination(stop(to), false);
+                return router.result()->error;
+            };
+            const GeoCoord sea{45.3, -29.6};
+            QCOMPARE(error(south, sea), "The destination is outside of Junctions.");
+            QCOMPARE(error(south, {45.3, -29.8}), "The destination is outside of Junctions.");
+            QCOMPARE(error({45.3, -29.8}, south), "The destination is outside of Elsewhere.");
+            /* in none of them */
+            QCOMPARE(error(sea, south), QString("The vehicle is outside of %1.").arg(list[0].package()->name()));
+            router.setMaps({});
+        }
+    }
+
     /** The user can switch it off, or its files can be damaged */
     void packageHasNoRoutes() {
         QVERIFY(package().write(m_dir.filePath("off")));

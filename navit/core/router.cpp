@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <span>
 #include <utility>
 
 #include <QMetaObject>
@@ -23,6 +24,20 @@ constexpr int kReturnToChosen = 20;
 /** How much farther a route on new maps may be from the vehicle or from a destination than the last one, in meters.
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
+
+/** @brief Why there is no route in any of the data. The one with the vehicle can tell best what is missing. */
+QString reason_against(
+    const std::vector<std::shared_ptr<RoutingBackend>> &backends, const VehicleProfile &profile,
+    const std::vector<GeoCoord> &places) {
+    QString ret;
+    for (const std::shared_ptr<RoutingBackend> &backend : backends) {
+        const QString reason = backend->reasonAgainst(profile, places);
+        if (reason.isEmpty()) continue;
+        if (backend->covers(std::span(places).first(1))) return reason;
+        if (ret.isEmpty()) ret = reason;
+    }
+    return ret;
+}
 
 }  // namespace
 
@@ -321,10 +336,8 @@ std::shared_ptr<RoutingBackend> Router::chooseBackend(const RouteRequest &reques
         for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
             if (backend->hasProfile(request.profile) && backend->covers(places)) return backend;
         }
-        for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
-            /* our own one can have a route everywhere */
-            if (maps.empty() && error.isEmpty()) error = backend->reasonAgainst(request.profile, places);
-        }
+        /* our own one can have a route everywhere */
+        if (maps.empty()) error = reason_against(m_backends, request.profile, places);
     }
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
     return std::make_shared<GraphRouting>(std::move(maps));
