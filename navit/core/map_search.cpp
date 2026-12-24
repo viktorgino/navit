@@ -235,12 +235,12 @@ class PoiSearch {
     }
 
     PoiSummary run() {
-        const std::size_t count = m_packages.size();
+        const bool is_first_page = m_request.more_of.empty();
         /* one of them was removed, and the others alone would have a hole in their list */
-        if (!m_request.more_of.empty() && count != m_request.more_of.size()) return m_summary;
+        if (!is_first_page && m_packages.size() != m_request.more_of.size()) return m_summary;
         readPackages();
         if (m_stop.isCanceled()) return m_summary;
-        if (!m_request.more_of.empty() && m_packages.size() != count) {
+        if (!is_first_page && (m_is_too_slow || m_packages.empty())) {
             /* the disk may be faster the next time */
             m_summary.has_more = true;
             m_summary.maps = m_request.more_of;
@@ -275,7 +275,8 @@ class PoiSearch {
         show(std::move(results));
         m_summary.has_more = m_summary.has_more && limit < max_index_results;
         m_summary.distance = m_packages.empty() || needs_others ? m_request.distance : m_request.index_distance;
-        for (const SearchedMap &package : m_packages) {
+        /* on a later page also the ones that have failed since the first one */
+        for (const SearchedMap &package : m_used) {
             m_summary.maps.push_back(package.map);
             m_summary.has_map |= package.distanceTo(m_center) == 0;
         }
@@ -296,6 +297,10 @@ class PoiSearch {
     std::vector<Map> m_searched;                  /**< They stay open for the m_packages */
     std::vector<SearchedMap> m_packages;          /**< The ones nearby that can be searched, the closest one first */
     MapRows m_rows;                               /**< What they have, the closest one first */
+    /** The packages whose area isn't searched in the other maps. These are the #m_packages, and the ones that have
+     * failed after the first page: the list already has places from there, the other maps would have them again. */
+    std::vector<SearchedMap> m_used;
+    bool m_is_too_slow = false; /**< A package had no time to answer, but hasn't failed */
     PoiSummary m_summary{.distance = m_request.distance};
     bool m_has_shown = false;
 
@@ -359,8 +364,11 @@ class PoiSearch {
             if (m_stop.isCanceled()) return;
             qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << m_packages[i].name;
             m_summary.failed += m_packages[i].package->name();
+            m_is_too_slow |= !m_packages[i].index->failed();
+            if (!m_request.more_of.empty()) m_used.push_back(m_packages[i]);
             m_packages.erase(m_packages.begin() + static_cast<std::ptrdiff_t>(i));
         }
+        m_used.insert(m_used.begin(), m_packages.begin(), m_packages.end());
         /* only now the addresses of the m_packages are the last ones */
         for (std::size_t i = 0; i < found.size(); i++) {
             for (MapRow &row : found[i]) {
@@ -421,7 +429,7 @@ class PoiSearch {
     /** @return How far everything is in the area of the same package, 0 if the center is in none */
     double distanceToBorder() const {
         double ret = 0;
-        for (const SearchedMap &package : m_packages) {
+        for (const SearchedMap &package : m_used) {
             if (package.distanceTo(m_center) == 0) ret = std::max(ret, package.package->distanceToBorder(m_center));
         }
         return ret;
@@ -429,12 +437,12 @@ class PoiSearch {
 
     bool isInPackages(const GeoCoord &position) const {
         return std::ranges::any_of(
-            m_packages, [&](const SearchedMap &package) { return package.package->contains(position); });
+            m_used, [&](const SearchedMap &package) { return package.package->contains(position); });
     }
 
     /** @return Whether everything within the PoiRequest::distance is in packages, so that no other map is needed */
     bool isInPackages() const {
-        if (m_packages.empty()) return false;
+        if (m_used.empty()) return false;
         const double distance = m_request.distance;
         if (distanceToBorder() >= distance) return true;
         /* it doesn't matter if a small corner is missing, between two packages there can always be one */

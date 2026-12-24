@@ -121,10 +121,10 @@ struct PoiSummary {
 /**
  * @brief Get the points of interest around a position
  *
- * They come from all packages nearby, and what several of them have is only there once. The maps without an index are
- * read as well if a part of the PoiRequest::distance is in no package that can be searched, but not what they have in
- * the area of one: there the package knows more. Reading them takes some time, so what is closer than anything of them
- * is found before.
+ * They come from all packages nearby, and what several of them have is only there once. If one of them can't be read
+ * any more when the user asks for more, the list goes on with the others. The maps without an index are read as well if
+ * a part of the PoiRequest::distance is in no package that can be searched, but not what they have in the area of one:
+ * there the package knows more. Reading them takes some time, so what is closer than anything of them is found before.
  *
  * What a package knows to be closed for good is left out. Most of its car parks have no name, and nobody has noted
  * whether they are for everybody. So the ones with a name, a fee or public access come before the others at a similar

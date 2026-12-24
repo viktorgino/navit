@@ -390,18 +390,37 @@ class TestPoiSearch : public QObject {
             QVERIFY(!found.summary.has_map);
         }
 
-        /* one of them can't be read any more, or is gone: no page without its places */
+        /* one of them is gone: no page without its places */
         PoiRequest request = nearBorder(0.2);
         request.more_of = {east_map.id(), west_map.id()};
         request.index_limit = 100;
         Found found = search({east_map}, request);
         QVERIFY(found.pois.empty() && !found.summary.has_more);
-        west->is_broken = true;
         const QRegularExpression message("can't be read from the package West");
+        /* it is only slow at the moment */
+        request.index_time = 1000ms;
+        west->asked = [] { std::this_thread::sleep_for(1100ms); };
         QTest::ignoreMessage(QtWarningMsg, message);
         found = search({east_map, west_map}, request);
         QVERIFY(found.pois.empty() && found.summary.has_more);
         QCOMPARE(found.summary.maps, request.more_of);
+        west->asked = [] {};
+        request.index_time = 3000ms;
+        /* It can't be read any more: the others go on, but not with another map in its area. That one would have again
+         * what is already in the list. */
+        west->is_broken = true;
+        const Map other = textMap("everywhere", "9.9900 50.5000 type=poi_fuel label=\"West 1\"\n");
+        QVERIFY(other);
+        for (int page = 0; page < 2; page++) {
+            QTest::ignoreMessage(QtWarningMsg, message);
+            found = search({east_map, west_map, other}, request);
+            QCOMPARE(found.pois.size(), 61);
+            QCOMPARE(found.names().first(3), (QStringList{"Border East", "East 1", "East 2"}));
+            QVERIFY(!found.summary.has_more);
+            QCOMPARE(found.summary.failed, QStringList{"West"});
+            QCOMPARE(found.summary.maps, request.more_of);
+            request.more_of = found.summary.maps;
+        }
         /* a new list has what the other one knows */
         request.more_of.clear();
         QTest::ignoreMessage(QtWarningMsg, message);
