@@ -6,6 +6,20 @@ Item {
     id: __root
 
     required property DrivingState driving
+    //* Why there are no points of interest. Empty while they are searched, or if there are some.
+    readonly property string noPOIs: {
+        const pois = searchController.pois;
+        if (!pois.complete)
+            return "";
+
+        if (pois.failedRegion !== "")
+            return qsTr("The map of %1 can't be searched").arg(pois.failedRegion);
+
+        if (!pois.hasMap)
+            return qsTr("No map of this place can be searched");
+
+        return qsTr("Nothing found within %1").arg(pois.searchedDistance);
+    }
 
     signal openSearch()
     signal closeSearch()
@@ -49,7 +63,7 @@ Item {
      */
     function searchPOIs(type, title) {
         poisTitle.text = title;
-        searchController.pois.search(type);
+        searchController.pois.search(type, title);
         stackView.push(searchResultsComponents, {
             "results": searchController.pois
         });
@@ -598,6 +612,7 @@ Item {
         SearchDrawerSearchResults {
             boxRadius: contentRect.radius / 2
             reduced: __root.driving.reduced
+            emptyText: __root.state == "poiView" ? __root.noPOIs : ""
             onItemClicked: (index) => {
                 if (__root.state == "poiView") {
                     searchController.pois.setAsDestination(index);

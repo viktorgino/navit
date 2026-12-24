@@ -332,7 +332,7 @@ QString PackageRouting::whyNoRoute(
             .arg(name(*first));
     }
     /* the driver doesn't want to have a map that is switched off, and it has none of the places that are missing */
-    if (std::ranges::any_of(packages, &Map::isEnabled))
+    if (std::ranges::any_of(packages, [](const Map &map) { return map.isEnabled(); }))
         std::erase_if(packages, [](const Map &map) { return !map.isEnabled(); });
     const bool isOnlyOne = packages.size() == 1 && others.empty();
     if (missing == 0) {

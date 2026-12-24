@@ -33,7 +33,7 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
 
     /** @param maps The ones to search in, see MapCollection::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
-    void searchPois(std::vector<Map> maps, PoiRequest request);
+    void searchPois(MapCollection maps, PoiRequest request);
     /** Get the address of a place, see find_address() */
     void findAddress(std::vector<Map> maps, MapCoord place);
     /**
@@ -60,6 +60,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** Some more results, they are collected for a short time */
     void resultsFound(const QList<SearchResult> &results);
     void poisFound(const QList<PoiResult> &results);
+    /** All results of searchPois() were there */
+    void poisComplete(const PoiSummary &summary);
     /** The only result of findAddress(), everything is empty if nothing is known about the place */
     void addressFound(const Address &address);
     /** The only result of searchText(), also if nothing was found */

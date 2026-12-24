@@ -25,7 +25,8 @@ constexpr std::size_t max_words = 64;
 constexpr std::size_t ids_per_question = 100;
 /** Values of `access`, for what isn't for everybody */
 constexpr const char *private_access =
-    "('private', 'no', 'permit', 'residents', 'employee', 'employees', 'staff', 'members', 'delivery')";
+    "('private', 'no', 'permit', 'residents', 'employee', 'employees', 'staff', 'members', 'delivery', 'disabled', "
+    "'coach', 'tourist_bus', 'emergency', 'official', 'restricted')";
 /** More postcodes than any town has */
 constexpr int max_postcodes = 100'000;
 /** Some streets have more, but not all that are asked for at once */

@@ -23,7 +23,9 @@
 #include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/navitsearchmodel.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
+#include "indexed_package.h"
 #include "limited_map.h"
 #include "package_folder.h"
 #include "signal_counter.h"
@@ -454,7 +456,7 @@ class TestMapSwap : public QObject {
             /* the item of the map tells this for the picture that is shown */
             m_controller->setMapCenter({{center.x, center.y}, center.pro});
             QSignalSpy finished(pois.findChild<SearchService *>(), &SearchService::finished);
-            pois.search("", 100000);
+            pois.search("", "", 100000);
             return finished.wait() ? pois.rowCount() : -1;
         };
         NavitSearchModel towns;
@@ -494,6 +496,173 @@ class TestMapSwap : public QObject {
         QTRY_COMPARE(m_navit->getMaps().all().size(), std::size_t(2));
         QCOMPARE(find_pois(), found);
         stopToDrive();
+    }
+
+    /** @param count The first one has a name, the others are the ones that are further away */
+    static std::shared_ptr<MemoryPlaceIndex> petrolStations(int count) {
+        auto ret = std::make_shared<MemoryPlaceIndex>();
+        for (int i = 0; i < count; i++) {
+            ret->add(
+                {.type = PlaceIndex::Type::Poi,
+                 .item = ItemType::fromName("poi_fuel"),
+                 .tag = "amenity=fuel",
+                 .names = i ? QStringList() : QStringList{"First"},
+                 .street = QString("Street %1").arg(i),
+                 .town = "Alphastadt",
+                 .country = "DE",
+                 .postcode = "80331",
+                 .position = {48.1004 + 0.0001 * i, 11.502}});
+        }
+        return ret;
+    }
+    static Map packageOf(std::shared_ptr<const PlaceIndex> index) {
+        return IndexedPackage::of(std::move(index), {{{48, 11}, {49, 12}}});
+    }
+    void showMapAt(double lat, double lng) {
+        pcoord center = place(lat, lng);
+        m_navit->set_center(&center, 0);
+        CoreThread::run([] {}, true);
+        /* the item of the map tells this for the picture that is shown */
+        m_controller->setMapCenter({{center.x, center.y}, center.pro});
+    }
+
+    /** The list for the button gets longer when somebody scrolls to its end */
+    void listsPlacesOfAPackage() {
+        const Map package = packageOf(petrolStations(120));
+        const Map map = Map::open(copyOf("map.bin", "binfile"));
+        m_navit->setMaps(MapCollection({map, package}));
+        QQuickItem *drawer = m_gui.findItem("SearchDrawer");
+        NavitPOIModel *pois = drawer->findChild<SearchController *>()->pois();
+        const QAbstractItemModelTester tester(pois);
+        m_gui.layout->setState("searchDrawerOpen");
+        const auto close = qScopeGuard([&] {
+            QMetaObject::invokeMethod(drawer, "close");
+            m_gui.layout->setState("");
+        });
+        const auto search = [&](const char *type, const char *title) {
+            showMapAt(48.1004, 11.502); /* the vehicle may have moved it */
+            return QMetaObject::invokeMethod(drawer, "searchPOIs", QVariant(type), QVariant(title));
+        };
+        const auto text = [&](int row, int role) { return pois->data(pois->index(row), role).toString(); };
+        QVERIFY(search("poi_fuel", "Petrol Station"));
+        QTRY_VERIFY(pois->property("complete").toBool());
+        QCOMPARE(pois->rowCount(), 50);
+        QCOMPARE(text(0, NavitPOIModel::NameRole), "First");
+        QCOMPARE(text(0, NavitPOIModel::DetailRole), "Near Street 0, Alphastadt");
+        QCOMPARE(text(1, NavitPOIModel::NameRole), "Petrol Station");
+        QCOMPARE(text(1, NavitPOIModel::LabelRole), "Petrol Station, Near Street 1, 80331 Alphastadt, Germany");
+        QCOMPARE(text(1, NavitPOIModel::DistanceRole), "10 m");
+        QCOMPARE(pois->reference(1), (PlaceRef{package.id(), 2}));
+        QVERIFY(!pois->reference(50));
+
+        QQuickItem *list = nullptr;
+        for (QQuickItem *item : GuiFixture::findItems(drawer, "GlanceList")) {
+            if (item->isVisible() && item->property("model").value<QObject *>() == pois) list = item;
+        }
+        QVERIFY(list);
+        QTest::qWait(300);
+        QCOMPARE(pois->rowCount(), 50); /* only if somebody needs them */
+        for (const int count : {100, 120}) {
+            QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+            QTRY_COMPARE(pois->rowCount(), count);
+        }
+        for (int i = 0; i < 120; i++) QCOMPARE(pois->reference(i).row, i + 1);
+        QVERIFY(!pois->canFetchMore({}));
+
+        /* the package has no hotels, the other map isn't asked */
+        const auto is_shown = [&](const QString &message) {
+            return std::ranges::any_of(GuiFixture::findItems(drawer, "QQuickText"), [&](const QQuickItem *item) {
+                return item->isVisible() && item->property("text").toString() == message;
+            });
+        };
+        QVERIFY(search("poi_hotel", "Hotel"));
+        QTRY_VERIFY(is_shown("Nothing found within 50 km"));
+        QCOMPARE(pois->rowCount(), 0);
+        QVERIFY(!pois->reference(0));
+
+        /* the reason is another one if nobody has looked for them */
+        m_navit->setMaps(MapCollection({packageOf(nullptr)}));
+        QVERIFY(search("poi_hotel", "Hotel"));
+        QTRY_VERIFY(is_shown("The map of Testland can't be searched"));
+        m_navit->setMaps(MapCollection({IndexedPackage::of(petrolStations(1), {{{20, 11}, {21, 12}}})}));
+        QVERIFY(search("poi_hotel", "Hotel"));
+        QTRY_VERIFY(is_shown("No map of this place can be searched"));
+    }
+
+    /** The rest of the list comes as soon as the disk is fast enough */
+    void listsMorePlacesLater() {
+        const auto index = petrolStations(120);
+        m_navit->setMaps(MapCollection({packageOf(index)}));
+        NavitPOIModel pois;
+        pois.setNavit(m_controller);
+        showMapAt(48.1004, 11.502);
+        pois.search("poi_fuel", "Petrol Station");
+        QTRY_VERIFY(pois.canFetchMore({}));
+        index->is_broken = true;
+        pois.fetchMore({});
+        QTRY_VERIFY(!pois.findChild<SearchService *>()->isRunning());
+        QCOMPARE(pois.rowCount(), 50);
+        QVERIFY(!pois.canFetchMore({})); /* the view would ask again and again */
+        index->is_broken = false;
+        QTRY_VERIFY(pois.canFetchMore({}));
+        pois.fetchMore({});
+        QTRY_COMPARE(pois.rowCount(), 100);
+    }
+
+    /** The maps can be replaced while the index is asked, and after that */
+    void listsPlacesWhileThePackageIsRemoved() {
+        const Map map = Map::open(copyOf("map.bin", "binfile"));
+        auto index = petrolStations(120);
+        std::counting_semaphore<2> asked(0), go_on(0);
+        std::atomic<bool> waits = true;
+        index->asked = [&] {
+            if (!waits.exchange(false)) return;
+            asked.release();
+            go_on.acquire();
+        };
+        NavitPOIModel pois;
+        pois.setNavit(m_controller);
+        const auto stop = qScopeGuard([&] { go_on.release(); }); /* also if something fails */
+        const QAbstractItemModelTester tester(&pois);
+        const auto search = [&] {
+            showMapAt(48.1004, 11.502); /* the vehicle may have moved it */
+            pois.search("poi_fuel", "Petrol Station");
+        };
+        const std::weak_ptr<MemoryPlaceIndex> closed = index;
+        m_navit->setMaps(MapCollection({packageOf(index), map}));
+        search();
+        asked.acquire();
+        index.reset();
+        m_navit->setMaps(MapCollection({map}));
+        CoreThread::run([] {}, true);
+        QTest::qWait(20);
+        QVERIFY(!closed.expired()); /* it is still read */
+        go_on.release();
+        QTRY_VERIFY(pois.property("complete").toBool());
+        QTRY_VERIFY(closed.expired());
+        QVERIFY(pois.rowCount() > 0 && pois.rowCount() < 50);
+        QVERIFY(!pois.reference(0) && !pois.canFetchMore({}));
+
+        /* what was found stays, but there can't be more of it */
+        m_navit->setMaps(MapCollection({packageOf(petrolStations(120)), map}));
+        search();
+        QTRY_VERIFY(pois.canFetchMore({}));
+        m_navit->setMaps(MapCollection({map}));
+        CoreThread::run([] {}, true);
+        QTest::qWait(0);
+        pois.fetchMore({});
+        QTRY_VERIFY(!pois.findChild<SearchService *>()->isRunning());
+        QCOMPARE(pois.rowCount(), 50);
+        QVERIFY(!pois.canFetchMore({}));
+
+        /* somebody can only be told about a package that can't be read */
+        index = petrolStations(1);
+        index->is_broken = true;
+        m_navit->setMaps(MapCollection({packageOf(index)}));
+        search();
+        QTRY_VERIFY(pois.property("complete").toBool());
+        QCOMPARE(pois.rowCount(), 0);
+        QCOMPARE(pois.failedRegion(), "Testland");
     }
 
     /** Without the streets there is no other route than the current one, and the driver has to know that */

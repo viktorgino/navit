@@ -8,6 +8,8 @@ Item {
     property alias reduced: listView.reduced
     readonly property alias isCut: listView.isCut
     readonly property alias count: listView.count
+    //* Shown instead of an empty list
+    property string emptyText
 
     signal itemClicked(var index)
     //* The user wants to see it on the map, with the right button of the mouse
@@ -36,6 +38,19 @@ Item {
             onMenuRequested: __root.viewRequested(index)
         }
 
+    }
+
+    PlainText {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Theme.spacing * 2
+        anchors.verticalCenter: parent.verticalCenter
+        visible: listView.count === 0
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: __root.emptyText
+        color: Theme.foreground
+        font.pixelSize: Theme.largeTextSize
     }
 
 }

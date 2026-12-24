@@ -2721,6 +2721,15 @@ msgstr "Positionsquelle"
 msgid "Petrol Station"
 msgstr "Tankstelle"
 
+msgid "Nothing found within %1"
+msgstr "Im Umkreis von %1 nichts gefunden"
+
+msgid "The map of %1 can't be searched"
+msgstr "Die Karte von %1 kann nicht durchsucht werden"
+
+msgid "No map of this place can be searched"
+msgstr "Für diesen Ort gibt es keine Karte, die durchsucht werden kann"
+
 msgid "Car Park"
 msgstr "Parkplatz"
 

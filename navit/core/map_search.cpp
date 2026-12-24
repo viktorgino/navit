@@ -5,11 +5,17 @@
 #include <ranges>
 #include <set>
 #include <tuple>
+#include <utility>
 
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "core/geometry.h"
 #include "core/house_numbers.h"
+#include "core/logging.h"
+#include "core/place_questions.h"
+#include "core/region_package.h"
+#include "core/search_words.h"
 #include "linguistics.h"
 
 SearchResult SearchResult::fromCountry(const Country &country) {
@@ -182,6 +188,104 @@ class ItemSearch {
     }
 };
 
+/** Nobody reads more of them */
+constexpr std::size_t max_index_results = 1000;
+
+/** @param position The one of the row */
+PoiResult to_poi(const PlaceIndex::Row &row, MapId map, const MapCoord &position, const GeoCoord &center) {
+    PoiResult ret;
+    ret.type = row.item;
+    for (const QString &name : {row.names.value(0), row.brand, row.operated_by}) {
+        if (ret.name.isEmpty()) ret.name = name.simplified();
+    }
+    ret.position = position;
+    ret.distance = static_cast<int>(meters_between(center, row.position));
+    ret.address.street = row.street;
+    ret.address.house_number = row.house_number;
+    /* without a number it is only the closest one */
+    ret.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
+    ret.address.district = row.district;
+    ret.address.town = row.town;
+    ret.address.postal = row.postcode;
+    if (const Country *country = find_country(row.country.toStdString())) ret.address.country = country->localName();
+    ret.tag = row.tag;
+    ret.ref = {map, row.id};
+    return ret;
+}
+
+/** In meters. What is in the same step from the center is at a similar distance for somebody who drives there. */
+constexpr int similar_distance = 500;
+
+/** Leave out the places that are closed for good, and put the car parks first that are likely to be for everybody */
+void use_details(std::vector<PoiResult> &results, const PlaceIndex &index, bool are_car_parks, const SearchStop &stop) {
+    static const QRegularExpression never_open(
+        "^\\s*(24/7 |Mo-Su )?(closed|off)\\s*$", QRegularExpression::CaseInsensitiveOption);
+    std::vector<qint64> ids;
+    for (const PoiResult &result : results) ids.push_back(result.ref.row);
+    std::set<qint64> closed, open_to_all, for_customers;
+    /* what is missing because there was no time isn't known, the places are shown anyway */
+    for (const PlaceIndex::Detail &detail : index.details(ids, stop)) {
+        if (detail.key == QLatin1String("opening_hours") && never_open.match(detail.value).hasMatch())
+            closed.insert(detail.poi);
+        else if (detail.key == QLatin1String("access") && detail.value == QLatin1String("customers"))
+            for_customers.insert(detail.poi);
+        else if (
+            detail.key == QLatin1String("fee") ||
+            (detail.key == QLatin1String("access") &&
+             (detail.value == QLatin1String("yes") || detail.value == QLatin1String("permissive"))))
+            open_to_all.insert(detail.poi);
+    }
+    std::erase_if(results, [&](const PoiResult &result) { return closed.contains(result.ref.row); });
+    if (!are_car_parks) return;
+    std::ranges::stable_sort(results, {}, [&](const PoiResult &result) {
+        const qint64 row = result.ref.row;
+        const bool is_first = !for_customers.contains(row) && (!result.name.isEmpty() || open_to_all.contains(row));
+        return std::pair(result.distance / similar_distance, !is_first);
+    });
+}
+
+/**
+ * @param tags Of the places, empty for all that have a name
+ * @return Nothing if the index can't be used, or not now
+ */
+std::optional<PoiSummary> search_index(
+    const Map &map, const PoiRequest &request, const GeoCoord &center, const QStringList &tags,
+    const std::function<void(PoiResult)> &found, const SearchStop &stop) {
+    const PlaceIndex &index = *map.driver().placeIndex();
+    const std::size_t limit = std::min(request.index_limit, max_index_results);
+    std::vector<PoiResult> results;
+    bool has_more = false;
+    for (std::size_t count = limit;; count = std::min(count * 4, max_index_results)) {
+        const PlaceIndex::Rows rows = index.nearest(
+            {.center = center, .distance = request.index_distance, .tags = tags, .limit = static_cast<int>(count)},
+            stop);
+        std::vector<PoiResult> usable;
+        for (const PlaceIndex::Row &row : rows.rows) {
+            const enum projection pro = request.center.pro;
+            const std::optional<Point2i> position = from_geo(pro, row.position);
+            if (!position) continue;
+            PoiResult result = to_poi(row, map.id(), {*position, pro}, center);
+            /* nobody looks for one of a thousand kinds of places without knowing its name */
+            if (!tags.isEmpty() || !result.name.isEmpty()) usable.push_back(std::move(result));
+        }
+        /* if there was no time for this question, the one before may have found more */
+        if (usable.size() >= results.size()) results = std::move(usable);
+        const bool is_stopped = stop.isDue() || index.failed();
+        if (results.size() < limit && !rows.complete && !is_stopped && count < max_index_results) continue;
+        /* If it has stopped later, these are still the closest ones. The rest comes when somebody asks for more. */
+        if (results.empty() && !rows.complete && limit > 0) return std::nullopt;
+        has_more = results.size() > limit || (!rows.complete && (is_stopped || count < max_index_results));
+        break;
+    }
+
+    std::ranges::stable_sort(results, {}, &PoiResult::distance);
+    if (results.size() > limit) results.resize(limit);
+    use_details(results, index, tags.contains(QStringLiteral("amenity=parking")), stop);
+    for (PoiResult &result : results) found(std::move(result));
+    return PoiSummary{
+        .distance = request.index_distance, .has_more = has_more && limit < max_index_results, .has_map = true};
+}
+
 }  // namespace
 
 void search_maps(
@@ -201,22 +305,30 @@ void search_maps(
     }
 }
 
-void search_pois(
+/** The ones without an index
+ * @return Whether they have any point of interest there, see PoiSummary::has_map */
+static bool read_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
     const Point2i center = request.center.point;
     std::vector<PoiResult> results;
 
+    bool has_map = false;
     MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro}, canceled);
     while (MapItem *item = cursor.next()) {
-        if (!progress()) return;
+        if (!progress()) return has_map;
         const ItemType type = item->type();
-        if (!type.isPoi() || (request.type && type != *request.type)) continue;
+        const bool is_wanted = !request.type || type == *request.type;
+        if (!type.isPoi() || (has_map && !is_wanted)) continue;
         const std::optional<Point2i> position = item->position();
         if (!position) continue;
         const double distance = map_distance(pro, center, *position);
         if (distance > request.distance) continue;
+        /* Everything else may only be the end of something large. The map of Wales has some lines in Bristol and even
+         * an area around London. */
+        has_map = true;
+        if (!is_wanted) continue;
         const QString name = item->text(attr_label);
         /* the label of many buildings is just their number */
         if (name.isEmpty() || (type == type_poly_building && name == item->text(attr_house_number))) continue;
@@ -236,7 +348,7 @@ void search_pois(
     if (results.size() > request.limit) results.resize(request.limit);
     AddressFinder finder(maps, canceled);
     for (PoiResult &result : results) {
-        if (!progress()) return;
+        if (!progress()) break;
         Address address = finder.find(result.position.point, pro);
         Address &own = result.address;
         if (!own.street.isEmpty()) {
@@ -250,4 +362,37 @@ void search_pois(
         own = std::move(address);
         found(std::move(result));
     }
+    return has_map;
+}
+
+PoiSummary search_pois(
+    const MapCollection &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
+    const SearchProgress &progress, const std::atomic<bool> *canceled) {
+    PoiSummary ret{.distance = request.distance};
+    const GeoCoord center = to_geo(request.center.pro, request.center.point);
+    QStringList tags;
+    for (const Map &package : maps.all()) {
+        if (!package.package() || !package.isEnabled(MapUse::Search) || !package.package()->contains(center)) continue;
+        const Map map = package.forUse(MapUse::Search);
+        const bool has_index = map && map.driver().placeIndex();
+        if (request.more_of != MapId::None && (!has_index || request.more_of != map.id())) continue;
+        if (request.type && tags.isEmpty()) {
+            tags = SearchWords::load({}).tagsOf(*request.type);
+            if (tags.isEmpty()) break;
+        }
+        if (has_index) {
+            const SearchStop stop = SearchStop(canceled).within(request.index_time);
+            const std::optional<PoiSummary> summary = search_index(map, request, center, tags, found, stop);
+            if (summary) return *summary;
+            if (stop.isCanceled()) return ret;
+            qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << map.options().path;
+            /* the disk may be faster the next time */
+            ret.has_more = request.more_of != MapId::None;
+        }
+        if (ret.failed.isEmpty()) ret.failed = package.package()->name();
+    }
+    /* the results of two sources in one list would have places twice */
+    if (request.more_of == MapId::None)
+        ret.has_map = read_pois(maps.maps(MapUse::Search), request, found, progress, canceled);
+    return ret;
 }

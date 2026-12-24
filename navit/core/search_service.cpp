@@ -1,5 +1,7 @@
 #include "core/search_service.h"
 
+#include <variant>
+
 #include <QElapsedTimer>
 
 #include "core/text_search.h"
@@ -71,12 +73,21 @@ void SearchService::search(std::vector<Map> maps, SearchRequest request) {
         [this](const QList<SearchResult> &results) { emit resultsFound(results); });
 }
 
-void SearchService::searchPois(std::vector<Map> maps, PoiRequest request) {
-    start<PoiResult>(
+void SearchService::searchPois(MapCollection maps, PoiRequest request) {
+    /* the summary is the last one */
+    using Result = std::variant<PoiResult, PoiSummary>;
+    start<Result>(
         [maps = std::move(maps), request = std::move(request)](
-            const std::function<void(PoiResult)> &found, const SearchProgress &progress,
-            const std::atomic<bool> &canceled) { search_pois(maps, request, found, progress, &canceled); },
-        [this](const QList<PoiResult> &results) { emit poisFound(results); });
+            const std::function<void(Result)> &found, const SearchProgress &progress,
+            const std::atomic<bool> &canceled) { found(search_pois(maps, request, found, progress, &canceled)); },
+        [this](const QList<Result> &results) {
+            QList<PoiResult> pois;
+            for (const Result &result : results) {
+                if (const auto *poi = std::get_if<PoiResult>(&result)) pois << *poi;
+            }
+            if (!pois.isEmpty()) emit poisFound(pois);
+            if (const auto *summary = std::get_if<PoiSummary>(&results.last())) emit poisComplete(*summary);
+        });
 }
 
 void SearchService::findAddress(std::vector<Map> maps, MapCoord place) {

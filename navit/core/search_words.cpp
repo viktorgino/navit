@@ -275,6 +275,15 @@ const SearchCategory *SearchWords::category(const QString &id) const {
     return found != categories.end() ? &*found : nullptr;
 }
 
+QStringList SearchWords::tagsOf(ItemType type) const {
+    const SearchCategory *ret = nullptr;
+    for (const SearchCategory &category : categories) {
+        if (std::ranges::find(category.items, type) == category.items.end()) continue;
+        if (!ret || category.items.size() < ret->items.size()) ret = &category;
+    }
+    return ret ? ret->tags : QStringList();
+}
+
 std::vector<PlaceIndex::Word> SearchWords::alternatives(const QString &word, bool open) const {
     std::vector<PlaceIndex::Word> ret;
     const auto add = [&ret](const QString &text, bool is_open = false) {

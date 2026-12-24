@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QDeadlineTimer>
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
@@ -8,22 +9,35 @@
 #include "navithelper.h"
 #include "navitcontroller.h"
 
-/** @brief Points of interest around a position, the closest one is the first */
+/**
+ * @brief Points of interest around a position, the closest ones are the first
+ *
+ * They come from a package if the position is in one, see search_pois(). Then a list gets longer when somebody scrolls
+ * to its end.
+ */
 class NavitPOIModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** Search around the vehicle instead of the center of the map, and tell the distance from there */
     Q_PROPERTY(bool aroundVehicle MEMBER m_around_vehicle NOTIFY aroundVehicleChanged)
+    /** The search has ended, so if there are no rows there is nothing */
+    Q_PROPERTY(bool complete READ isComplete NOTIFY completeChanged)
+    /** How far was searched, like "50 km" */
+    Q_PROPERTY(QString searchedDistance READ searchedDistance NOTIFY completeChanged)
+    /** The name of the package that should have the places but can't be searched, usually empty */
+    Q_PROPERTY(QString failedRegion READ failedRegion NOTIFY completeChanged)
+    /** Whether a map of the place was searched, see PoiSummary::has_map */
+    Q_PROPERTY(bool hasMap READ hasMap NOTIFY completeChanged)
    public:
     enum POIModelRoles {
-        NameRole = Qt::UserRole + 1,
+        NameRole = Qt::UserRole + 1, /**< What was searched if it has no name */
         TypeRole,
         DistanceRole, /**< Like "3.4 km" */
         MetersRole,
         IconRole,
         CoordinatesRole,
-        DetailRole, /**< The address */
+        DetailRole, /**< Where it is */
         LabelRole
     };
 
@@ -31,13 +45,23 @@ class NavitPOIModel : public QAbstractListModel {
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
+    bool canFetchMore(const QModelIndex &parent) const override;
+    void fetchMore(const QModelIndex &parent) override;
+    /** To ask the package for the details of a place. None if it is from another map. */
+    PlaceRef reference(int index) const { return isValid(index) ? m_pois[index].ref : PlaceRef(); }
+    bool isComplete() const { return m_complete; }
+    QString searchedDistance() const;
+    QString failedRegion() const { return m_summary.failed; }
+    bool hasMap() const { return m_summary.has_map; }
 
    public slots:
     /**
      * @param filter Name of the item type to search for, empty for all points of interest
-     * @param distance From the center of the map that is shown, or from the vehicle, see #aroundVehicle. In meters.
+     * @param title What the user calls one of these, for the ones that have no name
+     * @param distance From the center of the map that is shown, or from the vehicle, see #aroundVehicle. In meters. A
+     * package is always searched further, see PoiRequest.
      */
-    void search(const QString &filter, int distance = 15000);
+    void search(const QString &filter, const QString &title = QString(), int distance = 15000);
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
@@ -50,6 +74,7 @@ class NavitPOIModel : public QAbstractListModel {
    signals:
     void navitChanged();
     void aroundVehicleChanged();
+    void completeChanged();
     /** The user wants to see a place on the map */
     void placeRequested(QPoint coordinate, const QString &label);
 
@@ -59,10 +84,19 @@ class NavitPOIModel : public QAbstractListModel {
     SearchService m_service{this};
     bool m_around_vehicle = false;
     PoiRequest m_request; /**< The last one */
+    QString m_title;
+    PoiSummary m_summary; /**< Of the last search that is complete */
+    bool m_complete = false;
+    qsizetype m_last_count = 0; /**< Number of rows before the #m_request */
+    QDeadlineTimer m_pause;     /**< No more rows until then */
 
     void updateMaps();
-    void addResults(const QList<PoiResult> &results);
+    void start();
+    void addResults(QList<PoiResult> results);
+    void finish(const PoiSummary &summary);
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
-    static QString label(const PoiResult &poi);
+    QString name(const PoiResult &poi) const { return poi.name.isEmpty() ? m_title : poi.name; }
+    QString label(const PoiResult &poi) const;
+    static QString detail(const PoiResult &poi);
     static QUrl icon(Layout &layout, const PoiResult &poi);
 };

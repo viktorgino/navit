@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -9,6 +10,7 @@
 
 #include "core/address.h"
 #include "core/countries.h"
+#include "core/found_place.h"
 #include "core/map_set.h"
 
 /** @brief A country, town, street or house that was found */
@@ -64,12 +66,17 @@ void search_maps(
 
 /** @brief A point of interest */
 struct PoiResult {
-    ItemType type;
+    ItemType type; /**< `type_none` if there is none for the #tag */
+    /** Its brand or who operates it if it has no name. Empty if a map with an index doesn't know that either, then the
+     * user has to see what it is. */
     QString name;
     QString icon; /**< Only for ItemType::isCustomPoi() */
     MapCoord position;
     int distance = 0; /**< In meters */
     Address address;
+    /* only from a map with an index, see PlaceIndex */
+    QString tag;  /**< What it is, like `amenity=fuel` */
+    PlaceRef ref; /**< To ask for its details */
 };
 
 struct PoiRequest {
@@ -77,14 +84,45 @@ struct PoiRequest {
     double distance = 1000;            /**< In meters */
     std::optional<ItemType> type = {}; /**< All if it isn't set */
     size_t limit = 200;                /**< Leave out the ones that are further away */
+
+    /* The same for a map with an index. It is so fast that it can look further, and the user can ask for more. */
+    double index_distance = 50'000;
+    size_t index_limit = 50;
+    /** With the time to open the file on a slow disk. If it takes longer the other maps are used. */
+    std::chrono::milliseconds index_time{3000};
+    /** Search only in the map with this id, to get more than the last time with a larger #index_limit */
+    MapId more_of = MapId::None;
+};
+
+/** @brief What there is to know about a list of points of interest */
+struct PoiSummary {
+    double distance = 0; /**< How far was searched, in meters */
+    /** A larger PoiRequest::index_limit may find more. If the disk is slow, perhaps only later. */
+    bool has_more = false;
+    /** Whether the place is in a map that was searched. A map without an index doesn't tell its area, there this is
+     * whether it has a point of interest of any kind nearby. If not, an empty list doesn't mean that there is
+     * nothing. */
+    bool has_map = false;
+    /** The name of a package that has the place, but no index that can be read, or not now. The results are from other
+     * maps. */
+    QString failed;
 };
 
 /**
  * @brief Get the points of interest around a position
  *
- * @param found Is called with the results, the closest one is the first. Finding their addresses takes some time.
+ * They come from one source: if the position is in the area of a package that can be searched, from the first one of
+ * these. There the addresses are known. Otherwise all maps without an index are read, and finding the addresses takes
+ * some time. That is also what happens if the index of the package can't be used.
+ *
+ * What a package knows to be closed for good is left out. Most of its car parks have no name, and nobody has noted
+ * whether they are for everybody. So the ones with a name, a fee or public access come before the others at a similar
+ * distance.
+ *
+ * @param maps The ones that are enabled for MapUse::Search are used
+ * @param found Is called with the results, the closest one is the first
  * @param canceled Return as soon as this is set, `progress` is only called now and then
  */
-void search_pois(
-    const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
+PoiSummary search_pois(
+    const MapCollection &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled = nullptr);

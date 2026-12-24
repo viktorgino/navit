@@ -70,6 +70,10 @@ struct SearchWords {
     void addCategoryPhrase(const QString &id, const QString &phrase);
     /** @return `nullptr` if there is no such category */
     const SearchCategory *category(const QString &id) const;
+    /** @brief What to look for in a map with an index instead of the items of a type in the other maps
+     * @return The tags of the category with this type, or the one of them that has the fewest others. Empty if there is
+     * none. */
+    QStringList tagsOf(ItemType type) const;
 
     QSet<QString> small_words; /**< Can be left out if there are others: "the", "of" */
     QSet<QString> near;        /**< Between what is searched for and a place */

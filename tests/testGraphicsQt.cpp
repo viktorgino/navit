@@ -366,7 +366,7 @@ class TestGraphicsQt : public QObject {
         NavitPOIModel pois;
         pois.setNavit(navit);
         QTRY_VERIFY(navit->mapCenter());
-        pois.search("poi_bank", 2000);
+        pois.search("poi_bank", "", 2000);
         QTRY_COMPARE(pois.rowCount(), 1);
         navit->getNavit().get_navigation()->setImperial(true);
         const int meters = pois.data(pois.index(0, 0), NavitPOIModel::MetersRole).toInt();
@@ -419,25 +419,25 @@ class TestGraphicsQt : public QObject {
                 ret << model.data(model.index(i, 0), NavitPOIModel::NameRole).toString();
             return ret;
         };
-        model.search("poi_cafe", 2000);
+        model.search("poi_cafe", "", 2000);
         QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Far Cafe"}));
-        model.search("", 2000);
+        model.search("", "", 2000);
         QTRY_COMPARE(names(), (QStringList{"Near Cafe", "Bank", "Far Cafe"}));
 
         /* no results of an earlier search */
         for (int i = 0; i < 50; i++) {
-            model.search("", 2000);
+            model.search("", "", 2000);
             if (i % 2) QTest::qWait(1);
-            model.search("poi_bank", 2000);
+            model.search("poi_bank", "", 2000);
         }
         QTRY_COMPARE(names(), QStringList{"Bank"});
         QTest::qWait(20);
         QCOMPARE(names(), QStringList{"Bank"});
-        model.search("poi_cafe", 2000);
+        model.search("poi_cafe", "", 2000);
         model.reset();
         QTest::qWait(20);
         QCOMPARE(names(), QStringList());
-        model.search("", 2000); /* destroyed while searching */
+        model.search("", "", 2000); /* destroyed while searching */
     }
 
     /** The tester checks all signals of the models, also the ones of the changes below */
@@ -467,7 +467,7 @@ class TestGraphicsQt : public QObject {
             model->select(-1);
             model->select(model->rowCount());
         }
-        search.pois()->search("", 2000);
+        search.pois()->search("", "", 2000);
         QTRY_COMPARE(search.pois()->rowCount(), 3);
         search.addresses()->setSearchType(NavitSearchModel::SearchCountry);
         search.addresses()->setSearchQuery("Fr");
@@ -721,7 +721,7 @@ class TestGraphicsQt : public QObject {
 
             /* what is searched is close to the place that is shown, too */
             QCOMPARE(controller->mapCenter(), (MapCoord{{here.x, here.y}, projection_mg}));
-            pois.search("poi_cafe", 2000);
+            pois.search("poi_cafe", "", 2000);
             QTRY_COMPARE(pois.rowCount(), 2);
             QCOMPARE(pois.data(pois.index(0, 0), NavitPOIModel::NameRole).toString(), "Near Cafe");
 
@@ -744,7 +744,7 @@ class TestGraphicsQt : public QObject {
             const QPointF start = position.toPointF();
             for (const char *gesture : {"previewGesture", "applyGesture"})
                 QVERIFY(QMetaObject::invokeMethod(m_map, gesture, start, from, 1.0, 0.0));
-            pois.search("poi_cafe", 2000);
+            pois.search("poi_cafe", "", 2000);
             QTRY_COMPARE(pois.rowCount(), 2);
             QCOMPARE(pois.data(pois.index(0, 0), NavitPOIModel::NameRole).toString(), "Far Cafe");
         }
