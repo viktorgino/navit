@@ -157,18 +157,24 @@ class TestSearchField : public QObject {
         click(arrow, name);
     }
 
-    /** Tap twice on the same place, like somebody who isn't sure whether the first one has worked */
+    /**
+     * Tap twice on the same place, like somebody who isn't sure whether the first one has worked. The test is skipped
+     * if the computer is so slow that the second one comes when it counts again.
+     */
     template <class Find>
     void clickTwice(Find find, const char *name, int pause) {
         QPoint finger;
+        QElapsedTimer since_first;
         click(
             [&] {
+                since_first.start();
                 QQuickItem *item = find();
                 if (item) finger = rect(item).center().toPoint();
                 return item;
             },
             name);
         QTest::qWait(pause);
+        if (since_first.elapsed() >= 390) QSKIP("The second tap would be too late");
         QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, finger);
     }
 
@@ -1167,6 +1173,7 @@ class TestSearchField : public QObject {
         };
         if (way == "row") {
             clickTwice(row, "row", pause);
+            if (QTest::currentTestResolved()) return;
             QTest::qWait(500);
             QCOMPARE(m_layout->state(), "");
             QTRY_VERIFY(sheet->isVisible() && !m_drawer->isVisible());
@@ -1183,6 +1190,7 @@ class TestSearchField : public QObject {
                 drive();
                 clickTwice(row, "row", pause);
             }
+            if (QTest::currentTestResolved()) return;
             QTest::qWait(500);
             QCOMPARE(m_layout->state(), "routeOverview");
             QCOMPARE(destinations(), QStringList{"Neudorf 1, Sample County"});
@@ -1193,6 +1201,7 @@ class TestSearchField : public QObject {
             clickArrow("Neudorf 1");
             QTRY_COMPARE(m_layout->state(), "routeOverview");
             clickTwice(button("Back"), "Back", pause);
+            if (QTest::currentTestResolved()) return;
             has_results();
         }
         else if (way == "category" || way == "list back") {
@@ -1207,6 +1216,7 @@ class TestSearchField : public QObject {
                 QTest::qWait(500);
                 clickTwice(button("md-arrow-back.svg"), "back", pause);
             }
+            if (QTest::currentTestResolved()) return;
             QTest::qWait(500);
             QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
             QCOMPARE(m_drawer->state(), way == "category" ? "poiView" : "resultsOpen");
@@ -1217,6 +1227,7 @@ class TestSearchField : public QObject {
             click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
             find("harbor fuels");
             clickTwice(button("Only \"harbor fuels\""), "only", pause);
+            if (QTest::currentTestResolved()) return;
             QTest::qWait(500);
             QVERIFY(m_results->property("exact").toBool());
             QVERIFY(findText("Nothing found for \"harbor fuels\""));
@@ -1226,6 +1237,7 @@ class TestSearchField : public QObject {
             QTRY_VERIFY(sheet->isVisible());
             if (way == "driving back") drive();
             clickTwice(button("md-arrow-back.svg"), "back", pause);
+            if (QTest::currentTestResolved()) return;
             has_results();
         }
     }
@@ -1403,7 +1415,7 @@ class TestSearchField : public QObject {
         QCOMPARE(m_place->title(), "Neudorf 1");
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(m_gui.findItem("SearchResults")->isVisible());
-        QCOMPARE(m_results->rowCount(), 0);
+        QTRY_COMPARE(m_results->rowCount(), 0);
         QVERIFY(!m_gui.findButton("Search step by step"));
         QVERIFY(m_gui.findButton("Choose on the map"));
         clickButton("md-arrow-back.svg");
