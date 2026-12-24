@@ -85,10 +85,14 @@ constexpr double category = 1.45;
 constexpr double category_near = 1.60;
 /** Without it: behind a place of the category with this name, before all others */
 constexpr double category_and_town = 1.38;
+/** The same if the town only has a similar name. Every place that is called exactly like the text is before it. */
+constexpr double other_town = -1.80;
 /** "caernarfon castle parking", but "castle acre swansea" is a street. So this is behind a name with all words. */
 constexpr double category_and_place = 0.90;
 /** Also behind such a name */
 constexpr double unlikely_category = -0.45;
+/** At most this with a typing error. A place with exactly the typed name has at least 1.04. */
+constexpr double corrected_category = 1.03;
 constexpr double name_in_category = 1.40;
 constexpr double name_in_category_similarity = 0.10;
 constexpr double name_in_category_nearness = 0.10;
@@ -99,6 +103,8 @@ constexpr double next_place = -0.30;
 constexpr double brand_of_category = 0.20;
 constexpr double postcode = 3.00;
 constexpr double part_of_postcode = 1.40;
+/** "M4": behind the road, wherever it is, and before what only has this word in its name */
+constexpr double part_of_postcode_or_road = 1.05;
 /** A house with this number and postcode, and the postcode itself behind it */
 constexpr double house_with_postcode = 2.00;
 constexpr double postcode_of_house = 1.50;
@@ -332,6 +338,12 @@ NameMatch NameMatcher::matchName(const QStringList &name, const std::vector<doub
     NameMatch ret{.similarity = 0, .name = 0, .has_all_words = true, .is_all_in_name = true};
     const std::size_t size = m_query.size();
     const QString joined_name = name.join(QString());
+    /* the words are at other places, or the error is in a short one */
+    const auto isWholeNameWithError = [&] {
+        return allowed_errors(m_joined) > 1 && edit_distance(m_joined, joined_name, 1) == 1;
+    };
+    constexpr NameMatch whole_name_with_error{
+        .similarity = weights::whole_name_with_error, .name = 0, .has_all_words = true, .is_all_in_name = true};
     if (joined_name == m_joined) {
         const bool same_words =
             static_cast<std::size_t>(name.size()) == size && std::ranges::equal(name, m_query, {}, {}, &Word::text);
@@ -410,14 +422,12 @@ NameMatch NameMatcher::matchName(const QStringList &name, const std::vector<doub
         }
         last = used_by[j];
     }
-    if (last < 0) return {};
+    /* "bridge end" and "Bridgend" */
+    if (last < 0) return isWholeNameWithError() ? whole_name_with_error : NameMatch();
     ret.similarity = sum / weight * (weights::without_coverage + (1 - weights::without_coverage) * covered / all);
     if (used_by.front() < 0) ret.similarity *= weights::other_beginning;
     if (steps > 0) ret.similarity *= 1 - (1 - weights::other_order) * swapped / steps;
-    /* the words are at other places, or the error is in a short one */
-    if (allowed_errors(m_joined) > 1 && ret.similarity < weights::whole_name_with_error &&
-        edit_distance(m_joined, joined_name, 1) == 1)
-        return {.similarity = weights::whole_name_with_error, .name = 0, .has_all_words = true, .is_all_in_name = true};
+    if (ret.similarity < weights::whole_name_with_error && isWholeNameWithError()) return whole_name_with_error;
     return ret;
 }
 
@@ -467,13 +477,17 @@ int score_of(const QueryReading &reading, const NamedResult &result) {
     return toScore(score);
 }
 
-int score_in_category(const QueryReading &reading, int position, int place, bool is_town) {
-    double score = reading.place.isEmpty() ? weights::category
-                   : reading.place_is_sure ? weights::category_near
-                   : is_town               ? weights::category_and_town
-                                           : weights::category_and_place;
+int score_in_category(const QueryReading &reading, int position, const PlaceOfReading &around) {
+    double score = weights::category;
+    if (reading.place_is_sure && (reading.postcode || !reading.place.isEmpty()))
+        score = weights::category_near;
+    else if (!reading.place.isEmpty())
+        score = around.is_town
+                    ? weights::category_and_town + weights::other_town * (1 - std::clamp(around.similarity, 0.0, 1.0))
+                    : weights::category_and_place;
     if (reading.is_unlikely) score += weights::unlikely_category;
-    score += place * weights::next_place + position * weights::next_in_category;
+    if (reading.is_corrected) score = std::min(score, weights::corrected_category);
+    score += around.number * weights::next_place + position * weights::next_in_category;
     if (reading.leaves_words_out) score += weights::words_left_out;
     return toScore(score);
 }
@@ -482,7 +496,11 @@ int score_of_postcode(const QueryReading &reading) {
     if (!reading.postcode) return 0;
     const bool is_part = reading.postcode->code.size() < reading.postcode->length;
     if (reading.kind == QueryReading::Kind::Address) return toScore(weights::house_with_postcode);
-    if (reading.name.isEmpty()) return toScore(is_part ? weights::part_of_postcode : weights::postcode);
+    if (reading.name.isEmpty())
+        return toScore(
+            !is_part              ? weights::postcode
+            : reading.is_unlikely ? weights::part_of_postcode_or_road
+                                  : weights::part_of_postcode);
     const bool is_number = reading.name.words.size() == 1 && reading.name.words.front().front().isDigit();
     return toScore(is_number ? weights::postcode_of_house : weights::postcode_of_street);
 }
@@ -494,7 +512,7 @@ bool comes_before(const Rank &a, const Rank &b) {
         const auto rounded = [](double value) { return static_cast<qint64>(std::floor(value + 0.3183)); };
         return std::tuple(
             rounded(rank.distance), QStringView(rank.name), rounded(rank.position.lat * 1e6),
-            rounded(rank.position.lng * 1e6));
+            rounded(rank.position.lng * 1e6), rank.id);
     };
     return key(a) < key(b);
 }

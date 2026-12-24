@@ -209,6 +209,8 @@ class TestSearchRanking : public QObject {
         add("haverford west", "Haverfordwest", "Haverford");
         add("penyfan", "Pen y Fan", "Penyfai");
         add("pen y fan car park", "Penyfan Car Park", "Pen Car Park");
+        add("bridge end", "Bridgend", "Bridge Street");
+        add("bridgend", "Bridge End", "Bridge Street");
         add("macdonalds", "McDonald's", "Donalds");
         /* numbers have no errors */
         add("a4067", "A4067", "A4068");
@@ -245,6 +247,9 @@ class TestSearchRanking : public QObject {
         /* there are only small words */
         QCOMPARE(match(query("the"), "The").similarity, 1.0);
         QVERIFY(!match(query("the in"), "The Castle").has_all_words);
+        /* one error in the whole name, although no word is like one of the name */
+        QCOMPARE(match(query("bridge end"), "Bridgend").similarity, match(query("bridgend"), "Bridge End").similarity);
+        QVERIFY(match(query("bridge end"), "Bridgend").has_all_words);
         QCOMPARE(match(query(""), "Cardiff").similarity, 0.0);
         QCOMPARE(match(query("cardiff"), "").similarity, 0.0);
         /* which name it was */
@@ -329,7 +334,9 @@ class TestSearchRanking : public QObject {
             score_in_category(near, 0) >
             score("parking near cardiff castle", {"Cardiff Castle Parking", Type::Poi, "amenity=cafe", 0}));
         /* the most likely place first */
-        QVERIFY(score_in_category(near, 19) > score_in_category(near, 0, 1));
+        QVERIFY(score_in_category(near, 19) > score_in_category(near, 0, {.number = 1}));
+        /* around a postcode it is the same as with "near" */
+        QCOMPARE(score_in_category(reading("parking cf10 1ep", Kind::Category), 0), score_in_category(near, 0));
         /* "cardiff castle" is one castle, the other castles in Cardiff are behind it */
         const int castles = score_in_category(reading("cardiff castle", Kind::Category), 0);
         QVERIFY(castles < score("cardiff castle", {"Cardiff Castle", Type::Poi, "historic=castle", 200}));
@@ -344,10 +351,36 @@ class TestSearchRanking : public QObject {
         QVERIFY(best("the fuel station") < best("fuel station"));
         /* a place that isn't a town */
         const QueryReading parking = reading("caernarfon castle parking", Kind::Category);
-        QVERIFY(score_in_category(parking, 0, 0, false) < score_in_category(parking, 0, 0, true));
+        QVERIFY(score_in_category(parking, 0, {.is_town = false}) < score_in_category(parking, 0));
         QVERIFY(
-            score_in_category(reading("castle acre swansea", Kind::Category), 0, 0, false) <
+            score_in_category(reading("castle acre swansea", Kind::Category), 0, {.is_town = false}) <
             score("castle acre swansea", {"Castle Acre", Type::Street, {}, 50, "Swansea"}));
+        /* a town with only a similar name: whatever has exactly the typed name is better, wherever it is */
+        const auto aroundTown = [&](const char *text, const char *town) {
+            const QueryReading category = reading(text, Kind::Category);
+            return score_in_category(category, 0, {.similarity = match(category.place, town).similarity});
+        };
+        QVERIFY(
+            aroundTown("castle inn", "New Inn") < score("castle inn", {"Castle Inn", Type::Poi, "amenity=pub", 200}));
+        QVERIFY(
+            aroundTown("station house", "Moor House") <
+            score("station house", {"Station House", Type::Poi, "amenity=pub", 200}));
+        /* but a town that is still being typed is one */
+        QVERIFY(
+            aroundTown("parking cardi", "Cardiff") > score("parking cardi", {"Parc", Type::Place, "place=village"}));
+        QCOMPARE(
+            aroundTown("parking cardiff", "Cardiff"), score_in_category(reading("parking cardiff", Kind::Category), 0));
+
+        /* it can be an error, or not */
+        QVERIFY(best("car parts") < score("car parts", {"Car Parts", Type::Poi, "shop=car_parts", 200}));
+        QVERIFY(best("coffee stop") < score("coffee stop", {"Coffee Stop", Type::Poi, "amenity=cafe", 200}));
+        QVERIFY(best("car parts") > score("car parts", {"Car Lane", Type::Street, {}, 0}));
+
+        /* the motorway is better than the district of Manchester, and that is better than what only has this word */
+        const int district = score_of_postcode(reading("m4", Kind::Postcode));
+        QVERIFY(district < score("m4", {"M4", Type::Street, {}, 300}));
+        QVERIFY(district > score("m4", {"M4 Junction 32", Type::Poi, "highway=motorway_junction", 5}));
+        QVERIFY(district < score_of_postcode(reading("cf10", Kind::Postcode)));
 
         QVERIFY(
             score_of_postcode(reading("cf10 1ep", Kind::Postcode)) >
@@ -409,8 +442,11 @@ class TestSearchRanking : public QObject {
         for (const int score : {12'000, 11'999, 5}) {
             for (const double distance : {0.0, 10.0, 10.00001, 5000.0}) {
                 for (const char *name : {"High Street", "Hill", "Älvsjö"}) {
-                    for (const double lng : {-3.1, 3.1})
-                        ranks.push_back({score, distance, QString::fromUtf8(name), {.lat = 51.5, .lng = lng}});
+                    for (const double lng : {-3.1, 3.1}) {
+                        /* some rows are the same except for what they are */
+                        for (const qint64 id : {6, 10})
+                            ranks.push_back({score, distance, QString::fromUtf8(name), {.lat = 51.5, .lng = lng}, id});
+                    }
                 }
             }
         }
@@ -418,17 +454,18 @@ class TestSearchRanking : public QObject {
             QStringList ret;
             /* two distances that are nearly the same are equal */
             for (const Rank &rank : list)
-                ret += QStringLiteral("%1 %2 %3 %4")
+                ret += QStringLiteral("%1 %2 %3 %4 %5")
                            .arg(rank.score)
                            .arg(std::floor(rank.distance))
                            .arg(rank.name)
-                           .arg(rank.position.lng);
+                           .arg(rank.position.lng)
+                           .arg(rank.id);
             return ret;
         };
         std::ranges::sort(ranks, comes_before);
         const QStringList expected = toTexts(ranks);
-        QCOMPARE(expected.first(), QStringLiteral("12000 0 High Street -3.1"));
-        QCOMPARE(expected.last(), QString::fromUtf8("5 5000 Älvsjö 3.1"));
+        QCOMPARE(expected.first(), QStringLiteral("12000 0 High Street -3.1 6"));
+        QCOMPARE(expected.last(), QString::fromUtf8("5 5000 Älvsjö 3.1 10"));
         std::mt19937 random(1);
         for (int i = 0; i < 100; i++) {
             std::shuffle(ranks.begin(), ranks.end(), random);

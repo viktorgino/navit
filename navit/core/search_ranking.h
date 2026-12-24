@@ -119,14 +119,21 @@ struct NamedResult {
 /** @param reading A `Name` or an `Address`. Also a `Category`, if the words of its place are the name of a result of
  * this category: "shell garage". */
 int score_of(const QueryReading &reading, const NamedResult &result);
+/** @brief One of the places with the name in a reading, for score_in_category() */
+struct PlaceOfReading {
+    int number = 0; /**< From 0 on, the best one first */
+    /** "station road" isn't a station near a street called "Road Lane" */
+    bool is_town = true;
+    /** NameMatch::similarity. "castle inn" isn't a castle near New Inn. */
+    double similarity = 1;
+};
 /**
  * @brief The score of a place of a category that was found around a position
  *
  * @param position In the list of the closest ones, from 0 on
- * @param place Which of the possible places with the name in the reading it is around, from 0 on
- * @param is_town What this place is. "station road" isn't a station near a street called "Road Lane".
+ * @param around Not needed if it isn't around a place with a name
  */
-int score_in_category(const QueryReading &reading, int position, int place = 0, bool is_town = true);
+int score_in_category(const QueryReading &reading, int position, const PlaceOfReading &around = {});
 /** @brief The score of a postcode, or of a house that was found only by its number and the postcode */
 int score_of_postcode(const QueryReading &reading);
 
@@ -140,6 +147,8 @@ struct Rank {
     double distance = 0; /**< In meters */
     QString name;
     GeoCoord position;
+    /** PlaceIndex::Row::id: some maps have the same name twice at one position, for a building and what is in it */
+    qint64 id = 0;
 };
 /** @return Whether a result comes before another one. For sorting: `std::ranges::sort(results, comes_before,
  * &Result::rank)` */
