@@ -23,12 +23,12 @@ The path of the folder is enough, Navit finds the files in it:
       ]}
   ]
 
-The plugin ``map_pmtiles`` has to be in the list ``plugins``. The list of maps in the settings shows the name of the region.
+The plugin ``map_pmtiles`` has to be in the list ``plugins``, and ``map_package`` for the search. The list of maps in the settings shows the name of the region.
 
-**A package is drawn, shows on which street you are, and has routes.** Navit checks whether the file for the search is
-there, but can't use it yet. For that you also need a binfile of the same region. Then both are drawn on top of each other.
-If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in
-``navit.json``. There is no search then.
+**A package is drawn, shows on which street you are, and has routes.** Navit can also look things up in its file for the
+search, but the search in the interface doesn't ask for that yet. For that you also need a binfile of the same region. Then
+both are drawn on top of each other. If you only want to use the package, switch the binfile off in the settings, or with
+``"enabled": false`` in ``navit.json``. There is no search then.
 
 Routes
 ~~~~~~
@@ -83,11 +83,17 @@ search: the file has the wrong size".
 
 * **The file is missing**, or **has the wrong size**: copy or load the package again.
 * **This version of Navit is too old**: the package, or a part of it, was made for a later one.
+* **The data is too old for this Navit**: the words in the file for the search were made with older rules than the ones of
+  this Navit. Load a newer package.
 * **Its description is damaged**: the manifest can't be read. The name of the field is in the message.
 
 When Navit starts it only looks at the size and the beginning of each file. It doesn't compare the hashes in the manifest,
 because that would take some seconds for each region. A package that you put into ``navit.json`` yourself also doesn't need
 a signature.
+
+The file for the search is only opened by the first search. If something in it can't be read then, or later, there is one
+message in the log, and this package isn't searched any more until Navit starts again. It is still drawn and has routes.
+What you search for is never in the log.
 
 Don't change the files of a package while Navit uses it. A new build belongs into a folder of its own.
 
@@ -121,7 +127,7 @@ Field                          Meaning
 ``version``                    Like the one of the package. Another major version only disables this part.
 ``required``                   ``true`` if the package makes no sense without it
 ``installed``                  ``name`` and ``size`` (in bytes) of the file. The name has to be the one in the first table.
-``normaliser``                 Search: the version of the rules for its words
+``normaliser``                 Search: the version of the rules for its words. It has to be the one of Navit, which is 1.
 ``variant``, ``profiles``      Routes: ``car`` or ``all``, and the vehicles that it has data for. The manifest can list both
                                variants, the size of the file tells which one is there.
 ``engine``                     Routes: ``valhalla``

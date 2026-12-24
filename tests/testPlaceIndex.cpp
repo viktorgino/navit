@@ -73,8 +73,8 @@ QList<qint64> ids(const PlaceIndex::Rows &result) {
 }  // namespace
 
 /**
- * Nothing implements the interface yet. This checks with an index in memory that it can be implemented, and that it has
- * what the search needs.
+ * This checks with an index in memory what the interface needs to have for the search. The index of a package has its
+ * own test, see testPackageIndex.cpp.
  */
 class TestPlaceIndex : public QObject {
     Q_OBJECT

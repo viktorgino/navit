@@ -16,6 +16,7 @@
 
 #include <cmath>
 
+#include "NavitMapPlugin.h"
 #include "core/map_set.h"
 #include "core/region_package.h"
 #include "core/street_flags.h"
@@ -664,7 +665,10 @@ class TestRegionPackage : public QObject {
         QVERIFY(map.package());
         QCOMPARE(map.package()->name(), "Testland");
         QCOMPARE(names(maps.maps(), std::nullopt), QStringList{"Testland"});
-        QVERIFY(maps.maps(MapUse::Route).empty() && maps.maps(MapUse::Search).empty());
+        QVERIFY(maps.maps(MapUse::Route).empty());
+        /* the plugin for that is always there if the plugins are part of the programs */
+        const bool can_search = PluginRegistry::instance().find<NavitMapFactory>("package_index") != nullptr;
+        QCOMPARE(maps.maps(MapUse::Search).size(), can_search ? 1u : 0u);
         QVERIFY(!Map::open({.type = "pmtiles", .path = options.path + "/tiles.pmtiles"}).package());
         /* the same package stays open */
         QVERIFY(MapCollection::open({options}, maps) == maps);

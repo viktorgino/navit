@@ -102,8 +102,8 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
   street of the position from it.
 
 ``NAVIT_ENABLE_PACKAGE_SEARCH``
-  On by default: builds what reads the search index of map packages, with the SQLite in ``navit/map/package/sqlite``.
-  Nothing uses it yet. Without it a package is like one without an index, and no C compiler is needed.
+  On by default: builds the plugin ``map_package`` for the search index of map packages, with the SQLite in
+  ``navit/map/package/sqlite``. Without it a package is like one without an index, and no C compiler is needed.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
