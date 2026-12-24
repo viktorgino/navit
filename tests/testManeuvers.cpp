@@ -416,6 +416,21 @@ class TestManeuvers : public QObject {
                 {oneway, street(side, mill, d.line({{0, 6}, {0, -29}}), comes),
                  street(road, high, d.line({{0, -29}, {-300, -29}}), {}, AF_ONEWAY)}))),
             d.actions({Right, Right}));
+        /* it isn't the opposite direction either, and the second street may have no name */
+        for (const PointList &back : {d.line({{0, -6}, {-300, -200}}), d.line({{0, -6}, {-300, -300}})}) {
+            for (const StreetNames &names : {hill, StreetNames{}}) {
+                const auto block =
+                    ahead(route({oneway, street(side, mill, over, comes), street(road, names, back, {}, AF_ONEWAY)}));
+                QCOMPARE(actionsOf(block), d.actions({Right, Right}));
+                QCOMPARE(block[0].streetName, "Mill Lane");
+            }
+        }
+        /* one-way streets that begin or end at the short street, none of them goes on over it */
+        const auto old = ahead(route(
+            {street(side, high, d.line({{0, -300}, {0, 0}}), {d.branch(side, 262, true)}, AF_ONEWAY),
+             street(side, mill, d.line({{0, 0}, {4, 9}}), {d.branch(side, 5, true)}),
+             street(side, hill, d.line({{4, 9}, {300, 20}}), {}, AF_ONEWAY)}));
+        QCOMPARE(actionsOf(old), d.actions({SlightRight, Right}));
         /* a one-way street for the houses beside a large road, and two ways in a car park */
         QCOMPARE(
             actionsOf(ahead(route(
@@ -446,6 +461,96 @@ class TestManeuvers : public QObject {
                                 street(road, high, over, {d.branch(side, 180)}, AF_ONEWAY),
                                 street(road, high, west, {}, AF_ONEWAY)})))
                      .contains(d.action(UTurnRight)));
+    }
+
+    void sideStreetWithAnIsland_data() { severalTurns_data(); }
+
+    /** The street after a turn splits around a traffic island. No second carriageway is crossed there, and the bend
+     * around the island doesn't make the turn a sharp one. */
+    void sideStreetWithAnIsland() {
+        QFETCH(bool, left);
+        const Drawing d{left};
+        const ItemType road = type_street_4_city, side = type_street_4_city;
+        const StreetNames george{.name = "St George's Road"}, lambeth{.name = "Lambeth Road"};
+        for (const bool toLeft : {true, false}) {
+            /* north is ahead, the driver turns to one side by 60 degrees */
+            const double s = toLeft ? -1 : 1;
+            const auto angle = [s](int bearing) { return s > 0 ? bearing : 360 - bearing; };
+            const auto turns = ahead(route(
+                {street(road, george, d.line({{0, -300}, {0, 0}}), {d.branch(road, 0, true)}, AF_ONEWAY),
+                 street(side, lambeth, d.line({{0, 0}, {s * 8.7, 5}}), {d.branch(side, angle(20), true, false)}),
+                 street(side, lambeth, d.line({{s * 8.7, 5}, {s * 15.3, 0.5}, {s * 22, 5}}), {}, AF_ONEWAY),
+                 street(side, lambeth, d.line({{s * 22, 5}, {s * 300, 150}}))}));
+            QCOMPARE(actionsOf(turns), d.actions({toLeft ? Left : Right}));
+            QCOMPARE(turns[0].streetName, "Lambeth Road");
+            QCOMPARE(turns[0].lengthInside, 0);
+        }
+
+        /* here a carriageway is crossed, but the other street begins with some meters around an island */
+        const auto turns = ahead(route(
+            {street(road, george, d.line({{0, -300}, {0, 0}}), {d.branch(road, 0, true)}, AF_ONEWAY),
+             street(
+                 side, lambeth, d.line({{0, 0}, {8, -3}}), {d.branch(road, 180, true), d.branch(road, 0, true, false)},
+                 AF_ONEWAY),
+             street(side, lambeth, d.line({{8, -3}, {15, -9}}), {}, AF_ONEWAY),
+             street(side, lambeth, d.line({{15, -9}, {300, -100}}))}));
+        QCOMPARE(actionsOf(turns), d.actions({Right}));
+        QVERIFY(turns[0].lengthInside > 0);
+    }
+
+    void backOrOnlyRound_data() { severalTurns_data(); }
+
+    /** Into the opposite carriageway, but the driver doesn't go back where he came from */
+    void backOrOnlyRound() {
+        QFETCH(bool, left);
+        const Drawing d{left};
+        const ItemType road = type_street_4_city, side = type_street_1_city;
+        const StreetNames port{.name = "Port Road", .systematic = "A 1"},
+            harbour{.name = "Harbour Road", .systematic = "A 1"};
+        const std::vector<RouteBranch> goesOn{d.branch(road, 90, true)}, comes{d.branch(road, 90, true, false)};
+        const PointList east = d.line({{-300, 6}, {0, 6}}), over = d.line({{0, 6}, {0, -6}});
+
+        /* the road goes on into another direction, 130 degrees from the first one */
+        const auto harbourRoad = ahead(route(
+            {street(road, port, east, goesOn, AF_ONEWAY), street(side, {}, over, comes),
+             street(road, harbour, d.line({{0, -6}, {-9, -11}, {-250, -213}}), {}, AF_ONEWAY)}));
+        QCOMPARE(actionsOf(harbourRoad), d.actions({SharpRight}));
+        QCOMPARE(harbourRoad[0].streetName, "Harbour Road");
+
+        /* one meter of the next street can't decide it, the road goes on at less than a right angle */
+        const auto hatters = ahead(route(
+            {street(road, port, d.line({{0, -300}, {0, 0}}), {d.branch(road, 0, true)}, AF_ONEWAY),
+             street(road, port, d.line({{0, 0}, {7, 9}, {20, 9}}), {d.branch(road, 325, true, false)}, AF_ONEWAY),
+             street(road, port, d.line({{20, 9}, {20.7, 8.2}}), {d.branch(road, 120, true)}, AF_ONEWAY),
+             street(road, port, d.line({{20.7, 8.2}, {300, 30}}), {}, AF_ONEWAY)}));
+        QCOMPARE(hatters[0].action, d.action(Right));
+        QCOMPARE(hatters[0].segment, std::size_t(0));
+
+        /* the carriageways split where the link ends, but the driver goes back */
+        const auto kings = ahead(route(
+            {street(road, port, east, {d.branch(type_street_service, 0)}, AF_ONEWAY),
+             street(road, port, over, {d.branch(road, 90)}, AF_ONEWAY),
+             street(road, port, d.line({{0, -6}, {-300, -6}}), {}, AF_ONEWAY)}));
+        QCOMPARE(actionsOf(kings), d.actions({UTurnRight}));
+
+        /* The driver has just come from a side street that is some meters beside the link. He turns right altogether,
+         * and hears about both parts of it. */
+        for (const double before : {8., 16.}) {
+            const std::vector<RouteSegment> way{
+                street(
+                    side, {.name = "Stirling Road"}, d.line({{-before, 300}, {-before, 6}}),
+                    {d.branch(road, 270, true, false)}),
+                street(road, port, d.line({{-before, 6}, {0, 6}}), goesOn, AF_ONEWAY), street(side, {}, over, comes),
+                street(road, port, d.line({{0, -6}, {-300, -6}}), {}, AF_ONEWAY)};
+            const auto fromSide = ahead(route(way));
+            QCOMPARE(actionsOf(fromSide), d.actions({Left, SharpRight}));
+            QCOMPARE(fromSide[1].streetName, "Port Road");
+            /* it is a U-turn for who was on that road already */
+            QCOMPARE(actionsOf(ahead(route({way.begin() + 1, way.end()}))), d.actions({UTurnRight}));
+            std::vector<RouteSegment> along = way;
+            along[0] = street(road, port, d.line({{-300, 6}, {-before, 6}}), {d.branch(side, 0)}, AF_ONEWAY);
+            QCOMPARE(actionsOf(ahead(route(along))), d.actions({UTurnRight}));
+        }
     }
 
     /** A stop on the link or at one of its ends is between the bends */

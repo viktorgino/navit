@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -114,17 +115,19 @@ Point2i pointAt(projection pro, std::span<const Point2i> line, double distance) 
 }
 
 /**
- * @brief Get the direction of a road at a roundabout, away from it, as the driver sees it
+ * @brief Get the direction of a road at a roundabout or a junction, away from it, as the driver sees it
  *
- * The carriageways often come from both sides in a Y-shape at the roundabout, so the first third of the distance isn't
- * looked at.
+ * The carriageways often come from both sides in a Y-shape there, so the first third of the distance isn't looked at.
  *
  * @param first The segment next to the roundabout
  * @param step 1 for the road after the roundabout, -1 for the one before it
  * @param distance Up to there in meters. It ends earlier at a turn, which is another maneuver, and at a waypoint.
+ * @param isRoundabout Otherwise a turn is also the end where a street begins to have two carriageways, and not within
+ * the first meters, they still belong to the junction
  * @return In degrees. Nothing if the route has no road there.
  */
-std::optional<int> roadBearing(const RouteResult &route, std::size_t first, int step, double distance) {
+std::optional<int> roadBearing(
+    const RouteResult &route, std::size_t first, int step, double distance, bool isRoundabout = true) {
     const std::vector<RouteSegment> &segments = route.segments;
     PointList line;
     /* it also ends behind index 0, because that is the largest number then */
@@ -135,7 +138,8 @@ std::optional<int> roadBearing(const RouteResult &route, std::size_t first, int 
             const RouteSegment &last = segments[i - step];
             const int bend = step > 0 ? bendBetween(last, segment) : bendBetween(segment, last);
             const bool joined = isOneway(last) && !isOneway(segment); /* the carriageways, not a turn */
-            if (std::abs(bend) >= 45 && !joined) break;
+            const bool isException = isRoundabout ? joined : polyline_length(route.pro, line) < 5;
+            if (std::abs(bend) >= 45 && !isException) break;
         }
         if (step > 0)
             line.insert(line.end(), segment.coords.begin(), segment.coords.end());
@@ -214,19 +218,23 @@ ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, b
     return ManeuverAction::None;
 }
 
+/** Whether two segments have the same name or number */
+bool hasSameName(const RouteSegment &a, const RouteSegment &b) {
+    return (!a.names.name.isEmpty() && a.names.name == b.names.name) ||
+           (!a.names.systematic.isEmpty() && a.names.systematic == b.names.systematic);
+}
+
 /** Get what the driver is told where one segment follows another one, `None` if nothing. Not for roundabouts. */
 ManeuverAction classifyBend(const RouteSegment &prev, const RouteSegment &next) {
     const int delta = bendBetween(prev, next);
     const bool leavingMotorway = isMotorwayLike(prev.item.type) && next.item.type == type_ramp;
     const bool enteringMotorway = prev.item.type == type_ramp && isMotorwayLike(next.item.type);
-    const bool sameName = !prev.names.name.isEmpty() && prev.names.name == next.names.name;
-    const bool sameSys = !prev.names.systematic.isEmpty() && prev.names.systematic == next.names.systematic;
     const bool hasBranches = isJunction(prev, next);
 
     // Trivial bend / way split with no intersection branches and no ramp/motorway transition -> merge silently
     if (!hasBranches && !leavingMotorway && !enteringMotorway && std::abs(delta) < 115) return ManeuverAction::None;
 
-    const bool sameRoad = sameName || sameSys;
+    const bool sameRoad = hasSameName(prev, next);
     const bool followsRoad =
         sameRoad || (isUnnamed(prev.names) && isUnnamed(next.names) && prev.item.type == next.item.type);
     if (followsRoad && std::abs(delta) < 75 && !leavingMotorway && !enteringMotorway && !hasOtherWay(prev, next))
@@ -242,11 +250,17 @@ ManeuverAction classifyBend(const RouteSegment &prev, const RouteSegment &next) 
 constexpr int maxLink = 30;
 /** In degrees, how far two carriageways may be from opposite directions. They often come together at a junction. */
 constexpr int maxCarriagewayAngle = 45;
+/** In degrees, the largest bend of a carriageway at a junction. With more than that they are different roads. */
+constexpr int maxJunctionBend = 60;
 /** In degrees, a link has at least this angle to the carriageways. It is a part of one of them otherwise. */
 constexpr int minLinkAngle = 20;
 /** In degrees, all bends of a turn that go to its other side. With more than that, it is a right turn and a left turn.
  */
 constexpr int maxOtherSide = 20;
+/** In degrees, how far the direction after a U-turn may be from the opposite one, the same as in classifyTurn() */
+constexpr int maxUTurnAngle = 30;
+/** The same if only one of the two roads has a name */
+constexpr int maxUnnamedAngle = 15;
 
 /** A street has another type in a town than outside of it */
 enum item_type withoutTown(ItemType type) {
@@ -264,6 +278,21 @@ enum item_type withoutTown(ItemType type) {
     }
 }
 
+/** Whether a one-way road can be one half of a wide road that is crossed at a junction */
+bool canBeCarriageway(ItemType type) {
+    switch (type) {
+        case type_ramp:
+        case type_highway_land:
+        case type_highway_city:
+        /* the ways in a car park are also one-way and close to each other, but only cars are between them */
+        case type_street_service:
+        case type_street_parking_lane:
+            return false;
+        default:
+            return true;
+    }
+}
+
 /** A one-way road at a junction */
 struct Carriageway {
     enum item_type kind;
@@ -271,56 +300,75 @@ struct Carriageway {
 };
 
 /**
- * @brief Get the one-way roads where a segment ends that can be a carriageway of a road with crossings
+ * @brief Get the one-way roads that go on over the junction where a segment ends
+ *
+ * One that only begins or ends there isn't a road that is crossed. It is often one side of a traffic island where a
+ * side street splits, or a small street that has nothing to do with the turn.
  *
  * @param own The one before or after the junction that is not the link
+ * @param isArriving Whether that one leads to the junction
  */
-std::vector<Carriageway> carriagewaysAt(const RouteSegment &segment, const RouteSegment &own, int ownBearing) {
-    std::vector<Carriageway> ret;
-    const auto add = [&ret](ItemType type, int bearing) {
-        switch (type) {
-            case type_ramp:
-            case type_highway_land:
-            case type_highway_city:
-            /* the ways in a car park are also one-way and close to each other, but only cars are between them */
-            case type_street_service:
-            case type_street_parking_lane:
-                return;
-            default:
-                ret.push_back({.kind = withoutTown(type), .bearing = bearing});
-        }
+std::vector<Carriageway> carriagewaysAt(const RouteSegment &segment, const RouteSegment &own, bool isArriving) {
+    std::vector<Carriageway> arriving, leaving;
+    const auto add = [&](ItemType type, int bearing, bool arrives) {
+        if (canBeCarriageway(type))
+            (arrives ? arriving : leaving).push_back({.kind = withoutTown(type), .bearing = bearing});
     };
-    if (isOneway(own)) add(own.item.type, ownBearing);
+    if (isOneway(own)) add(own.item.type, isArriving ? segmentExitBearing(own) : segmentEntryBearing(own), isArriving);
     for (const RouteBranch &branch : segment.branches) {
         if (branch.isOneway && !branch.isRoundabout)
-            add(branch.type, branch.isDrivable ? branch.bearing : branch.bearing + 180);
+            add(branch.type, branch.isDrivable ? branch.bearing : branch.bearing + 180, !branch.isDrivable);
     }
+
+    const auto hasPartner = [](const Carriageway &road, const std::vector<Carriageway> &others) {
+        return std::ranges::any_of(others, [&road](const Carriageway &other) {
+            return std::abs(normalizeAngle180(other.bearing - road.bearing)) <= maxJunctionBend;
+        });
+    };
+    std::vector<Carriageway> ret;
+    std::ranges::copy_if(
+        arriving, std::back_inserter(ret), [&](const auto &road) { return hasPartner(road, leaving); });
+    std::ranges::copy_if(
+        leaving, std::back_inserter(ret), [&](const auto &road) { return hasPartner(road, arriving); });
     return ret;
 }
 
-/** Whether the two segments can be the same road, for who drives back on it */
-bool isSameRoad(const RouteSegment &a, const RouteSegment &b) {
+/**
+ * @brief Whether two segments can be the carriageways of the same road
+ *
+ * @param fromOpposite Between their directions and opposite ones in degrees. If only one of them has a name, nothing
+ * else tells whether it is the same road.
+ */
+bool isSameRoad(const RouteSegment &a, const RouteSegment &b, int fromOpposite) {
     if (withoutTown(a.item.type) != withoutTown(b.item.type)) return false;
-    if (isUnnamed(a.names) || isUnnamed(b.names)) return true;
-    return (!a.names.name.isEmpty() && a.names.name == b.names.name) ||
-           (!a.names.systematic.isEmpty() && a.names.systematic == b.names.systematic);
+    if (isUnnamed(a.names) != isUnnamed(b.names)) return fromOpposite <= maxUnnamedAngle;
+    return isUnnamed(a.names) || hasSameName(a, b);
+}
+
+/** Whether the road of a U-turn goes on at one of the two junctions. Otherwise it ends with a loop, and the driver only
+ * follows it. */
+bool goesOn(const RouteSegment &prev, const RouteSegment &link, const RouteSegment &next) {
+    const auto isAhead = [](const RouteSegment &segment, int angle) {
+        return std::ranges::any_of(segment.branches, [angle](const RouteBranch &branch) {
+            return std::abs(normalizeAngle180(branch.bearing - angle)) <= maxCarriagewayAngle;
+        });
+    };
+    return isAhead(prev, segmentExitBearing(prev)) || isAhead(link, segmentEntryBearing(next) + 180);
 }
 
 /**
- * @brief Whether the driver goes back on the same road
+ * @brief Whether the driver was on a road for some time already before the end of a segment
  *
- * @param link The last segment between the two
+ * Who has just come from a side street or a roundabout doesn't go back where he came from if he turns to the other
+ * carriageway.
  */
-bool isUTurn(const RouteSegment &prev, const RouteSegment &link, const RouteSegment &next) {
-    if (!isSameRoad(prev, next)) return false;
-    /* A road that ends with a loop also comes back, but it goes on at none of the two junctions. The driver only
-     * follows it there. */
-    const auto goesOn = [](const RouteBranch &branch, int angle) {
-        return std::abs(normalizeAngle180(branch.bearing - angle)) <= maxCarriagewayAngle;
-    };
-    const int before = segmentExitBearing(prev), after = segmentEntryBearing(next);
-    return std::ranges::any_of(prev.branches, [&](const RouteBranch &b) { return goesOn(b, before); }) ||
-           std::ranges::any_of(link.branches, [&](const RouteBranch &b) { return goesOn(b, after + 180); });
+bool isFollowingRoad(const std::vector<RouteSegment> &segments, std::size_t last) {
+    int length = 0;
+    for (std::size_t i = last;; --i) {
+        length += segments[i].length;
+        if (length >= maxLink || i == 0 || segments[i - 1].legIndex != segments[i].legIndex) return true;
+        if (segments[i - 1].isRoundabout() || std::abs(bendBetween(segments[i - 1], segments[i])) >= 45) return false;
+    }
 }
 
 /** Several bends that are one turn for the driver */
@@ -332,7 +380,7 @@ struct WholeTurn {
 /**
  * @brief Find out whether the driver turns over a road with two carriageways
  *
- * That is so if there is a one-way road at both ends of a short link, both are of the same kind, and they lead into
+ * That is so if a one-way road goes on at both ends of a short link, both are of the same kind, and they lead into
  * opposite directions. The route may come from one of them, turn into one of them, both (this is a U-turn) or only
  * cross them. Without this, streets that are close to each other can't be told from a wide junction, and the driver has
  * to choose the right one of them.
@@ -344,8 +392,8 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
     const std::vector<RouteSegment> &segments = route.segments;
     const RouteSegment &prev = segments[first];
     if (prev.coords.empty() || prev.isRoundabout()) return std::nullopt;
-    const std::vector<Carriageway> near = carriagewaysAt(prev, prev, segmentExitBearing(prev));
-    if (near.empty()) return std::nullopt;
+    const std::vector<Carriageway> near = carriagewaysAt(prev, prev, true);
+    if (near.empty() && !isOneway(prev)) return std::nullopt;
 
     int left = 0, right = 0; /* the sums of the bends */
     const auto add = [&](int bend) { (bend < 0 ? left : right) += std::abs(bend); };
@@ -364,25 +412,44 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
             const int angle = std::abs(normalizeAngle180(road.bearing - across));
             return angle >= minLinkAngle && angle <= 180 - minLinkAngle;
         };
-        const std::vector<Carriageway> far = carriagewaysAt(link, next, segmentEntryBearing(next));
+        const std::vector<Carriageway> far = carriagewaysAt(link, next, false);
         const bool isBetweenCarriageways = std::ranges::any_of(near, [&](const Carriageway &a) {
             return isAcross(a) && std::ranges::any_of(far, [&](const Carriageway &b) {
                        const int angle = std::abs(normalizeAngle180(a.bearing - b.bearing));
                        return a.kind == b.kind && isAcross(b) && angle >= 180 - maxCarriagewayAngle;
                    });
         });
-        if (!isBetweenCarriageways) continue;
+        const int toLink = right - left, last = bendBetween(link, next), bend = toLink + last;
 
-        add(bendBetween(link, next));
+        /* The next street often begins with some meters around a traffic island, so the direction in which it goes on
+         * after them says how much the last bend counts */
+        int turn = bend;
+        const std::optional<int> back = roadBearing(route, first, -1, maxLink, false),
+                                 ahead = roadBearing(route, i + 1, 1, maxLink, false);
+        if (back && ahead) turn += normalizeAngle180(*ahead - *back - 180 - bend);
+        const int fromOpposite = std::abs(180 - std::abs(turn));
+
+        /* From one carriageway into the other one */
+        const bool isBack = isOneway(prev) && isOneway(next) && std::abs(bend) >= 180 - maxCarriagewayAngle;
+        const bool isUTurn = isBack && isSameRoad(prev, next, fromOpposite) && fromOpposite <= maxUTurnAngle &&
+                             isFollowingRoad(segments, first);
+        /* The carriageways can also split at one of the junctions, but then it has to be clear that it is one road */
+        const bool isAtSplit =
+            isUTurn && canBeCarriageway(prev.item.type) && hasSameName(prev, next) && goesOn(prev, link, next);
+        if (!isBetweenCarriageways && !isAtSplit) continue;
+
+        add(last);
         if (std::min(left, right) >= maxOtherSide) return std::nullopt;
-        const int bend = right - left;
-        if (std::abs(std::abs(bend) - 180) <= maxCarriagewayAngle && isUTurn(prev, link, next))
-            return WholeTurn{i + 1, bend < 0 ? ManeuverAction::UTurnLeft : ManeuverAction::UTurnRight};
-        const ManeuverAction action = classifyTurn(bend, true, false, false, false);
-        /* back on another street are two turns, and a way that goes straight on isn't one */
-        if (action == ManeuverAction::None || action == ManeuverAction::UTurnLeft ||
-            action == ManeuverAction::UTurnRight)
-            return std::nullopt;
+        if (isUTurn) return WholeTurn{i + 1, bend < 0 ? ManeuverAction::UTurnLeft : ManeuverAction::UTurnRight};
+        ManeuverAction action = classifyTurn(
+            std::clamp(turn, std::min(toLink, bend), std::max(toLink, bend)), true, false, false,
+            hasSameName(prev, next));
+        /* a way that goes straight on isn't a turn, and back on another street are two of them */
+        if (action == ManeuverAction::None || (isBack && !isSameRoad(prev, next, fromOpposite))) return std::nullopt;
+        if (action == ManeuverAction::UTurnLeft || action == ManeuverAction::UTurnRight) {
+            if (!isBack) return std::nullopt;
+            action = bend < 0 ? ManeuverAction::SharpLeft : ManeuverAction::SharpRight;
+        }
         return WholeTurn{i + 1, action};
     }
     return std::nullopt;
