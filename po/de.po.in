@@ -2609,6 +2609,63 @@ msgstr "Keine Route gefunden"
 msgid "No route found on the new maps"
 msgstr "Keine Route auf den neuen Karten"
 
+msgid "No route from here"
+msgstr "Keine Route von hier"
+
+msgid "The map '%1' is switched off. Switch it on in the settings."
+msgstr "Die Karte „%1“ ist ausgeschaltet. Bitte in den Einstellungen einschalten."
+
+msgid "The map '%1' has no routes."
+msgstr "Die Karte „%1“ hat keine Routen."
+
+msgid "The routes of the map '%1' are damaged. Load the map again."
+msgstr "Die Routen der Karte „%1“ sind beschädigt. Bitte die Karte neu laden."
+
+msgid "The map '%1' has no routes for this kind of vehicle. Choose another one."
+msgstr "Die Karte „%1“ hat keine Routen für diese Art von Fahrzeug. Bitte ein anderes wählen."
+
+msgid "The places of this trip are in different maps."
+msgstr "Die Orte dieser Fahrt sind in verschiedenen Karten."
+
+msgid "The vehicle and the destination are in different maps."
+msgstr "Das Fahrzeug und das Ziel sind in verschiedenen Karten."
+
+msgid "The vehicle and the destination are in different maps. Choose a place in '%1' first."
+msgstr "Das Fahrzeug und das Ziel sind in verschiedenen Karten. Bitte zuerst einen Ort in „%1“ wählen."
+
+msgid "The vehicle isn't in any installed map."
+msgstr "Das Fahrzeug ist in keiner installierten Karte."
+
+msgid "The vehicle isn't in the map '%1'. The route begins when it is there."
+msgstr "Das Fahrzeug ist nicht in der Karte „%1“. Die Route beginnt, sobald es dort ist."
+
+msgid "The destination isn't in any installed map."
+msgstr "Das Ziel ist in keiner installierten Karte."
+
+msgid "The destination isn't in the map '%1'. It needs another map."
+msgstr "Das Ziel ist nicht in der Karte „%1“. Es braucht eine andere Karte."
+
+msgid "A stop isn't in any installed map. Remove it to get a route."
+msgstr "Ein Halt ist in keiner installierten Karte. Ohne ihn gibt es eine Route."
+
+msgid "A stop isn't in the map '%1'. Remove it to get a route."
+msgstr "Ein Halt ist nicht in der Karte „%1“. Ohne ihn gibt es eine Route."
+
+msgid "There is no route in this direction, and you can't turn around here."
+msgstr "In dieser Richtung gibt es keine Route, und Wenden ist hier nicht möglich."
+
+msgid "There is no street near the vehicle or the destination."
+msgstr "In der Nähe des Fahrzeugs oder des Ziels ist keine Straße."
+
+msgid "There is no route to the destination."
+msgstr "Es gibt keine Route zum Ziel."
+
+msgid "The destination is too far away for this vehicle."
+msgstr "Das Ziel ist für dieses Fahrzeug zu weit entfernt."
+
+msgid "The route can't be calculated."
+msgstr "Die Route kann nicht berechnet werden."
+
 msgid "Waiting for the position of the vehicle"
 msgstr "Warten auf die Position des Fahrzeugs"
 

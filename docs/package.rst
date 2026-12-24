@@ -37,7 +37,26 @@ built with it, see `Routes with Valhalla`_.
 
 A route is calculated with a package if the start, the destination and all stops are in its ``area``, and if the
 ``profiles`` in its manifest have this kind of vehicle. Otherwise Navit uses the binfiles, a route is never put together
-from both. If there are only packages, Navit says what is missing, for example "The destination is outside of Wales.".
+from both. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
+in a package: the way to it would be a wrong one.
+
+If there is no route, Navit says what is missing and what helps: the vehicle, a stop or the destination is in no
+installed map, they are in different ones, or the map is switched off, damaged or has no routes for this vehicle.
+
+What happens when the vehicle leaves the route:
+
+* The last route stays until there is a new one. If the maps have none from here, there are no instructions and no time of
+  arrival, only the reason. The next try comes after 100 m, or when a map is switched on. If the driver comes back to the
+  last route, it goes on.
+* It is the same if a map is switched off, deleted or replaced, or if the driver wants to avoid something else then: he
+  keeps the last route, also over its stops, and there is a note that no other one was found.
+* If the vehicle doesn't follow the new routes either, the next ones come later and later, at most each 1000 m. That is so
+  in a car park, in a street that isn't in the map, or if the driver doesn't want to turn around. As soon as it is in a
+  street that Navit knows, or takes another direction, there is a new route at once.
+* If the driver goes on in a known street instead of turning around, Navit checks each 50 m whether that has become the
+  better way. He only gets to know it if it has.
+* The streets of a package can go on a bit behind its ``area``. On them there is still a route. If a motorway
+  leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around.
 
 The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
 isn't avoided. There is only one route to choose from.

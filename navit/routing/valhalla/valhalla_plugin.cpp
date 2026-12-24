@@ -191,8 +191,7 @@ class ValhallaRoutingData : public NavitRoutingData {
                 ret.status = RoutingAnswer::Status::Canceled;
                 return ret;
             case RouteEngine::Status::NoStreet:
-                return failed(Translations::translate(
-                    "There is no street near the start or the destination in the routing data."));
+                return failed(Translations::translate("There is no street near the vehicle or the destination."));
             case RouteEngine::Status::NoRoute:
                 return failed(Translations::translate("There is no route to the destination."));
             case RouteEngine::Status::TooFar:

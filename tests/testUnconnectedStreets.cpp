@@ -512,12 +512,17 @@ class TestUnconnectedStreets : public QObject {
         /* away from it */
         for (int north = 155; north <= 600; north += 5) drive({950, double(north)}, 0);
         QVERIFY(isNear(tracking.current().snappedMapCoord, {950, 600}));
-        const std::shared_ptr<const RouteResult> route = router.result();
-        QVERIFY2(routes > 1 && routes <= 10, QByteArray::number(routes));
-        QVERIFY(std::abs(route->segments.front().coords.front().x - on_map({1000, 0}).x) <= 1);
+        QVERIFY2(routes > 1 && routes <= 3, QByteArray::number(routes));
+        QVERIFY(std::abs(router.result()->segments.front().coords.front().x - on_map({1000, 0}).x) <= 1);
 
+        /* the last route began farther ahead, there is one from here as soon as the vehicle is on the street */
+        routes = 0;
         drive({975, 600}, 90);
-        for (int north = 600; north > 0; north -= 10) drive({1000, double(north)}, 180);
+        for (int north = 600; north > 540; north -= 10) drive({1000, double(north)}, 180);
+        QCOMPARE(routes, 1);
+        QVERIFY(router.state().progress.onRoute);
+        const std::shared_ptr<const RouteResult> route = router.result();
+        for (int north = 540; north > 0; north -= 10) drive({1000, double(north)}, 180);
         for (int east = 1005; east <= 1200; east += 10) drive({double(east), 0}, 90);
         QVERIFY(router.state().progress.onRoute);
         QCOMPARE(router.result(), route);
@@ -544,7 +549,7 @@ class TestUnconnectedStreets : public QObject {
         QTest::newRow("near") << 30
                               << QStringList{
                                      "In two and a half kilometers, turn left",
-                                     "The route begins 100 meters from here"};
+                                     "The route begins 250 meters from here"};
         QTest::newRow("far") << 150 << QStringList{"The route begins 150 meters from here"};
     }
     void doesNotRepeatTheInstructions() {
@@ -579,7 +584,7 @@ class TestUnconnectedStreets : public QObject {
         router.setDestination({on_map({3010, 700}), projection_mg, {}});
         finish(router);
         for (int north = distance; north <= 450; north += 5) drive({500, double(north)}, 0);
-        QVERIFY2(routes >= 4, QByteArray::number(routes));
+        QVERIFY2(routes >= 3, QByteArray::number(routes));
         QCOMPARE(spoken, expected);
         /* when it is there, the distance is right */
         spoken.clear();

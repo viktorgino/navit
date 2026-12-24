@@ -1103,6 +1103,62 @@ class TestScreens : public QObject {
         QTRY_COMPARE(model->count(), 0);
     }
 
+    /** The driver has to know why there is no route, and what he can do. There is enough space for all of it. */
+    void noRoute() {
+        const German german({});
+        QQuickItem *notice = m_layout->findChild<QQuickItem *>("noRoute"), *instructions = item("Instructions");
+        QVERIFY(notice);
+        auto *text = GuiFixture::findItems(notice, "QQuickText").value(0);
+        QVERIFY(text);
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        QVERIFY(!notice->isVisible() && instructions->isVisible());
+        replace("MapNavigationBar", "timeLeft", "");
+        replace("MapNavigationBar", "distanceLeft", "");
+        replace("MapNavigationBar", "arrivalTime", "");
+        QVERIFY(notice->setProperty("lost", true));
+        QVERIFY(notice->isVisible() && !instructions->isVisible());
+        QCOMPARE(text->property("text").toString(), "No route found");
+        finishAnimations();
+        const QQuickItem *arriving = findText("Arriving:"); /* there is nothing to tell about that */
+        QVERIFY(arriving && !arriving->isVisible());
+
+        const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+        const std::pair<const char *, const char *> messages[] = {
+            {"no-route-maps", "The vehicle and the destination are in different maps. Choose a place in '%1' first."},
+            {"no-route-vehicle", "The vehicle isn't in the map '%1'. The route begins when it is there."},
+            {"no-route-bicycle", "The map '%1' has no routes for this kind of vehicle. Choose another one."},
+            {"no-route-motorway", "There is no route in this direction, and you can't turn around here."},
+        };
+        for (const auto &[name, message] : messages) {
+            const QString translated = german.translate("", message, "", 0);
+            QVERIFY2(!translated.isEmpty(), message);
+            for (const auto &[suffix, words, map] :
+                 {std::tuple{"", QString(message), "Wales"},
+                  std::tuple{"-german", translated, "Mecklenburg-Vorpommern"}}) {
+                text->setProperty("text", QString(words).replace("%1", map));
+                show(qPrintable(QString(name) + suffix));
+                if (QTest::currentTestFailed()) return;
+                /* a high screen, and beside something else */
+                for (const char *layout : {"", "searchDrawerOpen", "menuDrawerOpen"}) {
+                    m_layout->setState(layout);
+                    for (const Display &display : {displays[0], Display{{480, 800}, 5.2}}) {
+                        setSize(display);
+                        finishAnimations();
+                        QVERIFY2(!text->property("truncated").toBool(), describe(text));
+                        QVERIFY(rect(m_layout).contains(rect(notice)));
+                        QVERIFY(!rect(notice).intersects(rect(item("SpeedGauge"))) || *layout);
+                    }
+                    setSize(displays[0]);
+                    reset();
+                }
+            }
+        }
+        notice->setProperty("lost", false);
+        replace("MapNavigationBar", "arrivalTime", "10:42");
+        QVERIFY(!notice->isVisible() && instructions->isVisible() && arriving->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
 
     void cleanupTestCase() { m_gui.stop(); }

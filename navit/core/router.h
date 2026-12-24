@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <QObject>
@@ -12,6 +13,7 @@
 #include <QThreadPool>
 
 #include "core/coordinates.h"
+#include "core/geo_coord.h"
 #include "core/item_type.h"
 #include "core/map_set.h"
 #include "core/route.h"
@@ -32,8 +34,13 @@ struct RouteState {
     /** The one of the route, or `BuildingGraph` or `BuildingPath` while a new one is being calculated */
     RouteStatus status = RouteStatus::NoDestination;
     /** The current maps have no route to the destinations, so the one of the last maps is still used. The driver should
-     * know that. See Router::setMaps(). */
+     * know that. See Router::setMaps(). It is the same if the map was only switched off, but nobody knows that before
+     * another route is needed. */
     bool outdated = false;
+    /** The vehicle has left the route, and there is no other one from where it is. The driver can go back, but the
+     * progress and the maneuvers don't tell him anything until he is there. */
+    bool lost = false;
+    QString error; /**< Why there is no route, or no new one. For the user, empty if there is nothing special to tell */
 };
 
 /**
@@ -41,7 +48,8 @@ struct RouteState {
  *
  * The route itself comes from a RoutingBackend. For each calculation that is the first one of setMaps() that has all
  * places of the trip and the profile of the vehicle, otherwise our own GraphRouting on the streets of the maps. A route
- * never comes from two of them.
+ * never comes from two of them. If a place is only in the region of a backend but not in the other maps, there is no
+ * route: the closest street of the other maps can be 100 km away.
  *
  * They run on a dedicated background worker thread (QThreadPool max=1) with immediate atomic cancellation when
  * destinations, profile or traffic change. New positions don't cancel it: when the route is ready it is followed from
@@ -50,6 +58,12 @@ struct RouteState {
  *
  * A route is shared by all readers and never changes. As long as the vehicle follows it, a new position only changes
  * the RouteProgress, which costs the same for short and long routes. RouteFollower decides when it has left the route.
+ *
+ * The last route stays until there is a new one, also if none can be found, see RouteState::lost. That is tried again
+ * each time the vehicle has moved some way. If the vehicle doesn't use the new routes either, for example because the
+ * driver doesn't want to turn around or because his street isn't in the map, the next ones come later and later. But as
+ * long as his street is known, it is checked often whether going on has become the better way. Nobody is told about a
+ * calculation that only finds the same again.
  *
  * A new route is published at once. If setAlternatives() was used, other ways follow while the driver can already use
  * the first one, see routes(). They are only calculated for something that the user has asked for (another destination,
@@ -82,6 +96,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     /** Use streets that the driver wants to avoid only if it is necessary, also for the current destinations */
     void setOptions(const RouteOptions &options, bool async = true);
+
+    /** A map was switched on or off. A route on it stays, but if there is none it may be possible now. */
+    void mapSwitched();
     const RouteOptions &options() const { return m_options; }
 
     /** How many other ways are calculated for a new route, 0 by default */
@@ -174,6 +191,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
    private:
     /** Why a new route is calculated, the most important reason is the last one */
     enum class Reason {
+        GoesOn,    /**< The driver doesn't turn around. Only a route that goes on in his direction is of use. */
         LeftRoute, /**< The current route would be fine if the vehicle came back */
         Costs,     /**< The current route leads to the destinations, but there may be a better one */
         Maps,      /**< The same, but it is on other maps. It is better than none if these have no route. */
@@ -202,12 +220,15 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     std::optional<RoutePosition> m_position; /**< The latest one of the vehicle */
     RoutePosition m_start;                   /**< Where the last calculation has started */
+    RoutePosition m_routeStart;              /**< The same for the current route */
     std::optional<Reason> m_pending;         /**< There is no route for this yet */
     std::vector<RouteWaypoint> m_waypoints;
     std::vector<RouteTrafficPenalty> m_penalties;
     bool m_keptOutdated = false; /**< It mustn't be used any more, but the new calculation hasn't finished yet */
     /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
     bool m_wantsAlternatives = false;
+    bool m_isOnOldCosts = false;       /**< There was no route for the last change of the costs */
+    int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
     std::vector<Alternative> m_others; /**< Without the current route */
     /** What the driver has chosen although there is a better one */
     std::shared_ptr<const RouteResult> m_chosen;
@@ -217,6 +238,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     RouteProgress m_progress;
     RouteStatus m_status = RouteStatus::NoDestination;
     bool m_outdated = false;                                  /**< See RouteState::outdated */
+    bool m_lost = false;                                      /**< See RouteState::lost */
+    QString m_error;                                          /**< See RouteState::error */
     std::vector<std::shared_ptr<const RouteResult>> m_routes; /**< See routes() */
 
     RouteFollower m_follower; /**< Of the current route, only used by the thread of the router */
@@ -225,6 +248,12 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     void updatePosition(const RoutePosition &position, bool async);
     void setProgress(const RouteProgress &progress);
+    /** Whether the next route would only be another one that isn't used */
+    bool waitsForNextRoute(const RoutePosition &position, const std::optional<RoutePosition> &last);
+    /** Whether going on in the same street may be better by now than the current route, which the driver doesn't use */
+    bool shouldLookAhead(const RoutePosition &position) const;
+    /** The vehicle is on the current route again, so that no other one is needed */
+    void returnToRoute();
     void setStatus(RouteStatus status);
     /** @param startOver Without what the last calculation has kept */
     void triggerUpdate(Reason reason, bool startOver, bool async);
@@ -235,8 +264,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Everything that a calculation needs, it doesn't depend on the router any more then */
     struct Task;
     Task makeTask(bool startOver);
-    /** @param[out] error Why there is probably no route, for the user. Not changed if there may be one. */
-    std::shared_ptr<RoutingBackend> chooseBackend(const RouteRequest &request, QString &error) const;
+    /** @return The next one is only for the case that the last one has no route. None if there can't be any. */
+    std::vector<std::shared_ptr<RoutingBackend>> chooseBackends(
+        const RouteRequest &request, std::span<const GeoCoord> places) const;
     struct MoreRoutes;
     struct Calculated;
     /** @brief Calculate a route on any thread. It isn't complete if it was canceled. */
@@ -251,6 +281,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Add the number and the maneuvers to a route and make it ready to be shared, on any thread */
     std::shared_ptr<const RouteLocator> prepare(RouteResult route);
     void applyRoute(Calculated calculated, bool async);
+    /** @brief Go on with the current route because there is no other one */
+    void keepRoute(Reason reason, const QString &error);
     /**
      * @brief Make a route the current one, and tell everybody
      * @return `false` if somebody has already changed it again because of that
@@ -261,8 +293,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void dropKept();
     /** Whether a route is on maps that were replaced. One that is only switched off doesn't matter. */
     bool isOnOldMaps(const RouteResult &route) const;
+    /** Whether the vehicle leaves the current route, and there is no more important reason for a new one */
+    bool isPendingBecauseItLeft() const { return m_pending && *m_pending <= Reason::LeftRoute; }
     /** Whether a route begins or ends much farther from the places it is for than the current one */
     bool leadsElsewhere(const RouteResult &route) const;
-    /** Go on with the current route behind its first waypoint. The new maps may not have the rest of it. */
+    /** Go on with the current route behind its first waypoint. The maps may not have the rest of it any more. */
     void passWaypoint(std::vector<RouteWaypoint> next, bool async);
 };

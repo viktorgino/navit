@@ -435,23 +435,48 @@ class TestMapCollection : public QObject {
         QCOMPARE(car.prompts, QStringList{"Make a U-turn"});
     }
 
-    /** Something else than another map: the old route is of no use then */
-    void forgetsTheLastRouteIfItIsLeft() {
+    /** The driver can only go back then, and has to know that */
+    void keepsTheLastRouteIfItIsLeft() {
         const MapOptions options = write("leave.txt", town());
         Car car(MapCollection::open({options}), this->car());
         car.drive(0, 100, 0);
         car.goTo(1000, 1900);
         car.use({});
         car.wait();
-        QVERIFY(car.router.hasPath());
-        for (int north = 110; north <= 1300 && car.router.hasPath(); north += 14) {
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        QVERIFY(!route->segments.empty());
+        for (int north = 110; north <= 1300; north += 14) {
+            QVERIFY(car.state().outdated && !(car.state().lost && north < 1000));
             car.drive(0, north, 0);
             car.wait();
         }
-        QVERIFY(!car.router.hasPath());
+        QVERIFY(car.state().lost);
+        QCOMPARE(car.router.result(), route);
         QCOMPARE(car.state().status, RouteStatus::NotFound);
         QCOMPARE(car.navigation.status(), NavigationStatus::NoRoute);
-        QVERIFY(!car.navigation.nextManeuver());
+        const int prompts = static_cast<int>(car.prompts.size());
+
+        for (int north = 1290; north > 1000; north -= 14) car.drive(0, north, 180);
+        QCOMPARE(car.prompts.size(), prompts);
+        for (int east = 5; east <= 100; east += 14) car.drive(east, 1000, 90);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+
+        /* Another map is switched on or off, it has nothing to do with the route. A map with a worse one doesn't
+         * either, and nobody loses his way because of that. */
+        const Map other = MapCollection::open({write("leave south.txt", south())}).all()[0];
+        for (const MapCollection &maps : {MapCollection(), MapCollection({other})}) {
+            car.use(maps);
+            car.wait();
+            car.router.mapSwitched();
+            car.wait();
+            QCOMPARE(car.router.result(), route);
+            QCOMPARE(car.state().status, RouteStatus::NotFound);
+            QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+            QVERIFY(car.navigation.nextManeuver());
+            car.drive(100, 1000, 90);
+        }
+        QCOMPARE(car.navigation.status(), NavigationStatus::Routing);
     }
 
     void usesTheLastOfSeveralCollections() {
@@ -595,16 +620,16 @@ class TestMapCollection : public QObject {
         };
         QCOMPARE(streets(*router.result()), streets(*routes[1]));
 
-        /* nothing is left to choose without the streets */
+        /* without the streets there is only the current one */
         Map(map).setActive(false);
         const auto last = router.routes();
         QCOMPARE_GE(last.size(), std::size_t(2));
         router.setOptions({.avoid = RoadKind::Motorway}); /* needs a new graph */
         wait();
         QCOMPARE(router.state().status, RouteStatus::NotFound);
-        QVERIFY(!router.hasPath());
-        QVERIFY(router.routes().empty());
-        for (const auto &route : last) QVERIFY(!router.chooseRoute(route->number));
+        QVERIFY(router.state().outdated);
+        QCOMPARE(router.routes(), std::vector{router.result()});
+        for (const auto &route : last) QCOMPARE(router.chooseRoute(route->number), route == router.result());
     }
 
     /** The driver may want to go on with it. No other one is left then. */

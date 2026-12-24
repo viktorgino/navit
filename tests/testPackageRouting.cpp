@@ -25,6 +25,7 @@
 #include "core/region_package.h"
 #include "core/router.h"
 #include "core/street_flags.h"
+#include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "package_folder.h"
@@ -38,7 +39,7 @@ RouteWaypoint stop(const GeoCoord &place) { return {at(place), projection_mg, {}
 /* Places in data/routing/junctions.osm, it has a drawing of them */
 constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3035, -29.9000}, west{45.3000, -29.9050},
     hill{45.3080, -29.9000}, back{45.3100, -29.9050}, high{45.3050, -29.9080}, market{45.3050, -29.8980},
-    ring{45.3050, -29.8870}, long_road{45.2950, -29.9050}, far_road{45.3000, -29.8810};
+    ring{45.3050, -29.8870}, long_road{45.2950, -29.9050}, far_road{45.3000, -29.8810}, west_of_town{45.3000, -29.9065};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -151,6 +152,71 @@ class TestPackageRouting : public QObject {
         std::erase_if(ret, &RouteManeuver::onlyTurnAround);
         return ret;
     }
+
+    /** The same package, but it only has everything in the west of Market Street */
+    Map openWest() {
+        const QString folder = m_dir.filePath("west");
+        PackageFolder west = package();
+        west.set("name", QJsonObject{{"en", "West"}});
+        west.set(
+            "area", PackageFolder::area(
+                        {{-29.92, 45.29}, {-29.8925, 45.29}, {-29.8925, 45.32}, {-29.92, 45.32}, {-29.92, 45.29}}));
+        return QDir(folder).exists() || west.write(folder) ? openPackage(folder) : Map();
+    }
+
+    /** A vehicle with all that Navit does with its positions, all calculations are done at once */
+    struct Car {
+        Router router;
+        Tracking tracking;
+        int routes = 0;
+
+        Car(const MapCollection &maps, const VehicleProfile &profile) {
+            tracking.setProfile(&profile);
+            tracking.setRouter(&router);
+            router.setProfile(&profile);
+            use(maps);
+            QObject::connect(&router, &Router::routeChanged, &router, [this] { ++routes; });
+        }
+        ~Car() { use({}); }
+        void use(const MapCollection &maps) {
+            router.setMaps(maps, PackageRouting::of(maps));
+            tracking.setMaps(maps);
+            router.waitForIdle();
+            QCoreApplication::processEvents();
+        }
+        void drive(const GeoCoord &place, double heading, double speed = 36) {
+            tracking.update({.coord = place, .speed = speed, .direction = heading, .valid = true});
+            router.setPositionFromTracking(tracking.current(), false);
+        }
+        void start(const GeoCoord &from, double heading, const std::vector<GeoCoord> &to) {
+            drive(from, heading);
+            std::vector<RouteWaypoint> stops;
+            for (const GeoCoord &place : to) stops.push_back(stop(place));
+            router.setDestinations(stops, false);
+            routes = 0;
+        }
+        /** Along a line with a position every so many meters, until something is reached. @return Whether it is */
+        int follow(const RouteResult &way, double step = 10) {
+            double rest = 0;
+            for (const RouteSegment &segment : way.segments) {
+                for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                    const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                    const double length = map_distance(projection_mg, a, b);
+                    for (; rest < length; rest += step) {
+                        const Point2i place{
+                            a.x + static_cast<int>((b.x - a.x) * rest / length),
+                            a.y + static_cast<int>((b.y - a.y) * rest / length)};
+                        drive(to_geo(projection_mg, place), bearing(a, b), step * 3.6);
+                        if (const int reached = router.destinationReached()) return reached;
+                    }
+                    rest -= length;
+                }
+            }
+            return 0;
+        }
+        RouteState state() const { return router.state(); }
+        QString street() const { return tracking.current().streetName; }
+    };
 
    private slots:
     void initTestCase() {
@@ -472,18 +538,10 @@ class TestPackageRouting : public QObject {
 
     void isUsedForItsRegionAndItsVehicles() {
         const PackageRouting routing(m_map);
-        const auto reason = [&](const VehicleProfile &profile, const std::vector<GeoCoord> &places) {
-            return routing.reasonAgainst(profile, places);
-        };
         const GeoCoord outside{45.3, -29.8};
         QVERIFY(routing.hasProfile(m_car) && routing.hasProfile(m_truck) && !routing.hasProfile(m_bike));
         QVERIFY(routing.covers(std::vector{south, north, ring}));
-        QCOMPARE(reason(m_car, {south, north, ring}), QString());
         QVERIFY(!routing.covers(std::vector{south, outside}));
-        QCOMPARE(reason(m_car, {south, outside}), "The destination is outside of Junctions.");
-        QCOMPARE(reason(m_car, {outside, south}), "The vehicle is outside of Junctions.");
-        QCOMPARE(reason(m_car, {south, outside, south}), "A stop is outside of Junctions.");
-        QCOMPARE(reason(m_bike, {south, north}), "Junctions has no routes for this vehicle.");
 
         QCOMPARE(PackageRouting::of(MapCollection({m_map, m_map})).size(), std::size_t(2));
         QVERIFY(PackageRouting::of(MapCollection({MapFixture::open("binfile", "search_test.bin")})).empty());
@@ -502,10 +560,10 @@ class TestPackageRouting : public QObject {
         QCOMPARE(error(north), QString());
         QCOMPARE(router.result()->status, RouteStatus::Done);
         QVERIFY(!router.result()->maneuvers.empty());
-        QCOMPARE(error({45.3, -29.8}), "The destination is outside of Junctions.");
+        QCOMPARE(error({45.3, -29.8}), "The destination isn't in the map 'Junctions'. It needs another map.");
         QCOMPARE(router.result()->status, RouteStatus::NotFound);
         router.setProfile(&m_bike);
-        QCOMPARE(error(north), "Junctions has no routes for this vehicle.");
+        QCOMPARE(error(north), "The map 'Junctions' has no routes for this kind of vehicle. Choose another one.");
 
         /* a map with streets may have the rest of the way, so nobody can say what is missing */
         router.setProfile(&m_car);
@@ -520,8 +578,8 @@ class TestPackageRouting : public QObject {
         router.setMaps({});
     }
 
-    /** The one with the vehicle knows best what is missing, whatever the order in the settings is */
-    void tellsTheReasonOfTheRightPackage() {
+    /** The driver has to know what he can do. Nothing is said about a map that has nothing to do with the trip. */
+    void explainsWhatIsMissing() {
         PackageFolder folder = package();
         folder.set("name", QJsonObject{{"en", "Elsewhere"}});
         folder.set(
@@ -529,26 +587,50 @@ class TestPackageRouting : public QObject {
             PackageFolder::area({{-29.82, 45.29}, {-29.78, 45.29}, {-29.78, 45.32}, {-29.82, 45.32}, {-29.82, 45.29}}));
         QVERIFY(folder.write(m_dir.filePath("elsewhere")));
         const Map elsewhere = openPackage(m_dir.filePath("elsewhere"));
-        QVERIFY(elsewhere && elsewhere.package()->contains({45.3, -29.8}));
-        for (const std::vector<Map> &list : {std::vector{m_map, elsewhere}, std::vector{elsewhere, m_map}}) {
-            Router router;
-            const MapCollection maps(list);
-            router.setMaps(maps, PackageRouting::of(maps));
-            router.setProfile(&m_car);
-            const auto error = [&](const GeoCoord &from, const GeoCoord &to) {
-                router.setDestinations({}, false);
-                router.setPosition(at(from), projection_mg);
-                router.setDestination(stop(to), false);
-                return router.result()->error;
-            };
-            const GeoCoord sea{45.3, -29.6};
-            QCOMPARE(error(south, sea), "The destination is outside of Junctions.");
-            QCOMPARE(error(south, {45.3, -29.8}), "The destination is outside of Junctions.");
-            QCOMPARE(error({45.3, -29.8}, south), "The destination is outside of Elsewhere.");
-            /* in none of them */
-            QCOMPARE(error(sea, south), QString("The vehicle is outside of %1.").arg(list[0].package()->name()));
-            router.setMaps({});
+        const GeoCoord other{45.3, -29.8}, sea{45.3, -29.6};
+        QVERIFY(elsewhere && elsewhere.package()->contains(other));
+        const auto why = [&](const std::vector<Map> &maps, const std::vector<GeoCoord> &places,
+                             const std::vector<bool> &others = {}) {
+            return PackageRouting::whyNoRoute(MapCollection(maps), m_car, places, others);
+        };
+
+        QCOMPARE(why({}, {south, north}), QString());
+        QCOMPARE(why({m_map}, {south, north}), QString());
+        QCOMPARE(
+            why({m_map}, {sea, south}), "The vehicle isn't in the map 'Junctions'. The route begins when it is there.");
+        QCOMPARE(
+            why({m_map}, {sea, sea}), "The vehicle isn't in the map 'Junctions'. The route begins when it is there.");
+        QCOMPARE(why({m_map}, {south, sea}), "The destination isn't in the map 'Junctions'. It needs another map.");
+        QCOMPARE(why({m_map}, {south, sea, north}), "A stop isn't in the map 'Junctions'. Remove it to get a route.");
+        /* the order in the settings doesn't matter */
+        for (const std::vector<Map> &maps : {std::vector{m_map, elsewhere}, std::vector{elsewhere, m_map}}) {
+            QCOMPARE(why(maps, {sea, south}), "The vehicle isn't in any installed map.");
+            QCOMPARE(why(maps, {south, sea}), "The destination isn't in any installed map.");
+            QCOMPARE(why(maps, {south, sea, other}), "A stop isn't in any installed map. Remove it to get a route.");
+            QCOMPARE(
+                why(maps, {south, other}),
+                "The vehicle and the destination are in different maps. Choose a place in 'Junctions' first.");
+            QCOMPARE(
+                why(maps, {other, south}),
+                "The vehicle and the destination are in different maps. Choose a place in 'Elsewhere' first.");
+            QCOMPARE(why(maps, {south, other, north}), "The places of this trip are in different maps.");
         }
+        /* a map that isn't a package has no name */
+        QCOMPARE(why({m_map}, {sea, south}, {true, false}), "The vehicle and the destination are in different maps.");
+        QCOMPARE(why({m_map}, {south, sea}, {false, false}), "The destination isn't in any installed map.");
+        /* and nobody knows why there is no route on it */
+        QCOMPARE(why({m_map}, {south, sea}, {true, true}), QString());
+
+        /* A map that is switched off is still installed. Switching it on doesn't help, no map has the whole trip. */
+        Map off = openPackage(m_dir.filePath("elsewhere"));
+        off.setActive(false);
+        QCOMPARE(
+            why({m_map, off}, {south, other}),
+            "The vehicle and the destination are in different maps. Choose a place in 'Junctions' first.");
+        QCOMPARE(why({m_map, off}, {other, south}), "The vehicle and the destination are in different maps.");
+        QCOMPARE(why({m_map, off}, {south, other, north}), "The places of this trip are in different maps.");
+        QCOMPARE(
+            why({m_map, off}, {south, sea}), "The destination isn't in the map 'Junctions'. It needs another map.");
     }
 
     /** The user can switch it off, or its files can be damaged */
@@ -559,13 +641,38 @@ class TestPackageRouting : public QObject {
         QVERIFY(routing.covers(std::vector{south, north}));
         map.setActive(false);
         QVERIFY(!routing.covers(std::vector{south, north}));
-        QCOMPARE(routing.reasonAgainst(m_bike, std::vector{south, north}), QString());
+        const auto why = [&](const std::vector<Map> &maps) {
+            return PackageRouting::whyNoRoute(MapCollection(maps), m_car, std::vector{south, north});
+        };
+        const QString off = "The map 'Junctions' is switched off. Switch it on in the settings.";
+        QCOMPARE(why({map}), off);
 
         PackageFolder damaged = package();
         damaged.routing.replace(512 + 8, 8, QByteArray(8, '\xff'));
         QVERIFY(damaged.write(m_dir.filePath("damaged")));
         const Map other = openPackage(m_dir.filePath("damaged"));
         QVERIFY(PackageRouting::of(MapCollection({other})).empty());
+        QCOMPARE(why({other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
+        QCOMPARE(why({map, other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
+
+        /* the driver gets to know it, also if there is another map that has nothing here */
+        PackageFolder folder = package();
+        folder.routing.clear();
+        folder.set("parts.2", QJsonValue::Undefined);
+        QVERIFY(folder.write(m_dir.filePath("without")));
+        const Map without = openPackage(m_dir.filePath("without"));
+        const auto roads = std::make_shared<StreetNetwork>();
+        roads->add({.coords = {at({45.6, -29.9}), at({45.6, -29.8})}});
+        for (const auto &[package, error] :
+             {std::pair{other, "The routes of the map 'Junctions' are damaged. Load the map again."},
+              std::pair{without, "The map 'Junctions' has no routes."}}) {
+            for (const std::vector<Map> &list : {std::vector{package}, std::vector{package, Map(roads, {})}}) {
+                Car car(MapCollection(list), m_car);
+                car.start(south, 0, {north});
+                QCOMPARE(car.state().status, RouteStatus::NotFound);
+                QCOMPARE(car.state().error, error);
+            }
+        }
     }
 
     void isCanceled() {
@@ -645,6 +752,250 @@ class TestPackageRouting : public QObject {
             QCOMPARE(router.result()->status, RouteStatus::Done);
             router.setMaps({});
         }
+    }
+
+    /** One in a street, one that is passed at 90 km/h, one beside the streets and one in a dead end */
+    void drivesOverStops() {
+        const std::vector<GeoCoord> places{hill, high, {45.3012, -29.8965}, ring, far_road};
+        for (const double step : {10., 25.}) {
+            Car car(MapCollection({m_map}), m_car);
+            car.start(south, 0, places);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            for (std::size_t i = 0; i < places.size(); i++) {
+                const std::shared_ptr<const RouteResult> route = car.router.result();
+                QCOMPARE(route->segments.back().legIndex, static_cast<int>(places.size() - 1 - i));
+                QCOMPARE(car.follow(*route, step), i + 1 < places.size() ? 1 : 2);
+                const Point2i end = std::ranges::find_if(route->segments, [&](const RouteSegment &segment) {
+                                        return &segment == &route->segments.back() || (&segment + 1)->legIndex > 0;
+                                    })->coords.back();
+                QCOMPARE_LE(map_distance(projection_mg, end, car.tracking.current().snappedMapCoord), 50);
+                /* it didn't have to ask for another one, except for turning around after a stop */
+                QCOMPARE_LE(car.routes, 1);
+                if (i + 1 < places.size()) car.router.removeWaypoint(false);
+                car.routes = 0;
+            }
+        }
+    }
+
+    void changesTheStops() {
+        Car car(MapCollection({m_map}), m_car);
+        car.start(south, 0, {north});
+        const auto legs = [&] {
+            QStringList ret;
+            const std::vector<RouteSegment> &segments = car.router.result()->segments;
+            for (std::size_t i = 0; i < segments.size(); i++) {
+                if (i + 1 == segments.size() || segments[i].legIndex != segments[i + 1].legIndex)
+                    ret << segments[i].names.name;
+            }
+            return ret;
+        };
+        QCOMPARE(legs(), QStringList{"North Road"});
+        car.router.appendDestination(stop(high), false);
+        QCOMPARE(legs(), QStringList({"North Road", "High Street"}));
+        car.router.setDestinations({stop(high), stop(market), stop(north)}, false);
+        QCOMPARE(legs(), QStringList({"High Street", "Market Street", "North Road"}));
+        car.router.setDestinations({stop(market), stop(high), stop(north)}, false);
+        QCOMPARE(legs(), QStringList({"Market Street", "High Street", "North Road"}));
+        car.router.removeNthWaypoint(1, false);
+        QCOMPARE(legs(), QStringList({"Market Street", "North Road"}));
+        car.router.removeNthWaypoint(1, false);
+        QCOMPARE(legs(), QStringList({"Market Street"}));
+    }
+
+    /** The map has the rest of the street outside of its region. After that there is no route, but still the last one.
+     */
+    void leavesTheRegion() {
+        const MapCollection maps({openWest()});
+        QVERIFY(maps.all()[0]);
+        std::vector<RouteStatus> statuses; /* the car still tells something at its end */
+        Car car(maps, m_car);
+        car.start(south, 0, {north});
+        const RouteResult wrong = calculate(request(south, {far_road}));
+        QCOMPARE(names(wrong).first(3), QStringList({"South Road", "Round Square", "East Road"}));
+        car.follow(wrong);
+        QVERIFY(!maps.all()[0].package()->contains(to_geo(projection_mg, wrong.segments.back().coords.back())));
+        QCOMPARE(car.street(), "Far Road");
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QCOMPARE(car.state().error, QString());
+        QCOMPARE_LE(car.routes, 6);
+
+        const std::shared_ptr<const RouteResult> last = car.router.result();
+        QVERIFY(!last->segments.empty());
+        connect(&car.router, &Router::statusChanged, &car.router, [&](RouteStatus s) { statuses.push_back(s); });
+        for (int i = 0; i < 100; i++) car.drive({45.3, -29.875 + i * 0.0003}, 90);
+        QVERIFY(car.state().lost && !car.state().outdated);
+        QCOMPARE(car.state().error, "The vehicle isn't in the map 'West'. The route begins when it is there.");
+        QCOMPARE(car.router.result(), last);
+        /* it isn't told each time that there is still none */
+        QCOMPARE(std::ranges::count(statuses, RouteStatus::NotFound), std::ptrdiff_t(1));
+
+        for (int i = 0; i < 20; i++) car.drive({45.3, -29.8940 - i * 0.0001}, 270);
+        QVERIFY(!car.state().lost);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QCOMPARE(car.state().error, QString());
+        /* the driver has come back to the route that he had */
+        QCOMPARE(car.router.result(), last);
+        QVERIFY(car.state().progress.onRoute);
+    }
+
+    /** A map that isn't a package begins where the package ends. A route is only on one of them. */
+    void changesToAnotherMap() {
+        const auto roads = std::make_shared<StreetNetwork>();
+        const GeoCoord east_end{45.3, -29.86};
+        roads->add({.coords = {at({45.3, -29.8925}), at(east_end)}});
+        const Map other(roads, {}), west = openWest();
+        for (const std::vector<Map> &list : {std::vector{west, other}, std::vector{other, west}}) {
+            Car car(MapCollection(list), m_car);
+            /* the next street of the other map is 600 m away, that would be a wrong route */
+            car.start(west_of_town, 90, {{45.3, -29.865}});
+            QCOMPARE(car.state().status, RouteStatus::NotFound);
+            QCOMPARE(
+                car.state().error,
+                "The vehicle and the destination are in different maps. Choose a place in 'West' first.");
+            QVERIFY(!car.router.hasPath());
+            for (int i = 0; i < 60; i++) car.drive({45.3, -29.8960 + i * 0.0003}, 90);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            QVERIFY(car.router.result()->maps == std::vector{other});
+            QCOMPARE(car.state().error, QString());
+            /* and back */
+            car.router.setDestination(stop(west_of_town), false);
+            QCOMPARE(car.state().status, RouteStatus::NotFound);
+            for (int i = 0; i < 20; i++) car.drive({45.3, -29.8935 - i * 0.0001}, 270);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            QVERIFY(car.router.result()->maps == std::vector{west});
+        }
+    }
+
+    /** The package knows that the closest street of a place in the hills is the right one, also if it is far away */
+    void placeIsFarFromAStreet() {
+        const GeoCoord hills{45.3195, -29.9195};
+        Car car(MapCollection({m_map}), m_car);
+        car.start(south, 0, {hills});
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        const std::vector<RouteSegment> &segments = car.router.result()->segments;
+        QCOMPARE(segments.back().names.name, "Back Road");
+        QVERIFY(map_distance(projection_mg, segments.back().coords.back(), at(hills)) > 1000);
+
+        /* the package can't help a bicycle, so everything that another map has nearby is good */
+        const auto roads = std::make_shared<StreetNetwork>();
+        roads->add({.coords = {at(south), at(high)}});
+        car.router.setProfile(&m_bike);
+        car.use(MapCollection({m_map, Map(roads, {})}));
+        car.start(south, 0, {hills});
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->maps != std::vector{m_map});
+    }
+
+    /** The motorway ends at the border of the map. The way back is only on its other side, that is never an
+     * instruction. */
+    void doesNotTurnAroundOnAMotorway() {
+        PackageFolder folder("xx-two", "Streets");
+        QVERIFY(folder.write(m_dir.filePath("streets")));
+        const Map map = openPackage(m_dir.filePath("streets"));
+        QVERIFY(map);
+        const GeoCoord behind_exit{45.120, -29.990};
+        RouteRequest request{.start = {at(behind_exit)}, .waypoints = {stop({45.120, -29.982})}, .profile = m_car};
+        const RouteResult ahead = PackageRouting(map).calculate({.request = request}, nullptr).route;
+        QCOMPARE(ahead.status, RouteStatus::Done);
+        const RouteSegment &motorway = ahead.segments.front();
+        QCOMPARE(motorway.item.type, type_highway_land);
+
+        driveOn(request, motorway, true);
+        request.start.heading = 90;
+        QCOMPARE(PackageRouting(map).calculate({.request = request}, nullptr).route.status, RouteStatus::Done);
+        /* Valhalla may only take the other side if that is the closest street with a way to the destination */
+        request.start.point = at({45.1192, -29.990});
+        request.waypoints = {stop({45.119, -30.035})};
+        const RouteResult route = PackageRouting(map).calculate({.request = request}, nullptr).route;
+        QCOMPARE(route.status, RouteStatus::NotFound);
+        QVERIFY(route.segments.empty() && !route.startReverse);
+        QCOMPARE(route.error, "There is no route in this direction, and you can't turn around here.");
+    }
+
+    /** The map is switched off, deleted or replaced while the vehicle drives on the route */
+    void mapIsTakenAway() {
+        const GeoCoord on_the_way{45.2985, -29.9000}, elsewhere{45.2950, -29.9040};
+        Map map = openWest();
+        const MapCollection maps({map});
+        Car car(maps, m_car);
+        car.start(south, 0, {north});
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        /* the driver doesn't lose his way */
+        map.setActive(false);
+        car.drive(on_the_way, 0);
+        car.drive({45.2990, -29.9000}, 0);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().progress.onRoute && car.state().error.isEmpty());
+        const QString off = "The map 'West' is switched off. Switch it on in the settings.";
+        /* other costs are no reason to lose it either, but the driver should know that they aren't used */
+        const RouteOptions paved{.avoid = RoadKind::Unpaved};
+        car.router.setOptions(paved, false);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+        QCOMPARE(car.state().error, off);
+        /* he gets to know at once that he has left it */
+        for (int i = 0; i < 3; i++) car.drive(elsewhere, 270);
+        QVERIFY(car.state().lost);
+        QCOMPARE(car.state().error, off);
+        car.router.setTrafficPenalties({{.item = route->segments.back().item, .delay = 100}}, false);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().lost);
+        map.setActive(true);
+        car.router.mapSwitched();
+        QTRY_VERIFY(!car.state().lost);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QCOMPARE(car.state().error, QString());
+        QVERIFY(!car.state().outdated);
+        QVERIFY(car.router.result()->options == paved);
+
+        car.start(south, 0, {north});
+        const std::shared_ptr<const RouteResult> old = car.router.result();
+        car.use({});
+        QVERIFY(car.state().outdated && !car.state().lost);
+        car.drive(on_the_way, 0);
+        QCOMPARE(car.router.result(), old);
+        QVERIFY(car.state().progress.onRoute);
+
+        car.use(MapCollection({openWest()}));
+        QVERIFY(!car.state().outdated);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result() != old);
+        QVERIFY(car.state().progress.onRoute);
+    }
+
+    /** The same with a stop: the driver still wants to go on after it */
+    void mapIsSwitchedOffBeforeAStop() {
+        Map map = openWest();
+        Car car(MapCollection({map}), m_car);
+        car.start(south, 0, {hill, high});
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        map.setActive(false);
+        car.router.mapSwitched();
+        QCOMPARE(car.follow(*route), 1);
+        car.router.removeWaypoint(false);
+        QCOMPARE(car.router.destinationCount(), 1);
+        QVERIFY(car.router.hasPath());
+        QVERIFY(car.state().outdated && !car.state().lost);
+        QCOMPARE(car.state().error, "The map 'West' is switched off. Switch it on in the settings.");
+        QCOMPARE(car.router.result()->segments.back().item, route->segments.back().item);
+        QCOMPARE(car.follow(*route), 2);
+    }
+
+    /** Something has changed while there was no route from the vehicle. It counts as soon as there is one. */
+    void remembersTheOptions() {
+        Car car(MapCollection({openWest()}), m_car);
+        car.start(south, 0, {north});
+        const std::shared_ptr<const RouteResult> last = car.router.result();
+        for (int i = 0; i < 20; i++) car.drive({45.3, -29.875 + i * 0.0003}, 90);
+        QVERIFY(car.state().lost);
+        const RouteOptions paved{.avoid = RoadKind::Unpaved};
+        car.router.setOptions(paved, false);
+        QVERIFY(car.state().lost);
+        QCOMPARE(car.router.result(), last);
+        for (const double north : {45.2971, 45.2972, 45.2973}) car.drive({north, -29.9}, 0);
+        QVERIFY(!car.state().lost && !car.state().outdated);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->options == paved);
     }
 
     /** The router and the navigation don't know where the route comes from */
