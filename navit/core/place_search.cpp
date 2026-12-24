@@ -285,10 +285,11 @@ class Search {
         }
         while (true) {
             const std::vector<TextEnd> ends = endsOf(m_text, longest);
-            const auto region = std::ranges::find_if(ends, [&](const TextEnd &end) {
+            /* the longest one: "Great Britain" and not only "Britain" */
+            const auto region = std::find_if(ends.rbegin(), ends.rend(), [&](const TextEnd &end) {
                 return !end.words.isEmpty() && std::ranges::find(names, end.words) != names.end();
             });
-            if (region == ends.end()) return is_town;
+            if (region == ends.rend()) return is_town;
             const QStringView shorter = withoutNear(m_text.first(region->begin), m_words);
             const QStringList before = normalised_words(shorter);
             if (before.isEmpty() || m_words.small_words.contains(before.last())) return is_town;

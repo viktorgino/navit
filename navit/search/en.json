@@ -52,6 +52,13 @@
   "open_now": ["open now", "now open", "open", "currently open"],
   "always_open": ["24 hours", "24 hour", "24h", "24/7", "24hr", "24hrs", "open 24 hours", "open all night"],
   "streets": ["avenue", "ave", "close", "court", "crescent", "drive", "gardens", "grove", "hill", "lane", "ln", "mews", "parade", "place", "rd", "rise", "road", "row", "square", "street", "terrace", "view", "walk", "way"],
+  "countries": {
+    "AE": ["UAE", "Emirates"],
+    "CZ": ["Czechia"],
+    "GB": ["UK", "Great Britain", "Britain"],
+    "NL": ["Holland"],
+    "US": ["USA", "United States of America", "America"]
+  },
   "units": ["flat", "apartment", "apt", "unit", "suite", "room"],
   "categories": {
     "fuel": ["fuel", "petrol", "petrol station", "petrol stations", "gas station", "gas stations", "filling station", "service station", "fuel station", "diesel", "garage"],

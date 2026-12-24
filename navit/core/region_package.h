@@ -84,7 +84,10 @@ struct RegionPackage {
 
     QString region;                   /**< An id like `gb-wls`, the same one for all builds */
     std::map<QString, QString> names; /**< By language (BCP 47), there is always an English one */
-    qint64 build = 0;                 /**< A higher one is newer */
+    /* For the search. They can be empty, and what isn't a code is left out: a package without them is still useful. */
+    QStringList languages; /**< The ones that its names are in (BCP 47), the main one first */
+    QStringList countries; /**< ISO 3166-1 alpha 2 */
+    qint64 build = 0;      /**< A higher one is newer */
     /** Whether its tiles have everything in their square, also beyond the border. Otherwise the ones at the border lack
      * what is on the other side. */
     bool complete = false;

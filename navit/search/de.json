@@ -26,6 +26,12 @@
   "open_now": ["jetzt geöffnet", "geöffnet", "jetzt offen", "gerade geöffnet", "offen"],
   "always_open": ["24 stunden", "24 stunden geöffnet", "24h", "rund um die uhr"],
   "streets": ["allee", "gasse", "platz", "ring", "str", "straße", "weg"],
+  "countries": {
+    "CZ": ["Tschechien"],
+    "GB": ["Großbritannien", "UK"],
+    "NL": ["Holland"],
+    "US": ["USA", "Vereinigte Staaten von Amerika", "Amerika"]
+  },
   "units": ["wohnung", "whg", "zimmer", "top"],
   "categories": {
     "fuel": ["tankstelle", "tankstellen", "tanken", "benzin", "diesel"],

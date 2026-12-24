@@ -128,6 +128,10 @@ Field                          Meaning
 ``version``                    ``1.0``. Any 1.x is read, but no other major version.
 ``region``                     An id like ``gb-wls``, with small letters, digits and ``-``. All builds have the same one.
 ``name``                       Its name by language, like ``{"en": "Wales", "cy": "Cymru"}``. ``en`` has to be there.
+``languages``                  The languages that names in the package have, like ``["en", "cy"]``. The search uses its
+                               words for them. Can be left out.
+``countries``                  Codes like ``["GB"]``, for the postcodes and because people write the country behind an
+                               address. Can be left out.
 ``build``                      The date of the data and two more digits, like ``2026110101``
 ``min_navit``                  The oldest version of Navit that can use it, like ``0.6.0``
 ``edge``                       ``complete`` or ``cut``, see above

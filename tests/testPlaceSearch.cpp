@@ -652,6 +652,13 @@ class TestPlaceSearch : public QObject {
             QCOMPARE(describe(results, 1), QStringList{"Millford | Eastshire"});
             QCOMPARE(results.corrected_text, QString());
         }
+        /* one name can be the end of another one */
+        map.region_names = {QStringLiteral("Britain"), QStringLiteral("Great Britain")};
+        for (const char *text : {"millford britain", "millford, great britain", "millford great britain, britain"}) {
+            const PlaceResults results = find(text);
+            QCOMPARE(describe(results, 1), QStringList{"Millford | Eastshire"});
+            QCOMPARE(results.corrected_text, QString());
+        }
         /* a region that is called like its largest town */
         map.region_names = {QStringLiteral("Millford")};
         QCOMPARE(find("petrol station in millford").category->place, "Millford");
