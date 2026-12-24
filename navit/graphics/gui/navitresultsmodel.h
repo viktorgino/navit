@@ -1,0 +1,212 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include <QAbstractListModel>
+#include <QPoint>
+#include <QPointer>
+#include <QTimer>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+
+#include "navitcontroller.h"
+#include "placefinder.h"
+
+/**
+ * @brief Everything that is found for the text in the search field, the best one is the first
+ *
+ * The old rows stay until all of the new ones are there, and a place that is in both keeps its row and its id. So use
+ * the id for what the user does with a row, and not its index. If the text means a category, the first row is the one
+ * for the list of all its places.
+ */
+class NavitResultsModel : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("It belongs to the SearchController")
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    /** Whether there is a map that can be searched like this. The others only have the search step by step. */
+    Q_PROPERTY(bool available READ isAvailable NOTIFY availableChanged)
+    /** What the user has typed. The search starts when it hasn't changed for a moment. */
+    Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
+    /** The search takes so long that the user should see it */
+    Q_PROPERTY(bool searching READ isSearching NOTIFY searchingChanged)
+    /** The text that the rows are for, empty if there was no search yet. Nothing was found if there are no rows then.
+     */
+    Q_PROPERTY(QString searchedText READ searchedText NOTIFY resultsChanged)
+    /** What was searched instead, because there is nothing with all the words. Empty if it was the text of the user. */
+    Q_PROPERTY(QString correctedText READ correctedText NOTIFY resultsChanged)
+    /** `Results for "..."` with the #correctedText, for the user. It doesn't say why, words can also be missing. */
+    Q_PROPERTY(QString correctionTitle READ correctionTitle NOTIFY titlesChanged)
+    /** The title of the category that the text means, like "Petrol stations near Tenby". Empty if there is none. */
+    Q_PROPERTY(QString category READ category NOTIFY titlesChanged)
+    /** The names of the maps that were searched, and of the ones that can't be read */
+    Q_PROPERTY(QStringList searchedRegions READ searchedRegions NOTIFY resultsChanged)
+    Q_PROPERTY(QStringList failedRegions READ failedRegions NOTIFY resultsChanged)
+    /** See DrivingState::reduced. There are only a few rows then, nothing can be typed and a tap shows the route. */
+    Q_PROPERTY(bool reduced READ isReduced WRITE setReduced NOTIFY reducedChanged)
+    /** Some rows are missing because of #reduced */
+    Q_PROPERTY(bool cut READ isCut NOTIFY cutChanged)
+    /**
+     * There is a finger on a row, or the menu of a row is open. New results wait until that is over, so that nothing
+     * moves under the finger. It ends by itself when the text is emptied.
+     */
+    Q_PROPERTY(bool held READ isHeld WRITE setHeld NOTIFY heldChanged)
+
+   public:
+    enum Roles {
+        IdRole = Qt::UserRole + 1, /**< `rowId`, for open() and so on */
+        KindRole,
+        IconRole,
+        NameRole,
+        DetailRole,     /**< The second line, see place_detail() */
+        DistanceRole,   /**< Like "3.4 km", empty if it isn't known */
+        CanNavigateRole /**< Whether there should be a button for navigate() beside the row */
+    };
+    enum Kind { Town, Street, House, Postcode, Poi, Coordinates, Saved, Category };
+    Q_ENUM(Kind)
+
+    explicit NavitResultsModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
+    /** Without one nothing is #available */
+    void setFinder(std::unique_ptr<PlaceFinder> finder);
+
+    bool isAvailable() const { return m_available; }
+    QString text() const { return m_text; }
+    void setText(const QString &text);
+    bool isSearching() const { return m_searching; }
+    QString searchedText() const { return m_results.text; }
+    QString correctedText() const { return m_results.corrected_text; }
+    QString correctionTitle() const;
+    QString category() const;
+    QStringList searchedRegions() const { return m_results.searched; }
+    QStringList failedRegions() const { return m_results.failed; }
+    bool isReduced() const { return m_reduced; }
+    void setReduced(bool reduced);
+    bool isCut() const { return m_rows.size() < m_results.rows.size(); }
+    bool isHeld() const { return m_held; }
+    void setHeld(bool held);
+
+   public slots:
+    /** The search field opens: read what the first search needs, it would have to wait for a slow disk otherwise */
+    void prepare();
+    /** Forget the text and the results */
+    void reset();
+    /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
+     * uses another language and other units. */
+    void updateTexts();
+
+    /* What the user does with a row. Nothing happens if there is no row with this id any more. */
+    /** Show the card of the place, or the list of the category. A driver gets the route at once. */
+    void open(int id);
+    /** Show the route */
+    void navigate(int id);
+    void addStop(int id);
+
+   signals:
+    void navitChanged();
+    void availableChanged();
+    void textChanged();
+    void searchingChanged();
+    void resultsChanged();
+    void titlesChanged(); /**< Of what was found, also if it is only another language */
+    void reducedChanged();
+    void cutChanged();
+    void heldChanged();
+    /**
+     * @brief A list has to go back to its first row now
+     *
+     * The rows are about to be the ones for another text, or most of them will be new. The list would stay at a row
+     * that isn't important any more, or at the end if there is none of the old ones. It comes before the rows change: a
+     * list that is at the beginning stays there, and doesn't have to make all of its new rows at once. It doesn't come
+     * if only some rows are different for the same text, the user can go on reading then.
+     */
+    void topRequested();
+    /** The user wants to see a place on the map. If it is only a position there is no label. */
+    void placeRequested(QPoint coordinate, const QString &label);
+    /**
+     * @brief The user wants to see all places of a category
+     *
+     * @param ids See SearchCategory::id. Usually one, but a "garage" sells petrol or repairs cars.
+     * @param center Of the map, the closest ones to it are the first
+     * @param title For the list, see #category
+     */
+    void categoryRequested(const QStringList &ids, QPoint center, const QString &title);
+
+   private slots:
+    void search();
+
+   private:
+    struct Row {
+        int id = 0;
+        std::optional<FoundPlace> place; /**< Nothing for the row of the category */
+        QUrl icon;
+        /* they depend on the language, the units, the vehicle and #reduced, see describe() */
+        QString name;
+        QString detail;
+        QString distance;
+        bool can_navigate = false;
+
+        Kind kind() const { return place ? static_cast<Kind>(place->kind) : Category; }
+    };
+    /** What was found for a text */
+    struct Results {
+        QString text;
+        std::vector<Row> rows; /**< All of them, also what a driver doesn't see */
+        std::optional<PlaceResults::Category> category;
+        QString corrected_text;
+        QStringList searched;
+        QStringList failed;
+    };
+
+    QPointer<NavitController> m_navit;
+    std::unique_ptr<PlaceFinder> m_finder;
+    QString m_text;
+    Results m_results;
+    std::vector<Row> m_rows; /**< What is shown of the #m_results */
+    int m_next_id = 1;
+    bool m_available = false;
+    bool m_searching = false;
+    bool m_reduced = false;
+    bool m_held = false;
+
+    /* the search that runs */
+    QTimer m_delay;                        /**< Until it starts */
+    QTimer m_patience;                     /**< Until the user sees that it takes long */
+    int m_number = 0;                      /**< The last one */
+    bool m_running = false;                /**< It has no result yet */
+    bool m_prepared = false;               /**< prepare() was called, and nothing was reset since then */
+    std::vector<MapId> m_searched_maps;    /**< The ones of the last search */
+    qsizetype m_favourites = 0;            /**< How many of its saved places are favourites, the others are recent */
+    std::optional<PlaceResults> m_waiting; /**< Its result, while the rows are #held */
+
+    /* for the distances */
+    std::optional<GeoCoord> m_vehicle;
+    bool m_has_center = false; /**< Whether the last search knew where the user is, or what he looks at */
+
+    void stopSearch();
+    void updateMaps();
+    std::vector<Map> maps() const;
+    TextRequest request();
+    void addResults(int number, const PlaceResults &results);
+    void showResults(const PlaceResults &results);
+    void showWaiting();
+    void clear();
+    void setSearching(bool searching);
+    void setResults(Results results);
+
+    void describe(Row &row) const;
+    QUrl iconOf(const FoundPlace &place) const;
+    static bool isSamePlace(const Row &a, const Row &b);
+    void updateRows();
+    void replaceRow(std::size_t index, const Row &row);
+    static QVariant value(const Row &row, int role);
+    std::optional<Row> find(int id) const;
+};

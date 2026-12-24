@@ -2724,6 +2724,440 @@ msgstr "Tankstelle"
 msgid "Car Park"
 msgstr "Parkplatz"
 
+#. The results of the search: "Petrol stations near Tenby"
+msgid "%1 near %2"
+msgstr "%1 in der Nähe von %2"
+
+#. "Petrol stations nearby"
+msgid "%1 nearby"
+msgstr "%1 in der Nähe"
+
+#. %1 is latitude and longitude
+msgid "Place at %1"
+msgstr "Ort bei %1"
+
+#. The map doesn't have this house number in the street
+msgid "No number %1"
+msgstr "Keine Nummer %1"
+
+#. The position of a house or a postcode
+msgid "Approximate"
+msgstr "Ungefähr"
+
+#. Some words of the text were left out
+msgid "Results for \"%1\""
+msgstr "Ergebnisse für „%1“"
+
+#. What a result of the search is
+msgid "Village"
+msgstr "Dorf"
+
+msgid "Hamlet"
+msgstr "Weiler"
+
+msgid "Suburb"
+msgstr "Stadtteil"
+
+msgid "Neighbourhood"
+msgstr "Viertel"
+
+msgid "Locality"
+msgstr "Flur"
+
+msgid "Farm"
+msgstr "Hof"
+
+msgid "Island"
+msgstr "Insel"
+
+msgid "Square"
+msgstr "Platz"
+
+msgid "County"
+msgstr "Landkreis"
+
+msgid "Airport"
+msgstr "Flughafen"
+
+msgid "Cash machine"
+msgstr "Geldautomat"
+
+msgid "Bar"
+msgstr "Bar"
+
+msgid "Bus station"
+msgstr "Busbahnhof"
+
+msgid "Café"
+msgstr "Café"
+
+msgid "Car rental"
+msgstr "Autovermietung"
+
+msgid "Car wash"
+msgstr "Autowäsche"
+
+msgid "Charging station"
+msgstr "Ladestation"
+
+msgid "Clinic"
+msgstr "Klinik"
+
+msgid "College"
+msgstr "Hochschule"
+
+msgid "Community centre"
+msgstr "Gemeindezentrum"
+
+msgid "Dentist"
+msgstr "Zahnarzt"
+
+msgid "Doctor"
+msgstr "Arzt"
+
+msgid "Fast food"
+msgstr "Schnellimbiss"
+
+msgid "Ferry terminal"
+msgstr "Fähranleger"
+
+msgid "Fire station"
+msgstr "Feuerwehr"
+
+msgid "Food court"
+msgstr "Imbissmeile"
+
+msgid "Petrol station"
+msgstr "Tankstelle"
+
+msgid "Cemetery"
+msgstr "Friedhof"
+
+msgid "Ice cream"
+msgstr "Eisdiele"
+
+msgid "Kindergarten"
+msgstr "Kindergarten"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "Nightclub"
+msgstr "Nachtclub"
+
+msgid "Car park"
+msgstr "Parkplatz"
+
+msgid "Place of worship"
+msgstr "Gotteshaus"
+
+msgid "Post office"
+msgstr "Post"
+
+msgid "Pub"
+msgstr "Kneipe"
+
+msgid "Recycling"
+msgstr "Wertstoffe"
+
+msgid "Theatre"
+msgstr "Theater"
+
+msgid "Toilets"
+msgstr "Toiletten"
+
+msgid "Town hall"
+msgstr "Rathaus"
+
+msgid "University"
+msgstr "Universität"
+
+msgid "Vet"
+msgstr "Tierarzt"
+
+msgid "Junction"
+msgstr "Anschlussstelle"
+
+msgid "Archaeological site"
+msgstr "Ausgrabungsstätte"
+
+msgid "Castle"
+msgstr "Burg oder Schloss"
+
+msgid "Memorial"
+msgstr "Gedenkstätte"
+
+msgid "Monument"
+msgstr "Denkmal"
+
+msgid "Ruins"
+msgstr "Ruine"
+
+msgid "Gym"
+msgstr "Fitnessstudio"
+
+msgid "Garden"
+msgstr "Garten"
+
+msgid "Golf course"
+msgstr "Golfplatz"
+
+msgid "Marina"
+msgstr "Jachthafen"
+
+msgid "Nature reserve"
+msgstr "Naturschutzgebiet"
+
+msgid "Park"
+msgstr "Park"
+
+msgid "Sports field"
+msgstr "Sportplatz"
+
+msgid "Playground"
+msgstr "Spielplatz"
+
+msgid "Sports centre"
+msgstr "Sportzentrum"
+
+msgid "Stadium"
+msgstr "Stadion"
+
+msgid "Swimming pool"
+msgstr "Schwimmbad"
+
+msgid "Bay"
+msgstr "Bucht"
+
+msgid "Beach"
+msgstr "Strand"
+
+msgid "Cave"
+msgstr "Höhle"
+
+msgid "Mountain"
+msgstr "Berg"
+
+msgid "Bakery"
+msgstr "Bäckerei"
+
+msgid "Beauty salon"
+msgstr "Kosmetikstudio"
+
+msgid "Bicycle shop"
+msgstr "Fahrradladen"
+
+msgid "Bookshop"
+msgstr "Buchhandlung"
+
+msgid "Butcher"
+msgstr "Metzgerei"
+
+msgid "Car dealer"
+msgstr "Autohaus"
+
+msgid "Car repair"
+msgstr "Autowerkstatt"
+
+msgid "Charity shop"
+msgstr "Secondhandladen"
+
+msgid "Chemist"
+msgstr "Drogerie"
+
+msgid "Clothes"
+msgstr "Kleidung"
+
+msgid "Convenience store"
+msgstr "Lebensmittelladen"
+
+msgid "Department store"
+msgstr "Kaufhaus"
+
+msgid "DIY store"
+msgstr "Baumarkt"
+
+msgid "Florist"
+msgstr "Blumenladen"
+
+msgid "Furniture"
+msgstr "Möbelhaus"
+
+msgid "Garden centre"
+msgstr "Gartencenter"
+
+msgid "Hairdresser"
+msgstr "Friseur"
+
+msgid "Laundry"
+msgstr "Wäscherei"
+
+msgid "Shopping centre"
+msgstr "Einkaufszentrum"
+
+msgid "Optician"
+msgstr "Optiker"
+
+msgid "Shoes"
+msgstr "Schuhe"
+
+msgid "Supermarket"
+msgstr "Supermarkt"
+
+msgid "Holiday home"
+msgstr "Ferienwohnung"
+
+msgid "Attraction"
+msgstr "Sehenswürdigkeit"
+
+msgid "Campsite"
+msgstr "Campingplatz"
+
+msgid "Caravan site"
+msgstr "Wohnmobilstellplatz"
+
+msgid "Gallery"
+msgstr "Galerie"
+
+msgid "Guest house"
+msgstr "Pension"
+
+msgid "Hostel"
+msgstr "Hostel"
+
+msgid "Tourist information"
+msgstr "Touristeninformation"
+
+msgid "Motel"
+msgstr "Motel"
+
+msgid "Museum"
+msgstr "Museum"
+
+msgid "Picnic site"
+msgstr "Picknickplatz"
+
+msgid "Viewpoint"
+msgstr "Aussichtspunkt"
+
+msgid "Zoo"
+msgstr "Zoo"
+
+msgid "Shop"
+msgstr "Geschäft"
+
+msgid "Office"
+msgstr "Büro"
+
+msgid "Place"
+msgstr "Ort"
+
+#. The categories of the search
+msgid "Petrol stations"
+msgstr "Tankstellen"
+
+msgid "Charging stations"
+msgstr "Ladestationen"
+
+msgid "Car parks"
+msgstr "Parkplätze"
+
+msgid "Places to eat"
+msgstr "Essen"
+
+msgid "Hotels"
+msgstr "Hotels"
+
+msgid "Hospitals"
+msgstr "Krankenhäuser"
+
+msgid "Pharmacies"
+msgstr "Apotheken"
+
+msgid "Supermarkets"
+msgstr "Supermärkte"
+
+msgid "Cash machines"
+msgstr "Geldautomaten"
+
+msgid "Restaurants"
+msgstr "Restaurants"
+
+msgid "Cafés"
+msgstr "Cafés"
+
+msgid "Pubs"
+msgstr "Kneipen"
+
+msgid "Guest houses"
+msgstr "Pensionen"
+
+msgid "Hostels"
+msgstr "Hostels"
+
+msgid "Campsites"
+msgstr "Campingplätze"
+
+msgid "Caravan sites"
+msgstr "Wohnmobilstellplätze"
+
+msgid "Convenience stores"
+msgstr "Lebensmittelläden"
+
+msgid "Bakeries"
+msgstr "Bäckereien"
+
+msgid "Doctors"
+msgstr "Ärzte"
+
+msgid "Dentists"
+msgstr "Zahnärzte"
+
+msgid "Vets"
+msgstr "Tierärzte"
+
+msgid "Police stations"
+msgstr "Polizeistationen"
+
+msgid "Banks"
+msgstr "Banken"
+
+msgid "Post offices"
+msgstr "Postfilialen"
+
+msgid "Car repairs"
+msgstr "Autowerkstätten"
+
+msgid "Car washes"
+msgstr "Autowaschanlagen"
+
+msgid "Car rentals"
+msgstr "Autovermietungen"
+
+msgid "Train stations"
+msgstr "Bahnhöfe"
+
+msgid "Bus stations"
+msgstr "Busbahnhöfe"
+
+msgid "Castles"
+msgstr "Burgen und Schlösser"
+
+msgid "Museums"
+msgstr "Museen"
+
+msgid "Beaches"
+msgstr "Strände"
+
+msgid "Playgrounds"
+msgstr "Spielplätze"
+
+msgid "Libraries"
+msgstr "Bibliotheken"
+
+msgid "Cinemas"
+msgstr "Kinos"
+
 #. While the vehicle drives
 msgid "Available when parked"
 msgstr "Im Stand verfügbar"

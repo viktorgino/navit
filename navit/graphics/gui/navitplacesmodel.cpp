@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "core/geometry.h"
+#include "core/place_texts.h"
 #include "navithelper.h"
 
 QHash<int, QByteArray> NavitPlacesModel::roleNames() const {
@@ -13,24 +14,13 @@ QHash<int, QByteArray> NavitPlacesModel::roleNames() const {
     };
 }
 
-/** The end of the name in a label like "Zoo, Park Street 7, Town". There has to be a letter in it, so that a number of
- * a house and the first half of a position aren't names. */
-static qsizetype name_length(const QString &label) {
-    const auto letter = std::ranges::find_if(label, [](QChar c) { return c.isLetter(); });
-    const qsizetype comma = label.indexOf(',', letter - label.begin());
-    return comma < 0 ? label.size() : comma;
-}
-
 QVariant NavitPlacesModel::data(const QModelIndex &index, int role) const {
     if (!isValid(index.row())) return {};
     if (role == LabelRole) return m_places[index.row()].label;
     if (role == CoordinatesRole) return coordinate(index.row());
     if (role == DistanceRole) return distance(index.row());
-    if (role == NameRole || role == DetailRole) {
-        const QString &label = m_places[index.row()].label;
-        const qsizetype length = name_length(label);
-        return (role == NameRole ? label.left(length) : label.mid(length + 1)).trimmed();
-    }
+    if (role == NameRole) return split_label(m_places[index.row()].label).first;
+    if (role == DetailRole) return split_label(m_places[index.row()].label).second;
     return {};
 }
 
