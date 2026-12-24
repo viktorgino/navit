@@ -130,6 +130,7 @@ class MapView {
 /** What is different in two images of the same size */
 struct Difference {
     int pixels = 0;
+    int largest = 0;  /**< Of one colour of a pixel, from 0 to 255 */
     int strong = 0;   /**< Not only slightly */
     int surfaces = 0; /**< The strong ones where neither image has an edge */
 
@@ -139,10 +140,10 @@ struct Difference {
                 const QRgb p = a.pixel(x, y), q = b.pixel(x, y);
                 if (p == q) continue;
                 pixels++;
-                if (std::max(
-                        {std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)),
-                         std::abs(qBlue(p) - qBlue(q))}) <= 16)
-                    continue;
+                const int size = std::max(
+                    {std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)), std::abs(qBlue(p) - qBlue(q))});
+                largest = std::max(largest, size);
+                if (size <= 16) continue;
                 strong++;
                 surfaces += !isEdge(a, x, y) && !isEdge(b, x, y);
             }
@@ -159,6 +160,21 @@ struct Difference {
         return false;
     }
 };
+
+/**
+ * @brief Whether two views with tiles of their own show the same
+ *
+ * The tiles don't always arrive in the same order. Sometimes some pixels at the edges of buildings are different by 1
+ * of 255 then, in 1 to 19 of 2 million pixels with Direct3D 11. Nobody can see that.
+ *
+ * @return What is different, empty if it is the same
+ */
+QString difference_of_views(const QImage &a, const QImage &b) {
+    if (a.size() != b.size()) return "the size";
+    const Difference difference(a, b);
+    if (difference.largest <= 1 && difference.pixels <= a.width() * a.height() / 10'000) return {};
+    return QString("%1 pixels, by up to %2").arg(difference.pixels).arg(difference.largest);
+}
 
 /**
  * The whole view of the map with a generated town, as the program shows it. There is no need for a real map or a
@@ -385,7 +401,7 @@ class TestMapView : public QObject {
         QVERIFY(!offscreen->isChanged());
         const std::unique_ptr<OffscreenView> fresh = createView(*gpu, view_size);
         QVERIFY(fresh && MapView(fresh->item()).show(center_place));
-        QCOMPARE(night, fresh->grab());
+        QCOMPARE(difference_of_views(night, fresh->grab()), QString());
 
         /* the ground, the buildings, the route, the fog and the background are all at the same point between both */
         QVERIFY(images.size() >= 3);
@@ -491,7 +507,7 @@ class TestMapView : public QObject {
             QVERIFY(fresh && MapView(fresh->item()).show(center_place));
             const QImage image = resized->grab();
             QVERIFY(view.isRouteIn(image));
-            QCOMPARE(image, fresh->grab());
+            QCOMPARE(difference_of_views(image, fresh->grab()), QString());
         }
         /* an item without a size isn't drawn, but it has to come back */
         QVERIFY(resized->resize(view_size) && view.show(center_place));
@@ -500,7 +516,7 @@ class TestMapView : public QObject {
         QVERIFY(!view.isRouteIn(resized->grab()));
         resized->item()->setSize(view_size);
         QVERIFY(view.show(center_place));
-        QCOMPARE(resized->grab(), expected);
+        QCOMPARE(difference_of_views(resized->grab(), expected), QString());
     }
 
     void hardwareCanChange_data() { Gpu::addApis(); }
@@ -519,7 +535,7 @@ class TestMapView : public QObject {
             gpu.reset();
             gpu = Gpu::createForQuick(api);
             QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
-            QCOMPARE(offscreen->grab(), expected);
+            QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
         }
         offscreen->releaseHardware();
     }
@@ -549,7 +565,7 @@ class TestMapView : public QObject {
         QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
         offscreen->item()->setProperty("smoothEdges", true);
         QVERIFY(view.show(center_place));
-        QCOMPARE(offscreen->grab(), expected);
+        QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
         offscreen->releaseHardware();
     }
 #endif
