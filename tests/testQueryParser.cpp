@@ -47,6 +47,7 @@ QString toText(const QueryReading &reading) {
     if (reading.postcode) ret << QStringLiteral("in %1/%2").arg(reading.postcode->code).arg(reading.postcode->length);
     if (reading.open_now) ret << QStringLiteral("open now");
     if (reading.always_open) ret << QStringLiteral("always open");
+    if (reading.is_unlikely) ret << QStringLiteral("unlikely");
     if (reading.leaves_words_out) ret << QStringLiteral("partly");
     return ret.join(' ');
 }
@@ -153,15 +154,16 @@ class TestQueryParser : public QObject {
         /* still being typed */
         add("petrol sta", {"category fuel", "name [petrol sta*]"});
         add("tenby petrol sta", {"category fuel [tenby]", "name [tenby petrol sta*]"});
-        add("superm", {"name [superm*]", "category supermarket"});
+        add("superm", {"name [superm*]", "category supermarket unlikely"});
         add("superm ", {"name [superm]"});
         add("su", {"name [su*]"});
         /* these are names more often */
-        add("station road", {"name [station road*]", "category train_station"});
-        add("station road cardiff", {"name [station road cardiff*]", "category train_station [road cardiff*]"});
+        add("station road", {"name [station road*]", "category train_station unlikely"});
+        add("station road cardiff",
+            {"name [station road cardiff*]", "category train_station [road cardiff*] unlikely"});
         add("12 station road", {"address 12 [station road*]", "name [12 station road*]"});
-        add("ffordd y castell", {"name [ffordd y castell*]", "category castle"});
-        add("the fuel station", {"name [the fuel station*]", "category fuel"});
+        add("ffordd y castell", {"name [ffordd y castell*]", "category castle unlikely"});
+        add("the fuel station", {"name [the fuel station*]", "category fuel unlikely"});
 
         /* only what is open */
         add("supermarket open now",

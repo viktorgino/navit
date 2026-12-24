@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QRegularExpression>
+#include <QRandomGenerator>
 #include <QTest>
 
 #include "core/text_normaliser.h"
@@ -73,6 +74,17 @@ class TestTextNormaliser : public QObject {
         QVERIFY(count > 80);
         file.close();
         MapFixture::compareWithGolden(lines, name);
+    }
+
+    /** Texts with only ASCII characters take a shorter way. The other one is taken because of the sign at the end. */
+    void simpleCharacters() {
+        QRandomGenerator random(1);
+        for (int i = 0; i < 5000; i++) {
+            QString text(random.bounded(30), QChar());
+            for (QChar &c : text) c = QChar(random.bounded(0x80));
+            QCOMPARE(normalised_words(text), normalised_words(text + QChar(0x2022)));
+        }
+        QCOMPARE(normalised_words(QString(1500, 'A')), QStringList{QString(1000, 'a')});
     }
 
     /** Finds a version of Qt with other rules. The file has a hash for each 4096 characters. */

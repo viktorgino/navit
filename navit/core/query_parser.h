@@ -63,6 +63,8 @@ struct QueryReading {
     /* only the places that are open */
     bool open_now = false;
     bool always_open = false;
+    /** Of a category: a name with these words is more likely, like for "station road" or "the fuel station" */
+    bool is_unlikely = false;
     /** The reading ignores a part of the text, like "flat 2", or all but the first line of an address. A result that
      * has all of it is better. */
     bool leaves_words_out = false;

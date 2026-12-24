@@ -467,6 +467,7 @@ class Parser {
             reading.place = wordsOf(rest);
             reading.place_is_sure |= rest.empty() && (near_me || (phrase.is_complete && size == phrase.range.count));
             if (reading.place_is_sure) is_likely = true;
+            reading.is_unlikely = !is_likely;
             (is_likely ? ret.first : ret.second).push_back(std::move(reading));
         }
         return ret;

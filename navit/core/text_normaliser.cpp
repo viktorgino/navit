@@ -160,9 +160,30 @@ void appendWord(QStringList &words, std::u32string_view word) {
     }
 }
 
+/** The same as below for a text with only ASCII characters, which most names are, but several times as fast */
+QStringList simpleWords(QStringView text) {
+    QStringList ret;
+    QString word;
+    for (const QChar c : text) {
+        if (c == u'\'' || c == u'`') continue;
+        if (c.isLetterOrNumber()) {
+            word += c.toLower();
+        }
+        else if (!word.isEmpty()) {
+            ret += word;
+            word.clear();
+        }
+    }
+    if (!word.isEmpty()) ret += word;
+    return ret;
+}
+
 }  // namespace
 
 QStringList normalised_words(QStringView text) {
+    if (const QStringView used = text.first(std::min(text.size(), max_length));
+        std::ranges::all_of(used, [](QChar c) { return c.unicode() < 0x80; }))
+        return simpleWords(used);
     const QString decomposed = knownCharacters(text.first(std::min(text.size(), max_length)))
                                    .normalized(QString::NormalizationForm_KD)
                                    .toCaseFolded();

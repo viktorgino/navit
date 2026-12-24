@@ -94,6 +94,8 @@ add_library(
     core/routing_backend.h
     core/sea_merger.h
     core/sea_merger.cpp
+    core/search_ranking.h
+    core/search_ranking.cpp
     core/search_service.cpp
     core/search_words.h
     core/search_words.cpp
