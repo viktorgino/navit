@@ -14,7 +14,7 @@
   "always_open": ["24 awr", "ar agor 24 awr"],
   "streets": ["clos", "ffordd", "heol", "lôn", "rhes", "rhodfa", "stryd"],
   "countries": {
-    "GB": ["Prydain Fawr", "Prydain", "Deyrnas Unedig", "DU"]
+    "GB": ["Prydain Fawr", "Prydain", "Deyrnas Unedig"]
   },
   "units": ["fflat", "uned", "ystafell"],
   "categories": {

@@ -330,6 +330,33 @@ class TestTextSearch : public QObject {
         QCOMPARE(names_of_region(unknown, words), (QStringList{"Somewhere", "ZZ"}));
     }
 
+    /** Many countries have a code with a single letter for their cars. "12 a" is a house, and not number 12 in Austria.
+     */
+    void letterOfAHouseNumber() {
+        for (const auto &[country, number] :
+             {std::pair("AT", "12 a"), std::pair("DE", "12 d"), std::pair("FR", "12 f")}) {
+            const Region region;
+            region.package->countries = {country};
+            const QString in_map = QString(number).remove(' ');
+            WatchedIndex::Entry &street = region.index().add(
+                {.type = PlaceIndex::Type::Street,
+                 .names = {"Long Road"},
+                 .town = "Westport",
+                 .town_id = 1,
+                 .context = {"Westport"},
+                 .position = harbour,
+                 .has_numbers = true});
+            street.houses = {{.number = "12", .position = harbour}, {.number = in_map, .position = harbour}};
+            for (const char *text : {"long road %1", "westport, long road %1", "long road %1, westport, %2"}) {
+                const QString typed = QString(text).replace("%1", number).replace("%2", country);
+                const auto results = search({region.map()}, typed);
+                QVERIFY2(results && !results->places.empty(), qPrintable(typed));
+                QCOMPARE(results->places[0].address.house_number, in_map);
+                QCOMPARE(results->corrected_text, QString());
+            }
+        }
+    }
+
     /** The words are read once, and again for another language */
     void languageChanges() {
         const Region region;

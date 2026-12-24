@@ -16,7 +16,8 @@ QStringList names_of_region(const RegionPackage &package, const SearchWords &wor
     for (const QString &code : package.countries) {
         ret += code;
         if (const Country *country = find_country(code.toStdString())) {
-            for (const std::string_view name : {country->iso3, country->car, country->name})
+            /* not the one of its cars: many of them are a single letter, like the end of "Hauptstraße 12 a" */
+            for (const std::string_view name : {country->iso3, country->name})
                 ret += QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
             ret += country->localName();
         }

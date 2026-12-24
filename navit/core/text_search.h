@@ -16,7 +16,7 @@
  * @brief What people call the region of a package and its country, for SearchedMap::region_names
  *
  * It has the names from the package in all of its languages, the ones of the country in the language of the user and in
- * the ones that are spoken there, its codes, and SearchWords::country_names.
+ * the ones that are spoken there, its codes in ISO 3166, and SearchWords::country_names.
  */
 QStringList names_of_region(const RegionPackage &package, const SearchWords &words);
 
