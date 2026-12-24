@@ -42,6 +42,9 @@
             "path": "map_textfile"
         },
         {
+            "path": "routing_valhalla"
+        },
+        {
             "path": "vehicle_demo"
         },
         {

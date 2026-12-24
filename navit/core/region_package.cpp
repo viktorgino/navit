@@ -13,7 +13,9 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include "core/street_flags.h"
 #include "core/translations.h"
+#include "core/vehicle_profile.h"
 
 namespace {
 
@@ -411,12 +413,33 @@ QString RegionPackage::name(const QStringList &languages) const {
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
 
+bool RegionPackage::Routing::isFor(const VehicleProfile &vehicle) const {
+    /* Valhalla doesn't know the others, for example horses */
+    static constexpr std::pair<const char *, int> names[] = {
+        {"car", AF_CAR},
+        {"truck", AF_TRANSPORT_TRUCK | AF_DELIVERY_TRUCK},
+        {"motorcycle", AF_MOTORCYCLE},
+        {"moped", AF_MOPED},
+        {"bus", AF_PUBLIC_BUS},
+        {"taxi", AF_TAXI},
+        {"bicycle", AF_BIKE},
+        {"pedestrian", int(AF_PEDESTRIAN)},
+    };
+    return std::ranges::any_of(names, [&](const auto &entry) {
+        return (vehicle.flags & entry.second) && profiles.contains(QLatin1String(entry.first));
+    });
+}
+
 bool RegionPackage::isCompleteAt(const CoordRect &square) const {
     if (!complete || !bounds.intersects(square)) return false;
     /* the lines of the area are straight in degrees */
     const GeoCoord low = to_geo(projection_mg, {square.left, square.bottom}),
                    high = to_geo(projection_mg, {square.right, square.top});
     return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, low, high); });
+}
+
+bool RegionPackage::contains(const GeoCoord &position) const {
+    return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, position, position); });
 }
 
 RegionPackageResult RegionPackage::open(const QString &folder, const RegionPackageReader &reader) {

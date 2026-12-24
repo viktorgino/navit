@@ -94,6 +94,7 @@ class NAVIT_CORE_EXPORT RouteSolver {
 
     std::shared_ptr<const RouteGraph> m_graph;
     const RouteRequest m_request;
+    RoutePosition m_vehicle; /**< Where the route starts, only with a street that can be in the graph */
     std::unordered_map<ItemRef, Penalties, ItemRefHash> m_penalties;
     int m_max_speed = 0; /**< The highest RoadProfile::route_weight */
     /** Of the start and the waypoints, as far as they were looked up. Nothing if there is no street. */
@@ -111,9 +112,11 @@ class NAVIT_CORE_EXPORT RouteSolver {
     const std::optional<Endpoint> &endpoint(std::size_t index, const std::atomic<bool> *canceled = nullptr);
     std::optional<Endpoint> findEndpoint(
         Point2i target, const std::optional<ItemRef> &street = std::nullopt, RoadKinds without = {}) const;
+    std::optional<Endpoint> findStart() const;
     std::optional<Endpoint> findDestination(Point2i target) const;
     Endpoint endpointAt(uint32_t edge, const ClosestPoint &place) const;
     int startDirection(const Endpoint &start) const;
+    double angleTo(const RouteGraph::EdgeData &edge, int segment, int heading) const;
 
     /** A way of the search along a street */
     struct Move {

@@ -10,6 +10,7 @@
 #include <QtPlugin>
 
 #include "core/geo_coord.h"
+#include "core/map_driver.h"
 
 /** What is known about a file with routing data, from the manifest of its package */
 struct RoutingDataOptions {
@@ -51,6 +52,12 @@ struct RoutingAnswer {
 class NavitRoutingData {
    public:
     virtual ~NavitRoutingData() = default;
+    /**
+     * @brief The streets of the data as a map, for MapUse::Streets
+     *
+     * They are the ones that the routes are made of. Exists as long as this, `nullptr` if the plugin doesn't have it.
+     */
+    virtual const MapDriver *streets() const { return nullptr; }
 
     virtual RoutingDataInfo info() const = 0;
     /**

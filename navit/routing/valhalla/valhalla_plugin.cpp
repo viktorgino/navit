@@ -1,6 +1,7 @@
 #include "valhalla_plugin.h"
 
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 
 #include <QFile>
@@ -10,6 +11,7 @@
 #include "core/logging.h"
 #include "core/translations.h"
 #include "route_engine.h"
+#include "street_driver.h"
 #include "tile_index.h"
 
 namespace {
@@ -45,7 +47,12 @@ RoutingAnswer failed(const QString &error) {
 class ValhallaRoutingData : public NavitRoutingData {
    public:
     ValhallaRoutingData(std::unique_ptr<QFile> file, TileIndex index, QStringList profiles)
-        : m_file(std::move(file)), m_index(std::move(index)), m_profiles(std::move(profiles)) {}
+        : m_file(std::move(file)),
+          m_index(std::move(index)),
+          m_profiles(std::move(profiles)),
+          m_streets(m_index.tiles) {}
+
+    const MapDriver *streets() const override { return &m_streets; }
 
     RoutingDataInfo info() const override {
         return {QString::fromStdString(m_index.version), m_index.dataset, static_cast<int>(m_index.tiles.size())};
@@ -77,6 +84,7 @@ class ValhallaRoutingData : public NavitRoutingData {
     std::unique_ptr<QFile> m_file; /**< The tiles are in its memory, so it has to be destroyed last */
     const TileIndex m_index;
     const QStringList m_profiles;
+    const StreetDriver m_streets;
     std::mutex m_mutex;
     /** Only one is kept: each of them has the memory that its longest route needed */
     std::unique_ptr<RouteEngine> m_idle;
@@ -146,6 +154,10 @@ std::unique_ptr<NavitRoutingData> ValhallaRoutingPlugin::open(const RoutingDataO
             options.dataset ? std::optional<uint64_t>(*options.dataset) : std::nullopt);
         if (index.error) return fail(message(*index.error));
         return std::make_unique<ValhallaRoutingData>(std::move(file), std::move(index), options.profiles);
+    } catch (const std::runtime_error &exception) {
+        /* from StreetTiles */
+        qCWarning(lcRoute) << exception.what();
+        return fail(message(TileIndexError::DamagedTile));
     } catch (const std::exception &exception) {
         return fail(QString::fromLocal8Bit(exception.what()));
     }

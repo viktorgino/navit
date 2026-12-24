@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One street of each kind, for tests/testStreetDriver.cpp. Like the town they are in the Atlantic. The tiles for small
+     streets have a border at 30 degrees west, it goes through Old Lane. Most of them don't touch each other.
+
+       45.20                        - Sea Link (ferry) -
+       45.17   - Pier Walk -        - Old Lane -        - Closed Road -   - Field Track -
+       45.16   - Water Lane, only to the west -     - tunnel -
+       45.15   - High Street - bridge - High Street - roundabout
+       45.14   - no name, two numbers of Europe and another one -
+       45.13   - no name, only a number -
+       45.12   === M4 to the east === with an exit to the south
+       45.119  === M4 to the west ===
+-->
+<osm version="0.6" generator="navit-test">
+  <node id="1" lat="45.150" lon="-30.030"/>
+  <node id="2" lat="45.150" lon="-30.020"/>
+  <node id="3" lat="45.150" lon="-30.010"/>
+  <node id="4" lat="45.152" lon="-30.002"/>
+  <node id="5" lat="45.150" lon="-29.990"/>
+  <node id="6" lat="45.1495" lon="-29.9893"/>
+  <node id="7" lat="45.1490" lon="-29.9900"/>
+  <node id="8" lat="45.1495" lon="-29.9907"/>
+  <node id="10" lat="45.160" lon="-30.030"/>
+  <node id="11" lat="45.160" lon="-30.020"/>
+  <node id="12" lat="45.160" lon="-30.012"/>
+  <node id="13" lat="45.160" lon="-29.995"/>
+  <node id="15" lat="45.140" lon="-30.030"/>
+  <node id="16" lat="45.140" lon="-30.020"/>
+  <node id="20" lat="45.130" lon="-30.030"/>
+  <node id="21" lat="45.130" lon="-30.020"/>
+  <node id="30" lat="45.120" lon="-30.040"/>
+  <node id="31" lat="45.120" lon="-30.020"/>
+  <node id="32" lat="45.120" lon="-29.980"/>
+  <node id="33" lat="45.118" lon="-30.010"/>
+  <node id="34" lat="45.119" lon="-29.980"/>
+  <node id="35" lat="45.119" lon="-30.040"/>
+  <node id="36" lat="45.110" lon="-30.005"/>
+  <node id="40" lat="45.170" lon="-30.030"/>
+  <node id="41" lat="45.170" lon="-30.025"/>
+  <node id="42" lat="45.170" lon="-30.010"/>
+  <node id="43" lat="45.170" lon="-29.995"/>
+  <node id="44" lat="45.170" lon="-29.990"/>
+  <node id="45" lat="45.170" lon="-29.980"/>
+  <node id="46" lat="45.170" lon="-29.970"/>
+  <node id="47" lat="45.170" lon="-29.960"/>
+  <node id="48" lat="45.171" lon="-30.002"/>
+  <node id="50" lat="45.200" lon="-30.020"/>
+  <node id="51" lat="45.200" lon="-29.980"/>
+  <way id="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="High Street"/>
+    <tag k="ref" v="A48"/>
+    <tag k="maxspeed" v="30 mph"/>
+    <tag k="lanes" v="4"/>
+  </way>
+  <way id="2">
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="High Street"/>
+    <tag k="ref" v="A48;B4487"/>
+    <tag k="maxspeed" v="30 mph"/>
+    <tag k="bridge" v="yes"/>
+    <tag k="layer" v="1"/>
+  </way>
+  <way id="3">
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="High Street"/>
+    <tag k="ref" v="A48"/>
+  </way>
+  <way id="4">
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <nd ref="7"/>
+    <nd ref="8"/>
+    <nd ref="5"/>
+    <tag k="highway" v="primary"/>
+    <tag k="junction" v="roundabout"/>
+    <tag k="ref" v="A48"/>
+  </way>
+  <way id="5">
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Water Lane"/>
+    <tag k="oneway" v="-1"/>
+  </way>
+  <way id="6">
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <tag k="highway" v="trunk"/>
+    <tag k="ref" v="A4232"/>
+    <tag k="tunnel" v="yes"/>
+    <tag k="layer" v="-1"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="7">
+    <nd ref="20"/>
+    <nd ref="21"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="ref" v="B4265"/>
+  </way>
+  <way id="8">
+    <nd ref="30"/>
+    <nd ref="31"/>
+    <nd ref="32"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="M4"/>
+    <tag k="int_ref" v="E 30"/>
+    <tag k="maxspeed" v="70 mph"/>
+    <tag k="lanes" v="3"/>
+  </way>
+  <way id="9">
+    <nd ref="34"/>
+    <nd ref="35"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="M4"/>
+    <tag k="int_ref" v="E 30"/>
+    <tag k="maxspeed" v="70 mph"/>
+    <tag k="lanes" v="3"/>
+  </way>
+  <way id="10">
+    <nd ref="31"/>
+    <nd ref="33"/>
+    <nd ref="36"/>
+    <tag k="highway" v="motorway_link"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="11">
+    <nd ref="40"/>
+    <nd ref="41"/>
+    <tag k="highway" v="pedestrian"/>
+    <tag k="name" v="Pier Walk"/>
+  </way>
+  <way id="12">
+    <nd ref="42"/>
+    <nd ref="48"/>
+    <nd ref="43"/>
+    <tag k="highway" v="unclassified"/>
+    <tag k="name" v="Old Lane"/>
+    <tag k="surface" v="gravel"/>
+  </way>
+  <way id="13">
+    <nd ref="44"/>
+    <nd ref="45"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Closed Road"/>
+    <tag k="access" v="no"/>
+  </way>
+  <way id="14">
+    <nd ref="46"/>
+    <nd ref="47"/>
+    <tag k="highway" v="track"/>
+    <tag k="name" v="Field Track"/>
+    <tag k="tracktype" v="grade2"/>
+  </way>
+  <way id="15">
+    <nd ref="50"/>
+    <nd ref="51"/>
+    <tag k="route" v="ferry"/>
+    <tag k="name" v="Sea Link"/>
+    <tag k="duration" v="00:20"/>
+  </way>
+  <way id="16">
+    <nd ref="15"/>
+    <nd ref="16"/>
+    <tag k="highway" v="trunk"/>
+    <tag k="ref" v="E 6;E 20;55"/>
+  </way>
+</osm>

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "navit_core_export.h"
 
 class Router;
+struct RegionPackage;
 
 /**
  * @brief Raw position fix reported by a vehicle source
@@ -153,6 +155,10 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     std::vector<Point2i> m_coordPool;
     std::vector<int> m_anglePool;
     bool m_linesLoaded = false;
+    /* what the choice of the maps for the streets depended on */
+    std::vector<Map> m_activeMaps;
+    const RegionPackage *m_package = nullptr; /**< See packageAt(), belongs to one of the #m_activeMaps */
+    std::uint64_t m_routeNumber = 0;
     Point2i m_lastUpdated{};
 
     // Matching state
@@ -182,7 +188,12 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     TrackingUpdate m_current;
 
+    bool isBest(const Map &map, const GeoCoord &position) const;
+    const RegionPackage *packageAt(const GeoCoord &position) const;
+    bool isOutdated(Point2i center) const;
     void reloadLines(Point2i center);
+    std::vector<std::vector<Map>> streetSources(const GeoCoord &position) const;
+    void readStreets(const std::vector<Map> &maps, Point2i center);
     void refreshStreetMetadata(const std::optional<ItemRef> &item);
     int scoreSegment(const CandidateStreet &street, int segIdx, Point2i &closestOut, int bestScore) const;
     int angleDelta(int vehicleAngle, int streetAngle, int streetFlags) const;

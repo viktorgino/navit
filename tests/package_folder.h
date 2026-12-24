@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -12,14 +13,14 @@
 /**
  * @brief Writes the folder of a map package for the tests, see RegionPackage
  *
- * It has all parts. Only the tiles are real ones, the other files just look like it from outside.
+ * It has all parts. The tiles and the data for routes are real ones, the other file just looks like it from outside.
  */
 struct PackageFolder {
     VectorMap::Archive archive;
     QByteArray tiles; /**< Instead of the #archive */
     QByteArray search = QByteArray("SQLite format 3\0", 16) + QByteArray(100, 's');
-    QByteArray routing =
-        QByteArray("index.bin").leftJustified(257, '\0') + QByteArray("ustar").leftJustified(1000, 'r');
+    /** The streets of data/routing/streets.osm. They are somewhere else than the tiles. */
+    QByteArray routing = dataOf("streets.tar");
     QJsonObject manifest;
 
     /** @param edge `cut` or `complete` */
@@ -53,12 +54,18 @@ struct PackageFolder {
                      {"engine", "valhalla"},
                      {"engine_version", "3.9.3"},
                      {"engine_min", "3.9.0"},
-                     {"dataset", 14339399306},
+                     {"dataset", 20261101},
                      {"joins", false}}}},
         };
         archive.tile({14, 8710, 5670}) =
             VectorMap::layer({{VectorMap::Kind::Points, {{"type", "poi_fuel"}, {"name", name}}, {{{9, 9}}}}});
         describeFiles();
+    }
+
+    /** @param name Of a file in data/routing */
+    static QByteArray dataOf(const char *name) {
+        QFile file(QString(NAVIT_TEST_DATA_DIR "/routing/%1").arg(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 
     static QJsonObject area(const std::vector<std::pair<double, double>> &line) {

@@ -18,6 +18,8 @@
 
 #include "core/map_set.h"
 #include "core/region_package.h"
+#include "core/street_flags.h"
+#include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "package_folder.h"
 
@@ -67,6 +69,7 @@ class TestRegionPackage : public QObject {
 
     void readsTheDescription() {
         PackageFolder folder;
+        folder.set("parts.2.dataset", 14339399306);
         const MapOptions options = write(folder);
         const RegionPackageResult result = RegionPackage::open(options.path + '/', reader());
         QVERIFY2(result.package, qPrintable(result.error));
@@ -427,6 +430,27 @@ class TestRegionPackage : public QObject {
             QVERIFY(result.package && result.package->routing);
             QCOMPARE(result.package->routing->variant, "car");
         }
+    }
+
+    /** The streets of the others would be missing, or their routes wrong */
+    void knowsItsVehicles() {
+        const auto count = [](const RegionPackage::Routing &routing) {
+            int ret = 0;
+            for (const int flag :
+                 {AF_CAR, AF_TRANSPORT_TRUCK, AF_DELIVERY_TRUCK, AF_MOTORCYCLE, AF_MOPED, AF_PUBLIC_BUS, AF_TAXI,
+                  AF_BIKE, int(AF_PEDESTRIAN), AF_HORSE, AF_EMERGENCY_VEHICLES})
+                ret += routing.isFor(VehicleProfile{.flags = flag});
+            return ret;
+        };
+        RegionPackage::Routing routing;
+        QCOMPARE(count(routing), 0);
+        routing.profiles = QStringList{"car", "truck"};
+        QCOMPARE(count(routing), 3);
+        QVERIFY(routing.isFor(VehicleProfile{.flags = AF_DELIVERY_TRUCK}));
+        QVERIFY(!routing.isFor(VehicleProfile{.flags = AF_BIKE}));
+        routing.profiles = QStringList{"car", "truck", "motorcycle", "moped", "bus", "taxi", "bicycle", "pedestrian"};
+        QCOMPARE(count(routing), 9);
+        QVERIFY(!routing.isFor(VehicleProfile{.flags = AF_HORSE}));
     }
 
     /** Who doesn't want routes shouldn't get a message at each start */

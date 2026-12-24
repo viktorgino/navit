@@ -7,6 +7,7 @@
 #include <QFileInfo>
 
 #include "NavitMapPlugin.h"
+#include "NavitRoutingPlugin.h"
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
@@ -20,7 +21,8 @@ MapId MapDriver::nextId() {
 }
 
 Map::Map(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
-    : m_state(std::make_shared<State>(std::move(driver), std::move(options), std::move(package))) {}
+    : m_state(std::make_shared<State>(std::move(driver), std::move(options), std::move(package))),
+      m_driver(m_state->driver.get()) {}
 
 /** The folders for the path of a package, at least one */
 static QStringList package_folders(const QString &path) {
@@ -35,16 +37,45 @@ static QStringList package_folders(const QString &path) {
     return ret.isEmpty() ? QStringList{path} : ret;
 }
 
+/** Open the data for the routes of a package. If that isn't possible the package is like one without it. */
+static std::shared_ptr<NavitRoutingData> open_routing(std::shared_ptr<const RegionPackage> &package) {
+    if (!package->routing) return nullptr;
+    auto *factory = PluginRegistry::instance().find<NavitRoutingFactory>(QStringLiteral("valhalla"));
+    /* then no package has routes, that isn't a problem of this one */
+    if (!factory) return nullptr;
+    QString error;
+    std::shared_ptr<NavitRoutingData> ret = factory->open(
+        {.path = package->routing->path,
+         .dataset = static_cast<quint64>(package->routing->dataset),
+         .profiles = package->routing->profiles},
+        &error);
+    if (ret) return ret;
+    auto changed = std::make_shared<RegionPackage>(*package);
+    changed->routing.reset();
+    changed->problem += (changed->problem.isEmpty() ? changed->name() + QStringLiteral(", ") : QStringLiteral("; ")) +
+                        Translations::translate("routes") + QStringLiteral(": ") + error;
+    package = std::move(changed);
+    return nullptr;
+}
+
 Map Map::openPackage(const MapOptions &options, QString &problem) {
     RegionPackageResult result = RegionPackage::open(package_folders(options.path).first());
-    problem = result.package ? result.package->problem : result.error;
-    if (!result.package) return {};
+    if (!result.package) {
+        problem = result.error;
+        return {};
+    }
     MapOpenResult tiles;
     if (auto *factory = PluginRegistry::instance().find<NavitMapFactory>(QStringLiteral("pmtiles")))
         tiles = factory->open({.type = QStringLiteral("pmtiles"), .path = result.package->tiles.path});
     else
         tiles.error = QStringLiteral("the plugin map_pmtiles is missing");
-    if (tiles.map) return {std::move(tiles.map), options, std::move(result.package)};
+    if (tiles.map) {
+        std::shared_ptr<NavitRoutingData> routing = open_routing(result.package);
+        problem = result.package->problem;
+        Map ret(std::move(tiles.map), options, std::move(result.package));
+        ret.m_state->routing = std::move(routing);
+        return ret;
+    }
     problem = result.package->name() + QStringLiteral(", ") + Translations::translate("map") + QStringLiteral(": ") +
               tiles.error;
     return {};
@@ -74,19 +105,44 @@ Map Map::open(const MapOptions &options, QString *problem) {
     return {std::move(result.map), options};
 }
 
-bool Map::isActive(MapUse use) const {
-    if (use != MapUse::Any && !driver().supports(use)) return false;
+std::array<const MapDriver *, 2> Map::State::drivers() const {
+    return {driver.get(), routing ? routing->streets() : nullptr};
+}
+
+bool Map::State::isEnabled(MapUse use) const {
     switch (use) {
         case MapUse::Any:
             return true;
         case MapUse::Route:
-            return m_state->route.load().value_or(m_state->display);
+        case MapUse::Streets:
+            return route.load().value_or(display);
         case MapUse::Search:
-            return m_state->search.load().value_or(m_state->display);
+            return search.load().value_or(display);
         case MapUse::Display:
             break;
     }
-    return m_state->display;
+    return display;
+}
+
+Map Map::forUse(MapUse use) const {
+    if (!m_state->isEnabled(use)) return {};
+    if (use == MapUse::Any) return *this;
+    Map ret = *this;
+    for (const MapDriver *driver : m_state->drivers()) {
+        ret.m_driver = driver;
+        if (driver && driver->supports(use)) return ret;
+    }
+    return {};
+}
+
+Map Map::withDriver(MapId id) const {
+    for (const MapDriver *driver : m_state->drivers()) {
+        if (!driver || driver->id() != id) continue;
+        Map ret = *this;
+        ret.m_driver = driver;
+        return ret;
+    }
+    return {};
 }
 
 void Map::setActive(bool active, MapUse use) {
@@ -98,9 +154,11 @@ void Map::setActive(bool active, MapUse use) {
         m_state->display = active;
 }
 
-const Map *find_map(std::span<const Map> maps, MapId id) {
-    const auto map = std::ranges::find(maps, id, &Map::id);
-    return map == maps.end() ? nullptr : &*map;
+Map find_map(std::span<const Map> maps, MapId id) {
+    for (const Map &map : maps) {
+        if (Map ret = map.withDriver(id)) return ret;
+    }
+    return {};
 }
 
 /**
@@ -175,7 +233,20 @@ MapCollection MapCollection::open(
 
 std::vector<Map> MapCollection::maps(MapUse use) const {
     std::vector<Map> ret;
-    std::ranges::copy_if(m_maps, std::back_inserter(ret), [use](const Map &map) { return map.isActive(use); });
+    for (const Map &map : m_maps) {
+        if (Map active = map.forUse(use)) ret.push_back(std::move(active));
+    }
+    return ret;
+}
+
+std::vector<std::vector<Map>> MapCollection::streetSources() const {
+    std::vector<std::vector<Map>> ret(1);
+    for (Map &map : maps(MapUse::Streets)) {
+        if (map.package())
+            ret.push_back({std::move(map)});
+        else
+            ret.front().push_back(std::move(map));
+    }
     return ret;
 }
 
@@ -368,8 +439,8 @@ MapItem *MapCursor::next() {
 }
 
 SingleItem::SingleItem(std::span<const Map> maps, const ItemRef &ref, enum projection pro) {
-    const Map *map = find_map(maps, ref.map);
+    const Map map = find_map(maps, ref.map);
     if (!map) return;
-    m_reader = map->driver().read(std::nullopt);
-    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, map->projection(), pro);
+    m_reader = map.driver().read(std::nullopt);
+    if (m_reader && m_reader->find({ref.id_hi, ref.id_lo})) m_item.emplace(*m_reader, map.projection(), pro);
 }

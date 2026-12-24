@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make town.tar, the routing data of the invented town in town.osm.
+"""Make town.tar and streets.tar, the routing data of the invented places in town.osm and streets.osm.
 
 It needs the programs of Valhalla, which can be installed in a virtual environment. That has to be active, so that
 they are in PATH:
@@ -7,8 +7,8 @@ they are in PATH:
     pip install pyvalhalla==3.9.3
     python make_town.py
 
-The file only has to be made again after a change of the town, or if a new version of Valhalla can't read it anymore. The
-driver takes any file with an index, so this also shows how the files of the packages are made.
+The files only have to be made again after a change of the places, or if a new version of Valhalla can't read them
+anymore. The driver takes any file with an index, so this also shows how the files of the packages are made.
 """
 
 import io
@@ -25,7 +25,7 @@ import zlib
 import valhalla
 
 HERE = pathlib.Path(__file__).resolve().parent
-DATASET = 20261101  # in all tiles, tests/testValhalla.cpp expects it
+DATASET = 20261101  # in all tiles, the tests expect it
 
 
 # Valhalla only reads .osm.pbf. This writes the few parts of the format that are needed for the town, see
@@ -95,8 +95,8 @@ def to_pbf(osm):
     return blob("OSMHeader", header) + blob("OSMData", data)
 
 
-def build_tiles(folder):
-    (folder / "town.osm.pbf").write_bytes(to_pbf(ElementTree.parse(HERE / "town.osm")))
+def build_tiles(name, folder):
+    (folder / "places.osm.pbf").write_bytes(to_pbf(ElementTree.parse(HERE / f"{name}.osm")))
     (folder / "tiles").mkdir()
     (folder / "tiles.tar").touch()  # only for the check of the configuration, which has more than is needed
     config = valhalla.get_config(tile_dir=str(folder / "tiles"), tile_extract=str(folder / "tiles.tar"))
@@ -110,7 +110,7 @@ def build_tiles(folder):
     (folder / "config.json").write_text(json.dumps(config))
     subprocess.run(
         [sys.executable, "-m", "valhalla", "valhalla_build_tiles"]
-        + ["-c", str(folder / "config.json"), "-j", "1", str(folder / "town.osm.pbf")],
+        + ["-c", str(folder / "config.json"), "-j", "1", str(folder / "places.osm.pbf")],
         check=True,
     )
 
@@ -138,6 +138,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-with tempfile.TemporaryDirectory() as temporary:
-    build_tiles(pathlib.Path(temporary))
-    make_tar(pathlib.Path(temporary) / "tiles", HERE / "town.tar")
+for name in ("town", "streets"):
+    with tempfile.TemporaryDirectory() as temporary:
+        build_tiles(name, pathlib.Path(temporary))
+        make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

@@ -39,7 +39,8 @@ Point2i on_map(Place place) {
 
 }  // namespace
 
-/** Routes from and to places that are next to a street without a connection to the other ones */
+/** Routes from and to places where the closest street isn't the right one, mostly because it has no connection to the
+ * other ones */
 class TestUnconnectedStreets : public QObject {
     Q_OBJECT
 
@@ -311,6 +312,42 @@ class TestUnconnectedStreets : public QObject {
         /* the sea is in the east */
         QVERIFY(isBetween({560, 0}, {650, 0}) && !isBetween({650, 0}, {560, 0}));
         QVERIFY(!isBetween({450, 0}, {550, 0}) && !isBetween({650, 0}, {700, 0}));
+    }
+
+    /** The position can be on a street of a map package while the route is calculated on another map */
+    void startsAlongTheStreetOfAnotherMap() {
+        const auto map = std::make_shared<StreetNetwork>();
+        /* the two sides of a road, and a way around that connects them */
+        add(*map, {{0, 0}, {2000, 0}}, AF_ALL | AF_ONEWAY);
+        add(*map, {{2000, 8}, {0, 8}}, AF_ALL | AF_ONEWAY);
+        for (const double east : {0.0, 2000.0}) {
+            add(*map, {{east, 0}, {east, 8}});
+            add(*map, {{east, 8}, {east, 500}});
+        }
+        add(*map, {{0, 500}, {2000, 500}});
+        const auto lengthTo = [&](double heading, Place start, Place to) {
+            RouteRequest way = request({start, to});
+            way.profile.turn_around_penalty = 100000;
+            way.start.street = ItemRef{type_street_3_city, 0, 5, StreetNetwork().id()};
+            way.start.streetDirection = heading < 180 ? -1 : 1; /* its line leads to the west */
+            way.start.heading = heading;
+            return solve(map, way).route.totalDistance;
+        };
+        /* the other side is closer */
+        QVERIFY(std::abs(lengthTo(90, {1000, 5}, {1500, -5}) - 500) < 5);
+        QVERIFY(std::abs(lengthTo(270, {1000, 3}, {500, 13}) - 500) < 5);
+        /* on the same street, where only the heading tells the direction */
+        QVERIFY(std::abs(lengthTo(90, {1000, 499}, {1500, 501}) - 500) < 5);
+        QVERIFY(lengthTo(270, {1000, 499}, {1500, 501}) > 2000);
+        /* at a junction it is the one with the direction of the vehicle, the turn isn't allowed from the other one */
+        add(*map, {{2000, 500}, {2600, 500}});
+        add(*map, {{2000, 500}, {2600, 800}});
+        add(*map, {{2600, 800}, {2600, 500}});
+        add(*map, {{2600, 800}, {2000, 500}, {0, 500}}, AF_ALL, type_street_turn_restriction_no);
+        QVERIFY(std::abs(lengthTo(270, {2000, 500}, {1500, 501}) - 500) < 5);
+        QVERIFY(lengthTo(243, {2000, 500}, {1500, 501}) > 1000);
+        /* a street that leads there but is too far away doesn't count */
+        QVERIFY(std::abs(lengthTo(90, {-1, 250}, {500, 501}) - 750) < 5);
     }
 
     /** It is always better than no route */

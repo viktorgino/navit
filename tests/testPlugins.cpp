@@ -102,8 +102,11 @@ class TestPlugins : public QObject {
         QString error;
         QVERIFY2(ConfigLoader::loadNavit(NAVIT_TEST_CONFIG_DIR "/navit.json", config, &error), qPrintable(error));
         PluginRegistry &registry = PluginRegistry::instance();
-        for (const NavitPluginConfig &plugin : config.plugins)
+        for (const NavitPluginConfig &plugin : config.plugins) {
+            /* only in builds with NAVIT_ENABLE_VALHALLA, which have test_street_driver for it */
+            if (plugin.path == "routing_valhalla") continue;
             QVERIFY2(registry.add(plugin.path), qPrintable(plugin.path));
+        }
 
         QVERIFY(registry.find<NavitGraphicsFactory>("qt"));
         QVERIFY(registry.find<NavitVehicleFactory>("Demo"));

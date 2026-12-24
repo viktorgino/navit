@@ -27,7 +27,13 @@
  */
 
 /** What maps are needed for. The user can switch a map off for some of it, and not every map has the data for all. */
-enum class MapUse { Any, Display, Route, Search };
+enum class MapUse {
+    Any,
+    Display,
+    Route,   /**< Our own router makes its graph from it */
+    Streets, /**< To find the street of a position, its name and its speed limit, or the one of a traffic jam */
+    Search,
+};
 
 /** @brief The place of an item in its map. What the numbers mean is up to the driver. */
 struct ItemId {

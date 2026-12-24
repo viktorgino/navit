@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -16,6 +17,7 @@
 #include "core/sea_merger.h"
 #include "point2i.h"
 
+class NavitRoutingData;
 struct RegionPackage;
 
 /**
@@ -23,6 +25,9 @@ struct RegionPackage;
  *
  * Copies of it refer to the same map, which is closed with the last one, by the thread that had it. Its items can be
  * read by several threads at the same time.
+ *
+ * A package is one map with two drivers: one for the tiles, and one for the streets in the data for routes. This uses
+ * the first one unless it is from MapCollection::maps(), forUse() or find_map().
  */
 class Map {
    public:
@@ -46,17 +51,24 @@ class Map {
     bool operator==(const Map &) const = default;
 
     /** It exists as long as this map */
-    const MapDriver &driver() const { return *m_state->driver; }
+    const MapDriver &driver() const { return *m_driver; }
     MapId id() const { return driver().id(); }
     enum projection projection() const { return driver().projection(); }
     const MapOptions &options() const { return m_state->options; }
     /** `nullptr` if it isn't a map of the type `package` */
     const RegionPackage *package() const { return m_state->package.get(); }
+    /** @brief The data for routes of a package. `nullptr` if there is none, or no plugin for it. Who has it keeps its
+     * file open, like the map does. */
+    const std::shared_ptr<NavitRoutingData> &routing() const { return m_state->routing; }
     LandCounter &land() const { return m_state->land; }
 
     /** @brief Whether the map is used for something: it has the data, see MapDriver::supports(), and it is enabled. For
-     * `Route` and `Search` that is the same as for `Display`, unless it is set. */
-    bool isActive(MapUse use = MapUse::Display) const;
+     * `Route` and `Search` that is the same as for `Display`, unless it is set. `Streets` belongs to `Route`. */
+    bool isActive(MapUse use = MapUse::Display) const { return static_cast<bool>(forUse(use)); }
+    /** @return This map with its driver for a use, no map if it isn't active for that */
+    Map forUse(MapUse use) const;
+    /** @return This map with one of its drivers, no map if that isn't one of them */
+    Map withDriver(MapId id) const;
     /** @brief Whether the user wants to have this map, also if it is one that can't be drawn */
     bool isEnabled() const { return m_state->display; }
     void setActive(bool active, MapUse use = MapUse::Display);
@@ -66,6 +78,7 @@ class Map {
         std::shared_ptr<const MapDriver> driver;
         MapOptions options;
         std::shared_ptr<const RegionPackage> package;
+        std::shared_ptr<NavitRoutingData> routing; /**< Has the driver for the streets, see drivers() */
         /* the core changes them while others look for the maps that they need */
         std::atomic<bool> display = true;
         std::atomic<std::optional<bool>> route{}, search{};
@@ -73,14 +86,17 @@ class Map {
 
         State(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
             : driver(std::move(driver)), options(std::move(options)), package(std::move(package)) {}
+        std::array<const MapDriver *, 2> drivers() const;
+        bool isEnabled(MapUse use) const;
     };
     std::shared_ptr<State> m_state;
+    const MapDriver *m_driver = nullptr; /**< One of the #m_state */
 
     static Map openPackage(const MapOptions &options, QString &problem);
 };
 
-/** @return The map that an item belongs to, `nullptr` if it isn't one of these */
-const Map *find_map(std::span<const Map> maps, MapId id);
+/** @return The map that an item belongs to with the driver for it, no map if it isn't one of these */
+Map find_map(std::span<const Map> maps, MapId id);
 
 /**
  * @brief The maps that are used together
@@ -116,8 +132,16 @@ class MapCollection {
 
     /** The maps that are enabled and have the data */
     std::vector<Map> maps(MapUse use = MapUse::Display) const;
+    /**
+     * @brief The maps for `Streets`, in groups that can be used together
+     *
+     * A package has the same streets as another map of its region once more, but with other numbers and other
+     * junctions. So only one of these groups should be used for a place. The first one has all maps that aren't
+     * packages, it can be empty. Then there is one for each package.
+     */
+    std::vector<std::vector<Map>> streetSources() const;
     std::span<const Map> all() const { return m_maps; }
-    bool contains(MapId id) const { return find_map(m_maps, id) != nullptr; }
+    bool contains(MapId id) const { return static_cast<bool>(find_map(m_maps, id)); }
     /** What open() couldn't use of the packages, one text for the user for each of them */
     const QStringList &problems() const { return m_problems; }
 
