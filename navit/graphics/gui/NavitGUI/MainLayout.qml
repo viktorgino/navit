@@ -703,6 +703,8 @@ Item {
             readonly property real usualY: parent.height * 0.025
             //* The driver needs them while something else is open, too. They are next to the drawer, or below it.
             readonly property bool besideDrawer: drivingState.reduced && __root.drawerOpen
+            readonly property bool driving: mapNavigationBar.state == "navigationState" && !__root.overview
+            readonly property bool atLeft: besideDrawer && (__root.menuOpen || __root.portrait)
 
             maximumWidth: {
                 if (!besideDrawer)
@@ -710,25 +712,29 @@ Item {
 
                 return __root.portrait ? speedGauge.x - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
             }
-            visible: mapNavigationBar.state == "navigationState" && !__root.overview
-            x: besideDrawer && (__root.menuOpen || __root.portrait) ? margin : parent.width - width - margin
+            visible: driving && !noRoute.lost
+            x: atLeft ? margin : parent.width - width - margin
             y: besideDrawer && __root.portrait ? __root.drawerHeight + usualY : usualY
             icon: navigationState.nextTurnIcon
             distance: navigationState.nextTurnDistance
             street: navigationState.nextTurn
         }
 
-        // The driver can go on with the last route after the maps were replaced
+        // The driver can go on with the last route after the maps were replaced. If he has left it and there is no other
+        // one, he only needs to know why.
         Rectangle {
+            id: noRoute
+
+            property bool lost: navigationState.routeLost
+
             objectName: "noRoute"
-            width: Math.min(noRouteText.implicitWidth + height, instructions.maximumWidth)
-            height: noRouteText.implicitHeight * 1.4
-            anchors.topMargin: Theme.spacing
-            anchors.top: instructions.bottom
-            anchors.right: instructions.right
-            visible: navigationState.routeOutdated && instructions.visible
+            width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, instructions.maximumWidth)
+            height: noRouteText.implicitHeight + Theme.spacing * 2
+            x: instructions.x + (instructions.atLeft ? 0 : instructions.width - width)
+            y: instructions.y + (lost ? 0 : instructions.height + Theme.spacing)
+            visible: instructions.driving && (lost || navigationState.routeOutdated)
             color: Theme.surface
-            radius: height / 2
+            radius: noRouteMetrics.height / 2 + Theme.spacing
             border.color: Theme.warning
             border.width: 1
 
@@ -740,12 +746,18 @@ Item {
                 anchors.rightMargin: parent.radius
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                text: qsTr("No route found on the new maps")
+                text: parent.lost ? navigationState.routeError || qsTr("No route found") : qsTr("No route found on the new maps")
                 color: Theme.foreground
-                font.pixelSize: Theme.textSize
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: Theme.smallTextSize
+                font: noRouteMetrics.font
+                wrapMode: Text.Wrap
+                maximumLineCount: 5
                 elide: Text.ElideRight
+            }
+
+            FontMetrics {
+                id: noRouteMetrics
+
+                font.pixelSize: Theme.textSize
             }
 
         }
@@ -772,6 +784,7 @@ Item {
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
             outdated: navigationState.routeOutdated
+            lost: navigationState.routeLost && routes.count > 0
             error: navigationState.routeError
             newTrip: navigation.newTrip
             onVisibleChanged: choosingOptions = false

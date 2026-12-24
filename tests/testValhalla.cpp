@@ -251,7 +251,7 @@ void TestValhalla::describesProblems_data() {
     QTest::addColumn<QString>("profile");
     QTest::addColumn<QString>("error");
 
-    const char *no_street = "There is no street near the start or the destination in the routing data.";
+    const char *no_street = "There is no street near the vehicle or the destination.";
     const char *no_profile = "There is no routing data for this vehicle.";
     QTest::newRow("destination outside") << harbour_west << GeoCoord{45.5, -30.0} << "car" << no_street;
     QTest::newRow("start outside") << GeoCoord{51.48, -3.18} << harbour_west << "car" << no_street;

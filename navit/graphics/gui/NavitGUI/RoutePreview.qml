@@ -21,6 +21,8 @@ Rectangle {
     property string arrivalTime: ""
     //* The route is the one of the last maps, see NavigationState
     property bool outdated: false
+    //* The vehicle has left the route, and there is no other one, see NavigationState
+    property bool lost: false
     //* Why there is no route, if it is known
     property string error: ""
     //* Nothing has started yet, so that the route isn't needed any more if the driver goes back
@@ -44,7 +46,15 @@ Rectangle {
         return status === NavigationState.WaitingForPosition ? qsTr("Waiting for the position of the vehicle") : "";
     }
     //* What the driver should know about the routes
-    readonly property string hint: outdated && !calculating ? qsTr("No route found on the new maps") : ""
+    readonly property string hint: {
+        if (calculating)
+            return "";
+
+        if (lost)
+            return qsTr("No route from here");
+
+        return outdated ? qsTr("No route found on the new maps") : "";
+    }
 
     signal started()
     //* Go back without starting

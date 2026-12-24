@@ -555,6 +555,24 @@ class TestMapSwap : public QObject {
         use({map, roads});
         QTRY_VERIFY_WITH_TIMEOUT(!state->isRouteOutdated(), timeout);
         QTRY_VERIFY(!notice->isVisible());
+
+        /* without a route there are no instructions, until the user switches the map on again */
+        const QQuickItem *instructions = m_gui.findItem("Instructions");
+        QTRY_VERIFY(instructions->isVisible() && !state->distance().isEmpty());
+        const auto setActive = [&](bool active) {
+            m_navit->setMapActive(m_navit->getMaps().all()[1], active);
+            CoreThread::run([] {}, true);
+        };
+        setActive(false);
+        QVERIFY(!state->isRouteLost());
+        m_navit->setAvoided(RoadKind::Motorway, true);
+        QTRY_VERIFY(state->isRouteLost() && notice->isVisible());
+        QVERIFY(!instructions->isVisible() && !state->isRouteOutdated());
+        QVERIFY(state->distance().isEmpty() && state->timeLeft().isEmpty() && state->arrivalTime().isEmpty());
+        setActive(true);
+        QTRY_VERIFY(!state->isRouteLost() && instructions->isVisible());
+        QTRY_VERIFY(!state->distance().isEmpty() && !notice->isVisible());
+        m_navit->setAvoided(RoadKind::Motorway, false);
         stopToDrive();
         QTRY_COMPARE(m_gui.layout->state(), "");
     }

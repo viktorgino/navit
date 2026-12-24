@@ -9,6 +9,9 @@ Item {
     property alias arrivalTime: arrivingTime.text
     //* Space around the center that isn't used by the buttons
     readonly property real freeWidth: width - 2 * Math.max(leftButton.width, rightButton.width)
+    //* Nobody knows them if there is no route. The buttons are like without a destination then.
+    readonly property bool hasRest: timeLeft.text !== ""
+    readonly property bool hasArrival: arrivingTime.text !== ""
 
     signal searchButtonClicked()
     signal menuButtonClicked()
@@ -27,34 +30,34 @@ Item {
 
             PropertyChanges {
                 target: leftButton
-                width: Math.min(__root.width * 0.45, leftDivider.x + leftWrapper.implicitWidth + height / 2)
+                width: __root.hasRest ? Math.min(__root.width * 0.45, leftDivider.x + leftWrapper.implicitWidth + height / 2) : height
             }
 
             PropertyChanges {
                 target: rightButton
-                width: Math.min(__root.width * 0.45, height + rightWrapper.implicitWidth + height / 2)
+                width: __root.hasArrival ? Math.min(__root.width * 0.45, height + rightWrapper.implicitWidth + height / 2) : height
             }
 
             PropertyChanges {
                 target: rightDivider
                 height: __root.height
-                visible: true
+                visible: __root.hasArrival
             }
 
             PropertyChanges {
                 target: leftDivider
                 height: __root.height
-                visible: true
+                visible: __root.hasRest
             }
 
             PropertyChanges {
                 target: rightWrapper
-                visible: true
+                visible: __root.hasArrival
             }
 
             PropertyChanges {
                 target: leftWrapper
-                visible: true
+                visible: __root.hasRest
             }
 
         },

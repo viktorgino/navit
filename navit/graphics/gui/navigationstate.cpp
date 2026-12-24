@@ -41,12 +41,14 @@ void NavigationReader::read() {
     }
     if (const Router *router = m_navit.get_route()) {
         const RouteState state = router->state();
-        if (!state.route->segments.empty()) {
+        const bool isEmpty = state.route->segments.empty();
+        ret.routeLost = state.status == RouteStatus::NotFound && (isEmpty || state.lost);
+        if (!isEmpty && !ret.routeLost) {
             ret.distance = state.progress.remainingDistance;
             ret.seconds = state.progress.remainingTime / 10;
             ret.routeOutdated = state.outdated;
         }
-        ret.routeError = state.route->error;
+        ret.routeError = state.error;
     }
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     if (const Tracking *tracking = m_navit.get_tracking();
@@ -94,6 +96,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
     if (old.routeOutdated != m_state.routeOutdated) emit routeOutdatedChanged();
+    if (old.routeLost != m_state.routeLost) emit routeLostChanged();
     if (old.routeError != m_state.routeError) emit routeErrorChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
