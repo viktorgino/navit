@@ -547,8 +547,10 @@ bool Navigation::isTurning(const Next &next, int driven) const {
         if (turn == begin) return false;
         turn--;
     } while (turn->firstSegment > 0);
-    return turn->action != ManeuverAction::RoundaboutExit && driven < turn->distanceTo + turn->lengthInside &&
-           m_told->isAbout(*turn);
+    if (turn->action == ManeuverAction::RoundaboutExit || !m_told->isAbout(*turn)) return false;
+    /* the last bend is also a part of the turn where the link ends, and there the position often waits for the next
+     * street */
+    return next.maneuver->firstSegment > 0 || driven < turn->distanceTo + turn->lengthInside;
 }
 
 void Navigation::say(const QString &text) {

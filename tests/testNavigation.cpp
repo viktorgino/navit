@@ -1235,12 +1235,17 @@ class TestNavigation : public QObject {
             const double begin = maneuvers[0]->distanceTo, end = begin + maneuvers[0]->lengthInside;
             QVERIFY(std::abs(end - begin - width) <= 1);
             drive.slowPlaces = {{begin, 15}, {end, 15}, {static_cast<double>(maneuvers[1]->distanceTo), 22}};
-            /* who waits on the link sees where he has to go */
+            /* who waits on the link sees where he has to go, and hears nothing about it. The position also jumps to the
+             * end of the link and around it. */
             int shown = 0;
             drive.afterPosition = [&] {
                 const std::optional<Maneuver> next = nav.nextManeuver();
                 if (drive.driven() <= begin + 1 || drive.driven() >= end - 1 || !next) return;
                 shown += next->action == ManeuverAction::Right && next->streetName == "Castle Street";
+                /* the route doesn't use the other carriageway on this side, so this is still the end of the link */
+                for (const double y : {width - 1, width, width - 1, width}) {
+                    for (const double x : {0., 3.}) router.setPosition(at(x, -y), projection_mg, false);
+                }
             };
             drive.run();
 
@@ -1249,6 +1254,8 @@ class TestNavigation : public QObject {
             QCOMPARE(texts(drive).filter(QRegularExpression("^Make a U-turn")).size(), 1);
             QCOMPARE(texts(drive).filter(QRegularExpression("^Turn left onto Bridge Street")).size(), 1);
             QVERIFY2(texts(drive).filter("Westgate").isEmpty(), qPrintable(what));
+            /* the second bend isn't another turn */
+            QVERIFY2(texts(drive).filter(QRegularExpression("right|Castle")).isEmpty(), qPrintable(what));
             isTogether |= texts(drive).contains("Make a U-turn. Then immediately turn left");
             for (const SimulatedDrive::Prompt &prompt : drive.prompts)
                 QVERIFY2(prompt.driven <= begin || prompt.driven >= end - 1, qPrintable(what));
