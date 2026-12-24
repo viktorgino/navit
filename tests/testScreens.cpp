@@ -13,6 +13,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
@@ -777,6 +778,10 @@ class TestScreens : public QObject {
         if (german) {
             QCoreApplication::installTranslator(&translator);
             m_gui.engine->retranslate();
+#ifdef NAVIT_TEST_LOCALE_DIR
+            /* the texts of the model */
+            QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
+#endif
         }
         NavitResultsModel *results = qobject_cast<SearchController *>(searchController())->results();
         auto *state = m_layout->findChild<DrivingState *>();
@@ -788,6 +793,7 @@ class TestScreens : public QObject {
             results->reset();
             results->setFinder({}); /* the other tests go step by step */
             if (!german) return;
+            Translations::load("C");
             QCoreApplication::removeTranslator(&translator);
             m_gui.engine->retranslate();
         });
@@ -874,6 +880,9 @@ class TestScreens : public QObject {
                 PlaceResults::Category{.ids = {"fuel"}, .place = "Alphastadt", .center = {.lat = 48.11, .lng = 11.5}},
             .searched = {"Sampleland"}};
         answer("petrol near alphastadt", near);
+        QCOMPARE(
+            results->category(), Translations::language() == "de" ? "Tankstellen in der Nähe von Alphastadt"
+                                                                  : "Petrol stations near Alphastadt");
         show_field("category");
         if (QTest::currentTestFailed()) return;
 
@@ -937,10 +946,16 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         state->setRestrictions({.enabled = false});
 
+        /* the time passes faster here, see finishAnimations() */
+        QQuickItem *hint = item("MapHint");
+        for (QObject *timer : hint->findChildren<QObject *>()) {
+            if (timer->inherits("QQmlTimer")) timer->setProperty("interval", 1'000'000'000);
+        }
         QVERIFY(QMetaObject::invokeMethod(drawer, "mapRequested"));
         finishAnimations();
-        QVERIFY(item("MapHint")->isVisible());
         show_field("choose-on-map", m_layout);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(hint->isVisible());
         QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
