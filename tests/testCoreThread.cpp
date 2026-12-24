@@ -233,15 +233,18 @@ class TestCoreThread : public QObject {
         QObject receiver;
         const QMetaObject::Connection connection =
             connect(object.get(), &NavitSignals::layoutChanged, &receiver, [] {});
+        QVERIFY(connection);
         CoreThread::adopt(object.get());
-        std::atomic<bool> proceed = false;
+        std::atomic<bool> started = false, proceed = false;
         CoreThread::post([&] {
+            started = true;
             while (!proceed) QThread::yieldCurrentThread();
         });
-        QVERIFY(connection);
+        while (!started) QThread::yieldCurrentThread();
         object.reset(); /* it is still there, the thread is busy */
         const bool connected = static_cast<bool>(connection);
         proceed = true;
+        flush(); /* the thread must not look at the variables any more when they are gone */
         QVERIFY(!connected);
     }
 
