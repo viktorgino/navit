@@ -80,10 +80,17 @@ bool is_double(const MapRow &a, const MapRow &b) {
 
 void add_row(MapRows &rows, MapRow row) {
     const auto same = std::ranges::find_if(rows, [&](const MapRow &other) { return is_double(row, other); });
-    if (same == rows.end())
+    if (same == rows.end()) {
         rows.push_back(std::move(row));
-    else if (same->map != row.map && isBetter(row, *same))
-        *same = std::move(row);
+        return;
+    }
+    if (same->map == row.map) return;
+    if (isBetter(row, *same)) std::swap(row, *same);
+    std::vector<std::pair<const SearchedMap *, qint64>> &doubles = same->doubles_with_numbers;
+    if (doubles.empty()) doubles = std::move(row.doubles_with_numbers);
+    /* a map is asked again for what is close */
+    const std::pair other(row.map, row.row.id);
+    if (row.row.has_numbers && std::ranges::find(doubles, other) == doubles.end()) doubles.push_back(other);
 }
 
 /** Add what isn't there yet. A map never has something twice in one answer. */
@@ -260,9 +267,13 @@ std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<cons
         std::vector<qint64> ids;
         std::unordered_map<qint64, std::size_t> numbers;
         for (std::size_t i = 0; i < streets.size(); i++) {
-            if (streets[i]->map != &map || !streets[i]->row.has_numbers) continue;
-            ids.push_back(streets[i]->row.id);
-            numbers[streets[i]->row.id] = i;
+            const auto add = [&](const SearchedMap *owner, qint64 id) {
+                if (owner != &map) return;
+                ids.push_back(id);
+                numbers[id] = i;
+            };
+            if (streets[i]->row.has_numbers) add(streets[i]->map, streets[i]->row.id);
+            for (const auto &[owner, id] : streets[i]->doubles_with_numbers) add(owner, id);
         }
         if (ids.empty()) continue;
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.houses(ids, stop); };

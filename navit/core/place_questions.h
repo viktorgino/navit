@@ -43,6 +43,12 @@ PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, boo
 struct MapRow {
     const SearchedMap *map = nullptr;
     PlaceIndex::Row row;
+    /** The same street in other maps, with its PlaceIndex::Row::id there. Only if they have house numbers: each map
+     * only has the houses in its area and a bit more, so a street over the border has them in both. */
+    std::vector<std::pair<const SearchedMap *, qint64>> doubles_with_numbers = {};
+
+    /** Whether PlaceQuestions::houses() has something for the street */
+    bool hasNumbers() const { return row.has_numbers || !doubles_with_numbers.empty(); }
 };
 using MapRows = std::vector<MapRow>;
 
@@ -55,7 +61,7 @@ using MapRows = std::vector<MapRow>;
  */
 bool is_double(const MapRow &a, const MapRow &b);
 /** @brief Add a row, unless another map has the same object and knows more about it. That is the one with the object in
- * its area: the other one may not even have its town. */
+ * its area: the other one may not even have its town. The house numbers of both are still there. */
 void add_row(MapRows &rows, MapRow row);
 
 /**
@@ -94,7 +100,7 @@ class PlaceQuestions {
         std::size_t street = 0; /**< Its number in the list */
         PlaceIndex::House house;
     };
-    /** @return The houses of all these streets */
+    /** @return The houses of all these streets. What several maps have is there several times. */
     std::vector<House> houses(const std::vector<const MapRow *> &streets);
 
     /** @return The one of the map that has it in its area. A part of a code is where the most codes with it are. */

@@ -1310,6 +1310,51 @@ class TestPlaceSearch : public QObject {
         }
     }
 
+    /** Each map has the houses of its side, but the middle of the street is the same in both */
+    void housesOnBothSidesOfTheBorder() {
+        Neighbours both;
+        const GeoCoord middle = at(-0.01, 3);
+        both.west.street(
+            both.west_town, {"Border Lane"}, middle,
+            {{.number = "1", .position = at(-0.25, 3), .postcode = "WP1 1AB"},
+             {.number = "5", .position = middle, .postcode = "WP1 1AB"}});
+        both.east.street(
+            both.east_town, {"Border Lane"}, middle,
+            {{.number = "5", .position = middle, .postcode = "WP1 1AB"},
+             {.number = "9", .position = at(0.25, 3), .postcode = "WP1 1AA"}});
+        /* only the other one has numbers at all */
+        both.west.street(both.west_town, {"Border Row"}, at(-0.01, 5));
+        both.east.street(both.east_town, {"Border Row"}, at(-0.01, 5), {{.number = "9", .position = at(0.25, 5)}});
+        both.west.index.postcodes["WP11AB"] = {.name = "WP1 1AB", .position = middle, .town = "Leftbridge"};
+        both.east.index.postcodes["WP11AA"] = {.name = "WP1 1AA", .position = at(0.25, 3), .town = "Rightford"};
+        std::array maps = both.maps();
+        for (int i = 0; i < 2; i++) {
+            const auto find = [&](const char *text) {
+                return find_places({.text = text, .center = at(1, 0)}, maps, m_words, {});
+            };
+            for (const char *number : {"1", "5", "9"}) {
+                const PlaceResults results = find(qPrintable(QStringLiteral("border lane %1").arg(number)));
+                QCOMPARE(
+                    describe(results),
+                    QStringList{QStringLiteral("Border Lane %1 | Leftbridge, Westshire").arg(number)});
+                QCOMPARE(results.places[0].missing_number, QString());
+            }
+            QCOMPARE(find("border lane 7").places.at(0).missing_number, "7");
+            QCOMPARE(describe(find("border row 9")), QStringList{"Border Row 9 | Leftbridge, Westshire"});
+            QVERIFY(find("border row").places.at(0).has_numbers);
+            QCOMPARE(describe(find("9 wp1 1aa"), 1), QStringList{"Border Lane 9 | Leftbridge, Westshire"});
+            QCOMPARE(describe(find("5 wp1 1ab"), 1), QStringList{"Border Lane 5 | Leftbridge, Westshire"});
+            std::swap(maps[0], maps[1]);
+        }
+        /* nobody knows whether a map that breaks has the number */
+        bool is_first = true;
+        both.east.index.asked = [&] { both.east.index.is_broken = !std::exchange(is_first, false); };
+        const PlaceResults results =
+            find_places({.text = "border lane 9", .center = at(1, 0), .exact = true}, maps, m_words, {});
+        QCOMPARE(results.failed, QStringList{"East"});
+        QCOMPARE(results.places.at(0).missing_number, QString());
+    }
+
     /** The town of the text can be in another map than what is searched there */
     void townInAnotherMap() {
         Neighbours both;

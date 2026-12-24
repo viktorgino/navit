@@ -1,6 +1,7 @@
 #include "core/place_finder.h"
 
 #include <algorithm>
+#include <ranges>
 #include <set>
 #include <tuple>
 
@@ -100,7 +101,7 @@ Candidates PlaceFinder::named(
         if (is_address) candidate.named.number = NamedResult::Number::Missing;
         candidate.place.position = row.position;
         candidate.place.name = name_of(row, match.name);
-        candidate.has_numbers = row.has_numbers;
+        candidate.has_numbers = found.hasNumbers();
         rank(candidate, reading);
         ret.push_back(std::move(candidate));
     }
@@ -144,9 +145,13 @@ void PlaceFinder::findNumbers(Candidates &streets, const QueryReading &reading, 
     /* Nobody knows whether the others have the number */
     std::set<const Candidate *> is_read;
     if (!m_questions.stop().isDue()) {
+        const auto isRead = [&](const SearchedMap *map) {
+            return !map->index->failed() && m_questions.isComplete(*map);
+        };
         for (const Candidate *street : with_numbers) {
-            const SearchedMap &map = *street->row->map;
-            if (!map.index->failed() && m_questions.isComplete(map)) is_read.insert(street);
+            const auto &doubles = street->row->doubles_with_numbers;
+            if (isRead(street->row->map) && std::ranges::all_of(doubles | std::views::keys, isRead))
+                is_read.insert(street);
         }
     }
     for (Candidate &street : streets) {
