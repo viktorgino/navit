@@ -1094,29 +1094,6 @@ class TestPackageIndex : public QObject {
         QCOMPARE(takeLog(), QStringList());
     }
 
-    void packagesThatCannotBeSearched_data() {
-        QTest::addColumn<QString>("path");
-        QTest::addColumn<QJsonValue>("value");
-        QTest::addColumn<QString>("problem");
-        const QString too_old = "Testland, search: this version of Navit is too old";
-        QTest::newRow("newer words") << "parts.1.normaliser" << QJsonValue(normaliser_version + 1) << too_old;
-        QTest::newRow("later format") << "parts.1.version" << QJsonValue("2.0") << too_old;
-        QTest::newRow("no search") << "parts.1.part" << QJsonValue("something") << "";
-    }
-    /** The rest of the package is used, and the other one can be searched */
-    void packagesThatCannotBeSearched() {
-        QFETCH(QString, path);
-        QFETCH(QJsonValue, value);
-        QFETCH(QString, problem);
-        QVERIFY(PluginRegistry::instance().add("map_package"));
-        QString found;
-        const Map map = open(package().set(path, value), &found);
-        QVERIFY(map.isActive() && !map.isActive(MapUse::Search));
-        QCOMPARE(found, problem);
-        QCOMPARE(failedNearby(map), "Testland");
-        QVERIFY(open(package()).isActive(MapUse::Search));
-    }
-
     void packageWithoutItsIndex() {
         QVERIFY(PluginRegistry::instance().add("map_package"));
         const QString path = open(package()).options().path;
@@ -1168,6 +1145,29 @@ class TestPackageIndex : public QObject {
         folder.search.replace(4096, 4096 * 3, QByteArray(4096 * 3, '\xff'));
         QCOMPARE(nearby(open(folder), 8.5, "poi_fuel"), QStringList{"Other Garage: "});
         QCOMPARE(takeLog().filter("Can't search in").size(), 1);
+    }
+
+    void packagesThatCannotBeSearched_data() {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<QString>("problem");
+        const QString too_old = "Testland, search: this version of Navit is too old";
+        QTest::newRow("newer words") << "parts.1.normaliser" << QJsonValue(normaliser_version + 1) << too_old;
+        QTest::newRow("later format") << "parts.1.version" << QJsonValue("2.0") << too_old;
+        QTest::newRow("no search") << "parts.1.part" << QJsonValue("something") << "";
+    }
+    /** The rest of the package is used, and the other one can be searched */
+    void packagesThatCannotBeSearched() {
+        QFETCH(QString, path);
+        QFETCH(QJsonValue, value);
+        QFETCH(QString, problem);
+        QVERIFY(PluginRegistry::instance().add("map_package"));
+        QString found;
+        const Map map = open(package().set(path, value), &found);
+        QVERIFY(map.isActive() && !map.isActive(MapUse::Search));
+        QCOMPARE(found, problem);
+        QCOMPARE(failedNearby(map), "Testland");
+        QVERIFY(open(package()).isActive(MapUse::Search));
     }
 
     /** The map is still drawn after the search has failed, and the file is closed with the last map */

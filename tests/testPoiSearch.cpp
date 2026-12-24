@@ -12,7 +12,7 @@
 #include "core/map_search.h"
 #include "core/search_service.h"
 #include "core/search_words.h"
-#include "index_map.h"
+#include "indexed_package.h"
 #include "map_fixture.h"
 
 using namespace std::chrono_literals;
@@ -130,7 +130,7 @@ class TestPoiSearch : public QObject {
     }
 
     void showsWhatThePackageHas() {
-        const Map map = IndexMap::of(petrolStations(), square);
+        const Map map = IndexedPackage::of(petrolStations(), square);
         const Found found = search({otherMap(), map}, near(50.5, 10.5));
         QCOMPARE(found.names(), (QStringList{"Tesco", "Shell", "Smith", "", "Far Station"}));
         QVERIFY(std::ranges::is_sorted(found.pois, {}, &PoiResult::distance));
@@ -152,7 +152,7 @@ class TestPoiSearch : public QObject {
 
     /** Only what has a name, like in the other maps */
     void showsAllKindsOfPlaces() {
-        const Found found = search({IndexMap::of(petrolStations(), square)}, near(50.5, 10.5, ""));
+        const Found found = search({IndexedPackage::of(petrolStations(), square)}, near(50.5, 10.5, ""));
         QCOMPARE(found.names(), (QStringList{"Tesco", "Shell", "Smith", "Dr. Dent", "Far Station"}));
         QVERIFY(found.pois[3].type == type_none);
 
@@ -167,16 +167,16 @@ class TestPoiSearch : public QObject {
         }
         PoiRequest request = near(50.5, 10.5, "");
         request.index_limit = 4;
-        const Found page = search({IndexMap::of(index, square)}, request);
+        const Found page = search({IndexedPackage::of(index, square)}, request);
         QCOMPARE(page.names(), (QStringList{"0", "30", "60", "90"}));
         QVERIFY(page.summary.has_more);
         request.index_limit = 50;
-        QCOMPARE(search({IndexMap::of(index, square)}, request).pois.size(), 10);
+        QCOMPARE(search({IndexedPackage::of(index, square)}, request).pois.size(), 10);
     }
 
     /** The first page, and then what comes after it */
     void hasPages() {
-        const Map map = IndexMap::of(petrolStations(), square);
+        const Map map = IndexedPackage::of(petrolStations(), square);
         PoiRequest request = near(50.5, 10.5);
         request.index_limit = 2;
         Found found = search({map}, request);
@@ -199,20 +199,20 @@ class TestPoiSearch : public QObject {
             many->add({.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .position = {50.5 + 0.0001 * i, 10.5}});
         }
         request = near(50.5, 10.5);
-        QCOMPARE(search({IndexMap::of(many, square)}, request).pois.size(), 50);
+        QCOMPARE(search({IndexedPackage::of(many, square)}, request).pois.size(), 50);
         request.index_limit = 5000;
-        found = search({IndexMap::of(many, square)}, request);
+        found = search({IndexedPackage::of(many, square)}, request);
         QCOMPARE(found.pois.size(), 1000);
         QVERIFY(!found.summary.has_more);
         /* and not further away than this */
         request.index_distance = 1000;
-        QCOMPARE(search({IndexMap::of(many, square)}, request).pois.size(), 90);
+        QCOMPARE(search({IndexedPackage::of(many, square)}, request).pois.size(), 90);
     }
 
     void usesOtherMapsOutsideOfThePackage() {
-        const Map map = IndexMap::of(petrolStations(), square);
+        const Map map = IndexedPackage::of(petrolStations(), square);
         /* close to the ones in the package, but this place isn't in it */
-        const Map elsewhere = IndexMap::of(petrolStations(), {{{52, 10}, {53, 11}}});
+        const Map elsewhere = IndexedPackage::of(petrolStations(), {{{52, 10}, {53, 11}}});
         QCOMPARE(search({elsewhere, otherMap()}, near(50.5, 10.5)).names(), QStringList{"Other Station"});
         const Found found = search({map, otherMap()}, near(50.5, 12));
         QCOMPARE(found.names(), QStringList{"Outside"});
@@ -232,7 +232,7 @@ class TestPoiSearch : public QObject {
     }
 
     void kindThatIsNotInThePackage() {
-        const Map map = IndexMap::of(petrolStations(), square);
+        const Map map = IndexedPackage::of(petrolStations(), square);
         /* there is one source, also if it has nothing */
         const Found found = search({map, otherMap()}, near(50.5, 10.5, "poi_hotel"));
         QCOMPARE(found.pois.size(), 0);
@@ -249,7 +249,7 @@ class TestPoiSearch : public QObject {
             {.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .names = {"Second"}, .position = {50.5, 10.5}});
         const auto first = petrolStations();
         const std::vector<Map> maps = {
-            IndexMap::of(first, square), IndexMap::of(other, square, "Otherland"), otherMap()};
+            IndexedPackage::of(first, square), IndexedPackage::of(other, square, "Otherland"), otherMap()};
         QCOMPARE(search(maps, near(50.5, 10.5)).names().first(), "Tesco");
         first->is_broken = true;
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package Testland"));
@@ -259,7 +259,7 @@ class TestPoiSearch : public QObject {
     void usesOtherMapsIfThePackageIsBroken() {
         const auto index = petrolStations();
         index->is_broken = true;
-        const Map map = IndexMap::of(index, square);
+        const Map map = IndexedPackage::of(index, square);
         const QRegularExpression message("can't be read from the package Testland");
         QTest::ignoreMessage(QtWarningMsg, message);
         QCOMPARE(search({map, otherMap()}, near(50.5, 10.5)).names(), QStringList{"Other Station"});
@@ -281,7 +281,7 @@ class TestPoiSearch : public QObject {
 
     /** "Nothing found" would be wrong then */
     void tellsIfThereIsNoMapOfThePlace() {
-        const Map map = IndexMap::of(petrolStations(), square);
+        const Map map = IndexedPackage::of(petrolStations(), square);
         for (const std::vector<Map> &maps : {std::vector<Map>(), {map}, {otherMap()}, {map, otherMap()}}) {
             const PoiSummary summary = search(maps, near(40, 10)).summary;
             QVERIFY(!summary.has_map);
@@ -292,7 +292,7 @@ class TestPoiSearch : public QObject {
         QVERIFY(search({otherMap()}, near(50.5, 10.5, "poi_hotel")).summary.has_map);
         QVERIFY(search({map}, near(50.5, 10.5)).summary.has_map);
         /* its area is known, but not what is there */
-        const Found found = search({IndexMap::of(nullptr, square)}, near(50.5, 10.5));
+        const Found found = search({IndexedPackage::of(nullptr, square)}, near(50.5, 10.5));
         QCOMPARE(found.summary.failed, "Testland");
     }
 
@@ -311,7 +311,8 @@ class TestPoiSearch : public QObject {
         }
         for (const char *type : {"poi_fuel", ""})
             QCOMPARE(
-                search({IndexMap::of(index, square)}, near(50.5, 10.5, type)).names(), (QStringList{"4", "5", "6"}));
+                search({IndexedPackage::of(index, square)}, near(50.5, 10.5, type)).names(),
+                (QStringList{"4", "5", "6"}));
     }
 
     /** Most car parks have no name, the driver would only see six times "Car Park" */
@@ -334,7 +335,7 @@ class TestPoiSearch : public QObject {
         add(400, "", {{.key = "access", .value = "yes"}});
         add(600, "");
         add(1010, "Far");
-        const Map map = IndexMap::of(index, square);
+        const Map map = IndexedPackage::of(index, square);
         const auto distances = [](const Found &found) {
             QList<int> ret;
             for (const PoiResult &poi : found.pois) ret << (poi.distance + 5) / 10 * 10;
@@ -353,7 +354,7 @@ class TestPoiSearch : public QObject {
         const auto index = petrolStations();
         index->asked = [] { std::this_thread::sleep_for(30ms); };
         PoiRequest request = near(50.5, 10.5);
-        const Map map = IndexMap::of(index, square);
+        const Map map = IndexedPackage::of(index, square);
         QCOMPARE(search({map, otherMap()}, request).names().first(), "Tesco");
         request.index_time = 10ms;
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package"));
@@ -376,7 +377,7 @@ class TestPoiSearch : public QObject {
         };
         PoiRequest request = near(50.5, 10.5, "");
         request.index_time = 500ms;
-        const Map map = IndexMap::of(index, square);
+        const Map map = IndexedPackage::of(index, square);
         const Found found = search({map}, request);
         QCOMPARE(questions, 2);
         QCOMPARE(found.pois.size(), 25);
@@ -390,7 +391,7 @@ class TestPoiSearch : public QObject {
         auto index = std::make_shared<MemoryPlaceIndex>();
         index->add({.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .names = {"East"}, .position = {0, -179.99}});
         index->add({.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .names = {"West"}, .position = {0, 179.97}});
-        const Map map = IndexMap::of(index, {{{-1, 179}, {1, 180}}, {{-1, -180}, {1, -179}}});
+        const Map map = IndexedPackage::of(index, {{{-1, 179}, {1, 180}}, {{-1, -180}, {1, -179}}});
         const Found found = search({map}, near(0, 179.99));
         QCOMPARE(found.names(), (QStringList{"East", "West"}));
         QCOMPARE(found.pois[0].distance, 2223);
@@ -401,7 +402,7 @@ class TestPoiSearch : public QObject {
 
     void serviceTellsWhatItHasFound() {
         const auto index = petrolStations();
-        const MapCollection maps({IndexMap::of(index, square), otherMap()});
+        const MapCollection maps({IndexedPackage::of(index, square), otherMap()});
         SearchService service;
         QStringList names, order;
         connect(&service, &SearchService::poisFound, this, [&](const QList<PoiResult> &pois) {

@@ -8,9 +8,9 @@
 #include "place_index_fixture.h"
 
 /** @brief The part of a package that is for the search, with an index in memory */
-class IndexMap : public MapDriver {
+class IndexedPackage : public MapDriver {
    public:
-    explicit IndexMap(std::shared_ptr<const PlaceIndex> index) : m_index(std::move(index)) {}
+    explicit IndexedPackage(std::shared_ptr<const PlaceIndex> index) : m_index(std::move(index)) {}
 
     bool supports(MapUse use) const override { return use == MapUse::Search; }
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &) const override { return nullptr; }
@@ -24,7 +24,8 @@ class IndexMap : public MapDriver {
         package->region = name.toLower();
         package->names["en"] = name;
         for (const auto &[a, b] : areas) package->area.push_back({{a, {a.lat, b.lng}, b, {b.lat, a.lng}, a}});
-        return {std::make_shared<IndexMap>(std::move(index)), {.type = "package", .path = name}, std::move(package)};
+        return {
+            std::make_shared<IndexedPackage>(std::move(index)), {.type = "package", .path = name}, std::move(package)};
     }
 
    private:

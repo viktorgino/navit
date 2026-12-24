@@ -25,7 +25,7 @@
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
-#include "index_map.h"
+#include "indexed_package.h"
 #include "limited_map.h"
 #include "package_folder.h"
 #include "signal_counter.h"
@@ -516,7 +516,7 @@ class TestMapSwap : public QObject {
         return ret;
     }
     static Map packageOf(std::shared_ptr<const PlaceIndex> index) {
-        return IndexMap::of(std::move(index), {{{48, 11}, {49, 12}}});
+        return IndexedPackage::of(std::move(index), {{{48, 11}, {49, 12}}});
     }
     void showMapAt(double lat, double lng) {
         pcoord center = place(lat, lng);
@@ -584,7 +584,7 @@ class TestMapSwap : public QObject {
         m_navit->setMaps(MapCollection({packageOf(nullptr)}));
         QVERIFY(search("poi_hotel", "Hotel"));
         QTRY_VERIFY(is_shown("The map of Testland can't be searched"));
-        m_navit->setMaps(MapCollection({IndexMap::of(petrolStations(1), {{{20, 11}, {21, 12}}})}));
+        m_navit->setMaps(MapCollection({IndexedPackage::of(petrolStations(1), {{{20, 11}, {21, 12}}})}));
         QVERIFY(search("poi_hotel", "Hotel"));
         QTRY_VERIFY(is_shown("No map of this place can be searched"));
     }
