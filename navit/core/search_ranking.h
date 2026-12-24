@@ -119,6 +119,9 @@ struct NamedResult {
 /** @param reading A `Name` or an `Address`. Also a `Category`, if the words of its place are the name of a result of
  * this category: "shell garage". */
 int score_of(const QueryReading &reading, const NamedResult &result);
+/** @brief Whether people know the name of such a place far around: a town, a mountain or a castle, but not a hamlet, a
+ * street or a car park */
+bool is_well_known(PlaceIndex::Type type, const QString &tag);
 /** @brief One of the places with the name in a reading, for score_in_category() */
 struct PlaceOfReading {
     int number = 0; /**< From 0 on, the best one first */

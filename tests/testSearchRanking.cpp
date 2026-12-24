@@ -522,6 +522,17 @@ class TestSearchRanking : public QObject {
             QVERIFY(best > 10'000);
         }
     }
+
+    /** Around which one of two places with the same name somebody looks for a car park */
+    void wellKnown() {
+        for (const char *tag : {"place=city", "place=village"}) QVERIFY2(is_well_known(Type::Place, tag), tag);
+        for (const char *tag : {"natural=peak", "historic=castle"}) QVERIFY2(is_well_known(Type::Poi, tag), tag);
+        QVERIFY(!is_well_known(Type::Place, "place=hamlet"));
+        QVERIFY(!is_well_known(Type::Place, "place=farm"));
+        QVERIFY(!is_well_known(Type::Poi, "amenity=parking"));
+        QVERIFY(!is_well_known(Type::Poi, "shop=butcher"));
+        QVERIFY(!is_well_known(Type::Street, {}));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSearchRanking)
