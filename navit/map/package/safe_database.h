@@ -32,10 +32,10 @@ class SafeDatabase {
    public:
     /**
      * @param[out] error Why the file can't be used, for the user. What exactly is wrong is for the people who make
-     * packages, so it is only logged with the level "info". **It is empty if the file isn't the reason:** the caller
-     * has stopped it, or there wasn't enough memory. The next try may work then.
+     * packages, so it is only logged with the level "info". **It is empty if the file may be all right:** the caller
+     * has stopped it, it took too long, or there wasn't enough memory. The next try may work then.
      * @param stop Opening takes some milliseconds, but a disk can be slow, and a file can be made to be slow. There is
-     * also a limit of 2 s.
+     * also a limit of 2 s. What was read until then is in the memory of the system, so the next try gets further.
      * @return `nullptr` if it can't be used
      */
     static std::unique_ptr<SafeDatabase> open(const QString &path, QString &error, const SearchStop &stop = {});

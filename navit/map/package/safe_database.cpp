@@ -206,9 +206,8 @@ bool SafeDatabase::prepare(QString &error, const SearchStop &caller) {
     if (!QFileInfo(path).isFile()) return refuse(translate("the file is missing"));
 
     const auto tooSlow = [&] {
-        if (caller.isDue()) return false;
-        qCInfo(lcMap).noquote() << "Can't use" << path + ": it takes too long to open it";
-        return refuse(translate("the file can't be read"));
+        if (!caller.isDue()) qCInfo(lcMap).noquote() << "Can't use" << path + ": it takes too long to open it";
+        return false;
     };
     const auto damaged = [&](const QString &detail) {
         /* whatever is wrong may only be a result of these two */

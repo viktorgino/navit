@@ -23,6 +23,7 @@
 #include "map_fixture.h"
 #include "package_folder.h"
 #include "search_file.h"
+#include "slow_disk.h"
 
 using namespace std::chrono_literals;
 
@@ -232,6 +233,7 @@ class TestPackageIndex : public QObject {
     void initTestCase() {
         QLoggingCategory::setFilterRules("*.debug=true");
         qInstallMessageHandler(log);
+        SlowDisk::install();
         QVERIFY(m_folder.isValid());
         m_path = write("good.sqlite");
         m_index = std::make_unique<PackageIndex>(m_path, no_limit);
@@ -870,6 +872,94 @@ class TestPackageIndex : public QObject {
             QCOMPARE(messages.size(), 1);
             QVERIFY2(messages[0].contains("too much time"), qPrintable(messages[0]));
         }
+    }
+
+    /** The next question after the break tries it again. Each break is longer, somebody can have made such a file. */
+    void breaksGetLonger() {
+        const PackageIndex index(m_path, 0ms, 200ms);
+        const std::vector<qint64> some{street(1)};
+        for (const char *time : {" 0.2 s", " 0.4 s", " 0.8 s"}) {
+            QStringList messages;
+            QElapsedTimer timer;
+            timer.start();
+            while (messages.isEmpty() && timer.elapsed() < 10'000) {
+                index.houses(some, SearchStop());
+                QVERIFY(index.failed());
+                messages = takeLog();
+            }
+            QCOMPARE(messages.size(), 1);
+            QVERIFY2(messages[0].endsWith(time), qPrintable(messages[0]));
+        }
+    }
+
+    /** An old SD card right after the start, when everything else is read as well: the first try to open the file takes
+     * too long. That doesn't switch off the search, and not each letter waits for the disk. */
+    void slowDisk() {
+        const PackageIndex index(m_path, no_limit, 1s);
+        SlowDisk::forget();
+        SlowDisk::set(800ms);
+        const auto reset = qScopeGuard([] { SlowDisk::set(0ms); });
+        QElapsedTimer timer;
+        timer.start();
+        index.open(SearchStop());
+        QVERIFY2(timer.elapsed() >= 1900 && timer.elapsed() < 10'000, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY(index.failed());
+        const QStringList messages = takeLog().filter("Can't search in");
+        QCOMPARE(messages.size(), 1);
+        QVERIFY2(messages[0].contains("next try in 1 s"), qPrintable(messages[0]));
+
+        const std::size_t blocks = SlowDisk::blocks();
+        for (int i = 0; i < 5; i++) QVERIFY(!index.find(query("lonely"), SearchStop()).complete);
+        QVERIFY(index.failed());
+        QCOMPARE(SlowDisk::blocks(), blocks);
+        QCOMPARE(takeLog(), QStringList());
+
+        /* what was read is in the memory now. The disk is faster now, so that the test ends soon. */
+        SlowDisk::set(1ms);
+        QTRY_COMPARE_WITH_TIMEOUT(ids(index.find(query("lonely"), SearchStop())), QList<qint64>{street(4)}, 20'000);
+        QVERIFY(!index.failed());
+        QCOMPARE(takeLog().filter("Can't search in"), QStringList());
+    }
+
+    /** The user types and doesn't wait for anything: this is no reason for a break */
+    void slowDiskAndCanceled() {
+        const PackageIndex index(m_path, no_limit);
+        SlowDisk::forget();
+        SlowDisk::set(20ms);
+        const auto reset = qScopeGuard([] { SlowDisk::set(0ms); });
+        PlaceIndex::Rows rows{.rows = {}, .complete = false};
+        int letters = 0;
+        for (; !rows.complete && letters < 200; letters++) {
+            rows = index.find(query("lonely"), SearchStop().within(50ms));
+            QVERIFY(!index.failed());
+        }
+        qInfo("results after %d letters", letters);
+        QVERIFY(letters > 1);
+        QCOMPARE(ids(rows), QList<qint64>{street(4)});
+        QCOMPARE(takeLog(), QStringList());
+    }
+
+    /** Afterwards a search doesn't need the disk */
+    void readsAhead() {
+        const PackageIndex index(m_path, no_limit);
+        SlowDisk::forget();
+        QCOMPARE(SlowDisk::blocks(), 0u);
+        const std::atomic<bool> canceled = true;
+        index.readAhead(SearchStop(&canceled));
+        QCOMPARE(SlowDisk::blocks(), 0u);
+        index.open(SearchStop());
+        const std::size_t opened = SlowDisk::blocks();
+        QVERIFY(opened > 0);
+        index.open(SearchStop());
+        index.readAhead(SearchStop());
+        const std::size_t blocks = SlowDisk::blocks();
+        QVERIFY(blocks > opened);
+        QVERIFY(!index.find(query("newport"), SearchStop()).rows.empty());
+        QVERIFY(!index.nearest({.center = {50.5, 8.5}, .distance = 5'000'000}, SearchStop()).rows.empty());
+        QVERIFY(!index.houses(std::vector<qint64>{street(1)}, SearchStop()).empty());
+        QVERIFY(!index.details(std::vector<qint64>{poi(1)}, SearchStop()).empty());
+        QCOMPARE(SlowDisk::blocks(), blocks);
+        QCOMPARE(takeLog(), QStringList());
     }
 
     /** Two searches at the same time, and the second one can't open the file. The first connection still works. */

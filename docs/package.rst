@@ -112,7 +112,8 @@ a signature.
 
 The file for the search is only opened by the first search. If something in it can't be read then, or later, there is one
 message in the log, and this package isn't searched any more until Navit starts again. It is still drawn and has routes.
-What you search for is never in the log.
+If the disk is only too slow, like an old SD card that is busy with something else, Navit tries it again after 2 seconds.
+Each of these breaks is twice as long as the one before, up to 2 minutes. What you search for is never in the log.
 
 Don't change the files of a package while Navit uses it. A new build belongs into a folder of its own.
 

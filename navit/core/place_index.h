@@ -62,7 +62,8 @@ class SearchStop {
  * away. Each row, house and so on in it is complete, so this can also be nothing at all.
  *
  * **Errors** aren't told apart from "nothing found" by the results. If the data can't be read the index logs that once,
- * finds nothing from then on, and failed() is true. So it is enough to ask for that at the end of a search.
+ * finds nothing from then on, and failed() is true. So it is enough to ask for that at the end of a search. If the disk
+ * was only too slow, the index tries it again some seconds later. Until then it has failed as well.
  *
  * **There is no other reason for a result that isn't complete**, except where Rows::complete or vocabulary() say so. If
  * the SearchStop isn't due and the index hasn't failed, then the map really doesn't have a house number, a postcode or
@@ -234,6 +235,18 @@ class PlaceIndex {
     /** @brief Whether there is any point of interest with one of these tags. If not, the category isn't offered. */
     virtual bool has(const QStringList &tags) const = 0;
 
-    /** @brief Whether the data couldn't be read, in this search or in another one. It stays like that. */
+    /** @brief Whether the data couldn't be read, in this search or in another one. It stays like that, unless the disk
+     * was only too slow: then the first question after a break can make it `false` again. */
     virtual bool failed() const = 0;
+
+    /**
+     * @brief Open the file, if that wasn't done yet
+     *
+     * Each question does the same. This is for a search with a time limit: the time to open the file shouldn't be a
+     * part of it. If that takes too long the index has failed, for a while.
+     */
+    virtual void open(const SearchStop &) const {}
+    /** @brief Read what most searches need, so that the first one doesn't have to wait for a slow disk. That can take
+     * some seconds, and it doesn't matter if it is stopped. */
+    virtual void readAhead(const SearchStop &) const {}
 };
