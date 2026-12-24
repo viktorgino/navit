@@ -44,14 +44,14 @@ class AddressFinder {
      */
     explicit AddressFinder(std::vector<Map> maps, const std::atomic<bool> *canceled = nullptr);
     /**
-     * @brief Find addresses in a single map that has an index of its names
+     * @brief Find addresses in a single package, it should have an index of its names
      *
      * The house numbers and towns come from there, that is faster than reading many tiles. Streets without house
      * numbers can't be found by their position there, and that are most of them. So the closest street is read from the
      * tiles and from the data for routes, if there is any: that one has almost no pedestrian streets and paths, and
-     * the tiles may only have the names that are drawn.
+     * the tiles may only have the names that are drawn. If there is no index, this is all that is used.
      *
-     * @param package As from MapCollection::maps(MapUse::Search), its driver has the index
+     * @param package As from address_maps()
      */
     AddressFinder(const Map &package, const std::atomic<bool> *canceled);
 
@@ -93,8 +93,8 @@ class AddressFinder {
     std::vector<Map> m_maps;    /**< Only the tiles if there is an index */
     std::vector<Map> m_streets; /**< The same with the data for routes, only if there is an index */
     const std::atomic<bool> *m_canceled;
-    Map m_package;                                                 /**< Keeps the #m_index */
-    const PlaceIndex *m_index = nullptr;                           /**< Of the only map */
+    Map m_package;                                                 /**< Keeps the #m_index, no map for others */
+    const PlaceIndex *m_index = nullptr;                           /**< Of the package, `nullptr` if it has none */
     TownsInArea m_towns;                                           /**< See guessTown() */
     std::unordered_map<MapId, std::vector<int>> m_country_ids;     /**< Of the towns of each map */
     std::unordered_map<ItemRef, QString, ItemRefHash> m_countries; /**< The names for towns */
@@ -132,10 +132,17 @@ class AddressFinder {
  * If a package that has the place knows its town, the ones of the others don't count, also if they are closer: they can
  * be on the other side of a border. It is the same for a street that is further away and belongs to another town.
  *
- * A package whose index can't be read, or not in time, still has the street, and the other maps count as always.
+ * A package whose index is missing or can't be read, or not in time, still has the street, and the other maps count as
+ * always.
+ *
+ * @param maps As from address_maps()
  */
 Address find_address(
     const std::vector<Map> &maps, Point2i place, enum projection pro, const std::atomic<bool> *canceled = nullptr);
+
+/** @brief The maps for find_address(): the ones that are enabled for MapUse::Search. A package without a usable index
+ * is one of them too, its tiles still have the streets and towns. */
+std::vector<Map> address_maps(const MapCollection &maps);
 
 /** Get the area that has everything within a distance in meters */
 CoordRect area_around(Point2i center, enum projection pro, double distance);

@@ -421,6 +421,17 @@ class TestAddress : public QObject {
         /* the other one has looked for a number */
         QCOMPARE(find({broken, other}, 50.0001, 9.9950), "Main St, Othertown");
     }
+    /** Its file is damaged, or there is no plugin for it */
+    void packageWithoutAnIndex() {
+        const Map tiles = package(nullptr);
+        const Map other = textMap(
+            "10.0000 50.0000 type=town_label_2e5 label=Othertown\n"
+            "type=street_1_city label=\"Main St\"\n9.99 50.0001\n10.01 50.0001\n");
+        QCOMPARE(find({tiles}, 50.0002, 10.0002), "Main Street, Bigtown");
+        QCOMPARE(find({tiles}, 50.2500, 10.0000), "Near Village");
+        QCOMPARE(find({tiles, other}, 50.0002, 10.0002), "Main St, Othertown");
+        QCOMPARE(find({other, tiles}, 50.0150, 10.0002), "Market Walk, Bigtown");
+    }
     void indexThatBreaks_data() {
         QTest::addColumn<int>("question");
         QTest::addColumn<QString>("address");

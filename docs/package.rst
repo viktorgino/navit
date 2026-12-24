@@ -80,13 +80,16 @@ A street can have a European number like "E 30" beside its own one. Only the own
 
 The address of a place
 ~~~~~~~~~~~~~~~~~~~~~~
-The address of a place that was touched on the map needs ``search.sqlite`` and the plugin ``map_package``. A house number
-within 15 m comes first, with the street that it belongs to. Otherwise it is the closest street with a name, up to 500 m
-away. The town is the one that the place belongs to most likely, by the distance to its middle and its size.
+The address of a place that was touched on the map comes from ``search.sqlite``, with the plugin ``map_package``, and
+from the tiles. A house number within 15 m comes first, with the street that it belongs to. Otherwise it is the closest
+street with a name, up to 500 m away. The town is the one that the place belongs to most likely, by the distance to its
+middle and its size.
 
 * If the number of the closest house is only estimated, there is the street without a number.
 * A district whose town is far away is shown without it. At the border of a region the right town can be missing in the
   package, and the file has the closest other one then.
+* If ``search.sqlite`` can't be used, or the plugin is missing, there is still the street and the town from the tiles,
+  but no house number.
 
 The names of the streets come from the tiles, and from ``routing.tar`` if Navit was built with Valhalla. Without that, a
 street has no name in an address if it has none on the map.

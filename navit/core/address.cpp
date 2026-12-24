@@ -261,7 +261,7 @@ const AddressFinder::Town *AddressFinder::guessTown(
                           known.contains({needed.right, needed.top});
     int known_order = is_known ? m_towns.order : 0;
     /* the small places are only needed where nothing else is, and there are not many items then */
-    for (const int order : {order_of_towns, m_index ? order_of_all_places : order_of_everything}) {
+    for (const int order : {order_of_towns, m_package ? order_of_all_places : order_of_everything}) {
         if (known_order < order) {
             m_towns = {area_around(place, pro, max_far_town_distance + far_town_margin), pro, order, {}};
             known_order = order;
@@ -459,8 +459,11 @@ void AddressFinder::readStreets(Surroundings &around, Point2i place, enum projec
 
 AddressFinder::Match AddressFinder::match(Point2i place, enum projection pro) {
     Surroundings around;
-    if (m_index) {
-        readIndex(around, place, pro);
+    if (m_package) {
+        if (m_index)
+            readIndex(around, place, pro);
+        else
+            around.is_complete = false;
         /* the street of a house is known, it doesn't have to be the closest one */
         if (around.street_of_house.isEmpty() || !around.has_far_towns) readStreets(around, place, pro);
     }
@@ -588,7 +591,7 @@ std::vector<AddressSource> address_sources(const std::vector<Map> &maps, Point2i
     std::vector<AddressSource> ret;
     AddressSource others;
     for (const Map &map : maps) {
-        if (!map.driver().placeIndex()) {
+        if (!map.driver().placeIndex() && !map.package()) {
             others.maps.push_back(map);
             continue;
         }
@@ -628,4 +631,15 @@ Address find_address(
         if (!best.match.address.house_number.isEmpty() && best.handicapped(package_advantage) <= least) break;
     }
     return std::move(best.match.address);
+}
+
+std::vector<Map> address_maps(const MapCollection &maps) {
+    std::vector<Map> ret;
+    for (const Map &map : maps.all()) {
+        if (!map.isEnabled(MapUse::Search)) continue;
+        Map usable = map.forUse(MapUse::Search);
+        if (!usable && map.package()) usable = map.forUse(MapUse::Display);
+        if (usable) ret.push_back(std::move(usable));
+    }
+    return ret;
 }

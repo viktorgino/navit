@@ -1349,6 +1349,20 @@ class TestPackageIndex : public QObject {
         for (int i = 0; i < 2; i++) QCOMPARE(find(damaged, street), "Market Walk");
         QCOMPARE(takeLog().filter("Can't search in").size(), 1);
         QCOMPARE(all_messages.size(), 1);
+
+        /* the copy of the package has stopped before the end of the file, so there is no index at all */
+        const QString path = open(folder).options().path;
+        QVERIFY(QFile::resize(path + "/search.sqlite", folder.search.size() / 2));
+        Map cut = Map::open({.type = "package", .path = path});
+        QVERIFY(cut && !cut.isActive(MapUse::Search));
+        const auto address = [&] {
+            return find_address(address_maps(MapCollection({cut})), street, projection_mg).toString();
+        };
+        QCOMPARE(address(), "Market Walk");
+        cut.setActive(false, MapUse::Search);
+        QCOMPARE(address(), "");
+        QCOMPARE(address_maps(MapCollection({map})), std::vector<Map>{map.forUse(MapUse::Search)});
+        takeLog();
     }
 
     void packagesThatCannotBeSearched_data() {
