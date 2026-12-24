@@ -2,10 +2,12 @@
 
 #include <QElapsedTimer>
 
+#include "core/text_search.h"
+
 /** In ms, the first results are shown right away */
 static constexpr int batch_interval = 50;
 
-SearchService::SearchService(QObject *parent) : QObject(parent) {
+SearchService::SearchService(QObject *parent) : QObject(parent), m_text_search(std::make_shared<TextSearch>()) {
     /* a map driver remembers the last town, and a search should wait until the one before has stopped */
     m_pool.setMaxThreadCount(1);
 }
@@ -84,4 +86,22 @@ void SearchService::findAddress(std::vector<Map> maps, MapCoord place) {
             found(find_address(maps, place.point, place.pro, &canceled));
         },
         [this](const QList<Address> &result) { emit addressFound(result.first()); });
+}
+
+void SearchService::searchText(std::vector<Map> maps, TextRequest request) {
+    start<PlaceResults>(
+        [search = m_text_search, maps = std::move(maps), request = std::move(request)](
+            const std::function<void(PlaceResults)> &found, const SearchProgress &, const std::atomic<bool> &canceled) {
+            found(search->find(maps, request, canceled));
+        },
+        [this](const QList<PlaceResults> &result) { emit placesFound(result.first()); });
+}
+
+void SearchService::prepareText(std::vector<Map> maps) {
+    start<PlaceResults>(
+        [search = m_text_search, maps = std::move(maps)](
+            const auto &, const SearchProgress &, const std::atomic<bool> &canceled) {
+            search->prepare(maps, canceled);
+        },
+        [](const auto &) {});
 }

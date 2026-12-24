@@ -1,0 +1,527 @@
+/**
+ * @file
+ * @brief The search for a typed text in the background: SearchService::searchText() and TextSearch
+ *
+ * The index is one in memory that stops where the test wants it. What the real one does with a slow disk is in
+ * testPackageIndex.cpp, and what is found for a text in testPlaceSearch.cpp.
+ */
+
+#include <QElapsedTimer>
+#include <QLoggingCategory>
+#include <QMutex>
+#include <QSemaphore>
+#include <QSignalSpy>
+#include <QTest>
+#include <QThread>
+
+#include "core/region_package.h"
+#include "core/search_service.h"
+#include "core/text_search.h"
+#include "memory_map.h"
+#include "place_index_fixture.h"
+
+using namespace std::chrono_literals;
+
+namespace {
+
+constexpr GeoCoord harbour{.lat = 10, .lng = -30};
+
+/** @brief An index that counts what happens to it */
+class WatchedIndex : public MemoryPlaceIndex {
+   public:
+    mutable std::atomic<int> opened = 0, read_ahead = 0;
+    /** Are called by open() and readAhead() */
+    std::function<void(const SearchStop &)> opening = [](const SearchStop &) {}, reading = opening;
+
+    void open(const SearchStop &stop) const override {
+        ++opened;
+        opening(stop);
+    }
+    void readAhead(const SearchStop &stop) const override {
+        ++read_ahead;
+        reading(stop);
+    }
+};
+
+/** @brief A map that only has an index */
+class IndexMap : public MapDriver {
+   public:
+    /** Lives longer than the map */
+    struct Closed {
+        std::atomic<int> count = 0;
+        std::atomic<bool> by_other_thread = false;
+    };
+    explicit IndexMap(std::shared_ptr<Closed> closed)
+        : m_closed(std::move(closed)), m_thread(QThread::currentThread()) {}
+    ~IndexMap() override {
+        m_closed->by_other_thread = QThread::currentThread() != m_thread;
+        ++m_closed->count;
+    }
+
+    WatchedIndex index;
+
+    bool supports(MapUse use) const override { return use == MapUse::Search; }
+    std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &) const override { return nullptr; }
+    const PlaceIndex *placeIndex() const override { return &index; }
+
+   private:
+    std::shared_ptr<Closed> m_closed;
+    QThread *m_thread;
+};
+
+/** @brief A package with some towns, and what is needed to look into it */
+struct Region {
+    std::shared_ptr<IndexMap::Closed> closed = std::make_shared<IndexMap::Closed>();
+    std::shared_ptr<IndexMap> driver = std::make_shared<IndexMap>(closed);
+    std::shared_ptr<RegionPackage> package = std::make_shared<RegionPackage>();
+
+    explicit Region(const QString &name = QStringLiteral("Sampleland"), const QStringList &towns = {"Westport"}) {
+        package->region = QStringLiteral("xx-one");
+        package->names = {{"en", name}, {"cy", "Gwlad Sampl"}};
+        package->languages = {"en", "cy"};
+        package->countries = {"GB"};
+        double lat = harbour.lat;
+        for (const QString &town : towns)
+            index().add(
+                {.type = PlaceIndex::Type::Place, .tag = "place=town", .names = {town}, .position = {lat += 0.1, -30}});
+        index().add(
+            {.type = PlaceIndex::Type::Poi, .tag = "amenity=fuel", .names = {"Harbour Fuels"}, .position = harbour});
+    }
+    WatchedIndex &index() const { return driver->index; }
+    Map map() const { return Map(driver, {.type = "package", .path = "somewhere"}, package); }
+};
+
+/** @brief Stops a search in the middle until the test lets it go on */
+struct Barrier {
+    QSemaphore reached, go_on;
+
+    /** Before the next question */
+    void addTo(const Region &region) {
+        region.index().asked = [this, is_first = std::make_shared<std::atomic<bool>>(true)] {
+            if (!is_first->exchange(false)) return;
+            reached.release();
+            go_on.acquire();
+        };
+    }
+};
+
+QMutex messages_mutex;
+QStringList messages;
+
+}  // namespace
+
+class TestTextSearch : public QObject {
+    Q_OBJECT
+
+    static TextRequest request(const QString &text) { return {.text = text, .center = harbour, .time_limit = 1h}; }
+    static QStringList names(const PlaceResults &results) {
+        QStringList ret;
+        for (const FoundPlace &place : results.places) ret += place.name;
+        return ret;
+    }
+    static PlaceResults resultOf(const QSignalSpy &spy, qsizetype i = 0) {
+        return spy.size() > i ? spy[i][0].value<PlaceResults>() : PlaceResults();
+    }
+    /** @return Nothing if there isn't exactly one */
+    static std::optional<PlaceResults> search(
+        SearchService &service, std::vector<Map> maps, const TextRequest &request) {
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        service.searchText(std::move(maps), request);
+        if (!finished.wait(10'000) || found.size() != 1) return std::nullopt;
+        return resultOf(found);
+    }
+    static std::optional<PlaceResults> search(std::vector<Map> maps, const QString &text) {
+        SearchService service;
+        return search(service, std::move(maps), request(text));
+    }
+
+   private slots:
+    void initTestCase() {
+        qputenv("LC_ALL", "C");
+        /* the words of the repository */
+        qputenv("NAVIT_USER_DATADIR", NAVIT_TEST_CONFIG_DIR "/..");
+    }
+
+    void oneResultForEachText() {
+        const Region region("Sampleland", {"Westport", "Westport Bay", "Eastport"});
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        for (int i = 0; i < 3; i++) {
+            const char *text = i == 1 ? "eastport" : "westport";
+            service.searchText({region.map()}, request(text));
+            QVERIFY(service.isRunning());
+            QVERIFY(finished.wait(10'000));
+            QVERIFY(!service.isRunning());
+            QCOMPARE(found.size(), i + 1);
+            QCOMPARE(
+                names(resultOf(found, i)),
+                i == 1 ? QStringList{"Eastport"} : (QStringList{"Westport", "Westport Bay"}));
+            QCOMPARE(resultOf(found, i).searched, QStringList{"Sampleland"});
+            QVERIFY(resultOf(found, i).is_complete);
+        }
+        /* nothing is found, but the user has to hear that */
+        const auto nothing = search(service, {region.map()}, request("no such place"));
+        QVERIFY(nothing && nothing->places.empty() && nothing->is_complete);
+    }
+
+    /** The next letter was typed. Only the last text has results, and nobody waits for the others. */
+    void newTextReplacesTheLastOne() {
+        const Region region("Sampleland", {"Westport", "Eastport"});
+        Barrier barrier;
+        barrier.addTo(region);
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        service.searchText({region.map()}, request("westport"));
+        QVERIFY(barrier.reached.tryAcquire(1, 10'000));
+        QElapsedTimer timer;
+        timer.start();
+        for (const char *text : {"e", "ea", "eas", "eastport"}) service.searchText({region.map()}, request(text));
+        service.prepareText({region.map()});
+        service.cancel();
+        QVERIFY(!service.isRunning());
+        service.searchText({region.map()}, request("eastport"));
+        QVERIFY2(timer.elapsed() < 1000, qPrintable(QString::number(timer.elapsed())));
+        barrier.go_on.release();
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(names(resultOf(found)), QStringList{"Eastport"});
+        /* the ones between them haven't even begun: this one, and the one that was stopped */
+        QCOMPARE(region.index().opened.load(), 2);
+        QTest::qWait(50);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    /** The results are on the way to the user interface when the text changes */
+    void newTextAfterTheResults() {
+        const Region region("Sampleland", {"Westport", "Eastport"});
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        QSemaphore asked;
+        region.index().asked = [&] { asked.release(); };
+        service.searchText({region.map()}, request("westport"));
+        QVERIFY(asked.tryAcquire(1, 10'000));
+        QTest::qSleep(100);
+        service.searchText({region.map()}, request("eastport"));
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(names(resultOf(found)), QStringList{"Eastport"});
+    }
+
+    /** The other searches of the service aren't in the way, and end like before */
+    void besideTheOtherSearches() {
+        const Region region;
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), others(&service, &SearchService::resultsFound),
+            address(&service, &SearchService::addressFound), finished(&service, &SearchService::finished);
+        service.searchText({region.map()}, request("westport"));
+        service.search({}, {SearchLevel::Country, "germany", true});
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(others.size(), 1);
+        service.findAddress({region.map()}, {{0, 0}, projection_mg});
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(address.size(), 1);
+        QCOMPARE(found.size(), 0);
+        QCOMPARE(
+            names(search(service, {region.map()}, request("westport")).value_or(PlaceResults())),
+            QStringList{"Westport"});
+    }
+
+    /** The user interface doesn't close it: that could take long, and the search still needs it */
+    void mapIsRemovedMeanwhile() {
+        auto region = std::make_unique<Region>();
+        const std::shared_ptr<IndexMap::Closed> closed = region->closed;
+        Barrier barrier;
+        barrier.addTo(*region);
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        service.searchText({region->map()}, request("westport"));
+        QVERIFY(barrier.reached.tryAcquire(1, 10'000));
+        region.reset();
+        QCOMPARE(closed->count.load(), 0);
+        /* another build of the same region */
+        const Region next("Sampleland", {"New Westport"});
+        service.searchText({next.map()}, request("westport"));
+        QCOMPARE(closed->count.load(), 0);
+        barrier.go_on.release();
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(closed->count.load(), 1);
+        QVERIFY(closed->by_other_thread);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(names(resultOf(found)), QStringList{"New Westport"});
+        QCOMPARE(resultOf(found).places[0].ref.map, next.map().id());
+    }
+
+    void endDuringASearch() {
+        const Region region;
+        Barrier barrier;
+        barrier.addTo(region);
+        auto service = std::make_unique<SearchService>();
+        QSignalSpy found(service.get(), &SearchService::placesFound);
+        service->searchText({region.map()}, request("westport"));
+        service->searchText({region.map()}, request("westport"));
+        QVERIFY(barrier.reached.tryAcquire(1, 10'000));
+        barrier.go_on.release();
+        QElapsedTimer timer;
+        timer.start();
+        service.reset();
+        QVERIFY2(timer.elapsed() < 1000, qPrintable(QString::number(timer.elapsed())));
+        QTest::qWait(20);
+        QCOMPARE(found.size(), 0);
+        /* the maps of the search are gone with it */
+        QCOMPARE(region.driver.use_count(), 1);
+    }
+
+    void withOtherMaps() {
+        const Region region, broken("Brokenland");
+        broken.index().is_broken = true;
+        const Map without_index(std::make_shared<MemoryMap>(), {.type = "binfile", .path = "somewhere.bin"});
+        const Map without_search(
+            std::make_shared<MemoryMap>(), {.type = "package", .path = "somewhere"}, broken.package);
+
+        auto results = search({without_index, region.map(), without_search}, "westport");
+        QVERIFY(results);
+        QCOMPARE(names(*results), QStringList{"Westport"});
+        QCOMPARE(results->searched, QStringList{"Sampleland"});
+        QCOMPARE(results->failed, QStringList());
+
+        results = search({broken.map(), region.map()}, "westport");
+        QVERIFY(results);
+        QCOMPARE(names(*results), QStringList{"Westport"});
+        QCOMPARE(results->searched, QStringList{"Sampleland"});
+        QCOMPARE(results->failed, QStringList{"Brokenland"});
+
+        /* nothing that could be searched */
+        for (const std::vector<Map> &maps : {std::vector<Map>(), {without_index}}) {
+            results = search(maps, "westport");
+            QVERIFY(results);
+            QCOMPARE(*results, PlaceResults());
+            results = search(maps, "10.5, -30.25");
+            QVERIFY(results);
+            QCOMPARE(results->places.size(), 1u);
+            QCOMPARE(results->places[0].kind, FoundPlace::Kind::Coordinates);
+        }
+    }
+
+    /** People write it behind an address, but no town in the index has it */
+    void namesOfTheRegion() {
+        const Region region;
+        const SearchWords words = SearchWords::load({"en", "cy"}, {"GB"});
+        const QStringList names = names_of_region(*region.package, words);
+        QStringList normalised;
+        for (const QString &name : names) normalised += normalised_words(name).join(' ');
+        for (const char *name :
+             {"sampleland", "gwlad sampl", "gb", "gbr", "uk", "united kingdom", "great britain", "y deyrnas unedig"})
+            QVERIFY2(normalised.contains(name), name);
+        QVERIFY(!names.contains(QString()));
+        QCOMPARE(QStringList(names).removeDuplicates(), 0);
+
+        for (const char *text :
+             {"westport, sampleland", "westport uk", "westport, Gwlad Sampl, United Kingdom",
+              "Westport Great Britain"}) {
+            const auto results = search({region.map()}, text);
+            QVERIFY2(results && this->names(*results) == QStringList{"Westport"}, text);
+            QCOMPARE(results->corrected_text, "");
+        }
+        RegionPackage unknown;
+        unknown.names = {{"en", "Somewhere"}};
+        QCOMPARE(names_of_region(unknown, words), QStringList{"Somewhere"});
+        unknown.countries = {"ZZ"};
+        QCOMPARE(names_of_region(unknown, words), (QStringList{"Somewhere", "ZZ"}));
+    }
+
+    /** The words are read once, and again for another language */
+    void languageChanges() {
+        const Region region;
+        const auto reset = qScopeGuard([] { qputenv("LC_ALL", "C"); });
+        TextSearch text_search;
+        const std::vector<Map> maps{region.map()};
+        const std::shared_ptr<const SearchWords> english = text_search.words(maps);
+        QVERIFY(english->languages.contains("en") && english->languages.contains("cy"));
+        QVERIFY(!english->languages.contains("de"));
+        QCOMPARE(english->postcodes.size(), 1u);
+        QCOMPARE(text_search.words(maps), english);
+
+        SearchService service;
+        const auto isPetrolStation = [&](const char *text) {
+            const auto results = search(service, maps, request(text));
+            return results && results->category && results->category->ids == QStringList{"fuel"};
+        };
+        QVERIFY(isPetrolStation("petrol station") && !isPetrolStation("tankstelle"));
+        qputenv("LC_ALL", "de_AT");
+        QVERIFY(isPetrolStation("petrol station") && isPetrolStation("tankstelle"));
+        const std::shared_ptr<const SearchWords> german = text_search.words(maps);
+        QVERIFY(german != english);
+        QCOMPARE(german->first_language, "de");
+        qputenv("LC_ALL", "C");
+        QVERIFY(!isPetrolStation("tankstelle"));
+        /* other maps have other postcodes */
+        QVERIFY(text_search.words({})->postcodes.empty());
+    }
+
+    /** Navit starts with the maps, and most drives need no search */
+    void opensNothingBefore() {
+        const Region region;
+        SearchService service;
+        const std::vector<Map> maps{region.map()};
+        QTest::qWait(20);
+        QCOMPARE(region.index().opened.load(), 0);
+    }
+
+    void prepares() {
+        const Region region, other("Farland");
+        const Map without_index(std::make_shared<MemoryMap>(), {.type = "binfile", .path = "somewhere.bin"});
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        int opened_before_reading = 0;
+        region.index().reading = [&](const SearchStop &) { opened_before_reading = other.index().opened; };
+        service.prepareText({region.map(), without_index, other.map()});
+        QVERIFY(service.isRunning());
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 0);
+        for (const WatchedIndex *index : {&region.index(), &other.index()}) {
+            QCOMPARE(index->opened.load(), 1);
+            QCOMPARE(index->read_ahead.load(), 1);
+        }
+        QCOMPARE(opened_before_reading, 1);
+        service.prepareText({});
+        QVERIFY(finished.wait(10'000));
+    }
+
+    /** The user closes the drawer, or types before everything was read */
+    void preparingIsCanceled() {
+        const Region region;
+        QSemaphore reached;
+        std::atomic<int> stopped = 0;
+        const auto wait = [&](const SearchStop &stop) {
+            reached.release();
+            while (!stop.isCanceled()) QThread::msleep(1);
+            ++stopped;
+        };
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        region.index().reading = wait;
+        service.prepareText({region.map()});
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        service.cancel();
+        QTRY_COMPARE(stopped.load(), 1);
+        service.prepareText({region.map()});
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        service.searchText({region.map()}, request("westport"));
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(stopped.load(), 2);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(names(resultOf(found)), QStringList{"Westport"});
+
+        /* also while the file is opened */
+        const Region slow;
+        slow.index().opening = wait;
+        {
+            SearchService other;
+            other.prepareText({slow.map()});
+            QVERIFY(reached.tryAcquire(1, 10'000));
+        }
+        QCOMPARE(stopped.load(), 3);
+        QCOMPARE(slow.index().read_ahead.load(), 0);
+    }
+
+    /** Opening a map can take as long as it needs, the time of the search begins afterwards. */
+    void hasATimeLimit() {
+        const Region region;
+        SearchService service;
+        TextRequest some = request("westport somewhere else");
+        for (const auto limit : {20ms, 200ms, 2'000ms}) {
+            some.time_limit = limit;
+            region.index().opening = [&](const SearchStop &) { QThread::sleep(limit * 2); };
+            const auto results = search(service, {region.map()}, some);
+            QVERIFY(results);
+            if (results->is_complete) break;
+            /* on a busy computer the first time can be too short */
+            QVERIFY(limit < 2'000ms);
+        }
+        region.index().opening = [](const SearchStop &) {};
+        some.time_limit = 20ms;
+        region.index().asked = [] { QThread::msleep(25); };
+        const auto results = search(service, {region.map()}, some);
+        QVERIFY(results && !results->is_complete);
+        QCOMPARE(results->searched, QStringList{"Sampleland"});
+    }
+
+    /** The disk was too slow, and works again since the second question. Without another try something would be missing
+     * without a sign. */
+    void indexRecovers() {
+        const Region region, other("Farland", {"Farport"});
+        region.index().is_broken = true;
+        int questions = 0;
+        region.index().asked = [&] {
+            if (++questions == 2) region.index().is_broken = false;
+        };
+        const auto results = search({other.map(), region.map()}, "westport");
+        QVERIFY(results);
+        QCOMPARE(names(*results), QStringList{"Westport"});
+        QCOMPARE(results->searched, (QStringList{"Farland", "Sampleland"}));
+        QCOMPARE(results->failed, QStringList());
+    }
+
+    /** It can be where somebody lives */
+    void textIsNotInTheLog() {
+        messages.clear();
+        QLoggingCategory::setFilterRules("*.debug=true");
+        const QtMessageHandler before =
+            qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &message) {
+                const QMutexLocker lock(&messages_mutex);
+                messages += message;
+            });
+        const Region region, broken("Brokenland");
+        broken.index().is_broken = true;
+        for (const char *text :
+             {"secret", "3 secret street, westport", "geo:51.5,secret", "petrol near secret", "\"secret*"})
+            search({region.map(), broken.map()}, text);
+        qInstallMessageHandler(before);
+        QLoggingCategory::setFilterRules(QString());
+        QVERIFY2(messages.filter("secret", Qt::CaseInsensitive).isEmpty(), qPrintable(messages.join('\n')));
+    }
+
+    /** Somebody types quickly while the maps are replaced. For ThreadSanitizer, see docs/development/building.rst. */
+    void typesWhileMapsAreReplaced() {
+        SearchService service;
+        QStringList expected;
+        int found = 0, wrong = 0;
+        connect(&service, &SearchService::placesFound, this, [&](const PlaceResults &results) {
+            ++found;
+            wrong += names(results) != expected;
+        });
+        auto region = std::make_unique<Region>();
+        std::vector<std::shared_ptr<IndexMap::Closed>> closed;
+        const QString text = "westport";
+        for (int i = 0; i < 400; i++) {
+            if (i % 7 == 0) {
+                closed.push_back(region->closed);
+                region = std::make_unique<Region>("Sampleland", QStringList{"Westport", QString("Eastport %1").arg(i)});
+            }
+            switch (i % 11) {
+                case 3:
+                    service.prepareText({region->map()});
+                    break;
+                case 6:
+                    service.cancel();
+                    break;
+                default:
+                    expected = {"Westport"};
+                    service.searchText({region->map()}, request(text.first(3 + i % 6)));
+            }
+            /* so that they are in all possible states when the next one comes */
+            QTest::qWait(i % 5 == 0 ? 3 : 0);
+        }
+        QSignalSpy finished(&service, &SearchService::finished);
+        service.searchText({region->map()}, request(text));
+        QVERIFY(finished.wait(10'000));
+        QVERIFY(found > 0);
+        QCOMPARE(wrong, 0);
+        for (const auto &one : closed) QTRY_COMPARE(one->count.load(), 1);
+        qInfo("%d searches had results", found);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestTextSearch)
+#include "testTextSearch.moc"

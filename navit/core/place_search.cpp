@@ -1064,6 +1064,7 @@ class Search {
         if (!best.empty() && best.front().category >= 0)
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
         if (!best.empty()) ret.corrected_text = best.front().searched_text;
+        ret.is_complete = !m_questions.stop().isDue();
         for (const SearchedMap &map : m_maps) (map.index->failed() ? ret.failed : ret.searched) += map.name;
         return ret;
     }

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QLoggingCategory>
 #include <QRandomGenerator>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -18,6 +19,7 @@
 #include <thread>
 
 #include "core/map_search.h"
+#include "core/search_service.h"
 #include "core/text_normaliser.h"
 #include "map/package/package_index.h"
 #include "map_fixture.h"
@@ -1186,6 +1188,49 @@ class TestPackageIndex : public QObject {
         QVERIFY(map.isActive() && !map.isActive(MapUse::Search));
         QCOMPARE(found, problem);
         QVERIFY(open(package()).isActive(MapUse::Search));
+    }
+
+    /** Somebody types quickly while other builds of the package are installed. For ThreadSanitizer. */
+    void typesWhileMapsAreReplaced() {
+        QVERIFY(PluginRegistry::instance().add("map_package"));
+        const PackageFolder folder = package();
+        SearchService service;
+        int found = 0, wrong = 0;
+        connect(&service, &SearchService::placesFound, this, [&](const PlaceResults &results) {
+            ++found;
+            wrong += results.places.empty() || !results.failed.isEmpty();
+        });
+        const QString text = "newport high street";
+        QStringList paths;
+        Map map;
+        for (int i = 0; i < 300; i++) {
+            if (i % 30 == 0) {
+                map = open(folder);
+                paths += map.options().path;
+            }
+            const std::vector<Map> maps{map.forUse(MapUse::Search)};
+            if (i % 10 == 0)
+                service.prepareText(maps);
+            else if (i % 13 == 0)
+                service.cancel();
+            else
+                service.searchText(maps, {.text = text.first(4 + i % (text.size() - 3)), .center = {50.5, 8.5}});
+            if (i % 7 == 0)
+                QTRY_VERIFY(!service.isRunning());
+            else
+                QTest::qWait(i % 3);
+        }
+        QSignalSpy finished(&service, &SearchService::finished);
+        service.searchText({map.forUse(MapUse::Search)}, {.text = "newport", .center = {50.5, 8.5}});
+        QVERIFY(finished.wait(10'000));
+        qInfo("%d searches had results", found);
+        QVERIFY(found > 0);
+        QCOMPARE(wrong, 0);
+        map = {};
+        /* nobody has a file open any more */
+        const auto isClosed = [](const QString &file) { return !QFile::exists(file) || QFile::remove(file); };
+        for (const QString &path : paths) QTRY_VERIFY(isClosed(path + "/search.sqlite"));
+        QCOMPARE(takeLog(), QStringList());
     }
 
     /** The map is still drawn after the search has failed, and the file is closed with the last map */

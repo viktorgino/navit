@@ -105,6 +105,8 @@ add_library(
     core/search_service.cpp
     core/search_words.h
     core/search_words.cpp
+    core/text_search.h
+    core/text_search.cpp
     core/speech.h
     core/speech.cpp
     core/driving_monitor.h
