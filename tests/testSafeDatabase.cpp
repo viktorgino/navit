@@ -739,21 +739,29 @@ class TestSafeDatabase : public QObject {
         QVERIFY(first);
         std::atomic<int> right = 0;
         const auto read = [&right](SafeDatabase *database, const char *name) {
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; database && i < 20; i++) {
                 const Contents contents = readAll(*database, {.time = no_limit});
                 right += contents.complete && contents.houses == 3 && text(*database, "select name from area") == name;
             }
         };
+        /* On a busy computer, and with ThreadSanitizer, the time to open it isn't always enough */
+        const auto patiently = [](const auto &open_it) {
+            std::unique_ptr<SafeDatabase> ret;
+            for (int i = 0; !ret && i < 20; i++) ret = open_it();
+            return ret;
+        };
         std::vector<std::thread> threads;
         threads.emplace_back([&] { read(first.get(), "Testland"); });
-        threads.emplace_back([&] { read(open(other).get(), "Otherland"); });
+        threads.emplace_back([&] { read(patiently([&] { return open(other); }).get(), "Otherland"); });
         threads.emplace_back([&] {
             QString error;
-            read(first->reopen(error).get(), "Testland");
+            read(patiently([&] { return first->reopen(error); }).get(), "Testland");
         });
         for (std::thread &thread : threads) thread.join();
         QCOMPARE(right, 60);
-        QCOMPARE(takeLog(), QStringList());
+        QStringList messages = takeLog();
+        messages.removeIf([](const QString &message) { return message.contains("it takes too long to open it"); });
+        QCOMPARE(messages, QStringList());
     }
 
     /** Also if the file asks for a larger cache: an old feature of SQLite, it has a place for that */

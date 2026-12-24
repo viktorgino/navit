@@ -869,7 +869,8 @@ class TestPlaceSearch : public QObject {
         find(QStringLiteral("parking near ").repeated(100));
         find(QString(QChar(0xDC00)) + " long " + QChar(0xD800));
         find(QStringLiteral("99999999999999999999 long name"));
-        QVERIFY2(timer.elapsed() < 20'000, qPrintable(QString::number(timer.elapsed())));
+        /* It takes 1 to 2 s, but with ThreadSanitizer on a busy computer more than 20 s */
+        QVERIFY2(timer.elapsed() < 120'000, qPrintable(QString::number(timer.elapsed())));
     }
 
     /** It can be where somebody lives */

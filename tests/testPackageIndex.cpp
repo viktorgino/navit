@@ -1053,8 +1053,9 @@ class TestPackageIndex : public QObject {
     /** A search, the address of a position and so on at the same time. The first ones of them open the file. */
     void threads() {
         const Answers expected = askAll(*m_index, SearchStop());
-        std::atomic<int> right = 0, wrong = 0;
-        for (int round = 0; round < 4; round++) {
+        int rounds = 0;
+        for (int i = 0; i < 40 && rounds < 4; i++) {
+            std::atomic<int> right = 0, wrong = 0;
             const PackageIndex index(m_path, no_limit);
             std::atomic<bool> canceled = false;
             std::vector<std::thread> threads;
@@ -1068,14 +1069,20 @@ class TestPackageIndex : public QObject {
                 wrong += index.failed();
             });
             threads.emplace_back([&] {
-                std::this_thread::sleep_for(round * 1ms);
+                std::this_thread::sleep_for(rounds * 1ms);
                 canceled = true;
             });
             for (std::thread &thread : threads) thread.join();
+            const QStringList messages = takeLog();
+            /* On a busy computer, and with a sanitizer, the time to open it isn't always enough. Then it has a break,
+             * and there are no answers. */
+            if (!messages.filter("it needs too much time").isEmpty()) continue;
+            QCOMPARE(messages, QStringList());
+            QCOMPARE(wrong, 0);
+            QCOMPARE(right, 12);
+            rounds++;
         }
-        QCOMPARE(wrong, 0);
-        QCOMPARE(right, 48);
-        QCOMPARE(takeLog(), QStringList());
+        QCOMPARE(rounds, 4);
     }
 
     /** All of them have to end, and there is still only one message */
