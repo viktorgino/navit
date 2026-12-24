@@ -35,6 +35,8 @@ Item {
     //* The user opens a result of the one field, or a point of interest. The other ones stay for the case that he comes
     //* back.
     signal resultRequested(point coordinate, string label, string title, string detail)
+    //* A result is about to become a destination or a stop
+    signal aboutToNavigate()
     //* The user wants to look for a place on the map
     signal mapRequested()
 
@@ -100,7 +102,10 @@ Item {
         }
         const results = searchController.results;
         results.text = text;
-        if (text === "") {
+        if (state === "") {
+            // it was closed with a text while driving
+            open();
+        } else if (text === "") {
             state = "textOpen";
             chooseSearch();
         } else {
@@ -118,6 +123,7 @@ Item {
 
     //* The other maps only have the search step by step, it begins with the same text
     function openSteps() {
+        searchController.results.forgetBest();
         searchController.addresses.reset();
         searchController.addresses.searchQuery = searchController.results.text;
         state = "searchOpen";
@@ -128,7 +134,8 @@ Item {
             searchController.addresses.reset();
             state = "resultsOpen";
         } else if (state === "poiView" && stackView.depth > 2) {
-            // the results for the text are below it
+            // the results for the text are below it, a second tap would close them
+            entriesMoved();
             state = "resultsOpen";
             searchController.pois.reset();
         } else {
@@ -149,12 +156,16 @@ Item {
 
     //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
     function openCategory(ids, center, title) {
-        field.release();
         searchController.pois.searchCategories(ids, center);
         showPOIs(title);
     }
 
     function showPOIs(title) {
+        // there is no field
+        field.release();
+        searchController.results.forgetBest();
+        // a second tap isn't for the rows of the list
+        entriesMoved();
         poisTitle.text = title;
         stackView.push(searchResultsComponents, {
             "results": searchController.pois
@@ -304,6 +315,10 @@ Item {
             __root.resultRequested(coordinate, label, name, detail);
         }
 
+        function onAboutToNavigate() {
+            __root.aboutToNavigate();
+        }
+
         target: searchController.pois
     }
 
@@ -323,6 +338,12 @@ Item {
 
         function onCategoryRequested(ids, center, title) {
             __root.openCategory(ids, center, title);
+        }
+
+        function onAboutToNavigate() {
+            // the keyboard would be in front of the route
+            field.release();
+            __root.aboutToNavigate();
         }
 
         target: searchController.results
@@ -610,6 +631,7 @@ Item {
             otherMapsFirst: __root.otherMapsFirst
             onStepsRequested: __root.openSteps()
             onMapRequested: __root.mapRequested()
+            onEntriesMoved: __root.entriesMoved()
         }
 
     }

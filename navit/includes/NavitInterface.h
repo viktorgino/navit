@@ -110,6 +110,8 @@ class NavitInterface {
     virtual const Transform &getDrawnView() const = 0;
     virtual void draw() = 0;
     virtual void set_position(struct pcoord *c) = 0;
+    /** @brief Replace all destinations at once, the next one is the first. They don't become recent places. */
+    virtual void setDestinations(const std::vector<RouteWaypoint> &destinations) = 0;
     virtual int get_destination_count() = 0;
     virtual int get_destinations(struct pcoord *pc, int count) = 0;
     /**

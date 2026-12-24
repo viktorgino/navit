@@ -34,6 +34,8 @@ Item {
     signal stepsRequested()
     //* The user wants to look for the place on the map
     signal mapRequested()
+    //* Something else may be under a finger now
+    signal entriesMoved()
 
     clip: true
     // the finger may still be on a row, and nothing would change any more
@@ -95,6 +97,8 @@ Item {
                 visible: __root.results.corrected && !__root.driving.reduced
                 text: __root.results.exact ? __root.results.correctionTitle : __root.exactTitle
                 onClicked: {
+                    // the button does the opposite in a moment
+                    __root.entriesMoved();
                     if (__root.results.exact)
                         __root.results.searchCorrected();
                     else
@@ -255,7 +259,10 @@ Item {
                         visible: __root.results.exact && __root.results.corrected && !__root.driving.reduced
                         primary: true
                         text: __root.results.correctionTitle
-                        onClicked: __root.results.searchCorrected()
+                        onClicked: {
+                            __root.entriesMoved();
+                            __root.results.searchCorrected();
+                        }
                     }
 
                     MessageButton {

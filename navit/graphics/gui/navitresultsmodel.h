@@ -145,6 +145,9 @@ class NavitResultsModel : public QAbstractListModel {
     /** Show the route */
     void navigate(int id);
     void addStop(int id);
+    /** The user does something else after openBest(), so it doesn't wait for the results any more. The functions above
+     * do the same. */
+    void forgetBest() { m_opens_best = false; }
 
    signals:
     void navitChanged();
@@ -175,6 +178,8 @@ class NavitResultsModel : public QAbstractListModel {
      * @param name, detail Both lines of its row, for the card
      */
     void placeRequested(QPoint coordinate, const QString &label, const QString &name, const QString &detail);
+    /** There will be another destination or stop. This is the last moment to keep the ones that are there. */
+    void aboutToNavigate();
     /**
      * @brief The user wants to see all places of a category
      *

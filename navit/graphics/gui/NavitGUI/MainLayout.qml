@@ -112,9 +112,11 @@ Item {
         stateBehind = before;
         drawerBehind = drawer;
         resultsBehind = true;
+        settlingEverywhere.restart();
     }
 
     function backToResults() {
+        settling.restart();
         resultsBehind = false;
         prevState = stateBehind;
         state = drawerBehind;
@@ -139,6 +141,10 @@ Item {
         // the buttons on the map were about to disappear
         state = prevState === "mapControlsVisible" ? "" : prevState;
         prevState = "";
+        // the last trip is there again, see navigation.backToResults()
+        if (state === "routeOverview" && navit1.followVehicle)
+            navit1.zoomToRoute();
+
     }
 
     height: parent.height
@@ -362,6 +368,23 @@ Item {
 
         //* The driver has chosen a destination and not started yet
         property bool newTrip: false
+        //* What it was before the driver has chosen something else
+        property bool newTripBefore: false
+        //* There will be another destination or stop in a moment
+        property bool changing: false
+
+        //* The driver may go back to the results, and to the trip that he has now
+        function rememberTrip() {
+            if (__root.drawerOpen || __root.resultsBehind)
+                settlingEverywhere.restart();
+
+            if (changing)
+                return ;
+
+            changing = true;
+            newTripBefore = newTrip;
+            routeController.rememberDestinations();
+        }
 
         // The map is flat only until the vehicle is followed again, however the overview is left
         function routeOverview() {
@@ -395,19 +418,21 @@ Item {
 
         }
 
-        //* The list where the destination was chosen is still there
+        //* The list where the destination or the stop was chosen is still there. Only that is taken back.
         function backToResults() {
             navit1.followVehicle = true;
-            __root.stateBehind = "";
+            const hasTrip = routeController.restoreDestinations();
+            newTrip = hasTrip && newTripBefore;
+            if (!hasTrip)
+                __root.stateBehind = "";
+            else if (!newTrip)
+                mapNavigationBar.setNavigationState();
             __root.backToResults();
-            if (newTrip)
-                routeController.cancelNavigation();
-
         }
 
         //* Another destination may follow at once
         function closeWithoutDestination() {
-            if (__root.overview && routeController.destinations.length === 0)
+            if (!changing && __root.overview && routeController.destinations.length === 0)
                 closeOverview();
 
         }
@@ -446,11 +471,19 @@ Item {
         interval: 400
     }
 
+    // The same for the map and all that is above it, after the drawer was closed by a tap: a second one isn't for them
+    Timer {
+        id: settlingEverywhere
+
+        interval: settling.interval
+    }
+
     RouteController {
         id: routeController
 
         navit: NavitController
         onDestinationAdded: {
+            navigation.changing = false;
             if (destinations.length === 1)
                 navigation.newTrip = true;
 
@@ -459,12 +492,16 @@ Item {
                 __root.forgetResults();
 
             if (["searchDrawerOpen", "searchDrawerSearchActive"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
+                __root.stateBehind = __root.prevState;
                 __root.drawerBehind = __root.state;
                 __root.resultsBehind = true;
             } else if (searchDrawer.visible && !__root.resultsBehind) {
                 // it begins with the last destinations again the next time
                 searchDrawer.close();
             }
+            if (__root.resultsBehind)
+                settlingEverywhere.restart();
+
             // the search goes on after another stop, like one for fuel
             if (destinations.length === 1 && !__root.resultsBehind)
                 searchDrawer.forgetAddress();
@@ -1028,6 +1065,7 @@ Item {
                 __root.closePlace();
                 __root.backToResults();
             }
+            onAboutToNavigate: navigation.rememberTrip()
             onNavigated: {
                 // the route is shown now
                 __root.followAfterPlace = false;
@@ -1052,6 +1090,10 @@ Item {
                 onWheel: {
                 }
                 onClicked: {
+                    // it is about to disappear, together with the drawer
+                    if (!__root.drawerOpen)
+                        return ;
+
                     menuDrawer.close();
                     searchDrawer.close();
                     __root.closeDrawer();
@@ -1085,6 +1127,7 @@ Item {
             onResultRequested: (coordinate, label, title, detail) => {
                 __root.openResult(coordinate, label, title, detail);
             }
+            onAboutToNavigate: navigation.rememberTrip()
             onMapRequested: {
                 closeDrawer();
                 mapHint.show();
@@ -1112,11 +1155,11 @@ Item {
             }
         }
 
-        // Only in front of the drawers, nothing else changes
+        // Usually only in front of the drawers, nothing else changes
         MouseArea {
             objectName: "settling"
             anchors.fill: parent
-            visible: settling.running && __root.drawerOpen
+            visible: settlingEverywhere.running || (settling.running && __root.drawerOpen)
         }
 
     }

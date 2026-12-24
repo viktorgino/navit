@@ -83,6 +83,8 @@ class NavitPOIModel : public QAbstractListModel {
     void completeChanged();
     /** The user wants to see a place on the map, see NavitResultsModel::placeRequested() */
     void placeRequested(QPoint coordinate, const QString &label, const QString &name, const QString &detail);
+    /** The same as NavitResultsModel::aboutToNavigate() */
+    void aboutToNavigate();
 
    private:
     QPointer<NavitController> m_navit;

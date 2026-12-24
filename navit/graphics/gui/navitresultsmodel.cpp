@@ -610,6 +610,7 @@ std::optional<NavitResultsModel::Row> NavitResultsModel::find(int id) const {
 }
 
 void NavitResultsModel::open(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row) return;
     if (row->place && m_reduced) {
@@ -644,17 +645,23 @@ void NavitResultsModel::openBest() {
 }
 
 void NavitResultsModel::navigate(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
-    if (const std::optional<QPoint> point = point_of(row->place->position))
-        NavitHelper::setDestination(m_navit->getNavit(), place_label(*row->place), point->x(), point->y());
+    const std::optional<QPoint> point = point_of(row->place->position);
+    if (!point) return;
+    emit aboutToNavigate();
+    NavitHelper::setDestination(m_navit->getNavit(), place_label(*row->place), point->x(), point->y());
 }
 
 void NavitResultsModel::addStop(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
-    if (const std::optional<QPoint> point = point_of(row->place->position))
-        NavitHelper::addStop(m_navit->getNavit(), place_label(*row->place), *point);
+    const std::optional<QPoint> point = point_of(row->place->position);
+    if (!point) return;
+    emit aboutToNavigate();
+    NavitHelper::addStop(m_navit->getNavit(), place_label(*row->place), *point);
 }
 
 #pragma endregion

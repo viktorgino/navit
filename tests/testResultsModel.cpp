@@ -977,6 +977,41 @@ class TestResultsModel : public QObject {
         QCOMPARE(requested.size(), 3);
     }
 
+    /** Somebody who taps on something after Enter wants that, and not what is found later */
+    void forgetsTheBestPlace_data() {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"open", "navigate", "stop", "something else"}) QTest::newRow(way) << way;
+    }
+    void forgetsTheBestPlace() {
+        QFETCH(QString, way);
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy navigates(m_model.get(), SIGNAL(aboutToNavigate()));
+        find("t", shops({"Tesla", "Tesco"}));
+        const int second = id(1);
+        m_model->setText("te");
+        m_model->openBest();
+        if (way == "open")
+            m_model->open(second);
+        else if (way == "navigate")
+            m_model->navigate(second);
+        else if (way == "stop")
+            m_model->addStop(second);
+        else
+            m_model->forgetBest();
+        m_finder->answer(shops({"Texaco"}));
+        QCOMPARE(m_model->rowCount(), 1);
+        QCOMPARE(requested.size(), way == "open" ? 1 : 0);
+        if (way == "open") QCOMPARE(requested[0][2].toString(), "Tesco");
+        /* the trip can be kept before it changes */
+        const int count = way == "navigate" || way == "stop" ? 1 : 0;
+        QCOMPARE(navigates.size(), count);
+        QTRY_COMPARE(m_gui.destinationCount(), count);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        m_model->navigate(second); /* its row is gone */
+        QCOMPARE(navigates.size(), count);
+    }
+
     void searchesOnceMore() {
         m_model->search();
         QVERIFY(m_finder->searches.empty());

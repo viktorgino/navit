@@ -17,6 +17,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "index_map.h"
+#include "test_parts.h"
 
 static QMutex messages_mutex;
 static QStringList messages;
@@ -134,6 +135,23 @@ class TestSearchField : public QObject {
         };
         click(arrow, name);
     }
+
+    /** Tap twice on the same place, like somebody who isn't sure whether the first one has worked */
+    template <class Find>
+    void clickTwice(Find find, const char *name, int pause) {
+        QPoint finger;
+        click(
+            [&] {
+                QQuickItem *item = find();
+                if (item) finger = rect(item).center().toPoint();
+                return item;
+            },
+            name);
+        QTest::qWait(pause);
+        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, finger);
+    }
+
+    QStringList destinations() const { return m_layout->findChild<RouteController *>()->destinations(); }
 
     /** The buttons on the map: the search and the menu */
     void clickBar(int button) {
@@ -332,6 +350,7 @@ class TestSearchField : public QObject {
             QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
         }
         else if (way == "map") {
+            QTRY_VERIFY(!m_gui.isSettling());
             QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, {600, 100});
             QTRY_VERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
         }
@@ -852,6 +871,227 @@ class TestSearchField : public QObject {
         QCOMPARE(m_drawer->findChild<SearchController *>()->addresses()->property("searchQuery").toString(), "Ger");
     }
 
+    /** The keyboard would be in front of the route otherwise, and Enter would open a card there */
+    void releasesTheKeyboard() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QVERIFY(m_field->hasActiveFocus());
+        clickArrow("Neudorf 1");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_field->hasActiveFocus());
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        QCOMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+        clickButton("Back");
+
+        /* the same for a row while driving, the field can be used again when the vehicle stops */
+        click([&] { return m_field; }, "field");
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        drive();
+        clickRow("Neudorf 1");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        park();
+        QCOMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_field->hasActiveFocus());
+        clickButton("Back");
+
+        /* and for the list of a category, which has no field */
+        clickButton("md-arrow-back.svg");
+        click([&] { return m_field; }, "field");
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        clickButton("fuel-14.svg");
+        QCOMPARE(m_drawer->state(), "poiView");
+        QVERIFY(!m_field->hasActiveFocus());
+    }
+
+    /** Only what was chosen in the list is taken back, and not the trip that was there before */
+    void backKeepsTheLastTrip_data() {
+        QTest::addColumn<bool>("started");
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"arrow", "card", "stop", "full list"}) {
+            QTest::addRow("%s, started", way) << true << way;
+            QTest::addRow("%s, not started", way) << false << way;
+        }
+    }
+    void backKeepsTheLastTrip() {
+        QFETCH(bool, started);
+        QFETCH(QString, way);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neustadt");
+        clickArrow("Neustadt");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        if (started) {
+            start();
+            QCOMPARE(m_layout->state(), "");
+            openField();
+        }
+        else {
+            /* the search is above the overview now */
+            clickButton("md-pin.svg");
+            QTRY_COMPARE(m_drawer->x(), 0);
+            clickButton("md-arrow-back.svg");
+            click([&] { return m_field; }, "field");
+            QTRY_VERIFY(m_field->hasActiveFocus());
+        }
+        /* the list of all places of a category is the same */
+        const bool in_list = way == "full list";
+        const char *text = in_list ? "petrol station near neustadt" : "harbour fuels";
+        find(text);
+        if (in_list) {
+            openFullList();
+            if (QTest::currentTestFailed()) return;
+        }
+        const QStringList before = destinations();
+        QCOMPARE(before, QStringList{"Neustadt, Sample County"});
+        for (int i = 0; i < (way == "arrow" || in_list ? 2 : 1); i++) {
+            if (way == "arrow" || in_list) {
+                clickArrow("Harbour Fuels");
+            }
+            else {
+                clickRow("Harbour Fuels");
+                if (way == "stop") clickButton("Add stop");
+                clickButton(way == "stop" ? "Add stop" : "Navigate");
+            }
+            QTRY_VERIFY(destinations() != before && !destinations().isEmpty());
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            QCOMPARE(destinations().size(), way == "stop" ? 2 : 1);
+            QTRY_VERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+            clickButton("Back");
+            QTRY_COMPARE(destinations(), before);
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+            QCOMPARE(m_results->text(), text);
+            QCOMPARE(m_drawer->state(), in_list ? "poiView" : "resultsOpen");
+            QTRY_VERIFY(findRow("Harbour Fuels"));
+        }
+        QCOMPARE(m_gui.destinationCount(), 1);
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        QCOMPARE(m_layout->state(), started ? "" : "routeOverview");
+        QCOMPARE(destinations(), before);
+        if (started) {
+            QCOMPARE(m_gui.findItem("MapNavigationBar")->state(), "navigationState");
+        }
+        else {
+            /* nobody has started it, so it ends */
+            QVERIFY(!m_gui.findItem("MapView2D")->property("followVehicle").toBool());
+            clickButton("Cancel");
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        }
+    }
+
+    /** What appears below the finger was never meant */
+    void ignoresTheSecondTap_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<int>("pause");
+        for (const char *way :
+             {"row", "arrow", "card back", "overview back", "driving row", "driving back", "category", "list back",
+              "only"}) {
+            for (const int pause : {0, 300}) QTest::addRow("%s, %d ms", way, pause) << way << pause;
+        }
+        QTest::newRow("row, 120 ms") << "row" << 120; /* the drawer is on its way */
+    }
+    void ignoresTheSecondTap() {
+        QFETCH(QString, way);
+        QFETCH(int, pause);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QQuickItem *sheet = m_gui.findItem("PlaceSheet");
+        const auto button = [this](const char *name) { return [this, name] { return m_gui.findButton(name); }; };
+        const auto row = [this] { return findRow("Neudorf 1"); };
+        const auto has_results = [&] {
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+            QVERIFY(m_drawer->isVisible() && !sheet->isVisible());
+            QCOMPARE(m_results->text(), "neu");
+            QVERIFY(row());
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        };
+        if (way == "row") {
+            clickTwice(row, "row", pause);
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(sheet->isVisible() && !m_drawer->isVisible());
+            QCOMPARE(m_place->title(), "Neudorf 1");
+            QCOMPARE(m_results->text(), "neu");
+            clickButton("md-arrow-back.svg");
+            has_results();
+        }
+        else if (way == "arrow" || way == "driving row") {
+            if (way == "arrow") {
+                clickTwice([&] { return GuiFixture::findItems(row(), "QQuickMouseArea").last(); }, "arrow", pause);
+            }
+            else {
+                drive();
+                clickTwice(row, "row", pause);
+            }
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "routeOverview");
+            QCOMPARE(destinations(), QStringList{"Neudorf 1, Sample County"});
+            clickButton("Back");
+            has_results();
+        }
+        else if (way == "overview back") {
+            clickArrow("Neudorf 1");
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            clickTwice(button("Back"), "Back", pause);
+            has_results();
+        }
+        else if (way == "category" || way == "list back") {
+            click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+            find("petrol station near neustadt");
+            const auto heading = [this] { return m_drawer->findChild<QQuickItem *>("category"); };
+            if (way == "category")
+                clickTwice(heading, "category", pause);
+            else {
+                openFullList();
+                if (QTest::currentTestFailed()) return;
+                QTest::qWait(500);
+                clickTwice(button("md-arrow-back.svg"), "back", pause);
+            }
+            QTest::qWait(500);
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+            QCOMPARE(m_drawer->state(), way == "category" ? "poiView" : "resultsOpen");
+            QCOMPARE(m_results->text(), "petrol station near neustadt");
+            QVERIFY(!sheet->isVisible());
+        }
+        else if (way == "only") {
+            click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+            find("harbor fuels");
+            clickTwice(button("Only \"harbor fuels\""), "only", pause);
+            QTest::qWait(500);
+            QVERIFY(m_results->property("exact").toBool());
+            QVERIFY(findText("Nothing found for \"harbor fuels\""));
+        }
+        else {
+            clickRow("Neudorf 1");
+            QTRY_VERIFY(sheet->isVisible());
+            if (way == "driving back") drive();
+            clickTwice(button("md-arrow-back.svg"), "back", pause);
+            has_results();
+        }
+    }
+
+    /** The one for the last letters comes when the user has already decided for something else */
+    void enterIsForgotten() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QTRY_VERIFY(findRow("Neudorf 2"));
+        QTest::qWait(300);
+        QQuickItem *row = findRow("Neudorf 2");
+        type("d");
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        /* before its results */
+        QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+        QCOMPARE(m_place->title(), "Neudorf 2");
+        QTest::qWait(400);
+        QCOMPARE(m_place->title(), "Neudorf 2");
+        QCOMPARE(m_results->text(), "neud");
+    }
+
     /** With only a binfile map nothing is new */
     void keepsTheSteps() {
         setMaps({}, true);
@@ -935,6 +1175,18 @@ class TestSearchField : public QObject {
         QTRY_COMPARE(m_drawer->x(), 0);
         QTRY_VERIFY(findRow("Recent place"));
         QCOMPARE(m_field->property("text").toString(), "neud");
+        /* emptying it is the same as beginning to type */
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        QCOMPARE(m_drawer->state(), "textOpen");
+        QVERIFY(m_field->hasActiveFocus());
+        find("neud");
+        drive();
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        park();
+        clickBar(0);
+        QTRY_COMPARE(m_drawer->x(), 0);
         click([&] { return m_field; }, "field");
         QTRY_VERIFY(findRow("Neudorf 1"));
         /* the next destination ends it */
@@ -1054,9 +1306,10 @@ class TestSearchField : public QObject {
         }
     }
 
-    void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
-
-    void cleanupTestCase() { m_gui.stop(); }
+    void cleanupTestCase() {
+        QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n')));
+        m_gui.stop();
+    }
 };
 
 int main(int argc, char *argv[]) {
@@ -1064,7 +1317,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     GuiFixture::prepareApplication(app);
     TestSearchField test;
-    return QTest::qExec(&test, argc, argv);
+    return run_test_part(test);
 }
 
 #include "testSearchField.moc"

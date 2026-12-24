@@ -192,6 +192,7 @@ void NavitPOIModel::finish(const PoiSummary &summary) {
 void NavitPOIModel::setAsDestination(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
+    emit aboutToNavigate();
     NavitHelper::setDestination(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
 }
 
@@ -212,6 +213,7 @@ void NavitPOIModel::addAsBookmark(int index) {
 void NavitPOIModel::addStop(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
+    emit aboutToNavigate();
     NavitHelper::addStop(m_navit->getNavit(), label(poi), {poi.position.point.x, poi.position.point.y});
     reset();
 }
