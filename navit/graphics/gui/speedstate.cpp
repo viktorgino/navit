@@ -37,7 +37,6 @@ SpeedState::~SpeedState() = default;
 
 void SpeedState::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
     m_sound.reset();
     m_navit = navit;

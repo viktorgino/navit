@@ -233,7 +233,6 @@ QStringList NavitAlternativesModel::notices(const RouteChoice &choice) const {
 
 void NavitAlternativesModel::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
     m_navit = navit;
     if (navit) {

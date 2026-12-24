@@ -88,6 +88,9 @@ void CoreThread::adopt(QObject *object) {
 }
 
 void CoreObjectDeleter::operator()(QObject *object) const {
+    /* The destructor of a receiver would use the object otherwise, while the core thread destroys it. Qt has locks for
+     * that, so that the memory is still there, but the class of the object changes meanwhile. */
+    object->disconnect();
     CoreThread::run([object] { delete object; });
 }
 

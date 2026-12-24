@@ -187,9 +187,13 @@ class TestCoreThread : public QObject {
 
     void adoptedObjectIsDestroyedByItsThread() {
         std::atomic<QThread *> thread = nullptr;
+        struct Object : QObject {
+            explicit Object(std::atomic<QThread *> &destroyed_by) : thread(destroyed_by) {}
+            ~Object() override { thread = QThread::currentThread(); }
+            std::atomic<QThread *> &thread;
+        };
         const auto create = [&] {
-            std::unique_ptr<QObject, CoreObjectDeleter> ret(new QObject);
-            connect(ret.get(), &QObject::destroyed, [&] { thread = QThread::currentThread(); });
+            std::unique_ptr<QObject, CoreObjectDeleter> ret(new Object(thread));
             CoreThread::adopt(ret.get());
             return ret;
         };
@@ -221,6 +225,24 @@ class TestCoreThread : public QObject {
         object = create();
         object.reset();
         QCOMPARE(thread.load(), QThread::currentThread());
+    }
+
+    /** A receiver may be destroyed right after the object, it must not use it any more */
+    void adoptedObjectIsDisconnectedAtOnce() {
+        std::unique_ptr<NavitSignals, CoreObjectDeleter> object(new NavitSignals);
+        QObject receiver;
+        const QMetaObject::Connection connection =
+            connect(object.get(), &NavitSignals::layoutChanged, &receiver, [] {});
+        CoreThread::adopt(object.get());
+        std::atomic<bool> proceed = false;
+        CoreThread::post([&] {
+            while (!proceed) QThread::yieldCurrentThread();
+        });
+        QVERIFY(connection);
+        object.reset(); /* it is still there, the thread is busy */
+        const bool connected = static_cast<bool>(connection);
+        proceed = true;
+        QVERIFY(!connected);
     }
 
    public:
