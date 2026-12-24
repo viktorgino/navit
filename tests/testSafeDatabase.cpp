@@ -132,6 +132,15 @@ class TestSafeDatabase : public QObject {
         qWarning("%s", qPrintable(error));
         return nullptr;
     }
+    /** @return Statements that make a full-text index with so many parts */
+    static QByteArray wordsInParts(int parts) {
+        QByteArray ret =
+            "insert into words(words) values('optimize');"
+            "insert into words(words, rank) values('automerge', 0), ('crisismerge', 100);";
+        for (int i = 1; i < parts; i++)
+            ret += "insert into words(rowid, text) values(" + QByteArray::number(100000 + i) + ", 'part');";
+        return ret;
+    }
     static QString text(SafeDatabase &database, const char *sql) {
         auto query = database.query(sql);
         return query.next() ? query.text(0) : QString("nothing");
@@ -249,6 +258,11 @@ class TestSafeDatabase : public QObject {
         row("missing table", "drop table house_cell", damaged, "a table is missing");
         row("missing index", "drop index poi_cell", damaged, "a table is missing");
         row("missing words", "drop table words", damaged, "a table is missing");
+        const char *second_index =
+            "insert into sqlite_schema select * from sqlite_schema where name='sqlite_autoindex_kind_1'";
+        row("second row of an index", edit(second_index), damaged, "unexpected index sqlite_autoindex_kind_1");
+        row("second row instead of a table", "drop table name;" + edit(second_index), damaged,
+            "unexpected index sqlite_autoindex_kind_1");
         row("another column", "alter table area add column x", damaged, "unexpected table area");
         row("calculated column", "alter table area add column x generated always as (abs(level))", damaged,
             "unexpected table area");
@@ -271,6 +285,10 @@ class TestSafeDatabase : public QObject {
             "unexpected table kind");
         row("words with an unknown format", "pragma writable_schema=on; update words_config set v=99 where k='version'",
             damaged, "SQL logic error");
+        row("words in many parts", wordsInParts(17), damaged, "the list of words has too many parts");
+        row("words without a list of the parts", "delete from words_data where id=10", damaged, "");
+        row("words with a wrong list of the parts", "update words_data set block=x'0000000081818101' where id=10",
+            damaged, "the list of words has no beginning");
         /* a later minor version can have more tables, but only that */
         const QByteArray later = "pragma user_version=1001;";
         row("later, trigger",
@@ -323,6 +341,19 @@ class TestSafeDatabase : public QObject {
         QVERIFY2(database, qPrintable(takeLog().join('\n')));
         QCOMPARE(text(*database, "select name from area"), "Testland");
         QVERIFY(database->isIntact());
+    }
+
+    void wordsInSomeParts() {
+        const QString path = copy("parts.sqlite");
+        SearchFile::run(path, wordsInParts(16));
+        const auto database = open(path);
+        QVERIFY2(database, qPrintable(takeLog().join('\n')));
+        auto query = database->query("select rowid from words where words match ?1");
+        query.bind(1, "\"part\"");
+        int count = 0;
+        while (query.next()) count++;
+        QVERIFY(query.isComplete());
+        QCOMPARE(count, 15);
     }
 
     void notAnIndex_data() {
@@ -465,6 +496,9 @@ class TestSafeDatabase : public QObject {
               "select \"no such name\"",
               "select * from missing",
               "select json('{}')",
+              "select count(*) from poi",
+              "select COUNT(id) from poi",
+              "select id from area where (select count(*) from poi) > 1",
               "no sql at all"})
             QTest::newRow(sql) << QByteArray(sql);
     }
@@ -557,6 +591,62 @@ class TestSafeDatabase : public QObject {
         QVERIFY(!database->failed());
         QCOMPARE(text(*database, "select name from area"), "Testland");
         QCOMPARE(takeLog(), QStringList());
+    }
+
+    /** The pages of a table can lead to the same ones again and again */
+    void endlessTable() {
+        const QString path = copy("endless.sqlite");
+        SearchFile::makeEndless(path, "poi");
+        const auto database = open(path);
+        QVERIFY(database);
+        for (const char *sql :
+             {"select sum(lat) from poi", "select max(lat) from poi", "select id from poi where lat = 0"}) {
+            QElapsedTimer timer;
+            timer.start();
+            auto query = database->query(sql);
+            QVERIFY2(!query.next() && !query.isComplete(), sql);
+            QVERIFY2(timer.elapsed() < 5000, sql);
+        }
+        QVERIFY(!database->isIntact());
+    }
+
+    void openingIsCanceled() {
+        const QString path = copy("slow.sqlite");
+        /* SQLite reads this table when it opens the file */
+        SearchFile::makeEndless(path, "sqlite_stat1");
+        QString error = "from before";
+        std::atomic<bool> canceled = false;
+        QElapsedTimer timer;
+        timer.start();
+        std::thread other([&] {
+            std::this_thread::sleep_for(50ms);
+            canceled = true;
+        });
+        const auto database = SafeDatabase::open(path, error, SearchStop(&canceled));
+        const qint64 elapsed = timer.elapsed();
+        other.join();
+        QVERIFY(!database);
+        QVERIFY2(elapsed >= 45 && elapsed < 1500, qPrintable(QString::number(elapsed)));
+        /* nothing is wrong with the file, as far as anybody knows */
+        QCOMPARE(error, "");
+        QVERIFY(!SafeDatabase::open(path, error, SearchStop().within(20ms)));
+        QCOMPARE(error, "");
+        QCOMPARE(takeLog(), QStringList());
+
+        timer.start();
+        QVERIFY(!SafeDatabase::open(path, error));
+        QVERIFY2(timer.elapsed() >= 1900 && timer.elapsed() < 10000, qPrintable(QString::number(timer.elapsed())));
+        QCOMPARE(error, "the file can't be read");
+        const QStringList messages = takeLog();
+        QCOMPARE(messages.size(), 1);
+        QVERIFY2(messages[0].contains("too long"), qPrintable(messages[0]));
+
+        const auto good = open(m_path);
+        QVERIFY(good);
+        QVERIFY(!good->reopen(error, SearchStop(&canceled)));
+        QCOMPARE(error, "");
+        QVERIFY(good->reopen(error));
+        QVERIFY(!good->failed());
     }
 
     void canceled() {
@@ -681,7 +771,7 @@ class TestSafeDatabase : public QObject {
         QVERIFY(highest < 2'000'000);
     }
 
-    /** SQLite never needs more than a limit for all files together, and Navit goes on without the search */
+    /** SQLite never needs more than a limit for all files together. Only the query that wants more ends. */
     void memoryLimit() {
         const auto database = open(m_path);
         QVERIFY(database);
@@ -689,13 +779,58 @@ class TestSafeDatabase : public QObject {
         const char *sql =
             "with recursive n(i) as (select 1 union all select i + 1 from n where i < 10000000) "
             "select i, printf('%.*c', 1000, 'x') as t from n order by t || i desc limit 100000";
-        auto query = database->query(sql, {}, {.time = no_limit});
-        QVERIFY(!query.next());
-        QVERIFY(database->failed());
+        for (int i = 0; i < 2; i++) {
+            {
+                auto query = database->query(sql, {}, {.time = no_limit});
+                QVERIFY(!query.next());
+                QVERIFY(!query.isComplete());
+            }
+            QVERIFY(!database->failed());
+            const Contents contents = readAll(*database, {.time = no_limit});
+            QVERIFY(contents.complete);
+            QCOMPARE(contents.houses, 3);
+        }
         const QStringList messages = takeLog();
         QCOMPARE(messages.size(), 1);
-        QVERIFY2(messages[0].contains("out of memory"), qPrintable(messages[0]));
-        QVERIFY(open(m_path));
+        QVERIFY2(
+            messages[0].contains("Not enough memory") && messages[0].contains("good.sqlite"), qPrintable(messages[0]));
+    }
+
+    /** The memory can be used up by other files at any moment. That is no reason to call this one damaged. */
+    void othersUseTheMemory() {
+        const QString path = copy("bystander.sqlite");
+        const auto database = open(path);
+        QVERIFY(database);
+        const Contents all = readAll(*database, {.time = no_limit});
+        QVERIFY(all.complete);
+        const sqlite3_int64 limit = sqlite3_hard_heap_limit64(-1);
+        QCOMPARE(limit, 67108864);
+        struct Reset {
+            sqlite3_int64 limit;
+            ~Reset() { sqlite3_hard_heap_limit64(limit); }
+        } reset{limit};
+
+        int refused = 0, incomplete = 0, complete = 0;
+        for (int more = 0; more < 1'500'000; more += more < 200'000 ? 1'500 : 50'000) {
+            sqlite3_hard_heap_limit64(std::max<sqlite3_int64>(1, sqlite3_memory_used() + more));
+            QString error;
+            const auto other = SafeDatabase::open(path, error);
+            QCOMPARE(error, "");
+            refused += !other;
+            for (SafeDatabase *one : {database.get(), other.get()}) {
+                if (!one) continue;
+                const Contents contents = readAll(*one, {.time = no_limit});
+                QVERIFY(!one->failed());
+                /* what is missing must not be missing in silence */
+                if (contents.complete) QCOMPARE(contents.rows, all.rows);
+                (contents.complete ? complete : incomplete)++;
+            }
+            sqlite3_hard_heap_limit64(limit);
+        }
+        qInfo("%d times not opened, %d times incomplete, %d times complete", refused, incomplete, complete);
+        QVERIFY(refused && incomplete && complete);
+        QCOMPARE(readAll(*database, {.time = no_limit}).rows, all.rows);
+        for (const QString &message : takeLog()) QVERIFY2(message.contains("Not enough memory"), qPrintable(message));
     }
 
     void randomDamage() {

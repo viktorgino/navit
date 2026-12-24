@@ -115,6 +115,64 @@ inline void run(const QString &path, const QByteArray &sql) {
     QVERIFY2(error.empty(), error.c_str());
 }
 
+/**
+ * @brief Replace the rows of a table by ones that never end
+ *
+ * There are only a few more pages, but each one leads to the next one 400 times.
+ */
+inline void makeEndless(const QString &path, const char *table) {
+    sqlite3 *handle = nullptr;
+    QCOMPARE(sqlite3_open(path.toUtf8().constData(), &handle), SQLITE_OK);
+    sqlite3_stmt *statement = nullptr;
+    sqlite3_prepare_v2(handle, "select rootpage from sqlite_schema where name=?1", -1, &statement, nullptr);
+    sqlite3_bind_text(statement, 1, table, -1, SQLITE_STATIC);
+    const qsizetype root = sqlite3_step(statement) == SQLITE_ROW ? sqlite3_column_int(statement, 0) : 0;
+    sqlite3_finalize(statement);
+    sqlite3_close(handle);
+    QVERIFY(root > 1);
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QByteArray data = file.readAll();
+    constexpr qsizetype page_size = 4096;
+    const auto number = [](qsizetype value, int bytes) {
+        QByteArray ret;
+        while (bytes--) ret += static_cast<char>(value >> (8 * bytes));
+        return ret;
+    };
+    const auto page = [&](qsizetype child) {
+        constexpr int cells = 400;
+        constexpr qsizetype first = page_size - 5 * cells;
+        QByteArray places, content;
+        for (int i = 0; i < cells; i++) {
+            places += number(first + 5 * i, 2);
+            content += number(child, 4) + static_cast<char>(i % 127);
+        }
+        const QByteArray start = QByteArray(1, 5) + number(0, 2) + number(cells, 2) + number(first, 2) +
+                                 QByteArray(1, 0) + number(child, 4) + places;
+        return start + QByteArray(first - start.size(), 0) + content;
+    };
+    QByteArray old = data.mid((root - 1) * page_size, page_size);
+    qsizetype last = data.size() / page_size;
+    qsizetype child = 0;
+    if (old[0] == 5) {
+        for (int i = 8; i < 12; i++) child = child * 256 + static_cast<uchar>(old[i]);
+    }
+    else {
+        data += old;
+        child = ++last;
+    }
+    for (int level = 0; level < 8; level++) {
+        data += page(child);
+        child = ++last;
+    }
+    data.replace((root - 1) * page_size, page_size, page(child));
+    data.replace(28, 4, number(last, 4));
+    data.replace(92, 4, data.mid(24, 4));
+    QVERIFY(file.seek(0));
+    QCOMPARE(file.write(data), data.size());
+}
+
 /** @brief Write a new file with everything */
 inline void write(const QString &path) {
     QFile::remove(path);

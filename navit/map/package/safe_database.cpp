@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bitset>
 #include <cstring>
 #include <iterator>
 #include <optional>
@@ -23,10 +24,13 @@ using Translations::translate;
 namespace {
 
 /** How many steps SQLite does until it asks whether to go on. The full-text search needs milliseconds for some of its
- * steps, so there are few. Asking takes much less time than the steps. */
-constexpr int steps_between_checks = 100;
-/** To open a file. It takes about a millisecond, but the disk can be slow. */
-constexpr std::chrono::seconds max_time_to_open(10);
+ * steps, so there are few. With fewer ones nothing got faster or slower. */
+constexpr int steps_between_checks = 20;
+/** To open a file. It takes some milliseconds, but the disk can be slow. */
+constexpr std::chrono::seconds max_time_to_open(2);
+/** The full-text index can have several parts, and each word is looked up in all of them. A finished one has a single
+ * part, but it is also right with a few. SQLite would accept 2000, and can't be stopped while it begins with them. */
+constexpr int max_word_segments = 16;
 /** All texts of a query together, in the file. The largest one that is needed is the list of all words. */
 constexpr std::size_t max_text_size = 8'000'000;
 /** If there are more, some of them weren't meant to be kept */
@@ -78,6 +82,13 @@ std::string_view text_of(sqlite3_stmt *statement, int column) {
     return {reinterpret_cast<const char *>(text), static_cast<std::size_t>(sqlite3_column_bytes(statement, column))};
 }
 
+std::span<const unsigned char> blob_of(sqlite3_stmt *statement, int column) {
+    const void *data = sqlite3_column_blob(statement, column);
+    if (!data) return {};
+    return {
+        static_cast<const unsigned char *>(data), static_cast<std::size_t>(sqlite3_column_bytes(statement, column))};
+}
+
 /** The file belongs to somebody else, and its names could have line breaks */
 QString shown(std::string_view name) { return QString::fromUtf8(name.substr(0, 60)).simplified(); }
 
@@ -108,13 +119,16 @@ bool isLaterObject(std::string_view type, std::string_view name, std::string_vie
 }
 
 /** Called for everything that a statement does, when it is prepared */
-int authorize(void *, int action, const char *name, const char *, const char *, const char *) {
+int authorize(void *, int action, const char *name, const char *function, const char *, const char *) {
     switch (action) {
         case SQLITE_SELECT:
         case SQLITE_READ:
-        case SQLITE_FUNCTION:
         case SQLITE_RECURSIVE:
             return SQLITE_OK;
+        case SQLITE_FUNCTION:
+            /* Counts a whole table in one step, without asking whether to go on. In a damaged file the pages of a table
+             * can lead to the same ones again and again, so that this would never end. */
+            return function && sqlite3_stricmp(function, "count") == 0 ? SQLITE_DENY : SQLITE_OK;
         case SQLITE_PRAGMA: {
             /* FTS5 needs the first one */
             const std::string_view pragma(name ? name : "");
@@ -125,12 +139,33 @@ int authorize(void *, int action, const char *name, const char *, const char *, 
     }
 }
 
+/** @return How many parts the full-text index has, from its list of them. Nothing if there is no list. */
+std::optional<int> wordSegments(std::span<const unsigned char> list) {
+    std::size_t place = 4;
+    constexpr unsigned char later_version[] = {0xff, 0, 0, 1};
+    if (list.size() >= 8 && std::ranges::equal(list.subspan(4, 4), later_version)) place = 8;
+    /* The number of levels, and then the one of the parts. FTS5 checks that the list has as many as it says. */
+    int number = 0;
+    for (int i = 0; i < 2; i++) {
+        number = 0;
+        unsigned char byte = 0x80;
+        for (int length = 0; byte & 0x80; length++) {
+            /* two bytes are enough for the 2000 of SQLite */
+            if (place >= list.size() || length == 2) return std::nullopt;
+            byte = list[place++];
+            number = number * 128 + (byte & 0x7f);
+        }
+    }
+    return number;
+}
+
 }  // namespace
 
 /** What the connections to a file have in common */
 struct SafeDatabase::File {
     QString path;
     std::atomic<bool> failed = false;
+    std::atomic<bool> needed_memory = false; /**< Too much of it, this is only logged once */
 };
 
 void SafeDatabase::Close::operator()(sqlite3 *handle) const { sqlite3_close(handle); }
@@ -141,30 +176,51 @@ SafeDatabase::~SafeDatabase() {
     for (const auto &[sql, statement] : m_idle) sqlite3_finalize(statement);
 }
 
-std::unique_ptr<SafeDatabase> SafeDatabase::open(const QString &path, QString &error) {
+std::unique_ptr<SafeDatabase> SafeDatabase::open(const QString &path, QString &error, const SearchStop &stop) {
     auto file = std::make_shared<File>();
     file->path = QFileInfo(path).absoluteFilePath();
-    return connect(std::move(file), error);
+    return connect(std::move(file), error, stop);
 }
 
-std::unique_ptr<SafeDatabase> SafeDatabase::reopen(QString &error) const { return connect(m_file, error); }
+std::unique_ptr<SafeDatabase> SafeDatabase::reopen(QString &error, const SearchStop &stop) const {
+    return connect(m_file, error, stop);
+}
 
-std::unique_ptr<SafeDatabase> SafeDatabase::connect(std::shared_ptr<File> file, QString &error) {
+std::unique_ptr<SafeDatabase> SafeDatabase::connect(
+    std::shared_ptr<File> file, QString &error, const SearchStop &stop) {
+    error.clear();
+    if (stop.isDue()) return nullptr;
     std::unique_ptr<SafeDatabase> ret(new SafeDatabase(std::move(file)));
-    error = ret->prepare();
-    if (error.isEmpty()) return ret;
+    if (ret->prepare(error, stop)) return ret;
     return nullptr;
 }
 
-QString SafeDatabase::prepare() {
+bool SafeDatabase::prepare(QString &error, const SearchStop &caller) {
+    const SearchStop stop = caller.within(max_time_to_open);
     const QString &path = m_file->path;
-    /* a folder or a device would be opened, too */
-    if (!QFileInfo(path).isFile()) return translate("the file is missing");
-
-    const auto damaged = [&path](const QString &detail) {
-        qCInfo(lcMap).noquote() << "Can't use" << path + ":" << detail;
-        return translate("the file is damaged");
+    const auto refuse = [&error](const QString &reason) {
+        error = reason;
+        return false;
     };
+    /* a folder or a device would be opened, too */
+    if (!QFileInfo(path).isFile()) return refuse(translate("the file is missing"));
+
+    const auto tooSlow = [&] {
+        if (caller.isDue()) return false;
+        qCInfo(lcMap).noquote() << "Can't use" << path + ": it takes too long to open it";
+        return refuse(translate("the file can't be read"));
+    };
+    const auto damaged = [&](const QString &detail) {
+        /* whatever is wrong may only be a result of these two */
+        if (stop.isDue()) return tooSlow();
+        if ((sqlite3_errcode(m_handle.get()) & 0xff) == SQLITE_NOMEM) {
+            stopped(SQLITE_NOMEM);
+            return false;
+        }
+        qCInfo(lcMap).noquote() << "Can't use" << path + ":" << detail;
+        return refuse(translate("the file is damaged"));
+    };
+    const auto unreadable = [&](int code) { return damaged(QString::fromUtf8(sqlite3_errstr(code))); };
     /* `immutable` is only possible with a URL: no locks, and it doesn't look for the files of an unfinished change */
     const QByteArray url = "file://" + QByteArray(path.startsWith(u'/') ? "" : "/") +
                            QUrl::toPercentEncoding(path, "/:") + "?mode=ro&immutable=1";
@@ -172,7 +228,7 @@ QString SafeDatabase::prepare() {
     const int flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_EXRESCODE;
     int result = sqlite3_open_v2(url.constData(), &handle, flags, nullptr);
     m_handle.reset(handle);
-    if (result != SQLITE_OK) return damaged(QString::fromUtf8(sqlite3_errstr(result)));
+    if (result != SQLITE_OK) return unreadable(result);
 
     /* Before anything is read. DEFENSIVE is against changes of the internal tables, there is no way to change anything
      * anyway. A trigger or a view would do something that isn't in our statements. */
@@ -191,7 +247,6 @@ QString SafeDatabase::prepare() {
             return stop && stop->isDue() ? 1 : 0;
         },
         this);
-    const SearchStop stop = SearchStop().within(max_time_to_open);
     m_stop = &stop;
     struct Reset {
         SafeDatabase &database;
@@ -201,7 +256,7 @@ QString SafeDatabase::prepare() {
     /* Look for cells that are larger than their page. The next ones don't need the tables, which SQLite only reads
      * after them. */
     result = sqlite3_exec(handle, "PRAGMA cell_size_check=ON", nullptr, nullptr, nullptr);
-    if (result != SQLITE_OK) return damaged(QString::fromUtf8(sqlite3_errstr(result)));
+    if (result != SQLITE_OK) return unreadable(result);
     const auto number = [&](const char *sql) -> std::optional<int> {
         sqlite3_stmt *statement = nullptr;
         result = sqlite3_prepare_v2(handle, sql, -1, &statement, nullptr);
@@ -212,31 +267,46 @@ QString SafeDatabase::prepare() {
     };
     const std::optional<int> id = number("PRAGMA application_id");
     const std::optional<int> version = id ? number("PRAGMA user_version") : std::nullopt;
-    if (!version) return damaged(QString::fromUtf8(sqlite3_errstr(result)));
+    if (!version) return unreadable(result);
     if (*id != SearchSchema::application_id) return damaged(QStringLiteral("it isn't an index for the search"));
-    if (*version >= 1000 * (SearchSchema::major_version + 1)) return translate("this version of Navit is too old");
-    if (*version < 1000 * SearchSchema::major_version) return translate("the data is too old for this Navit");
+    if (*version >= 1000 * (SearchSchema::major_version + 1))
+        return refuse(translate("this version of Navit is too old"));
+    if (*version < 1000 * SearchSchema::major_version) return refuse(translate("the data is too old for this Navit"));
 
-    if (const QString problem = checkSchema(*version % 1000); !problem.isEmpty()) return damaged(problem);
+    if (const QString problem = checkSchema(*version % 1000, result); !problem.isEmpty()) return damaged(problem);
+    if (result != SQLITE_OK) return unreadable(result);
     /* SQLite would read zeros if only a part of the last page is missing */
-    const qint64 pages = number("PRAGMA page_count").value_or(0), page_size = number("PRAGMA page_size").value_or(0);
-    if (pages * page_size != QFileInfo(path).size()) return damaged(QStringLiteral("it has the wrong size"));
+    const std::optional<qint64> pages = number("PRAGMA page_count");
+    const std::optional<qint64> page_size = pages ? number("PRAGMA page_size") : std::nullopt;
+    if (!page_size) return unreadable(result);
+    if (*pages * *page_size != QFileInfo(path).size()) return damaged(QStringLiteral("it has the wrong size"));
 
     /* This also shows whether the words have a format that FTS5 can read */
     for (const char *sql : {SearchSchema::vocabulary, "SELECT rowid FROM words LIMIT 0"}) {
         result = sqlite3_exec(handle, sql, nullptr, nullptr, nullptr);
-        if (result != SQLITE_OK) return damaged(QString::fromUtf8(sqlite3_errstr(result)));
+        if (result != SQLITE_OK) return unreadable(result);
     }
+    sqlite3_stmt *statement = nullptr;
+    result = sqlite3_prepare_v2(handle, SearchSchema::word_segments, -1, &statement, nullptr);
+    if (result == SQLITE_OK) result = sqlite3_step(statement);
+    const std::optional<int> segments = result == SQLITE_ROW ? wordSegments(blob_of(statement, 0)) : std::nullopt;
+    sqlite3_finalize(statement);
+    if (result != SQLITE_ROW && result != SQLITE_DONE) return unreadable(result);
+    if (!segments) return damaged(QStringLiteral("the list of words has no beginning"));
+    if (*segments > max_word_segments) return damaged(QStringLiteral("the list of words has too many parts"));
+
+    /* SQLite goes on without the statistics if it was stopped while it read them */
+    if (stop.isDue()) return tooSlow();
     sqlite3_set_authorizer(handle, authorize, nullptr);
-    return {};
+    return true;
 }
 
-QString SafeDatabase::checkSchema(int minor_version) {
+QString SafeDatabase::checkSchema(int minor_version, int &result) {
     sqlite3_stmt *statement = nullptr;
     /* SQLite reads all of them before it answers. The number is limited by SQLITE_MAX_SCHEMA. */
-    int result = sqlite3_prepare_v2(
+    result = sqlite3_prepare_v2(
         m_handle.get(), "SELECT type, name, tbl_name, sql FROM sqlite_schema", -1, &statement, nullptr);
-    std::size_t found = 0;
+    std::bitset<std::size(SearchSchema::objects)> found;
     QString ret;
     while (result == SQLITE_OK || result == SQLITE_ROW) {
         result = sqlite3_step(statement);
@@ -248,19 +318,27 @@ QString SafeDatabase::checkSchema(int minor_version) {
             return type == object.type && name == object.name && table == object.table &&
                    sql == withoutComments(object.sql ? object.sql : "");
         };
-        /* there can't be two of them, SQLite would have refused the second one */
-        if (std::ranges::any_of(SearchSchema::objects, isSame)) {
-            found++;
+        const auto known = std::ranges::find_if(SearchSchema::objects, isSame);
+        bool expected = false;
+        if (known != std::end(SearchSchema::objects)) {
+            /* SQLite doesn't refuse a second row for the index of a UNIQUE */
+            const auto index = static_cast<std::size_t>(known - std::begin(SearchSchema::objects));
+            expected = !found[index];
+            found.set(index);
         }
-        else if (
-            !isSame(SearchSchema::statistics) &&
-            !(minor_version > SearchSchema::minor_version && isLaterObject(type, name, table, sql))) {
+        else {
+            expected = isSame(SearchSchema::statistics) ||
+                       (minor_version > SearchSchema::minor_version && isLaterObject(type, name, table, sql));
+        }
+        if (!expected) {
             ret = QStringLiteral("unexpected %1 %2").arg(shown(type), shown(name));
             break;
         }
     }
-    if (ret.isEmpty() && result != SQLITE_DONE) ret = QString::fromUtf8(sqlite3_errstr(result));
-    if (ret.isEmpty() && found != std::size(SearchSchema::objects)) ret = QStringLiteral("a table is missing");
+    if (result == SQLITE_DONE) {
+        result = SQLITE_OK;
+        if (!found.all()) ret = QStringLiteral("a table is missing");
+    }
     sqlite3_finalize(statement);
     return ret;
 }
@@ -270,6 +348,21 @@ bool SafeDatabase::failed() const { return m_file->failed; }
 void SafeDatabase::fail(const char *reason) {
     if (!m_file->failed.exchange(true))
         qCCritical(lcMap).noquote() << "Can't search in" << m_file->path + ":" << reason;
+}
+
+void SafeDatabase::stopped(int result) {
+    switch (result & 0xff) {
+        case SQLITE_INTERRUPT:
+            return;
+        case SQLITE_NOMEM:
+            /* All files share the memory, so another one may have used it */
+            if (!m_file->needed_memory.exchange(true))
+                qCWarning(lcMap).noquote()
+                    << "Not enough memory to search in" << m_file->path + ", some results are missing";
+            return;
+        default:
+            fail(sqlite3_errstr(result));
+    }
 }
 
 bool SafeDatabase::isIntact(const SearchStop &stop) {
@@ -286,8 +379,15 @@ SafeDatabase::Query::Query(SafeDatabase &database, const char *sql, const Search
         return;
     }
     sqlite3 *handle = database.m_handle.get();
-    if (sqlite3_prepare_v3(handle, sql, -1, SQLITE_PREPARE_PERSISTENT, &m_statement, nullptr) != SQLITE_OK)
+    /* SQLite reads the tables again if there wasn't enough memory for something before */
+    database.m_stop = &m_stop;
+    const int result = sqlite3_prepare_v3(handle, sql, -1, SQLITE_PREPARE_PERSISTENT, &m_statement, nullptr);
+    database.m_stop = nullptr;
+    /* the message has the name of what is wrong in the statement */
+    if ((result & 0xff) == SQLITE_ERROR || (result & 0xff) == SQLITE_AUTH)
         database.fail(sqlite3_errmsg(handle));
+    else if (result != SQLITE_OK)
+        database.stopped(result);
 }
 
 SafeDatabase::Query::~Query() {
@@ -301,14 +401,24 @@ SafeDatabase::Query::~Query() {
 }
 
 SafeDatabase::Query &SafeDatabase::Query::bind(int parameter, qint64 value) {
-    if (m_statement) sqlite3_bind_int64(m_statement, parameter, value);
-    return *this;
+    return m_statement ? bound(sqlite3_bind_int64(m_statement, parameter, value)) : *this;
 }
 
 SafeDatabase::Query &SafeDatabase::Query::bind(int parameter, const QString &value) {
+    if (!m_statement) return *this;
     const QByteArray text = value.toUtf8();
-    if (m_statement)
-        sqlite3_bind_text(m_statement, parameter, text.constData(), static_cast<int>(text.size()), SQLITE_TRANSIENT);
+    return bound(
+        sqlite3_bind_text(m_statement, parameter, text.constData(), static_cast<int>(text.size()), SQLITE_TRANSIENT));
+}
+
+SafeDatabase::Query &SafeDatabase::Query::bound(int result) {
+    if (result == SQLITE_OK) return *this;
+    m_rows_left = -1;
+    if (result == SQLITE_NOMEM)
+        m_database.stopped(result);
+    else
+        qCWarning(lcMap).noquote() << "Wrong parameter for" << m_database.m_file->path + ":"
+                                   << sqlite3_sql(m_statement);
     return *this;
 }
 
@@ -329,8 +439,8 @@ bool SafeDatabase::Query::next() {
      * that is a mistake of Navit and not of the file, the next one may be all right. */
     if ((result & 0xff) == SQLITE_ERROR)
         qCWarning(lcMap).noquote() << "Can't ask" << m_database.m_file->path + ":" << sqlite3_sql(m_statement);
-    else if (!m_complete && (result & 0xff) != SQLITE_INTERRUPT)
-        m_database.fail(sqlite3_errstr(result));
+    else if (!m_complete)
+        m_database.stopped(result);
     return false;
 }
 
@@ -344,9 +454,4 @@ QString SafeDatabase::Query::text(int column) const {
     return QString::fromUtf8(text);
 }
 
-std::span<const unsigned char> SafeDatabase::Query::blob(int column) const {
-    const void *data = sqlite3_column_blob(m_statement, column);
-    if (!data) return {};
-    return {
-        static_cast<const unsigned char *>(data), static_cast<std::size_t>(sqlite3_column_bytes(m_statement, column))};
-}
+std::span<const unsigned char> SafeDatabase::Query::blob(int column) const { return blob_of(m_statement, column); }

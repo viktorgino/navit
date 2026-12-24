@@ -70,4 +70,7 @@ constexpr Object statistics = {"table", "sqlite_stat1", "sqlite_stat1", "CREATE 
 /** All words with the number of rows that have them, only for the connection: `select term, doc from vocabulary` */
 constexpr const char *vocabulary = "CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, words, row)";
 
+/** The list of the parts that the full-text index has, FTS5 always keeps it in this row */
+constexpr const char *word_segments = "SELECT block FROM words_data WHERE id=10";
+
 }  // namespace SearchSchema

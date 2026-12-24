@@ -21,6 +21,9 @@ struct sqlite3_stmt;
  * tables than the ones of search_schema.h. Damage inside of the tables is only noticed when it is read. SQLite is made
  * for such files, and everything has a limit: the rows, the time, the size of a value and the memory.
  *
+ * All connections of the program share the memory (64 MB), and each one keeps about 1 MB. So there should be a few for
+ * each file, and not one for each search.
+ *
  * It belongs to one thread at a time. For another one there is reopen(), several can read the same file.
  *
  * Opening and all queries read from the disk.
@@ -29,12 +32,15 @@ class SafeDatabase {
    public:
     /**
      * @param[out] error Why the file can't be used, for the user. What exactly is wrong is for the people who make
-     * packages, so it is only logged with the level "info".
+     * packages, so it is only logged with the level "info". **It is empty if the file isn't the reason:** the caller
+     * has stopped it, or there wasn't enough memory. The next try may work then.
+     * @param stop Opening takes some milliseconds, but a disk can be slow, and a file can be made to be slow. There is
+     * also a limit of 2 s.
      * @return `nullptr` if it can't be used
      */
-    static std::unique_ptr<SafeDatabase> open(const QString &path, QString &error);
+    static std::unique_ptr<SafeDatabase> open(const QString &path, QString &error, const SearchStop &stop = {});
     /** @brief Open the same file once more, it fails together with this one. Any thread can do this. */
-    std::unique_ptr<SafeDatabase> reopen(QString &error) const;
+    std::unique_ptr<SafeDatabase> reopen(QString &error, const SearchStop &stop = {}) const;
     ~SafeDatabase();
     SafeDatabase(const SafeDatabase &) = delete;
     SafeDatabase &operator=(const SafeDatabase &) = delete;
@@ -74,6 +80,8 @@ class SafeDatabase {
        private:
         friend class SafeDatabase;
         Query(SafeDatabase &database, const char *sql, const SearchStop &stop, const Limits &limits);
+        /** Look at the result for a parameter: without it, this would be another question */
+        Query &bound(int result);
 
         SafeDatabase &m_database;
         sqlite3_stmt *m_statement; /**< `nullptr` if there is no answer */
@@ -86,20 +94,22 @@ class SafeDatabase {
      * @brief Ask for something
      *
      * @param sql The statement is kept for the next time, so it has to be always the same one. Everything that changes
-     * has to be a parameter.
-     * @param stop Is also looked at while SQLite searches. The limits are for this query only.
+     * has to be a parameter. It can only read tables, and `count()` isn't allowed: SQLite counts the rows of a table in
+     * one step that can't be stopped. `sum(1)` can be.
+     * @param stop Is also looked at while SQLite searches. The limits are for this query only. If the file was made to
+     * be slow, it can take some tens of milliseconds until SQLite looks.
      */
     Query query(const char *sql, const SearchStop &stop, const Limits &limits) { return {*this, sql, stop, limits}; }
     Query query(const char *sql, const SearchStop &stop = {}) { return query(sql, stop, Limits()); }
 
     /** @brief Whether something couldn't be read, by any connection to the file. It is logged once, and then there are
-     * no answers any more. */
+     * no answers any more. A query that was stopped or had not enough memory doesn't count, the next one may work. */
     bool failed() const;
 
     /**
      * @brief Read all of the file and look for damage, for example after it was copied
      *
-     * @return Also `false` if it was stopped
+     * @return Also `false` if it was stopped or if there wasn't enough memory
      */
     bool isIntact(const SearchStop &stop = {});
 
@@ -117,10 +127,13 @@ class SafeDatabase {
     const SearchStop *m_stop = nullptr;
 
     explicit SafeDatabase(std::shared_ptr<File> file);
-    static std::unique_ptr<SafeDatabase> connect(std::shared_ptr<File> file, QString &error);
-    /** @return Why the file can't be used, empty if it can */
-    QString prepare();
-    /** @return What is wrong with the tables, empty if nothing is */
-    QString checkSchema(int minor_version);
+    static std::unique_ptr<SafeDatabase> connect(std::shared_ptr<File> file, QString &error, const SearchStop &stop);
+    /** @return Whether the file can be used. If not, `error` is the one of open(). */
+    bool prepare(QString &error, const SearchStop &stop);
+    /** @return What is wrong with the tables, empty if nothing is or if they couldn't be read
+     * @param[out] result Of SQLite, `SQLITE_OK` if they could be read */
+    QString checkSchema(int minor_version, int &result);
+    /** @brief SQLite couldn't go on, `result` says why. This is only the fault of the file for some of the reasons. */
+    void stopped(int result);
     void fail(const char *reason);
 };
