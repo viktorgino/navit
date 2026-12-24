@@ -75,7 +75,12 @@ class IndexMap : public MapDriver {
 
     bool supports(MapUse use) const override { return use == MapUse::Search; }
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &) const override { return nullptr; }
-    const PlaceIndex *placeIndex() const override { return &index; }
+    /** Is called by placeIndex() */
+    std::function<void()> asked = [] {};
+    const PlaceIndex *placeIndex() const override {
+        asked();
+        return &index;
+    }
 
    private:
     std::shared_ptr<Closed> m_closed;
@@ -575,6 +580,63 @@ class TestTextSearch : public QObject {
         }
         QCOMPARE(stopped.load(), 2);
         QCOMPARE(last.driver.use_count(), 1);
+    }
+
+    /** The user closes the search in the last moment of the preparation, then nothing must be read again */
+    void releasedWhilePreparing() {
+        const Region region;
+        TextSearch search;
+        std::atomic<bool> canceled = false;
+        int calls = 0;
+        QThread *thread = QThread::currentThread();
+        /* the one that reads the list asks as well */
+        region.driver->asked = [&] { calls += QThread::currentThread() == thread; };
+        search.prepare(std::vector{region.map()}, canceled);
+        QTRY_COMPARE(region.index().listed.load(), 1);
+        search.release();
+        const int last = calls;
+        QVERIFY(last > 0);
+        /* the last call is just before the list is read, but nothing may depend on that */
+        for (int i = 1; i <= last; i++) {
+            canceled = false;
+            calls = 0;
+            region.driver->asked = [&] {
+                if (++calls != i) return;
+                canceled = true;
+                search.release();
+            };
+            search.prepare(std::vector{region.map()}, canceled);
+        }
+        region.driver->asked = [] {};
+        QTest::qWait(50);
+        QCOMPARE(region.index().listed.load(), 1);
+        QTRY_COMPARE(region.driver.use_count(), 1);
+    }
+
+    /** One map needs too long for its words. The others don't lose theirs, whatever the order is. */
+    void slowWordsBesideOthers() {
+        const Region slow("Slowland", {"Eastport"}), fast("Fastland", {"Westport"});
+        slow.index().listing = [](const SearchStop &stop) {
+            while (!stop.isDue()) QThread::msleep(1);
+        };
+        VocabularyStore store;
+        std::atomic<bool> canceled = false;
+        const SearchStop stop(&canceled);
+        QVERIFY(store.get(fast.map(), stop));
+        store.prepare(slow.map(), stop);
+        QVERIFY(!store.get(slow.map(), stop.within(20ms)));
+        /* there is no time left */
+        QVERIFY(store.get(fast.map(), stop.within(0ms)));
+        canceled = true;
+        QVERIFY(!store.get(fast.map(), stop));
+        QCOMPARE(fast.index().listed.load(), 1);
+
+        SearchService service;
+        const auto results = search(service, {slow.map(), fast.map()}, request("wetsport"));
+        QVERIFY(results);
+        QCOMPARE(names(*results), QStringList{"Westport"});
+        QCOMPARE(results->corrected_text, "westport");
+        QVERIFY(!results->is_complete);
     }
 
     /** Each map has its own words, also another build of the same region */

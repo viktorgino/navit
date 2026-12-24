@@ -37,7 +37,7 @@ QStringList names_of_region(const RegionPackage &package, const SearchWords &wor
 /** After a map couldn't be read. Its disk was too slow, or it is broken: then each search would wait again. */
 static constexpr std::chrono::seconds time_between_tries{30};
 
-VocabularyStore::VocabularyStore() { m_pool.setMaxThreadCount(1); }
+VocabularyStore::VocabularyStore() { m_pool.setMaxThreadCount(2); }
 
 VocabularyStore::~VocabularyStore() {
     clear();
@@ -55,9 +55,12 @@ void VocabularyStore::keepOnly(std::span<const Map> maps) {
 
 void VocabularyStore::clear() { keepOnly({}); }
 
-void VocabularyStore::prepare(const Map &map) {
+/* clear() may have been called after a search was canceled, then nothing must begin again. So the mutex is locked
+ * before the next two look at that. */
+
+void VocabularyStore::prepare(const Map &map, const SearchStop &stop) {
     const std::lock_guard lock(m_mutex);
-    begin(map);
+    if (!stop.isCanceled()) begin(map);
 }
 
 std::shared_ptr<VocabularyStore::Entry> VocabularyStore::begin(const Map &map) {
@@ -81,8 +84,7 @@ std::shared_ptr<const Vocabulary> VocabularyStore::get(const Map &map, const Sea
     /* nobody wakes this up when the search is canceled */
     constexpr std::chrono::milliseconds interval{5};
     std::unique_lock lock(m_mutex);
-    /* clear() may have been called after the search was canceled, then nothing must begin again */
-    if (stop.isDue()) return nullptr;
+    if (stop.isCanceled()) return nullptr;
     const std::shared_ptr<Entry> entry = begin(map);
     while (!entry->is_read && !stop.isDue()) m_changed.wait_for(lock, interval);
     return entry->words;
@@ -124,7 +126,13 @@ PlaceResults TextSearch::find(
         else {
             entry.name = QFileInfo(map.options().path).fileName();
         }
-        entry.vocabulary = [this, &map](const SearchStop &stop) { return m_vocabularies.get(map, stop); };
+        entry.vocabulary = [this, &map, maps](const SearchStop &stop) {
+            /* the others are read while this one is waited for */
+            for (const Map &other : maps) {
+                if (other.driver().placeIndex()) m_vocabularies.prepare(other, stop);
+            }
+            return m_vocabularies.get(map, stop);
+        };
         index->open(SearchStop(&canceled));
     }
     std::vector<const PlaceIndex *> failed;
@@ -155,6 +163,6 @@ void TextSearch::prepare(std::span<const Map> maps, const std::atomic<bool> &can
      * has a typing error. */
     m_vocabularies.keepOnly(maps);
     for (const Map &map : maps) {
-        if (!canceled && map.driver().placeIndex()) m_vocabularies.prepare(map);
+        if (map.driver().placeIndex()) m_vocabularies.prepare(map, SearchStop(&canceled));
     }
 }

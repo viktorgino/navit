@@ -27,8 +27,9 @@ QStringList names_of_region(const RegionPackage &package, const SearchWords &wor
 /**
  * @brief Keeps the words of the maps, to correct typing errors
  *
- * They are read by a thread of its own, one map after the other: it takes too long for a search, and what was read must
- * not be lost if the user types on. All functions can be called by any thread, and only get() waits.
+ * They are read by threads of its own: it takes too long for a search, and what was read must not be lost if the user
+ * types on. There are two of them, so that a map on a slow disk doesn't hold up the others. All functions can be called
+ * by any thread, and only get() waits.
  */
 class VocabularyStore {
    public:
@@ -37,9 +38,10 @@ class VocabularyStore {
 
     /** @brief Forget the lists of all other maps */
     void keepOnly(std::span<const Map> maps);
-    /** @brief Begin to read the list of a map, if that wasn't done yet */
-    void prepare(const Map &map);
-    /** @brief The same, and wait for it. @return `nullptr` if it has to stop, or if the map can't be read (now) */
+    /** @brief Begin to read the list of a map, if that wasn't done yet and the caller isn't canceled */
+    void prepare(const Map &map, const SearchStop &stop);
+    /** @brief The same, and wait for it. If it is there already it is also returned after the end of the time.
+     * @return `nullptr` if it has to stop, or if the map can't be read (now) */
     std::shared_ptr<const Vocabulary> get(const Map &map, const SearchStop &stop);
     /** @brief Forget everything. Doesn't wait for a list that is being read, that one is stopped. */
     void clear();
@@ -56,7 +58,7 @@ class VocabularyStore {
     std::mutex m_mutex; /**< For what follows */
     std::condition_variable m_changed;
     std::map<MapId, std::shared_ptr<Entry>> m_entries;
-    QThreadPool m_pool; /**< With one thread. The last one, so that it has stopped before the others are gone. */
+    QThreadPool m_pool; /**< The last one, so that it has stopped before the others are gone. */
 
     /** The mutex has to be locked */
     std::shared_ptr<Entry> begin(const Map &map);
