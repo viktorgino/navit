@@ -757,6 +757,11 @@ class TestScreens : public QObject {
             item("SearchDrawer"), "searchPOIs", QVariant(""), QVariant("Points of Interest")));
         QTRY_VERIFY(pois->rowCount() > 0);
         show("pois", item("SearchDrawer"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(
+            QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("poi_hotel"), QVariant("Hotel")));
+        QTRY_VERIFY(pois->property("complete").toBool() && pois->rowCount() == 0);
+        show("pois-none", item("SearchDrawer"));
     }
 
     /** What is left of the screens while the vehicle drives, the other functions show the complete ones */
