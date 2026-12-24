@@ -28,10 +28,14 @@ Item {
         stackView.push(mainComponent);
         // somebody who couldn't finish an address while driving goes on with it later
         if (driving.reduced) {
-            if (!oneField)
+            if (!oneField) {
                 searchController.addresses.goBackToText();
-            else if (searchController.results.text === "")
-                searchController.results.reset();
+            } else {
+                searchController.addresses.reset();
+                if (searchController.results.text === "")
+                    searchController.results.reset();
+
+            }
         } else {
             searchController.addresses.reset();
             searchController.results.reset();

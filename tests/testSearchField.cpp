@@ -655,6 +655,26 @@ class TestSearchField : public QObject {
         QCOMPARE(m_results->text(), "");
     }
 
+    /** The text of the field is what stays, and not a step that somebody has begun after it */
+    void drivesAwayFromTheSteps() {
+        setMaps({package()}, true);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("alph");
+        clickButton("Search step by step");
+        QTest::qWait(300);
+        drive();
+        QVERIFY(m_field->isVisible() && !m_field->isEnabled());
+        QCOMPARE(m_drawer->state(), "searchOpen");
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        park();
+        QCOMPARE(m_drawer->findChild<SearchController *>()->addresses()->property("searchQuery").toString(), "");
+        openField();
+        QCOMPARE(m_drawer->state(), "resultsOpen");
+        QCOMPARE(m_field->property("text").toString(), "alph");
+    }
+
     void driveBeginsWithACard() {
         openField();
         if (QTest::currentTestFailed()) return;
