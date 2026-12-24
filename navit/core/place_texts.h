@@ -1,0 +1,46 @@
+#pragma once
+
+#include <utility>
+
+#include <QString>
+
+#include "core/found_place.h"
+
+/**
+ * @file
+ * @brief What the user reads about the results of a search, in his language
+ *
+ * Plain functions of plain values. The names come from the map: they can be long, and they can have letters that mean
+ * something in HTML. Only line breaks are removed.
+ */
+
+/** @brief What a place is, like `Pharmacy` for `amenity=pharmacy`. Empty if there is no text for it. */
+QString kind_title(const QString &tag);
+
+/** @brief Several places of a category, like `Petrol stations`
+ * @param id See SearchCategory::id
+ * @return Empty if there is no text for it */
+QString category_title(const QString &id);
+/** @brief `Petrol stations near Tenby`, or `Petrol stations nearby`. Empty if there is no text for any of its ids. */
+QString category_title(const PlaceResults::Category &category);
+/** @brief The kind of place that stands for a category, for its icon. Empty if the category isn't known. */
+QString category_tag(const QString &id);
+
+/** @brief The name of a result, or what it is if it has none */
+QString place_name(const FoundPlace &place);
+/**
+ * @brief What tells a result from others with the same name: `Pharmacy · Bute Street 8, Cardiff`
+ *
+ * What is missing in the map is left out, so this can be empty. It begins with what the user has to know first: that
+ * the house number isn't in the map, or that the position is only approximate.
+ */
+QString place_detail(const FoundPlace &place);
+/** @brief The name and the address, for the destination and the lists of the user */
+QString place_label(const FoundPlace &place);
+
+/** @brief Latitude and longitude in degrees, like `51.48160, -3.17910` */
+QString position_text(const GeoCoord &position);
+
+/** @brief The name and the rest of the label of a SavedPlace, which is only one text: "Zoo" and "Park Street 7, Town"
+ */
+std::pair<QString, QString> split_label(const QString &label);

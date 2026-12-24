@@ -1,0 +1,306 @@
+#include "core/place_texts.h"
+
+#include <algorithm>
+#include <array>
+
+#include <QLatin1StringView>
+#include <QStringList>
+
+#include "core/translations.h"
+
+using Translations::translate;
+
+namespace {
+
+/** Marks a text that is translated later, for xgettext */
+constexpr const char *_n(const char *text) { return text; }
+
+struct Kind {
+    QLatin1StringView tag;
+    const char *title;
+};
+/* The most common ones in the maps, and all that belong to a category. The title of the others would be a word that
+ * only OpenStreetMap knows. */
+constexpr std::array kinds = {
+    Kind{QLatin1StringView("place=city"), _n("City")},
+    Kind{QLatin1StringView("place=town"), _n("Town")},
+    Kind{QLatin1StringView("place=village"), _n("Village")},
+    Kind{QLatin1StringView("place=hamlet"), _n("Hamlet")},
+    Kind{QLatin1StringView("place=suburb"), _n("Suburb")},
+    Kind{QLatin1StringView("place=quarter"), _n("Suburb")},
+    Kind{QLatin1StringView("place=neighbourhood"), _n("Neighbourhood")},
+    Kind{QLatin1StringView("place=locality"), _n("Locality")},
+    Kind{QLatin1StringView("place=farm"), _n("Farm")},
+    Kind{QLatin1StringView("place=isolated_dwelling"), _n("Farm")},
+    Kind{QLatin1StringView("place=island"), _n("Island")},
+    Kind{QLatin1StringView("place=islet"), _n("Island")},
+    Kind{QLatin1StringView("place=square"), _n("Square")},
+    Kind{QLatin1StringView("place=county"), _n("County")},
+    Kind{QLatin1StringView("aeroway=aerodrome"), _n("Airport")},
+    Kind{QLatin1StringView("amenity=atm"), _n("Cash machine")},
+    Kind{QLatin1StringView("amenity=bank"), _n("Bank")},
+    Kind{QLatin1StringView("amenity=bar"), _n("Bar")},
+    Kind{QLatin1StringView("amenity=bus_station"), _n("Bus station")},
+    Kind{QLatin1StringView("amenity=cafe"), _n("Café")},
+    Kind{QLatin1StringView("amenity=car_rental"), _n("Car rental")},
+    Kind{QLatin1StringView("amenity=car_wash"), _n("Car wash")},
+    Kind{QLatin1StringView("amenity=charging_station"), _n("Charging station")},
+    Kind{QLatin1StringView("amenity=cinema"), _n("Cinema")},
+    Kind{QLatin1StringView("amenity=clinic"), _n("Clinic")},
+    Kind{QLatin1StringView("amenity=college"), _n("College")},
+    Kind{QLatin1StringView("amenity=community_centre"), _n("Community centre")},
+    Kind{QLatin1StringView("amenity=dentist"), _n("Dentist")},
+    Kind{QLatin1StringView("amenity=doctors"), _n("Doctor")},
+    Kind{QLatin1StringView("amenity=fast_food"), _n("Fast food")},
+    Kind{QLatin1StringView("amenity=ferry_terminal"), _n("Ferry terminal")},
+    Kind{QLatin1StringView("amenity=fire_station"), _n("Fire station")},
+    Kind{QLatin1StringView("amenity=food_court"), _n("Food court")},
+    Kind{QLatin1StringView("amenity=fuel"), _n("Petrol station")},
+    Kind{QLatin1StringView("amenity=grave_yard"), _n("Cemetery")},
+    Kind{QLatin1StringView("landuse=cemetery"), _n("Cemetery")},
+    Kind{QLatin1StringView("amenity=hospital"), _n("Hospital")},
+    Kind{QLatin1StringView("amenity=ice_cream"), _n("Ice cream")},
+    Kind{QLatin1StringView("amenity=kindergarten"), _n("Kindergarten")},
+    Kind{QLatin1StringView("amenity=library"), _n("Library")},
+    Kind{QLatin1StringView("amenity=nightclub"), _n("Nightclub")},
+    Kind{QLatin1StringView("amenity=parking"), _n("Car park")},
+    Kind{QLatin1StringView("amenity=pharmacy"), _n("Pharmacy")},
+    Kind{QLatin1StringView("amenity=place_of_worship"), _n("Place of worship")},
+    Kind{QLatin1StringView("amenity=police"), _n("Police")},
+    Kind{QLatin1StringView("amenity=post_office"), _n("Post office")},
+    Kind{QLatin1StringView("amenity=pub"), _n("Pub")},
+    Kind{QLatin1StringView("amenity=recycling"), _n("Recycling")},
+    Kind{QLatin1StringView("amenity=restaurant"), _n("Restaurant")},
+    Kind{QLatin1StringView("amenity=school"), _n("School")},
+    Kind{QLatin1StringView("amenity=taxi"), _n("Taxi")},
+    Kind{QLatin1StringView("amenity=theatre"), _n("Theatre")},
+    Kind{QLatin1StringView("amenity=toilets"), _n("Toilets")},
+    Kind{QLatin1StringView("amenity=townhall"), _n("Town hall")},
+    Kind{QLatin1StringView("amenity=university"), _n("University")},
+    Kind{QLatin1StringView("amenity=veterinary"), _n("Vet")},
+    Kind{QLatin1StringView("highway=motorway_junction"), _n("Junction")},
+    Kind{QLatin1StringView("historic=archaeological_site"), _n("Archaeological site")},
+    Kind{QLatin1StringView("historic=castle"), _n("Castle")},
+    Kind{QLatin1StringView("historic=memorial"), _n("Memorial")},
+    Kind{QLatin1StringView("historic=monument"), _n("Monument")},
+    Kind{QLatin1StringView("historic=ruins"), _n("Ruins")},
+    Kind{QLatin1StringView("leisure=fitness_centre"), _n("Gym")},
+    Kind{QLatin1StringView("leisure=garden"), _n("Garden")},
+    Kind{QLatin1StringView("leisure=golf_course"), _n("Golf course")},
+    Kind{QLatin1StringView("leisure=marina"), _n("Marina")},
+    Kind{QLatin1StringView("leisure=nature_reserve"), _n("Nature reserve")},
+    Kind{QLatin1StringView("leisure=park"), _n("Park")},
+    Kind{QLatin1StringView("leisure=pitch"), _n("Sports field")},
+    Kind{QLatin1StringView("leisure=playground"), _n("Playground")},
+    Kind{QLatin1StringView("leisure=sports_centre"), _n("Sports centre")},
+    Kind{QLatin1StringView("leisure=stadium"), _n("Stadium")},
+    Kind{QLatin1StringView("leisure=swimming_pool"), _n("Swimming pool")},
+    Kind{QLatin1StringView("natural=bay"), _n("Bay")},
+    Kind{QLatin1StringView("natural=beach"), _n("Beach")},
+    Kind{QLatin1StringView("natural=cave_entrance"), _n("Cave")},
+    Kind{QLatin1StringView("natural=peak"), _n("Mountain")},
+    Kind{QLatin1StringView("railway=halt"), _n("Train station")},
+    Kind{QLatin1StringView("railway=station"), _n("Train station")},
+    Kind{QLatin1StringView("shop=bakery"), _n("Bakery")},
+    Kind{QLatin1StringView("shop=beauty"), _n("Beauty salon")},
+    Kind{QLatin1StringView("shop=bicycle"), _n("Bicycle shop")},
+    Kind{QLatin1StringView("shop=books"), _n("Bookshop")},
+    Kind{QLatin1StringView("shop=butcher"), _n("Butcher")},
+    Kind{QLatin1StringView("shop=car"), _n("Car dealer")},
+    Kind{QLatin1StringView("shop=car_repair"), _n("Car repair")},
+    Kind{QLatin1StringView("shop=charity"), _n("Charity shop")},
+    Kind{QLatin1StringView("shop=chemist"), _n("Chemist")},
+    Kind{QLatin1StringView("shop=clothes"), _n("Clothes")},
+    Kind{QLatin1StringView("shop=coffee"), _n("Café")},
+    Kind{QLatin1StringView("shop=convenience"), _n("Convenience store")},
+    Kind{QLatin1StringView("shop=department_store"), _n("Department store")},
+    Kind{QLatin1StringView("shop=doityourself"), _n("DIY store")},
+    Kind{QLatin1StringView("shop=florist"), _n("Florist")},
+    Kind{QLatin1StringView("shop=furniture"), _n("Furniture")},
+    Kind{QLatin1StringView("shop=garden_centre"), _n("Garden centre")},
+    Kind{QLatin1StringView("shop=hairdresser"), _n("Hairdresser")},
+    Kind{QLatin1StringView("shop=laundry"), _n("Laundry")},
+    Kind{QLatin1StringView("shop=mall"), _n("Shopping centre")},
+    Kind{QLatin1StringView("shop=optician"), _n("Optician")},
+    Kind{QLatin1StringView("shop=shoes"), _n("Shoes")},
+    Kind{QLatin1StringView("shop=supermarket"), _n("Supermarket")},
+    Kind{QLatin1StringView("tourism=apartment"), _n("Holiday home")},
+    Kind{QLatin1StringView("tourism=attraction"), _n("Attraction")},
+    Kind{QLatin1StringView("tourism=camp_site"), _n("Campsite")},
+    Kind{QLatin1StringView("tourism=caravan_site"), _n("Caravan site")},
+    Kind{QLatin1StringView("tourism=chalet"), _n("Holiday home")},
+    Kind{QLatin1StringView("tourism=gallery"), _n("Gallery")},
+    Kind{QLatin1StringView("tourism=guest_house"), _n("Guest house")},
+    Kind{QLatin1StringView("tourism=hostel"), _n("Hostel")},
+    Kind{QLatin1StringView("tourism=hotel"), _n("Hotel")},
+    Kind{QLatin1StringView("tourism=information"), _n("Tourist information")},
+    Kind{QLatin1StringView("tourism=motel"), _n("Motel")},
+    Kind{QLatin1StringView("tourism=museum"), _n("Museum")},
+    Kind{QLatin1StringView("tourism=picnic_site"), _n("Picnic site")},
+    Kind{QLatin1StringView("tourism=viewpoint"), _n("Viewpoint")},
+    Kind{QLatin1StringView("tourism=zoo"), _n("Zoo")},
+};
+
+struct Category {
+    QLatin1StringView id;
+    const char *title;
+    QLatin1StringView tag;
+};
+/* The ones of search/common.json, testPlaceTexts.cpp compares them */
+constexpr std::array categories = {
+    Category{QLatin1StringView("fuel"), _n("Petrol stations"), QLatin1StringView("amenity=fuel")},
+    Category{QLatin1StringView("charging"), _n("Charging stations"), QLatin1StringView("amenity=charging_station")},
+    Category{QLatin1StringView("parking"), _n("Car parks"), QLatin1StringView("amenity=parking")},
+    Category{QLatin1StringView("food"), _n("Places to eat"), QLatin1StringView("amenity=restaurant")},
+    Category{QLatin1StringView("hotel"), _n("Hotels"), QLatin1StringView("tourism=hotel")},
+    Category{QLatin1StringView("hospital"), _n("Hospitals"), QLatin1StringView("amenity=hospital")},
+    Category{QLatin1StringView("toilets"), _n("Toilets"), QLatin1StringView("amenity=toilets")},
+    Category{QLatin1StringView("pharmacy"), _n("Pharmacies"), QLatin1StringView("amenity=pharmacy")},
+    Category{QLatin1StringView("supermarket"), _n("Supermarkets"), QLatin1StringView("shop=supermarket")},
+    Category{QLatin1StringView("cash_machine"), _n("Cash machines"), QLatin1StringView("amenity=atm")},
+    Category{QLatin1StringView("restaurant"), _n("Restaurants"), QLatin1StringView("amenity=restaurant")},
+    Category{QLatin1StringView("fast_food"), _n("Fast food"), QLatin1StringView("amenity=fast_food")},
+    Category{QLatin1StringView("cafe"), _n("Cafés"), QLatin1StringView("amenity=cafe")},
+    Category{QLatin1StringView("pub"), _n("Pubs"), QLatin1StringView("amenity=pub")},
+    Category{QLatin1StringView("guest_house"), _n("Guest houses"), QLatin1StringView("tourism=guest_house")},
+    Category{QLatin1StringView("hostel"), _n("Hostels"), QLatin1StringView("tourism=hostel")},
+    Category{QLatin1StringView("camping"), _n("Campsites"), QLatin1StringView("tourism=camp_site")},
+    Category{QLatin1StringView("caravan"), _n("Caravan sites"), QLatin1StringView("tourism=caravan_site")},
+    Category{QLatin1StringView("convenience"), _n("Convenience stores"), QLatin1StringView("shop=convenience")},
+    Category{QLatin1StringView("bakery"), _n("Bakeries"), QLatin1StringView("shop=bakery")},
+    Category{QLatin1StringView("doctor"), _n("Doctors"), QLatin1StringView("amenity=doctors")},
+    Category{QLatin1StringView("dentist"), _n("Dentists"), QLatin1StringView("amenity=dentist")},
+    Category{QLatin1StringView("vet"), _n("Vets"), QLatin1StringView("amenity=veterinary")},
+    Category{QLatin1StringView("police"), _n("Police stations"), QLatin1StringView("amenity=police")},
+    Category{QLatin1StringView("bank"), _n("Banks"), QLatin1StringView("amenity=bank")},
+    Category{QLatin1StringView("post_office"), _n("Post offices"), QLatin1StringView("amenity=post_office")},
+    Category{QLatin1StringView("car_repair"), _n("Car repairs"), QLatin1StringView("shop=car_repair")},
+    Category{QLatin1StringView("car_wash"), _n("Car washes"), QLatin1StringView("amenity=car_wash")},
+    Category{QLatin1StringView("car_rental"), _n("Car rentals"), QLatin1StringView("amenity=car_rental")},
+    Category{QLatin1StringView("train_station"), _n("Train stations"), QLatin1StringView("railway=station")},
+    Category{QLatin1StringView("bus_station"), _n("Bus stations"), QLatin1StringView("amenity=bus_station")},
+    Category{QLatin1StringView("castle"), _n("Castles"), QLatin1StringView("historic=castle")},
+    Category{QLatin1StringView("museum"), _n("Museums"), QLatin1StringView("tourism=museum")},
+    Category{QLatin1StringView("beach"), _n("Beaches"), QLatin1StringView("natural=beach")},
+    Category{QLatin1StringView("playground"), _n("Playgrounds"), QLatin1StringView("leisure=playground")},
+    Category{QLatin1StringView("library"), _n("Libraries"), QLatin1StringView("amenity=library")},
+    Category{QLatin1StringView("cinema"), _n("Cinemas"), QLatin1StringView("amenity=cinema")},
+    Category{
+        QLatin1StringView("tourist_information"), _n("Tourist information"), QLatin1StringView("tourism=information")},
+};
+
+const Category *find_category(const QString &id) {
+    const auto found = std::ranges::find(categories, id, &Category::id);
+    return found == categories.end() ? nullptr : &*found;
+}
+
+/** The same as in all addresses */
+QString street_text(const QString &street, const QString &house_number, bool is_near = false) {
+    Address ret;
+    ret.street = street;
+    ret.house_number = house_number;
+    ret.near_street = is_near;
+    return ret.toString();
+}
+
+QString join(QStringList parts, const QString &separator) {
+    parts.removeAll(QString());
+    return parts.join(separator);
+}
+
+}  // namespace
+
+QString kind_title(const QString &tag) {
+    const auto found = std::ranges::find(kinds, tag, &Kind::tag);
+    if (found != kinds.end()) return translate(found->title);
+    if (tag.startsWith(QLatin1StringView("shop="))) return translate("Shop");
+    if (tag.startsWith(QLatin1StringView("office="))) return translate("Office");
+    return {};
+}
+
+QString category_title(const QString &id) {
+    const Category *category = find_category(id);
+    return category ? translate(category->title) : QString();
+}
+
+QString category_title(const PlaceResults::Category &category) {
+    QStringList titles;
+    for (const QString &id : category.ids) titles += category_title(id);
+    const QString title = join(titles, QStringLiteral(" / "));
+    if (title.isEmpty()) return {};
+    if (category.place.isEmpty()) return translate("%1 nearby").arg(title);
+    return translate("%1 near %2").arg(title, category.place.simplified());
+}
+
+QString category_tag(const QString &id) {
+    const Category *category = find_category(id);
+    return category ? QString(category->tag) : QString();
+}
+
+QString position_text(const GeoCoord &position) {
+    return QStringLiteral("%1, %2").arg(position.lat, 0, 'f', 5).arg(position.lng, 0, 'f', 5);
+}
+
+/* There has to be a letter in the name, so that a number of a house and the first half of a position aren't names */
+std::pair<QString, QString> split_label(const QString &label) {
+    const auto letter = std::ranges::find_if(label, [](QChar c) { return c.isLetter(); });
+    const qsizetype comma = label.indexOf(QLatin1Char(','), letter - label.begin());
+    if (comma < 0) return {label.trimmed(), {}};
+    return {label.left(comma).trimmed(), label.mid(comma + 1).trimmed()};
+}
+
+QString place_name(const FoundPlace &place) {
+    QString ret = place.name;
+    if (place.kind == FoundPlace::Kind::House)
+        ret = street_text(place.name, place.address.house_number);
+    else if (place.kind == FoundPlace::Kind::Coordinates)
+        ret = translate("Place at %1").arg(position_text(place.position));
+    else if (place.kind == FoundPlace::Kind::Saved)
+        ret = split_label(place.name).first;
+    ret = ret.simplified();
+    if (ret.isEmpty()) ret = kind_title(place.tag);
+    return ret.isEmpty() ? translate("Place") : ret;
+}
+
+QString place_detail(const FoundPlace &place) {
+    if (place.kind == FoundPlace::Kind::Saved) return split_label(place.name).second.simplified();
+    QStringList parts;
+    if (!place.missing_number.isEmpty()) parts += translate("No number %1").arg(place.missing_number);
+    if (place.approximate) parts += translate("Approximate");
+    parts += place.other_name;
+    /* everybody can see that something is a street, a postcode or a house */
+    if (place.kind == FoundPlace::Kind::Town || place.kind == FoundPlace::Kind::Poi) {
+        if (const QString kind = kind_title(place.tag); kind != place_name(place)) parts += kind;
+    }
+    QString street;
+    if (place.kind == FoundPlace::Kind::Poi) {
+        const Address &address = place.address;
+        street = street_text(address.street, address.house_number, address.near_street);
+    }
+    parts += join({street, place.context}, QStringLiteral(", "));
+    return join(parts, QStringLiteral(" \u00b7 ")).simplified();
+}
+
+QString place_label(const FoundPlace &place) {
+    QString where;
+    switch (place.kind) {
+        case FoundPlace::Kind::Saved:
+            return place.name; /* the same place has the same label in all lists */
+        case FoundPlace::Kind::Coordinates:
+            return position_text(place.position);
+        case FoundPlace::Kind::Street:
+        case FoundPlace::Kind::House: {
+            Address address = place.address;
+            address.street = place.name;
+            return address.toString().simplified();
+        }
+        case FoundPlace::Kind::Poi:
+            where = place.address.toString();
+            break;
+        case FoundPlace::Kind::Town:
+        case FoundPlace::Kind::Postcode:
+            where = place.context;
+            break;
+    }
+    return join({place_name(place), where}, QStringLiteral(", ")).simplified();
+}
