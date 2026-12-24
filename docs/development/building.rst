@@ -136,6 +136,9 @@ of the user and of the package: the list for Wales also has some in German, so `
 ``--every-letter``: it shows what the user sees while the texts are typed, how often the right result disappears again, and
 how many texts without an error are searched as something else. There should be nearly none.
 
+``tests/data/search/right_words.txt`` has what is changed by mistake most easily: rare words that are similar to a frequent
+one, and cities that aren't in the map.
+
 Options
 =======
 

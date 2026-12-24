@@ -67,6 +67,12 @@
 - **Content:** 48 searches with typing errors in the other format: a missing or double letter, two that are swapped, one that is beside the right one on the keyboard, names that were only heard, and words that belong together or apart.
 - **Purpose:** They were written before the correction of typing errors was. Don't tune it with them, otherwise nothing tells how good it is for new texts.
 
+## `search/right_words.txt`
+
+- **License:** ODbL-1.0, © OpenStreetMap contributors. The names and positions are from the same extract as the ones of `queries.tsv`.
+- **Content:** 66 searches without a typing error in the other format. Some words are rare but right, and similar to a frequent one ("playgroup" and "playground"). Others are names of cities that aren't in Wales, so there is nothing to find.
+- **Purpose:** They show how often the correction of typing errors changes what was right. For the cities there will always be some: "Glasgow" is only one letter away from a hamlet called Glasgoed.
+
 ## `search/schema.sql`
 
 - **License:** CC0-1.0
