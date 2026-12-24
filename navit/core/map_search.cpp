@@ -5,6 +5,7 @@
 #include <ranges>
 #include <set>
 #include <tuple>
+#include <utility>
 
 #include <QStringList>
 
@@ -218,11 +219,12 @@ PoiResult to_poi(const PlaceIndex::Row &row, MapId map, const MapCoord &position
 std::optional<PoiSummary> search_index(
     const Map &map, const PoiRequest &request, const GeoCoord &center, const QStringList &tags,
     const std::function<void(PoiResult)> &found, const SearchStop &stop) {
+    const PlaceIndex &index = *map.driver().placeIndex();
     const std::size_t limit = std::min(request.index_limit, max_index_results);
     std::vector<PoiResult> results;
     PlaceIndex::Rows rows;
     for (std::size_t count = limit;; count = std::min(count * 4, max_index_results)) {
-        rows = map.driver().placeIndex()->nearest(
+        rows = index.nearest(
             {.center = center, .distance = request.index_distance, .tags = tags, .limit = static_cast<int>(count)},
             stop);
         results.clear();
@@ -243,7 +245,8 @@ std::optional<PoiSummary> search_index(
     std::ranges::stable_sort(results, {}, &PoiResult::distance);
     if (results.size() > limit) results.resize(limit);
     for (PoiResult &result : results) found(std::move(result));
-    return PoiSummary{.distance = request.index_distance, .has_more = has_more && limit < max_index_results};
+    return PoiSummary{
+        .distance = request.index_distance, .has_more = has_more && limit < max_index_results, .has_map = true};
 }
 
 }  // namespace
@@ -265,23 +268,30 @@ void search_maps(
     }
 }
 
-/** The ones without an index */
-static void read_pois(
+/** The ones without an index
+ * @return Whether they have any point of interest there, see PoiSummary::has_map */
+static bool read_pois(
     const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled) {
     const enum projection pro = request.center.pro;
     const Point2i center = request.center.point;
     std::vector<PoiResult> results;
 
+    bool has_map = false;
     MapCursor cursor(maps, {.area = area_around(center, pro, request.distance), .pro = pro}, canceled);
     while (MapItem *item = cursor.next()) {
-        if (!progress()) return;
+        if (!progress()) return has_map;
         const ItemType type = item->type();
-        if (!type.isPoi() || (request.type && type != *request.type)) continue;
+        const bool is_wanted = !request.type || type == *request.type;
+        if (!type.isPoi() || (has_map && !is_wanted)) continue;
         const std::optional<Point2i> position = item->position();
         if (!position) continue;
         const double distance = map_distance(pro, center, *position);
         if (distance > request.distance) continue;
+        /* Everything else may only be the end of something large. The map of Wales has some lines in Bristol and even
+         * an area around London. */
+        has_map = true;
+        if (!is_wanted) continue;
         const QString name = item->text(attr_label);
         /* the label of many buildings is just their number */
         if (name.isEmpty() || (type == type_poly_building && name == item->text(attr_house_number))) continue;
@@ -301,7 +311,7 @@ static void read_pois(
     if (results.size() > request.limit) results.resize(request.limit);
     AddressFinder finder(maps, canceled);
     for (PoiResult &result : results) {
-        if (!progress()) return;
+        if (!progress()) break;
         Address address = finder.find(result.position.point, pro);
         Address &own = result.address;
         if (!own.street.isEmpty()) {
@@ -315,29 +325,35 @@ static void read_pois(
         own = std::move(address);
         found(std::move(result));
     }
+    return has_map;
 }
 
 PoiSummary search_pois(
-    const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
+    const MapCollection &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled) {
     PoiSummary ret{.distance = request.distance};
     const GeoCoord center = to_geo(request.center.pro, request.center.point);
     QStringList tags;
-    for (const Map &map : maps) {
-        if (!map.driver().placeIndex() || !map.package() || !map.package()->contains(center)) continue;
-        if (request.more_of != MapId::None && request.more_of != map.id()) continue;
+    for (const Map &package : maps.all()) {
+        if (!package.package() || !package.isEnabled(MapUse::Search) || !package.package()->contains(center)) continue;
+        const Map map = package.forUse(MapUse::Search);
+        const bool has_index = map && map.driver().placeIndex();
+        if (request.more_of != MapId::None && (!has_index || request.more_of != map.id())) continue;
         if (request.type && tags.isEmpty()) {
             tags = SearchWords::load({}).tagsOf(*request.type);
             if (tags.isEmpty()) break;
         }
-        const SearchStop stop = SearchStop(canceled).within(request.index_time);
-        const std::optional<PoiSummary> summary = search_index(map, request, center, tags, found, stop);
-        if (summary) return *summary;
-        if (stop.isCanceled()) return ret;
-        qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << map.options().path;
-        if (ret.failed.isEmpty()) ret.failed = map.package()->name();
+        if (has_index) {
+            const SearchStop stop = SearchStop(canceled).within(request.index_time);
+            const std::optional<PoiSummary> summary = search_index(map, request, center, tags, found, stop);
+            if (summary) return *summary;
+            if (stop.isCanceled()) return ret;
+            qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << map.options().path;
+        }
+        if (ret.failed.isEmpty()) ret.failed = package.package()->name();
     }
     /* the results of two sources in one list would have places twice */
-    if (request.more_of == MapId::None) read_pois(maps, request, found, progress, canceled);
+    if (request.more_of == MapId::None)
+        ret.has_map = read_pois(maps.maps(MapUse::Search), request, found, progress, canceled);
     return ret;
 }

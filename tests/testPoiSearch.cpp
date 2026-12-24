@@ -39,8 +39,8 @@ struct Found {
 };
 Found search(const std::vector<Map> &maps, const PoiRequest &request) {
     Found ret;
-    ret.summary =
-        search_pois(maps, request, [&](PoiResult poi) { ret.pois.push_back(std::move(poi)); }, [] { return true; });
+    ret.summary = search_pois(
+        MapCollection(maps), request, [&](PoiResult poi) { ret.pois.push_back(std::move(poi)); }, [] { return true; });
     return ret;
 }
 
@@ -276,6 +276,23 @@ class TestPoiSearch : public QObject {
         QCOMPARE(search({map, otherMap()}, more).pois.size(), 0);
     }
 
+    /** "Nothing found" would be wrong then */
+    void tellsIfThereIsNoMapOfThePlace() {
+        const Map map = IndexMap::of(petrolStations(), square);
+        for (const std::vector<Map> &maps : {std::vector<Map>(), {map}, {otherMap()}, {map, otherMap()}}) {
+            const PoiSummary summary = search(maps, near(40, 10)).summary;
+            QVERIFY(!summary.has_map);
+            QCOMPARE(summary.failed, "");
+        }
+        /* only the kind is missing */
+        QVERIFY(search({map}, near(50.5, 10.5, "poi_hotel")).summary.has_map);
+        QVERIFY(search({otherMap()}, near(50.5, 10.5, "poi_hotel")).summary.has_map);
+        QVERIFY(search({map}, near(50.5, 10.5)).summary.has_map);
+        /* its area is known, but not what is there */
+        const Found found = search({IndexMap::of(nullptr, square)}, near(50.5, 10.5));
+        QCOMPARE(found.summary.failed, "Testland");
+    }
+
     void doesNotWaitForASlowDisk() {
         const auto index = petrolStations();
         index->asked = [] { std::this_thread::sleep_for(30ms); };
@@ -302,7 +319,7 @@ class TestPoiSearch : public QObject {
 
     void serviceTellsWhatItHasFound() {
         const auto index = petrolStations();
-        const std::vector<Map> maps = {IndexMap::of(index, square), otherMap()};
+        const MapCollection maps({IndexMap::of(index, square), otherMap()});
         SearchService service;
         QStringList names, order;
         connect(&service, &SearchService::poisFound, this, [&](const QList<PoiResult> &pois) {

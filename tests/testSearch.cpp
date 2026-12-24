@@ -428,7 +428,8 @@ class TestSearch : public QObject {
     void addressesOfPois() {
         QStringList addresses;
         search_pois(
-            {textMap("west", west_map)}, {{*from_geo(projection_mg, {50.0002, 10.0002}), projection_mg}, 1000},
+            MapCollection({textMap("west", west_map)}),
+            {{*from_geo(projection_mg, {50.0002, 10.0002}), projection_mg}, 1000},
             [&](const PoiResult &poi) { addresses << poi.name + ": " + poi.address.toString(); }, [] { return true; });
         QCOMPARE(
             addresses,
@@ -514,7 +515,7 @@ class TestSearch : public QObject {
     /** Also while it reads the map for the address of a result */
     void serviceCancelsPois() {
         const auto log = std::make_shared<RecordingMap::Log>();
-        const std::vector<Map> maps = {Map(std::make_shared<RecordingMap>(m_maps[0], log), {})};
+        const MapCollection maps({Map(std::make_shared<RecordingMap>(m_maps[0], log), {})});
         const PoiRequest request{{{1278908, 6116704}, projection_mg}, 5000};
         /* no results, no addresses */
         search_pois(maps, {request.center, request.distance, {}, 0}, [](const PoiResult &) {}, [] { return true; });
@@ -546,7 +547,8 @@ class TestSearch : public QObject {
         const auto find = [&](const PoiRequest &request) {
             std::vector<PoiResult> ret;
             search_pois(
-                m_maps, request, [&](PoiResult result) { ret.push_back(std::move(result)); }, [] { return true; });
+                MapCollection(m_maps), request, [&](PoiResult result) { ret.push_back(std::move(result)); },
+                [] { return true; });
             return ret;
         };
         all = find({center, 5000});
@@ -570,7 +572,7 @@ class TestSearch : public QObject {
         QSignalSpy finished(&service, &SearchService::finished);
         size_t count = 0;
         connect(&service, &SearchService::poisFound, this, [&](const QList<PoiResult> &pois) { count += pois.size(); });
-        service.searchPois(m_maps, {center, 5000});
+        service.searchPois(MapCollection(m_maps), {center, 5000});
         QVERIFY(finished.wait());
         QCOMPARE(count, all.size());
     }

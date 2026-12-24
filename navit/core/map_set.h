@@ -70,8 +70,8 @@ class Map {
     Map forUse(MapUse use) const;
     /** @return This map with one of its drivers, no map if that isn't one of them */
     Map withDriver(MapId id) const;
-    /** @brief Whether the user wants to have this map, also if it is one that can't be drawn */
-    bool isEnabled() const { return m_state->display; }
+    /** @brief Whether the user wants to have this map, also if it doesn't have the data. See isActive(). */
+    bool isEnabled(MapUse use = MapUse::Display) const { return m_state->isEnabled(use); }
     void setActive(bool active, MapUse use = MapUse::Display);
 
    private:

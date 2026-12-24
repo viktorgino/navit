@@ -71,7 +71,7 @@ void SearchService::search(std::vector<Map> maps, SearchRequest request) {
         [this](const QList<SearchResult> &results) { emit resultsFound(results); });
 }
 
-void SearchService::searchPois(std::vector<Map> maps, PoiRequest request) {
+void SearchService::searchPois(MapCollection maps, PoiRequest request) {
     /* the summary is the last one */
     using Result = std::variant<PoiResult, PoiSummary>;
     start<Result>(

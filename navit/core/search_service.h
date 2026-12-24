@@ -27,7 +27,7 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
 
     /** @param maps The ones to search in, see MapCollection::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
-    void searchPois(std::vector<Map> maps, PoiRequest request);
+    void searchPois(MapCollection maps, PoiRequest request);
     /** Get the address of a place, see find_address() */
     void findAddress(std::vector<Map> maps, MapCoord place);
     void cancel();

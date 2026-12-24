@@ -13,7 +13,10 @@ Item {
             return "";
 
         if (pois.failedRegion !== "")
-            return qsTr("The map of %1 can't be searched right now").arg(pois.failedRegion);
+            return qsTr("The map of %1 can't be searched").arg(pois.failedRegion);
+
+        if (!pois.hasMap)
+            return qsTr("No map of this place can be searched");
 
         return qsTr("Nothing found within %1").arg(pois.searchedDistance);
     }

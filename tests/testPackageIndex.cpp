@@ -1031,6 +1031,15 @@ class TestPackageIndex : public QObject {
         return package.write(folder) ? Map::open({.type = "package", .path = folder}, problem) : Map();
     }
 
+    /** @return The package that should have the places in its area, but can't be searched */
+    static QString failedNearby(const Map &map) {
+        const GeoCoord inside{48.5, 11.5}; /* see PackageFolder */
+        return search_pois(
+                   MapCollection({map}), {.center = {*from_geo(projection_mg, inside), projection_mg}},
+                   [](const PoiResult &) {}, [] { return true; })
+            .failed;
+    }
+
     /** Has to be the first one, nothing removes a plugin */
     void packageWithoutThePlugin() {
         QVERIFY(PluginRegistry::instance().add("map_pmtiles"));
@@ -1064,7 +1073,8 @@ class TestPackageIndex : public QObject {
         search_maps(
             maps, {.level = SearchLevel::Town, .text = "Newport", .parent = country}, [&](SearchResult) { found++; },
             [] { return true; });
-        search_pois(maps, {.center = {{0, 0}, projection_mg}}, [&](PoiResult) { found++; }, [] { return true; });
+        search_pois(
+            MapCollection(maps), {.center = {{0, 0}, projection_mg}}, [&](PoiResult) { found++; }, [] { return true; });
         QCOMPARE(found, 0);
         QCOMPARE(find_address(maps, {0, 0}, projection_mg).town, "");
 
@@ -1095,7 +1105,22 @@ class TestPackageIndex : public QObject {
         const Map map = open(package().set(path, value), &found);
         QVERIFY(map.isActive() && !map.isActive(MapUse::Search));
         QCOMPARE(found, problem);
+        QCOMPARE(failedNearby(map), "Testland");
         QVERIFY(open(package()).isActive(MapUse::Search));
+    }
+
+    void packageWithoutItsIndex() {
+        QVERIFY(PluginRegistry::instance().add("map_package"));
+        const QString path = open(package()).options().path;
+        QVERIFY(QFile::remove(path + "/search.sqlite"));
+        QString problem;
+        const Map map = Map::open({.type = "package", .path = path}, &problem);
+        QVERIFY(map.isActive() && !map.isActive(MapUse::Search));
+        QVERIFY(problem.startsWith("Testland, search: "));
+        QCOMPARE(failedNearby(map), "Testland");
+        /* the user doesn't want to search in it */
+        Map(map).setActive(false, MapUse::Search);
+        QCOMPARE(failedNearby(map), "");
     }
 
     /** The lists of the user interface with the real index, see also testPoiSearch.cpp */
@@ -1118,8 +1143,8 @@ class TestPackageIndex : public QObject {
             request.type = ItemType::fromName(type);
             QStringList ret;
             search_pois(
-                maps.maps(MapUse::Search), request,
-                [&](const PoiResult &poi) { ret << poi.name + ": " + poi.address.toString(); }, [] { return true; });
+                maps, request, [&](const PoiResult &poi) { ret << poi.name + ": " + poi.address.toString(); },
+                [] { return true; });
             return ret;
         };
         const Map map = open(folder);

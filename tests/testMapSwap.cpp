@@ -579,6 +579,14 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(is_shown("Nothing found within 50 km"));
         QCOMPARE(pois->rowCount(), 0);
         QVERIFY(!pois->reference(0));
+
+        /* the reason is another one if nobody has looked for them */
+        m_navit->setMaps(MapCollection({packageOf(nullptr)}));
+        QVERIFY(search("poi_hotel", "Hotel"));
+        QTRY_VERIFY(is_shown("The map of Testland can't be searched"));
+        m_navit->setMaps(MapCollection({IndexMap::of(petrolStations(1), {{{20, 11}, {21, 12}}})}));
+        QVERIFY(search("poi_hotel", "Hotel"));
+        QTRY_VERIFY(is_shown("No map of this place can be searched"));
     }
 
     /** The maps can be replaced while the index is asked, and after that */

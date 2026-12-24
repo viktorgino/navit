@@ -103,7 +103,7 @@ void NavitPOIModel::search(const QString &filter, const QString &title, int dist
 
 void NavitPOIModel::start() {
     m_last_count = m_pois.size();
-    m_service.searchPois(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), m_request);
+    m_service.searchPois(m_navit->getNavit().getMaps(), m_request);
 }
 
 bool NavitPOIModel::canFetchMore(const QModelIndex &parent) const {

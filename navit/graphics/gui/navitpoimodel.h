@@ -9,7 +9,7 @@
 #include "navitcontroller.h"
 
 /**
- * @brief Points of interest around a position, the closest one is the first
+ * @brief Points of interest around a position, the closest ones are the first
  *
  * They come from a package if the position is in one, see search_pois(). Then a list gets longer when somebody scrolls
  * to its end.
@@ -24,8 +24,10 @@ class NavitPOIModel : public QAbstractListModel {
     Q_PROPERTY(bool complete READ isComplete NOTIFY completeChanged)
     /** How far was searched, like "50 km" */
     Q_PROPERTY(QString searchedDistance READ searchedDistance NOTIFY completeChanged)
-    /** The name of the package that should have the places but can't be read, usually empty */
+    /** The name of the package that should have the places but can't be searched, usually empty */
     Q_PROPERTY(QString failedRegion READ failedRegion NOTIFY completeChanged)
+    /** Whether a map of the place was searched, see PoiSummary::has_map */
+    Q_PROPERTY(bool hasMap READ hasMap NOTIFY completeChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1, /**< What was searched if it has no name */
@@ -49,6 +51,7 @@ class NavitPOIModel : public QAbstractListModel {
     bool isComplete() const { return m_complete; }
     QString searchedDistance() const;
     QString failedRegion() const { return m_summary.failed; }
+    bool hasMap() const { return m_summary.has_map; }
 
    public slots:
     /**

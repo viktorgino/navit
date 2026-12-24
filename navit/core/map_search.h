@@ -96,9 +96,15 @@ struct PoiRequest {
 
 /** @brief What there is to know about a list of points of interest */
 struct PoiSummary {
-    double distance = 0;   /**< How far was searched, in meters */
-    bool has_more = false; /**< A larger PoiRequest::index_limit may find more */
-    /** The name of a package that has the place, but can't be read or is too slow. The results are from other maps. */
+    double distance = 0; /**< How far was searched, in meters */
+    /** A larger PoiRequest::index_limit may find more */
+    bool has_more = false;
+    /** Whether the place is in a map that was searched. A map without an index doesn't tell its area, there this is
+     * whether it has a point of interest of any kind nearby. If not, an empty list doesn't mean that there is
+     * nothing. */
+    bool has_map = false;
+    /** The name of a package that has the place, but no index that can be read, or not now. The results are from other
+     * maps. */
     QString failed;
 };
 
@@ -109,9 +115,10 @@ struct PoiSummary {
  * these. There the addresses are known. Otherwise all maps without an index are read, and finding the addresses takes
  * some time. That is also what happens if the index of the package can't be used.
  *
+ * @param maps The ones that are enabled for MapUse::Search are used
  * @param found Is called with the results, the closest one is the first
  * @param canceled Return as soon as this is set, `progress` is only called now and then
  */
 PoiSummary search_pois(
-    const std::vector<Map> &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
+    const MapCollection &maps, const PoiRequest &request, const std::function<void(PoiResult)> &found,
     const SearchProgress &progress, const std::atomic<bool> *canceled = nullptr);
