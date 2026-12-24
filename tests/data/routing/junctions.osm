@@ -16,7 +16,8 @@
      45.295    Long Road ====+                   Long Road isn't paved.
                  29.91      29.90     29.89 W
 
-     Who comes from North Road can't turn left into High Street. -->
+     Who comes from North Road can't turn left into High Street. East Road leads to a motorway (M1). Old Road is beside
+     it, a bit longer and for less than 90 t, and both end in Far Road. -->
 <osm version="0.6" generator="navit-test">
   <node id="1" lat="45.2997" lon="-29.9000"/>
   <node id="2" lat="45.3000" lon="-29.8996"/>
@@ -37,6 +38,9 @@
   <node id="17" lat="45.2950" lon="-29.9100"/>
   <node id="18" lat="45.3050" lon="-29.8950"/>
   <node id="19" lat="45.3060" lon="-29.8950"/>
+  <node id="20" lat="45.3000" lon="-29.8820"/>
+  <node id="21" lat="45.2985" lon="-29.8860"/>
+  <node id="22" lat="45.3000" lon="-29.8803"/>
   <way id="1">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -133,6 +137,27 @@
     <tag k="highway" v="residential"/>
     <tag k="motor_vehicle" v="no"/>
     <tag k="name" v="Church Path"/>
+  </way>
+  <way id="14">
+    <nd ref="6"/>
+    <nd ref="20"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="name" v="Motorway"/>
+  </way>
+  <way id="15">
+    <nd ref="6"/>
+    <nd ref="21"/>
+    <nd ref="20"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxweight" v="90"/>
+    <tag k="name" v="Old Road"/>
+  </way>
+  <way id="16">
+    <nd ref="20"/>
+    <nd ref="22"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Far Road"/>
   </way>
   <relation id="1">
     <member type="way" ref="4" role="from"/>

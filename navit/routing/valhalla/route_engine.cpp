@@ -169,8 +169,9 @@ class StartStreets {
             edge.set_percent_along(start.begin);
             edge.mutable_ll()->set_lat(start.place.first);
             edge.mutable_ll()->set_lng(start.place.second);
+            /* Not end_node, also if it is there: Valhalla leaves these out as long as there is another one. At a
+             * junction that would be the opposite direction, so the vehicle would always turn around. */
             edge.set_begin_node(start.begin <= 0);
-            edge.set_end_node(start.begin >= 1);
             /* The distance to the place in meters. thor_worker_t::adjust_locations() makes seconds from it, ten times
              * the square of it. */
             edge.set_distance(std::sqrt(start.cost / 10));

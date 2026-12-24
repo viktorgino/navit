@@ -38,7 +38,7 @@ RouteWaypoint stop(const GeoCoord &place) { return {at(place), projection_mg, {}
 /* Places in data/routing/junctions.osm, it has a drawing of them */
 constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3035, -29.9000}, west{45.3000, -29.9050},
     hill{45.3080, -29.9000}, back{45.3100, -29.9050}, high{45.3050, -29.9080}, market{45.3050, -29.8980},
-    ring{45.3050, -29.8870}, long_road{45.2950, -29.9050};
+    ring{45.3050, -29.8870}, long_road{45.2950, -29.9050}, far_road{45.3000, -29.8810};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -335,9 +335,57 @@ class TestPackageRouting : public QObject {
         QCOMPARE_LE(std::abs(route.totalTime - ahead.totalTime), 1);
     }
 
+    /** Tracking doesn't go farther than to the last point of a street, so this is where a vehicle at a junction is */
+    void startsAtTheEndOfAStreet_data() {
+        QTest::addColumn<int>("direction"); /* on Hill Road, 1 is to the north */
+        QTest::addColumn<bool>("isAtItsEnd");
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<QStringList>("streets");
+        QTest::addColumn<bool>("turnsAround");
+
+        QTest::newRow("into the next street") << 1 << true << back << QStringList{"Back Road"} << false;
+        QTest::newRow("farther") << 1 << true << high << QStringList{"Back Road", "High Street"} << false;
+        QTest::newRow("into the next street in the south")
+            << -1 << true << market << QStringList{"Market Street"} << false;
+        QTest::newRow("farther in the south")
+            << -1 << true << ring << QStringList{"Market Street", "Ring Close"} << false;
+        QTest::newRow("back on the same street") << 1 << true << hill << QStringList{"Hill Road"} << true;
+        QTest::newRow("back") << 1 << true << market << QStringList{"Hill Road", "Market Street"} << true;
+        QTest::newRow("ahead at the start") << 1 << false << back << QStringList{"Hill Road", "Back Road"} << false;
+        /* it doesn't drive on Hill Road at all, but it has to turn around for that */
+        QTest::newRow("back at the start") << 1 << false << market << QStringList{"Market Street"} << true;
+        QTest::newRow("back at the start, farther")
+            << 1 << false << ring << QStringList{"Market Street", "Ring Close"} << true;
+    }
+    void startsAtTheEndOfAStreet() {
+        QFETCH(int, direction);
+        QFETCH(bool, isAtItsEnd);
+        QFETCH(GeoCoord, to);
+        const GeoCoord upper{45.3100, -29.9000}, lower{45.3050, -29.9000};
+        RouteRequest request = this->request((direction > 0) == isAtItsEnd ? upper : lower, {to});
+        const RouteSegment street = calculate(this->request(hill, {upper})).segments.front();
+        QCOMPARE(street.names.name, "Hill Road");
+        driveOn(request, street, direction > 0);
+        request.start.heading = direction > 0 ? 0 : 180;
+        const RouteResult route = calculate(request);
+        verify(route, request);
+        QTEST(names(route), "streets");
+        QTEST(route.startReverse, "turnsAround");
+    }
+
+    /** At the end of a dead end the only way is back */
+    void turnsAroundInADeadEnd() {
+        RouteRequest request = this->request({45.3000, -29.8803}, {east});
+        driveOn(request, calculate(this->request(east, {far_road})).segments.back(), true);
+        const RouteResult route = calculate(request);
+        verify(route, request);
+        QCOMPARE(route.segments.front().names.name, "Far Road");
+        QVERIFY(route.startReverse);
+    }
+
     /** The vehicle is beside another street that is closer, but it knows its own one */
     void startsInTheStreetOfTheVehicle() {
-        RouteRequest request = this->request({45.30015, -29.9010}, {south});
+        RouteRequest request = this->request({45.3004, -29.9010}, {south});
         const RouteResult beside = calculate(request);
         QCOMPARE(beside.segments.front().names.name, "West Road");
         driveOn(request, calculate(this->request(north, {hill})).segments.front(), true);

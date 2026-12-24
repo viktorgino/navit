@@ -220,11 +220,20 @@ class RouteBuilder {
     }
 };
 
-/** Whether the vehicle has to turn around for a route */
-bool is_reverse(const RouteRequest &request, const RouteResult &route) {
+/**
+ * @brief Whether the vehicle has to turn around for a route
+ *
+ * @param start The first street of the answer. It has no segment if the vehicle is at its end.
+ */
+bool is_reverse(const RouteRequest &request, const DirectedStreet &start, const RouteResult &route) {
     const RouteSegment &first = route.segments.front();
     const RoutePosition &vehicle = request.start;
-    if (vehicle.street == first.item) return vehicle.streetDirection && vehicle.streetDirection != first.direction;
+    if (vehicle.street && start.street == ItemId{vehicle.street->id_hi, vehicle.street->id_lo}) {
+        if (!vehicle.streetDirection) return false;
+        /* or it goes back at the end of a dead end */
+        return start.direction != vehicle.streetDirection ||
+               (first.item == vehicle.street && first.direction != vehicle.streetDirection);
+    }
     /* the street is one of another map */
     if (!vehicle.street && !vehicle.lostStreet) return false;
     if (!vehicle.heading || first.coords[0] == first.coords[1]) return false;
@@ -326,7 +335,7 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
             route.error = Translations::translate("The route can't be calculated.");
         return ret;
     }
-    route.startReverse = is_reverse(request, route);
+    route.startReverse = is_reverse(request, answer.streets.front().street, route);
     route.finalize();
     route.status = RouteStatus::Done;
     return ret;
