@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 #include <vector>
 
 #include <QFileInfo>
@@ -110,9 +111,22 @@ std::shared_ptr<const SearchWords> TextSearch::words(std::span<const Map> maps) 
     return m_words;
 }
 
+/** @return The map where the user is, and then the closest ones. The others come after it if there isn't enough time.
+ */
+static std::vector<Map> sorted_by_distance(std::span<const Map> maps, const GeoCoord &center) {
+    std::vector<std::pair<double, const Map *>> distances;
+    for (const Map &map : maps) distances.emplace_back(map.package() ? map.package()->distanceTo(center) : 0, &map);
+    std::ranges::stable_sort(distances, {}, &std::pair<double, const Map *>::first);
+    std::vector<Map> ret;
+    for (const auto &[distance, map] : distances) ret.push_back(*map);
+    return ret;
+}
+
 PlaceResults TextSearch::find(
-    std::span<const Map> maps, const TextRequest &request, const std::atomic<bool> &canceled) {
-    const std::shared_ptr<const SearchWords> words = this->words(maps);
+    std::span<const Map> all_maps, const TextRequest &request, const std::atomic<bool> &canceled) {
+    /* always in the same order, or the words would be loaded again when the vehicle crosses a border */
+    const std::shared_ptr<const SearchWords> words = this->words(all_maps);
+    const std::vector<Map> maps = sorted_by_distance(all_maps, request.center);
     m_vocabularies.keepOnly(maps);
     std::vector<SearchedMap> searched;
     for (const Map &map : maps) {
@@ -121,12 +135,13 @@ PlaceResults TextSearch::find(
         SearchedMap &entry = searched.emplace_back(map.id(), index);
         if (const RegionPackage *package = map.package()) {
             entry.name = package->name();
+            entry.package = package;
             entry.region_names = names_of_region(*package, *words);
         }
         else {
             entry.name = QFileInfo(map.options().path).fileName();
         }
-        entry.vocabulary = [this, &map, maps](const SearchStop &stop) {
+        entry.vocabulary = [this, &map, &maps](const SearchStop &stop) {
             /* the others are read while this one is waited for */
             for (const Map &other : maps) {
                 if (other.driver().placeIndex()) m_vocabularies.prepare(other, stop);

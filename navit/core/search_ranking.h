@@ -127,6 +127,8 @@ struct NamedResult {
     /** The text has a category with other words that aren't sure to be a place, and this is one of the category:
      * "cardiff castle" is a castle. For the readings of the kind `Name`. */
     bool is_of_category = false;
+    /** The user has saved the place, or was there: it is more likely than one that he never needed */
+    bool is_saved = false;
 };
 
 /* The scores can be compared with each other, also if they are for different readings of a text. A higher one is

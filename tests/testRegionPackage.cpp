@@ -172,6 +172,11 @@ class TestRegionPackage : public QObject {
         QCOMPARE(result.package->area.size(), 2u);
         QCOMPARE(result.package->area[0][0][0].lng, -180.0);
         QCOMPARE(result.package->area[1][0][0].lng, 180.0);
+        /* it isn't far to the other side of the line */
+        QCOMPARE(result.package->distanceTo({.lat = -17, .lng = 179}), 0.0);
+        QCOMPARE(result.package->distanceTo({.lat = -17, .lng = -179}), 0.0);
+        QCOMPARE_LT(result.package->distanceTo({.lat = -15.9, .lng = 180}), 11'200.0);
+        QCOMPARE_LT(result.package->distanceTo({.lat = -15.9, .lng = -180}), 11'200.0);
     }
 
     void refusesOtherDescriptions_data() {
@@ -670,6 +675,26 @@ class TestRegionPackage : public QObject {
         QVERIFY(!package.isCompleteAt(square(-180, 41, -179.9, 42))); /* on the other side of the date line */
         QVERIFY(!package.isCompleteAt(square(12, 60, 12.1, 60.1)));
         QVERIFY(!open("cut", area).isCompleteAt(square(12, 42, 12.1, 42.1)));
+    }
+
+    void knowsHowFarAwayItIs() {
+        const auto isAbout = [](double distance, double expected) { return std::abs(distance - expected) < 50; };
+        const std::vector<GeoCoord> outline{{50, 10}, {50, 12}, {52, 12}, {52, 10}, {50, 10}},
+            hole{{50.5, 10.5}, {50.5, 11.5}, {51.5, 11.5}, {51.5, 10.5}, {50.5, 10.5}};
+        RegionPackage package;
+        /* it can be anywhere */
+        QCOMPARE(package.distanceTo({.lat = 1, .lng = 1}), 0.0);
+        package.area = {{outline, hole}};
+        QCOMPARE(package.distanceTo({.lat = 50.1, .lng = 11}), 0.0);
+        QVERIFY(isAbout(package.distanceToBorder({.lat = 50.1, .lng = 11}), 11'119));
+        QVERIFY(isAbout(package.distanceTo({.lat = 49.9, .lng = 11}), 11'119));
+        /* a degree to the east is shorter than one to the north */
+        QVERIFY(isAbout(package.distanceTo({.lat = 51, .lng = 12.1}), 6'998));
+        /* the closest point is a corner */
+        QVERIFY(isAbout(package.distanceTo({.lat = 49.9, .lng = 9.9}), 13'228));
+        /* in the hole */
+        QVERIFY(isAbout(package.distanceTo({.lat = 50.6, .lng = 11}), 11'119));
+        QVERIFY(package.distanceTo({.lat = -50, .lng = -170}) > 5'000'000);
     }
 
 #pragma endregion

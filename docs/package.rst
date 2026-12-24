@@ -38,6 +38,21 @@ nothing was changed.
 For a kind of place, the title above the results opens the list with all of them. The distances in both are the ones from
 the place in the title: from your vehicle if it says "nearby", or from the middle of the map if you have moved the map.
 
+**Several packages are searched together**, and their results are in one list with the best ones first:
+
+* Words are only corrected or left out if no package has something with all of them. A town can be in one package, and what
+  you search near it in another one.
+* What is close to a border is in both packages, but only once in the results. It comes from the package that has it in its
+  ``area``.
+* With the name of a region at the end, like "newport, wales", the results are only from its package. If there is nothing
+  in it, they are from the other ones.
+* The package with your vehicle is asked first, and then the closest ones. If one can't be read, or is too slow, a line
+  below the results tells its name, and the others are still searched.
+
+Up to two of your favourites and last destinations whose name has the words that you typed are results too, with a star or a
+clock. They come first unless something else fits much better. If the place itself was found as well, only your favourite
+is in the list.
+
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
 last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
 screen are outside of all packages. A package and a binfile of the same region are drawn on top of each other. If you only

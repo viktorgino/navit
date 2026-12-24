@@ -1,7 +1,10 @@
+#include <array>
+#include <functional>
 #include <set>
 
 #include <QTest>
 
+#include "core/place_questions.h"
 #include "core/place_search.h"
 #include "place_index_fixture.h"
 
@@ -155,6 +158,48 @@ struct Region {
         postcode("WP1 1AB", at(1, 0.3));
         postcode("WP1 2BB", at(0.5, 0.8));
         postcode("WP10 1AA", at(9, 0));
+    }
+};
+
+/** @brief Two packages with a border from the north to the south, and what is there in both of them
+ *
+ * Both have what is up to 100 m outside of their area, with their own numbers for it. */
+struct Neighbours {
+    Region west, east;
+    RegionPackage west_package, east_package;
+    Region::Town west_town, east_town;
+
+    Neighbours() {
+        const auto area = [](double from, double to) {
+            const GeoCoord a = at(from, -50), b = at(to, 50);
+            return std::vector<RegionPackage::Polygon>{
+                {{{a.lat, a.lng}, {a.lat, b.lng}, {b.lat, b.lng}, {b.lat, a.lng}, {a.lat, a.lng}}}};
+        };
+        west_package.area = area(-50, 0);
+        east_package.area = area(0, 50);
+        west.index.entries.clear();
+        east.index.entries.clear();
+        west.index.postcodes.clear();
+        east.index.postcodes.clear();
+        west_town = west.town("town", {"Leftbridge"}, at(-10, 0), "Westshire");
+        /* other ids than in the other map */
+        for (int i = 0; i < 3; i++) east.town("hamlet", {QStringLiteral("Corner %1").arg(i)}, at(30, i), "Eastshire");
+        east_town = east.town("town", {"Rightford"}, at(3, 0), "Eastshire");
+    }
+    /** The same object in both maps */
+    void poi(int osm, const QString &tag, const QStringList &west_names, const QStringList &names, GeoCoord position) {
+        west.poi(west_town, tag, west_names, position);
+        west.index.entries.back().row.osm = osm;
+        east.poi(east_town, tag, names, position);
+        east.index.entries.back().row.osm = osm;
+    }
+    std::array<SearchedMap, 2> maps() const {
+        SearchedMap ret[] = {
+            {MapId{1}, &west.index, "West", {"West", "Sampleland"}},
+            {MapId{2}, &east.index, "East", {"East", "Sampleland"}}};
+        ret[0].package = &west_package;
+        ret[1].package = &east_package;
+        return {ret[0], ret[1]};
     }
 };
 
@@ -1224,6 +1269,238 @@ class TestPlaceSearch : public QObject {
         QCOMPARE(results.places.size(), 3u);
         QCOMPARE(results.searched, QStringList{"Sampleland"});
         QCOMPARE(results.failed, QStringList{"Farland"});
+    }
+
+    /** What is close to the border is in both maps, and only once in the results */
+    void doublesAtTheBorder() {
+        Neighbours both;
+        const double strip = 0.05; /* in kilometers */
+        both.poi(8, "historic=castle", {"Castell Gorllewin"}, {"Border Castle", "Castell Gorllewin"}, at(strip, 1));
+        both.poi(9, "amenity=pub", {"Border Inn"}, {"Border Inn"}, at(-strip, 2));
+        /* a whole street, and the pieces of a longer one on both sides */
+        both.west.street(both.west_town, {"Border Lane"}, at(strip, 3), {{.number = "1", .position = at(strip, 3)}});
+        both.east.street(both.east_town, {"Border Lane"}, at(strip, 3), {{.number = "1", .position = at(strip, 3)}});
+        both.west.street(both.west_town, {"Border Road"}, at(-strip, 5));
+        both.east.street(both.east_town, {"Border Road"}, at(strip, 5), {{.number = "7", .position = at(1, 5)}});
+        /* other places with the same name stay */
+        both.west.poi(both.west_town, "amenity=pub", {"Border Inn"}, at(-20, 2));
+        both.west.index.entries.back().row.osm = 13;
+        std::array maps = both.maps();
+        for (int i = 0; i < 2; i++) {
+            const auto find = [&](const char *text) {
+                return find_places({.text = text, .center = at(-1, 0)}, maps, m_words, {});
+            };
+            /* the map with the place in its area knows its town, and the names of its language */
+            QCOMPARE(describe(find("castell gorllewin")), QStringList{"Castell Gorllewin | Rightford, Eastshire"});
+            QCOMPARE(
+                describe(find("border inn")),
+                (QStringList{"Border Inn | Leftbridge, Westshire", "Border Inn | Leftbridge, Westshire"}));
+            PlaceResults results = find("border lane 1");
+            QCOMPARE(describe(results), QStringList{"Border Lane 1 | Rightford, Eastshire"});
+            QCOMPARE(results.places[0].ref.map, MapId{2});
+            QCOMPARE(describe(find("border road")).size(), 1);
+            /* only the piece in the other map has the house */
+            results = find("border road 7");
+            QCOMPARE(describe(results), QStringList{"Border Road 7 | Rightford, Eastshire"});
+            /* and they aren't counted twice */
+            const PlaceResults pubs = find("pub");
+            QCOMPARE(pubs.places.size(), 2u);
+            QCOMPARE(pubs.places[0].position, at(-strip, 2));
+            std::swap(maps[0], maps[1]);
+        }
+    }
+
+    /** The town of the text can be in another map than what is searched there */
+    void townInAnotherMap() {
+        Neighbours both;
+        both.west.street(both.west_town, {"High Street"}, at(-10, 0));
+        both.east.street(both.east_town, {"High Street"}, at(3, 0));
+        both.west.poi(both.west_town, "amenity=fuel", {"West Fuels"}, at(-0.5, 0));
+        both.east.poi(both.east_town, "amenity=fuel", {"East Fuels"}, at(6, 0));
+        both.west.poi(both.west_town, "amenity=fuel", {"Far West Fuels"}, at(-10, 0));
+        const std::array maps = both.maps();
+        const auto find = [&](const char *text) {
+            return find_places({.text = text, .center = at(-10, 0)}, maps, m_words, {});
+        };
+        QCOMPARE(describe(find("high street rightford")), QStringList{"High Street | Rightford, Eastshire"});
+        const PlaceResults results = find("petrol station near rightford");
+        QCOMPARE(results.category.value_or(PlaceResults::Category()).place, "Rightford");
+        QStringList names;
+        for (const FoundPlace &place : results.places) names += place.name;
+        QCOMPARE(names, (QStringList{"East Fuels", "West Fuels", "Far West Fuels"}));
+        /* each letter can be the last one of the town */
+        QCOMPARE(describe(find("high street rightf")).value(0), "High Street | Rightford, Eastshire");
+    }
+
+    /** The first map would make another town of it, but the second one has the right one */
+    void correctsForTheOtherMap() {
+        Neighbours both;
+        both.west.town("village", {"Fenbrook"}, at(-5, 5), "Westshire");
+        both.east.town("village", {"Fernbrook"}, at(20, 5), "Eastshire");
+        both.west.street(both.west_town, {"Station Road"}, at(-9, 0));
+        const std::array maps = both.maps();
+        const auto find = [&](const char *text, std::size_t count = 2) {
+            return find_places({.text = text, .center = at(-10, 0)}, std::span(maps).first(count), m_words, {});
+        };
+        QCOMPARE(find("fernbrok", 1).corrected_text, "fenbrook");
+        PlaceResults results = find("fernbrok");
+        QCOMPARE(results.corrected_text, "fernbrook");
+        QCOMPARE(describe(results).value(0), "Fernbrook | Eastshire");
+        results = find("fernbrook");
+        QCOMPARE(results.corrected_text, QString());
+        QCOMPARE(describe(results), QStringList{"Fernbrook | Eastshire"});
+        /* no words are left out for the first map either */
+        both.east.street(both.east_town, {"Station Road", "Fernbrook Way"}, at(4, 0));
+        results = find("station road fernbrook way");
+        QCOMPARE(results.corrected_text, QString());
+        QCOMPARE(describe(results), QStringList{"Station Road | Rightford, Eastshire"});
+    }
+
+    /** "newport, wales" isn't the one in England */
+    void regionInTheText() {
+        Neighbours both;
+        both.west.town("town", {"Newbridge"}, at(-20, 0), "Westshire");
+        both.east.town("town", {"Newbridge"}, at(20, 0), "Eastshire");
+        both.west.poi(both.west_town, "amenity=fuel", {"West Fuels"}, at(-20, 1));
+        both.east.poi(both.east_town, "amenity=fuel", {"East Fuels"}, at(20, 1));
+        both.east.poi(both.east_town, "amenity=cafe", {"West Cafe"}, at(20, 2));
+        both.east.town("hamlet", {"Eastend"}, at(25, 0), "Eastshire");
+        const std::array maps = both.maps();
+        for (const double east : {-20, 20}) {
+            const auto find = [&](const char *text) {
+                return find_places({.text = text, .center = at(east, 0)}, maps, m_words, {});
+            };
+            QCOMPARE(find("newbridge").places.size(), 2u);
+            QCOMPARE(find("newbridge, sampleland").places.size(), 2u);
+            QCOMPARE(describe(find("newbridge, west")), QStringList{"Newbridge | Westshire"});
+            QCOMPARE(describe(find("newbridge, east, sampleland")), QStringList{"Newbridge | Eastshire"});
+            QCOMPARE(find("petrol station newbridge west").places.at(0).name, "West Fuels");
+            QCOMPARE(find("petrol station near newbridge, east").places.at(0).name, "East Fuels");
+            /* it is only there in the other one */
+            QCOMPARE(describe(find("eastend, west")), QStringList{"Eastend | Eastshire"});
+        }
+    }
+
+    /** Half of the houses of a code can be in the other map */
+    void postcodesOfSeveralMaps() {
+        Neighbours both;
+        const auto add = [](Region &region, const QString &name, GeoCoord position, const QString &town) {
+            region.index.postcodes[QString(name).remove(' ')] = {.name = name, .position = position, .town = town};
+        };
+        add(both.west, "WP1 1AA", at(0.05, 0), "Leftbridge");
+        add(both.east, "WP1 1AA", at(0.05, 0), "Rightford");
+        add(both.east, "WP1 1AB", at(1, 0), "Rightford");
+        add(both.east, "WP1 1AC", at(2, 0), "Rightford");
+        std::array maps = both.maps();
+        for (int i = 0; i < 2; i++) {
+            const auto find = [&](const char *text) {
+                return find_places({.text = text, .center = at(-10, 0)}, maps, m_words, {});
+            };
+            QCOMPARE(find("wp1 1aa").places.at(0).address.town, "Rightford");
+            QVERIFY(meters_between(find("wp1").places.at(0).position, at(1.0167, 0)) < 5);
+            std::swap(maps[0], maps[1]);
+        }
+    }
+
+    /** What is too far away isn't asked for what is nearby, and the closest map comes first */
+    void asksOnlyWhatIsClose() {
+        Neighbours both;
+        both.west.poi(both.west_town, "amenity=fuel", {"West Fuels"}, at(-49, 0));
+        const std::array maps = both.maps();
+        QStringList asked;
+        both.west.index.asked = [&] { asked += "west"; };
+        both.east.index.asked = [&] { asked += "east"; };
+        const auto find = [&](double east) {
+            asked.clear();
+            return find_places({.text = "petrol station", .center = at(east, 0), .exact = true}, maps, m_words, {});
+        };
+        QCOMPARE(find(1).places.size(), 1u);
+        const qsizetype first = asked.indexOf("east");
+        QVERIFY(first >= 0 && asked.contains("west"));
+        const auto count = asked.count("east");
+        QVERIFY(find(-200).places.empty());
+        QVERIFY(asked.count("east") < count);
+    }
+
+    /** A favourite is there instead of the place that it is for */
+    void savedPlacesInMaps() {
+        Neighbours both;
+        both.poi(8, "amenity=cafe", {"Border Cafe"}, {"Border Cafe"}, at(0.05, 1));
+        both.east.poi(both.east_town, "amenity=cafe", {"Border Bakery"}, at(4, 1));
+        both.east.poi(both.east_town, "amenity=pub", {"Border Arms"}, at(4, 2));
+        const std::array maps = both.maps();
+        const auto find = [&](const char *text, const QList<SavedPlace> &saved, std::size_t count = 2) {
+            return find_places(
+                {.text = text, .center = at(-10, 0), .saved = saved}, std::span(maps).first(count), m_words, {});
+        };
+        const auto countAt = [](const PlaceResults &results, GeoCoord position) {
+            return std::ranges::count_if(
+                results.places, [&](const FoundPlace &place) { return meters_between(place.position, position) < 70; });
+        };
+        /* saved from the results: with its address, and nearly the same position */
+        QList<SavedPlace> saved = {{"Border Cafe, Rightford", at(0.051, 1)}};
+        PlaceResults results = find("border", saved);
+        QCOMPARE(results.places.size(), 3u);
+        QCOMPARE(results.places[0].kind, Kind::Saved);
+        QCOMPARE(results.places[0].name, "Border Cafe, Rightford");
+        QCOMPARE(countAt(results, at(0.05, 1)), 1);
+        /* set by hand on the map, with the same name */
+        saved = {{"Border Bakery", at(4.04, 1)}};
+        results = find("border bakery", saved);
+        QCOMPARE(results.places.size(), 1u);
+        QCOMPARE(results.places[0].saved, 0);
+        QCOMPARE(results.places[0].position, at(4.04, 1));
+        /* something else that is only close to it */
+        saved = {{"Border Meeting", at(4.04, 2)}};
+        QCOMPARE(countAt(find("border", saved), at(4, 2)), 2);
+
+        /* the two that fit best, and not the first ones */
+        saved = {
+            {"Old Border Post", at(-300, 0)},
+            {"Our Border Hut", at(-300, 1)},
+            {"Border", at(-9, 0)},
+            {"Border Shop", at(-9, 1)}};
+        results = find("border", saved);
+        QCOMPARE(results.places.at(0).name, "Border");
+        QCOMPARE(results.places.at(1).name, "Border Shop");
+        QCOMPARE(std::ranges::count(results.places, Kind::Saved, &FoundPlace::kind), 2);
+        /* without any map */
+        results = find("border shop", saved, 0);
+        QCOMPARE(describe(results), QStringList{"Border Shop"});
+        QVERIFY(results.is_complete);
+    }
+
+    /** With several maps there are more questions where it can be cancelled */
+    void stopsWithSeveralMaps() {
+        Neighbours both;
+        both.west.street(both.west_town, {"High Street"}, at(-10, 0), {{.number = "3", .position = at(-10, 0)}});
+        both.east.street(both.east_town, {"High Street"}, at(3, 0), {{.number = "3", .position = at(3, 0)}});
+        both.poi(8, "amenity=fuel", {"Border Fuels"}, {"Border Fuels"}, at(0, 0));
+        const std::array maps = both.maps();
+        for (const char *text :
+             {"3 high street", "petrol station near rightford", "high street rihgtford", "xyzzy high street"}) {
+            const auto ask = [&](const std::function<void()> &asked, const SearchStop &stop) {
+                both.west.index.asked = both.east.index.asked = asked;
+                return find_places({.text = text, .center = harbour}, maps, m_words, stop);
+            };
+            int all = 0;
+            QVERIFY(!ask([&] { all++; }, {}).places.empty());
+            for (int last = 1; last <= all; last++) {
+                std::atomic<bool> canceled = false;
+                int questions = 0;
+                QCOMPARE(ask([&] { canceled = ++questions == last; }, SearchStop(&canceled)), PlaceResults());
+                QCOMPARE(questions, last);
+            }
+            /* one of them breaks at each point, and what the other one has stays */
+            for (int last = 1; last <= all; last++) {
+                int questions = 0;
+                const PlaceResults results = ask([&] { both.east.index.is_broken = ++questions >= last; }, {});
+                both.east.index.is_broken = false;
+                QVERIFY(results.searched.contains("West"));
+                if (last == 1) QVERIFY(!results.places.empty());
+                if (last < all) QCOMPARE(results.failed, QStringList{"East"});
+            }
+        }
     }
 
     /** What strangers have written, and what is typed */
