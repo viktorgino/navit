@@ -799,7 +799,8 @@ class TestGui : public QObject {
         QCOMPARE(store.recents()[1].label, "Zoo, Park Street 7, Alphastadt");
         QTRY_VERIFY(!is_open());
 
-        /* a tap is still the way to the place */
+        /* a tap is still the way to the place, which moves up with the next picture */
+        m_window->grabWindow();
         QTRY_VERIFY(row("Zoo"));
         QCOMPARE(row("Zoo")->property("detail").toString(), "Park Street 7, Alphastadt");
         QTRY_VERIFY(!m_gui.isSettling());
@@ -1274,6 +1275,7 @@ class TestGui : public QObject {
         m_navit->set_destination(&end, "Destination", 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling()); /* the test before has chosen a place in a drawer */
         QSignalSpy moved(findItem("MapView2D"), SIGNAL(positionChanged()));
         drag();
         QVERIFY(!moved.isEmpty());
