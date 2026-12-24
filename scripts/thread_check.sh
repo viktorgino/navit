@@ -35,9 +35,9 @@ export TSAN_OPTIONS="ignore_noninstrumented_modules=1:history_size=4:exitcode=66
 
 result=0
 xvfb-run -a -s "-screen 0 1920x1200x24" ctest --test-dir "$build" -j "${JOBS:-2}" --timeout 1800 --output-on-failure \
-    ${3:+-R "$3"} > "$log" 2>&1 || result=$?
+    --no-tests=error ${3:+-R "$3"} > "$log" 2>&1 || result=$?
 
-grep -E '\*\*\*|tests passed|^FAIL!' "$log" || true
+grep -E '\*\*\*|tests passed|^FAIL!|^No tests were found' "$log" || true
 echo "What was reported, and how often:"
 grep '^SUMMARY: ThreadSanitizer' "$log" | sed 's/^SUMMARY: ThreadSanitizer: //; s/ (BuildId.*//' | sort | uniq -c | sort -rn || true
 echo "Everything is in $log"
