@@ -1444,6 +1444,11 @@ class TestPlaceSearch : public QObject {
         QCOMPARE(results.places[0].kind, Kind::Saved);
         QCOMPARE(results.places[0].name, "Border Cafe, Rightford");
         QCOMPARE(countAt(results, at(0.05, 1)), 1);
+        /* its address doesn't make it worse */
+        const PlaceResults long_label =
+            find("border c", {{"Border Cafe, 1 Long Street, WP1 1AA Rightford", at(20, 1)}});
+        const PlaceResults short_label = find("border c", {{"Border Cafe", at(20, 1)}});
+        QCOMPARE(long_label.places.at(0).kind, short_label.places.at(0).kind);
         /* set by hand on the map, with the same name */
         saved = {{"Border Bakery", at(4.04, 1)}};
         results = find("border bakery", saved);

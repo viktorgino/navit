@@ -648,6 +648,26 @@ class TestTextSearch : public QObject {
         QCOMPARE(last.driver.use_count(), 1);
     }
 
+    /** Each package needs up to 1 MB for them, so nothing may stay when the search is closed */
+    void wordsOfAllMapsAreReleased() {
+        const Region regions[] = {
+            Region("One", {"Westport"}), Region("Two", {"Eastport"}), Region("Three", {"Northport"})};
+        std::vector<Map> maps;
+        for (const Region &region : regions) maps.push_back(region.map());
+        SearchService service;
+        QSignalSpy finished(&service, &SearchService::finished);
+        for (int round = 1; round <= 2; round++) {
+            service.prepareText(maps);
+            QVERIFY(finished.wait(10'000));
+            for (const char *text : {"wesport", "easport", "nortport"})
+                QCOMPARE(search(service, maps, request(text)).value_or(PlaceResults()).places.size(), 1u);
+            for (const Region &region : regions) QTRY_COMPARE(region.index().listed.load(), round);
+            service.releaseText();
+        }
+        maps.clear();
+        for (const Region &region : regions) QTRY_COMPARE(region.driver.use_count(), 1);
+    }
+
     /** The user closes the search in the last moment of the preparation, then nothing must be read again */
     void releasedWhilePreparing() {
         const Region region;

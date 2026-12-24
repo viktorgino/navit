@@ -424,6 +424,12 @@ class Search {
             const SavedPlace &saved = m_request.saved[i];
             Candidate candidate;
             candidate.named.match = matcher.match({saved.label});
+            /* the rest is its address, which is no part of the name that somebody types */
+            if (const auto [first, rest] = split_label(saved.label); !rest.isEmpty()) {
+                const NameMatch match = matcher.match({first}, {rest});
+                if (match.is_all_in_name && match.similarity > candidate.named.match.similarity)
+                    candidate.named.match = match;
+            }
             candidate.named.type = Type::Poi;
             candidate.named.is_saved = true;
             if (!candidate.named.match.is_all_in_name) continue;

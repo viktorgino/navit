@@ -38,6 +38,10 @@ nothing was changed.
 For a kind of place, the title above the results opens the list with all of them. The distances in both are the ones from
 the place in the title: from your vehicle if it says "nearby", or from the middle of the map if you have moved the map.
 
+This list and the ones of the buttons have the places of all packages nearby, the closest one first, also if you are outside
+of all of them. If there is a binfile too, its places are only used where no package is, up to 15 km away. Reading it takes
+longer, so what is closer than the border comes first.
+
 **Several packages are searched together**, and their results are in one list with the best ones first:
 
 * Words are only corrected or left out if no package has something with all of them. A town can be in one package, and what
