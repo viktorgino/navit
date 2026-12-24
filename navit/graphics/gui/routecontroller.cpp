@@ -20,6 +20,7 @@ void RouteController::setNavit(NavitController *navit) {
     m_reader.reset();
     m_navit = navit;
     m_initialized = false;
+    m_restoring = false;
     if (navit) {
         m_reader.reset(new DestinationReader(navit->getNavit()));
         connect(m_reader.get(), &DestinationReader::destinationsRead, this, &RouteController::setDestinations);
@@ -44,14 +45,16 @@ void RouteController::setDestinationSaved(bool saved) {
 void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinations) {
     const std::size_t old_count = m_destinations.size(), count = destinations.size();
     const bool initialized = std::exchange(m_initialized, true);
+    bool is_restored = false;
     if (destinations != m_destinations) {
         /* another place can have the same name */
         const bool same_end = count > 0 && old_count > 0 && destinations.back() == m_destinations.back();
         m_destinations = destinations;
+        is_restored = std::exchange(m_restoring, false);
         if (!same_end) setDestinationSaved(false);
         emit destinationsChanged();
     }
-    if (!initialized) return;
+    if (!initialized || is_restored) return;
     if (count > old_count) {
         const QList<SavedPlace> recents = m_navit->getNavit().getBookmarks().recents();
         if (recents.isEmpty())
@@ -79,6 +82,16 @@ QPoint RouteController::showLastDestination(const SavedPlace &destination) {
 
 void RouteController::cancelNavigation() {
     if (m_navit) m_navit->getNavit().set_destination(nullptr, nullptr, 0);
+}
+
+bool RouteController::restoreDestinations() {
+    if (m_remembered.empty() || !m_navit) {
+        cancelNavigation();
+        return false;
+    }
+    m_restoring = m_remembered != m_destinations;
+    m_navit->getNavit().setDestinations(m_remembered);
+    return true;
 }
 
 void RouteController::setDestination(const QString &label, QPoint coordinate) {

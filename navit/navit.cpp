@@ -468,7 +468,15 @@ void Navit::add_stop(const MapCoord &place, const QString &name, std::optional<i
         stops.insert(
             stops.begin() + std::clamp(index, 0, static_cast<int>(stops.size())), {place.point, place.pro, name});
         m_bookmarks.addRecent({name, to_geo(place.pro, place.point)});
-        router->setDestinations(std::move(stops));
+        setDestinations(stops);
+    });
+}
+
+void Navit::setDestinations(const std::vector<RouteWaypoint> &destinations) {
+    CoreThread::run([this, destinations] {
+        Router *router = m_plugins.getRoute();
+        if (!router) return;
+        router->setDestinations(destinations);
         save_destinations();
 
         emit m_signals.destinationChanged();

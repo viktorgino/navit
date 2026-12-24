@@ -17,6 +17,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "index_map.h"
+#include "test_parts.h"
 
 static QMutex messages_mutex;
 static QStringList messages;
@@ -105,6 +106,8 @@ class TestSearchField : public QObject {
         };
         click(arrow, name);
     }
+
+    QStringList destinations() const { return m_layout->findChild<RouteController *>()->destinations(); }
 
     /** The buttons on the map: the search and the menu */
     void clickBar(int button) {
@@ -563,6 +566,74 @@ class TestSearchField : public QObject {
         QCOMPARE(m_drawer->findChild<SearchController *>()->addresses()->property("searchQuery").toString(), "Ger");
     }
 
+    /** Only what was chosen in the list is taken back, and not the trip that was there before */
+    void backKeepsTheLastTrip_data() {
+        QTest::addColumn<bool>("started");
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"arrow", "card", "stop"}) {
+            QTest::addRow("%s, started", way) << true << way;
+            QTest::addRow("%s, not started", way) << false << way;
+        }
+    }
+    void backKeepsTheLastTrip() {
+        QFETCH(bool, started);
+        QFETCH(QString, way);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neustadt");
+        clickArrow("Neustadt");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        if (started) {
+            start();
+            QCOMPARE(m_layout->state(), "");
+            openField();
+        }
+        else {
+            /* the search is above the overview now */
+            clickButton("md-pin.svg");
+            QTRY_COMPARE(m_drawer->x(), 0);
+            clickButton("md-arrow-back.svg");
+            click([&] { return m_field; }, "field");
+            QTRY_VERIFY(m_field->hasActiveFocus());
+        }
+        find("harbour fuels");
+        const QStringList before = destinations();
+        QCOMPARE(before, QStringList{"Neustadt, Sample County"});
+        for (int i = 0; i < (way == "arrow" ? 2 : 1); i++) {
+            if (way == "arrow") {
+                clickArrow("Harbour Fuels");
+            }
+            else {
+                clickRow("Harbour Fuels");
+                if (way == "stop") clickButton("Add stop");
+                clickButton(way == "stop" ? "Add stop" : "Navigate");
+            }
+            QTRY_VERIFY(destinations() != before && !destinations().isEmpty());
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            QCOMPARE(destinations().size(), way == "stop" ? 2 : 1);
+            QTRY_VERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+            clickButton("Back");
+            QTRY_COMPARE(destinations(), before);
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+            QCOMPARE(m_results->text(), "harbour fuels");
+            QTRY_VERIFY(findRow("Harbour Fuels"));
+        }
+        QCOMPARE(m_gui.destinationCount(), 1);
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        QCOMPARE(m_layout->state(), started ? "" : "routeOverview");
+        QCOMPARE(destinations(), before);
+        if (started) {
+            QCOMPARE(m_gui.findItem("MapNavigationBar")->state(), "navigationState");
+        }
+        else {
+            /* nobody has started it, so it ends */
+            QVERIFY(!m_gui.findItem("MapView2D")->property("followVehicle").toBool());
+            clickButton("Cancel");
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        }
+    }
+
     /** With only a binfile map nothing is new */
     void keepsTheSteps() {
         setMaps({}, true);
@@ -765,9 +836,10 @@ class TestSearchField : public QObject {
         }
     }
 
-    void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
-
-    void cleanupTestCase() { m_gui.stop(); }
+    void cleanupTestCase() {
+        QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n')));
+        m_gui.stop();
+    }
 };
 
 int main(int argc, char *argv[]) {
@@ -775,7 +847,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     GuiFixture::prepareApplication(app);
     TestSearchField test;
-    return QTest::qExec(&test, argc, argv);
+    return run_test_part(test);
 }
 
 #include "testSearchField.moc"

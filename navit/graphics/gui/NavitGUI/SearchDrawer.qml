@@ -20,6 +20,8 @@ Item {
     signal placeRequested(point coordinate, string label)
     //* The user opens a result of the one field. The other ones stay for the case that he comes back.
     signal resultRequested(point coordinate, string label, string title, string detail)
+    //* A result is about to become a destination or a stop
+    signal aboutToNavigate()
     //* The user wants to look for a place on the map
     signal mapRequested()
 
@@ -282,6 +284,10 @@ Item {
         function onPlaceRequested(coordinate, label, name, detail) {
             field.release();
             __root.resultRequested(coordinate, label, name, detail);
+        }
+
+        function onAboutToNavigate() {
+            __root.aboutToNavigate();
         }
 
         target: searchController.results

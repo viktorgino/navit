@@ -135,6 +135,10 @@ Item {
         // the buttons on the map were about to disappear
         state = prevState === "mapControlsVisible" ? "" : prevState;
         prevState = "";
+        // the last trip is there again, see navigation.backToResults()
+        if (state === "routeOverview" && navit1.followVehicle)
+            navit1.zoomToRoute();
+
     }
 
     height: parent.height
@@ -358,6 +362,20 @@ Item {
 
         //* The driver has chosen a destination and not started yet
         property bool newTrip: false
+        //* What it was before the driver has chosen something else
+        property bool newTripBefore: false
+        //* There will be another destination or stop in a moment
+        property bool changing: false
+
+        //* The driver may go back to the results, and to the trip that he has now
+        function rememberTrip() {
+            if (changing)
+                return ;
+
+            changing = true;
+            newTripBefore = newTrip;
+            routeController.rememberDestinations();
+        }
 
         // The map is flat only until the vehicle is followed again, however the overview is left
         function routeOverview() {
@@ -391,19 +409,21 @@ Item {
 
         }
 
-        //* The list where the destination was chosen is still there
+        //* The list where the destination or the stop was chosen is still there. Only that is taken back.
         function backToResults() {
             navit1.followVehicle = true;
-            __root.stateBehind = "";
+            const hasTrip = routeController.restoreDestinations();
+            newTrip = hasTrip && newTripBefore;
+            if (!hasTrip)
+                __root.stateBehind = "";
+            else if (!newTrip)
+                mapNavigationBar.setNavigationState();
             __root.backToResults();
-            if (newTrip)
-                routeController.cancelNavigation();
-
         }
 
         //* Another destination may follow at once
         function closeWithoutDestination() {
-            if (__root.overview && routeController.destinations.length === 0)
+            if (!changing && __root.overview && routeController.destinations.length === 0)
                 closeOverview();
 
         }
@@ -447,14 +467,17 @@ Item {
 
         navit: NavitController
         onDestinationAdded: {
+            navigation.changing = false;
             if (destinations.length === 1)
                 navigation.newTrip = true;
 
             // it begins with the last destinations again the next time
-            if (searchDrawer.visible && searchDrawer.state === "resultsOpen")
+            if (searchDrawer.visible && searchDrawer.state === "resultsOpen") {
+                __root.stateBehind = __root.prevState;
                 __root.resultsBehind = true;
-            else if (searchDrawer.visible)
+            } else if (searchDrawer.visible) {
                 searchDrawer.close();
+            }
             // the search goes on after another stop, like one for fuel
             if (destinations.length === 1 && !__root.resultsBehind)
                 searchDrawer.forgetAddress();
@@ -1018,6 +1041,7 @@ Item {
                 __root.closePlace();
                 __root.backToResults();
             }
+            onAboutToNavigate: navigation.rememberTrip()
             onNavigated: {
                 // the route is shown now
                 __root.followAfterPlace = false;
@@ -1075,6 +1099,7 @@ Item {
             onResultRequested: (coordinate, label, title, detail) => {
                 __root.openResult(coordinate, label, title, detail);
             }
+            onAboutToNavigate: navigation.rememberTrip()
             onMapRequested: {
                 closeDrawer();
                 mapHint.show();

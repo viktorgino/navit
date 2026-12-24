@@ -30,6 +30,8 @@ Rectangle {
     signal closed()
     //* The user wants to look at the other results
     signal backRequested()
+    //* The place is about to become a destination or a stop
+    signal aboutToNavigate()
     //* The place belongs to the route now
     signal navigated()
 
@@ -55,10 +57,12 @@ Rectangle {
         action = "";
         switch (name) {
         case "navigate":
+            aboutToNavigate();
             route.setDestination(place.label, place.coordinate);
             navigated();
             break;
         case "addStop":
+            aboutToNavigate();
             route.addStop(place.label, place.coordinate, stopPosition);
             navigated();
             break;
