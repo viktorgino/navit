@@ -1,0 +1,841 @@
+id	set	group	query	vehicle_lat	vehicle_lng	want	name	lat	lng	within_m	kinds	note
+1	tuning	town	cardiff	53.046000	-2.993000	place	Cardiff	51.481655	-3.179193	5000		
+2	check	town	Swansea	51.481000	-3.179000	place	Swansea	51.619596	-3.945925	5000		
+3	tuning	town	newport	51.481000	-3.179000	place	Newport	51.588233	-2.997497	5000		
+4	tuning	town	wrexham	51.481000	-3.179000	place	Wrexham	53.046508	-2.993787	5000		
+5	check	town	Aberystwyth	51.481000	-3.179000	place	Aberystwyth	52.414311	-4.081685	5000		
+6	tuning	town	bangor	51.481000	-3.179000	place	Bangor	53.227716	-4.126882	5000		
+7	tuning	town	llandudno	51.481000	-3.179000	place	Llandudno	53.322475	-3.824325	5000		
+8	check	town	Hay-on-Wye	51.481000	-3.179000	place	Hay-on-Wye	52.074460	-3.124313	5000		
+9	tuning	town	hay on wye	51.620000	-3.943000	place	Hay-on-Wye	52.074460	-3.124313	5000		
+10	check	town	St Davids	51.481000	-3.179000	place	St Davids	51.881060	-5.265848	5000		
+11	tuning	town	st david's	51.672000	-4.703000	place	St Davids	51.881060	-5.265848	5000		
+12	check	town	Betws y Coed	53.228000	-4.129000	place	Betws-y-Coed	53.091447	-3.802798	5000		
+13	tuning	town	betws-y-coed	51.481000	-3.179000	place	Betws-y-Coed	53.091447	-3.802798	5000		
+14	check	town	portmeirion	53.228000	-4.129000	place	Portmeirion	52.913452	-4.099354	5000		
+15	check	town	merthyr tydfil	51.620000	-3.943000	place	Merthyr Tydfil	51.745566	-3.378608	5000		
+16	tuning	town	LLANDEILO	51.620000	-3.943000	place	Llandeilo	51.885394	-3.992514	5000		
+17	check	town	builth wells	51.947000	-3.391000	place	Builth Wells	52.149329	-3.405802	5000		
+18	check	town	Porthcawl	51.481000	-3.179000	place	Porthcawl	51.479556	-3.704070	5000		
+19	check	Welsh name	caerdydd	53.228000	-4.129000	place	Cardiff	51.481655	-3.179193	5000		
+20	tuning	Welsh name	Abertawe	52.415000	-4.083000	place	Swansea	51.619596	-3.945925	5000		
+21	check	Welsh name	casnewydd	51.620000	-3.943000	place	Newport	51.588233	-2.997497	5000		
+22	tuning	Welsh name	Wrecsam	53.228000	-4.129000	place	Wrexham	53.046508	-2.993787	5000		
+23	tuning	Welsh name	Dinbych-y-pysgod	51.620000	-3.943000	place	Tenby	51.672613	-4.705044	5000		
+24	tuning	Welsh name	aberhonddu	51.481000	-3.179000	place	Brecon	51.947205	-3.391696	5000		
+25	check	Welsh name	Y Fenni	51.481000	-3.179000	place	Abergavenny	51.821321	-3.014794	5000		
+26	check	Welsh name	trefynwy	51.481000	-3.179000	place	Monmouth	51.809888	-2.716044	5000		
+27	tuning	Welsh name	hwlffordd	51.620000	-3.943000	place	Haverfordwest	51.802128	-4.968425	5000		
+28	tuning	Welsh name	treffynnon	53.046000	-2.993000	place	Holywell	53.271406	-3.221299	5000		
+29	check	Welsh name	Caergybi	53.228000	-4.129000	place	Holyhead	53.310672	-4.633097	5000		
+30	check	Welsh name	Pen-y-bont ar Ogwr	51.481000	-3.179000	place	Bridgend	51.504986	-3.575667	5000		
+31	tuning	Welsh name	Y Drenewydd	53.046000	-2.993000	place	Newtown	52.513578	-3.314371	5000		
+32	check	Welsh name	Castell-nedd	51.620000	-3.943000	place	Neath	51.662842	-3.803912	5000		
+33	check	Welsh name	Arberth	51.672000	-4.703000	place	Narberth	51.797962	-4.742738	5000		
+34	tuning	Welsh name	casgwent	51.481000	-3.179000	place	Chepstow	51.640934	-2.676695	5000		
+35	check	no accent	cwmbran	51.481000	-3.179000	place	Cwmbrân	51.653644	-3.020822	5000		
+36	tuning	town	bala	53.046000	-2.993000	place	Bala	52.911220	-3.599470	5000		
+37	check	town	pwllheli	53.228000	-4.129000	place	Pwllheli	52.887908	-4.418756	5000		
+38	check	half word	Llanfairpwll	53.228000	-4.129000	place	Llanfairpwllgwyngyll	53.221893	-4.206498	5000		
+39	tuning	half word	aberys	51.481000	-3.179000	place	Aberystwyth	52.414311	-4.081685	5000		
+40	check	half word	llandri	51.481000	-3.179000	place	Llandrindod Wells	52.240522	-3.379361	5000		
+41	tuning	half word	haverf	51.620000	-3.943000	place	Haverfordwest	51.802128	-4.968425	5000		
+42	check	half word	abergav	51.481000	-3.179000	place	Abergavenny	51.821321	-3.014794	5000		
+43	tuning	half word	caernar	53.228000	-4.129000	place	Caernarfon	53.139436	-4.276975	5000		
+44	check	half word	merthyr t	51.481000	-3.179000	place	Merthyr Tydfil	51.745566	-3.378608	5000		
+45	tuning	half word	port talb	51.620000	-3.943000	place	Port Talbot	51.595235	-3.782415	5000		
+46	tuning	half word	machynl	52.415000	-4.083000	place	Machynlleth	52.590519	-3.851810	5000		
+47	check	half word	carmar	51.620000	-3.943000	place	Carmarthen	51.859126	-4.311591	5000		
+48	tuning	half word	ponty	51.481000	-3.179000	place	Pontypridd	51.600105	-3.344936	5000		
+49	tuning	half word	dolg	52.415000	-4.083000	place	Dolgellau	52.742687	-3.885567	5000		
+50	check	half word	porthma	53.228000	-4.129000	place	Porthmadog	52.925603	-4.129694	5000		
+51	tuning	half word	swan	51.481000	-3.179000	place	Swansea	51.619596	-3.945925	5000		
+52	tuning	half word	wrex	53.228000	-4.129000	place	Wrexham	53.046508	-2.993787	5000		
+53	check	typo	aberystwith	51.481000	-3.179000	place	Aberystwyth	52.414311	-4.081685	5000		
+54	tuning	typo	aberystywth	51.947000	-3.391000	place	Aberystwyth	52.414311	-4.081685	5000		
+55	check	typo	llandidno	53.228000	-4.129000	place	Llandudno	53.322475	-3.824325	5000		
+56	tuning	typo	carmathen	51.620000	-3.943000	place	Carmarthen	51.859126	-4.311591	5000		
+57	tuning	typo	caernafon	53.228000	-4.129000	place	Caernarfon	53.139436	-4.276975	5000		
+58	tuning	typo	machynleth	52.415000	-4.083000	place	Machynlleth	52.590519	-3.851810	5000		
+59	tuning	typo	merthyr tidfil	51.481000	-3.179000	place	Merthyr Tydfil	51.745566	-3.378608	5000		
+60	check	typo	haverford west	51.620000	-3.943000	place	Haverfordwest	51.802128	-4.968425	5000		
+61	tuning	typo	pontyprid	51.481000	-3.179000	place	Pontypridd	51.600105	-3.344936	5000		
+62	check	typo	abergaveny	51.481000	-3.179000	place	Abergavenny	51.821321	-3.014794	5000		
+63	check	typo	swansee	51.481000	-3.179000	place	Swansea	51.619596	-3.945925	5000		
+64	check	typo	cardif	51.620000	-3.943000	place	Cardiff	51.481655	-3.179193	5000		
+65	check	typo	landudno	53.046000	-2.993000	place	Llandudno	53.322475	-3.824325	5000		
+66	check	typo	betwsycoed	53.228000	-4.129000	place	Betws-y-Coed	53.091447	-3.802798	5000		
+67	check	typo	hollyhead	53.228000	-4.129000	place	Holyhead	53.310672	-4.633097	5000		
+68	check	typo	dolgelau	53.228000	-4.129000	place	Dolgellau	52.742687	-3.885567	5000		
+69	tuning	typo	lampiter	52.415000	-4.083000	place	Lampeter	52.113052	-4.078761	5000		
+70	tuning	typo	abertilery	51.481000	-3.179000	place	Abertillery	51.729948	-3.135987	5000		
+71	tuning	typo	ebbwvale	51.481000	-3.179000	place	Ebbw Vale	51.781292	-3.208438	5000		
+72	check	typo	caerphily	51.481000	-3.179000	place	Caerphilly	51.574543	-3.220849	5000		
+73	check	town with area	roath cardiff	51.620000	-3.943000	place	Roath	51.493785	-3.164235	5000		district and town
+74	tuning	town with area	mumbles swansea	51.481000	-3.179000	place	Mumbles	51.572268	-3.994503	5000		district and town
+75	tuning	town with area	Cathays, Cardiff	53.228000	-4.129000	place	Cathays	51.493216	-3.178251	5000		district and town
+76	check	town with area	canton cardiff	51.947000	-3.391000	place	Canton	51.481380	-3.200648	5000		district and town
+77	check	town with area	newport pembrokeshire	51.481000	-3.179000	place	Newport	52.016287	-4.832896	5000		needs the county
+78	tuning	town with area	Llandow, Vale of Glamorgan	51.620000	-3.943000	place	Llandow	51.449005	-3.522261	5000		needs the county
+79	tuning	town with area	Cardigan Ceredigion	51.620000	-3.943000	place	Cardigan	52.083997	-4.660422	5000		needs the county
+80	check	town with area	Beddgelert Gwynedd	51.481000	-3.179000	place	Beddgelert	53.011646	-4.102706	5000		needs the county
+81	tuning	town with area	Llangollen, Denbighshire	51.481000	-3.179000	place	Llangollen	52.969403	-3.171111	5000		needs the county
+82	check	town with area	Tenby, Wales	51.481000	-3.179000	place	Tenby	51.672613	-4.705044	5000		country behind it
+83	check	street	Great Darkgate Street	52.415000	-4.083000	street	Great Darkgate Street	52.414221	-4.085831	2500		
+84	check	street and town	great darkgate st aberystwyth	51.481000	-3.179000	street	Great Darkgate Street	52.414221	-4.085831	2500		
+85	tuning	other order	aberystwyth, great darkgate street	51.481000	-3.179000	street	Great Darkgate Street	52.414221	-4.085831	2500		
+86	check	street and town	queen street cardiff	51.620000	-3.943000	street	Queen Street	51.482248	-3.174708	2500		
+87	check	street	st mary street	51.481000	-3.179000	street	St Mary Street	51.479388	-3.179032	2500		
+88	tuning	street and town	saint mary street cardiff	51.620000	-3.943000	street	St Mary Street	51.479388	-3.179032	2500		
+89	tuning	other order	cardiff city road	51.481000	-3.179000	street	City Road	51.485501	-3.165575	2500		
+90	tuning	street	cowbridge road east	51.481000	-3.179000	street	Cowbridge Road East	51.481659	-3.201731	2500		
+91	tuning	street and town	cowbridge rd east cardiff	51.947000	-3.391000	street	Cowbridge Road East	51.481659	-3.201731	2500		
+92	tuning	street	high street	53.228000	-4.129000	street	High Street	53.227347	-4.124984	2500		
+93	check	street and town	high st bangor	51.481000	-3.179000	street	High Street	53.227347	-4.124984	2500		
+94	tuning	other order	bangor high street	53.046000	-2.993000	street	High Street	53.227347	-4.124984	2500		
+95	check	street and town	oystermouth road swansea	51.481000	-3.179000	street	Oystermouth Road	51.615244	-3.946733	2500		
+96	check	street	oystermouth rd	51.620000	-3.943000	street	Oystermouth Road	51.615244	-3.946733	2500		
+97	check	street and town	newport rd cardiff	51.620000	-3.943000	street	Newport Road	51.491152	-3.152648	2500		
+98	tuning	street and town	mostyn street llandudno	53.228000	-4.129000	street	Mostyn Street	53.323496	-3.828276	2500		
+99	tuning	street and town	mostyn st, llandudno	51.481000	-3.179000	street	Mostyn Street	53.323496	-3.828276	2500		
+100	tuning	street	clifton st	51.481000	-3.179000	street	Clifton Street	51.484524	-3.156847	2500		
+101	tuning	street and town	Clifton Street, Cardiff	51.620000	-3.943000	street	Clifton Street	51.484524	-3.156847	2500		
+102	check	other order	monmouth monnow street	51.481000	-3.179000	street	Monnow Street	51.809938	-2.718902	2500		
+103	tuning	typo	monow street monmouth	51.481000	-3.179000	street	Monnow Street	51.809938	-2.718902	2500		
+104	tuning	typo	great darkgate stret aberystwyth	51.481000	-3.179000	street	Great Darkgate Street	52.414221	-4.085831	2500		
+105	check	typo	queen stret cardif	51.620000	-3.943000	street	Queen Street	51.482248	-3.174708	2500		
+106	tuning	typo	mostin street llandudno	53.228000	-4.129000	street	Mostyn Street	53.323496	-3.828276	2500		
+107	check	typo	st marys street cardiff	51.620000	-3.943000	street	St Mary Street	51.479388	-3.179032	2500		
+108	check	street and town	hope street wrexham	51.481000	-3.179000	street	Hope Street	53.045339	-2.993349	2500		
+109	tuning	Welsh name	stryd fawr bangor	53.228000	-4.129000	street	High Street	53.227347	-4.124984	2500		
+110	tuning	Welsh name	heol y gadeirlan	51.481000	-3.179000	street	Cathedral Road	51.482965	-3.190555	2500		
+111	check	street	cathedral road	51.481000	-3.179000	street	Cathedral Road	51.482965	-3.190555	2500		
+112	check	half word	cathedral ro	51.481000	-3.179000	street	Cathedral Road	51.482965	-3.190555	2500		
+113	check	half word	oysterm	51.620000	-3.943000	street	Oystermouth Road	51.615244	-3.946733	2500		
+114	tuning	half word	cowbridge road e	51.481000	-3.179000	street	Cowbridge Road East	51.481659	-3.201731	2500		
+115	tuning	poi	cardiff castle	51.620000	-3.943000	poi	Cardiff Castle	51.482390	-3.181330	1500	historic=castle|tourism=attraction|tourism=museum	
+116	check	Welsh name	castell caerdydd	51.481000	-3.179000	poi	Cardiff Castle	51.482390	-3.181330	1500	historic=castle|tourism=attraction|tourism=museum	
+117	check	other order	castle cardiff	53.228000	-4.129000	poi	Cardiff Castle	51.482390	-3.181330	1500	historic=castle|tourism=attraction|tourism=museum	
+118	check	poi	conwy castle	51.481000	-3.179000	poi	Conwy Castle	53.280183	-3.826722	1500		
+119	tuning	poi	caernarfon castle	53.228000	-4.129000	poi	Caernarfon Castle	53.139342	-4.276954	1500		
+120	check	poi	pen y fan	51.947000	-3.391000	poi	Pen y Fan	51.884047	-3.437001	1500	natural=peak	
+121	check	poi	pen-y-fan	51.481000	-3.179000	poi	Pen y Fan	51.884047	-3.437001	1500	natural=peak	
+122	tuning	poi	principality stadium	51.481000	-3.179000	poi	Principality Stadium	51.478174	-3.182691	1500		
+123	tuning	typo	millenium stadium	51.620000	-3.943000	poi	Principality Stadium	51.478174	-3.182691	1500		
+124	tuning	poi	cardiff central	51.620000	-3.943000	poi	Cardiff Central	51.475550	-3.179706	1500	railway=station	
+125	check	poi	cardiff central station	51.620000	-3.943000	poi	Cardiff Central	51.475550	-3.179706	1500	railway=station	
+126	check	poi	bangor station	53.046000	-2.993000	poi	Bangor	53.222645	-4.135518	1500	railway=station	
+127	check	category near place	swansea train station	51.481000	-3.179000	poi	Swansea	51.625679	-3.940373	1500	railway=station	
+128	tuning	poi	cardiff airport	51.481000	-3.179000	poi	Cardiff Airport	51.398501	-3.339286	1500		
+129	check	poi	ysbyty gwynedd	53.228000	-4.129000	poi	Ysbyty Gwynedd	53.209231	-4.160789	1500	amenity=hospital	
+130	check	poi	university hospital of wales	51.481000	-3.179000	poi	University Hospital of Wales	51.506473	-3.188615	1500	amenity=hospital	
+131	check	half word	bronglais	52.415000	-4.083000	poi	Bronglais Hospital	52.416335	-4.071786	1500	amenity=hospital	
+132	tuning	half word	wrexham maelor	53.046000	-2.993000	poi	Wrexham Maelor Hospital	53.047451	-3.007708	1500	amenity=hospital	
+133	check	half word	zip world	53.228000	-4.129000	poi	Zip World Penrhyn Quarry	53.168706	-4.064005	1500		
+134	check	poi	folly farm	51.672000	-4.703000	poi	Folly Farm	51.743360	-4.731383	1500		
+135	check	half word	big pit	51.481000	-3.179000	poi	Big Pit: National Coal Museum	51.772303	-3.105103	1500		
+136	tuning	poi	st fagans museum	51.481000	-3.179000	poi	St Fagans National Museum of History	51.486414	-3.272408	1500		
+137	tuning	poi	techniquest	51.481000	-3.179000	poi	Techniquest	51.462568	-3.168281	1500		
+138	tuning	typo	tecniquest	51.481000	-3.179000	poi	Techniquest	51.462568	-3.168281	1500		
+139	tuning	poi	swansea market	51.620000	-3.943000	poi	Swansea Market	51.619349	-3.944903	1500		
+140	check	category near place	cardiff bus station	51.481000	-3.179000	poi	Cardiff Bus Interchange	51.476805	-3.177953	1500	amenity=bus_station	
+141	tuning	typo	cardif castel	51.481000	-3.179000	poi	Cardiff Castle	51.482390	-3.181330	1500	historic=castle|tourism=attraction|tourism=museum	
+142	check	typo	conway castle	53.228000	-4.129000	poi	Conwy Castle	53.280183	-3.826722	1500		
+143	tuning	poi and town	tesco swansea	51.481000	-3.179000	poi	Tesco	51.619596	-3.945925	7000	shop=supermarket|shop=convenience	
+144	check	other order	swansea tesco	51.620000	-3.943000	poi	Tesco	51.619596	-3.945925	7000	shop=supermarket|shop=convenience	
+145	tuning	poi and town	tesco extra wrexham	53.228000	-4.129000	poi	Tesco Extra|Tesco	53.046508	-2.993787	7000	shop=supermarket|shop=convenience	
+146	tuning	poi and town	aldi newport	51.481000	-3.179000	poi	Aldi	51.588233	-2.997497	7000	shop=supermarket|shop=convenience	
+147	tuning	poi and town	lidl near bridgend	51.481000	-3.179000	poi	Lidl	51.504986	-3.575667	7000	shop=supermarket|shop=convenience	
+148	tuning	poi and town	greggs in cardiff	51.620000	-3.943000	poi	Greggs	51.481655	-3.179193	7000		
+149	tuning	poi and town	premier inn wrexham	51.481000	-3.179000	poi	Premier Inn|Premier Inn Wrexham|Premier Inn - Wrexham Town Centre	53.046508	-2.993787	7000		
+150	tuning	poi and town	premier inn cardiff	53.228000	-4.129000	poi	Premier Inn	51.481655	-3.179193	7000		
+151	check	poi and town	boots aberystwyth	52.415000	-4.083000	poi	Boots	52.414311	-4.081685	7000		
+152	check	poi and town	mcdonald's bangor	53.228000	-4.129000	poi	McDonald's	53.227716	-4.126882	7000		
+153	check	chain nearby	mcdonalds	51.947000	-3.391000	poi	McDonald's	51.947205	-3.391696	24937		
+154	check	chain nearby	starbucks	51.481000	-3.179000	poi	Starbucks	51.481655	-3.179193	9000		
+155	check	chain nearby	costa	51.620000	-3.943000	poi	Costa	51.619596	-3.945925	9000		
+156	tuning	chain nearby	lidl	53.046000	-2.993000	poi	Lidl	53.046508	-2.993787	9000	shop=supermarket|shop=convenience	
+157	tuning	chain nearby	tesco	51.481000	-3.179000	poi	Tesco|Tesco Express|Tesco Extra	51.481655	-3.179193	9000	shop=supermarket|shop=convenience	
+158	tuning	chain nearby	halfords	51.620000	-3.943000	poi	Halfords	51.619596	-3.945925	9000		
+159	check	chain nearby	co-op	52.415000	-4.083000	poi	Co-op Food|Co-op	52.414311	-4.081685	9000	shop=supermarket|shop=convenience	
+160	check	poi and town	coop aberystwyth	51.481000	-3.179000	poi	Co-op Food|Co-op	52.414311	-4.081685	7000	shop=supermarket|shop=convenience	
+161	tuning	typo	morisons	53.228000	-4.129000	poi	Morrisons	53.227716	-4.126882	9000	shop=supermarket|shop=convenience	
+162	check	typo	mc donalds cardiff	51.481000	-3.179000	poi	McDonald's	51.481655	-3.179193	9000		
+163	check	typo	macdonalds	51.620000	-3.943000	poi	McDonald's	51.619596	-3.945925	9000		
+164	tuning	chain nearby	sainsburys	51.481000	-3.179000	poi	Sainsbury's|Sainsbury's Local	51.481655	-3.179193	9000	shop=supermarket|shop=convenience	
+165	tuning	poi and town	m&s cardiff	51.481000	-3.179000	poi	Marks & Spencer|M&S Foodhall|M&S Food	51.481655	-3.179193	7000		
+166	check	chain nearby	marks and spencer	51.620000	-3.943000	poi	Marks & Spencer|M&S Foodhall|M&S Food	51.619596	-3.945925	9194		
+167	tuning	chain nearby	shell garage	51.481000	-3.179000	poi	Shell	51.481655	-3.179193	9000	amenity=fuel	
+168	check	poi and town	esso newport	51.481000	-3.179000	poi	Esso	51.588233	-2.997497	7000	amenity=fuel	
+169	check	chain nearby	kfc	53.046000	-2.993000	poi	KFC	53.046508	-2.993787	9000		
+170	check	missing in this package	raglan castle	51.481000	-3.179000	poi	Raglan Castle	51.770300	-2.850000	1000		a relation of OpenStreetMap, the trial package has none
+171	check	missing in this package	singleton hospital	51.620000	-3.943000	poi	Singleton Hospital	51.609500	-3.984500	1000		a relation of OpenStreetMap, the trial package has none
+172	tuning	missing in this package	national library of wales	52.415000	-4.083000	poi	National Library of Wales	52.414300	-4.068500	1000		a relation of OpenStreetMap, the trial package has none
+173	check	poi	st davids cathedral	51.620000	-3.943000	poi	Eglwys Gadeiriol Tyddewi / Saint Davids Cathedral	51.882000	-5.268600	1000		
+174	tuning	missing in this package	aberystwyth university	51.481000	-3.179000	poi	Aberystwyth University|Prifysgol Aberystwyth	52.418000	-4.064000	1000		a relation of OpenStreetMap, the trial package has none
+175	check	category	petrol	51.481000	-3.179000	category	fuel	51.481000	-3.179000	15000		
+176	tuning	category	petrol station	51.947000	-3.391000	category	fuel	51.947000	-3.391000	15000		
+177	check	category	fuel	53.228000	-4.129000	category	fuel	53.228000	-4.129000	15000		
+178	check	category	diesel	53.046000	-2.993000	category	fuel	53.046000	-2.993000	15000		
+179	tuning	category	gorsaf betrol	52.415000	-4.083000	category	fuel	52.415000	-4.083000	15000		
+180	tuning	category	parking	51.481000	-3.179000	category	parking	51.481000	-3.179000	15000		
+181	tuning	category	car park	51.672000	-4.703000	category	parking	51.672000	-4.703000	15000		
+182	check	category	maes parcio	53.228000	-4.129000	category	parking	53.228000	-4.129000	15000		
+183	check	category	toilets	52.415000	-4.083000	category	toilets	52.415000	-4.083000	15000		
+184	tuning	category	ev charger	51.620000	-3.943000	category	charging	51.620000	-3.943000	15000		
+185	check	category	charging station	51.947000	-3.391000	category	charging	51.947000	-3.391000	15000		
+186	check	category	supermarket	53.046000	-2.993000	category	supermarket	53.046000	-2.993000	15000		
+187	check	category	cafe	51.672000	-4.703000	category	cafe	51.672000	-4.703000	15000		
+188	tuning	category	coffee	51.481000	-3.179000	category	cafe	51.481000	-3.179000	15000		
+189	tuning	category	cash machine	51.481000	-3.179000	category	atm	51.481000	-3.179000	15000		
+190	tuning	category	hospital	51.620000	-3.943000	category	hospital	51.620000	-3.943000	15000		
+191	tuning	category	ysbyty	53.228000	-4.129000	category	hospital	53.228000	-4.129000	15000		
+192	tuning	category	pharmacy	51.947000	-3.391000	category	pharmacy	51.947000	-3.391000	15000		
+193	check	category	chemist	53.046000	-2.993000	category	pharmacy	53.046000	-2.993000	15000		
+194	tuning	category	hotels	52.415000	-4.083000	category	hotel	52.415000	-4.083000	15000		
+195	tuning	category	campsite	51.672000	-4.703000	category	camping	51.672000	-4.703000	15000		
+196	check	category	restaurants near me	51.481000	-3.179000	category	restaurant	51.481000	-3.179000	15000		
+197	check	category	resturant	51.481000	-3.179000	category	restaurant	51.481000	-3.179000	15000		
+198	check	category	petrol staton	51.620000	-3.943000	category	fuel	51.620000	-3.943000	15000		
+199	check	category	hotels nearby	51.620000	-3.943000	category	hotel	51.620000	-3.943000	15000		
+200	tuning	category	tankstelle	51.481000	-3.179000	category	fuel	51.481000	-3.179000	15000		
+201	check	category near place	petrol station near tenby	51.481000	-3.179000	category	fuel	51.672613	-4.705044	7000		
+202	check	category near place	petrol in brecon	51.481000	-3.179000	category	fuel	51.947205	-3.391696	5000		
+203	check	category near place	brecon petrol station	51.481000	-3.179000	category	fuel	51.947205	-3.391696	5000		
+204	check	category near place	parking swansea	51.481000	-3.179000	category	parking	51.619596	-3.945925	4000		
+205	tuning	category near place	car park tenby	51.481000	-3.179000	category	parking	51.672613	-4.705044	3000		
+206	tuning	category near place	tenby car park	51.620000	-3.943000	category	parking	51.672613	-4.705044	3000		
+207	check	category near place	parking in llandudno	53.228000	-4.129000	category	parking	53.322475	-3.824325	3000		
+208	tuning	category near place	hotels in cardiff	53.228000	-4.129000	category	hotel	51.481655	-3.179193	5000		
+209	check	category near place	hotel aberystwyth	51.481000	-3.179000	category	hotel	52.414311	-4.081685	4000		
+210	check	category near place	cafe near betws-y-coed	53.228000	-4.129000	category	cafe	53.091447	-3.802798	4000		
+211	check	category near place	cafes in hay on wye	51.481000	-3.179000	category	cafe	52.074460	-3.124313	4000		
+212	tuning	category near place	toilets in barmouth	52.415000	-4.083000	category	toilets	52.721039	-4.053569	4000		
+213	tuning	category near place	supermarket porthcawl	51.481000	-3.179000	category	supermarket	51.479556	-3.704070	5000		
+214	tuning	category near place	supermarkets in newport	51.481000	-3.179000	category	supermarket	51.588233	-2.997497	5000		
+215	tuning	category near place	ev charging llandrindod wells	51.947000	-3.391000	category	charging	52.240522	-3.379361	8000		
+216	check	category near place	charging near merthyr tydfil	51.481000	-3.179000	category	charging	51.745566	-3.378608	8000		
+217	tuning	category near place	pub in crickhowell	51.947000	-3.391000	category	pub	51.859112	-3.138355	4000		
+218	tuning	category near place	pubs near caerphilly	51.481000	-3.179000	category	pub	51.574543	-3.220849	5000		
+219	tuning	category near place	fuel aberystwyth	52.415000	-4.083000	category	fuel	52.414311	-4.081685	5000		
+220	tuning	category near place	campsite near st davids	51.672000	-4.703000	category	camping	51.881060	-5.265848	9000		
+221	check	category near place	beach near tenby	51.620000	-3.943000	category	beach	51.672613	-4.705044	6000		
+222	check	category near place	restaurants mumbles	51.620000	-3.943000	category	restaurant	51.572268	-3.994503	4000		
+223	check	category near place	chemist in lampeter	52.415000	-4.083000	category	pharmacy	52.113052	-4.078761	4000		
+224	check	category near place	hospital near carmarthen	51.620000	-3.943000	category	hospital	51.859126	-4.311591	8000		
+225	tuning	category near place	maes parcio caernarfon	53.228000	-4.129000	category	parking	53.139436	-4.276975	3000		
+226	tuning	category near place	gwesty caerdydd	51.481000	-3.179000	category	hotel	51.481655	-3.179193	5000		
+227	tuning	category near place	caffi ger aberystwyth	52.415000	-4.083000	category	cafe	52.414311	-4.081685	4000		
+228	check	category near place	petrol abertawe	51.481000	-3.179000	category	fuel	51.619596	-3.945925	5000		
+229	check	category near place	petrol station near aberystwith	51.481000	-3.179000	category	fuel	52.414311	-4.081685	5000		
+230	tuning	category near place	parking cardif	51.481000	-3.179000	category	parking	51.481655	-3.179193	5000		
+231	check	category near place	atm bangor	53.228000	-4.129000	category	atm	53.227716	-4.126882	5000		
+232	tuning	category near place	post office llandeilo	51.620000	-3.943000	category	post_office	51.885394	-3.992514	3000		
+233	tuning	category near place	train station near conwy	53.228000	-4.129000	category	station	53.281182	-3.828701	5000		
+234	tuning	category near place	police station swansea	51.620000	-3.943000	category	police	51.619596	-3.945925	5000		
+235	tuning	category near place	library newport	51.481000	-3.179000	category	library	51.588233	-2.997497	5000		
+236	check	category near place	fast food bridgend	51.481000	-3.179000	category	fast_food	51.504986	-3.575667	5000		
+237	check	category near place	Tankstelle in Swansea	51.481000	-3.179000	category	fuel	51.619596	-3.945925	5000		
+238	check	category near place	castles near conwy	53.228000	-4.129000	category	castle	53.281182	-3.828701	7000		
+239	tuning	category near place	food near machynlleth	52.415000	-4.083000	category	food	52.590519	-3.851810	5000		
+240	tuning	category near place	bed and breakfast tenby	51.672000	-4.703000	category	guest_house	51.672613	-4.705044	4000		
+241	tuning	coordinate	51.4825, -3.1810	51.947000	-3.391000	coordinate		51.482500	-3.181000	60		
+242	tuning	coordinate	51.4825,-3.1810	51.947000	-3.391000	coordinate		51.482500	-3.181000	60		
+243	check	coordinate	51.4825 -3.1810	51.947000	-3.391000	coordinate		51.482500	-3.181000	60		
+244	check	coordinate	geo:51.4825,-3.1810	51.947000	-3.391000	coordinate		51.482500	-3.181000	60		
+245	tuning	coordinate	geo:51.4825,-3.1810?z=15	51.947000	-3.391000	coordinate		51.482500	-3.181000	60		
+246	tuning	coordinate	geo:0,0?q=52.4153,-4.0829(Aberystwyth)	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+247	check	coordinate	52.4153N 4.0829W	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+248	tuning	coordinate	52.4153° N, 4.0829° W	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+249	tuning	coordinate	N 52.4153 W 4.0829	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+250	check	coordinate	52°24'55.1"N 4°04'58.4"W	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+251	check	coordinate	(52.4153, -4.0829)	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+252	check	coordinate	52,4153 -4,0829	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+253	check	coordinate	52° 24.918 N 4° 4.974 W	51.947000	-3.391000	coordinate		52.415300	-4.082900	60		
+254	tuning	street and town	moorland rd cardiff	52.415000	-4.083000	street	Moorland Road	51.483844	-3.146535	2500		sampled
+255	check	street and town	Llangaffo, Llangaffo	51.481000	-3.179000	street	Llangaffo	53.188536	-4.330883	2500		sampled
+256	tuning	street and town	tre-beferad boverton	53.046000	-2.993000	street	Tre-Beferad	51.403756	-3.466164	2500		sampled
+257	check	street and town	station street holyhead	52.415000	-4.083000	street	Station Street	53.307642	-4.633376	2500		sampled
+258	check	street and town	Lucas Street, Newport	52.415000	-4.083000	street	Lucas Street	51.591751	-2.998970	2500		sampled
+259	check	street and town	park st cwmcarn	53.228000	-4.129000	street	Park Street	51.635919	-3.129267	2500		sampled
+260	tuning	street and town	cecil st cardiff	52.415000	-4.083000	street	Cecil Street	51.486164	-3.153146	2500		sampled
+261	check	street and town	starling rd llantwit major	52.415000	-4.083000	street	Starling Road	51.405906	-3.453977	2500		sampled
+262	tuning	street and town	church walks llandudno	52.415000	-4.083000	street	Church Walks	53.327158	-3.835440	2500		sampled
+263	check	street and town	St. Nicholas Road, Barry	51.481000	-3.179000	street	St. Nicholas Road	51.395906	-3.288330	2500		sampled
+264	tuning	street and town	whitworth square cardiff	52.415000	-4.083000	street	Whitworth Square	51.523320	-3.237440	2500		sampled
+265	check	street and town	storrar place cardiff	51.947000	-3.391000	street	Storrar Place	51.491247	-3.137542	2500		sampled
+266	check	street and town	Glevering Street, Llanelli	51.947000	-3.391000	street	Glevering Street	51.683277	-4.151736	2500		sampled
+267	tuning	street and town	kyle crescent cardiff	51.947000	-3.391000	street	Kyle Crescent	51.516717	-3.208770	2500		sampled
+268	check	street and town	stockton rd newport	51.620000	-3.943000	street	Stockton Road	51.600421	-2.984469	2500		sampled
+269	check	street and town	High Cross Lane, Newport	52.415000	-4.083000	street	High Cross Lane	51.584995	-3.037605	2500		sampled
+270	tuning	street and town	ash grove cardiff	51.481000	-3.179000	street	Ash Grove	51.518595	-3.220122	2500		sampled
+271	tuning	street and town	Beaufort Avenue, Swansea	51.620000	-3.943000	street	Beaufort Avenue	51.567769	-4.001228	2500		sampled
+272	check	street and town	tara street holyhead	53.046000	-2.993000	street	Tara Street	53.304850	-4.637577	2500		sampled
+273	check	street and town	conway rd llandudno junction	53.046000	-2.993000	street	Conway Road	53.282614	-3.797467	2500		sampled
+274	tuning	street and town	Ternata Drive, Monmouth	51.620000	-3.943000	street	Ternata Drive	51.808026	-2.739044	2500		sampled
+275	check	street and town	Bedwas Road, Caerphilly	53.046000	-2.993000	street	Bedwas Road	51.582230	-3.209163	2500		sampled
+276	tuning	street and town	tennyson avenue llanwern	53.046000	-2.993000	street	Tennyson Avenue	51.583203	-2.916751	2500		sampled
+277	tuning	street and town	llewelyn road cwmbrân	51.947000	-3.391000	street	Llewelyn Road	51.649674	-3.022733	2500		sampled
+278	tuning	street and town	highfields cardiff	51.947000	-3.391000	street	Highfields	51.500090	-3.231090	2500		sampled
+279	tuning	street and town	harbour walk barry	51.481000	-3.179000	street	Harbour Walk	51.394821	-3.280515	2500		sampled
+280	check	street and town	terrig street shotton	53.228000	-4.129000	street	Terrig Street	53.202999	-3.033936	2500		sampled
+281	check	street and town	westhill drive llantrisant	51.620000	-3.943000	street	Westhill Drive	51.535853	-3.368476	2500		sampled
+282	tuning	street and town	splott rd cardiff	51.481000	-3.179000	street	Splott Road	51.482890	-3.150290	2500		sampled
+283	tuning	street and town	queen st queensferry	53.228000	-4.129000	street	Queen Street	53.205179	-3.022455	2500		sampled
+284	tuning	street and town	maesglas aberteifi / cardigan	51.947000	-3.391000	street	Maesglas	52.090751	-4.652306	2500		sampled
+285	check	street and town	swansea market swansea	53.046000	-2.993000	street	Swansea Market	51.619155	-3.945315	2500		sampled
+286	tuning	street and town	parkdale view llantrisant	53.046000	-2.993000	street	Parkdale View	51.536288	-3.370124	2500		sampled
+287	tuning	street and town	dickens court caerphilly	51.947000	-3.391000	street	Dickens Court	51.593095	-3.165971	2500		sampled
+288	check	street and town	castle park cl newport	52.415000	-4.083000	street	Castle Park Close	51.578103	-3.026756	2500		sampled
+289	check	street and town	abertillery abertillery	53.228000	-4.129000	street	Abertillery	51.743818	-3.152108	2500		sampled
+290	tuning	street and town	Alma Street, Newport	51.481000	-3.179000	street	Alma Street	51.579082	-2.994323	2500		sampled
+291	check	street and town	maes mona amlwch	53.228000	-4.129000	street	Maes Mona	53.409676	-4.351567	2500		sampled
+292	check	street and town	king's rd swansea	53.228000	-4.129000	street	King's Road	51.573840	-4.003661	2500		sampled
+293	tuning	street and town	gors avenue swansea	53.046000	-2.993000	street	Gors Avenue	51.631582	-3.964070	2500		sampled
+294	check	other order	holyhead clos y goleudy	51.947000	-3.391000	street	Clos Y Goleudy	53.311753	-4.647218	2500		sampled
+295	tuning	other order	cardiff blethin close	53.046000	-2.993000	street	Blethin Close	51.504669	-3.237974	2500		sampled
+296	tuning	other order	merthyr tydfil high street	53.046000	-2.993000	street	High Street	51.764385	-3.338326	2500		sampled
+297	check	other order	newport farmwood close	53.046000	-2.993000	street	Farmwood Close	51.590308	-2.955184	2500		sampled
+298	check	other order	ruthin well street	53.046000	-2.993000	street	Well Street	53.114084	-3.309294	2500		sampled
+299	tuning	other order	swansea heather crescent	53.228000	-4.129000	street	Heather Crescent	51.618048	-3.996850	2500		sampled
+300	check	other order	aberfan cottrell street	53.228000	-4.129000	street	Cottrell Street	51.694061	-3.344709	2500		sampled
+301	tuning	other order	pontypridd taff street	53.046000	-2.993000	street	Taff Street	51.601115	-3.340896	2500		sampled
+302	check	other order	merthyr tydfil chester close	51.947000	-3.391000	street	Chester Close	51.745501	-3.407072	2500		sampled
+303	check	other order	usk bridge street	53.228000	-4.129000	street	Bridge Street	51.702540	-2.905114	2500		sampled
+304	tuning	other order	swansea gors avenue	52.415000	-4.083000	street	Gors Avenue	51.633022	-3.955489	2500		sampled
+305	tuning	other order	newport anthony drive	51.947000	-3.391000	street	Anthony Drive	51.619375	-2.967548	2500		sampled
+306	check	other order	swansea tan y marian road	51.620000	-3.943000	street	Tan y Marian Road	51.625872	-3.954785	2500		sampled
+307	tuning	other order	newport warwick road	51.620000	-3.943000	street	Warwick Road	51.587346	-2.965289	2500		sampled
+308	check	other order	ystrad gelligaled road	51.481000	-3.179000	street	Gelligaled Road	51.644654	-3.464628	2500		sampled
+309	check	typo	coronation crrscent fochriw	51.481000	-3.179000	street	Coronation Crescent	51.736425	-3.294570	2500		sampled
+310	tuning	typo	strd y capel penysarn	51.620000	-3.943000	street	Stryd y Capel	53.387737	-4.317525	2500		sampled
+311	tuning	typo	glamorgan street barty	51.620000	-3.943000	street	Glamorgan Street	51.399292	-3.291827	2500		sampled
+312	check	typo	cambournw avenue cardiff	51.620000	-3.943000	street	Cambourne Avenue	51.513250	-3.227197	2500		sampled
+313	tuning	typo	blandon way catdiff	51.481000	-3.179000	street	Blandon Way	51.511332	-3.218632	2500		sampled
+314	check	typo	speingfield road ystrad mynach	51.481000	-3.179000	street	Springfield Road	51.639719	-3.227357	2500		sampled
+315	check	typo	chepstow road newoprt	51.481000	-3.179000	street	Chepstow Road	51.593780	-2.945115	2500		sampled
+316	tuning	typo	moorland park neport	53.046000	-2.993000	street	Moorland Park	51.582327	-2.948193	2500		sampled
+317	check	typo	pillmawr road newportt	52.415000	-4.083000	street	Pillmawr Road	51.610471	-3.004330	2500		sampled
+318	check	typo	porh mawr road cwmbrân	52.415000	-4.083000	street	Porth Mawr Road	51.658446	-3.022773	2500		sampled
+319	tuning	typo	tudorr gardens haverfordwest	51.620000	-3.943000	street	Tudor Gardens	51.786956	-4.970066	2500		sampled
+320	tuning	typo	ucheldre llangefbi	51.947000	-3.391000	street	Ucheldre	53.257136	-4.301408	2500		sampled
+321	tuning	typo	brynglas road newpoet	53.228000	-4.129000	street	Brynglas Road	51.602875	-2.998044	2500		sampled
+322	check	typo	wellinhton road rhyl	53.046000	-2.993000	street	Wellington Road	53.319815	-3.491000	2500		sampled
+323	tuning	typo	harokd street cardiff	51.947000	-3.391000	street	Harold Street	51.487612	-3.152270	2500		sampled
+324	check	typo	roolwood close cardiff	51.620000	-3.943000	street	Rookwood Close	51.495147	-3.231443	2500		sampled
+325	check	typo	lôn tuudur llangefni	51.947000	-3.391000	street	Lôn Tudur	53.253857	-4.299662	2500		sampled
+326	check	typo	railway terrace tir-phik	53.228000	-4.129000	street	Railway Terrace	51.722359	-3.247867	2500		sampled
+327	tuning	typo	trem y rhyd carsiff	52.415000	-4.083000	street	Trem Y Rhyd	51.509576	-3.270656	2500		sampled
+328	check	typo	saint christophers coirt swansea	51.481000	-3.179000	street	Saint Christophers Court	51.615178	-3.935072	2500		sampled
+329	check	typo	tre fnai brynsiencyn	53.046000	-2.993000	street	Tre Fenai	53.177332	-4.271560	2500		sampled
+330	tuning	typo	dinorwic steet caernarfon	53.046000	-2.993000	street	Dinorwic Street	53.138436	-4.269036	2500		sampled
+331	tuning	typo	vulcan sreet holyhead	51.620000	-3.943000	street	Vulcan Street	53.309971	-4.639040	2500		sampled
+332	tuning	typo	free street breon	51.947000	-3.391000	street	Free Street	51.946242	-3.387811	2500		sampled
+333	check	typo	bryn fedw beswas	51.947000	-3.391000	street	Bryn Fedw	51.594705	-3.194399	2500		sampled
+334	check	half word	haroldston close haverfordw	53.228000	-4.129000	street	Haroldston Close	51.788576	-4.970832	2500		sampled
+335	check	half word	bedwas bryntiri	51.620000	-3.943000	street	Bryntirion	51.594139	-3.197386	2500		sampled
+336	tuning	half word	maple crescent trefec	53.046000	-2.993000	street	Maple Crescent	51.768908	-3.396962	2500		sampled
+337	check	half word	rhyl bedford stre	52.415000	-4.083000	street	Bedford Street	53.319457	-3.493484	2500		sampled
+338	check	half word	brynglas caerphil	51.481000	-3.179000	street	Brynglas	51.587877	-3.236505	2500		sampled
+339	tuning	half word	daleside buck	53.046000	-2.993000	street	Daleside	53.166296	-3.094206	2500		sampled
+340	check	half word	newport stow h	52.415000	-4.083000	street	Stow Hill	51.582982	-3.008765	2500		sampled
+341	tuning	half word	gaerwen gaerwen uc	51.481000	-3.179000	street	Gaerwen Uchaf	53.220726	-4.273354	2500		sampled
+342	tuning	half word	heol aradur card	51.947000	-3.391000	street	Heol Aradur	51.504169	-3.245080	2500		sampled
+343	check	half word	westgate court caerl	51.620000	-3.943000	street	Westgate Court	51.612648	-2.960422	2500		sampled
+344	tuning	half word	glan-y-nant fochr	53.228000	-4.129000	street	Glan-y-Nant	51.739424	-3.295019	2500		sampled
+345	check	half word	oxford street newp	51.947000	-3.391000	street	Oxford Street	51.589396	-2.975752	2500		sampled
+346	check	half word	laurel road newp	53.228000	-4.129000	street	Laurel Road	51.579949	-3.053889	2500		sampled
+347	tuning	half word	cambrian park chwil	51.947000	-3.391000	street	Cambrian Park	52.902333	-4.329785	2500		sampled
+348	check	half word	cardiff the bouleva	51.947000	-3.391000	street	The Boulevard	51.484510	-3.228399	2500		sampled
+349	tuning	address	211 Caerleon Road, Newport	53.228000	-4.129000	house	Caerleon Road 211	51.597997	-2.981519	150		shop or public place, sampled
+350	check	address	17 gronant rd prestatyn	53.228000	-4.129000	house	Gronant Road 17	53.332832	-3.398632	150		shop or public place, sampled
+351	tuning	address	Gwent Square 24, Cwmbrân	51.947000	-3.391000	house	Gwent Square 24	51.653390	-3.021520	150		shop or public place, sampled
+352	check	address	71, Newton Road, Swansea	51.481000	-3.179000	house	Newton Road 71	51.575353	-4.002831	150		shop or public place, sampled
+353	check	address	Pontypridd, Park Street 64	53.046000	-2.993000	house	Park Street 64	51.593442	-3.324956	150		shop or public place, sampled
+354	check	address	2 saint mary street cardiff	53.228000	-4.129000	house	Saint Mary Street 2	51.480160	-3.179527	150		shop or public place, sampled
+355	tuning	address	abergele 21 market st	52.415000	-4.083000	house	Market Street 21	53.284279	-3.582537	150		shop or public place, sampled
+356	check	address with typo	25 Colwyn Avenue, Colwwyn Bay	51.620000	-3.943000	house	Colwyn Avenue 25	53.309524	-3.740759	150		shop or public place, sampled
+357	tuning	address	5 woodham rd barry	53.046000	-2.993000	house	Woodham Road 5	51.400891	-3.258297	150		shop or public place, sampled
+358	check	address	Bolgoed Road 111, Pontarddulais	53.228000	-4.129000	house	Bolgoed Road 111	51.709279	-4.025495	150		shop or public place, sampled
+359	tuning	address	19, Castle Street, Beaumaris	51.947000	-3.391000	house	Castle Street 19	53.263100	-4.091705	150		shop or public place, sampled
+360	tuning	address	Barry, Holton Road 35	51.947000	-3.391000	house	Holton Road 35	51.404936	-3.270746	150		shop or public place, sampled
+361	check	address	224 cowbridge road east cardiff	53.228000	-4.129000	house	Cowbridge Road East 224	51.482040	-3.205335	150		shop or public place, sampled
+362	tuning	address	swansea 104 walter rd	51.620000	-3.943000	house	Walter Road 104	51.619384	-3.957918	150		shop or public place, sampled
+363	tuning	address	202 High Street, Blackwood	51.947000	-3.391000	house	High Street 202	51.663869	-3.193343	150		shop or public place, sampled
+364	check	address with typo	27 stryd ambrose banor	51.620000	-3.943000	house	Stryd Ambrose 27	53.231186	-4.119138	150		shop or public place, sampled
+365	check	address	Mostyn Crescent 9, Llandudno	53.228000	-4.129000	house	Mostyn Crescent 9	53.322855	-3.822312	150		shop or public place, sampled
+366	check	address	9, King's Road, Cardiff	51.947000	-3.391000	house	King's Road 9	51.481950	-3.196451	150		shop or public place, sampled
+367	tuning	address	Colwyn Bay, Conway Road 111	51.620000	-3.943000	house	Conway Road 111	53.299465	-3.739006	150		shop or public place, sampled
+368	check	address	103 talbot road llantrisant	53.046000	-2.993000	house	Talbot Road 103	51.538089	-3.382490	150		shop or public place, sampled
+369	check	address	porthcawl 54 john st	51.947000	-3.391000	house	John Street 54	51.478148	-3.704133	150		shop or public place, sampled
+370	check	address	158 City Road, Cardiff	53.228000	-4.129000	house	City Road 158	51.490039	-3.169325	150		shop or public place, sampled
+371	tuning	address	34 high st narberth	51.481000	-3.179000	house	High Street 34	51.798369	-4.743753	150		shop or public place, sampled
+372	tuning	address with typo	Cimmercial Road 169, Newport	53.228000	-4.129000	house	Commercial Road 169	51.579392	-2.990296	150		shop or public place, sampled
+373	tuning	address	31, West Street, Fishguard	53.046000	-2.993000	house	West Street 31	51.994782	-4.978432	150		shop or public place, sampled
+374	tuning	address	Llandudno, Upper Mostyn Street 133a	53.046000	-2.993000	house	Upper Mostyn Street 133a	53.326320	-3.832244	150		shop or public place, sampled
+375	check	address	1 whitecross street monmouth	51.620000	-3.943000	house	Whitecross Street 1	51.812783	-2.714054	150		shop or public place, sampled
+376	check	address	newport 37 russell dr	51.481000	-3.179000	house	Russell Drive 37	51.612372	-3.009622	150		shop or public place, sampled
+377	check	address	468 Corporation Road, Newport	52.415000	-4.083000	house	Corporation Road 468	51.581407	-2.972633	150		shop or public place, sampled
+378	tuning	address	9 penuel ln pontypridd	53.046000	-2.993000	house	Penuel Lane 9	51.603134	-3.340417	150		shop or public place, sampled
+379	tuning	address	Mariner Way 4a, Newport	51.620000	-3.943000	house	Mariner Way 4a	51.568421	-2.975832	150		shop or public place, sampled
+380	tuning	address with typo	25, Srryd Y Deon, Bangor	51.481000	-3.179000	house	Stryd Y Deon 25	53.228627	-4.123554	150		shop or public place, sampled
+381	tuning	address	Cardiff, Colum Road 2	53.046000	-2.993000	house	Colum Road 2	51.489633	-3.182254	150		shop or public place, sampled
+382	tuning	address	31 merthyr road cardiff	53.046000	-2.993000	house	Merthyr Road 31	51.512611	-3.219219	150		shop or public place, sampled
+383	tuning	address	brecon 10 ship st	51.620000	-3.943000	house	Ship Street 10	51.947899	-3.392747	150		shop or public place, sampled
+384	check	address	62 Vale Road, Rhyl	51.947000	-3.391000	house	Vale Road 62	53.317323	-3.483554	150		shop or public place, sampled
+385	tuning	address	34 station rd llanrwst	53.046000	-2.993000	house	Station Road 34	53.139357	-3.799920	150		shop or public place, sampled
+386	check	address	Stow Park Circle 35, Newport	51.947000	-3.391000	house	Stow Park Circle 35	51.582970	-3.009454	150		shop or public place, sampled
+387	check	address	26, Bethcar Street, Ebbw Vale	52.415000	-4.083000	house	Bethcar Street 26	51.779237	-3.207306	150		shop or public place, sampled
+388	check	address with typo	Nweport, Chepstow Road 166	51.481000	-3.179000	house	Chepstow Road 166	51.589733	-2.978196	150		shop or public place, sampled
+389	check	address	161 caerleon road newport	51.947000	-3.391000	house	Caerleon Road 161	51.596518	-2.982340	150		shop or public place, sampled
+390	tuning	address	newport 179 upper dock st	51.481000	-3.179000	house	Upper Dock Street 179	51.588341	-2.995689	150		shop or public place, sampled
+391	check	address	3 Pendre, Aberteifi / Cardigan	53.228000	-4.129000	house	Pendre 3	52.084167	-4.660895	150		shop or public place, sampled
+392	tuning	address	30 thomas st llanelli	51.620000	-3.943000	house	Thomas Street 30	51.684555	-4.160569	150		shop or public place, sampled
+393	tuning	address	High Street 40, Tywyn	51.947000	-3.391000	house	High Street 40	52.585761	-4.092365	150		shop or public place, sampled
+394	check	address	10, Saint David's Road, Llandudno	52.415000	-4.083000	house	Saint David's Road 10	53.321144	-3.834234	150		shop or public place, sampled
+395	tuning	address	Cardiff, Merthyr Road 79	53.046000	-2.993000	house	Merthyr Road 79	51.511400	-3.217058	150		shop or public place, sampled
+396	check	address with typo	2 market square narbertg	53.046000	-2.993000	house	Market Square 2	51.798122	-4.742786	150		shop or public place, sampled
+397	check	address	bethesda 34 stryd fawr	51.620000	-3.943000	house	Stryd Fawr 34	53.180620	-4.062919	150		shop or public place, sampled
+398	check	address	218 Cardiff Road, Aberaman	51.947000	-3.391000	house	Cardiff Road 218	51.702446	-3.429562	150		shop or public place, sampled
+399	tuning	address	2 corn st newport	53.046000	-2.993000	house	Corn Street 2	51.588107	-2.994937	150		shop or public place, sampled
+400	check	address	Church Street 5, Llangefni	51.481000	-3.179000	house	Church Street 5	53.256207	-4.311022	150		shop or public place, sampled
+401	tuning	address	526, Mumbles Road, Swansea	51.481000	-3.179000	house	Mumbles Road 526	51.574574	-3.998268	150		shop or public place, sampled
+402	check	address	Llandudno, Upper Mostyn Street 106	53.228000	-4.129000	house	Upper Mostyn Street 106	53.325924	-3.832676	150		shop or public place, sampled
+403	check	address	201 high street blackwood	51.947000	-3.391000	house	High Street 201	51.664960	-3.194081	150		shop or public place, sampled
+404	tuning	address with typo	newportt 278 chepstow rd	51.620000	-3.943000	house	Chepstow Road 278	51.588518	-2.972092	150		shop or public place, sampled
+405	check	postcode	SA4 3BN	52.415000	-4.083000	postcode	SA43BN	51.647940	-4.039294	50		
+406	tuning	postcode	LL645JN	51.620000	-3.943000	postcode	LL645JN	53.224258	-4.516924	50		
+407	check	postcode	cf24 2na	51.620000	-3.943000	postcode	CF242NA	51.485056	-3.152452	50		
+408	check	postcode	np75ud	53.228000	-4.129000	postcode	NP75UD	51.826310	-3.022225	50		
+409	tuning	postcode	CF14 4LA	53.228000	-4.129000	postcode	CF144LA	51.516920	-3.194926	50		
+410	check	postcode	LL128JX	51.620000	-3.943000	postcode	LL128JX	53.070576	-2.986090	50		
+411	tuning	postcode	cf44 0sf	51.620000	-3.943000	postcode	CF440SF	51.719975	-3.433959	50		
+412	tuning	postcode	sa29ea	51.947000	-3.391000	postcode	SA29EA	51.616294	-3.985084	50		
+413	check	postcode	NP19 0GS	51.620000	-3.943000	postcode	NP190GS	51.581529	-2.969405	50		
+414	tuning	postcode	SA44AD	51.481000	-3.179000	postcode	SA44AD	51.668633	-4.040120	50		
+415	tuning	postcode	ll12 8ru	51.481000	-3.179000	postcode	LL128RU	53.080460	-2.992349	50		
+416	tuning	postcode	np108qf	51.481000	-3.179000	postcode	NP108QF	51.555350	-3.016736	50		
+417	check	postcode	LD7 1AG	52.415000	-4.083000	postcode	LD71AG	52.344886	-3.049460	50		
+418	check	postcode	CF239PL	52.415000	-4.083000	postcode	CF239PL	51.512912	-3.152775	50		
+419	check	postcode	ch5 2qq	51.947000	-3.391000	postcode	CH52QQ	53.201928	-2.994155	50		
+420	tuning	postcode	np207xd	51.947000	-3.391000	postcode	NP207XD	51.613924	-3.033885	50		
+421	tuning	part of a postcode	CF10	51.620000	-3.943000	postcode		51.481655	-3.179193	6000		
+422	check	part of a postcode	SA1	51.481000	-3.179000	postcode		51.619596	-3.945925	6000		
+423	tuning	part of a postcode	LL57	51.481000	-3.179000	postcode		53.227716	-4.126882	6000		
+424	check	part of a postcode	ll30	53.228000	-4.129000	postcode		53.322475	-3.824325	6000		
+425	tuning	part of a postcode	SY23	51.481000	-3.179000	postcode		52.414311	-4.081685	6000		
+426	check	part of a postcode	LD3 7	51.481000	-3.179000	postcode		51.947205	-3.391696	6000		
+427	tuning	number and postcode	7 NP26 3EB	53.228000	-4.129000	house	Main Road 7	51.579566	-2.824884	150		shop or public place, sampled
+428	check	street and postcode	56 Castle Street LL58 8BA	51.947000	-3.391000	house	Castle Street 56	53.262419	-4.093788	150		shop or public place, sampled
+429	check	number and postcode	25 SA43 1HU	51.481000	-3.179000	house	Quay Street 25	52.081909	-4.661578	150		shop or public place, sampled
+430	tuning	street and postcode	109 Michaelston Road CF5 4SY	51.947000	-3.391000	house	Michaelston Road 109	51.473904	-3.269749	150		shop or public place, sampled
+431	check	number and postcode	145 CF11 9AH	53.228000	-4.129000	house	Cowbridge Road East 145	51.481337	-3.195842	150		shop or public place, sampled
+432	check	street and postcode	22 Y Sgwâr LL26 0LD	52.415000	-4.083000	house	Y Sgwâr 22	53.138476	-3.798389	150		shop or public place, sampled
+433	check	number and postcode	23B NP22 5BS	51.481000	-3.179000	house	Upper High Street 23B	51.766461	-3.288874	150		shop or public place, sampled
+434	tuning	street and postcode	8 Well Street CF36 3BE	52.415000	-4.083000	house	Well Street 8	51.476994	-3.705006	150		shop or public place, sampled
+435	tuning	number and postcode	118 CF24 2PG	51.481000	-3.179000	house	Carlisle Street 118	51.485161	-3.150095	150		shop or public place, sampled
+436	check	street and postcode	9 Dark Gate SA31 1PT	53.228000	-4.129000	house	Dark Gate 9	51.856379	-4.308276	150		shop or public place, sampled
+437	check	poi	Paula Hair Design	53.228000	-4.129000	poi	Paula Hair Design	51.471240	-3.186668	300	shop=hairdresser	sampled
+438	tuning	poi	pen ffridd hendre	51.481000	-3.179000	poi	Pen Ffridd Hendre	53.048376	-3.498883	300	natural=peak	sampled
+439	check	poi	Knucklas Castle Hill	52.415000	-4.083000	poi	Knucklas Castle Hill	52.363826	-3.103229	300	natural=peak	sampled
+440	check	poi	rhydypennau library	52.415000	-4.083000	poi	Rhydypennau Library	51.519417	-3.178028	300	amenity=library	sampled
+441	tuning	poi	The Anchor Hotel	53.046000	-2.993000	poi	The Anchor Hotel	51.698090	-2.678389	300	amenity=pub	sampled
+442	check	poi	gwynus caravan site	51.481000	-3.179000	poi	Gwynus Caravan Site	52.945717	-4.469542	300	tourism=caravan_site	sampled
+443	check	poi	Vantastic Gift cafe	53.228000	-4.129000	poi	Vantastic Gift cafe	53.221551	-3.006192	300	amenity=cafe	sampled
+444	tuning	poi	black cock inn	53.228000	-4.129000	poi	Black Cock Inn	51.946770	-3.290061	300	amenity=pub	sampled
+445	tuning	poi	Caban Caron	51.481000	-3.179000	poi	Caban Caron	52.219777	-3.929793	300	tourism=hostel	sampled
+446	check	poi	booker carmarthen	51.481000	-3.179000	poi	Booker Carmarthen	51.849387	-4.325270	300	shop=wholesale	sampled
+447	tuning	poi	Top Lodge	52.415000	-4.083000	poi	Top Lodge	53.193688	-3.123243	300	tourism=chalet	sampled
+448	tuning	poi	ysgol gynradd dwynwen	53.228000	-4.129000	poi	Ysgol Gynradd Dwynwen	53.167870	-4.357766	300	amenity=school	sampled
+449	tuning	poi	Pier Roman Camp	53.046000	-2.993000	poi	Pier Roman Camp	53.233534	-4.127364	300	natural=peak	sampled
+450	tuning	poi	salisbury rd barbers	51.481000	-3.179000	poi	Salisbury Rd Barbers	51.487498	-3.173546	300	shop=hairdresser	sampled
+451	tuning	poi	Tholos	51.481000	-3.179000	poi	Tholos	51.506469	-3.577749	300	amenity=restaurant	sampled
+452	tuning	poi	ffion's beauty boutique	53.228000	-4.129000	poi	Ffion's Beauty Boutique	52.083572	-4.660292	300	shop=beauty	sampled
+453	check	poi	Pentre'r Graig Primary School.	53.046000	-2.993000	poi	Pentre'r Graig Primary School.	51.668829	-3.923750	300	amenity=school	sampled
+454	check	poi	diverse vinyl	53.228000	-4.129000	poi	Diverse Vinyl	51.585418	-2.995925	300	shop=music	sampled
+455	check	poi	Caer Gribin	51.947000	-3.391000	poi	Caer Gribin	52.968460	-4.431855	300	natural=peak	sampled
+456	check	poi	alison tod milliner	51.481000	-3.179000	poi	Alison Tod Milliner	51.821350	-3.017654	300	shop=clothes	sampled
+457	tuning	poi	Dannys Bar	53.046000	-2.993000	poi	Dannys Bar	52.490828	-4.051131	300	amenity=pub	sampled
+458	check	poi	cutis cura nw	53.228000	-4.129000	poi	Cutis Cura NW	53.320101	-3.490283	300	shop=beauty	sampled
+459	check	poi and town	jaspers tea rooms cardiff	51.947000	-3.391000	poi	Jaspers Tea Rooms	51.494600	-3.218389	300	amenity=cafe	sampled
+460	tuning	poi and town	boba time cardiff	53.228000	-4.129000	poi	Boba Time	51.481326	-3.178616	300	amenity=cafe	sampled
+461	tuning	poi and town	medina food store cardiff	51.947000	-3.391000	poi	Medina Food Store	51.479196	-3.189416	300	shop=convenience	sampled
+462	check	poi and town	ysbyty alltwen tremadog	52.415000	-4.083000	poi	Ysbyty Alltwen	52.941033	-4.150361	300	amenity=hospital	sampled
+463	tuning	poi and town	fairbourne (fr) fairbourne	51.947000	-3.391000	poi	Fairbourne (FR)	52.695685	-4.050288	300	railway=station	sampled
+464	tuning	poi and town	y sior bethesda	53.046000	-2.993000	poi	Y Sior	53.183139	-4.058246	300	amenity=pub	sampled
+465	check	poi and town	the farmhouse kitchen rhuddlan	53.046000	-2.993000	poi	The Farmhouse Kitchen	53.291074	-3.466839	300	amenity=cafe	sampled
+466	check	poi and town	kandy tailoring swansea	53.046000	-2.993000	poi	Kandy Tailoring	51.619188	-3.945314	300	shop=tailor	sampled
+467	check	poi and town	kk's hairdressing connah's quay	53.046000	-2.993000	poi	KK's Hairdressing	53.219081	-3.056358	300	shop=hairdresser	sampled
+468	check	poi and town	pentre ucha caravan park pen-y-bont-fawr	52.415000	-4.083000	poi	Pentre Ucha Caravan Park	52.807053	-3.360963	300	tourism=caravan_site	sampled
+469	tuning	poi and town	snack & brew newport	53.228000	-4.129000	poi	Snack & Brew	51.622128	-2.963095	300	amenity=cafe	sampled
+470	check	poi and town	outdoorkit4u pont-tyweli	51.947000	-3.391000	poi	Outdoorkit4u	52.038308	-4.312311	300	shop=outdoor	sampled
+471	check	poi and town	food at williams pembroke	51.620000	-3.943000	poi	Food at Williams	51.675999	-4.916945	300	amenity=cafe	sampled
+472	check	poi and town	makz t-shirt printing & embroidery swansea	53.046000	-2.993000	poi	Makz T-Shirt Printing & Embroidery	51.621284	-3.944686	300	shop=copyshop	sampled
+473	tuning	poi and town	seren embroidery and printing amlwch	51.620000	-3.943000	poi	Seren Embroidery and Printing	53.409814	-4.346400	300	shop=clothes	sampled
+474	check	poi and town	escape boutique b&b llandudno	52.415000	-4.083000	poi	Escape Boutique B&B	53.325540	-3.838472	300	tourism=guest_house	sampled
+475	tuning	poi and town	coffee @ bakestones aberdare	53.046000	-2.993000	poi	Coffee @ Bakestones	51.713174	-3.442803	300	amenity=cafe	sampled
+476	check	poi and town	riverside sports bar & kitchen newport	53.046000	-2.993000	poi	Riverside Sports Bar & Kitchen	51.590865	-2.992867	300	amenity=pub	sampled
+477	check	typo	corrw cwtch	51.947000	-3.391000	poi	Corrwg Cwtch	51.673860	-3.631829	300	amenity=cafe	sampled
+478	check	typo	auugust coffee bar	53.046000	-2.993000	poi	August Coffee Bar	53.264138	-4.090849	300	amenity=cafe	sampled
+479	tuning	typo	kerry's hairprot	52.415000	-4.083000	poi	Kerry's Hairport	51.686650	-4.102857	300	shop=hairdresser	sampled
+480	check	typo	abwrglasney gardens	51.620000	-3.943000	poi	Aberglasney Gardens	51.879502	-4.062389	300	tourism=attraction|leisure=garden	sampled
+481	tuning	typo	northop hall c.p. schopl	53.228000	-4.129000	poi	Northop Hall C.P. School	53.203076	-3.093590	300	amenity=school	sampled
+482	check	typo	radytr self storage	53.046000	-2.993000	poi	Radyr Self Storage	51.538875	-3.264047	300	shop=storage_rental	sampled
+483	tuning	typo	clva hill	51.947000	-3.391000	poi	Colva Hill	52.190785	-3.180055	300	natural=peak	sampled
+484	check	typo	krininal records	53.228000	-4.129000	poi	Kriminal Records	51.588755	-2.997626	300	shop=music	sampled
+485	check	typo	national ttust shop	51.481000	-3.179000	poi	National Trust Shop	51.568918	-4.290193	300	shop=gift	sampled
+486	check	typo	cae'r wern stoees	53.228000	-4.129000	poi	Cae'r Wern Stores	51.743173	-3.383980	300	shop=convenience	sampled
+487	check	typo	sofinnn	51.947000	-3.391000	poi	Sofinn	51.589856	-3.004229	300	shop=medical_supply	sampled
+488	tuning	typo	kaern hind	51.947000	-3.391000	poi	Karen Hind	52.590675	-3.852241	300	shop=hairdresser	sampled
+489	check	typo	cardiff german car specialosts	51.620000	-3.943000	poi	Cardiff German Car Specialists	51.496799	-3.173126	300	shop=car_repair	sampled
+490	check	half word	one six ni	53.046000	-2.993000	poi	One Six Nine	53.283748	-3.803345	300	shop=newsagent	sampled
+491	check	half word	gwalchmai community sh	51.947000	-3.391000	poi	Gwalchmai Community Shop	53.258867	-4.416504	300	shop=convenience	sampled
+492	tuning	half word	y drol ffrwyth	52.415000	-4.083000	poi	Y Drol Ffrwythau	52.910093	-3.598869	300	shop=greengrocer	sampled
+493	check	half word	ukvapes - wrexh	51.481000	-3.179000	poi	UKVapes - Wrexham	53.047464	-2.996551	300	shop=e-cigarette	sampled
+494	tuning	half word	beginning and e	53.046000	-2.993000	poi	Beginning and End	53.342432	-3.412367	300	tourism=artwork	sampled
+495	tuning	half word	the pantyscallog i	51.947000	-3.391000	poi	The Pantyscallog Inn	51.772305	-3.356174	300	amenity=pub	sampled
+496	tuning	half word	vaenol caravan pa	51.620000	-3.943000	poi	Vaenol Caravan Park	52.581552	-4.081891	300	tourism=caravan_site	sampled
+497	tuning	half word	cambria i	53.046000	-2.993000	poi	Cambria Inn	53.311048	-4.636664	300	amenity=pub	sampled
+498	check	half word	oriel myrdd	53.228000	-4.129000	poi	Oriel Myrddin	51.857840	-4.303582	300	tourism=gallery	sampled
+499	tuning	half word	lloyds coach	51.947000	-3.391000	poi	Lloyds Coaches	52.593979	-3.855492	300	shop=car_repair	sampled
+500	tuning	village	minera	51.620000	-3.943000	place	Minera	53.059577	-3.084722	1500		sampled
+501	tuning	village	upper killay	51.947000	-3.391000	place	Upper Killay	51.613953	-4.039932	1500		sampled
+502	tuning	village	the narth	51.481000	-3.179000	place	The Narth	51.754522	-2.691728	1500		sampled
+503	tuning	village	penrhys	53.046000	-2.993000	place	Penrhys	51.644900	-3.442319	1500		sampled
+504	check	village	hodgeston	52.415000	-4.083000	place	Hodgeston	51.658537	-4.850377	1500		sampled
+505	check	village	llanddarog	51.947000	-3.391000	place	Llanddarog	51.827604	-4.176014	1500		sampled
+506	check	village	bleddfa	51.947000	-3.391000	place	Bleddfa	52.308136	-3.164540	1500		sampled
+507	check	village	caerau	51.947000	-3.391000	place	Caerau	51.636007	-3.655440	1500		sampled
+508	check	village	llangammarch wells	51.620000	-3.943000	place	Llangammarch Wells	52.113637	-3.555621	1500		sampled
+509	check	village	skenfrith	51.481000	-3.179000	place	Skenfrith	51.877561	-2.789728	1500		sampled
+510	tuning	village	llaneglwys	53.046000	-2.993000	place	Llaneglwys	52.038213	-3.369995	1500		sampled
+511	tuning	village	carreglefn	53.046000	-2.993000	place	Carreglefn	53.374656	-4.432600	1500		sampled
+512	tuning	typo	corria	53.046000	-2.993000	place	Corris	52.652640	-3.842872	1500		sampled
+513	tuning	typo	penybobt	53.228000	-4.129000	place	Penybont	52.267713	-3.296657	1500		sampled
+514	tuning	typo	mutton	51.620000	-3.943000	place	Murton	51.582245	-4.041626	1500		sampled
+515	tuning	typo	grvoesend	51.481000	-3.179000	place	Grovesend	51.687865	-4.037927	1500		sampled
+516	tuning	typo	ffaorfach	52.415000	-4.083000	place	Ffairfach	51.875571	-3.992910	1500		sampled
+517	tuning	typo	ruuabon	51.620000	-3.943000	place	Ruabon	52.987131	-3.041497	1500		sampled
+518	check	typo	lalnnerch-y-medd	51.947000	-3.391000	place	Llannerch-y-Medd	53.328560	-4.376990	1500		sampled
+519	tuning	typo	abeearth	51.481000	-3.179000	place	Aberarth	52.250894	-4.229350	1500		sampled
+520	tuning	typo	y geoeslon	51.947000	-3.391000	place	Y Groeslon	53.077502	-4.277596	1500		sampled
+521	tuning	typo	y gros	51.481000	-3.179000	place	Y Groes	53.170546	-3.486239	1500		sampled
+522	tuning	typo	south cornelky	51.481000	-3.179000	place	South Cornelly	51.510646	-3.701700	1500		sampled
+523	check	typo	pont-twyeli	53.046000	-2.993000	place	Pont-Tyweli	52.036307	-4.316706	1500		sampled
+524	check	typo	llanuwcjllyn	51.481000	-3.179000	place	Llanuwchllyn	52.858740	-3.673911	1500		sampled
+525	tuning	typo	penrecelyn	53.228000	-4.129000	place	Pentrecelyn	53.070546	-3.270218	1500		sampled
+526	tuning	typo	mochhdre	51.481000	-3.179000	place	Mochdre	53.291780	-3.761534	1500		sampled
+527	check	typo	croserw	53.228000	-4.129000	place	Croeserw	51.644640	-3.638402	1500		sampled
+528	check	typo	llancsyo	52.415000	-4.083000	place	Llancayo	51.724036	-2.916552	1500		sampled
+529	tuning	typo	tsllarn green	51.947000	-3.391000	place	Tallarn Green	52.991143	-2.824903	1500		sampled
+530	check	typo	sclddau	53.046000	-2.993000	place	Scleddau	51.968118	-4.994043	1500		sampled
+531	tuning	typo	cocyhurch	52.415000	-4.083000	place	Coychurch	51.504346	-3.532616	1500		sampled
+532	check	typo	clawdd poncenn	52.415000	-4.083000	place	Clawdd Poncen	52.989481	-3.383942	1500		sampled
+533	check	typo	diton	51.481000	-3.179000	place	Dixton	51.819642	-2.699724	1500		sampled
+534	check	Welsh name	Saint-y-brid	51.947000	-3.391000	place	St Brides Major	51.460272	-3.593739	1500		sampled
+535	tuning	Welsh name	Nanhyfer	51.947000	-3.391000	place	Nanhyfer / Nevern	52.024897	-4.795338	1500		sampled
+536	check	Welsh name	Maenorbŷr	51.947000	-3.391000	place	Manorbier	51.646680	-4.795533	1500		sampled
+537	tuning	Welsh name	Blaenau	51.947000	-3.391000	place	Blaina	51.764543	-3.160299	1500		sampled
+538	check	Welsh name	Cil-y-coed	51.481000	-3.179000	place	Caldicot	51.591247	-2.751763	1500		sampled
+539	tuning	Welsh name	Trefansel	53.228000	-4.129000	place	Manselton	51.639914	-3.949399	1500		sampled
+540	check	Welsh name	Y Betws	52.415000	-4.083000	place	Betws	51.788448	-3.983769	1500		sampled
+541	check	Welsh name	Y Sili	51.620000	-3.943000	place	Sully	51.407166	-3.214384	1500		sampled
+542	tuning	Welsh name	Castellnewydd	51.620000	-3.943000	place	Newcastle	51.507846	-3.583285	1500		sampled
+543	check	Welsh name	Pen-y-waun	53.228000	-4.129000	place	Penywaun	51.730801	-3.484630	1500		sampled
+544	tuning	no accent	glan y mor play area	53.046000	-2.993000	any	Glan Y Môr Play Area	52.244599	-4.261384	3000		sampled
+545	check	no accent	ysgol llan san sior	53.046000	-2.993000	any	Ysgol Llan San Siôr	53.270679	-3.539232	3000		sampled
+546	tuning	no accent	ysgol ty coch buarth y capel	53.228000	-4.129000	any	Ysgol Tŷ Coch - Buarth y Capel	51.642765	-3.367696	3000		sampled
+547	check	no accent	dol y bont	53.046000	-2.993000	any	Dôl-y-bont	52.472925	-4.027347	3000		sampled
+548	check	no accent	llys y fran	51.947000	-3.391000	any	Llys-y-frân	51.883146	-4.846299	3000		sampled
+549	tuning	no accent	tyr gwrhyd	53.046000	-2.993000	any	Tŷ'r Gwrhyd	51.720216	-3.849484	3000		sampled
+550	check	no accent	ty anwen	51.481000	-3.179000	any	Tŷ Anwen	51.591463	-3.190341	3000		sampled
+551	tuning	no accent	ty pawb shop	53.046000	-2.993000	any	Tŷ Pawb Shop	53.046646	-2.990595	3000		sampled
+552	fresh	street and town	aberdovey st cardiff	51.947000	-3.391000	street	Aberdovey Street	51.480438	-3.149711	2500		sampled
+553	fresh	street and town	Ringwood Hill, Newport	51.620000	-3.943000	street	Ringwood Hill	51.591098	-2.946730	2500		sampled
+554	fresh	street and town	bro ednyfed llangefni	53.046000	-2.993000	street	Bro Ednyfed	53.258751	-4.301523	2500		sampled
+555	fresh	street and town	Castle Acre, Swansea	53.228000	-4.129000	street	Castle Acre	51.579272	-4.002843	2500		sampled
+556	fresh	street and town	brynglas pontlottyn	51.620000	-3.943000	street	Brynglas	51.743812	-3.283141	2500		sampled
+557	fresh	street and town	larch lane tredegar	53.228000	-4.129000	street	Larch Lane	51.755741	-3.225862	2500		sampled
+558	fresh	street and town	De Braose Close, Cardiff	51.481000	-3.179000	street	De Braose Close	51.506398	-3.242421	2500		sampled
+559	fresh	street and town	ffordd penmynydd llanfairpwllgwyngyll	51.620000	-3.943000	street	Ffordd Penmynydd	53.226776	-4.201235	2500		sampled
+560	fresh	street and town	lyndhurst st cardiff	52.415000	-4.083000	street	Lyndhurst Street	51.478436	-3.196623	2500		sampled
+561	fresh	street and town	high street trelewis	53.228000	-4.129000	street	High Street	51.668494	-3.297657	2500		sampled
+562	fresh	street and town	Gold Tops, Newport	52.415000	-4.083000	street	Gold Tops	51.589900	-3.001304	2500		sampled
+563	fresh	street and town	james street maerdy	53.228000	-4.129000	street	James Street	51.676077	-3.488035	2500		sampled
+564	fresh	street and town	Southey Street, Barry	51.620000	-3.943000	street	Southey Street	51.407599	-3.273652	2500		sampled
+565	fresh	street and town	trem-y-coed clawddnewydd	51.947000	-3.391000	street	Trem-y-Coed	53.061075	-3.371853	2500		sampled
+566	fresh	street and town	gorwel amlwch	51.947000	-3.391000	street	Gorwel	53.408998	-4.341748	2500		sampled
+567	fresh	street and town	Harlequin Drive, Newport	53.046000	-2.993000	street	Harlequin Drive	51.595167	-3.001462	2500		sampled
+568	fresh	street and town	wian st holyhead	51.481000	-3.179000	street	Wian Street	53.306006	-4.628416	2500		sampled
+569	fresh	street and town	Station Road, Llanelli	51.481000	-3.179000	street	Station Road	51.673565	-4.159491	2500		sampled
+570	fresh	street and town	Pine Lodge, Chwilog	52.415000	-4.083000	street	Pine Lodge	52.899283	-4.329552	2500		sampled
+571	fresh	street and town	Coronation Street, Trethomas	51.620000	-3.943000	street	Coronation Street	51.592002	-3.182804	2500		sampled
+572	fresh	street and town	nottingham st cardiff	51.620000	-3.943000	street	Nottingham Street	51.480998	-3.212044	2500		sampled
+573	fresh	street and town	Acer Way, Monmouth	53.046000	-2.993000	street	Acer Way	51.807595	-2.739968	2500		sampled
+574	fresh	street and town	brunel ave newport	53.228000	-4.129000	street	Brunel Avenue	51.591675	-3.044844	2500		sampled
+575	fresh	street and town	Highland Avenue, Shotton	52.415000	-4.083000	street	Highland Avenue	53.199912	-3.044743	2500		sampled
+576	fresh	street and town	Clos Cae Nant, Cwmbrân	52.415000	-4.083000	street	Clos Cae Nant	51.650414	-3.024219	2500		sampled
+577	fresh	other order	swansea bellevue road	51.947000	-3.391000	street	Bellevue Road	51.582418	-4.010000	2500		sampled
+578	fresh	other order	tredegar commercial street	52.415000	-4.083000	street	Commercial Street	51.773204	-3.246564	2500		sampled
+579	fresh	other order	caerphilly bedwas road	51.481000	-3.179000	street	Bedwas Road	51.582230	-3.209163	2500		sampled
+580	fresh	other order	barry woodlands court	51.947000	-3.391000	street	Woodlands Court	51.406283	-3.272696	2500		sampled
+581	fresh	other order	caerphilly heol-y-parc	51.947000	-3.391000	street	Heol-y-Parc	51.578208	-3.227898	2500		sampled
+582	fresh	other order	trearddur trearddur road	52.415000	-4.083000	street	Trearddur Road	53.283528	-4.617423	2500		sampled
+583	fresh	other order	newport glanwern grove	51.620000	-3.943000	street	Glanwern Grove	51.593274	-2.950087	2500		sampled
+584	fresh	other order	barry merthyr street	51.947000	-3.391000	street	Merthyr Street	51.405476	-3.267399	2500		sampled
+585	fresh	other order	chepstow moor street	51.947000	-3.391000	street	Moor Street	51.640101	-2.678127	2500		sampled
+586	fresh	other order	cardiff kimberley terrace	51.947000	-3.391000	street	Kimberley Terrace	51.528921	-3.189146	2500		sampled
+587	fresh	other order	newport ailesbury street	51.620000	-3.943000	street	Ailesbury Street	51.598016	-2.997198	2500		sampled
+588	fresh	other order	cardiff york street	53.228000	-4.129000	street	York Street	51.481534	-3.208924	2500		sampled
+589	fresh	other order	cardiff whitchurch road	52.415000	-4.083000	street	Whitchurch Road	51.497450	-3.182695	2500		sampled
+590	fresh	other order	cardiff amethyst road	53.228000	-4.129000	street	Amethyst Road	51.495681	-3.241120	2500		sampled
+591	fresh	other order	amlwch awelfryn	51.481000	-3.179000	street	Awelfryn	53.408381	-4.339278	2500		sampled
+592	fresh	typo	ffordd caernarffon bangor	51.481000	-3.179000	street	Ffordd Caernarfon	53.205374	-4.157570	2500		sampled
+593	fresh	typo	brynglas caerphully	52.415000	-4.083000	street	Brynglas	51.587877	-3.236505	2500		sampled
+594	fresh	typo	maesglas abertwifi / cardigan	52.415000	-4.083000	street	Maesglas	52.090751	-4.652306	2500		sampled
+595	fresh	typo	lôn y gamfa porthaethwu	51.620000	-3.943000	street	Lôn y Gamfa	53.232098	-4.168878	2500		sampled
+596	fresh	typo	the stables chwlog	52.415000	-4.083000	street	The Stables	52.899559	-4.333420	2500		sampled
+597	fresh	typo	tydtaw street port talbot	51.620000	-3.943000	street	Tydraw Street	51.593588	-3.779233	2500		sampled
+598	fresh	typo	stow hill newportt	51.947000	-3.391000	street	Stow Hill	51.582982	-3.008765	2500		sampled
+599	fresh	typo	heol graig wen caerohilly	51.947000	-3.391000	street	Heol Graig Wen	51.588691	-3.241792	2500		sampled
+600	fresh	typo	stryd cae derw aebrfan	53.046000	-2.993000	street	Stryd Cae Derw	51.697674	-3.345913	2500		sampled
+601	fresh	typo	welland crescent nepwort	53.046000	-2.993000	street	Welland Crescent	51.611352	-3.037578	2500		sampled
+602	fresh	typo	tudor gardena haverfordwest	53.046000	-2.993000	street	Tudor Gardens	51.786956	-4.970066	2500		sampled
+603	fresh	typo	chaucer road newwport	51.947000	-3.391000	street	Chaucer Road	51.590090	-2.970132	2500		sampled
+604	fresh	typo	heol terrell cardoff	51.620000	-3.943000	street	Heol Terrell	51.478526	-3.213357	2500		sampled
+605	fresh	typo	fiidlas road cardiff	51.481000	-3.179000	street	Fidlas Road	51.528233	-3.183864	2500		sampled
+606	fresh	typo	king syreet wrexham	52.415000	-4.083000	street	King Street	53.047821	-2.996755	2500		sampled
+607	fresh	typo	townhill road swnasea	53.228000	-4.129000	street	Townhill Road	51.632033	-3.950548	2500		sampled
+608	fresh	typo	the boulevard carrdiff	53.228000	-4.129000	street	The Boulevard	51.484510	-3.228399	2500		sampled
+609	fresh	typo	brynteg esate bangor	53.228000	-4.129000	street	Brynteg Estate	53.242450	-4.148685	2500		sampled
+610	fresh	typo	zinc street carduff	52.415000	-4.083000	street	Zinc Street	51.483685	-3.156964	2500		sampled
+611	fresh	typo	heol y nant carrdiff	53.228000	-4.129000	street	Heol Y Nant	51.518707	-3.214848	2500		sampled
+612	fresh	typo	st john's crescent newporr	53.228000	-4.129000	street	St John's Crescent	51.589970	-3.059788	2500		sampled
+613	fresh	typo	letty street cardifd	51.481000	-3.179000	street	Letty Street	51.492813	-3.179956	2500		sampled
+614	fresh	typo	oaklsnd road swansea	51.481000	-3.179000	street	Oakland Road	51.573944	-4.002325	2500		sampled
+615	fresh	typo	de haia road newprot	52.415000	-4.083000	street	De Haia Road	51.585616	-3.060772	2500		sampled
+616	fresh	typo	caird street chepstwo	53.046000	-2.993000	street	Caird Street	51.637928	-2.673199	2500		sampled
+617	fresh	half word	thistle porthc	51.947000	-3.391000	street	Thistle	51.476675	-3.681665	2500		sampled
+618	fresh	half word	holyhead walthew ave	53.228000	-4.129000	street	Walthew Avenue	53.315141	-4.637512	2500		sampled
+619	fresh	half word	newton red m	53.046000	-2.993000	street	Red May	51.480796	-3.679959	2500		sampled
+620	fresh	half word	queen street queensfe	51.481000	-3.179000	street	Queen Street	53.205179	-3.022455	2500		sampled
+621	fresh	half word	newport stow hi	53.046000	-2.993000	street	Stow Hill	51.582606	-3.002694	2500		sampled
+622	fresh	half word	clare road cardi	53.228000	-4.129000	street	Clare Road	51.470308	-3.186293	2500		sampled
+623	fresh	half word	newport gaer r	51.620000	-3.943000	street	Gaer Road	51.575455	-3.014447	2500		sampled
+624	fresh	half word	conway road colwyn b	53.228000	-4.129000	street	Conway Road	53.299827	-3.741705	2500		sampled
+625	fresh	half word	merthyr tydfil lakeside gard	51.947000	-3.391000	street	Lakeside Gardens	51.758052	-3.394689	2500		sampled
+626	fresh	half word	newport lodge aven	53.046000	-2.993000	street	Lodge Avenue	51.615612	-2.966434	2500		sampled
+627	fresh	half word	porthcawl glynstell r	51.947000	-3.391000	street	Glynstell Road	51.489343	-3.707535	2500		sampled
+628	fresh	half word	railway terrace tir-ph	51.947000	-3.391000	street	Railway Terrace	51.722359	-3.247867	2500		sampled
+629	fresh	half word	brig y nant llangef	51.620000	-3.943000	street	Brig y Nant	53.258205	-4.318577	2500		sampled
+630	fresh	half word	amlwch stryd bethes	51.481000	-3.179000	street	Stryd Bethesda	53.407675	-4.354084	2500		sampled
+631	fresh	half word	hawthorns porthc	51.620000	-3.943000	street	Hawthorns	51.477952	-3.681233	2500		sampled
+632	fresh	address	27 Bethcar Street, Ebbw Vale	53.046000	-2.993000	house	Bethcar Street 27	51.778610	-3.207904	150		shop or public place, sampled
+633	fresh	address	185 upper dock st newport	51.947000	-3.391000	house	Upper Dock Street 185	51.588664	-2.995681	150		shop or public place, sampled
+634	fresh	address	Talbot Street 1, Maesteg	51.620000	-3.943000	house	Talbot Street 1	51.608750	-3.660500	150		shop or public place, sampled
+635	fresh	address	2, Withybush Retail Park, Haverfordwest	51.620000	-3.943000	house	Withybush Retail Park 2	51.811391	-4.965112	150		shop or public place, sampled
+636	fresh	address	Cardiff, Cowbridge Road East 211	53.046000	-2.993000	house	Cowbridge Road East 211	51.481364	-3.198571	150		shop or public place, sampled
+637	fresh	address	12 high street narberth	53.228000	-4.129000	house	High Street 12	51.799080	-4.743832	150		shop or public place, sampled
+638	fresh	address	johnstown 16 high st	51.481000	-3.179000	house	High Street 16	53.009390	-3.043348	150		shop or public place, sampled
+639	fresh	address with typo	9 Mill Stteet, Risca	51.620000	-3.943000	house	Mill Street 9	51.605669	-3.090866	150		shop or public place, sampled
+640	fresh	address	15 the parade cwmbrân	53.046000	-2.993000	house	The Parade 15	51.653602	-3.021802	150		shop or public place, sampled
+641	fresh	address	Cardiff Road 29, Caerphilly	51.481000	-3.179000	house	Cardiff Road 29	51.574209	-3.220456	150		shop or public place, sampled
+642	fresh	address	19, Talbot Square, Talbot Green	53.228000	-4.129000	house	Talbot Square 19	51.536720	-3.386454	150		shop or public place, sampled
+643	fresh	address	Swansea, Craddock Street 8	51.481000	-3.179000	house	Craddock Street 8	51.620804	-3.947324	150		shop or public place, sampled
+644	fresh	address	45 cayley promenade colwyn bay	53.046000	-2.993000	house	Cayley Promenade 45	53.305679	-3.739678	150		shop or public place, sampled
+645	fresh	address	llandudno 8 craig y don parade	51.481000	-3.179000	house	Craig y Don Parade 8	53.321886	-3.809842	150		shop or public place, sampled
+646	fresh	address	31 Holton Road, Barry	51.620000	-3.943000	house	Holton Road 31	51.404755	-3.270980	150		shop or public place, sampled
+647	fresh	address with typo	41 llsnarth st newport	51.481000	-3.179000	house	Llanarth Street 41	51.585823	-2.994339	150		shop or public place, sampled
+648	fresh	address	High Street 51, Crickhowell	52.415000	-4.083000	house	High Street 51	51.858536	-3.137446	150		shop or public place, sampled
+649	fresh	address	6, Windsor Road, Penarth	51.620000	-3.943000	house	Windsor Road 6	51.438829	-3.174376	150		shop or public place, sampled
+650	fresh	address	Newport, Commercial Road 48	53.046000	-2.993000	house	Commercial Road 48	51.579421	-2.989989	150		shop or public place, sampled
+651	fresh	address	33 king street wrexham	53.228000	-4.129000	house	King Street 33	53.048336	-2.996275	150		shop or public place, sampled
+652	fresh	address	cardiff 133b woodville rd	51.620000	-3.943000	house	Woodville Road 133B	51.494504	-3.176522	150		shop or public place, sampled
+653	fresh	address	19 Crown Road, Maesteg	51.481000	-3.179000	house	Crown Road 19	51.609596	-3.647379	150		shop or public place, sampled
+654	fresh	address	116 dunraven st tonypandy	51.947000	-3.391000	house	Dunraven Street 116	51.621849	-3.454450	150		shop or public place, sampled
+655	fresh	address with typo	King Streey 57, Wrexham	51.481000	-3.179000	house	King Street 57	53.048952	-2.995353	150		shop or public place, sampled
+656	fresh	address	9, Barn Road, Carmarthen	51.620000	-3.943000	house	Barn Road 9	51.858595	-4.308130	150		shop or public place, sampled
+657	fresh	address	Newport, Commercial Street 94a	53.046000	-2.993000	house	Commercial Street 94a	51.582243	-2.992839	150		shop or public place, sampled
+658	fresh	address	27 high street chepstow	51.620000	-3.943000	house	High Street 27	51.641393	-2.675961	150		shop or public place, sampled
+659	fresh	address	cardiff 73 cathedral rd	52.415000	-4.083000	house	Cathedral Road 73	51.485236	-3.194227	150		shop or public place, sampled
+660	fresh	address with typo	107, Ffordd Fabian, Swwansea	53.046000	-2.993000	house	Ffordd Fabian 107	51.621573	-3.908350	150		shop or public place, sampled
+661	fresh	address with typo	Porthmasog, High Street 53	51.620000	-3.943000	house	High Street 53	52.926265	-4.130055	150		shop or public place, sampled
+662	fresh	address with typo	12 bvan place cardiff	51.620000	-3.943000	house	Bevan Place 12	51.498727	-3.199750	150		shop or public place, sampled
+663	fresh	address with typo	welshhpool 2 boot st	52.415000	-4.083000	house	Boot Street 2	52.660652	-3.148081	150		shop or public place, sampled
+664	fresh	postcode	NP19 4QY	53.046000	-2.993000	postcode	NP194QY	51.582379	-2.952652	50		
+665	fresh	postcode	SY233BE	53.046000	-2.993000	postcode	SY233BE	52.417492	-4.035386	50		
+666	fresh	postcode	ld7 1pw	52.415000	-4.083000	postcode	LD71PW	52.361208	-3.098632	50		
+667	fresh	postcode	cf628ad	51.620000	-3.943000	postcode	CF628AD	51.415358	-3.295106	50		
+668	fresh	postcode	CF31 2LZ	51.947000	-3.391000	postcode	CF312LZ	51.506197	-3.549454	50		
+669	fresh	postcode	CF349SS	52.415000	-4.083000	postcode	CF349SS	51.585717	-3.636939	50		
+670	fresh	postcode	sa3 1ad	51.481000	-3.179000	postcode	SA31AD	51.587164	-4.192809	50		
+671	fresh	postcode	cf465rw	51.620000	-3.943000	postcode	CF465RW	51.665342	-3.306691	50		
+672	fresh	postcode	NP12 1GL	52.415000	-4.083000	postcode	NP121GL	51.665468	-3.200845	50		
+673	fresh	postcode	LD82AN	53.228000	-4.129000	postcode	LD82AN	52.273275	-3.005218	50		
+674	fresh	postcode	cf37 5tg	51.620000	-3.943000	postcode	CF375TG	51.570406	-3.291175	50		
+675	fresh	postcode	ll689ew	51.947000	-3.391000	postcode	LL689EW	53.409668	-4.341626	50		
+676	fresh	postcode	LD3 8NH	52.415000	-4.083000	postcode	LD38NH	51.891587	-3.493222	50		
+677	fresh	postcode	LL606NJ	53.046000	-2.993000	postcode	LL606NJ	53.190733	-4.333611	50		
+678	fresh	postcode	ll57 1hj	52.415000	-4.083000	postcode	LL571HJ	53.225003	-4.127117	50		
+679	fresh	postcode	cf142fb	51.620000	-3.943000	postcode	CF142FB	51.503317	-3.227579	50		
+680	fresh	number and postcode	19 LL55 1RF	53.228000	-4.129000	house	Twll yn y Wal 19	53.140291	-4.275336	150		shop or public place, sampled
+681	fresh	street and postcode	329 Cowbridge Road East CF5 1JD	53.228000	-4.129000	house	Cowbridge Road East 329	51.481534	-3.205257	150		shop or public place, sampled
+682	fresh	number and postcode	69 CF36 3AY	51.620000	-3.943000	house	John Street 69	51.478754	-3.703442	150		shop or public place, sampled
+683	fresh	street and postcode	32 Castle Street NP22 3DG	53.228000	-4.129000	house	Castle Street 32	51.772221	-3.246088	150		shop or public place, sampled
+684	fresh	number and postcode	1 NP20 2EY	51.947000	-3.391000	house	Cardiff Road 1	51.580938	-2.993590	150		shop or public place, sampled
+685	fresh	street and postcode	15 The Quadrant Shopping Centre SA1 3QW	53.046000	-2.993000	house	The Quadrant Shopping Centre 15	51.618651	-3.944281	150		shop or public place, sampled
+686	fresh	number and postcode	6 CF24 4RQ	53.228000	-4.129000	house	Mackintosh Place 6	51.492748	-3.171694	150		shop or public place, sampled
+687	fresh	street and postcode	7 Station Road NP7 5HS	53.046000	-2.993000	house	Station Road 7	51.817841	-3.009366	150		shop or public place, sampled
+688	fresh	number and postcode	28 CF62 7AX	53.046000	-2.993000	house	Porthkerry Road 28	51.398541	-3.287362	150		shop or public place, sampled
+689	fresh	street and postcode	108 Commercial Street NP22 3DW	52.415000	-4.083000	house	Commercial Street 108	51.773267	-3.246409	150		shop or public place, sampled
+690	fresh	poi	Pilot Boat Inn	51.947000	-3.391000	poi	Pilot Boat Inn	53.360202	-4.291401	300	amenity=pub	sampled
+691	fresh	poi	atelier hair	52.415000	-4.083000	poi	Atelier Hair	53.047670	-2.997204	300	shop=hairdresser	sampled
+692	fresh	poi	Ogof-y-Ddraig	51.947000	-3.391000	poi	Ogof-y-Ddraig	53.139877	-4.275767	300	amenity=restaurant	sampled
+693	fresh	poi	langland brasserie	53.228000	-4.129000	poi	Langland Brasserie	51.567743	-4.014082	300	amenity=restaurant	sampled
+694	fresh	poi	Cegin Harri’s Kitchen	51.947000	-3.391000	poi	Cegin Harri’s Kitchen	53.226429	-4.162831	300	amenity=cafe	sampled
+695	fresh	poi	dragon motorcycles	53.228000	-4.129000	poi	Dragon Motorcycles	51.466861	-3.203492	300	shop=motorcycle	sampled
+696	fresh	poi	Bwyd i Fynd	51.481000	-3.179000	poi	Bwyd i Fynd	53.091810	-3.801032	300	amenity=cafe	sampled
+697	fresh	poi	beyoutiful	53.228000	-4.129000	poi	Beyoutiful	51.669262	-4.039517	300	shop=beauty	sampled
+698	fresh	poi	Llangynwyd Primary School	51.481000	-3.179000	poi	Llangynwyd Primary School	51.586402	-3.636179	300	amenity=school	sampled
+699	fresh	poi	carreg-yr-ast	52.415000	-4.083000	poi	Carreg-Yr-Ast	52.219546	-3.644961	300	natural=peak	sampled
+700	fresh	poi	Mynydd Branar	53.046000	-2.993000	poi	Mynydd Branar	53.231587	-3.691176	300	natural=peak	sampled
+701	fresh	poi	goodwash	53.046000	-2.993000	poi	Goodwash	51.399037	-3.279384	300	shop=cosmetics	sampled
+702	fresh	poi	N.J. Evans & Son	51.481000	-3.179000	poi	N.J. Evans & Son	52.660999	-3.150587	300	shop=trade	sampled
+703	fresh	poi	nantmor mountain centre	52.415000	-4.083000	poi	Nantmor Mountain Centre	53.014610	-4.038936	300	tourism=wilderness_hut	sampled
+704	fresh	poi	Tom Mathias Museum	51.481000	-3.179000	poi	Tom Mathias Museum	52.051789	-4.613536	300	tourism=museum	sampled
+705	fresh	poi	ummul mumineen academy	51.481000	-3.179000	poi	Ummul Mumineen Academy	51.469700	-3.187142	300	amenity=school	sampled
+706	fresh	poi	First Cymru	53.228000	-4.129000	poi	First Cymru	51.646801	-3.970653	300	shop=car_repair	sampled
+707	fresh	poi	gle 4x4	51.947000	-3.391000	poi	GLE 4x4	51.611459	-3.395358	300	shop=car_repair	sampled
+708	fresh	poi	Maesteg Royal British Legion Club	52.415000	-4.083000	poi	Maesteg Royal British Legion Club	51.607417	-3.658213	300	amenity=pub	sampled
+709	fresh	poi	porth dyniewaid	51.947000	-3.391000	poi	Porth Dyniewaid	53.327781	-3.776205	300	natural=beach	sampled
+710	fresh	poi	Llangollen Motor Museum	51.947000	-3.391000	poi	Llangollen Motor Museum	52.983747	-3.183372	300	tourism=museum	sampled
+711	fresh	poi	bron orme hotel	51.481000	-3.179000	poi	Bron Orme Hotel	53.326338	-3.837319	300	tourism=hotel	sampled
+712	fresh	poi and town	premier corner shop llantwit major	51.620000	-3.943000	poi	Premier Corner Shop	51.410484	-3.475054	300	shop=convenience	sampled
+713	fresh	poi and town	the anchor cafe swansea	52.415000	-4.083000	poi	The Anchor Cafe	51.615867	-3.940413	300	amenity=cafe	sampled
+714	fresh	poi and town	sculptures porth	52.415000	-4.083000	poi	Sculptures	51.610607	-3.400955	300	shop=hairdresser	sampled
+715	fresh	poi and town	v & e.m. rees llanelli	52.415000	-4.083000	poi	V & E.M. Rees	51.682157	-4.162248	300	shop=clothes	sampled
+716	fresh	poi and town	cwm glas infant school llanbradach	53.046000	-2.993000	poi	Cwm Glas Infant School	51.615659	-3.225625	300	amenity=school	sampled
+717	fresh	poi and town	handmade in the forest newport	52.415000	-4.083000	poi	Handmade in the forest	51.643555	-2.829158	300	shop=art	sampled
+718	fresh	poi and town	narberth castle narberth	51.947000	-3.391000	poi	Narberth Castle	51.796382	-4.742439	300	historic=castle	sampled
+719	fresh	poi and town	st quintin's castle cowbridge	52.415000	-4.083000	poi	St Quintin's Castle	51.457562	-3.456407	300	historic=castle	sampled
+720	fresh	poi and town	ridgebourne inn llandrindod	52.415000	-4.083000	poi	Ridgebourne Inn	52.233662	-3.381980	300	amenity=pub	sampled
+721	fresh	poi and town	w.j. gardner cardiff	51.947000	-3.391000	poi	W.J. Gardner	51.496364	-3.180706	300	shop=interior_decoration	sampled
+722	fresh	poi and town	marlborough primary school cardiff	52.415000	-4.083000	poi	Marlborough Primary School	51.494945	-3.160260	300	amenity=school	sampled
+723	fresh	poi and town	blinds 2000 neath	53.228000	-4.129000	poi	Blinds 2000	51.664103	-3.805946	300	shop=window_blind	sampled
+724	fresh	poi and town	the waterguard cardiff	51.620000	-3.943000	poi	The Waterguard	51.462311	-3.161392	300	amenity=pub	sampled
+725	fresh	poi and town	nayim authentic cuisine gorseinon	53.046000	-2.993000	poi	Nayim Authentic Cuisine	51.669010	-4.038598	300	amenity=restaurant	sampled
+726	fresh	poi and town	valentines coffee cwmbrân	51.620000	-3.943000	poi	Valentines Coffee	51.652029	-3.020358	300	amenity=cafe	sampled
+727	fresh	poi and town	the roberttown ynysybwl	51.947000	-3.391000	poi	The Roberttown	51.637778	-3.358499	300	amenity=pub	sampled
+728	fresh	poi and town	islwyn high school oakdale	52.415000	-4.083000	poi	Islwyn High School	51.684749	-3.177054	300	amenity=school	sampled
+729	fresh	poi and town	cars of conwy mochdre	53.046000	-2.993000	poi	Cars of Conwy	53.293364	-3.760879	300	shop=car	sampled
+730	fresh	half word	the oriental chinese take aw	51.620000	-3.943000	poi	The Oriental Chinese Take Away	51.583316	-2.975102	300	amenity=restaurant	sampled
+731	fresh	half word	the goat maj	53.046000	-2.993000	poi	The Goat Major	51.480978	-3.180593	300	amenity=pub	sampled
+732	fresh	half word	crai scout activity cent	51.620000	-3.943000	poi	CRAI Scout Activity Centre	51.670157	-3.151592	300	tourism=camp_site	sampled
+733	fresh	half word	cae nest ha	51.620000	-3.943000	poi	Cae Nest Hall	52.824874	-4.099001	300	tourism=hotel	sampled
+734	fresh	half word	sugar mou	53.228000	-4.129000	poi	Sugar Mouse	51.857766	-4.308939	300	shop=yes	sampled
+735	fresh	half word	town hi	53.046000	-2.993000	poi	Town Hill	52.553542	-3.157915	300	natural=peak	sampled
+736	fresh	half word	caer fa	53.228000	-4.129000	poi	Caer Fawr	52.167806	-3.379338	300	natural=peak	sampled
+737	fresh	half word	the coffee p	52.415000	-4.083000	poi	The Coffee Pot	51.674539	-4.162438	300	amenity=cafe	sampled
+738	fresh	half word	ysgol dyffryn con	53.228000	-4.129000	poi	Ysgol Dyffryn Conwy	53.134398	-3.785512	300	amenity=school	sampled
+739	fresh	half word	the hourglass collectio	51.620000	-3.943000	poi	The Hourglass Collections	52.076046	-3.125735	300	shop=jewelry	sampled
+740	fresh	village	pandy tudur	51.481000	-3.179000	place	Pandy Tudur	53.163528	-3.709242	1500		sampled
+741	fresh	village	llanboidy	53.228000	-4.129000	place	Llanboidy	51.878848	-4.592965	1500		sampled
+742	fresh	village	efail fach	51.620000	-3.943000	place	Efail Fach	51.644224	-3.753732	1500		sampled
+743	fresh	village	cwmfelinfach	53.228000	-4.129000	place	Cwmfelinfach	51.617554	-3.178175	1500		sampled
+744	fresh	village	aberbargoed	51.620000	-3.943000	place	Aberbargoed	51.696493	-3.221918	1500		sampled
+745	fresh	village	pembrey	53.046000	-2.993000	place	Pembrey	51.687901	-4.279667	1500		sampled
+746	fresh	village	tresaith	53.228000	-4.129000	place	Tresaith	52.134905	-4.513728	1500		sampled
+747	fresh	village	pwllglas	52.415000	-4.083000	place	Pwllglas	53.081232	-3.321292	1500		sampled
+748	fresh	village	resolven	51.481000	-3.179000	place	Resolven	51.711054	-3.695550	1500		sampled
+749	fresh	village	llanddew	52.415000	-4.083000	place	Llanddew	51.967336	-3.375830	1500		sampled
+750	fresh	village	cae'r bont	51.620000	-3.943000	place	Cae'r Bont	51.792217	-3.738929	1500		sampled
+751	fresh	Welsh name	Cegidfa	51.620000	-3.943000	place	Guilsfield	52.695412	-3.153291	1500		sampled
+752	fresh	Welsh name	Trefor	53.046000	-2.993000	place	Trevor	52.973850	-3.088026	1500		sampled
+753	fresh	Welsh name	Casmael	53.046000	-2.993000	place	Casmael / Puncheston	51.930201	-4.900067	1500		sampled
+754	fresh	Welsh name	Aberdâr	52.415000	-4.083000	place	Aberdare	51.713353	-3.445555	1500		sampled
+755	fresh	Welsh name	Melin-cwrt	53.046000	-2.993000	place	Melincourt	51.703583	-3.707932	1500		sampled
+756	fresh	Welsh name	Cleirwy	51.481000	-3.179000	place	Clyro	52.086303	-3.148471	1500		sampled
+757	fresh	Welsh name	Merthyr Tudful	51.620000	-3.943000	place	Merthyr Tydfil	51.745566	-3.378608	1500		sampled
+758	fresh	Welsh name	Tyn-y-gongl	53.228000	-4.129000	place	Tynygongl	53.319331	-4.239079	1500		sampled
+759	fresh	Welsh name	Betws Diserth	53.046000	-2.993000	place	Bettws Disserth	52.203026	-3.295338	1500		sampled
+760	fresh	Welsh name	Stelfio	53.046000	-2.993000	place	Stelvio	51.579432	-3.013751	1500		sampled
+761	fresh	no accent	twm sion catis cave	53.046000	-2.993000	any	Twm Siôn Cati's Cave	52.106486	-3.782398	3000		sampled
+762	fresh	no accent	corlan pant dwr	51.481000	-3.179000	any	Corlan Pant Dŵr	52.345038	-3.765260	3000		sampled
+763	fresh	no accent	saint thomas a becket	53.228000	-4.129000	any	Saint Thomas à Becket	51.693980	-2.791183	3000		sampled
+764	fresh	no accent	kalan cafe noodle bar	51.481000	-3.179000	any	Kalan Café & Noodle Bar	51.681271	-3.377651	3000		sampled
+765	fresh	no accent	cremes desserts	53.046000	-2.993000	any	Crèmes Desserts	51.578138	-2.951684	3000		sampled
+766	fresh	no accent	clwb pel droed y bala	53.228000	-4.129000	any	Clwb Pêl-droed y Bala	52.911794	-3.601222	3000		sampled
+767	fresh	no accent	tyr felin surgery	52.415000	-4.083000	any	Tŷ'r Felin Surgery	51.670147	-4.037204	3000		sampled
+768	fresh	no accent	bentleys cafe	51.947000	-3.391000	any	Bentley's Café	51.495360	-3.165514	3000		sampled
+769	second	address	12 queen street cardiff	51.481000	-3.179000	any	Queen Street|Queen Street;The Friary	51.482000	-3.175000	1500		written by hand for the check of the plan
+770	second	address	Cardiff, Queen Street 12	51.620000	-3.943000	any	Queen Street|Queen Street;The Friary	51.482000	-3.175000	1500		written by hand for the check of the plan
+771	second	address	8 high street cowbridge	51.481000	-3.179000	any	High Street	51.461500	-3.448500	2000		written by hand for the check of the plan
+772	second	address	1 cathedral road cardiff cf11 9ha	51.481000	-3.179000	any	Cathedral Road|Lower Cathedral Road	51.483500	-3.191000	2000		written by hand for the check of the plan
+773	second	address	cathedral road, pontcanna, cardiff, wales, uk	51.620000	-3.943000	any	Cathedral Road|Lower Cathedral Road	51.483500	-3.191000	2000		written by hand for the check of the plan
+774	second	address	flat 2, 14 mill lane cardiff	51.620000	-3.943000	any	Mill Lane	51.476000	-3.178000	1500		written by hand for the check of the plan
+775	second	address	station road llanishen	51.481000	-3.179000	any	Station Road	51.529000	-3.189000	2000		written by hand for the check of the plan
+776	second	address	albany rd roath	51.620000	-3.943000	any	Albany Road|St Martins Row, Albany Road	51.493500	-3.168000	1500		written by hand for the check of the plan
+777	second	address	wind street swansea	51.481000	-3.179000	any	Little Wind Street|Wind Street	51.619000	-3.939500	1500		written by hand for the check of the plan
+778	second	address	uplands crescent swansea	51.620000	-3.943000	any	Uplands Crescent	51.620500	-3.967000	1500		written by hand for the check of the plan
+779	second	address	whitchurch road cardiff	51.620000	-3.943000	any	Whitchurch Road	51.502000	-3.189000	2000		written by hand for the check of the plan
+780	second	address	ffordd penrhos bangor	53.228000	-4.129000	any	Penrhos Road	53.217000	-4.150000	2500		written by hand for the check of the plan
+781	second	town	barry island	51.620000	-3.943000	place	Barry Island	51.391600	-3.274300	2000		written by hand for the check of the plan
+782	second	town	the mumbles	51.620000	-3.943000	place	Mumbles	51.572000	-3.994500	2000		written by hand for the check of the plan
+783	second	town	llanelli	51.481000	-3.179000	place	Llanelli	51.680900	-4.160300	3000		written by hand for the check of the plan
+784	second	town	newtown powys	52.415000	-4.083000	place	Newtown	52.513600	-3.314400	3000		written by hand for the check of the plan
+785	second	town	st clears	51.620000	-3.943000	place	St Clears	51.820600	-4.503600	3000		written by hand for the check of the plan
+786	second	town	ruthin	53.228000	-4.129000	place	Ruthin	53.114800	-3.310600	3000		written by hand for the check of the plan
+787	second	town	rhyl	51.481000	-3.179000	place	Pont y Gwyr-Rhyl|Rhyl|Y Rhyl	53.319000	-3.491000	3000		written by hand for the check of the plan
+788	second	town	rhossili	51.620000	-3.943000	place	Rhossili	51.569000	-4.287000	3000		written by hand for the check of the plan
+789	second	town	cardiff bay	51.620000	-3.943000	place	Cardiff Bay	51.463000	-3.164000	2000		written by hand for the check of the plan
+790	second	poi	wales millennium centre	51.481000	-3.179000	any	Wales Millennium Centre	51.464800	-3.163300	1000		written by hand for the check of the plan
+791	second	poi	bangor university	53.228000	-4.129000	any	Bangor University Anglican Chaplaincy|Bangor University Healing Garden|Bangor University Rowing Club	53.229000	-4.130000	3000		written by hand for the check of the plan
+792	second	poi	snowdon	53.228000	-4.129000	any	Snowdon|Snowdon Mountain Railway	53.068500	-4.076300	2000		written by hand for the check of the plan
+793	second	poi	pen y pass car park	53.228000	-4.129000	any	Caffi Pen y Pass|Caffi Pen-y-Pass|Pen y Pass|Pen-y-Pass|Snowdon Pen-y-Pass Youth Hostel	53.080600	-4.021000	1500		written by hand for the check of the plan
+794	second	poi	swansea uni	51.620000	-3.943000	any	Swansea University Singleton Campus|Swansea University Sports Centre|Swansea University	51.609000	-3.980000	3000		written by hand for the check of the plan
+795	second	poi	ikea cardiff	51.620000	-3.943000	any	IKEA|IKEA Restaurant|IKEA Wales	51.464000	-3.190000	2000		written by hand for the check of the plan
+796	second	poi	morrisons aberystwyth	52.415000	-4.083000	any	Morrisons|Morrisons Roadside Verge	52.404000	-4.067000	3000		written by hand for the check of the plan
+797	second	poi	premier inn swansea waterfront	51.620000	-3.943000	any	Premier Inn|Premier Inn Swansea Waterfront	51.618000	-3.930000	2000		written by hand for the check of the plan
+798	second	poi	sarn park services	51.481000	-3.179000	any	Sarn Park & Ride|Sarn Park Supercharger|Welcome Break Sarn Park Services	51.534500	-3.575800	2000		written by hand for the check of the plan
+799	second	poi	great orme	53.228000	-4.129000	any	Great Orme|Great Orme Brewery|Great Orme Bronze Age Mines|Great Orme Country Park and Nature Reserve|Great Orme Family Golf|Great Orme Tramway|Great Orme Visitor Centre|Great Ormes Road|The Great Orme|The Great Orme in wartime	53.333000	-3.855000	3000		written by hand for the check of the plan
+800	second	poi	llandudno pier	53.228000	-4.129000	any	Llandudno Pier Coffee Shop|Llandudno Pier Grill|Llandudno Pier Knitwear|Llandudno Pier Traditional Sweets|Llandudno Pier Welsh Souvenirs	53.331000	-3.826000	1500		written by hand for the check of the plan
+801	second	poi	st asaph cathedral	53.046000	-2.993000	any	Cathedral Walk|St Asaph Cathedral	53.257100	-3.442100	1000		written by hand for the check of the plan
+802	second	poi	chirk castle	53.046000	-2.993000	any	Chirk Castle	52.935200	-3.089800	1500		written by hand for the check of the plan, a relation of OpenStreetMap, the trial package has none
+803	second	poi	erddig	53.046000	-2.993000	any	Cwrt Erddig|Erddig|Erddig Castle|Erddig Close|Erddig Country Park|Erddig Court|Erddig Fach|Erddig Hair|Erddig Hall|Erddig Hall Restaurant|Erddig Motte|Erddig Motte & Bailey Castle|Erddig Park|Erddig Road|Ffordd Erddig|Little Erddig|Mwnt Erddig|Neuadd Erddig|Parc Erddig	53.027000	-3.007000	2000		written by hand for the check of the plan
+804	second	poi	powis castle welshpool	52.415000	-4.083000	any	Powis Castle|Powis Castle Car Park|Powis Castle Parks|Powis Castle ZeroNet Charger	52.650000	-3.160500	2000		written by hand for the check of the plan
+805	second	poi	three cliffs bay	51.620000	-3.943000	any	Three Cliffs Bay|Three Cliffs Bay Holiday Park|Three Cliffs Bay Holiday Park - Shop & Reception	51.573000	-4.112000	2000		written by hand for the check of the plan
+806	second	poi	worms head	51.620000	-3.943000	any	Worms Head|Worms Head Causeway|Worms Head Path|Worms Head Shore Path	51.565000	-4.320000	2500		written by hand for the check of the plan
+807	second	poi	oakwood theme park	51.620000	-3.943000	any	Oakwood Park Railway|Oakwood Park Station|Oakwood Theme Park Overflow/Coach Park	51.772000	-4.800000	2000		written by hand for the check of the plan
+808	second	poi	holyhead ferry port	53.228000	-4.129000	any	ASDA Holyhead Supermarket|Holyhead|Holyhead - kebabs - burgers - pizza|Holyhead Crown Green Bowls Club|Holyhead English Methodist Church|Holyhead Fire Station|Holyhead High School|Holyhead Hotspurs|Holyhead Leisure Centre|Holyhead Lifeboat Station|Holyhead MRCC|Holyhead Marina|Holyhead Maritime Museum|Holyhead Maritime Rescue Coordination Centre|Holyhead Port|Holyhead Sailing Club Restaurant|Holyhead Signal Box|Holyhead Upholstery|Holyhead at War|Iceland Holyhead|Kleiser's of Holyhead|LIDL Holyhead|Morrisons Holyhead|Tesco Holyhead Extra|Travelodge Holyhead|Ysgol Uwchradd Caergybi (Holyhead High School)	53.310000	-4.625000	2500		written by hand for the check of the plan
+809	second	poi	fishguard harbour	51.620000	-3.943000	any	Fishguard Harbour|Fishguard Harbour Garage|Fishguard Harbour Lines|Fishguard Harbour Station	52.006600	-4.985000	2000		written by hand for the check of the plan
+810	second	poi	b&q cardiff	51.481000	-3.179000	any	B&Q	51.470000	-3.180000	8000		written by hand for the check of the plan
+811	second	poi	screwfix bridgend	51.481000	-3.179000	any	Screwfix	51.505000	-3.576000	6000		written by hand for the check of the plan
+812	second	poi	costa coffee carmarthen	51.620000	-3.943000	any	Costa	51.859000	-4.310000	4000		written by hand for the check of the plan
+813	second	poi	hsbc wrexham	53.046000	-2.993000	any	HSBC UK	53.046000	-2.993000	3000		written by hand for the check of the plan
+814	second	poi	royal glamorgan hospital	51.481000	-3.179000	any	Royal Glamorgan Hospital|Royal Glamorgan Hospital Heliport	51.547000	-3.390000	2000		written by hand for the check of the plan
+815	second	poi	dvla swansea	51.620000	-3.943000	any	DVLA|DVLA car park	51.664000	-3.927000	3000		written by hand for the check of the plan
+816	second	poi	royal mint	51.481000	-3.179000	any	Royal Mint|The Royal Mint Experience	51.553000	-3.386000	2000		written by hand for the check of the plan
+817	second	poi	bluestone	51.620000	-3.943000	any	Bluestone|Bluestone National Park Resort|Bluestone Resorts Ltd Canaston Wood Narberth Pembrokeshire SA67 8DE	51.781000	-4.830000	3000		written by hand for the check of the plan
+818	second	poi	cardiff west services	51.481000	-3.179000	any	Moto Cardiff West Services	51.507000	-3.308000	2000		written by hand for the check of the plan
+819	second	poi	dan yr ogof	51.620000	-3.943000	any	Dan-Yr-Ogof|Dan-Yr-Ogof Farm|Dan-Yr-Ogof Showcaves	51.831000	-3.686000	2000		written by hand for the check of the plan
+820	second	poi	zipworld	53.228000	-4.129000	any	Zip World Betws-y-Coed|Zip World Penrhyn Quarry|ZipWorld Llechwedd|ZipWorld Titan	53.100000	-4.050000	20000		written by hand for the check of the plan
+821	second	poi	lidl llandudno junction	53.228000	-4.129000	any	Lidl	53.284000	-3.800000	3000		written by hand for the check of the plan
+822	second	poi	penarth pier	51.481000	-3.179000	any	Penarth Pier|Penarth Pier Pavilion	51.435000	-3.166500	1000		written by hand for the check of the plan
+823	second	category	burger king near me	51.481000	-3.179000	any	Burger King|Burger King Customer Parking	51.481000	-3.179000	12000		written by hand for the check of the plan
+824	second	category	nearest petrol	51.481000	-3.179000	category	fuel	51.481000	-3.179000	6000		written by hand for the check of the plan
+825	second	category	parking near cardiff castle	51.620000	-3.943000	category	parking	51.482400	-3.181300	1500		written by hand for the check of the plan
+826	second	category	hotel near cardiff airport	51.620000	-3.943000	category	hotel	51.398500	-3.339000	5000		written by hand for the check of the plan
+827	second	category	cafe llanberis	53.228000	-4.129000	category	cafe	53.119000	-4.128000	2500		written by hand for the check of the plan
+828	second	category	restaurant porthmadog	53.228000	-4.129000	category	restaurant	52.925600	-4.129700	2500		written by hand for the check of the plan
+829	second	category	fish and chips tenby	51.620000	-3.943000	category	fast_food	51.672600	-4.705000	2500		written by hand for the check of the plan
+830	second	category	train station	52.415000	-4.083000	category	station	52.414000	-4.081500	2000		written by hand for the check of the plan
+831	second	category	supermarket open now	51.481000	-3.179000	category	supermarket	51.481000	-3.179000	4000		written by hand for the check of the plan
+832	second	typo	cardif queens street	51.481000	-3.179000	any	Bikedok Queen Street Cardiff|Cardiff Queen Street|Queen Street|Queen Street North Junction|Queen Street South Junction|Queen Street;The Friary|Spokesafe Cardiff Queen Street	51.482000	-3.175000	1500		written by hand for the check of the plan
+833	second	typo	llandrindodd wells	51.620000	-3.943000	any	Cottage Hospital Llandrindod Wells|Llandrindod Wells|Llandrindod Wells Division|Llandrindod Wells Fire Station|Llandrindod Wells Golf Club|Llandrindod Wells Interchange|Llandrindod Wells Library|Llandrindod Wells Magistrates' and Family Court|Llandrindod Wells Police Station|Llandrindod Wells Post Office|Llandrindod Wells RFC|Llandrindod Wells Spa	52.240500	-3.379400	3000		written by hand for the check of the plan
+834	second	typo	caernarvon castle	53.228000	-4.129000	any	Caernarfon Castle	53.139300	-4.277000	1500		written by hand for the check of the plan
+835	second	typo	abersytwyth station	52.415000	-4.083000	any	Aberystwyth|Aberystwyth Arts Centre|Aberystwyth Branch|Aberystwyth Bus Station|Aberystwyth Castle|Aberystwyth Castle Rooms|Aberystwyth Cliff Railway|Aberystwyth Cliff Railway Lower Station|Aberystwyth Cliff Railway Upper Station|Aberystwyth Fire Station|Aberystwyth Golf Club|Aberystwyth Golf Course|Aberystwyth Holiday Village|Aberystwyth Justice Centre|Aberystwyth Library|Aberystwyth Lifeboat Station|Aberystwyth Marina|Aberystwyth Masjid|Aberystwyth Mosque|Aberystwyth Phone Repairs|Aberystwyth Police Station|Aberystwyth Post Office|Aberystwyth Rugby Club|Aberystwyth Skatepark|Aberystwyth Supercharger|Aberystwyth Town Council|Aberystwyth University Human Resources|Aberystwyth University, School of Art Museum and Galleries|Aberystwyth University, The Workstation|Aberystwyth War Memorial|Aberystwyth mass vaccination centre|Canolfan Brechu Torfol Aberystwyth|Castell Aberystwyth|Clwb Rugby Aberystwyth Motorhome Park|Clwb Rygbi Aberystwyth|Gorsaf Heddlu Aberystwyth|Indycube Aberystwyth|Park Avenue - Aberystwyth Town F.C.|Pen Dinas (Aberystwyth)|Pont Aberystwyth	52.414000	-4.081500	2000		written by hand for the check of the plan
+836	second	other language	bahnhof swansea	51.620000	-3.943000	category	station	51.625200	-3.941300	2000		written by hand for the check of the plan
+837	second	other language	krankenhaus bangor	53.228000	-4.129000	category	hospital	53.209000	-4.160000	5000		written by hand for the check of the plan
+838	second	other language	parkplatz cardiff	51.481000	-3.179000	category	parking	51.481700	-3.179200	3000		written by hand for the check of the plan
+839	second	road	a470	51.481000	-3.179000	any	A470	51.600000	-3.300000	60000		written by hand for the check of the plan, numbers of roads are not in the package
+840	second	road	m4 junction 32	51.620000	-3.943000	any	Junction 32|M4 Junction 32	51.529000	-3.262000	2000		written by hand for the check of the plan, motorway junctions are not in the package
