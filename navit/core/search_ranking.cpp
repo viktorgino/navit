@@ -91,7 +91,8 @@ constexpr double other_town = -1.80;
 constexpr double category_and_place = 0.90;
 /** Also behind such a name */
 constexpr double unlikely_category = -0.45;
-/** At most this with a typing error. A place with exactly the typed name has at least 1.04. */
+/** At most this with a typing error. A place with exactly the typed name has at least that much, except for car parks
+ * and useless ones. */
 constexpr double corrected_category = 1.03;
 constexpr double name_in_category = 1.40;
 constexpr double name_in_category_similarity = 0.10;
