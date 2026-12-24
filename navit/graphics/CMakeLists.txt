@@ -164,6 +164,7 @@ set(NAVIT_GUI_QML_FILES
     MapView2D.qml
     MenuDrawer.qml
     PlaceSheet.qml
+    PlainText.qml
     POIs.qml
     RouteLabel.qml
     RoutePreview.qml

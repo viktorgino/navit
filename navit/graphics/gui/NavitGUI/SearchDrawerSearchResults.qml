@@ -42,7 +42,7 @@ Item {
                 anchors.leftMargin: Theme.spacing
                 anchors.verticalCenter: parent.verticalCenter
 
-                Text {
+                PlainText {
                     id: distanceText
 
                     width: parent.width
@@ -52,7 +52,7 @@ Item {
                     font.pixelSize: Theme.largeTextSize
                 }
 
-                Text {
+                PlainText {
                     id: awayText
 
                     anchors.top: distanceText.bottom
@@ -70,7 +70,7 @@ Item {
                 anchors.rightMargin: Theme.spacing
                 anchors.verticalCenter: parent.verticalCenter
 
-                Text {
+                PlainText {
                     width: parent.width
                     elide: Text.ElideRight
                     text: name
@@ -79,7 +79,7 @@ Item {
                     font.bold: true
                 }
 
-                Text {
+                PlainText {
                     width: parent.width
                     elide: Text.ElideRight
                     text: address

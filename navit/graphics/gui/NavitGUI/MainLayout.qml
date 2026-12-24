@@ -738,7 +738,7 @@ Item {
             border.color: Theme.warning
             border.width: 1
 
-            Text {
+            PlainText {
                 id: noRouteText
 
                 anchors.fill: parent
@@ -848,7 +848,7 @@ Item {
             border.color: Theme.border
             border.width: 1
 
-            Text {
+            PlainText {
                 id: calculatingText
 
                 text: qsTr("Calculating Route...")

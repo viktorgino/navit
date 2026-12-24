@@ -10,7 +10,7 @@ GlanceList {
         width: parent.width
         color: mouseArea.pressed ? Theme.highlight : Theme.surface
 
-        Text {
+        PlainText {
             text: model.label
             color: Theme.foreground
             font.pixelSize: Theme.textSize

@@ -212,6 +212,9 @@ class TestScreens : public QObject {
 
         const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
         const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
+        /* a name from a map could be HTML, only what is in an empty field is always from Navit */
+        if (is_text && !item->inherits("QQuickPlaceholderText"))
+            QVERIFY2(item->property("textFormat").toInt() == Qt::PlainText, describe(item));
         if (is_text && !shown.isEmpty()) {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
@@ -475,6 +478,39 @@ class TestScreens : public QObject {
             QVERIFY(file.open(QIODevice::ReadOnly));
             const QRegularExpressionMatch match = fixed.match(QString::fromUtf8(file.readAll()));
             QVERIFY2(!match.hasMatch(), qPrintable(name + ": " + match.captured()));
+        }
+    }
+
+    /**
+     * Names from maps and files are never HTML. This also finds a text that is on none of the screens here.
+     *
+     * All types with a text of their own are forbidden, also the ones of Qt Quick Controls. An entry of a menu and a
+     * tab need a content that is a PlainText.
+     */
+    void usesPlainText() {
+        const QRegularExpression formatted(
+            "(?<![\\w.])(Text|TextEdit|TextArea|Label|ToolTip|Dialog|GroupBox|ComboBox|SpinBox|Switch|CheckBox|"
+            "(Abstract|Round|Tool|Delay|Radio)?Button|(Item|Check|Radio|Switch|Swipe)Delegate)\\s*\\{|"
+            "ToolTip\\.|(createQmlObject|StaticText|textFormat|(Rich|Styled|Auto|Markdown)Text)\\b");
+        const QRegularExpression control("(?<![\\w.])(MenuItem|TabButton|MenuBarItem) \\{"),
+            content("contentItem: PlainText \\{");
+        for (const char *wrong :
+             {"Text {", "delegate: Text {", "component Line: Text {", "Label{", "ToolTip.text: name", "Button {",
+              "textFormat: Text.RichText"})
+            QVERIFY2(formatted.match(wrong).hasMatch(), wrong);
+        for (const char *right : {"PlainText {", "ThemeButton {", "elide: Text.ElideRight", "TextField {"})
+            QVERIFY2(!formatted.match(right).hasMatch(), right);
+
+        QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
+        QVERIFY(files.removeOne("PlainText.qml"));
+        files << "../mainWindow.qml";
+        for (const QString &name : files) {
+            QFile file(QDir::cleanPath(":/NavitGUI/" + name));
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(name));
+            const QString source = QString::fromUtf8(file.readAll());
+            const QRegularExpressionMatch match = formatted.match(source);
+            QVERIFY2(!match.hasMatch(), qPrintable(name + " needs a PlainText: " + match.captured()));
+            QVERIFY2(source.count(control) == source.count(content), qPrintable(name + ": a control has its own text"));
         }
     }
 

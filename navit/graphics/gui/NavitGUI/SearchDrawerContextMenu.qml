@@ -65,7 +65,7 @@ Menu {
         leftPadding: Theme.spacing * 2
         rightPadding: Theme.spacing
 
-        contentItem: Text {
+        contentItem: PlainText {
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             text: entry.text

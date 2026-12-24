@@ -36,7 +36,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(Math.max(distanceText.implicitWidth, streetText.implicitWidth), __root.maximumWidth - directionImage.width - __root.height)
 
-        Text {
+        PlainText {
             id: distanceText
 
             width: parent.width
@@ -48,7 +48,7 @@ Rectangle {
             minimumPixelSize: Theme.textSize
         }
 
-        Text {
+        PlainText {
             id: streetText
 
             width: parent.width

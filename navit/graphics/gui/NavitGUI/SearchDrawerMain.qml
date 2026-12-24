@@ -89,7 +89,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
 
-        contentItem: Text {
+        contentItem: PlainText {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight

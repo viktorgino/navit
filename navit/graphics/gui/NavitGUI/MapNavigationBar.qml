@@ -130,7 +130,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Theme.spacing
 
-            Text {
+            PlainText {
                 id: timeLeft
 
                 width: parent.width
@@ -139,7 +139,7 @@ Item {
                 font.pixelSize: Theme.largeTextSize
             }
 
-            Text {
+            PlainText {
                 id: distanceLeft
 
                 width: parent.width
@@ -193,7 +193,7 @@ Item {
             anchors.right: rightDivider.left
             anchors.rightMargin: Theme.spacing
 
-            Text {
+            PlainText {
                 id: arrivingTimeLabel
 
                 width: parent.width
@@ -204,7 +204,7 @@ Item {
                 font.pixelSize: Theme.textSize
             }
 
-            Text {
+            PlainText {
                 id: arrivingTime
 
                 width: parent.width

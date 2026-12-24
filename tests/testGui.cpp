@@ -3,6 +3,8 @@
 #include <QClipboard>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTimer>
 #include <mutex>
 
@@ -609,6 +611,54 @@ class TestGui : public QObject {
         QVERIFY(m_gui.findButton("Set as position"));
         m_gui.click(m_gui.findButton("Set as position"));
         QVERIFY(!sheet->isVisible());
+    }
+
+    /** A name is never HTML, whoever has made the map. Nothing is loaded from the network. */
+    void showsNamesAsTheyAre() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QString name = QString("<b>Zoo</b> <img src='http://127.0.0.1:%1/zoo.png'>").arg(server.serverPort());
+        /* this is what the server would notice */
+        QQmlComponent component(m_gui.engine.get());
+        component.setData("import QtQuick; Text {}", {});
+        std::unique_ptr<QObject> html(component.create());
+        QVERIFY(html);
+        html->setProperty("text", name);
+        QTRY_VERIFY(server.hasPendingConnections());
+        html.reset();
+        QTest::qWait(100); /* Qt opens several connections */
+        while (server.hasPendingConnections()) delete server.nextPendingConnection();
+
+        const auto shows_name = [&](const QByteArray &type) {
+            return std::ranges::any_of(
+                GuiFixture::findItems(findItem(type), "QQuickText"), [&](const QQuickItem *text) {
+                    return text->isVisible() && text->property("text").toString().contains(name);
+                });
+        };
+        BookmarksStore &store = m_navit->getBookmarks();
+        store.addRecent({name, {48.1004, 11.502}});
+        m_layout->setState("searchDrawerOpen");
+        QTRY_VERIFY(shows_name("SearchDrawer"));
+        m_window->grabWindow();
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+
+        const struct pcoord c = place(48.1004, 11.502);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
+        QVERIFY(shows_name("PlaceSheet"));
+        m_gui.click(m_gui.findButton("Navigate"));
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(shows_name("RoutePreview"));
+        m_window->grabWindow();
+
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        QTest::qWait(300);
+        QVERIFY(!server.hasPendingConnections());
+        m_layout->setState("");
+        store.clearRecents();
+        waitForTheDrawers();
     }
 
     /** The best position is suggested, and the user can change it */

@@ -30,7 +30,7 @@ Rectangle {
         color: Theme.foreground
     }
 
-    Text {
+    PlainText {
         id: label
 
         anchors.fill: parent

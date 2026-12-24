@@ -448,7 +448,7 @@ Item {
                         radius: height / 2
                         anchors.fill: parent
 
-                        Text {
+                        PlainText {
                             id: poisTitle
 
                             // between the buttons

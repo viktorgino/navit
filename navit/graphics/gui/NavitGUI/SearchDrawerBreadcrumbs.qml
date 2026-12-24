@@ -131,7 +131,7 @@ Item {
             anchors.rightMargin: crumb.last ? 0 : height / 2
             color: Theme.surface
 
-            Text {
+            PlainText {
                 id: label
 
                 anchors.fill: parent

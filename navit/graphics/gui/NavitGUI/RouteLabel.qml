@@ -55,7 +55,7 @@ Rectangle {
     border.color: Theme.border
     border.width: 1
 
-    Text {
+    PlainText {
         id: label
 
         anchors.centerIn: parent

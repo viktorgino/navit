@@ -7,19 +7,19 @@ Column {
     //* NavitMap or one of the others
     required property var map
 
-    Text {
+    PlainText {
         text: "Zoom Level : " + (__root.map ? __root.map.zoomLevel : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
     }
 
-    Text {
+    PlainText {
         text: "Pitch : " + (__root.map ? __root.map.pitch : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
     }
 
-    Text {
+    PlainText {
         text: "Orientation : " + (__root.map ? __root.map.orientation : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
@@ -31,7 +31,7 @@ Column {
 
     }
 
-    Text {
+    PlainText {
         text: "Follow Vehicle : " + (__root.map ? __root.map.followVehicle : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
@@ -43,7 +43,7 @@ Column {
 
     }
 
-    Text {
+    PlainText {
         text: "Tracking : " + (__root.map ? __root.map.tracking : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
@@ -55,7 +55,7 @@ Column {
 
     }
 
-    Text {
+    PlainText {
         text: "Auto Zoom : " + (__root.map ? __root.map.autoZoom : "")
         color: Theme.foreground
         font.pixelSize: Theme.smallTextSize
