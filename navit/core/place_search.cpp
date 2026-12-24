@@ -1,8 +1,12 @@
 #include "core/place_search.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <functional>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -11,9 +15,12 @@
 #include <vector>
 
 #include "core/countries.h"
+#include "core/place_finder.h"
 #include "core/place_questions.h"
 #include "core/query_parser.h"
 #include "core/search_ranking.h"
+#include "core/shop_search.h"
+#include "core/spelling.h"
 #include "core/text_normaliser.h"
 
 namespace {
@@ -23,53 +30,27 @@ using Type = PlaceIndex::Type;
 using Kind = QueryReading::Kind;
 
 /* in meters */
-/** How far the places of a category may be away: from the vehicle, and from a place or postcode in the text */
+/** How far the places of a category may be away from the vehicle */
 constexpr double max_distance_of_category = 60'000;
-constexpr double max_distance_from_place = 25'000;
-/** "tesco near swansea" isn't in the next town */
-constexpr double max_distance_of_name = 15'000;
-/** "tesco extra western avenue": a street has its position in its middle */
-constexpr double max_distance_of_where = 2'000;
-/** The entrance or the building of a shop, and the house that has its number */
-constexpr double max_distance_of_house = 200;
 /** The houses with a postcode, around its middle */
 constexpr double max_distance_of_postcode = 500;
-/** A street that has a postcode, the other way round. It can be long, but the next town has a High Street as well. */
-constexpr double max_distance_of_street = 3'000;
-/** The pieces of a street are the same one if they are that close, in the same town or anywhere */
-constexpr double same_street_in_town = 1'000;
+/** The pieces of a street are the same one if they are that close, wherever it is */
 constexpr double same_street = 200;
 /** The entrances of a shop, or its building and what is in it */
 constexpr double same_poi = 60;
 
 /** The other places of a category are in its own list, see PlaceResults::category */
 constexpr std::size_t max_of_category = 20;
-/** Streets whose house numbers are read. The best ones have to be enough, each list takes time. */
-constexpr std::size_t max_streets_with_numbers = 40;
 constexpr std::size_t max_saved = 2;
-/** Streets where a shop is searched, each one can be another question */
-constexpr std::size_t max_streets_with_shops = 8;
-/** "Tesco, Unit 5, 12 High Street, Cardiff": lines before the address */
-constexpr int max_lines_before_address = 3;
-
-/** A place that is meant by "near ..." has at least this similarity. "castle hotel" isn't a hotel in Newcastle. */
-constexpr double min_similarity_of_place = 0.8;
-/** What has at least this is called like that, perhaps with an abbreviation */
-constexpr double same_name = 0.98;
-/** For a name near a place. Something worse only has the words somewhere. */
-constexpr double min_similarity_near_place = 0.5;
-
-/** Each word more is another question when words are left out */
-constexpr qsizetype max_words_to_leave_out = 8;
-
+/** Other texts that the user could have meant */
+constexpr std::size_t max_corrections = 3;
+/** If a text has less results, and none of them is called like this, it can be an error in the map */
+constexpr std::size_t max_rare_results = 5;
+/** A place that has at least this is called nearly like the text: not "Billingham Crescent" for "billingham" */
+constexpr double similar_name = 0.9;
+/** To wait for the words of the maps. That is only needed once, and nobody likes to see the wrong places instead. */
+constexpr std::chrono::seconds max_time_for_vocabulary{3};
 #pragma region Texts
-
-/** @return Whether there is nothing to ask for: a single letter would find a large part of all rows */
-bool isTooShort(const QueryWords &query) {
-    constexpr char16_t first_east_asian = 0x2E80; /* one of these can be a whole name */
-    return query.isEmpty() || (query.last_is_open && query.words.size() == 1 && query.words.front().size() == 1 &&
-                               query.words.front().front() < QChar(first_east_asian));
-}
 
 /** @brief The end of a text, from one of its words on */
 struct TextEnd {
@@ -147,73 +128,29 @@ QString withoutWords(const QString &text, QStringList left_out, const SearchWord
     return shorter;
 }
 
-/** @brief Whether a house has the number of the user, exactly or as one of several ones */
-enum class NumberFit { No, OneOfSeveral, Exact };
-NumberFit fitOf(const QString &number, const QString &typed) {
-    const QString house = normalised_house_number(number);
-    if (house == typed) return NumberFit::Exact;
-    const auto range = [](QStringView text) -> std::optional<std::pair<int, int>> {
-        const auto sign = std::ranges::find_if(text, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
-        if (sign == text.end()) return std::nullopt;
-        bool has_first = false, has_last = false;
-        const qsizetype size = sign - text.begin();
-        const std::pair ret(text.first(size).toInt(&has_first), text.sliced(size + 1).toInt(&has_last));
-        return has_first && has_last ? std::optional(ret) : std::nullopt;
-    };
-    const auto isInRange = [&](QStringView between, QStringView value) {
-        const auto numbers = range(between);
-        bool is_number = false;
-        const int plain = value.toInt(&is_number);
-        return numbers && is_number && numbers->first <= plain && plain <= numbers->second;
-    };
-    /* A slash isn't a range: in some countries it is between two numbers of the same house */
-    const auto isSeparator = [](QChar c) { return c == u';' || c == u',' || c == u'/'; };
-    for (auto begin = house.begin(); begin != house.end();) {
-        const auto end = std::find_if(begin, house.end(), isSeparator);
-        const QStringView one(begin, end);
-        if (one == typed || isInRange(one, typed) || isInRange(typed, one)) return NumberFit::OneOfSeveral;
-        begin = end == house.end() ? end : end + 1;
-    }
-    return NumberFit::No;
-}
-
 #pragma endregion
 #pragma region Search
 
-/** @brief The search for one text */
+/** @brief The search for one text. For the corrected ones there are others, they share the questions. */
 class Search {
    public:
     Search(
-        const TextRequest &request, std::span<const SearchedMap> maps, const SearchWords &words, const SearchStop &stop)
-        : m_request(request), m_words(words), m_maps(maps), m_questions(maps, stop) {}
+        const TextRequest &request, std::span<const SearchedMap> maps, const SearchWords &words,
+        PlaceQuestions &questions)
+        : m_request(request), m_words(words), m_maps(maps), m_questions(questions) {}
 
     PlaceResults run() {
-        const std::vector<std::vector<QueryReading>> tries = this->tries();
-        for (const std::vector<QueryReading> &readings : tries) {
-            if (!m_has_all_words) answerAll(readings);
+        findAllWords();
+        addSavedPlaces();
+        if (!m_request.exact) {
+            correct();
+            if (!m_has_all_words && !m_has_saved_place) findSomeWords();
         }
-        addSavedPlaces(tries.front());
-        if (m_found.empty() && !m_request.exact) leaveWordsOut(tries.front());
         m_questions.rateMaps();
         return m_questions.stop().isCanceled() ? PlaceResults() : results();
     }
 
    private:
-    /** @brief Something that was found, before it is known whether it is shown */
-    struct Candidate {
-        /** Only what isn't in the #row */
-        FoundPlace place = {};
-        const MapRow *row = nullptr; /**< `nullptr` for postcodes, coordinates and saved places */
-        NamedResult named = {};
-        Rank rank = {};
-        int category = -1; /**< One of the closest places of this one in #m_categories */
-        bool has_numbers = false;
-        /** The words of its names, the shown one is the first. For isSame(). */
-        std::vector<QStringList> names = {};
-        /** Only a part of the text was searched for this one, see PlaceResults::corrected_text */
-        QString searched_text = {};
-    };
-    using Candidates = std::vector<Candidate>;
     /** @brief A place that something else is searched around */
     struct Center {
         GeoCoord position;
@@ -223,30 +160,29 @@ class Search {
          * is well-known, and the score. Nobody looks for a car park near the hamlet that is called like a mountain. */
         std::tuple<bool, bool, bool, int> rank = {};
     };
-    struct FoundPostcode {
-        PlaceIndex::Postcode place;
-        QString code;
-        bool is_part = false; /**< The middle of several ones, which begin with the #code */
-    };
-    /** @brief The words that are left if some of them are left out */
-    struct Part {
-        QueryWords words;
-        QStringList left_out;
-    };
+    using FoundPostcode = PlaceFinder::FoundPostcode;
 
     const TextRequest &m_request;
     const SearchWords &m_words;
     const std::span<const SearchedMap> m_maps;
-    PlaceQuestions m_questions;
+    PlaceQuestions &m_questions;
+    PlaceFinder m_finder{m_request, m_words, m_questions};
     QStringView m_text = m_request.text; /**< Without the name of the region, see cutOffRegion() */
 
     Candidates m_found;
     std::vector<PlaceResults::Category> m_categories;
-    /** Tags of the categories that may only be a part of a name: "cardiff castle" */
-    QStringList m_tags_in_names;
-    std::optional<std::pair<QueryReading::Postcode, std::optional<FoundPostcode>>> m_postcode;
-    bool m_has_all_words = false; /**< Something has all words of the text */
-    bool m_is_answered = false;   /**< No other reading can have a better result */
+    std::vector<QueryReading> m_readings; /**< The first ones of tries() */
+    bool m_has_all_words = false;         /**< Something has all words of the text */
+    bool m_is_answered = false;           /**< No other reading can have a better result */
+    bool m_has_saved_place = false;       /**< A favourite fits to the text, perhaps with a typing error */
+    double m_similarity_of_center = 1;    /**< Of the name of the place that the first category is around */
+    /** There are only places around something that has more words in its name, or other ones */
+    bool m_has_vague_category = false;
+    std::size_t m_named = 0;                    /**< Number of results that have all words */
+    double m_similarity = 0;                    /**< Of the best one of these */
+    std::optional<ShopSearch::Found> m_address; /**< The text has an address, but what is before it isn't there */
+    std::optional<CorrectedText> m_likely_text; /**< With the most likely words, wherever they are */
+    bool m_lacks_vocabulary = false;            /**< Typing errors couldn't be corrected */
 
     /* --- which readings are used */
 
@@ -267,9 +203,9 @@ class Search {
 
     /** @return Whether something has exactly this name: "Caffi Cymru" isn't just any café in Wales */
     bool isCalled(const QueryWords &name) {
-        const NameMatcher matcher = matcherOf(name);
-        return std::ranges::any_of(rowsWith(name), [&](const MapRow &found) {
-            const NameMatch match = matcher.match(namesOf(found.row), found.row.context);
+        const NameMatcher matcher = m_finder.matcherOf(name);
+        return std::ranges::any_of(m_finder.rowsWith(name), [&](const MapRow &found) {
+            const NameMatch match = matcher.match(names_of(found.row), found.row.context);
             return match.is_all_in_name && match.similarity >= same_name;
         });
     }
@@ -315,27 +251,47 @@ class Search {
         }
     }
 
+    /** Find what has all words of the text, exactly as they were typed */
+    void findAllWords() {
+        std::vector<std::vector<QueryReading>> tries = this->tries();
+        for (const std::vector<QueryReading> &readings : tries) {
+            if (!m_has_all_words) answerAll(readings);
+        }
+        m_readings = std::move(tries.front());
+    }
+
     void answerAll(const std::vector<QueryReading> &readings) {
-        for (const QueryReading &reading : readings) collectNamesOfCategories(reading);
+        for (const QueryReading &reading : readings) {
+            if (!reading.place.isEmpty() && !reading.place_is_sure) m_finder.addCategoriesInNames(reading.categories);
+        }
         for (const QueryReading &reading : readings) {
             if (!reading.is_first_line && isNeeded(reading)) answer(reading);
         }
         if (m_has_all_words || m_request.exact) return;
         /* the comma of coordinates isn't between lines */
-        if (std::ranges::find(readings, Kind::Coordinates, &QueryReading::kind) == readings.end())
-            addAddressBehindName();
+        if (std::ranges::find(readings, Kind::Coordinates, &QueryReading::kind) == readings.end()) {
+            /* "Costa, 53 High Street, Porthmadog" */
+            m_address = ShopSearch(m_finder).behindName(m_text);
+            if (m_address && m_address->address.isEmpty()) add(std::move(std::exchange(m_address, {})->places));
+        }
+        /* the postcode says where the address is, the town isn't needed */
+        if (!m_address) answerFirstLines(readings, true);
+    }
+
+    /** The first line of an address. The rest had the town, so without a postcode it can be anywhere. */
+    void answerFirstLines(const std::vector<QueryReading> &readings, bool has_postcode) {
         for (const QueryReading &reading : readings) {
-            if (!reading.is_first_line || !isNeeded(reading)) continue;
+            if (!reading.is_first_line || reading.postcode.has_value() != has_postcode || !isNeeded(reading)) continue;
             const std::size_t before = m_found.size();
             answer(reading);
-            /* the postcode says where the address is, the town isn't needed */
-            if (!reading.postcode) setSearchedText(before, firstLinesWith(m_request.text, reading.name.words));
+            if (!has_postcode) setSearchedText(before, firstLinesWith(m_request.text, reading.name.words));
         }
     }
 
     bool isNeeded(const QueryReading &reading) const {
         if (m_questions.stop().isDue()) return false;
         if (reading.leaves_words_out && (m_has_all_words || m_request.exact)) return false;
+        if (reading.is_corrected && m_request.exact) return false;
         /* was asked for already */
         if (reading.kind == Kind::Postcode) return true;
         return !m_is_answered;
@@ -343,7 +299,7 @@ class Search {
 
     /** This is what is asked for each reading, the readings are in the order of parse_query() */
     void answer(const QueryReading &reading) {
-        const std::optional<FoundPostcode> postcode = postcodeOf(reading);
+        const std::optional<FoundPostcode> postcode = m_finder.postcodeOf(reading);
         if (reading.postcode && !postcode) return;
         const GeoCoord center = postcode ? postcode->place.position : m_request.center;
         switch (reading.kind) {
@@ -357,7 +313,9 @@ class Search {
                 if (reading.name.isEmpty())
                     addHousesOf(reading, center);
                 else
-                    add(near(postcode, reading, named(reading, reading.name, matcherOf(reading.name), center)));
+                    add(PlaceFinder::near(
+                        postcode, reading,
+                        m_finder.named(reading, reading.name, m_finder.matcherOf(reading.name), center)));
                 break;
             case Kind::Category:
                 answerCategory(reading, postcode);
@@ -368,32 +326,13 @@ class Search {
         }
     }
 
-    /** The next town has the same streets and shops, perhaps even with the number. But the postcode says which one is
-     * meant. If there is nothing close to it, the postcode itself is a better result. */
-    static Candidates near(
-        const std::optional<FoundPostcode> &postcode, const QueryReading &reading, Candidates found) {
-        if (!postcode) return found;
-        const double limit = postcode->is_part               ? max_distance_from_place
-                             : reading.kind == Kind::Address ? max_distance_of_street
-                                                             : max_distance_of_name;
-        std::erase_if(found, [&](const Candidate &candidate) {
-            if (meters_between(postcode->place.position, candidate.place.position) > limit) return true;
-            if (!postcode->is_part) return false;
-            /* a part is for a large area, but it can be compared */
-            const QString &of_house = candidate.place.address.postal;
-            const QString own = QString(of_house.isEmpty() ? candidate.row->row.postcode : of_house).remove(u' ');
-            return !own.isEmpty() &&
-                   (own.size() != reading.postcode->length || !own.startsWith(postcode->code, Qt::CaseInsensitive));
-        });
-        return found;
-    }
-
     void answerName(const QueryReading &reading, const std::optional<FoundPostcode> &postcode) {
         const QueryWords all = allWordsOf(reading);
-        if (isTooShort(all)) return;
+        if (is_too_short(all)) return;
         const GeoCoord center = postcode ? postcode->place.position : m_request.center;
         /* most places know their town, so "tesco near swansea" is a single question */
-        Candidates found = near(postcode, reading, named(reading, all, matcherOf(all), center));
+        Candidates found =
+            PlaceFinder::near(postcode, reading, m_finder.named(reading, all, m_finder.matcherOf(all), center));
         const bool is_near = std::ranges::any_of(found, [](const Candidate &candidate) {
             return candidate.named.match.has_all_words && candidate.named.match.similarity >= min_similarity_near_place;
         });
@@ -406,7 +345,7 @@ class Search {
         }
         const std::optional<Center> place = centerOf(reading.place, true);
         if (!place) return;
-        found = named(reading, reading.name, matcherOf(reading.name), place->position);
+        found = m_finder.named(reading, reading.name, m_finder.matcherOf(reading.name), place->position);
         std::erase_if(found, [](const Candidate &candidate) { return candidate.rank.distance > max_distance_of_name; });
         add(std::move(found));
     }
@@ -427,124 +366,15 @@ class Search {
 
     /* --- what is found by its name */
 
-    NameMatcher matcherOf(const QueryWords &query) const { return {query, m_words}; }
     static QueryWords allWordsOf(const QueryReading &reading) {
         if (reading.place.isEmpty()) return reading.name;
         return {reading.name.words + reading.place.words, reading.place.last_is_open};
     }
 
-    void collectNamesOfCategories(const QueryReading &reading) {
-        if (!reading.place.isEmpty() && !reading.place_is_sure) m_tags_in_names += tagsOf(reading.categories);
-    }
-    QStringList tagsOf(const QStringList &categories) const {
-        QStringList ret;
-        for (const QString &id : categories) {
-            if (const SearchCategory *category = m_words.category(id)) ret += category->tags;
-        }
-        return ret;
-    }
-
-    /**
-     * @brief Find the streets of an address, the places of a category that have a name, or anything
-     *
-     * @param asked What the rows need to have
-     * @param matcher For the words that they should have, that can be more
-     * @param center The closer the better
-     */
-    Candidates named(
-        const QueryReading &reading, const QueryWords &asked, const NameMatcher &matcher, const GeoCoord &center,
-        double min = min_similarity) {
-        const bool is_address = reading.kind == Kind::Address, is_category = reading.kind == Kind::Category;
-        const QStringList tags = is_category ? tagsOf(reading.categories) : m_tags_in_names;
-        const PlaceQuestion question = to_question(asked, m_words, m_request.exact);
-        Candidates ret;
-        for (const MapRow &found :
-             m_questions.find(question, is_address ? std::optional(Type::Street) : std::nullopt, center)) {
-            const Row &row = found.row;
-            const bool has_tag = row.type == Type::Poi && tags.contains(row.tag);
-            if (is_category && !has_tag) continue;
-            const NameMatch match = matcher.match(namesOf(row), row.context);
-            if (match.similarity < min) continue;
-            Candidate candidate{
-                .row = &found,
-                .named = {
-                    .match = match,
-                    .type = row.type,
-                    .tag = row.tag,
-                    .distance = meters_between(center, row.position),
-                    .is_of_category = reading.kind == Kind::Name && has_tag}};
-            if (is_address) candidate.named.number = NamedResult::Number::Missing;
-            candidate.place.position = row.position;
-            candidate.place.name = nameOf(row, match.name);
-            candidate.has_numbers = row.has_numbers;
-            rank(candidate, reading);
-            ret.push_back(std::move(candidate));
-        }
-        if (is_address) findNumbers(ret, reading, center);
-        return ret;
-    }
-
-    static void rank(Candidate &candidate, const QueryReading &reading) {
-        candidate.rank = {
-            .score = score_of(reading, candidate.named),
-            .distance = candidate.named.distance.value_or(0),
-            .name = candidate.place.name,
-            .position = candidate.place.position,
-            .id = candidate.row ? candidate.row->row.id : 0};
-    }
-
-    /** The house itself instead of its street, if the map has it */
-    void findNumbers(Candidates &streets, const QueryReading &reading, const GeoCoord &center) {
-        std::ranges::sort(streets, comes_before, &Candidate::rank);
-        std::vector<const MapRow *> rows;
-        std::vector<Candidate *> with_numbers;
-        for (Candidate &street : streets) {
-            if (!street.has_numbers || rows.size() == max_streets_with_numbers) continue;
-            rows.push_back(street.row);
-            with_numbers.push_back(&street);
-        }
-        struct Best {
-            NumberFit fit = NumberFit::No;
-            double distance = 0;
-        };
-        std::vector<Best> best(rows.size());
-        for (const auto &[i, house] : m_questions.houses(rows)) {
-            const Best other{fitOf(house.number, reading.house_number), meters_between(center, house.position)};
-            if (other.fit == NumberFit::No ||
-                std::tuple(other.fit, -other.distance) <= std::tuple(best[i].fit, -best[i].distance))
-                continue;
-            best[i] = other;
-            setHouse(with_numbers[i]->place, house);
-            with_numbers[i]->named.number = NamedResult::Number::Found;
-            with_numbers[i]->named.distance = other.distance;
-        }
-        /* Nobody knows whether the others have the number */
-        std::set<const Candidate *> is_read;
-        if (!m_questions.stop().isDue()) {
-            for (const Candidate *street : with_numbers) {
-                const SearchedMap &map = *street->row->map;
-                if (!map.index->failed() && m_questions.isComplete(map)) is_read.insert(street);
-            }
-        }
-        for (Candidate &street : streets) {
-            const bool is_known = !street.has_numbers || is_read.contains(&street);
-            if (street.named.number == NamedResult::Number::Missing && is_known)
-                street.place.missing_number = reading.house_number;
-            rank(street, reading);
-        }
-    }
-    static void setHouse(FoundPlace &place, const PlaceIndex::House &house) {
-        place.kind = FoundPlace::Kind::House;
-        place.position = house.position;
-        place.approximate = house.estimated;
-        place.address.house_number = house.number;
-        place.address.postal = house.postcode;
-    }
-
     /** "shell garage"
      * @return Whether there is one that is really called like this */
     bool addNamesInCategory(const QueryReading &reading, const GeoCoord &center) {
-        Candidates found = named(reading, reading.place, matcherOf(reading.place), center);
+        Candidates found = m_finder.named(reading, reading.place, m_finder.matcherOf(reading.place), center);
         const bool ret = std::ranges::any_of(found, [](const Candidate &candidate) {
             return candidate.named.match.similarity >= min_similarity_of_place;
         });
@@ -556,6 +386,8 @@ class Search {
         for (Candidate &candidate : found) {
             if (candidate.named.match.has_all_words) {
                 m_has_all_words = true;
+                m_named++;
+                m_similarity = std::max(m_similarity, candidate.named.match.similarity);
                 /* "7 trees" isn't the house in the street "High Trees" */
                 m_is_answered |= candidate.named.number == NamedResult::Number::Found &&
                                  candidate.named.match.similarity >= same_name;
@@ -565,10 +397,10 @@ class Search {
     }
 
     /** They aren't in any map */
-    void addSavedPlaces(const std::vector<QueryReading> &readings) {
-        const auto name = std::ranges::find(readings, Kind::Name, &QueryReading::kind);
-        if (name == readings.end() || m_request.saved.isEmpty()) return;
-        const NameMatcher matcher = matcherOf(allWordsOf(*name));
+    void addSavedPlaces() {
+        const auto name = std::ranges::find(m_readings, Kind::Name, &QueryReading::kind);
+        if (name == m_readings.end() || m_request.saved.isEmpty()) return;
+        const NameMatcher matcher = m_finder.matcherOf(allWordsOf(*name));
         const PlaceQuestion exact = to_question(allWordsOf(*name), m_words, true);
         std::size_t count = 0;
         for (qsizetype i = 0; i < m_request.saved.size() && count < max_saved; i++) {
@@ -577,14 +409,18 @@ class Search {
             candidate.named.match = matcher.match({saved.label});
             candidate.named.type = Type::Poi;
             if (!candidate.named.match.is_all_in_name) continue;
-            if (m_request.exact && !hasWords(normalised_words(saved.label), exact)) continue;
+            const bool has_words = hasWords(normalised_words(saved.label), exact);
+            if (m_request.exact && !has_words) continue;
             candidate.named.distance = meters_between(m_request.center, saved.geo);
             candidate.place.kind = FoundPlace::Kind::Saved;
             candidate.place.name = saved.label;
             candidate.place.position = saved.geo;
             candidate.place.saved = static_cast<int>(i);
-            rank(candidate, *name);
+            PlaceFinder::rank(candidate, *name);
             m_found.push_back(std::move(candidate));
+            m_has_saved_place = true;
+            /* "swnasea" can also be the city, and not only "Mum Swansea" */
+            m_has_all_words |= has_words;
             count++;
         }
     }
@@ -604,7 +440,7 @@ class Search {
 
     /** Take a row instead of `best` if it is more likely the place with the words of the matcher */
     void improve(std::optional<Center> &best, const Row &row, const NameMatcher &matcher) const {
-        const NameMatch match = matcher.match(namesOf(row), row.context);
+        const NameMatch match = matcher.match(names_of(row), row.context);
         if (match.similarity < min_similarity_of_place) return;
         const NamedResult result{
             .match = match,
@@ -615,11 +451,7 @@ class Search {
             match.is_all_in_name, match.similarity >= same_name, is_well_known(row.type, row.tag),
             score_of({}, result));
         if (best && rank <= best->rank) return;
-        best = Center{row.position, nameOf(row, match.name), {0, row.type == Type::Place, match.similarity}, rank};
-    }
-
-    const MapRows &rowsWith(const QueryWords &words, std::optional<Type> type = {}) {
-        return m_questions.find(to_question(words, m_words, m_request.exact), type, m_request.center);
+        best = Center{row.position, name_of(row, match.name), {0, row.type == Type::Place, match.similarity}, rank};
     }
 
     /** @return A town with exactly this name. Nothing else with it is more likely, so nothing else has to be asked. */
@@ -627,10 +459,10 @@ class Search {
         static const QStringList large = {
             QStringLiteral("place=city"), QStringLiteral("place=town"), QStringLiteral("place=village"),
             QStringLiteral("place=suburb")};
-        if (isTooShort(place)) return std::nullopt;
-        const NameMatcher matcher = matcherOf(place);
+        if (is_too_short(place)) return std::nullopt;
+        const NameMatcher matcher = m_finder.matcherOf(place);
         std::optional<Center> ret;
-        for (const MapRow &found : rowsWith(place, Type::Place)) {
+        for (const MapRow &found : m_finder.rowsWith(place, Type::Place)) {
             if (large.contains(found.row.tag)) improve(ret, found.row, matcher);
         }
         return ret && ret->place.similarity >= same_name && std::get<0>(ret->rank) ? ret : std::nullopt;
@@ -642,12 +474,12 @@ class Search {
             if (const auto closest = closestOfKind(place)) return closest;
         }
         if (const auto town = townOf(place)) return town;
-        if (isTooShort(place)) return std::nullopt;
-        const NameMatcher matcher = matcherOf(place);
+        if (is_too_short(place)) return std::nullopt;
+        const NameMatcher matcher = m_finder.matcherOf(place);
         std::optional<Center> ret;
         /* there can be too many others with the words of a village */
-        for (const MapRow &found : rowsWith(place, Type::Place)) improve(ret, found.row, matcher);
-        for (const MapRow &found : rowsWith(place)) improve(ret, found.row, matcher);
+        for (const MapRow &found : m_finder.rowsWith(place, Type::Place)) improve(ret, found.row, matcher);
+        for (const MapRow &found : m_finder.rowsWith(place)) improve(ret, found.row, matcher);
         return ret || !is_sure ? ret : closestOfKindIn(place);
     }
 
@@ -673,10 +505,10 @@ class Search {
     /** @param words What the user calls it. Most car parks have no name, and without any it would be "near me". */
     std::optional<Center> closestOf(
         const QStringList &categories, const GeoCoord &center, double distance, const QStringList &words) {
-        const MapRows &rows =
-            m_questions.nearest({.center = center, .distance = distance, .tags = tagsOf(categories), .limit = 1});
+        const MapRows &rows = m_questions.nearest(
+            {.center = center, .distance = distance, .tags = m_finder.tagsOf(categories), .limit = 1});
         if (rows.empty()) return std::nullopt;
-        const QString name = nameOf(rows.front().row);
+        const QString name = name_of(rows.front().row);
         return Center{rows.front().row.position, name.isEmpty() ? words.join(u' ') : name};
     }
 
@@ -688,38 +520,26 @@ class Search {
         const MapRows &rows = m_questions.nearest(
             {.center = center.position,
              .distance = is_near_place ? max_distance_from_place : max_distance_of_category,
-             .tags = tagsOf(reading.categories),
+             .tags = m_finder.tagsOf(reading.categories),
              .limit = limit});
         if (rows.empty()) return;
         m_categories.push_back({reading.categories, center.name, center.position});
+        if (m_categories.size() == 1) {
+            m_similarity_of_center = center.place.similarity;
+            m_has_vague_category = !reading.place_is_sure && center.place.similarity < same_name;
+        }
         int position = 0;
         for (const MapRow &found : rows) {
             Candidate candidate{.row = &found, .category = static_cast<int>(m_categories.size()) - 1};
-            candidate.place.name = nameOf(found.row);
+            candidate.place.name = name_of(found.row);
             candidate.place.position = found.row.position;
             candidate.named.distance = meters_between(center.position, found.row.position);
-            rank(candidate, reading);
+            PlaceFinder::rank(candidate, reading);
             candidate.rank.score = score_in_category(reading, position++, center.place);
             m_found.push_back(std::move(candidate));
         }
         if (!reading.is_unlikely && !reading.is_corrected) m_has_all_words = true;
         if (reading.place_is_sure && is_near_place && !reading.is_corrected) m_is_answered = true;
-    }
-
-    /** @return Nothing if the text has none, or if no map has it or one that begins like it */
-    std::optional<FoundPostcode> postcodeOf(const QueryReading &reading) {
-        if (!reading.postcode) return std::nullopt;
-        if (m_postcode && m_postcode->first == *reading.postcode) return m_postcode->second;
-        const auto &[code, length] = *reading.postcode;
-        /* the last letters are for a few houses. If they are missing in the map, the others are close enough. */
-        const qsizetype shortest = code.size() < length ? code.size() : std::max<qsizetype>(code.size() - 2, 1);
-        std::optional<FoundPostcode> ret;
-        for (qsizetype size = code.size(); size >= shortest && !ret; size--) {
-            if (auto found = m_questions.postcode(code.first(size), length))
-                ret = {std::move(*found), code.first(size), size < length};
-        }
-        m_postcode = {*reading.postcode, ret};
-        return ret;
     }
 
     void addPostcode(const QueryReading &reading, const FoundPostcode &postcode) {
@@ -732,7 +552,7 @@ class Search {
         candidate.place.address.town = postcode.place.town;
         if (!postcode.is_part) candidate.place.address.postal = postcode.place.name;
         candidate.place.context = contextOf(postcode.place.district, postcode.place.town, postcode.place.county);
-        rank(candidate, reading);
+        PlaceFinder::rank(candidate, reading);
         candidate.rank.score = score_of_postcode(reading);
         m_found.push_back(std::move(candidate));
         /* no name has the words of a whole one */
@@ -746,13 +566,13 @@ class Search {
             streets.push_back(&street);
         for (const auto &[i, house] : m_questions.houses(streets)) {
             if (QString(house.postcode).remove(u' ').compare(reading.postcode->code, Qt::CaseInsensitive) != 0 ||
-                fitOf(house.number, reading.house_number) == NumberFit::No)
+                fit_of_number(house.number, reading.house_number) == NumberFit::No)
                 continue;
             Candidate candidate{.row = streets[i], .has_numbers = true};
-            setHouse(candidate.place, house);
-            candidate.place.name = nameOf(streets[i]->row);
+            PlaceFinder::setHouse(candidate.place, house);
+            candidate.place.name = name_of(streets[i]->row);
             candidate.named.distance = meters_between(center, house.position);
-            rank(candidate, reading);
+            PlaceFinder::rank(candidate, reading);
             candidate.rank.score = score_of_postcode(reading);
             m_found.push_back(std::move(candidate));
             m_has_all_words = true;
@@ -768,111 +588,223 @@ class Search {
         m_found.push_back(std::move(candidate));
     }
 
-    /* --- a shop and where it is */
+    /* --- typing errors */
 
-    /**
-     * @brief Look for a shop at one of some streets or houses, the best ones are the first
-     *
-     * An index has the shops only with their town, so nothing has the words of both.
-     *
-     * @return The ones that have the first of these addresses that any has. Otherwise the ones that are only close to
-     * one of them.
-     */
-    Candidates shopsAt(const Candidates &places, const QueryWords &shop) {
-        if (isTooShort(shop)) return {};
-        const NameMatcher matcher = matcherOf(shop);
-        Candidates close;
-        std::vector<GeoCoord> asked;
-        for (const Candidate &place : places) {
-            const GeoCoord center = place.place.position;
-            if (std::ranges::any_of(
-                    asked, [&](const GeoCoord &other) { return meters_between(center, other) < same_street_in_town; }))
-                continue;
-            if (asked.size() == max_streets_with_shops) break;
-            asked.push_back(center);
-            /* a chain can have hundreds of them, so they have to be asked for around the street */
-            Candidates found =
-                named({.kind = Kind::Name, .name = shop}, shop, matcher, center, min_similarity_near_place);
-            std::erase_if(found, [&](const Candidate &candidate) {
-                return candidate.named.type != Type::Poi || candidate.rank.distance > max_distance_of_where;
-            });
-            Candidates there;
-            std::ranges::copy_if(
-                found, std::back_inserter(there), [&](const Candidate &candidate) { return isAt(candidate, place); });
-            if (!there.empty()) return there;
-            /* the address doesn't confirm these */
-            std::erase_if(found, [](const Candidate &candidate) {
-                return candidate.named.match.similarity < min_similarity_of_place;
-            });
-            if (close.empty()) close = std::move(found);
-        }
-        return close;
-    }
-    /** Whether a shop is in a house or a street, as far as the map knows. It has to be close to it already. */
-    bool isAt(const Candidate &shop, const Candidate &place) const {
-        if (place.place.kind == FoundPlace::Kind::House)
-            return meters_between(shop.place.position, place.place.position) <= max_distance_of_house;
-        const QStringList street = normalised_words(shop.row->row.street);
-        return std::ranges::any_of(
-            place.row->row.names, [&](const QString &name) { return isSameName(street, normalised_words(name)); });
-    }
+    /** @brief Another text that has something with all of its words */
+    struct Correction {
+        CorrectedText text;
+        int score = 0; /**< Of the best row for it */
+    };
 
-    /** "Costa, 53 High Street, Porthmadog", or the name of a house before its address */
-    void addAddressBehindName() {
-        const auto lineEnd = [](QStringView text) { return std::ranges::find_if(text, is_between_lines); };
-        QStringView address = m_text;
-        for (int i = 0; i < max_lines_before_address; i++) {
-            const auto end = lineEnd(address);
-            if (end == address.end()) return;
-            address = address.sliced(end - address.begin() + 1);
-            for (const QueryReading &reading : parse_query(address, m_words)) {
-                const Candidates streets = streetsOf(reading);
-                if (streets.empty()) continue;
-                const QueryWords name{normalised_words(m_text.first(lineEnd(m_text) - m_text.begin()))};
-                if (addShopsIn(streets, name)) return;
-                /* The first line can also be the town with a typing error: "Porthmadgo, High Street 53" */
-                const std::size_t before = m_found.size();
-                add(streetsWith(reading, matcherOf({normalised_words(m_text)}), 0.01));
-                setSearchedText(before, address.toString().simplified());
-                m_has_all_words = true; /* the name alone could be anywhere */
-                return;
+    /** Search for the texts that the user could have meant */
+    void correct() {
+        if (m_questions.stop().isDue() || !canHaveErrors()) return;
+        /* "Carmathen Close" is an error in the map. Who only types "carmathen" wants to go to Carmarthen. */
+        const bool is_rare =
+            m_categories.empty() && m_named > 0 && m_named < max_rare_results && m_similarity < similar_name;
+        /* "conway castle" isn't about the castles around the Conway Road, if there is a Conwy Castle */
+        const bool is_vague = m_named == 0 && m_has_vague_category;
+        if (!is_rare && !is_vague && (m_has_all_words || !m_categories.empty())) return;
+        const std::vector<std::shared_ptr<const Vocabulary>> lists = vocabularies();
+        if (lists.empty()) return;
+        const Spelling spelling(lists, m_words, m_questions.stop());
+        if (is_rare) return addSimilarPlaces(spelling);
+        const double min = is_vague ? same_name : min_similarity;
+        if (findCorrected(spelling, Spelling::Which::Unknown, min)) return;
+
+        const auto name = std::ranges::find(m_readings, Kind::Name, &QueryReading::kind);
+        if (name != m_readings.end() && !is_vague) {
+            const QueryWords all = allWordsOf(*name);
+            if (addWhatAndWhere(*name, all)) return;
+            /* The words are only together in the text: "tesco westen avenue" */
+            if (const auto changes = spelling.mostLikely(all); !changes.empty()) {
+                m_likely_text = Spelling::apply(m_request.text, all, changes, nullptr);
+                Attempt attempt(*this, *m_likely_text);
+                attempt.search->findAllWords();
+                if (!attempt.search->m_has_all_words && name->kind == Kind::Name) attempt.search->addWhatAndWhere();
+                if (attempt.isGood()) return take(attempt);
+                if (attempt.search->m_has_all_words) m_likely_text.reset();
             }
         }
+        /* If a map couldn't be asked, it can be the one that has all of the words */
+        if (std::ranges::all_of(m_maps, [this](const SearchedMap &map) {
+                return !map.index->failed() && !m_questions.isLeftOut(map) && m_questions.isComplete(map);
+            }))
+            findCorrected(spelling, Spelling::Which::All, min);
     }
-    bool addShopsIn(const Candidates &streets, const QueryWords &name) {
-        Candidates shops = shopsAt(streets, name);
-        const auto isThere = [&](const Candidate &shop) {
-            return std::ranges::any_of(streets, [&](const Candidate &street) { return isAt(shop, street); });
+
+    /** Numbers and short words are never corrected, then the words of the maps aren't needed */
+    bool canHaveErrors() const {
+        return std::ranges::any_of(m_readings, [&](const QueryReading &reading) {
+            const QStringList words = allWordsOf(reading).words;
+            return allowed_errors(words.join(QString())) > 0 ||
+                   std::ranges::any_of(words, [](const QString &word) { return allowed_errors(word) > 0; });
+        });
+    }
+
+    /** @return The lists of the maps that can be read */
+    std::vector<std::shared_ptr<const Vocabulary>> vocabularies() {
+        const auto start = SearchStop::Clock::now();
+        const SearchStop stop = m_questions.stop().onlyCanceled().within(max_time_for_vocabulary);
+        std::vector<std::shared_ptr<const Vocabulary>> ret;
+        for (const SearchedMap &map : m_maps) {
+            if (map.index->failed()) continue;
+            if (auto words = map.vocabulary ? map.vocabulary(stop) : Vocabulary::read(*map.index, stop))
+                ret.push_back(std::move(words));
+            else
+                m_lacks_vocabulary = true;
+        }
+        m_questions.addTime(SearchStop::Clock::now() - start);
+        return ret;
+    }
+
+    /** @brief The search for a corrected text */
+    struct Attempt {
+        CorrectedText text;
+        TextRequest request;
+        std::unique_ptr<Search> search; /**< A class can't have itself as a member */
+
+        Attempt(const Search &parent, CorrectedText corrected)
+            : text(std::move(corrected)),
+              request{.text = text.text, .center = parent.m_request.center, .limit = parent.m_request.limit},
+              search(std::make_unique<Search>(request, parent.m_maps, parent.m_words, parent.m_questions)) {}
+
+        /** Whether there is something with all words. "hotels in birmingham" aren't the ones around Billingham
+         * Crescent: the place of a category isn't in the list, so nobody would see that it is only a similar one. */
+        bool isGood() const {
+            return search->m_has_all_words && (search->m_named > 0 || search->m_similarity_of_center >= similar_name);
+        }
+    };
+    /** Use what was found for a corrected text */
+    void take(Attempt &attempt) {
+        for (Candidate &candidate : attempt.search->m_found) {
+            candidate.rank.score = score_with_errors(candidate.rank.score, attempt.text.penalty);
+            if (candidate.searched_text.isEmpty()) candidate.searched_text = attempt.text.text;
+            if (candidate.category >= 0) candidate.category += static_cast<int>(m_categories.size());
+            m_found.push_back(std::move(candidate));
+        }
+        std::ranges::move(attempt.search->m_categories, std::back_inserter(m_categories));
+        m_has_all_words |= attempt.search->m_has_all_words;
+    }
+
+    /** Nobody can tell a rare name from an error in the map. So only a town can be before what was typed. A village
+     * comes behind it, and other things aren't there at all: "breach" isn't a beach, and "playgroup" isn't a
+     * playground. */
+    void addSimilarPlaces(const Spelling &spelling) {
+        const auto isPlace = [](const Candidate &candidate) {
+            return candidate.named.type == Type::Place && candidate.named.match.similarity >= same_name;
         };
-        /* the ones that are only close have another address */
-        if (shops.empty() || !isThere(shops.front())) return false;
-        add(std::move(shops));
-        return true;
+        const auto isTown = [&](const Candidate &candidate) {
+            return isPlace(candidate) && (candidate.named.tag == QLatin1StringView("place=city") ||
+                                          candidate.named.tag == QLatin1StringView("place=town"));
+        };
+        const auto score = [](const Candidate &candidate) { return candidate.rank.score; };
+        const int worst = std::ranges::min(m_found | std::views::transform(score));
+        for (Correction &correction : correctionsFor(spelling, Spelling::Which::Rare)) {
+            if (m_questions.stop().isDue()) return;
+            Attempt attempt(*this, std::move(correction.text));
+            attempt.search->findAllWords();
+            Candidates &found = attempt.search->m_found;
+            /* with a town, what is in it is worth to be shown as well */
+            if (std::ranges::none_of(found, isTown)) std::erase_if(found, std::not_fn(isPlace));
+            const auto others = std::ranges::partition(found, isTown);
+            if (!others.empty()) {
+                const int too_good = std::ranges::max(others | std::views::transform(score)) - worst + 1;
+                for (Candidate &candidate : others) candidate.rank.score -= std::max(too_good, 0);
+            }
+            take(attempt);
+        }
     }
-    /** @return The houses or streets that are really meant by an address, the best ones first */
-    Candidates streetsOf(const QueryReading &reading) {
-        const bool is_name = reading.kind == Kind::Name && reading.place.isEmpty();
-        if (reading.is_first_line || !(is_name || reading.kind == Kind::Address) || isTooShort(reading.name)) return {};
-        /* without a number it has to be called like this, "Oxford" isn't the Oxford Street */
-        Candidates ret = streetsWith(reading, matcherOf(reading.name), is_name ? same_name : min_similarity_of_place);
-        std::erase_if(ret, [](const Candidate &candidate) { return !candidate.named.match.has_all_words; });
-        std::ranges::sort(ret, comes_before, &Candidate::rank);
+
+    /**
+     * @param min How similar the best name has to be to the corrected text
+     * @return Whether there is something
+     */
+    bool findCorrected(const Spelling &spelling, Spelling::Which which, double min) {
+        bool ret = false;
+        for (Correction &correction : correctionsFor(spelling, which)) {
+            if (m_questions.stop().isDue()) break;
+            Attempt attempt(*this, std::move(correction.text));
+            attempt.search->findAllWords();
+            if (!attempt.isGood() || (min > min_similarity && attempt.search->m_similarity < min)) continue;
+            take(attempt);
+            ret = true;
+        }
         return ret;
     }
-    Candidates streetsWith(const QueryReading &reading, const NameMatcher &matcher, double min) {
-        const std::optional<FoundPostcode> postcode = postcodeOf(reading);
-        if (reading.postcode && !postcode) return {};
+
+    /** @return The best ones first, not more than #max_corrections. For each of them something has all words. */
+    std::vector<Correction> correctionsFor(const Spelling &spelling, Spelling::Which which) {
+        std::vector<Correction> corrections;
+        for (const QueryReading &reading : m_readings) {
+            if (m_questions.stop().isDue()) return {};
+            if (reading.kind == Kind::Coordinates || reading.kind == Kind::Postcode || reading.leaves_words_out ||
+                reading.is_corrected)
+                continue;
+            collectCorrections(corrections, spelling, reading, which);
+        }
+        std::ranges::sort(corrections, [](const Correction &a, const Correction &b) {
+            return std::tuple(-a.score, QStringView(a.text.text)) < std::tuple(-b.score, QStringView(b.text.text));
+        });
+        if (corrections.size() > max_corrections)
+            corrections.erase(corrections.begin() + static_cast<std::ptrdiff_t>(max_corrections), corrections.end());
+        return corrections;
+    }
+
+    void collectCorrections(
+        std::vector<Correction> &corrections, const Spelling &spelling, const QueryReading &reading,
+        Spelling::Which which) {
+        const QueryWords query = reading.kind == Kind::Category ? reading.place : allWordsOf(reading);
+        const std::optional<Spelling::Question> question = spelling.question(query, which);
+        const std::optional<FoundPostcode> postcode = m_finder.postcodeOf(reading);
+        if (!question || (reading.postcode && !postcode)) return;
         const GeoCoord center = postcode ? postcode->place.position : m_request.center;
-        Candidates ret = near(postcode, reading, named(reading, reading.name, matcher, center, min));
-        std::erase_if(ret, [](const Candidate &candidate) { return candidate.named.type != Type::Street; });
-        return ret;
+        const auto type = reading.kind == Kind::Address ? std::optional(Type::Street) : std::nullopt;
+        std::map<QStringList, NameMatcher> matchers;
+        for (const MapRow &found : m_questions.find(question->question, type, center)) {
+            const Row &row = found.row;
+            const std::vector<Spelling::Change> changes = spelling.changesFor(*question, query, row);
+            if (changes.empty()) continue;
+            /* the wrong town, and nobody would see it: "hotels in berlin" aren't in Bedlinog */
+            if (reading.kind == Kind::Category && std::ranges::any_of(changes, &Spelling::Change::is_longer)) continue;
+            const QueryWords words = Spelling::apply(query, changes);
+            const NameMatcher &matcher = matchers.try_emplace(words.words, words, m_words).first->second;
+            const NamedResult named{
+                .match = matcher.match(names_of(row), row.context),
+                .type = row.type,
+                .tag = row.tag,
+                .distance = meters_between(center, row.position)};
+            if (named.match.similarity < min_similarity) continue;
+            CorrectedText text = Spelling::apply(m_request.text, query, changes, &row);
+            const int score = score_with_errors(score_of({}, named), text.penalty);
+            const auto same = std::ranges::find_if(corrections, [&](const Correction &other) {
+                return other.text.text.compare(text.text, Qt::CaseInsensitive) == 0;
+            });
+            if (same == corrections.end())
+                corrections.push_back({std::move(text), score});
+            else if (score > same->score)
+                *same = {std::move(text), score};
+        }
     }
 
     /* --- nothing has all words */
 
     /** An empty list is the worst answer. PlaceResults::corrected_text tells what was searched instead. */
-    void leaveWordsOut(const std::vector<QueryReading> &readings) {
-        for (const QueryReading &reading : readings) {
+    void findSomeWords() {
+        if (m_likely_text) {
+            Attempt attempt(*this, *std::exchange(m_likely_text, {}));
+            attempt.search->findAllWords();
+            attempt.search->findSomeWords();
+            if (!attempt.search->m_found.empty()) return take(attempt);
+        }
+        if (m_address) {
+            const std::size_t before = m_found.size();
+            add(std::move(m_address->places));
+            setSearchedText(before, m_address->address);
+            return;
+        }
+        answerFirstLines(m_readings, false);
+        for (const QueryReading &reading : m_readings) {
             if (m_questions.stop().isDue() || !m_found.empty()) return;
             if (reading.postcode) continue;
             if (reading.kind == Kind::Category && !reading.is_unlikely)
@@ -882,32 +814,39 @@ class Search {
         }
     }
 
+    /** "tesco extra western avenue", see ShopSearch */
+    bool addWhatAndWhere(const QueryReading &reading, const QueryWords &all) {
+        auto found = ShopSearch(m_finder).whatAndWhere(reading, all);
+        if (!found) return false;
+        const std::size_t before = m_found.size();
+        add(std::move(found->places));
+        if (!found->left_out.isEmpty()) setLeftOut(before, found->left_out);
+        return true;
+    }
+    void addWhatAndWhere() {
+        const auto name = std::ranges::find(m_readings, Kind::Name, &QueryReading::kind);
+        if (name != m_readings.end()) addWhatAndWhere(*name, allWordsOf(*name));
+    }
+
     /** @return All ways to leave out one word */
-    std::vector<Part> partsOf(const QueryWords &all) const {
-        std::vector<Part> ret;
+    std::vector<PartOfWords> partsOf(const QueryWords &all) const {
+        std::vector<PartOfWords> ret;
         for (qsizetype i = 0; i < std::min(all.words.size(), max_words_to_leave_out) && all.words.size() > 1; i++) {
             if (m_words.small_words.contains(all.words[i])) continue;
-            ret.push_back(partOf(all, 0, i));
-            const Part end = partOf(all, i + 1, all.words.size());
+            ret.push_back(part_of(all, 0, i));
+            const PartOfWords end = part_of(all, i + 1, all.words.size());
             ret.back().words.words += end.words.words;
             ret.back().words.last_is_open = end.words.last_is_open;
             ret.back().left_out = {all.words[i]};
         }
         return ret;
     }
-    static Part partOf(const QueryWords &all, qsizetype begin, qsizetype end) {
-        const bool is_end = end == all.words.size() && begin < end;
-        return {
-            {all.words.sliced(begin, end - begin), all.last_is_open && is_end},
-            all.words.first(begin) + all.words.sliced(end)};
-    }
-
     void leaveOutOfPlace(const QueryReading &reading) {
         /* The place has all words that are left, so the longer they are the better: "mount snowdon" is Snowdon and not
          * a village called Mount. */
         std::optional<Center> best;
         QStringList left_out;
-        for (const Part &part : partsOf(reading.place)) {
+        for (const PartOfWords &part : partsOf(reading.place)) {
             const bool is_longer = !best || part.left_out.front().size() < left_out.front().size();
             if (!is_longer && part.left_out.front().size() > left_out.front().size()) continue;
             const std::optional<Center> center = centerOf(part.words, false);
@@ -922,30 +861,29 @@ class Search {
             best = Center{m_request.center, {}};
         }
         addClosest(shorter, *best);
-        setLeftOut(left_out);
+        setLeftOut(0, left_out);
     }
 
     void leaveOutOfName(const QueryReading &reading) {
         const QueryWords all = allWordsOf(reading);
-        if (reading.kind == Kind::Name && addWhatAndWhere(reading, all)) return;
         if (useBest(reading, all, partsOf(all))) return;
         /* the longest beginning or end that is something */
         for (qsizetype size = std::min(all.words.size() - 2, max_words_to_leave_out); size > 0; size--) {
-            if (useBest(reading, all, {partOf(all, 0, size), partOf(all, all.words.size() - size, all.words.size())}))
+            if (useBest(reading, all, {part_of(all, 0, size), part_of(all, all.words.size() - size, all.words.size())}))
                 return;
         }
     }
 
     /** @brief Take the results of the part whose best one fits best to all words
      * @return Whether there are any */
-    bool useBest(const QueryReading &reading, const QueryWords &all, const std::vector<Part> &parts) {
-        const NameMatcher matcher = matcherOf(all);
+    bool useBest(const QueryReading &reading, const QueryWords &all, const std::vector<PartOfWords> &parts) {
+        const NameMatcher matcher = m_finder.matcherOf(all);
         Candidates best;
         QStringList left_out;
-        for (const Part &part : parts) {
-            if (isTooShort(part.words)) continue;
+        for (const PartOfWords &part : parts) {
+            if (is_too_short(part.words)) continue;
             /* they lack a word, so they can't be that similar */
-            Candidates found = named(reading, part.words, matcher, m_request.center, 0.01);
+            Candidates found = m_finder.named(reading, part.words, matcher, m_request.center, any_similarity);
             if (found.empty()) continue;
             std::ranges::sort(found, comes_before, &Candidate::rank);
             if (!best.empty() && !comes_before(found.front().rank, best.front().rank)) continue;
@@ -954,54 +892,23 @@ class Search {
         }
         if (best.empty()) return false;
         add(std::move(best));
-        setLeftOut(left_out);
+        setLeftOut(0, left_out);
         return true;
     }
 
     /** @param first The first one of #m_found that this is for */
     void setSearchedText(std::size_t first, const QString &text) {
-        for (Candidate &candidate : m_found | std::views::drop(first)) candidate.searched_text = text;
-    }
-    void setLeftOut(const QStringList &words) { setSearchedText(0, withoutWords(m_request.text, words, m_words)); }
-
-    /** "tesco extra western avenue". Both have to be called like that, otherwise there would nearly always be
-     * something.
-     * @return Whether there is one */
-    bool addWhatAndWhere(const QueryReading &reading, const QueryWords &all) {
-        for (qsizetype i = 1; i < std::min(all.words.size(), max_words_to_leave_out); i++) {
-            const QueryWords begin = partOf(all, 0, i).words, end = partOf(all, i, all.words.size()).words;
-            if (isTooShort(begin) || isTooShort(end)) continue;
-            /* the longer one is the one that is more likely missing, then the other one isn't needed */
-            const bool is_begin_longer = begin.words.size() > end.words.size();
-            if (rowsWith(is_begin_longer ? begin : end).empty() || rowsWith(is_begin_longer ? end : begin).empty())
-                continue;
-            if (addAtStreet(reading, begin, end) || addAtStreet(reading, end, begin)) return true;
+        for (Candidate &candidate : m_found | std::views::drop(first)) {
+            candidate.searched_text = text;
+            candidate.leaves_words_out = true;
         }
-        return false;
     }
-    bool addAtStreet(const QueryReading &reading, const QueryWords &what, const QueryWords &where) {
-        Candidates streets = named(reading, where, matcherOf(where), m_request.center, same_name);
-        std::erase_if(streets, [](const Candidate &candidate) { return candidate.named.type != Type::Street; });
-        std::ranges::sort(streets, comes_before, &Candidate::rank);
-        if (addShopsIn(streets, what)) return true;
-        Candidates found = shopsAt(streets, what);
-        if (found.empty()) return false;
-        add(std::move(found));
-        /* That it is in this street is only assumed, so the user has to see it */
-        setLeftOut(where.words);
-        return true;
+    void setLeftOut(std::size_t first, const QStringList &words) {
+        setSearchedText(first, withoutWords(m_request.text, words, m_words));
     }
 
     /* --- what the user gets */
 
-    static QStringList namesOf(const Row &row) {
-        return row.brand.isEmpty() ? row.names : row.names + QStringList(row.brand);
-    }
-    /** @param index In namesOf(). The brand is only a name if there is no other one. */
-    static QString nameOf(const Row &row, int index = 0) {
-        if (row.names.isEmpty()) return row.brand.isEmpty() ? row.operated_by : row.brand;
-        return row.names.value(index, row.names.front());
-    }
     static QString contextOf(const QString &district, const QString &town, const QString &county) {
         QStringList ret = {district, town};
         /* a village can be anywhere */
@@ -1023,30 +930,25 @@ class Search {
         }
         return ret;
     }
-    /** Whether two names are the same, however they are abbreviated */
-    bool isSameName(const QStringList &a, const QStringList &b) const {
-        return !a.isEmpty() && std::ranges::equal(a, b, [&](const QString &word, const QString &other) {
-            if (word == other) return true;
-            const std::vector<PlaceIndex::Word> alternatives = m_words.alternatives(word);
-            return std::ranges::find(alternatives, other, &PlaceIndex::Word::text) != alternatives.end();
-        });
-    }
-
     /** @brief Whether the user would take two results for the same place */
     bool isSame(const Candidate &a, const Candidate &b) const {
-        if (!a.row || !b.row) return false;
+        if (!a.row || !b.row) /* a postcode that was found again for the corrected text */
+            return !a.row && !b.row && a.place.kind == b.place.kind && a.place.name == b.place.name &&
+                   a.place.position == b.place.position && a.place.saved == b.place.saved;
         const Row &row = a.row->row, &other = b.row->row;
         const bool is_same_map = a.row->map == b.row->map;
         if (is_same_map && row.id == other.id) return true;
         if (row.type != other.type) return false;
         const double distance = meters_between(row.position, other.position);
         if (row.type == Type::Poi)
-            return distance <= same_poi && row.tag == other.tag && isSameName(a.names.front(), b.names.front());
+            return distance <= same_poi && row.tag == other.tag &&
+                   m_finder.isSameName(a.names.front(), b.names.front());
         if (row.type != Type::Street) return false;
         const bool is_same_town = is_same_map && row.town_id == other.town_id;
         if (distance > (is_same_town ? same_street_in_town : same_street)) return false;
         const auto hasName = [&](const Candidate &street, const QStringList &name) {
-            return std::ranges::any_of(street.names, [&](const QStringList &one) { return isSameName(one, name); });
+            return std::ranges::any_of(
+                street.names, [&](const QStringList &one) { return m_finder.isSameName(one, name); });
         };
         return hasName(a, b.names.front()) || hasName(b, a.names.front());
     }
@@ -1054,6 +956,7 @@ class Search {
     /** A street has several rows, one of them can be a short piece with another spelling: "Great Darkgate St." The
      * position and everything else is the one of the most important row, but a house is better than any street. */
     static void merge(Candidate &shown, const Candidate &same) {
+        if (!shown.row || !same.row) return;
         shown.has_numbers |= same.has_numbers;
         const auto isStreet = [](const Candidate &candidate) {
             return candidate.row->row.type == Type::Street && candidate.place.kind != FoundPlace::Kind::House;
@@ -1081,8 +984,11 @@ class Search {
         for (Candidate &candidate : best) ret.places.push_back(toPlace(candidate));
         if (!best.empty() && best.front().category >= 0)
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
-        if (!best.empty()) ret.corrected_text = best.front().searched_text;
-        ret.is_complete = !m_questions.stop().isDue();
+        if (!best.empty()) {
+            ret.corrected_text = best.front().searched_text;
+            ret.leaves_words_out = best.front().leaves_words_out;
+        }
+        ret.is_complete = !m_questions.stop().isDue() && !m_lacks_vocabulary;
         for (const SearchedMap &map : m_maps) {
             const bool has_failed = map.index->failed() || m_questions.isLeftOut(map);
             (has_failed ? ret.failed : ret.searched) += map.name;
@@ -1139,5 +1045,6 @@ class Search {
 
 PlaceResults find_places(
     const TextRequest &request, std::span<const SearchedMap> maps, const SearchWords &words, const SearchStop &stop) {
-    return Search(request, maps, words, stop).run();
+    PlaceQuestions questions(maps, stop);
+    return Search(request, maps, words, questions).run();
 }

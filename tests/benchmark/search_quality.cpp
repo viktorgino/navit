@@ -20,6 +20,7 @@
 #include "core/search_service.h"
 #include "core/text_normaliser.h"
 #include "core/text_search.h"
+#include "core/vocabulary.h"
 #include "map/package/package_index.h"
 #include "slow_disk.h"
 
@@ -305,6 +306,57 @@ class Program {
     SearchService m_service;
 };
 
+/** @brief What the user sees while he types the texts of some searches, see type_slowly() */
+struct Letters {
+    int texts = 0, count = 0, empty = 0, corrected = 0, shortened = 0, right = 0, lost = 0, late = 0;
+
+    void print(const QString &name) const {
+        const double all = std::max(count, 1);
+        std::printf(
+            "%-34s %5d  %6d  %7.1f %%  %7.1f %%  %7.1f %%  %7.1f %%  %6d  %6.1f\n", qPrintable(name), texts, count,
+            100 * right / all, 100 * corrected / all, 100 * shortened / all, 100 * empty / all, lost,
+            static_cast<double>(late) / std::max(texts, 1));
+    }
+};
+/** Types all texts letter by letter, and waits for the results of each one. A text without a typing error should never
+ * be corrected on the way. */
+static void type_slowly(Program &program, const std::vector<Task> &tasks, const SearchWords &words, bool shows_texts) {
+    std::map<QString, Letters> sets;
+    for (const Task &task : tasks) {
+        Letters &letters =
+            sets[task.set + (task.hasTypingError() ? ", with a typing error" : ", without a typing error")];
+        letters.texts++;
+        bool was_right = false;
+        qsizetype first = task.text.size() + 1;
+        for (qsizetype size = 1; size <= task.text.size(); size++) {
+            const PlaceResults &results = program.search({.text = task.text.first(size), .center = task.vehicle});
+            const auto best = results.places | std::views::take(3);
+            const bool is_right = std::ranges::any_of(best, [&](const FoundPlace &place) {
+                return task.isRight(place, program.index().names[place.ref.row], words);
+            });
+            const bool is_changed = !results.corrected_text.isEmpty();
+            letters.count++;
+            letters.right += is_right;
+            letters.lost += was_right && !is_right;
+            letters.empty += results.places.empty();
+            letters.corrected += is_changed && !results.leaves_words_out;
+            letters.shortened += results.leaves_words_out;
+            if (is_right) first = std::min(first, size);
+            was_right = is_right;
+            if (shows_texts && is_changed && !results.leaves_words_out)
+                std::printf(
+                    "%s \"%s\" is searched as \"%s\"\n",
+                    is_right ? "right:" : "wrong:", qPrintable(task.text.first(size)),
+                    qPrintable(results.corrected_text));
+        }
+        letters.late += static_cast<int>(first);
+    }
+    std::printf(
+        "\nEvery letter\n%-34s %5s  %6s  %9s  %9s  %9s  %9s  %6s  %6s\n", "", "texts", "letters", "right", "corrected",
+        "a part", "nothing", "lost", "after");
+    for (const auto &[name, letters] : sets) letters.print(name);
+}
+
 /** Types some of the texts letter by letter */
 static void type_texts(Program &program, const std::vector<Task> &tasks, int count, int pause) {
     int letters = 0, answered = 0;
@@ -356,12 +408,13 @@ int main(int argc, char **argv) {
         {"package", "The folder of the map package.", "folder"},
         {"show-texts", "Also show the texts and the results of the searches that are wrong."},
         {"minimum", "Fail if fewer searches without a typing error are right.", "percent", "0"},
-        {"exact", "Don't leave out words of the text."},
+        {"exact", "Don't correct typing errors, and don't leave out words of the text."},
         {"time-limit", "For each search, otherwise the one of the program.", "ms"},
         {"cold", "Forget what is in the memory before each search, and don't prepare it."},
         {"read-delay", "Simulate a disk that needs this time for each access, and reads 20 MB/s.", "us", "0"},
         {"typing", "Also type so many of the texts letter by letter.", "number", "0"},
         {"pause", "Between two letters.", "ms", "120"},
+        {"every-letter", "Also show what is found while the texts are typed: how often it is right or corrected."},
     });
     parser.addPositionalArgument("files", "Lists of searches, like tests/data/search/queries.tsv.", "files...");
     parser.process(app);
@@ -401,6 +454,17 @@ int main(int argc, char **argv) {
         std::printf("Prepared in %.1f ms, %.1f MB were read\n", time, double(SlowDisk::blocks()) * 4096 / 1e6);
     }
 
+    {
+        QElapsedTimer timer;
+        timer.start();
+        const auto vocabulary = Vocabulary::read(program.index(), SearchStop());
+        const double time = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+        if (vocabulary)
+            std::printf(
+                "%zu words were read in %.1f ms, they need %.2f MB\n", vocabulary->size(), time,
+                static_cast<double>(vocabulary->memory()) / 1e6);
+    }
+
     std::map<QString, Score> groups, sets;
     Score all;
     std::vector<double> times, questions, blocks;
@@ -437,6 +501,10 @@ int main(int argc, char **argv) {
             place ? qPrintable(QStringLiteral("place %1").arg(*place + 1)) : "not in the list");
         if (parser.isSet("show-texts")) {
             std::printf(": \"%s\"", qPrintable(task.text));
+            if (!results.corrected_text.isEmpty())
+                std::printf(
+                    ", %s: \"%s\"", results.leaves_words_out ? "only a part" : "corrected",
+                    qPrintable(results.corrected_text));
             for (const FoundPlace &found : results.places | std::views::take(3))
                 std::printf(
                     "\n    %s %s %s | %s", qPrintable(kind_of(found)), qPrintable(found.name),
@@ -460,6 +528,7 @@ int main(int argc, char **argv) {
         "Memory: %.1f MB for SQLite at its highest, %.1f MB more for the program\n",
         static_cast<double>(sqlite3_memory_highwater(0)) / 1e6, memory() - memory_before);
 
+    if (parser.isSet("every-letter")) type_slowly(program, tasks, *words, parser.isSet("show-texts"));
     if (const int count = parser.value("typing").toInt(); count > 0)
         type_texts(program, tasks, count, parser.value("pause").toInt());
 

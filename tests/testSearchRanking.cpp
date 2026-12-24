@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <random>
 #include <vector>
 
@@ -148,6 +149,22 @@ class TestSearchRanking : public QObject {
         /* another road, and another postcode */
         QCOMPARE(allowed_errors(u"a4067"), 0);
         QCOMPARE(allowed_errors(u""), 0);
+    }
+
+    /** The result of a corrected text is worse than the one of the right text, but still in the list */
+    void penaltyOfErrors() {
+        const double one = error_penalty(1, true, false);
+        QVERIFY(one > 0);
+        QVERIFY(error_penalty(2, true, false) > one);
+        QVERIFY(error_penalty(1, false, false) > one);
+        QVERIFY(error_penalty(1, true, true) > one);
+        /* nobody knows how the word goes on, but it has only one error */
+        QVERIFY(error_penalty(1, true, true) < error_penalty(2, true, false));
+        QCOMPARE(score_with_errors(1'000, 0), 1'000);
+        QVERIFY(score_with_errors(1'000, one) < 1'000);
+        QCOMPARE(std::popcount(letters_of(u"swansea")), 5);
+        QCOMPARE(letters_of(u"swansea"), letters_of(u"wsansea"));
+        QCOMPARE(letters_of(u""), 0u);
     }
 
     /** A name that fits better than another one */

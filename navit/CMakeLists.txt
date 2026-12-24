@@ -60,6 +60,8 @@ add_library(
     core/nmea.cpp
     core/plugin_registry.cpp
     core/found_place.h
+    core/place_finder.h
+    core/place_finder.cpp
     core/place_index.h
     core/place_questions.h
     core/place_questions.cpp
@@ -107,8 +109,14 @@ add_library(
     core/search_service.cpp
     core/search_words.h
     core/search_words.cpp
+    core/shop_search.h
+    core/shop_search.cpp
+    core/spelling.h
+    core/spelling.cpp
     core/text_search.h
     core/text_search.cpp
+    core/vocabulary.h
+    core/vocabulary.cpp
     core/speech.h
     core/speech.cpp
     core/driving_monitor.h

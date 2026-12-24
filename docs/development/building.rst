@@ -132,6 +132,13 @@ is also slower at everything else. ``--typing 40`` types 40 of the texts letter 
 of the searches without a typing error are right, and ``--show-texts`` shows what was found instead. The words are the ones
 of the user and of the package: the list for Wales also has some in German, so ``LC_ALL=de_DE`` finds more of it.
 
+``tests/data/search/typing_errors.txt`` only has texts with typing errors. After a change of their correction also add
+``--every-letter``: it shows what the user sees while the texts are typed, how often the right result disappears again, and
+how many texts without an error are searched as something else. There should be nearly none.
+
+``tests/data/search/right_words.txt`` has what is changed by mistake most easily: rare words that are similar to a frequent
+one, and cities that aren't in the map.
+
 Options
 =======
 

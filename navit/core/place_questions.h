@@ -61,6 +61,8 @@ class PlaceQuestions {
         : m_maps(maps), m_stop(stop), m_time(stop.left()), m_states(maps.size()) {}
 
     const SearchStop &stop() const { return m_stop; }
+    /** Something else took this time, that isn't the fault of the questions */
+    void addTime(SearchStop::Clock::duration time) { m_stop = m_stop.extended(time); }
     /** Whether a map had enough time for all of its answers. Otherwise something can be missing in them. */
     bool isComplete(const SearchedMap &map) const { return !stateOf(map).was_stopped; }
     /** Whether a map was so slow that the search goes on without it */
@@ -116,7 +118,7 @@ class PlaceQuestions {
         const SearchedMap &map, Question question);
 
     const std::span<const SearchedMap> m_maps;
-    const SearchStop &m_stop;
+    SearchStop m_stop;
     const SearchStop::Clock::duration m_time; /**< For the whole search */
     std::vector<State> m_states;              /**< In the order of the #m_maps */
     std::deque<Found> m_found;

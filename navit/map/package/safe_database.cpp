@@ -31,8 +31,6 @@ constexpr std::chrono::seconds max_time_to_open(2);
 /** The full-text index can have several parts, and each word is looked up in all of them. A finished one has a single
  * part, but it is also right with a few. SQLite would accept 2000, and can't be stopped while it begins with them. */
 constexpr int max_word_segments = 16;
-/** All texts of a query together, in the file. The largest one that is needed is the list of all words. */
-constexpr std::size_t max_text_size = 8'000'000;
 /** If there are more, some of them weren't meant to be kept */
 constexpr std::size_t max_idle_statements = 64;
 
@@ -370,7 +368,11 @@ bool SafeDatabase::isIntact(const SearchStop &stop) {
 }
 
 SafeDatabase::Query::Query(SafeDatabase &database, const char *sql, const SearchStop &stop, const Limits &limits)
-    : m_database(database), m_statement(nullptr), m_stop(stop.within(limits.time)), m_rows_left(limits.rows) {
+    : m_database(database),
+      m_statement(nullptr),
+      m_stop(stop.within(limits.time)),
+      m_rows_left(limits.rows),
+      m_max_text_size(limits.text) {
     if (database.failed()) return;
     if (const auto idle = database.m_idle.find(sql); idle != database.m_idle.end()) {
         m_statement = idle->second;
@@ -423,7 +425,7 @@ SafeDatabase::Query &SafeDatabase::Query::bound(int result) {
 
 bool SafeDatabase::Query::next() {
     if (!m_statement || m_rows_left < 0 || m_complete) return false;
-    if (m_stop.isDue() || m_text_size > max_text_size) {
+    if (m_stop.isDue() || m_text_size > m_max_text_size) {
         m_rows_left = -1;
         return false;
     }

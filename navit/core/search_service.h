@@ -51,8 +51,18 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
      * It is for the moment when the user is about to type. The search does it as well, but it can take seconds if the
      * disk is slow and nothing of the maps is in the memory. finished() is emitted at the end. What was read isn't lost
      * if a search or cancel() comes earlier.
+     *
+     * All words of the maps are read as well, to correct typing errors. That goes on after finished().
      */
     void prepareText(std::vector<Map> maps);
+    /**
+     * @brief Free the memory for searchText()
+     *
+     * It is for the moment when the user has finished searching. This stops the search, and the words of the maps are
+     * forgotten: some megabytes, depending on the maps. The next prepareText() or searchText() reads them again. It
+     * doesn't wait for anything, and there is no signal.
+     */
+    void releaseText();
     void cancel();
     bool isRunning() const { return m_canceled != nullptr; }
 

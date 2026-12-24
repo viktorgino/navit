@@ -1,0 +1,50 @@
+# 48 searches with typing errors. They were written before the correction was, and must not be used to tune it.
+# group|text|latitude,longitude of the vehicle|what|name|latitude|longitude|meters
+typo, missing letter|pontpool|51.481,-3.179|place|pontypool|51.701688|-3.040537|5000
+typo, missing letter|llandelo|51.481,-3.179|place|llandeilo|51.885394|-3.992514|5000
+typo, missing letter|swansea universty|51.6196,-3.9459|poi|swansea university|51.609307|-3.979611|2000
+typo, missing letter|national libary of wales|52.4143,-4.0817|poi|.*national library.*|52.41446|-4.067937|1000
+typo, missing letter|welfield road cardiff|51.481,-3.179|street|wellfield road|51.495338|-3.165372|1500
+typo, double letter|tennby|51.481,-3.179|place|tenby|51.672613|-4.705044|5000
+typo, double letter|barrmouth|52.4143,-4.0817|place|barmouth|52.721039|-4.053569|5000
+typo, double letter|harllech castle|52.4143,-4.0817|poi|.*(castell|castle).*|52.859933|-4.109092|1000
+typo, double letter|morrissons aberystwyth|52.4143,-4.0817|poi|morrisons.*|52.405237|-4.066592|3000
+typo, swapped letters|welhspool|52.4143,-4.0817|place|welshpool|52.660074|-3.147421|5000
+typo, swapped letters|bridgned|51.481,-3.179|place|bridgend|51.504986|-3.575667|5000
+typo, swapped letters|portmeirino|52.4143,-4.0817|any|portmeirion|52.913452|-4.099354|3000
+typo, swapped letters|cwmbarn|51.481,-3.179|place|cwmbran|51.653644|-3.020822|5000
+typo, swapped letters|floly farm|51.6726,-4.7050|poi|folly farm|51.74336|-4.731383|1500
+typo, keyboard|nesth|51.6196,-3.9459|place|neath|51.662842|-3.803912|5000
+typo, keyboard|pwllhrli|53.2277,-4.1269|place|pwllheli|52.887908|-4.418756|5000
+typo, keyboard|abergelr|53.2277,-4.1269|place|abergele|53.284069|-3.581066|5000
+typo, keyboard|techniqurst|51.481,-3.179|poi|techniquest|51.462568|-3.168281|1000
+typo, heard|aberistwith|51.481,-3.179|place|aberystwyth|52.414311|-4.081685|5000
+typo, heard|pontipridd|51.481,-3.179|place|pontypridd|51.600105|-3.344936|5000
+typo, heard|caerfilly|51.481,-3.179|place|caerphilly|51.574543|-3.220849|5000
+typo, heard|langollen|53.0465,-2.9938|place|llangollen|52.969403|-3.171111|5000
+typo, heard|abergavenney|51.481,-3.179|place|abergavenny|51.821321|-3.014794|5000
+typo, heard|tredegger|51.481,-3.179|place|tredegar|51.773256|-3.246954|5000
+typo, heard|port talbut|51.6196,-3.9459|place|port talbot|51.595235|-3.782415|5000
+typo, heard|porthcall|51.481,-3.179|place|porthcawl|51.479556|-3.70407|5000
+typo, heard|machinleth|52.4143,-4.0817|place|machynlleth|52.590519|-3.85181|5000
+typo, heard|princess of whales hospital|51.5050,-3.5757|poi|princess of wales hospital|51.517725|-3.571062|1500
+typo, together or apart|port madog|52.4143,-4.0817|place|porthmadog|52.925603|-4.129694|5000
+typo, together or apart|colwynbay|53.2277,-4.1269|place|colwyn bay|53.295327|-3.726253|5000
+typo, together or apart|barryisland|51.481,-3.179|any|barry island|51.391842|-3.271203|2000
+typo, together or apart|colwinbay|53.2277,-4.1269|place|colwyn bay|53.295327|-3.726253|5000
+typo, together or apart|big pitt museum|51.481,-3.179|poi|big pit.*|51.772303|-3.105103|1000
+typo, together or apart|zipworld bethesda|53.2277,-4.1269|poi|zip world.*|53.168706|-4.064005|2000
+typo, with town|taf street pontyprid|51.481,-3.179|street|taff street|51.601115|-3.340896|1000
+typo, with town|commercal street newport|51.5882,-2.9975|street|commercial street|51.584268|-2.993658|1000
+typo, with town|oxford stret swansea|51.6196,-3.9459|street|oxford street|51.618651|-3.949406|1500
+typo, with town|st helens raod swansea|51.6196,-3.9459|street|st helens road|51.619125|-3.950427|1500
+typo, with town|bute streat cardiff|51.481,-3.179|street|bute street|51.4705|-3.1690|2500
+typo, with town|mcdonnalds swansea|51.6196,-3.9459|poi|mcdonalds|51.6364|-3.9450|8000
+typo, with town|sainsburys newprt|51.5882,-2.9975|poi|sainsburys.*|51.6000|-2.9950|6000
+typo, with town|cowbrige road east cardif|51.481,-3.179|street|cowbridge road east|51.482285|-3.208243|2000
+typo, with number|15 queen stret cardiff|51.481,-3.179|house|queen street.*|51.48188|-3.17788|200
+typo, with number|74 taff steet pontypridd|51.481,-3.179|house|taff street|51.60267|-3.34013|200
+typo, with number|stepny street 12 llanelli|51.6196,-3.9459|house|stepney street|51.68267|-4.16019|200
+typo, with number|7 welfield rd cardif|51.481,-3.179|house|wellfield road|51.49475|-3.16592|200
+typo, with number|10 mostin street landudno|53.2277,-4.1269|house|mostyn street|53.32216|-3.82557|200
+typo, with number|54 high street blackwod|51.481,-3.179|house|high street|51.66906|-3.19584|2000

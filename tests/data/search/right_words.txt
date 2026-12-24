@@ -1,0 +1,68 @@
+# Searches that have no typing error, although a word of them is similar to a frequent one. group|text|vehicle|what|name|
+# latitude|longitude|meters. The places of "somewhere else" aren't in Wales, so the right answer is that there is nothing.
+rare word|playgroup |51.481,-3.179|poi|.*playgroup|51.5805|-2.9704|3000
+rare word|breach |51.481,-3.179|any|.*breach.*|53.1699|-3.9112|2000
+rare word|butchery |51.481,-3.179|poi|.*butchery|53.3083|-3.7405|1000
+rare word|alexandria |51.481,-3.179|street|alexandria terrace|51.7976|-3.1702|1000
+rare word|holyland |51.481,-3.179|street|holyland road|51.6747|-4.9078|2000
+rare word|conrad |51.481,-3.179|poi|conrad.*carpets|53.2263|-4.2015|1000
+rare word|marchant |51.481,-3.179|poi|marchant harries|51.7120|-3.4419|1000
+rare word|blackpool |51.481,-3.179|street|blackpool bridge|51.7957|-4.8148|2000
+rare word|castletown |51.481,-3.179|street|castletown road|53.0737|-3.0372|1000
+rare word|carolina |51.481,-3.179|street|carolina crescent|53.3145|-3.7713|1000
+rare word|indiana |51.481,-3.179|poi|indiana cuisine|52.6959|-4.0501|1000
+rare word|crossbar |51.481,-3.179|poi|.*crossbar.*|53.3161|-3.8305|1000
+rare word|inland |51.481,-3.179|poi|.*inland sea|53.2671|-4.5713|2000
+rare word|officers |51.481,-3.179|poi|officers mess.*|53.2644|-4.5274|1000
+rare word|monique |51.481,-3.179|poi|monique.*|51.6137|-2.9558|1000
+rare word|venice |51.481,-3.179|poi|pizza venice|51.6166|-3.9559|1000
+rare word|mutton |51.481,-3.179|street|.*mutton.*|52.2422|-3.1553|1000
+rare word|aberdore |51.481,-3.179|street|aberdore road|51.5075|-3.2090|3000
+rare word|nayland |51.481,-3.179|street|nayland avenue|53.0900|-2.9800|4000
+not taken apart|heathrow airport|51.481,-3.179|poi|cardiff airport|51.3983|-3.3423|3000
+not taken apart|unit12 newport road cardiff|51.481,-3.179|street|newport road|51.4912|-3.1526|3000
+not taken apart|flat12 newport|51.481,-3.179|place|newport|51.5882|-2.9975|3000
+somewhere else|aberdeen|51.481,-3.179|none|*|0|0|0
+somewhere else|amsterdam|51.481,-3.179|none|*|0|0|0
+somewhere else|antwerp|51.481,-3.179|none|*|0|0|0
+somewhere else|barcelona|51.481,-3.179|none|*|0|0|0
+somewhere else|belfast|51.481,-3.179|none|*|0|0|0
+somewhere else|berlin|51.481,-3.179|none|*|0|0|0
+somewhere else|birmingham|51.481,-3.179|none|*|0|0|0
+somewhere else|bordeaux|51.481,-3.179|none|*|0|0|0
+somewhere else|bournemouth|51.481,-3.179|none|*|0|0|0
+somewhere else|bratislava|51.481,-3.179|none|*|0|0|0
+somewhere else|brussels|51.481,-3.179|none|*|0|0|0
+somewhere else|budapest|51.481,-3.179|none|*|0|0|0
+somewhere else|debrecen|51.481,-3.179|none|*|0|0|0
+somewhere else|dundee|51.481,-3.179|none|*|0|0|0
+somewhere else|frankfurt|51.481,-3.179|none|*|0|0|0
+somewhere else|galway|51.481,-3.179|none|*|0|0|0
+somewhere else|gatwick|51.481,-3.179|none|*|0|0|0
+somewhere else|glasgow|51.481,-3.179|none|*|0|0|0
+somewhere else|gothenburg|51.481,-3.179|none|*|0|0|0
+somewhere else|hamburg|51.481,-3.179|none|*|0|0|0
+somewhere else|helsinki|51.481,-3.179|none|*|0|0|0
+somewhere else|huddersfield|51.481,-3.179|none|*|0|0|0
+somewhere else|innsbruck|51.481,-3.179|none|*|0|0|0
+somewhere else|kilmarnock|51.481,-3.179|none|*|0|0|0
+somewhere else|krakow|51.481,-3.179|none|*|0|0|0
+somewhere else|limerick|51.481,-3.179|none|*|0|0|0
+somewhere else|ljubljana|51.481,-3.179|none|*|0|0|0
+somewhere else|madrid|51.481,-3.179|none|*|0|0|0
+somewhere else|marseille|51.481,-3.179|none|*|0|0|0
+somewhere else|middlesbrough|51.481,-3.179|none|*|0|0|0
+somewhere else|peterborough|51.481,-3.179|none|*|0|0|0
+somewhere else|portsmouth|51.481,-3.179|none|*|0|0|0
+somewhere else|prague|51.481,-3.179|none|*|0|0|0
+somewhere else|rotterdam|51.481,-3.179|none|*|0|0|0
+somewhere else|salzburg|51.481,-3.179|none|*|0|0|0
+somewhere else|stansted|51.481,-3.179|none|*|0|0|0
+somewhere else|stockholm|51.481,-3.179|none|*|0|0|0
+somewhere else|stonehenge|51.481,-3.179|none|*|0|0|0
+somewhere else|szeged|51.481,-3.179|none|*|0|0|0
+somewhere else|toulouse|51.481,-3.179|none|*|0|0|0
+somewhere else|vienna|51.481,-3.179|none|*|0|0|0
+somewhere else|warsaw|51.481,-3.179|none|*|0|0|0
+somewhere else|wolverhampton|51.481,-3.179|none|*|0|0|0
+somewhere else|zurich|51.481,-3.179|none|*|0|0|0

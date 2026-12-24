@@ -116,3 +116,9 @@ void SearchService::prepareText(std::vector<Map> maps) {
         },
         [](const auto &) {});
 }
+
+void SearchService::releaseText() {
+    /* in this order, otherwise the search could read them again */
+    cancel();
+    m_text_search->release();
+}
