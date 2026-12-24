@@ -74,6 +74,8 @@ struct SearchWords {
     QSet<QString> near_me;     /**< Instead of a place: around the vehicle or the map */
     QSet<QString> open_now;
     QSet<QString> always_open;
+    /** Beside a category they make it the name of a street: the "Station Road" isn't a station */
+    QSet<QString> streets;
     QSet<QString> units; /**< The number behind such a word isn't the one of the house: "flat 2, 14 High Street" */
 
     std::vector<PostcodePattern> postcodes;

@@ -12,6 +12,7 @@
   "near_me": ["gerllaw", "yma", "yn fy ymyl", "yn agos ataf", "yn agos ata i", "agosaf"],
   "open_now": ["ar agor", "ar agor nawr", "ar agor rŵan"],
   "always_open": ["24 awr", "ar agor 24 awr"],
+  "streets": ["clos", "ffordd", "heol", "lôn", "rhes", "rhodfa", "stryd"],
   "units": ["fflat", "uned", "ystafell"],
   "categories": {
     "fuel": ["gorsaf betrol", "gorsafoedd petrol", "gorsaf danwydd", "petrol", "tanwydd"],

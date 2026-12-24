@@ -74,7 +74,8 @@ class TestSearchWords : public QObject {
             QCOMPARE(words.languages.first(), language);
             QCOMPARE(words.postcodes.size(), countries.size());
             for (const QSet<QString> &phrases :
-                 {words.small_words, words.near, words.near_me, words.open_now, words.always_open, words.units})
+                 {words.small_words, words.near, words.near_me, words.open_now, words.always_open, words.streets,
+                  words.units})
                 QVERIFY(!phrases.isEmpty());
         }
         const SearchWords words = SearchWords::load({}, {}, shipped);
@@ -94,7 +95,8 @@ class TestSearchWords : public QObject {
         const SearchWords words = SearchWords::load({"cy", "de"}, {}, shipped);
         QStringList phrases = words.abbreviations.keys();
         for (const QSet<QString> &list :
-             {words.small_words, words.near, words.near_me, words.open_now, words.always_open, words.units})
+             {words.small_words, words.near, words.near_me, words.open_now, words.always_open, words.streets,
+              words.units})
             phrases += list.values();
         for (const auto &[phrase, ids] : words.category_phrases) phrases += phrase;
         QVERIFY(phrases.size() > 300);

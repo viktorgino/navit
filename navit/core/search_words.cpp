@@ -182,6 +182,7 @@ void readLanguage(SearchWords &words, WordFile &file) {
     file.addPhrases(words.near_me, "near_me");
     file.addPhrases(words.open_now, "open_now");
     file.addPhrases(words.always_open, "always_open");
+    file.addPhrases(words.streets, "streets");
     file.addPhrases(words.units, "units");
 
     const QJsonObject categories = file.object("categories");

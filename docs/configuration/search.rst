@@ -16,6 +16,7 @@ You can add a language, or change the words of one: put the file into the folder
     "near_me": ["nearby", "around me"],
     "open_now": ["open now"],
     "always_open": ["24 hours"],
+    "streets": ["road", "street"],
     "units": ["flat"],
     "categories": {"fuel": ["petrol station", "diesel"]}
   }
@@ -27,6 +28,7 @@ You can add a language, or change the words of one: put the file into the folder
 * **near**: they stand between what is searched for and a place, like in "parking near Tenby".
 * **near_me**: they stand for the place where you are.
 * **open_now**, **always_open**: only places that are open now, or day and night.
+* **streets**: a category beside such a word is the name of a street: "Station Road" isn't a station.
 * **units**: the number behind them isn't the one of the house, like in "flat 2, 14 High Street".
 * **categories**: what the categories of ``common.json`` are called.
 
