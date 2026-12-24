@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <numbers>
 #include <utility>
@@ -23,6 +25,15 @@ class MemoryPlaceIndex : public PlaceIndex {
     std::vector<Entry> entries;
     std::map<QString, Postcode> postcodes; /**< By their code */
     std::atomic<bool> is_broken = false;   /**< Nothing can be read any more */
+    /** Is called before each question of a search, for example to count them or to cancel */
+    std::function<void()> asked = [] {};
+
+    /** @brief Add a row with the next id
+     * @return Only valid until the next one is added */
+    Entry &add(Row row) {
+        row.id = std::ssize(entries) + 1;
+        return entries.emplace_back(std::move(row));
+    }
 
     static double distance(const GeoCoord &a, const GeoCoord &b) {
         constexpr double degree = 111195;
@@ -31,6 +42,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     }
 
     Rows find(const Query &query, const SearchStop &stop) const override {
+        asked();
         if (query.words.empty()) return {};
         return collect(static_cast<std::size_t>(query.limit), stop, [&](const Entry &entry) {
             if (query.type && *query.type != entry.row.type) return false;
@@ -51,6 +63,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     }
 
     Rows nearest(const Nearest &query, const SearchStop &stop) const override {
+        asked();
         Rows ret = collect(entries.size(), stop, [&](const Entry &entry) {
             return entry.row.type == query.type && (query.tags.isEmpty() || query.tags.contains(entry.row.tag)) &&
                    distance(query.center, entry.row.position) <= query.distance;
@@ -64,6 +77,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     }
 
     Rows streetsAround(const GeoCoord &center, double max_distance, const SearchStop &stop) const override {
+        asked();
         return collect(entries.size(), stop, [&](const Entry &entry) {
             return std::ranges::any_of(
                 entry.houses, [&](const House &house) { return distance(center, house.position) <= max_distance; });
@@ -71,6 +85,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     }
 
     std::vector<House> houses(std::span<const qint64> streets, const SearchStop &stop) const override {
+        asked();
         return collectParts(streets, stop, &Entry::houses, &House::street);
     }
     std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const override {
@@ -78,6 +93,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     }
 
     std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const override {
+        asked();
         if (is_broken || stop.isDue()) return std::nullopt;
         std::optional<Postcode> ret;
         int count = 0;

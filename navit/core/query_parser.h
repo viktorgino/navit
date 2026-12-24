@@ -76,6 +76,8 @@ struct QueryReading {
     /** The reading ignores a part of the text, like "flat 2", or all but the first line of an address. A result that
      * has all of it is better. */
     bool leaves_words_out = false;
+    /** The same, but it is only the first line of an address. The rest had the town, so it can be anywhere. */
+    bool is_first_line = false;
 
     bool operator==(const QueryReading &) const = default;
 };
@@ -93,3 +95,10 @@ struct QueryReading {
  * understands.
  */
 std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words);
+
+/** @return Whether it is between the lines of an address. That is a line break, or a comma of any script. */
+bool is_between_lines(QChar c);
+
+/** @return The number of a house as in QueryReading::house_number: small letters without spaces. Arabic and Indian
+ * digits become the ones that a computer reads. */
+QString normalised_house_number(const QString &text);

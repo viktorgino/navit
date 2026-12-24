@@ -478,6 +478,8 @@ int score_of(const QueryReading &reading, const NamedResult &result) {
     return toScore(score);
 }
 
+bool is_well_known(PlaceIndex::Type type, const QString &tag) { return importance(type, tag) >= weights::known_poi; }
+
 int score_in_category(const QueryReading &reading, int position, const PlaceOfReading &around) {
     double score = weights::category;
     if (reading.place_is_sure && (reading.postcode || !reading.place.isEmpty()))
