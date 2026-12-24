@@ -52,7 +52,7 @@ struct RoutingQuery {
      * route. */
     std::optional<int> heading = std::nullopt;
     RoadKinds avoid = {};  /**< Only a wish. The data has no RoadKind::Seasonal. */
-    bool shortest = false; /**< Instead of the fastest route */
+    bool shortest = false; /**< Instead of the fastest route, only for vehicles with an engine */
     double height = 0;     /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
     double width = 0;
     double length = 0;

@@ -82,6 +82,8 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 | Unpaved roads | `exclude_unpaved` forbids them. If there is no route, it is calculated again with them. |
 | Roads that are closed in a part of the year | Nothing, the data doesn't have them |
 
-A profile that has the same weight for all roads gets the shortest route. Valhalla has its own speeds, the ones of the profile aren't used.
+A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Valhalla has its own speeds, the ones of the profile aren't used.
+
+If the size or weight of a vehicle is above the limit of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile.
 
 **Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

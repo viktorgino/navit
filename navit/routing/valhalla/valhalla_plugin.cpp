@@ -5,6 +5,7 @@
 #include <iterator>
 #include <mutex>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 #include <QFile>
@@ -119,20 +120,26 @@ class ValhallaRoutingData : public NavitRoutingData {
         std::swap(m_idle, engine);
     }
 
-    /** Of the costing, as JSON. Valhalla uses the nearest value that it allows. */
+    /** Of the costing, as JSON */
     static std::string options(const RoutingQuery &query, bool allow_unpaved) {
-        std::string ret = std::format(R"({{"shortest":{},"exclude_unpaved":{})", query.shortest, !allow_unpaved);
+        std::string ret = std::format(R"({{"exclude_unpaved":{})", !allow_unpaved);
+        /* Not "shortest", because that ignores all of the other wishes, and its costs are meters instead of seconds.
+         * With a bit of the time the routes in Wales are as short, and have a fifth less instructions than with 1.
+         * Bicycles and pedestrians don't have it. */
+        if (query.shortest) ret += R"(,"use_distance":0.95)";
         if (query.avoid.testFlag(RoadKind::Toll)) ret += R"(,"use_tolls":0)";
         if (query.avoid.testFlag(RoadKind::Motorway)) ret += R"(,"use_highways":0)";
         if (query.avoid.testFlag(RoadKind::Ferry)) ret += R"(,"use_ferry":0,"use_rail_ferry":0)";
-        const std::pair<const char *, double> sizes[] = {
-            {"height", query.height},
-            {"width", query.width},
-            {"length", query.length},
-            {"weight", query.weight},
-            {"axle_load", query.axle_weight}};
-        for (const auto &[name, size] : sizes) {
-            if (size > 0) ret += std::format(R"(,"{}":{:.2f})", name, size);
+        /* Valhalla takes the usual size of the profile instead of one that is above its limit, so a very heavy vehicle
+         * would be allowed on all bridges */
+        const std::tuple<const char *, double, double> sizes[] = {
+            {"height", query.height, 10},
+            {"width", query.width, 10},
+            {"length", query.length, 50},
+            {"weight", query.weight, 100},
+            {"axle_load", query.axle_weight, 40}};
+        for (const auto &[name, size, limit] : sizes) {
+            if (size > 0) ret += std::format(R"(,"{}":{:.2f})", name, std::min(size, limit));
         }
         return ret + '}';
     }

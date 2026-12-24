@@ -56,7 +56,7 @@ class TestPackageRouting : public QObject {
     Q_OBJECT
 
     QTemporaryDir m_dir;
-    VehicleProfile m_car, m_truck, m_bike;
+    VehicleProfile m_car, m_shortest, m_truck, m_bike;
     Map m_map;
 
     static PackageFolder package() {
@@ -164,10 +164,11 @@ class TestPackageRouting : public QObject {
         QVERIFY(ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config));
         for (const VehicleProfile &profile : VehicleProfile::fromConfig(config)) {
             if (profile.name == "car") m_car = profile;
+            if (profile.name == "car_shortest") m_shortest = profile;
             if (profile.name == "Truck") m_truck = profile;
             if (profile.name == "bike") m_bike = profile;
         }
-        QVERIFY(!m_car.roads.empty() && !m_truck.roads.empty() && !m_bike.roads.empty());
+        for (const VehicleProfile &profile : {m_car, m_shortest, m_truck, m_bike}) QVERIFY(!profile.roads.empty());
     }
 
     void findsTheWay_data() {
@@ -426,6 +427,47 @@ class TestPackageRouting : public QObject {
         /* nothing of this is here */
         request.options.avoid = {RoadKind::Toll | RoadKind::Ferry | RoadKind::Motorway};
         QVERIFY(is_same(calculate(request), unpaved));
+    }
+
+    /** Also if the driver wants the shortest way */
+    void avoidsMotorways() {
+        const QStringList fast{"East Road", "Motorway", "Far Road"}, slow{"East Road", "Old Road", "Far Road"};
+        for (const VehicleProfile &profile : {m_car, m_shortest, m_truck}) {
+            RouteRequest request = this->request(east, {far_road});
+            request.profile = profile;
+            const RouteResult route = calculate(request);
+            verify(route, request);
+            QCOMPARE(names(route), fast);
+            request.options.avoid = RoadKind::Motorway;
+            const RouteResult other = calculate(request);
+            verify(other, request);
+            QCOMPARE(names(other), slow);
+        }
+    }
+
+    /** It must not become an ordinary one because Valhalla doesn't know such big ones */
+    void hugeVehicleIsStillTooHeavy() {
+        RouteRequest request = this->request(east, {far_road});
+        request.options.avoid = RoadKind::Motorway;
+        request.profile = m_truck;
+        QVERIFY(names(calculate(request)).contains("Old Road"));
+        request.profile.weight = 120000;
+        const RouteResult route = calculate(request);
+        verify(route, request);
+        QVERIFY(!names(route).contains("Old Road"));
+    }
+
+    /** Two minutes are the same for the shortest way, not 120 m */
+    void shortestWayDoesNotTurnAroundEarly() {
+        RouteRequest request = this->request(back, {{45.3050, -29.9090}});
+        request.profile = m_shortest;
+        const RouteResult shortest = calculate(request);
+        QCOMPARE(names(shortest), QStringList({"Back Road", "High Street"}));
+        driveOn(request, shortest.segments.front(), false);
+        const RouteResult route = calculate(request);
+        verify(route, request);
+        QVERIFY(!route.startReverse);
+        QCOMPARE_GT(route.totalDistance, shortest.totalDistance + 200);
     }
 
     void isUsedForItsRegionAndItsVehicles() {
