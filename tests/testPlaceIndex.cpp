@@ -29,6 +29,7 @@ void fill(MemoryPlaceIndex &index) {
               .names = {"High Street"},
               .district = "Castle",
               .town = "Cardiff",
+              .town_id = 1,
               .context = {"Castle", "Cardiff", "Caerdydd"},
               .position = {51.4805, -3.1795},
               .has_numbers = true},
@@ -129,6 +130,49 @@ class TestPlaceIndex : public QObject {
         QCOMPARE(ids(index.find(query("south", true), SearchStop())), (QList<qint64>{2, 3, 4, 5}));
         QCOMPARE(ids(index.find(query("south"), SearchStop())), (QList<qint64>{2, 3, 5}));
         QCOMPARE(ids(index.find(query("s", true), SearchStop())), (QList<qint64>{1, 2, 3, 4, 5}));
+    }
+
+    /** From a street that was found to all of its rows, but not to the ones of the other town with this name */
+    void townsWithTheSameName() {
+        MemoryPlaceIndex index;
+        index.entries = {
+            {.row = {.id = 1, .type = Type::Place, .tag = "place=city", .names = {"Newport"}}},
+            {.row = {.id = 2, .type = Type::Place, .tag = "place=town", .names = {"Newport"}}},
+            {.row =
+                 {.id = 3,
+                  .type = Type::Street,
+                  .names = {"Church Street"},
+                  .town = "Newport",
+                  .town_id = 1,
+                  .context = {"Newport"}},
+             .towns = {1}},
+            {.row =
+                 {.id = 4,
+                  .type = Type::Street,
+                  .names = {"Church Street"},
+                  .town = "Newport",
+                  .town_id = 2,
+                  .context = {"Newport"}},
+             .towns = {2}},
+            {.row =
+                 {.id = 5,
+                  .type = Type::Street,
+                  .names = {"Church Street"},
+                  .district = "Stow Hill",
+                  .town = "Newport",
+                  .town_id = 1,
+                  .context = {"Stow Hill", "Newport"}},
+             .towns = {1, 6}}};
+        PlaceIndex::Query streets = query("church street newport");
+        const PlaceIndex::Rows rows = index.find(streets, SearchStop());
+        QCOMPARE(ids(rows), (QList<qint64>{3, 4, 5}));
+        FoundPlace found;
+        found.ref = {MapId{1}, rows.rows[0].id};
+        found.town_row = rows.rows[0].town_id;
+
+        streets = query("church street");
+        streets.town = found.town_row;
+        QCOMPARE(ids(index.find(streets, SearchStop())), (QList<qint64>{3, 5}));
     }
 
     void findsOnlySome() {
@@ -265,6 +309,7 @@ class TestPlaceIndex : public QObject {
         QVERIFY(result(MapId{1}).places[0].ref);
         QVERIFY(!FoundPlace().ref);
         QVERIFY(!FoundPlace().distance);
+        QVERIFY(!FoundPlace().saved);
         const TextRequest request{.text = "cardiff", .center = {51.48, -3.18}};
         QVERIFY(!request.exact && !request.vehicle && request.saved.isEmpty());
     }

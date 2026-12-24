@@ -89,12 +89,17 @@ class PlaceIndex {
         QString tag;       /**< What it is, like `amenity=dentist` or `place=town`. Streets have none. */
         QStringList names; /**< The one on its signs is the first, then the ones in other languages and older ones */
         QString brand;     /**< Of a point of interest. It is found by this too, but it isn't its name. */
+        /** Who runs a point of interest. Only to show something if it has no name and no #brand, it isn't found by
+         * this. */
+        QString operated_by;
         /* where a point of interest is, the street is the nearest one if its address isn't known */
         QString street;
         QString house_number;
         /* what a row is in, never the row itself: a town has no #town */
         QString district;
         QString town; /**< Also a village. If it isn't in one, it is the closest one. */
+        /** The #id of the #town, 0 if it isn't known. Two towns can have the same name. */
+        qint64 town_id = 0;
         QString county;
         QString country;  /**< ISO 3166-1 alpha 2, see find_country() */
         QString postcode; /**< Only if there is just one */
@@ -130,7 +135,7 @@ class PlaceIndex {
         /** A row needs one alternative of each entry. Nothing is found without any entry, or if one is empty. */
         std::vector<std::vector<Word>> words;
         std::optional<Type> type = {};
-        /** Only streets that belong to the place with this id. Also if it is only the town of their
+        /** Only streets that belong to the place with this id, see Row::town_id. Also if it is only the town of their
          * district, or the town in some of their addresses. */
         std::optional<qint64> town = {};
         /** Only what is close to it. How far that is is up to the index, but everything within about 10 km has to be

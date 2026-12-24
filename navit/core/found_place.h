@@ -54,17 +54,22 @@ struct FoundPlace {
     ItemType item; /**< For the icon, `type_none` if there is none */
     QString tag;   /**< What it is, like `amenity=dentist`. See PlaceIndex::Row::tag */
     /** The one that fits to the text best. Of a house it is the one of the street. A point of interest without a name
-     * has its brand here, or nothing: then the user has to see what it is. */
+     * has its brand here, otherwise who operates it, or nothing: then the user has to see what it is. */
     QString name;
     QString other_name; /**< The one on the signs, if #name is another one, for example in another language */
     Address address;    /**< What the index knows. Everything can be empty. */
-    QString context;    /**< Tells it from others with the same name, like `Castle, Cardiff` */
+    /** The row of the town in the #address, in the same map as #ref. 0 if it isn't known. For the other rows of a
+     * street and their houses, see PlaceIndex::Query::town: the name isn't enough, two towns can have the same one. */
+    qint64 town_row = 0;
+    QString context; /**< Tells it from others with the same name, like `Castle, Cardiff` */
     GeoCoord position;
     std::optional<int> distance; /**< In meters, in a straight line */
     /** Around here: the house is estimated from its neighbours, or it is the middle of several postcodes */
     bool approximate = false;
     bool has_numbers = false; /**< A street whose house numbers can be shown */
     QString missing_number;   /**< The house number in the text, if the map doesn't have it in this street */
+    /** Which one of TextRequest::saved it is, for its icon. Only of the kind `Saved`. */
+    std::optional<int> saved;
 
     bool operator==(const FoundPlace &) const = default;
 };
@@ -73,7 +78,8 @@ struct FoundPlace {
 struct PlaceResults {
     /** @brief The text means a kind of place, and not one with this name: "petrol station near Tenby" */
     struct Category {
-        QString id;    /**< See SearchCategory */
+        /** See SearchCategory. Several ones if the text means all of them: a "garage" sells petrol or repairs cars. */
+        QStringList ids;
         QString place; /**< The name of the place, empty for "near me" */
         GeoCoord center;
 
