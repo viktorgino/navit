@@ -146,9 +146,20 @@ class Parser {
         bool has_postcode = false;
         for (const PostcodePattern &pattern : m_words.postcodes) has_postcode |= addPostcode(tokens, common, pattern);
         if (!has_postcode) {
+            const std::vector<PartOfPostcode> parts = partsOfPostcode(tokens, common);
+            for (const PartOfPostcode &part : parts) {
+                if (!part.reading.is_unlikely) addFromPostcode(part);
+            }
             addText(tokens, common);
-            addPartOfPostcode(tokens, common);
+            for (const PartOfPostcode &part : parts) {
+                if (part.rest.empty())
+                    addFromPostcode(part);
+                else
+                    addText(part.rest, part.reading);
+            }
         }
+        /* "24/7 leith walk" can also be a door in the house 24 */
+        if (!m_with_numbers.empty()) addAddresses(m_with_numbers, {});
         /* this always finds something if a name was taken for something else */
         add({.kind = Kind::Name, .name = wordsOf(m_all)});
         if (!has_postcode) addFirstPart(tokens, common);
@@ -162,6 +173,11 @@ class Parser {
         Range range;
         QStringList ids;
         bool is_complete = true; /**< Otherwise it is only probable */
+        bool is_corrected = false;
+    };
+    struct PartOfPostcode {
+        Tokens rest; /**< The other words */
+        QueryReading reading;
     };
 
     const SearchWords &m_words;
@@ -169,6 +185,8 @@ class Parser {
     std::vector<QueryReading> m_readings;
     /** The text without its postcode */
     std::vector<std::pair<Tokens, QueryReading>> m_beside_postcode;
+    /** The text with the numbers that were taken for "24/7", if that isn't sure */
+    Tokens m_with_numbers;
 
     void add(QueryReading reading) {
         /* what tells them apart is the same, except for what was left out */
@@ -181,6 +199,14 @@ class Parser {
     }
 
     bool isSmall(const Token &token) const { return m_words.small_words.contains(token.word); }
+
+    /** Words like "in" and "at" are also in many names */
+    bool isSureNear(const Tokens &tokens, const Range &near) const {
+        return near && (near.count > 1 || !isSmall(tokens[near.begin]));
+    }
+    bool isCategory(const Tokens &tokens, qsizetype begin, qsizetype count) const {
+        return m_words.category_phrases.contains(join(tokens, begin, count));
+    }
 
     /** "flat 2, 14 High Street": what is in the house isn't in the map */
     void removeUnits(Tokens &tokens) const {
@@ -203,7 +229,7 @@ class Parser {
     }
 
     /** "supermarket open now". A single word like "open" can be a part of a name, so there has to be a category. */
-    void removeOpen(Tokens &tokens, QueryReading &common) const {
+    void removeOpen(Tokens &tokens, QueryReading &common) {
         for (const auto &[phrases, flag] :
              {std::pair(&m_words.always_open, &QueryReading::always_open),
               std::pair(&m_words.open_now, &QueryReading::open_now)}) {
@@ -213,7 +239,24 @@ class Parser {
                 const Tokens rest = without(tokens, phrase.begin, phrase.count);
                 if (phrase.count == 1) {
                     const bool is_at_end = i == 0 || i + 1 == std::ssize(tokens);
-                    if (!is_at_end || categoryPhrases(rest).empty()) continue;
+                    /* "restaurants open near me", "pubs open in cardiff" */
+                    const bool is_before_near =
+                        !is_at_end && isCategory(tokens, 0, i) &&
+                        (phraseAt(tokens, i + 1, m_words.near_me) || phraseAt(tokens, i + 1, m_words.near));
+                    if (!is_before_near && (!is_at_end || categoryPhrases(rest).empty())) continue;
+                }
+                /* "24/7" is also the number of a house, and in "24, 7 high street" nothing else */
+                if (std::all_of(tokens.begin() + i, tokens.begin() + i + phrase.count, [](const Token &token) {
+                        return isPlainNumber(token.word);
+                    })) {
+                    if (std::any_of(tokens.begin() + i, tokens.begin() + i + phrase.count - 1, [](const Token &token) {
+                            return token.ends_part;
+                        }))
+                        continue;
+                    const std::vector<QueryReading> categories = categoryReadings(rest, {}, false).first;
+                    const auto isStreet = [&](const Token &token) { return m_words.streets.contains(token.word); };
+                    if (categories.empty() && std::ranges::any_of(rest, isStreet)) continue;
+                    if (std::ranges::none_of(categories, &QueryReading::place_is_sure)) m_with_numbers = tokens;
                 }
                 tokens = rest;
                 common.*flag = true;
@@ -233,18 +276,10 @@ class Parser {
 
         QueryReading reading = common;
         reading.postcode = {.code = code, .length = static_cast<int>(code.size())};
-        Tokens rest = without(tokens, begin, count);
-        /* what is on both sides of it doesn't belong together */
-        if (begin > 0) rest[begin - 1].ends_part = true;
-        if (begin < std::ssize(rest)) rest[begin].starts_part = true;
+        const Tokens rest = besidePostcode(tokens, begin, count);
         if (!rest.empty()) {
             m_beside_postcode.emplace_back(rest, reading);
-            addAddresses(rest, reading);
-            if (!std::ranges::all_of(rest, isPlainNumber, &Token::word)) {
-                reading.kind = Kind::Name;
-                reading.name = wordsOf(rest);
-                add(reading);
-            }
+            addText(rest, reading);
         }
         reading.kind = Kind::Postcode;
         reading.name = wordsOf(rest);
@@ -254,8 +289,28 @@ class Parser {
         return true;
     }
 
-    /** "CF10 1", or "high street cf10". It comes late: "M4" is a motorway for most people. */
-    void addPartOfPostcode(const Tokens &tokens, const QueryReading &common) {
+    /** @return The words that aren't in the postcode, and not the "near" in front of it */
+    Tokens besidePostcode(const Tokens &tokens, qsizetype begin, qsizetype count) const {
+        Tokens ret = part(tokens, 0, begin);
+        while (!ret.empty()) {
+            const Range near = phraseBefore(ret, std::ssize(ret), m_words.near);
+            /* the "a" of "12 a cf10 1ep" is a part of the number */
+            const bool can_leave_out = isSmall(ret.back()) && (ret.size() == 1 || !isNumber(ret[ret.size() - 2].word));
+            if (!near && !can_leave_out) break;
+            ret.resize(ret.size() - static_cast<std::size_t>(near ? near.count : 1));
+        }
+        /* what is on both sides of it doesn't belong together */
+        if (!ret.empty()) ret.back().ends_part = true;
+        const std::size_t before = ret.size();
+        ret.insert(ret.end(), tokens.begin() + begin + count, tokens.end());
+        if (before < ret.size()) ret[before].starts_part = true;
+        return ret;
+    }
+
+    /** "CF10 1", or "high street cf10". One that can be the number of a road is unlikely: "M4" is a motorway for most
+     * people. */
+    std::vector<PartOfPostcode> partsOfPostcode(const Tokens &tokens, const QueryReading &common) const {
+        std::vector<PartOfPostcode> ret;
         for (const PostcodePattern &pattern : m_words.postcodes) {
             const auto addPart = [&](qsizetype begin, qsizetype count) {
                 const QRegularExpressionMatch match = pattern.part.match(join(tokens, begin, count));
@@ -264,16 +319,10 @@ class Parser {
                 reading.postcode = {
                     .code = (match.captured(1) + match.captured(2)).toUpper(),
                     .length = static_cast<int>(match.capturedLength(1)) + pattern.rest};
-                const Tokens rest = without(tokens, begin, count);
-                if (rest.empty()) {
-                    reading.kind = Kind::Postcode;
-                    m_readings.insert(m_readings.begin(), reading);
-                    return true;
-                }
-                addAddresses(rest, reading);
-                reading.kind = Kind::Name;
-                reading.name = wordsOf(rest);
-                add(reading);
+                const QStringView code = reading.postcode->code;
+                reading.is_unlikely = count == 1 && code.front().isLetter() &&
+                                      std::ranges::all_of(code.sliced(1), [](QChar c) { return c.isDigit(); });
+                ret.push_back({besidePostcode(tokens, begin, count), reading});
                 return true;
             };
             const qsizetype size = std::ssize(tokens);
@@ -282,6 +331,20 @@ class Parser {
             const auto hasLetter = [&](qsizetype i) { return !isNumber(tokens[i].word); };
             if (hasLetter(size - 1) && addPart(size - 1, 1)) continue;
             if (hasLetter(0)) addPart(0, 1);
+        }
+        return ret;
+    }
+
+    /** What has the postcode for certain: "cf10", "parking near cf10" */
+    void addFromPostcode(const PartOfPostcode &part) {
+        if (part.rest.empty()) {
+            QueryReading reading = part.reading;
+            reading.kind = Kind::Postcode;
+            add(reading);
+            return;
+        }
+        for (const QueryReading &reading : categoryReadings(part.rest, part.reading, false).first) {
+            if (reading.place_is_sure && !reading.is_corrected) add(reading);
         }
     }
 
@@ -298,17 +361,31 @@ class Parser {
         add(reading);
     }
 
-    /** Everything without a postcode */
-    void addText(Tokens tokens, const QueryReading &common) {
-        /* "restaurants near me", around here is always better */
-        bool near_me = false;
-        const Range first = phraseAt(tokens, 0, m_words.near_me);
-        const Range last = first ? Range() : phraseBefore(tokens, std::ssize(tokens), m_words.near_me);
-        for (const Range &range : {first, last}) {
-            if (!range || range.count == std::ssize(tokens)) continue;
-            tokens = without(tokens, range.begin, range.count);
-            near_me = true;
+    /** @brief Remove "near me" and the like, around here is always better
+     * @return Whether it was there */
+    bool removeNearMe(Tokens &tokens) const {
+        /* "nearest petrol station", "the nearest petrol station" */
+        for (qsizetype i = 0; i < std::ssize(tokens); i++) {
+            const Range first = phraseAt(tokens, i, m_words.near_me);
+            if (first && first.begin + first.count < std::ssize(tokens)) {
+                tokens = without(tokens, 0, first.begin + first.count);
+                return true;
+            }
+            if (first || !isSmall(tokens[i])) break;
         }
+        const Range last = phraseBefore(tokens, std::ssize(tokens), m_words.near_me);
+        Tokens rest = part(tokens, 0, last.begin);
+        if (!last || std::ranges::all_of(rest, [this](const Token &token) { return isSmall(token); })) return false;
+        tokens = std::move(rest);
+        while (tokens.size() > 1 && isSmall(tokens.back()) && !isNumber(tokens[tokens.size() - 2].word))
+            tokens.pop_back();
+        return true;
+    }
+
+    /** @param common With a postcode if there was one beside these words. If that is unlikely, only the categories
+     * around it are: for the other readings the map tells whether it is right. */
+    void addText(Tokens tokens, QueryReading common) {
+        const bool near_me = removeNearMe(tokens);
         /* "near tenby" is the town */
         if (const Range near = phraseAt(tokens, 0, m_words.near);
             near && near.count < std::ssize(tokens) && !isSmall(tokens.front()) &&
@@ -316,19 +393,23 @@ class Parser {
             tokens = without(tokens, 0, near.count);
 
         auto [likely, unlikely] = categoryReadings(tokens, common, near_me);
-        const bool is_sure = std::ranges::any_of(likely, &QueryReading::place_is_sure);
+        common.is_unlikely = false;
+        const bool is_sure = std::ranges::any_of(
+            likely, [](const QueryReading &reading) { return reading.place_is_sure && !reading.is_corrected; });
         /* "parking near cardiff castle" isn't about castles */
         if (is_sure) std::erase_if(likely, std::not_fn(&QueryReading::place_is_sure));
         if (is_sure) std::ranges::for_each(likely, [this](const QueryReading &reading) { add(reading); });
         addAddresses(tokens, common);
         if (!is_sure) {
             std::ranges::for_each(likely, [this](const QueryReading &reading) { add(reading); });
-            addNameNearPlace(tokens, common);
+            if (!common.postcode) addNameNearPlace(tokens, common);
         }
-        QueryReading name = common;
-        name.kind = Kind::Name;
-        name.name = wordsOf(tokens);
-        add(name);
+        if (!common.postcode || !std::ranges::all_of(tokens, isPlainNumber, &Token::word)) {
+            QueryReading name = common;
+            name.kind = Kind::Name;
+            name.name = wordsOf(tokens);
+            add(name);
+        }
         std::ranges::for_each(unlikely, [this](const QueryReading &reading) { add(reading); });
     }
 
@@ -337,8 +418,7 @@ class Parser {
         for (qsizetype i = 1; i + 1 < std::ssize(tokens); i++) {
             const Range near = phraseAt(tokens, i, m_words.near);
             const qsizetype end = near.begin + near.count;
-            if (!near || end == std::ssize(tokens) || isPlainNumber(tokens[end].word)) continue;
-            if (near.count == 1 && isSmall(tokens[i])) continue;
+            if (!isSureNear(tokens, near) || end == std::ssize(tokens) || isPlainNumber(tokens[end].word)) continue;
             QueryReading reading = common;
             reading.kind = Kind::Name;
             reading.name = wordsOf(part(tokens, 0, i));
@@ -402,47 +482,78 @@ class Parser {
         }
     }
 
+    /** @return Whether the words from `begin` on are a place: "near the train station". There is something before it.
+     */
+    bool isBehindNear(const Tokens &tokens, qsizetype begin) const {
+        for (qsizetype end = begin; end > 0; end--) {
+            if (const Range near = phraseBefore(tokens, end, m_words.near)) return near.begin > 0;
+            if (!isSmall(tokens[end - 1])) break;
+        }
+        return false;
+    }
+
     /** @return The longest phrases at the beginning and at the end. Several ones if they have the same length. */
     std::vector<CategoryPhrase> categoryPhrases(const Tokens &tokens) const {
         std::vector<CategoryPhrase> ret;
         const qsizetype size = std::ssize(tokens);
+        const auto find = [&](qsizetype begin, qsizetype count) {
+            const auto found = m_words.category_phrases.find(join(tokens, begin, count));
+            if (found != m_words.category_phrases.end()) ret.push_back({{begin, count}, found->second});
+            return found != m_words.category_phrases.end();
+        };
+        /* "parking near train station": what is searched for is before the "near", even if the place is a longer
+         * phrase */
+        for (qsizetype count = std::min(max_phrase, size - 2); count > 0; count--) {
+            const Range near = phraseAt(tokens, count, m_words.near);
+            if (near && near.begin + near.count < size && find(0, count)) return ret;
+        }
+        /* "tesco near tenby train station" */
+        bool end_is_place = false;
+        for (qsizetype i = 1; i + 1 < size && !end_is_place; i++)
+            end_is_place = isSureNear(tokens, phraseAt(tokens, i, m_words.near));
+
         for (qsizetype count = std::min(max_phrase, size); count > 0 && ret.empty(); count--) {
-            const auto find = [&](qsizetype begin) {
-                const auto found = m_words.category_phrases.find(join(tokens, begin, count));
-                if (found != m_words.category_phrases.end()) ret.push_back({{begin, count}, found->second});
-                return found != m_words.category_phrases.end();
-            };
-            find(0);
-            if (count < size && find(size - count)) continue;
-            if (count > 1 && ret.empty()) addUnfinished(tokens, count, ret);
-            if (count > 1 && ret.empty()) addWithError(tokens, count, ret);
+            find(0, count);
+            if (count < size && !end_is_place && isCategory(tokens, size - count, count)) {
+                /* "hilton at bus station" isn't about "station" either */
+                end_is_place = isBehindNear(tokens, size - count);
+                if (!end_is_place) find(size - count, count);
+                continue;
+            }
+            if (count > 1 && ret.empty()) addUnfinished(tokens, count, end_is_place, ret);
+            if (count > 1 && ret.empty()) addWithError(tokens, count, end_is_place, ret);
         }
         /* a single word like this is more often something else */
-        if (ret.empty() && size > 0) addUnfinished(tokens, 1, ret);
-        if (ret.empty() && size > 0) addWithError(tokens, 1, ret);
+        if (ret.empty() && size > 0) addUnfinished(tokens, 1, end_is_place, ret);
+        if (ret.empty() && size > 0) addWithError(tokens, 1, end_is_place, ret);
         return ret;
     }
 
     /** "petrol staton" */
-    void addWithError(const Tokens &tokens, qsizetype count, std::vector<CategoryPhrase> &phrases) const {
+    void addWithError(
+        const Tokens &tokens, qsizetype count, bool end_is_place, std::vector<CategoryPhrase> &phrases) const {
         const qsizetype end = std::ssize(tokens) - count;
         const qsizetype min_size = count > 1 ? min_phrase_with_error : min_word_with_error;
         for (const qsizetype begin : {qsizetype(0), end}) {
+            if (begin > 0 && (end_is_place || isBehindNear(tokens, begin))) continue;
             const QString text = join(tokens, begin, count);
             if (text.size() < min_size || !phrases.empty()) continue;
             /* few people get the first letter wrong, and this leaves few phrases to compare */
             for (auto i = m_words.category_phrases.lower_bound(text.first(1));
                  i != m_words.category_phrases.end() && i->first.startsWith(text.front()); ++i) {
                 if (i->first.size() < min_size || edit_distance(text, i->first, 1) > 1) continue;
-                phrases.push_back({{begin, count}, i->second, count > 1});
+                phrases.push_back({{begin, count}, i->second, false, true});
                 break;
             }
         }
     }
 
     /** "tenby petrol sta" */
-    void addUnfinished(const Tokens &tokens, qsizetype count, std::vector<CategoryPhrase> &phrases) const {
-        const QString text = join(tokens, std::ssize(tokens) - count, count);
+    void addUnfinished(
+        const Tokens &tokens, qsizetype count, bool end_is_place, std::vector<CategoryPhrase> &phrases) const {
+        const qsizetype begin = std::ssize(tokens) - count;
+        if (begin > 0 && (end_is_place || isBehindNear(tokens, begin))) return;
+        const QString text = join(tokens, begin, count);
         if (!tokens.back().is_last || text.size() < min_category_beginning) return;
         const QStringList *best = nullptr;
         const auto rank = [&](const QStringList &ids) { return m_words.category(ids.first()); };
@@ -451,7 +562,7 @@ class Parser {
             /* they are in the order of their use */
             if (!best || rank(i->second) < rank(*best)) best = &i->second;
         }
-        if (best) phrases.push_back({{std::ssize(tokens) - count, count}, *best, false});
+        if (best) phrases.push_back({{begin, count}, *best, false});
     }
 
     /** @return The ones that are more likely than a name with these words, and the others */
@@ -465,6 +576,7 @@ class Parser {
             QueryReading reading = common;
             reading.kind = Kind::Category;
             reading.categories = phrase.ids;
+            reading.is_corrected = phrase.is_corrected;
 
             bool is_likely = phrase.is_complete || phrase.range.count > 1 || common.open_now || common.always_open;
             /* a station road isn't a station */
@@ -478,19 +590,18 @@ class Parser {
                 rest.clear();
             }
 
-            if (!rest.empty()) {
-                const Range near =
-                    is_first ? phraseAt(rest, 0, m_words.near) : phraseBefore(rest, std::ssize(rest), m_words.near);
+            if (is_first && !rest.empty()) {
+                const Range near = phraseAt(rest, 0, m_words.near);
                 if (near && near.count < std::ssize(rest)) {
                     /* "Hotel am Markt" is a name */
-                    reading.place_is_sure = near.count > 1 || !isSmall(rest[near.begin]);
+                    reading.place_is_sure = isSureNear(rest, near);
                     rest = without(rest, near.begin, near.count);
                 }
             }
             reading.place = wordsOf(rest);
             reading.place_is_sure |= rest.empty() && (near_me || (phrase.is_complete && size == phrase.range.count));
             if (reading.place_is_sure) is_likely = true;
-            reading.is_unlikely = !is_likely;
+            reading.is_unlikely |= !is_likely;
             (is_likely ? ret.first : ret.second).push_back(std::move(reading));
         }
         return ret;
@@ -500,7 +611,8 @@ class Parser {
 }  // namespace
 
 std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words) {
-    const bool o_is_east = words.languages.contains(QLatin1StringView("de"));
+    /* not if German is only the language of a map: for a French user it is the west */
+    const bool o_is_east = words.first_language == QLatin1StringView("de");
     using Kind = QueryReading::Kind;
     std::optional<GeoCoord> view;
     const std::optional<LinkedPlace> link = read_map_link(text);

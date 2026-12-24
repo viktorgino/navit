@@ -48,6 +48,7 @@ QString toText(const QueryReading &reading) {
     if (reading.open_now) ret << QStringLiteral("open now");
     if (reading.always_open) ret << QStringLiteral("always open");
     if (reading.is_unlikely) ret << QStringLiteral("unlikely");
+    if (reading.is_corrected) ret << QStringLiteral("corrected");
     if (reading.leaves_words_out) ret << QStringLiteral("partly");
     return ret.join(' ');
 }
@@ -129,8 +130,30 @@ class TestQueryParser : public QObject {
         add("sa10", {"postcode in SA10/7", "name [sa10*]"});
         add("cf10 1", {"postcode in CF101/7", "address 1 [cf10]", "name [cf10 1*]"});
         add("high street cf10", {"name [high street cf10*]", "name [high street] in CF10/7"});
-        /* also a road */
-        add("A470", {"postcode in A470/6", "name [a470*]"});
+        /* these are roads more often */
+        add("A470", {"name [a470*]", "postcode in A470/6 unlikely"});
+        add("m4", {"name [m4*]", "postcode in M4/5 unlikely"});
+        add("parking m4", {"category parking [m4*]", "name [parking m4*]", "category parking near in M4/5 unlikely",
+                           "name [parking] in M4/5"});
+        /* a category around it */
+        add("petrol station near CF10 1EP",
+            {"category fuel near in CF101EP/7", "name [petrol station] in CF101EP/7",
+             "postcode [petrol station] in CF101EP/7", "name [petrol station near cf10 1ep*]"});
+        add("parking cf10 1ep", {"category parking near in CF101EP/7", "name [parking] in CF101EP/7",
+                                 "postcode [parking] in CF101EP/7", "name [parking cf10 1ep*]"});
+        add("petrol station tenby SA70 7DU",
+            {"category fuel [tenby] in SA707DU/7", "name [petrol station tenby] in SA707DU/7",
+             "postcode [petrol station tenby] in SA707DU/7", "name [petrol station tenby sa70 7du*]"});
+        add("station road cf10 1ep",
+            {"name [station road] in CF101EP/7", "category train_station in CF101EP/7 unlikely",
+             "postcode [station road] in CF101EP/7", "name [station road cf10 1ep*]"});
+        add("hotels sa1",
+            {"category hotel near in SA1/6", "category hotel [sa1*]", "name [hotels sa1*]", "name [hotels] in SA1/6"});
+        add("petrol station near cf10", {"category fuel near in CF10/7", "category fuel near [cf10*]",
+                                         "name [petrol station near cf10*]", "name [petrol station] in CF10/7"});
+        add("near cf10 1ep", {"postcode in CF101EP/7", "name [near cf10 1ep*]"});
+        add("12 a cf10 1ep", {"address 12a in CF101EP/7", "name [12 a] in CF101EP/7", "postcode [12 a] in CF101EP/7",
+                              "name [12 a cf10 1ep*]"});
 
         /* categories */
         const QString fuel = "category fuel near";
@@ -141,11 +164,26 @@ class TestQueryParser : public QObject {
         add("Tankstelle in der Nähe von Bonn", {fuel + " [bonn*]", "name [tankstelle in der nahe von bonn*]"});
         add("parking near cardiff castle",
             {"category parking near [cardiff castle*]", "name [parking near cardiff castle*]"});
+        /* the place can be a kind of place too, with more words than what is searched for */
+        add("parking near train station",
+            {"category parking near [train station*]", "name [parking near train station*]"});
+        add("parking near the train station",
+            {"category parking near [the train station*]", "name [parking near the train station*]"});
+        add("hotel near bus station", {"category hotel near [bus station*]", "name [hotel near bus station*]"});
+        add("parking near castle", {"category parking near [castle*]", "name [parking near castle*]"});
+        add("hotel am bahnhof", {"category hotel [bahnhof*]", "name [hotel am bahnhof*]"});
+        add("tesco near train station", {"name [tesco] near [train station*]", "name [tesco near train station*]"});
+        add("tesco near tenby train station",
+            {"name [tesco] near [tenby train station*]", "name [tesco near tenby train station*]"});
+        add("hilton at bus station", {"name [hilton at bus station*]"});
         add("petrol in brecon", {"category fuel [brecon*]", "name [petrol in brecon*]"});
         add("tenby car park", {"category parking [tenby]", "name [tenby car park*]"});
         add("parking swansea", {"category parking [swansea*]", "name [parking swansea*]"});
         add("petrol near me", {fuel, "name [petrol]", "name [petrol near me*]"});
         add("nearest petrol station", {fuel, "name [petrol station*]", "name [nearest petrol station*]"});
+        add("the nearest petrol station", {fuel, "name [petrol station*]", "name [the nearest petrol station*]"});
+        add("petrol station the nearest", {fuel, "name [petrol station]", "name [petrol station the nearest*]"});
+        add("the nearest", {"name [the nearest*]"});
         add("garage", {"category fuel+car_repair near", "name [garage*]"});
         add("shell garage", {"category fuel+car_repair [shell]", "name [shell garage*]"});
         add("castle hotel", {"category castle [hotel*]", "category hotel [castle]", "name [castle hotel*]"});
@@ -158,9 +196,13 @@ class TestQueryParser : public QObject {
         add("superm ", {"name [superm]"});
         add("su", {"name [su*]"});
         /* with a typing error */
-        add("petrol staton near tenby", {fuel + " [tenby*]", "name [petrol staton near tenby*]"});
-        add("tenby car prak", {"category parking [tenby]", "name [tenby car prak*]"});
-        add("resturant", {"name [resturant*]", "category restaurant unlikely"});
+        add("petrol staton near tenby",
+            {fuel + " [tenby*] corrected", "name [petrol staton] near [tenby*]", "name [petrol staton near tenby*]"});
+        add("tenby car prak", {"category parking [tenby] corrected", "name [tenby car prak*]"});
+        add("resturant", {"name [resturant*]", "category restaurant unlikely corrected"});
+        /* nobody knows whether these are errors */
+        add("car parts", {"category parking corrected", "name [car parts*]"});
+        add("coffee stop", {"category cafe corrected", "name [coffee stop*]"});
         add("hotol", {"name [hotol*]"});
         /* these are names more often */
         add("station road", {"name [station road*]", "category train_station unlikely"});
@@ -183,6 +225,21 @@ class TestQueryParser : public QObject {
              "name [24 hour petrol station near tenby*]"});
         add("24/7 garage",
             {"category fuel+car_repair near always open", "name [garage*] always open", "name [24 7 garage*]"});
+        add("restaurants open near me",
+            {"category restaurant near open now", "name [restaurants] open now", "name [restaurants open near me*]"});
+        add("supermarkets open near tenby",
+            {"category supermarket near [tenby*] open now", "name [supermarkets near tenby*] open now",
+             "name [supermarkets open near tenby*]"});
+        add("pubs open in cardiff",
+            {"category pub [cardiff*] open now", "name [pubs in cardiff*] open now", "name [pubs open in cardiff*]"});
+        add("pub open near me", {"category pub near open now", "name [pub] open now", "name [pub open near me*]"});
+        /* a door in the house 24 */
+        add("24/7 leith walk edinburgh", {"address 24 [leith walk edinburgh*]", "name [24 7 leith walk edinburgh*]"});
+        add("24-7 high street", {"address 24-7 [high street*]", "name [24 7 high street*]"});
+        add("24, 7 high street",
+            {"address 24 [7 high street*]", "address 7 [24 high street*]", "name [24 7 high street*]"});
+        add("24/7 station road", {"address 24 [station road*]", "name [24 7 station road*]"});
+        add("24/7 tesco", {"name [tesco*] always open", "address 24 [tesco*]", "name [24 7 tesco*]"});
         add("tesco open now", {"name [tesco] open now", "name [tesco open now*]"});
         add("open university", {"name [open university*]"});
         add("the open hearth", {"name [the open hearth*]"});
@@ -197,13 +254,15 @@ class TestQueryParser : public QObject {
         /* coordinates and links */
         add("51.48, -3.18", {"at 51.480 -3.180"});
         add("51.48 -3.18", {"at 51.480 -3.180"});
-        add("52°31'12\"N 13°24'18\"O", {"at 52.520 13.405"});
+        add("\"@51.48,-3.18,17z\"", {"at 51.480 -3.180"});
         add("geo:51.48,-3.18?z=15", {"at 51.480 -3.180"});
         add("https://www.openstreetmap.org/#map=15/51.48/-3.18", {"at 51.480 -3.180"});
         add("geo:0,0?q=12+High+Street", {"address 12 [high street*]", "name [12 high street*]"});
         add("geo:0,0?q=51.48 N 3.18 W", {"at 51.480 -3.180"});
         add("https://www.google.com/maps/search/petrol+station/@51.48,-3.18,14z",
             {fuel, "name [petrol station*]", "at 51.480 -3.180"});
+        add("https://www.google.com/maps/search/?api=1&query=12,+14+High+Street",
+            {"address 12 [14 high street*]", "address 14 [12 high street*]", "name [12 14 high street*]"});
         add("Tenby https://maps.app.goo.gl/AbCdEf", {"name [tenby*]"});
         add("https://maps.app.goo.gl/AbCdEf", {});
 
@@ -236,8 +295,19 @@ class TestQueryParser : public QObject {
             (QStringList{
                 "name [berlin*] in 10115/5", "postcode [berlin*] in 10115/5", "address 10115 [berlin*]",
                 "name [10115 berlin*]"}));
+        QCOMPARE(
+            toTexts(parse_query(u"tankstelle 10115", words)).first(), QStringLiteral("category fuel near in 10115/5"));
         QCOMPARE(toTexts(parse_query(u"1012 AB", words)).first(), QStringLiteral("postcode in 1012AB/6"));
         QCOMPARE(toTexts(parse_query(u"1012", words)).first(), QStringLiteral("postcode in 1012/6"));
+    }
+
+    /** For a French or Spanish user O is the west, also if the map has German words */
+    void letterO() {
+        const QString text = QString::fromUtf8("52°31'12\"N 13°24'18\"O");
+        for (const QStringList &languages : {QStringList{"de"}, {"de_CH", "fr"}})
+            QCOMPARE(toTexts(parse_query(text, loadWords(languages, {}))), QStringList{"at 52.520 13.405"});
+        for (const QStringList &languages : {QStringList{"fr", "de"}, {"es_ES", "de"}, {"cy", "de"}, {}})
+            QVERIFY(parse_query(text, loadWords(languages, {})).front().kind != QueryReading::Kind::Coordinates);
     }
 
     /** Without the word files a text is still a name */

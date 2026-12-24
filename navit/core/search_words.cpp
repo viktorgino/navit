@@ -241,6 +241,7 @@ SearchWords SearchWords::load(const QStringList &languages, const QStringList &c
                                 : folder + QLatin1Char('/') + file;
     };
     SearchWords ret;
+    ret.first_language = baseLanguage(languages.value(0));
     {
         WordFile file(pathOf(QStringLiteral("common")));
         readCategories(ret, file);

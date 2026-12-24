@@ -58,6 +58,8 @@ struct SearchWords {
 
     /** The ones that were found, without the country */
     QStringList languages;
+    /** The one of the user, without the country. Also if there is no file for it. */
+    QString first_language;
 
     /** The most useful ones for a driver are the first */
     std::vector<SearchCategory> categories;

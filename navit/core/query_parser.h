@@ -33,7 +33,7 @@ struct QueryReading {
         Postcode,    /**< The #postcode is the result. The #name is the rest of the text, usually its town. */
         Address,     /**< The house with the #house_number in a street with this #name. If there is no name it is one
                         with the #postcode. */
-        Category,    /**< The closest places of the #categories, around the #place if there is one */
+        Category,    /**< The closest places of the #categories, around the #postcode or the #place if there is one */
         Name,        /**< Any town, street or point of interest with this #name */
     };
     /** @brief A code as in PlaceIndex::postcode() */
@@ -48,7 +48,10 @@ struct QueryReading {
     QueryWords name = {};
     /**
      * The name of the place to search around. Together with a #name, "tesco near swansea", a result can also have the
-     * words of both, because most places know their town.
+     * words of both, because most places know their town. It can also be a kind of place: "parking near train station".
+     *
+     * If a category also has a #postcode, that is where to search. These words are then only the town, or what the
+     * places are called.
      */
     QueryWords place = {};
     /** There is a word like "near" before the #place, or the text is only a category. Otherwise it can also be what the
@@ -57,14 +60,19 @@ struct QueryReading {
     /** The ids of SearchCategory. They all mean the same phrase, the most useful one is the first. */
     QStringList categories = {};
     QString house_number = {}; /**< Small letters without spaces: `12`, `12a` or `12-14` */
-    /** With a #name: where to search for it. If the map doesn't have it, the reading means nothing. */
+    /** With a #name or with #categories: where to search for them. If the map doesn't have it, the reading means
+     * nothing. */
     std::optional<Postcode> postcode = {};
     std::optional<GeoCoord> position = {};
     /* only the places that are open */
     bool open_now = false;
     bool always_open = false;
-    /** Of a category: a name with these words is more likely, like for "station road" or "the fuel station" */
+    /** Of a category: a name with these words is more likely, like for "station road" or "the fuel station". Of a part
+     * of a postcode, also with a category: it is more likely the number of a road, like "M4". */
     bool is_unlikely = false;
+    /** The category was found with a typing error. A name that has exactly the words of the text is better: "car parts"
+     * isn't always a car park. */
+    bool is_corrected = false;
     /** The reading ignores a part of the text, like "flat 2", or all but the first line of an address. A result that
      * has all of it is better. */
     bool leaves_words_out = false;
