@@ -141,27 +141,44 @@ QString hours_text(const QString &value) {
     return clean_text(value).replace(rule_end, QStringLiteral("; ")).trimmed();
 }
 
-/** @return How well a name fits to a point of interest, 0 if it is another one */
-int compare_name(const PlaceIndex::Row &row, const QStringList &names, double distance) {
-    const auto is_one_of = [&](const QString &name) {
-        const QString words = normalised_words(name).join(u' ');
-        return !words.isEmpty() && names.contains(words);
-    };
-    if (std::ranges::any_of(row.names, is_one_of)) return 3;
-    if (is_one_of(row.brand)) return 2;
-    /* What has no name is called by its kind, and there can be several car parks next to each other. This is only for a
-     * place that was found in this map before. */
-    constexpr double same_place = 5;
-    return distance <= same_place && (is_one_of(row.operated_by) || is_one_of(kind_title(row.tag))) ? 1 : 0;
+/** A label with a name at the beginning, like `Smith, Jones & Co, High Street 5, Cardiff`. All as normalised words. */
+struct NameInLabel {
+    QString name;
+    QString address; /**< What follows */
+};
+
+QString words_of(const QString &text) { return normalised_words(text).join(u' '); }
+
+/** @brief The name can end at each of the commas */
+std::vector<NameInLabel> possible_names(const QString &label) {
+    std::vector<NameInLabel> ret{{.name = words_of(label), .address = {}}};
+    for (qsizetype comma = label.indexOf(u','); comma >= 0; comma = label.indexOf(u',', comma + 1))
+        ret.push_back({.name = words_of(label.left(comma)), .address = words_of(label.mid(comma + 1))});
+    return ret;
 }
 
-/** @brief The name in a label like `Smith, Jones & Co, High Street 5, Cardiff`: it ends at one of the commas */
-QStringList possible_names(const QString &label) {
-    QStringList ret{normalised_words(label).join(u' ')};
-    for (qsizetype comma = label.indexOf(u','); comma >= 0; comma = label.indexOf(u',', comma + 1))
-        ret << normalised_words(label.left(comma)).join(u' ');
-    ret.removeAll(QString());
-    return ret;
+/** @return How well a label fits to a point of interest, 0 if it is another one */
+int compare_name(const PlaceIndex::Row &row, const std::vector<NameInLabel> &labels, double distance) {
+    /* the place was found in this map before */
+    constexpr double max_same_place = 5;
+    const bool is_same_place = distance <= max_same_place;
+    /* "Ivy Street, Cardiff" is the street and not the car park with its name. The label of a point of interest has the
+     * street that it is in. */
+    const auto fits_address = [&](const QString &address) {
+        const QString street = words_of(row.street);
+        return address.isEmpty() || is_same_place ||
+               (!street.isEmpty() && QString(u' ' + address + u' ').contains(QString(u' ' + street + u' ')));
+    };
+    const auto is_in_label = [&](const QString &name) {
+        const QString words = words_of(name);
+        return !words.isEmpty() && std::ranges::any_of(labels, [&](const NameInLabel &label) {
+            return label.name == words && fits_address(label.address);
+        });
+    };
+    if (std::ranges::any_of(row.names, is_in_label)) return 3;
+    if (is_in_label(row.brand)) return 2;
+    /* what has no name is called by its kind, and there can be several car parks next to each other */
+    return is_same_place && (is_in_label(row.operated_by) || is_in_label(kind_title(row.tag))) ? 1 : 0;
 }
 
 FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
@@ -408,7 +425,7 @@ PlaceDetails find_place_details(
         return read(map, request.ref, found == rows.end() ? nullptr : &*found);
     }
     /* the map may be gone, or have another number because there is a new build of it */
-    const QStringList names = possible_names(request.name);
+    const std::vector<NameInLabel> labels = possible_names(request.name);
     for (const Map &map : maps) {
         if (!can_search(map, request)) continue;
         const PlaceIndex::Row *best = nullptr;
@@ -416,7 +433,7 @@ PlaceDetails find_place_details(
         const std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
         for (const PlaceIndex::Row &row : rows) {
             /* the closest one of the ones that fit equally well */
-            const int match = compare_name(row, names, meters_between(request.position, row.position));
+            const int match = compare_name(row, labels, meters_between(request.position, row.position));
             if (match > best_match) {
                 best = &row;
                 best_match = match;

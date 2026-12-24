@@ -419,6 +419,48 @@ class TestPlaceDetails : public QObject {
         if (found.place) QCOMPARE(found.place->ref, found.ref);
     }
 
+    /** A recent street or town only has its label, and a car park is often called like the street that it is in */
+    void doesNotTakeSomethingElse_data() {
+        QTest::addColumn<QString>("label");
+        QTest::addColumn<double>("lat");
+        QTest::addColumn<int>("expected");
+        const auto add = [](const char *label, double lat, int expected) {
+            QTest::addRow("%s %f", label, lat) << label << lat << expected;
+        };
+        constexpr double near = 50.5002; /* 22 m */
+        add("Ivy Street, Cardiff", near, 0);
+        add("Ivy Street", near, 1); /* the text of a symbol on the map */
+        add("Ivy Street, Near Ivy Street, Cardiff", near, 1);
+        add("Ivy Street, Nahe Ivy Street, Cardiff", near, 1); /* the language was another one */
+        add("Ivy Street, Ivy Street 5, Cardiff", near, 1);
+        add("Ivy Street, Ivy Streets, Cardiff", near, 0);
+        add("Ivy Street, My car park", 50.5, 1); /* it is exactly there */
+        add("Dingle Road, Penarth", 50.6002, 0); /* the map doesn't know its street */
+        add("Dingle Road, Penarth", 50.6, 2);
+        add("Dingle Road", 50.6002, 2);
+    }
+    void doesNotTakeSomethingElse() {
+        QFETCH(QString, label);
+        QFETCH(double, lat);
+        QFETCH(int, expected);
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        index->add(
+            {.type = PlaceIndex::Type::Poi,
+             .tag = "amenity=parking",
+             .names = {"Ivy Street"},
+             .street = "Ivy Street",
+             .town = "Cardiff",
+             .position = {50.5, 10.5}});
+        index->add(
+            {.type = PlaceIndex::Type::Poi,
+             .tag = "railway=station",
+             .names = {"Dingle Road"},
+             .town = "Penarth",
+             .position = {50.6, 10.5}});
+        const Map map = IndexedPackage::of(index, square);
+        QCOMPARE(find_place_details(std::vector{map}, {.position = {lat, 10.5}, .name = label}).ref.row, expected);
+    }
+
     /** The map was replaced by a newer one after somebody has found the place */
     void findsPlacesInANewerMap() {
         const Map last = IndexedPackage::of(shops(), square), map = IndexedPackage::of(shops(), square);
