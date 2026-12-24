@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Junctions of all kinds, for tests/testPackageRouting.cpp. In the Atlantic like the town, 0.01 degrees are 1113 m to
+     the north and 783 m to the east. The traffic drives on the right.
+
+     45.310    Back Road ====+==== Hill Road (A1)
+                    |        |
+                    |        |         - Church Path, not for cars -
+     45.305    High Street ==+== Market Street ==== Ring Close, a loop
+                    |        |
+               Link Road  North Road (A1)
+                    |        |
+     45.300    West Road  =>( )== East Road      ( ): Round Square, a roundabout. Nobody can leave it to West Road.
+                    |        |
+                    |     South Road (A1)
+                    |        |
+     45.295    Long Road ====+                   Long Road isn't paved.
+                 29.91      29.90     29.89 W
+
+     Who comes from North Road can't turn left into High Street. -->
+<osm version="0.6" generator="navit-test">
+  <node id="1" lat="45.2997" lon="-29.9000"/>
+  <node id="2" lat="45.3000" lon="-29.8996"/>
+  <node id="3" lat="45.3003" lon="-29.9000"/>
+  <node id="4" lat="45.3000" lon="-29.9004"/>
+  <node id="5" lat="45.2950" lon="-29.9000"/>
+  <node id="6" lat="45.3000" lon="-29.8900"/>
+  <node id="7" lat="45.3050" lon="-29.9000"/>
+  <node id="8" lat="45.3000" lon="-29.9100"/>
+  <node id="9" lat="45.3050" lon="-29.9100"/>
+  <node id="10" lat="45.3050" lon="-29.8900"/>
+  <node id="11" lat="45.3100" lon="-29.9000"/>
+  <node id="12" lat="45.3100" lon="-29.9100"/>
+  <node id="13" lat="45.3060" lon="-29.8890"/>
+  <node id="14" lat="45.3060" lon="-29.8870"/>
+  <node id="15" lat="45.3040" lon="-29.8870"/>
+  <node id="16" lat="45.3040" lon="-29.8890"/>
+  <node id="17" lat="45.2950" lon="-29.9100"/>
+  <node id="18" lat="45.3050" lon="-29.8950"/>
+  <node id="19" lat="45.3060" lon="-29.8950"/>
+  <way id="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="1"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="junction" v="roundabout"/>
+    <tag k="name" v="Round Square"/>
+  </way>
+  <way id="2">
+    <nd ref="5"/>
+    <nd ref="1"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="ref" v="A1"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="South Road"/>
+  </way>
+  <way id="3">
+    <nd ref="2"/>
+    <nd ref="6"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="East Road"/>
+  </way>
+  <way id="4">
+    <nd ref="3"/>
+    <nd ref="7"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="ref" v="A1"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="North Road"/>
+  </way>
+  <way id="5">
+    <nd ref="8"/>
+    <nd ref="4"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="name" v="West Road"/>
+  </way>
+  <way id="6">
+    <nd ref="7"/>
+    <nd ref="11"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="ref" v="A1"/>
+    <tag k="name" v="Hill Road"/>
+  </way>
+  <way id="7">
+    <nd ref="9"/>
+    <nd ref="7"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="High Street"/>
+  </way>
+  <way id="8">
+    <nd ref="7"/>
+    <nd ref="18"/>
+    <nd ref="10"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="Market Street"/>
+  </way>
+  <way id="9">
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="9"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Back Road"/>
+  </way>
+  <way id="10">
+    <nd ref="10"/>
+    <nd ref="13"/>
+    <nd ref="14"/>
+    <nd ref="15"/>
+    <nd ref="16"/>
+    <nd ref="10"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Ring Close"/>
+  </way>
+  <way id="11">
+    <nd ref="5"/>
+    <nd ref="17"/>
+    <nd ref="8"/>
+    <tag k="highway" v="residential"/>
+    <tag k="surface" v="compacted"/>
+    <tag k="name" v="Long Road"/>
+  </way>
+  <way id="12">
+    <nd ref="9"/>
+    <nd ref="8"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Link Road"/>
+  </way>
+  <way id="13">
+    <nd ref="18"/>
+    <nd ref="19"/>
+    <tag k="highway" v="residential"/>
+    <tag k="motor_vehicle" v="no"/>
+    <tag k="name" v="Church Path"/>
+  </way>
+  <relation id="1">
+    <member type="way" ref="4" role="from"/>
+    <member type="node" ref="7" role="via"/>
+    <member type="way" ref="7" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction" v="no_left_turn"/>
+  </relation>
+</osm>
