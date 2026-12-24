@@ -8,9 +8,10 @@
 # made for that: whoever emits a signal goes through the connections without the lock, and a new one is only added to
 # them when it is complete. Qt has no memory barrier there. The lock is released right afterwards, and x86 keeps the
 # order of the writes in any case. No slot is called from within this function.
-# This also hides a real fault: connect() to an object that another thread is destroying or has already deleted. The next
-# run can't find that, so whoever connects something to an object of another thread has to be sure that it stays alive.
-race:QObjectPrivate::connectImpl
+# These are the new connection and the lists it is added to. There is no entry for QObjectPrivate::connectImpl(), which
+# calls both: it would also hide a connect() to an object that another thread is destroying or has already deleted.
+race:QObjectPrivate::Connection::Connection
+race:QObjectPrivate::addConnection
 
 # A window that becomes visible once more tells the thread that renders it which window it has, which is the same one as
 # before.
