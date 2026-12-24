@@ -11,6 +11,7 @@ include_directories("${CMAKE_BINARY_DIR}")
 option(NAVIT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(NAVIT_ENABLE_TRAFFIC "Avoid traffic jams and closed roads, needs a plugin for traffic information" OFF)
 option(NAVIT_ENABLE_VALHALLA "Calculate routes on the routing data of map packages. Downloads and builds Valhalla" OFF)
+option(NAVIT_ENABLE_PACKAGE_SEARCH "Can read the search index of map packages, with the SQLite in this repository" ON)
 # Releases switch it off: Qt Quick 3D is offered under GPLv3 or a commercial licence, Navit is GPLv2 only
 option(NAVIT_ENABLE_QUICK3D "Can also draw the map with Qt Quick 3D if it is found, only for comparison" ON)
 if(NAVIT_ENABLE_SANITIZERS)
@@ -36,7 +37,8 @@ if(NOT MSVC)
     # The same results on all processors, ARM64 would round a multiplication with an addition only once
     add_compile_options(-ffp-contract=off)
     # No casts and null pointers in the style of C
-    add_compile_options(-Wold-style-cast -Wzero-as-null-pointer-constant)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wold-style-cast>
+                        $<$<COMPILE_LANGUAGE:CXX>:-Wzero-as-null-pointer-constant>)
 endif()
 
 set(NAVIT_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")
@@ -209,6 +211,12 @@ message(STATUS "LZMA support: ${HAVE_LZMA}")
 message(STATUS "NAVIT_ENABLE_VALHALLA: ${NAVIT_ENABLE_VALHALLA}")
 if(NAVIT_ENABLE_VALHALLA)
     include("${PROJECT_SOURCE_DIR}/cmake/valhalla.cmake")
+endif()
+
+message(STATUS "NAVIT_ENABLE_PACKAGE_SEARCH: ${NAVIT_ENABLE_PACKAGE_SEARCH}")
+if(NAVIT_ENABLE_PACKAGE_SEARCH)
+    # Only for SQLite, Navit itself has no C
+    enable_language(C)
 endif()
 
 include("${PROJECT_SOURCE_DIR}/cmake/navit_plugins.cmake")

@@ -10,7 +10,7 @@ Dependencies
 Required:
 
 * CMake 3.21 or newer, and Ninja or another build tool
-* A compiler with C++20: GCC, Clang or MSVC 2022
+* A compiler with C++20: GCC, Clang or MSVC 2022. It also has to compile C for SQLite, see ``NAVIT_ENABLE_PACKAGE_SEARCH``.
 * Qt 6 with the modules Core, Gui, Network, Quick and Svg. The automated builds use Qt 6.9.1.
 * zlib
 
@@ -100,6 +100,10 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 ``NAVIT_ENABLE_VALHALLA``
   Builds the plugin for the routing data of map packages, see `Routes with Valhalla`_. Navit gets the street of the
   position from it. It can also calculate routes, but nothing uses that yet.
+
+``NAVIT_ENABLE_PACKAGE_SEARCH``
+  On by default: builds what reads the search index of map packages, with the SQLite in ``navit/map/package/sqlite``.
+  Nothing uses it yet. Without it a package is like one without an index, and no C compiler is needed.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.

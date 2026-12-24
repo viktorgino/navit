@@ -50,6 +50,10 @@ jobs:
             cxx: g++
             build_type: Release
             quick3d: 'OFF'
+          # Also without the search in packages
+          - compiler: clang
+            build_type: Release
+            options: -DNAVIT_ENABLE_PACKAGE_SEARCH=OFF
           # These are added to the jobs above. The one with the sanitizers opens damaged files.
           - compiler: gcc
             build_type: Release

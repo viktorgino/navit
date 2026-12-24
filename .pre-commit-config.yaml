@@ -12,6 +12,8 @@ repos:
     hooks:
       - id: clang-format
         types_or: [c, c++]
+        # Not ours
+        exclude: ^navit/map/package/sqlite/sqlite3\.[ch]$
   - repo: https://github.com/psf/black-pre-commit-mirror
     rev: 25.1.0
     hooks:
@@ -35,6 +37,7 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=1024]
+        exclude: ^navit/map/package/sqlite/sqlite3\.c$
       - id: check-yaml
         exclude: ^\.circleci/
       - id: check-json
