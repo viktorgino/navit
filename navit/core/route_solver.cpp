@@ -26,6 +26,11 @@ constexpr double kOtherStreetDistance = 100;
 constexpr RoadKinds kNotInstead = RoadKind::Motorway | RoadKind::Ferry;
 /** The vehicle really is where the route starts, so another place is moved instead if it isn't much farther */
 constexpr int kStartFactor = 2;
+/** In degrees, a vehicle that drives into a more different direction than its street is on a crossing one */
+constexpr double kStreetAngle = 60;
+/** How much farther away from the vehicle another street can be if the vehicle drives along that one, in meters. Two
+ * maps of different days don't have a street at exactly the same place. */
+constexpr double kOtherStartDistance = 10;
 
 /** Whether the size, the weight and the goods of the vehicle are allowed */
 bool fits(const VehicleProfile &profile, const RouteGraph::EdgeData &edge) {
@@ -97,6 +102,14 @@ RouteSolver::RouteSolver(std::shared_ptr<const RouteGraph> graph, RouteRequest r
         if (p.direction <= 0 && !penalties.reverse) penalties.reverse = &p;
     }
     for (const auto &[type, road] : m_request.profile.roads) m_max_speed = std::max(m_max_speed, road.route_weight);
+
+    m_vehicle = m_request.start;
+    /* it can be one of a map package that isn't used for this route */
+    if (m_vehicle.street && !find_map(m_graph->maps, m_vehicle.street->map)) {
+        m_vehicle.street.reset();
+        m_vehicle.streetDirection = 0;
+        m_vehicle.lostStreet = true;
+    }
 }
 
 const RouteTrafficPenalty *RouteSolver::penalty(const ItemRef &item, int direction) const {
@@ -159,7 +172,7 @@ const std::optional<RouteSolver::Endpoint> &RouteSolver::endpoint(
     if (m_endpoints.empty()) {
         const std::vector<Point2i> points = m_request.points();
         for (std::size_t i = 0; i < points.size(); ++i)
-            m_endpoints.push_back(i ? findDestination(points[i]) : findEndpoint(points[i], m_request.start.street));
+            m_endpoints.push_back(i ? findDestination(points[i]) : findStart());
         connectEndpoints(points, canceled);
     }
     return m_endpoints[index];
@@ -401,6 +414,37 @@ std::optional<RouteSolver::Part> RouteSolver::smallPart(uint32_t edge, int way, 
     return ret;
 }
 
+/**
+ * The street of the vehicle
+ *
+ * If that isn't known because it is one of other maps, it is a close one that has the direction of the vehicle. The
+ * closest one can also be the other side of the road, and at a junction all of its streets are equally close.
+ */
+std::optional<RouteSolver::Endpoint> RouteSolver::findStart() const {
+    if (!m_vehicle.lostStreet || !m_vehicle.heading) return findEndpoint(m_vehicle.point, m_vehicle.street);
+    double best = std::numeric_limits<double>::infinity();
+    uint32_t found = kNone;
+    ClosestPoint place;
+    for (uint32_t i = 0; i < m_graph->edges.size(); ++i) {
+        const RouteGraph::EdgeData &edge = m_graph->edges[i];
+        const bool isForward = weightSpeed(edge, 1) > 0, isReverse = weightSpeed(edge, -1) > 0;
+        if (!isForward && !isReverse) continue;
+        const std::optional<ClosestPoint> cp = closest_point(line(*m_graph, edge), m_vehicle.point);
+        if (!cp) continue;
+        const double distance = map_distance(m_graph->pro, m_vehicle.point, cp->point);
+        if (distance >= best) continue;
+        const double forward = angleTo(edge, cp->segment, *m_vehicle.heading);
+        const double angle = std::min({isForward ? forward : 180, isReverse ? 180 - forward : 180, kStreetAngle});
+        const double cost = distance + kOtherStartDistance * angle / kStreetAngle;
+        if (cost >= best) continue;
+        best = cost;
+        found = i;
+        place = *cp;
+    }
+    if (found == kNone) return std::nullopt;
+    return endpointAt(found, place);
+}
+
 /** The closest street, or another one that is nearly as close if the driver wants to avoid it. The start isn't a matter
  * of choice, the vehicle is where it is. */
 std::optional<RouteSolver::Endpoint> RouteSolver::findDestination(Point2i target) const {
@@ -461,14 +505,16 @@ RouteSolver::Endpoint RouteSolver::endpointAt(uint32_t edge, const ClosestPoint 
 
 /** The direction of the vehicle on the street where the route starts: 1 = along it, -1 = against it, 0 = unknown */
 int RouteSolver::startDirection(const Endpoint &start) const {
-    const RoutePosition &vehicle = m_request.start;
-    if (!vehicle.lostStreet || !vehicle.heading) return vehicle.streetDirection;
-    constexpr double maxAngle = 60; /* it may as well be a crossing street otherwise */
-    const std::span<const Point2i> coords = line(*m_graph, m_graph->edges[start.edge]);
-    const auto segment = static_cast<std::size_t>(start.segment);
-    const double angle =
-        std::abs(std::remainder(*vehicle.heading - bearing(coords[segment], coords[segment + 1]), 360));
-    return angle <= maxAngle ? 1 : angle >= 180 - maxAngle ? -1 : 0;
+    if (!m_vehicle.lostStreet || !m_vehicle.heading) return m_vehicle.streetDirection;
+    const double angle = angleTo(m_graph->edges[start.edge], start.segment, *m_vehicle.heading);
+    return angle <= kStreetAngle ? 1 : angle >= 180 - kStreetAngle ? -1 : 0;
+}
+
+/** Between the direction of a part of a street and another one in degrees, from 0 to 180 */
+double RouteSolver::angleTo(const RouteGraph::EdgeData &edge, int segment, int heading) const {
+    const std::span<const Point2i> coords = line(*m_graph, edge);
+    const auto first = static_cast<std::size_t>(segment);
+    return std::abs(std::remainder(heading - bearing(coords[first], coords[first + 1]), 360));
 }
 
 RouteSegment RouteSolver::segment(uint32_t index, PointList coords, int length, int direction, int leg) const {
