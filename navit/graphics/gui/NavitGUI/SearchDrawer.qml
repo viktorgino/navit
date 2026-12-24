@@ -20,6 +20,11 @@ Item {
 
         return qsTr("Nothing found within %1").arg(pois.searchedDistance);
     }
+    //* There is one field for everything, because there is a map that can be searched like this. It is decided while there
+    //* is no text, so that it never changes while somebody types. The search goes step by step otherwise.
+    property bool oneField: false
+    //* See SearchResults
+    property bool otherMapsFirst: false
 
     signal openSearch()
     signal closeSearch()
@@ -27,18 +32,31 @@ Item {
     //* Something else may be under a finger now
     signal entriesMoved()
     signal placeRequested(point coordinate, string label)
+    //* The user opens a result of the one field. The other ones stay for the case that he comes back.
+    signal resultRequested(point coordinate, string label, string title, string detail)
+    //* The user wants to look for a place on the map
+    signal mapRequested()
 
     function close() {
         stackView.clear();
         stackView.push(mainComponent);
         // somebody who couldn't finish an address while driving goes on with it later
-        if (driving.reduced)
-            searchController.addresses.goBackToText();
-        else
+        if (driving.reduced) {
+            if (!oneField) {
+                searchController.addresses.goBackToText();
+            } else {
+                searchController.addresses.reset();
+                if (searchController.results.text === "")
+                    searchController.results.reset();
+
+            }
+        } else {
             searchController.addresses.reset();
+            searchController.results.reset();
+        }
         searchController.pois.reset();
         // the keyboard would come back when the vehicle stops
-        search.focus = false;
+        field.release();
         __root.state = "";
     }
 
@@ -47,12 +65,70 @@ Item {
         if (searchController.addresses.searchQuery !== "" || searchController.addresses.town !== "")
             searchController.addresses.reset();
 
+        searchController.results.reset();
     }
 
-    function navigateToAddress() {
-        searchController.addresses.setAddressAsDestination();
-        closeDrawer();
-        forgetAddress();
+    //* What can be searched is only known when there are maps, and the vehicle may be somewhere else the next time
+    function chooseSearch() {
+        const results = searchController.results;
+        if (state === "searchOpen" || results.text !== "" || searchController.addresses.searchQuery !== "")
+            return ;
+
+        oneField = results.available;
+        otherMapsFirst = results.otherMaps && results.isElsewhere();
+        if (state === "textOpen" && !oneField)
+            state = "searchOpen";
+        else if (visible && oneField)
+            results.prepare();
+    }
+
+    //* Somebody wants to type
+    function open() {
+        chooseSearch();
+        if (!oneField)
+            state = "searchOpen";
+        else if (state === "")
+            state = searchController.results.text === "" ? "textOpen" : "resultsOpen";
+        openSearch();
+    }
+
+    function edit(text) {
+        if (!oneField || state === "searchOpen") {
+            searchController.addresses.searchQuery = text;
+            return ;
+        }
+        const results = searchController.results;
+        results.text = text;
+        if (text === "") {
+            state = "textOpen";
+            chooseSearch();
+        } else {
+            showResults();
+        }
+    }
+
+    //* The start page stays for a single letter, usually nothing is found for it. In some languages it can be a name.
+    function showResults() {
+        const results = searchController.results;
+        if (state === "textOpen" && (results.text.trim().length > 1 || results.rowCount() > 0))
+            state = "resultsOpen";
+
+    }
+
+    //* The other maps only have the search step by step, it begins with the same text
+    function openSteps() {
+        searchController.addresses.reset();
+        searchController.addresses.searchQuery = searchController.results.text;
+        state = "searchOpen";
+    }
+
+    function goBack() {
+        if (state === "searchOpen" && oneField) {
+            searchController.addresses.reset();
+            state = "resultsOpen";
+        } else {
+            closeSearch();
+        }
     }
 
     /**
@@ -71,37 +147,40 @@ Item {
     }
 
     clip: true
+    Component.onCompleted: chooseSearch()
+    onVisibleChanged: {
+        if (visible)
+            chooseSearch();
+
+    }
     onCloseSearch: {
         close();
+        chooseSearch();
     }
     onCloseDrawer: {
         close();
     }
     onStateChanged: {
-        if (state == "searchOpen")
-            stackView.push(searchResultsComponents);
-        else if (state == "")
-            stackView.pop();
+        switch (state) {
+        case "searchOpen":
+            stackView.push(stepsComponent);
+            break;
+        case "resultsOpen":
+            // below the steps
+            if (stackView.depth > 1)
+                stackView.pop();
+            else
+                stackView.push(resultsComponent);
+            break;
+        case "poiView":
+            break;
+        default:
+            stackView.pop(null);
+        }
     }
     states: [
         State {
             name: "searchOpen"
-
-            PropertyChanges {
-                target: backButton
-                height: Theme.touchSize
-            }
-
-            PropertyChanges {
-                target: closeButton
-                height: Theme.touchSize
-            }
-
-            PropertyChanges {
-                target: searchBar
-                anchors.rightMargin: Theme.spacing
-                anchors.leftMargin: Theme.spacing
-            }
 
             PropertyChanges {
                 target: pois
@@ -110,13 +189,27 @@ Item {
             }
 
             PropertyChanges {
-                target: headerContainer
-                height: Theme.touchSize * 2 + Theme.spacing
+                target: contentWrapper
+                anchors.topMargin: Theme.spacing
+            }
+
+        },
+        // Everything is still like before, but there is more space
+        State {
+            name: "textOpen"
+        },
+        State {
+            name: "resultsOpen"
+
+            PropertyChanges {
+                target: pois
+                height: 0
+                visible: false
             }
 
             PropertyChanges {
-                target: addressWrapper
-                visible: true
+                target: contentWrapper
+                anchors.topMargin: Theme.spacing
             }
 
         },
@@ -135,7 +228,7 @@ Item {
             }
 
             PropertyChanges {
-                target: searchWrapper
+                target: field
                 width: 0
                 height: 0
             }
@@ -154,16 +247,6 @@ Item {
                 easing.type: Easing.InOutQuad
             }
 
-            NumberAnimation {
-                property: "anchors.rightMargin"
-                easing.type: Easing.InOutQuad
-            }
-
-            NumberAnimation {
-                property: "anchors.leftMargin"
-                easing.type: Easing.InOutQuad
-            }
-
         }
     ]
 
@@ -175,6 +258,9 @@ Item {
         addresses.bestFirst: __root.driving.reduced
         // the driver may have moved the map, or looks at the route
         pois.aroundVehicle: __root.driving.reduced
+        results.reduced: __root.driving.reduced
+        // the title is above the rows, there is no list with all places of a category around another place yet
+        results.categoryRow: false
     }
 
     Connections {
@@ -196,6 +282,23 @@ Item {
         }
 
         target: searchController.pois
+    }
+
+    Connections {
+        function onAvailableChanged() {
+            __root.chooseSearch();
+        }
+
+        function onResultsChanged() {
+            __root.showResults();
+        }
+
+        function onPlaceRequested(coordinate, label, name, detail) {
+            field.release();
+            __root.resultRequested(coordinate, label, name, detail);
+        }
+
+        target: searchController.results
     }
 
     Rectangle {
@@ -295,25 +398,12 @@ Item {
 
                 }
 
-                // The next step is to type something, so that there is nothing else to do with it while driving
-                ThemeButton {
-                    readonly property string place: searchController.addresses.street || searchController.addresses.town
-
-                    visible: __root.driving.reduced && __root.state === "searchOpen" && place !== "" && stackView.currentItem !== null && stackView.currentItem.count === 0
-                    primary: true
-                    text: qsTr("Navigate to %1").arg(place)
-                    anchors.top: stackView.top
-                    anchors.left: stackView.left
-                    anchors.right: stackView.right
-                    anchors.margins: Theme.spacing
-                    onClicked: __root.navigateToAddress()
-                }
-
                 // There is always space for it while driving, so that nothing moves when more is found
                 DrivingNotice {
                     id: notice
 
-                    readonly property bool isNeeded: __root.state === "searchOpen" || (stackView.currentItem !== null && stackView.currentItem.isCut === true)
+                    readonly property bool noText: __root.state === "searchOpen" || __root.state === "resultsOpen"
+                    readonly property bool isNeeded: noText || (stackView.currentItem !== null && stackView.currentItem.isCut === true)
 
                     height: __root.driving.reduced && __root.state !== "" ? Theme.touchSize : 0
                     visible: height > 0 && isNeeded
@@ -321,7 +411,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     driving: __root.driving
-                    text: __root.state === "searchOpen" ? qsTr("Addresses and more when parked") : qsTr("More when parked")
+                    text: noText ? qsTr("Addresses and more when parked") : qsTr("More when parked")
                 }
 
             }
@@ -334,115 +424,59 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
 
-                Item {
-                    id: searchWrapper
+                SearchField {
+                    id: field
+
+                    readonly property bool isSteps: !__root.oneField || __root.state === "searchOpen"
 
                     height: Theme.touchSize
                     anchors.top: parent.top
-                    anchors.topMargin: 0
                     anchors.horizontalCenter: parent.horizontalCenter
-                    clip: true
                     width: parent.width
-
-                    ThemeButton {
-                        id: backButton
-
-                        width: height
-                        height: 0
-                        visible: height > 0
-                        anchors.verticalCenter: searchBar.verticalCenter
-                        icon: "assets/ionicons/md-arrow-back.svg"
-                        onClicked: __root.closeSearch()
+                    driving: __root.driving
+                    text: isSteps ? searchController.addresses.searchQuery : searchController.results.text
+                    oneField: !isSteps
+                    // the driver sees why there is no field if it is empty, that needs the space of the buttons
+                    open: ["searchOpen", "resultsOpen"].includes(__root.state) || (__root.state === "textOpen" && !(__root.driving.reduced && text === ""))
+                    onOpened: __root.open()
+                    onEdited: (text) => {
+                        __root.edit(text);
                     }
+                    onAccepted: {
+                        if (oneField)
+                            searchController.results.openBest();
+
+                    }
+                    onBackRequested: __root.goBack()
+                    onCloseRequested: __root.closeDrawer()
+                }
+
+                // The search takes longer than usual. It doesn't need any space, so nothing moves.
+                Item {
+                    objectName: "searchingLine"
+                    anchors.top: parent.bottom
+                    anchors.topMargin: (Theme.spacing - height) / 2
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: Theme.focusWidth
+                    clip: true
+                    visible: field.oneField && searchController.results.searching
 
                     Rectangle {
-                        id: searchBar
+                        id: runner
 
-                        visible: !searchNotice.visible
+                        width: parent.width / 4
                         height: parent.height
-                        color: Theme.surface
-                        border.color: Theme.border
-                        border.width: 1
-                        radius: parent.height / 2
-                        anchors.rightMargin: 0
-                        anchors.leftMargin: 0
-                        anchors.left: backButton.right
-                        anchors.right: closeButton.left
-                        anchors.top: parent.top
-                        anchors.topMargin: 0
+                        color: Theme.accent
 
-                        TextField {
-                            id: search
-
-                            // the text stays, and the keys come back with it
-                            enabled: !__root.driving.reduced
-                            anchors.right: searchIcon.left
-                            anchors.rightMargin: 0
-                            placeholderText: qsTr("Enter destination")
-                            color: enabled ? Theme.foreground : Theme.disabled
-                            placeholderTextColor: enabled ? Theme.secondary : Theme.disabled
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.surface
-                            font.pixelSize: Theme.textSize
-                            anchors.top: parent.top
-                            anchors.topMargin: 0
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 0
-                            anchors.leftMargin: parent.height / 4
-                            anchors.left: parent.left
-                            text: searchController.addresses.searchQuery
-                            onPressed: {
-                                __root.state = "searchOpen";
-                                __root.openSearch();
-                                stackView.push(searchResultsComponents, {
-                                    "results": searchController.addresses
-                                });
-                            }
-
-                            Binding {
-                                target: searchController.addresses
-                                property: "searchQuery"
-                                value: search.text
-                            }
-
-                            background: Item {
-                            }
-
+                        NumberAnimation on x {
+                            running: runner.visible
+                            loops: Animation.Infinite
+                            from: -runner.width
+                            to: field.width
+                            duration: 1200
                         }
 
-                        Icon {
-                            id: searchIcon
-
-                            width: height
-                            height: parent.height * 0.6
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.rightMargin: height / 2
-                            anchors.right: parent.right
-                            source: "assets/ionicons/md-search.svg"
-                            color: search.enabled ? Theme.foreground : Theme.disabled
-                        }
-
-                    }
-
-                    DrivingNotice {
-                        id: searchNotice
-
-                        visible: __root.driving.reduced && __root.state === ""
-                        anchors.fill: searchBar
-                        driving: __root.driving
-                        text: qsTr("Addresses and more when parked")
-                    }
-
-                    ThemeButton {
-                        id: closeButton
-
-                        width: height
-                        height: 0
-                        visible: height > 0
-                        anchors.verticalCenter: searchBar.verticalCenter
-                        anchors.right: parent.right
-                        icon: "assets/ionicons/md-close.svg"
-                        onClicked: __root.closeDrawer()
                     }
 
                 }
@@ -500,93 +534,6 @@ Item {
 
                 }
 
-                Item {
-                    id: addressWrapper
-
-                    width: parent.width
-                    height: Theme.touchSize
-                    visible: false
-                    anchors.topMargin: Theme.spacing
-                    anchors.top: searchWrapper.bottom
-
-                    SearchDrawerBreadcrumbs {
-                        id: breadcrumbs
-
-                        // the next step is to type something else
-                        enabled: !__root.driving.reduced
-                        reduced: __root.driving.reduced
-                        anchors.rightMargin: Theme.spacing
-                        anchors.right: viewAddress.left
-                        anchors.bottom: parent.bottom
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        country: searchController.addresses.country
-                        town: searchController.addresses.town
-                        street: searchController.addresses.street
-                        house: searchController.addresses.house
-                        onCountryClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchCountry;
-                        }
-                        onTownClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchTown;
-                        }
-                        onStreetClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchStreet;
-                        }
-                        onHouseClicked: {
-                        }
-                    }
-
-                    ThemeButton {
-                        id: viewAddress
-
-                        anchors.rightMargin: Theme.spacing
-                        anchors.right: addressMenu.left
-                        visible: searchController.addresses.town
-                        icon: "assets/ionicons/md-arrow-forward.svg"
-                        onClicked: __root.navigateToAddress()
-                    }
-
-                    ThemeButton {
-                        id: addressMenu
-
-                        anchors.right: parent.right
-                        icon: "assets/ionicons/md-more.svg"
-                        // a finger has no cursor
-                        onClicked: contextMenu.popup(addressMenu, 0, height)
-
-                        SearchDrawerContextMenu {
-                            id: contextMenu
-
-                            reduced: __root.driving.reduced
-                            onItemClicked: (action) => {
-                                switch (action) {
-                                case "addBookmark":
-                                    searchController.addresses.addAddressAsBookmark();
-                                    break;
-                                case "setPosition":
-                                    searchController.addresses.setAddressAsPosition();
-                                    break;
-                                case "addStop":
-                                    searchController.addresses.addAddressStop();
-                                    break;
-                                case "setDestination":
-                                    searchController.addresses.setAddressAsDestination();
-                                    break;
-                                case "view":
-                                    // this closes it already
-                                    searchController.addresses.viewAddressOnMap();
-                                    return ;
-                                }
-                                __root.closeDrawer();
-                                __root.forgetAddress();
-                            }
-                        }
-
-                    }
-
-                }
-
             }
 
         }
@@ -607,6 +554,35 @@ Item {
     }
 
     Component {
+        id: stepsComponent
+
+        SearchSteps {
+            boxRadius: contentRect.radius / 2
+            addresses: searchController.addresses
+            driving: __root.driving
+            onFinished: {
+                __root.closeDrawer();
+                __root.forgetAddress();
+            }
+        }
+
+    }
+
+    Component {
+        id: resultsComponent
+
+        SearchResults {
+            boxRadius: contentRect.radius / 2
+            results: searchController.results
+            driving: __root.driving
+            otherMapsFirst: __root.otherMapsFirst
+            onStepsRequested: __root.openSteps()
+            onMapRequested: __root.mapRequested()
+        }
+
+    }
+
+    Component {
         id: searchResultsComponents
 
         SearchDrawerSearchResults {
@@ -614,20 +590,10 @@ Item {
             reduced: __root.driving.reduced
             emptyText: __root.state == "poiView" ? __root.noPOIs : ""
             onItemClicked: (index) => {
-                if (__root.state == "poiView") {
-                    searchController.pois.setAsDestination(index);
-                } else if (__root.state == "searchOpen") {
-                    // nothing can be typed for the next step while driving, the route is shown at once then
-                    if (!__root.driving.reduced || !searchController.addresses.setAsDestination(index))
-                        searchController.addresses.select(index);
-
-                }
+                searchController.pois.setAsDestination(index);
             }
             onViewRequested: (index) => {
-                if (__root.state == "poiView")
-                    searchController.pois.viewOnMap(index);
-                else
-                    searchController.addresses.viewResultOnMap(index);
+                searchController.pois.viewOnMap(index);
             }
         }
 

@@ -163,6 +163,7 @@ set(NAVIT_GUI_QML_FILES
     Instructions.qml
     MainLayout.qml
     MapControls.qml
+    MapHint.qml
     MapNavigationBar.qml
     MapPin.qml
     MapView2D.qml
@@ -179,7 +180,10 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerContextMenu.qml
     SearchDrawerMain.qml
     SearchDrawerSearchResults.qml
+    SearchField.qml
     SearchPlacesList.qml
+    SearchResults.qml
+    SearchSteps.qml
     SpeedGauge.qml
     StreetLabel.qml
     Theme.qml
