@@ -21,6 +21,7 @@
 #include "core/map_search.h"
 #include "core/search_service.h"
 #include "core/text_normaliser.h"
+#include "core/text_search.h"
 #include "map/package/package_index.h"
 #include "map_fixture.h"
 #include "package_folder.h"
@@ -1237,12 +1238,39 @@ class TestPackageIndex : public QObject {
         QVERIFY(PluginRegistry::instance().add("map_package"));
         const PackageFolder folder = package();
         SearchService service;
+        const auto shown = [](const PlaceResults &results) {
+            QStringList ret;
+            for (const FoundPlace &place : results.places) ret += place.name + u'|' + place.context;
+            return ret;
+        };
+        QStringList expected;
         int found = 0, wrong = 0;
+        bool is_answered = true;
         connect(&service, &SearchService::placesFound, this, [&](const PlaceResults &results) {
             ++found;
-            wrong += results.places.empty() || !results.failed.isEmpty();
+            /* also if there is a second answer, or one after cancel() */
+            wrong += is_answered || shown(results) != expected || !results.failed.isEmpty() || !results.is_complete;
+            is_answered = true;
         });
-        const QString text = "newport high street";
+        /* what each text has if nobody is in a hurry */
+        std::vector<std::pair<TextRequest, QStringList>> texts;
+        {
+            const std::vector<Map> maps{open(folder).forUse(MapUse::Search)};
+            TextSearch text_search;
+            const std::atomic<bool> canceled = false;
+            for (const QString &text : {"newport high street", "lonely lane", "westshire"}) {
+                for (qsizetype size = 4; size <= text.size(); size++) {
+                    TextRequest request{.text = text.first(size), .center = {50.5, 8.5}, .time_limit = 1h};
+                    const QStringList results = shown(text_search.find(maps, request, canceled));
+                    texts.emplace_back(std::move(request), results);
+                }
+            }
+        }
+        const auto type = [&](const std::vector<Map> &maps, std::size_t i) {
+            expected = texts[i % texts.size()].second;
+            is_answered = false;
+            service.searchText(maps, texts[i % texts.size()].first);
+        };
         QStringList paths;
         Map map;
         for (int i = 0; i < 300; i++) {
@@ -1251,20 +1279,22 @@ class TestPackageIndex : public QObject {
                 paths += map.options().path;
             }
             const std::vector<Map> maps{map.forUse(MapUse::Search)};
+            is_answered = true;
             if (i % 10 == 0)
                 service.prepareText(maps);
             else if (i % 13 == 0)
                 service.cancel();
             else
-                service.searchText(maps, {.text = text.first(4 + i % (text.size() - 3)), .center = {50.5, 8.5}});
+                type(maps, static_cast<std::size_t>(i) * 7); /* others than the last one */
             if (i % 7 == 0)
                 QTRY_VERIFY(!service.isRunning());
             else
                 QTest::qWait(i % 3);
         }
         QSignalSpy finished(&service, &SearchService::finished);
-        service.searchText({map.forUse(MapUse::Search)}, {.text = "newport", .center = {50.5, 8.5}});
+        type({map.forUse(MapUse::Search)}, 0);
         QVERIFY(finished.wait(10'000));
+        QVERIFY(is_answered);
         qInfo("%d searches had results", found);
         QVERIFY(found > 0);
         QCOMPARE(wrong, 0);

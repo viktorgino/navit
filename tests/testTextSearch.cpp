@@ -603,37 +603,53 @@ class TestTextSearch : public QObject {
     void typesWhileMapsAreReplaced() {
         SearchService service;
         QStringList expected;
+        MapId map = MapId::None;
         int found = 0, wrong = 0;
+        bool is_answered = true;
         connect(&service, &SearchService::placesFound, this, [&](const PlaceResults &results) {
             ++found;
-            wrong += names(results) != expected;
+            /* also if there is a second answer, or one after cancel() */
+            wrong += is_answered || names(results) != expected || results.places[0].ref.map != map;
+            is_answered = true;
         });
         auto region = std::make_unique<Region>();
         std::vector<std::shared_ptr<IndexMap::Closed>> closed;
-        const QString text = "westport";
+        /* each text has another result than the one before */
+        const QStringList towns{"Westport", "Eastport", "Northport"};
+        const auto type = [&](int i) {
+            const QString &town = towns[i % towns.size()];
+            const Map current = region->map();
+            expected = {town};
+            map = current.id();
+            is_answered = false;
+            service.searchText({current}, request(town.toLower().first(3 + i % 6)));
+        };
         for (int i = 0; i < 400; i++) {
             if (i % 7 == 0) {
                 closed.push_back(region->closed);
-                region = std::make_unique<Region>("Sampleland", QStringList{"Westport", QString("Eastport %1").arg(i)});
+                region = std::make_unique<Region>("Sampleland", towns);
             }
             switch (i % 11) {
                 case 3:
+                    is_answered = true;
                     service.prepareText({region->map()});
                     break;
                 case 6:
+                    is_answered = true;
                     service.cancel();
                     break;
                 default:
-                    expected = {"Westport"};
-                    service.searchText({region->map()}, request(text.first(3 + i % 6)));
+                    type(i);
             }
             /* so that they are in all possible states when the next one comes */
             QTest::qWait(i % 5 == 0 ? 3 : 0);
+            if (i % 9 == 0) QTRY_VERIFY(!service.isRunning());
         }
         QSignalSpy finished(&service, &SearchService::finished);
-        service.searchText({region->map()}, request(text));
+        type(0);
         QVERIFY(finished.wait(10'000));
         QVERIFY(found > 0);
+        QVERIFY(is_answered);
         QCOMPARE(wrong, 0);
         for (const auto &one : closed) QTRY_COMPARE(one->count.load(), 1);
         qInfo("%d searches had results", found);
