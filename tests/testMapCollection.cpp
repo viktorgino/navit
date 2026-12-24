@@ -745,7 +745,8 @@ class TestMapCollection : public QObject {
             connect(&car.router, &Router::routeChanged, this, [&] { ++routes; });
             QElapsedTimer time;
             time.start();
-            for (; !time.hasExpired(5000) || routes < 5; ++positions) {
+            /* on a slow computer only a few things happen in this time */
+            for (; !time.hasExpired(5000) || routes < 5 || swaps <= 20; ++positions) {
                 QVERIFY(!time.hasExpired(60000));
                 const int driven = positions * 7 % 1900;
                 driven < 1000 ? car.drive(0, driven, 0) : car.drive(driven - 1000, 1000, 90);

@@ -1488,6 +1488,8 @@ class TestGui : public QObject {
         QVERIFY(m_gui.findButton("Start")->isEnabled());
         m_gui.click(m_gui.findButton("Cancel"));
         QTRY_VERIFY(m_layout->findChild<RouteController *>()->destinations().isEmpty());
+        /* the next event closes an overview without a destination, see MainLayout.qml */
+        QCoreApplication::processEvents();
         QTRY_COMPARE(m_layout->state(), "");
 
         /* there is nothing to start, however the overview was opened */
