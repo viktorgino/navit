@@ -6,6 +6,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -18,8 +19,6 @@ namespace {
 using Row = PlaceIndex::Row;
 using Type = PlaceIndex::Type;
 
-/** To read the names of the properties, and for the list of all words. A slow disk needs more than the usual time. */
-constexpr std::chrono::seconds long_time(10);
 /** More than any name has. SQLite can't be stopped while it looks up the words. */
 constexpr std::size_t max_words = 64;
 /** For the parameters of a statement, which can't have a list as one of them */
@@ -27,6 +26,10 @@ constexpr std::size_t ids_per_question = 100;
 /** Values of `access`, for what isn't for everybody */
 constexpr const char *private_access =
     "('private', 'no', 'permit', 'residents', 'employee', 'employees', 'staff', 'members', 'delivery')";
+/** More postcodes than any town has */
+constexpr int max_postcodes = 100'000;
+/** Some streets have more, but not all that are asked for at once */
+constexpr std::size_t max_houses_per_street = 500;
 /** Between the texts of a list in a parameter */
 constexpr QChar separator(0x1f);
 
@@ -426,8 +429,8 @@ class RowBuilder {
 /**
  * @brief A connection for one question
  *
- * There is none if the index can't be used, or if the caller has stopped. Usually only one thread searches at a time,
- * and gets the one that stays open. The others get new ones.
+ * There is none if the index can't be used, if the caller has stopped, or if there isn't enough memory to open the
+ * file. Usually only one thread searches at a time, and gets the one that stays open. The others get new ones.
  */
 class PackageIndex::Connection {
    public:
@@ -452,10 +455,9 @@ class PackageIndex::Connection {
         }
         QString error;
         m_database = m_known->reopen(error, stop);
-        if (!error.isEmpty()) {
-            m_known->fail(error.toUtf8().constData());
-            index.m_failed = true;
-        }
+        /* That the file can't be opened now, or not fast enough, is no reason to give up the connection that works */
+        while (!m_database && !takeKept() && m_keep_trying && !stop.isDue())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     ~Connection() {
         if (!m_database) return;
@@ -472,6 +474,20 @@ class PackageIndex::Connection {
     explicit operator bool() const { return m_database != nullptr; }
     SafeDatabase *operator->() const { return m_database.get(); }
     const Keys &keys() const { return m_keys; }
+
+    /**
+     * @brief For an answer that can't say that something is missing in it
+     *
+     * If the caller hasn't stopped, "the map doesn't have it" would be wrong. So this has to be an error.
+     */
+    void require(bool is_complete, const SearchStop &stop) const {
+        if (is_complete || stop.isDue()) return;
+        constexpr const char *reason = "it needs too much time or memory to read it";
+        if (m_database)
+            m_database->fail(reason);
+        else if (!m_index.m_failed.exchange(true))
+            qCCritical(lcMap).noquote() << "Can't search in" << m_index.m_path + ":" << reason;
+    }
 
    private:
     const PackageIndex &m_index;
@@ -498,7 +514,7 @@ class PackageIndex::Connection {
 };
 
 PackageIndex::PackageIndex(QString path, std::chrono::milliseconds time_limit)
-    : m_path(std::move(path)), m_limits{.time = time_limit} {}
+    : m_path(std::move(path)), m_limits{.rows = 100'000, .time = time_limit} {}
 
 PackageIndex::~PackageIndex() = default;
 
@@ -511,10 +527,10 @@ std::shared_ptr<SafeDatabase> PackageIndex::open(const SearchStop &stop, Keys &k
             qCCritical(lcMap).noquote() << "Can't search in" << m_path + ":" << error;
         return nullptr;
     }
-    const SearchStop limit = stop.within(long_time);
+    const SearchStop limit = stop.within(default_time_limit);
     auto query = ret->query(
         "select key, value from meta where key = 'normaliser' or value in ('brand', 'operator', 'access')", stop,
-        {.time = long_time});
+        {.time = default_time_limit});
     int normaliser = 0;
     while (query.next()) {
         const QString name = query.text(0), value = query.text(1);
@@ -551,7 +567,9 @@ PlaceIndex::Rows PackageIndex::read(SafeDatabase::Query &query, const Keys &keys
     query.bind(1, keys.brand).bind(2, keys.operated_by);
     RowBuilder builder(keys.brand);
     while (query.next()) builder.add(query);
-    return {builder.take(), query.isComplete()};
+    /* The names of the towns come last. Rows without them would look as if the map doesn't have more. */
+    if (!query.isComplete()) return {.rows = {}, .complete = false};
+    return {.rows = builder.take(), .complete = true};
 }
 
 PlaceIndex::Rows PackageIndex::find(const Query &query, const SearchStop &stop) const {
@@ -577,6 +595,7 @@ PlaceIndex::Rows PackageIndex::nearest(const Nearest &query, const SearchStop &s
     const bool is_poi = query.type == Type::Poi;
     const QString tags = toList(query.tags);
     const double most = std::min(query.distance, 180 * meters_per_degree); /* the other side of the earth */
+    Rows closer;
     /* Most of the time there are enough of them close by. All that are further away would have to be compared. */
     for (double distance = std::min(most, 2000.);; distance = std::min(distance * 4, most)) {
         const CellArea cells(query.center, distance, cells_per_degree);
@@ -590,8 +609,10 @@ PlaceIndex::Rows PackageIndex::nearest(const Nearest &query, const SearchStop &s
         rows.bind(13, std::llround(units * units)).bind(14, limit + 1);
         rows.bind(15, is_poi ? database.keys().access : 0);
         Rows ret = read(rows, database.keys());
+        if (!ret.complete) return {.rows = std::move(closer.rows), .complete = false};
         cut(ret, limit);
         if (!ret.complete || distance >= most) return ret;
+        closer = std::move(ret);
     }
 }
 
@@ -620,7 +641,7 @@ void PackageIndex::forEach(
     std::ranges::sort(numbers);
     numbers.erase(std::ranges::unique(numbers).begin(), numbers.end());
     const Connection database(*this, stop);
-    if (!database) return;
+    if (!database) return database.require(false, stop);
     for (std::size_t first = 0; first < numbers.size(); first += ids_per_question) {
         auto rows = database->query(statement.c_str(), stop, m_limits);
         const std::size_t count = std::min(numbers.size() - first, ids_per_question);
@@ -629,6 +650,7 @@ void PackageIndex::forEach(
         while (rows.next()) {
             if (!function(*database.operator->(), rows)) return;
         }
+        database.require(rows.isComplete(), stop);
         if (!rows.isComplete()) return;
     }
 }
@@ -663,9 +685,13 @@ std::vector<PlaceIndex::House> PackageIndex::houses(std::span<const qint64> stre
             return false;
         }
         count += houses->size();
+        if (count > HouseList::max_houses + streets.size() * max_houses_per_street) {
+            /* somebody has made the file on purpose, to use up the memory */
+            database.fail("the streets have too many house numbers");
+            return false;
+        }
         found[list.street] = std::move(*houses);
-        /* a street has some hundred at most, so this is only for a file that somebody made on purpose */
-        return count < std::size_t(HouseList::max_houses);
+        return true;
     });
     return inOrder(streets, found);
 }
@@ -684,7 +710,10 @@ std::optional<PlaceIndex::Postcode> PackageIndex::postcode(
     const QString &code, int length, const SearchStop &stop) const {
     if (code.isEmpty() || !std::ranges::all_of(code, [](QChar c) { return c.isLetterOrNumber(); })) return std::nullopt;
     const Connection database(*this, stop);
-    if (!database) return std::nullopt;
+    if (!database) {
+        database.require(false, stop);
+        return std::nullopt;
+    }
     struct Entry {
         QString shown;
         qint64 place, lat, lng;
@@ -692,10 +721,12 @@ std::optional<PlaceIndex::Postcode> PackageIndex::postcode(
     std::vector<Entry> entries;
     auto codes = database->query(
         "select shown, place, lat, lng from postcode where code >= ?1 and code < ?2 and length(code) = ?3", stop,
-        {.rows = 100'000, .time = m_limits.time});
+        {.rows = max_postcodes, .time = m_limits.time});
     codes.bind(1, code).bind(2, code + QChar(0xFFFF)).bind(3, length);
     while (codes.next()) entries.push_back({codes.text(0), codes.integer(1), codes.integer(2), codes.integer(3)});
-    /* the middle of only some of them would be somewhere else */
+    /* The middle of only some of them would be somewhere else. A single letter can have too many, that is no error: it
+     * can be half of a country, and the middle of that doesn't help anybody. */
+    database.require(codes.isComplete() || entries.size() == max_postcodes, stop);
     if (!codes.isComplete() || entries.empty()) return std::nullopt;
 
     /* a single one that is far away, because of a typing error in the map, doesn't matter for this */
@@ -720,6 +751,7 @@ std::optional<PlaceIndex::Postcode> PackageIndex::postcode(
     auto places = database->query(find_place.c_str(), stop, m_limits);
     places.bind(3, toId(closest.place, Type::Place));
     const Rows found = read(places, database.keys());
+    database.require(found.complete, stop);
     if (found.rows.empty() || found.rows[0].names.isEmpty()) return ret;
     const Row &place = found.rows[0];
     const bool is_district = !place.town.isEmpty();
@@ -733,7 +765,8 @@ bool PackageIndex::vocabulary(const std::function<void(QStringView, int)> &found
     const Connection database(*this, stop);
     if (!database) return false;
     auto words = database->query(
-        "select term, doc from vocabulary", stop, {.rows = std::numeric_limits<int>::max(), .time = long_time});
+        "select term, doc from vocabulary", stop,
+        {.rows = std::numeric_limits<int>::max(), .time = default_time_limit});
     while (words.next()) {
         const QString word = words.text(0);
         if (word.isEmpty() || word[0].category() == QChar::Other_PrivateUse) continue;
@@ -745,13 +778,18 @@ bool PackageIndex::vocabulary(const std::function<void(QStringView, int)> &found
 bool PackageIndex::has(const QStringList &tags) const {
     if (tags.isEmpty()) return false;
     const Connection database(*this, SearchStop());
-    if (!database) return false;
+    if (!database) {
+        database.require(false, SearchStop());
+        return false;
+    }
     /* the towns are in the same table, and only used kinds */
     auto kinds = database->query(
         "select 1 from kind where instr(?1, char(31) || tag || char(31)) and tag not like 'place=%' limit 1", {},
         m_limits);
     kinds.bind(1, toList(tags));
-    return kinds.next();
+    const bool ret = kinds.next();
+    database.require(ret || kinds.isComplete(), SearchStop());
+    return ret;
 }
 
 #pragma endregion

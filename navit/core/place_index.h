@@ -59,10 +59,14 @@ class SearchStop {
  * the first one that opens the file: nothing of this is for the thread of the GUI or the core.
  *
  * **When a function is stopped** it returns what it has found so far. After isCanceled() the caller has to throw it
- * away.
+ * away. Each row, house and so on in it is complete, so this can also be nothing at all.
  *
  * **Errors** aren't told apart from "nothing found" by the results. If the data can't be read the index logs that once,
  * finds nothing from then on, and failed() is true. So it is enough to ask for that at the end of a search.
+ *
+ * **There is no other reason for a result that isn't complete**, except where Rows::complete or vocabulary() say so. If
+ * the SearchStop isn't due and the index hasn't failed, then the map really doesn't have a house number, a postcode or
+ * a category that isn't in the result.
  *
  * All texts come from the map. They can be long, and have HTML or line breaks.
  */
@@ -199,7 +203,8 @@ class PlaceIndex {
      * @param code Capital letters and digits without a space
      * @param length How long the whole code is. If it is longer than `code`, these are all codes with this length that
      * begin with it: `SA1` with a length of 6 has `SA1 1AA`, but not `SA10 1AA`.
-     * @return Nothing if there is none. The caller can ask again for a shorter beginning, and call that approximate.
+     * @return Nothing if there is none, or if there are far more of them than in a town. The caller can ask again for a
+     * shorter beginning, and call that approximate.
      */
     virtual std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const = 0;
 
@@ -220,7 +225,7 @@ class PlaceIndex {
      * This takes long, so the caller should keep them. The words that the index only uses for itself are left out.
      *
      * @param found Is called for each word in alphabetical order, and with the number of rows that have it. The word
-     * only exists during the call.
+     * only exists during the call. It must not ask the index for something else, that can wait for the end of this.
      * @return `false` if some are missing, because it was stopped or there was an error
      */
     virtual bool vocabulary(

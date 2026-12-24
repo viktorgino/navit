@@ -601,6 +601,23 @@ class TestPackageIndex : public QObject {
         QVERIFY(m_index->houses({}, SearchStop()).empty());
     }
 
+    /** Whoever looks for a number has to get all of them, or an error */
+    void manyHouses() {
+        /* Each house is one number and some centimeters further, the first byte is the version. A statement with all of
+         * them would be too long. */
+        const QByteArray add =
+            "insert into house select id,'NP1 1AA',cast(cast(x'01' as text)||"
+            "replace(hex(zeroblob(20000)),'00',cast(x'04020201' as text)) as blob) from street where id>2;";
+        const std::vector<qint64> all{street(3), street(4), street(5)}, some{street(3), street(4)};
+        const QByteArray streets = "insert into street values(5,'Long Lane',null,null,0,0);";
+        const PackageIndex index(write("houses.sqlite", streets + add), no_limit);
+        QCOMPARE(index.houses(some, SearchStop()).size(), 40'000u);
+        QVERIFY(!index.failed());
+        QVERIFY(index.houses(all, SearchStop()).size() < 60'000u);
+        QVERIFY(index.failed());
+        QCOMPARE(takeLog().size(), 1);
+    }
+
     void details() {
         const std::vector<qint64> pois{poi(5), street(1), poi(3), poi(99), poi(1)};
         const std::vector<PlaceIndex::Detail> expected{
@@ -638,6 +655,17 @@ class TestPackageIndex : public QObject {
         for (const char *missing : {"NP11AX", "NP2", "", "%", "NP1 1AB", "np11ab"})
             QVERIFY2(!m_index->postcode(missing, 6, stop), missing);
         QVERIFY(!m_index->postcode("NP11AB", 5, stop));
+
+        /* half of a country has no middle that helps anybody, but that is no error */
+        const PackageIndex many(
+            write(
+                "postcodes.sqlite",
+                "with recursive n(i) as (select 100000 union all select i+1 from n where i<250000) insert into "
+                "postcode select 'X'||i,null,1,50000000,8000000 from n;"),
+            no_limit);
+        QVERIFY(!many.postcode("X", 7, stop));
+        QVERIFY(many.postcode("X1", 7, stop) && !many.failed());
+        QCOMPARE(takeLog(), QStringList());
     }
 
     void vocabulary() {
@@ -783,6 +811,11 @@ class TestPackageIndex : public QObject {
                 complete = answers.complete;
                 stopped += !complete;
                 QVERIFY(!index->failed());
+                /* A row without its town would look as if the map doesn't know it */
+                for (std::size_t i = 0; i < expected.rows.size(); i++) {
+                    for (const Row &row : answers.rows[i].rows)
+                        QVERIFY(std::ranges::find(expected.rows[i].rows, row) != expected.rows[i].rows.end());
+                }
                 QVERIFY(ids(index->find(query("lonely"), SearchStop())) == QList<qint64>{street(4)});
             }
         }
@@ -791,12 +824,87 @@ class TestPackageIndex : public QObject {
         QCOMPARE(takeLog(), QStringList());
     }
 
-    /** The limit of the index itself isn't an error either */
+    /** It looks in larger and larger circles. What is close by is found first, and that is what matters most. */
+    void stopsBetweenCircles() {
+        const PlaceIndex::Nearest fuel{.center = {50.5, 8.5}, .distance = 5'000'000, .tags = {"amenity=fuel"}};
+        const QList<qint64> all = ids(m_index->nearest(fuel, SearchStop()));
+        QCOMPARE(all, (QList<qint64>{poi(2), poi(1)}));
+        int only_close = 0;
+        std::chrono::microseconds time(0);
+        for (bool complete = false; !complete; time += std::max(time / 50, 2us)) {
+            const PlaceIndex::Rows rows = m_index->nearest(fuel, SearchStop(nullptr, SearchStop::Clock::now() + time));
+            complete = rows.complete;
+            only_close += !complete && ids(rows) == all;
+            QVERIFY(rows.rows.empty() || ids(rows) == all);
+        }
+        qInfo(
+            "%d times only what is close by, complete after %lld us", only_close, static_cast<long long>(time.count()));
+        QVERIFY(only_close > 0);
+    }
+
+    /** The limit of the index itself is no error if the result says that there may be more. Without that, the user
+     * would hear that the map doesn't have the house. */
     void timeLimit() {
         const PackageIndex index(m_path, 0ms);
         const PlaceIndex::Rows rows = index.find(query("newport"), SearchStop());
         QVERIFY(rows.rows.empty() && !rows.complete && !index.failed());
+        QVERIFY(!index.nearest({.center = {50.5, 8.5}}, SearchStop()).complete);
+        QVERIFY(!index.streetsAround({50.511, 8.511}, 50, SearchStop()).complete);
+        QVERIFY(!index.failed());
         QCOMPARE(takeLog(), QStringList());
+
+        const std::vector<qint64> some{street(1), poi(1)};
+        const std::vector<std::function<void(const PackageIndex &, const SearchStop &)>> questions{
+            [&](const PackageIndex &index, const SearchStop &stop) { index.houses(some, stop); },
+            [&](const PackageIndex &index, const SearchStop &stop) { index.details(some, stop); },
+            [&](const PackageIndex &index, const SearchStop &stop) { index.postcode("NP11AA", 6, stop); },
+            [&](const PackageIndex &index, const SearchStop &) { index.has({"amenity=fuel"}); }};
+        const std::atomic<bool> canceled = true;
+        for (std::size_t i = 0; i < questions.size(); i++) {
+            const PackageIndex slow(m_path, 0ms);
+            if (i < 3) questions[i](slow, SearchStop(&canceled));
+            QVERIFY(!slow.failed());
+            questions[i](slow, SearchStop());
+            QVERIFY2(slow.failed(), qPrintable(QString::number(i)));
+            const QStringList messages = takeLog();
+            QCOMPARE(messages.size(), 1);
+            QVERIFY2(messages[0].contains("too much time"), qPrintable(messages[0]));
+        }
+    }
+
+    /** Two searches at the same time, and the second one can't open the file. The first connection still works. */
+    void cannotBeOpenedTwice() {
+        const QString path = write("twice.sqlite");
+        const PackageIndex index(path, no_limit);
+        std::atomic<bool> is_reading = false, go_on = false;
+        std::thread reader([&] {
+            index.vocabulary(
+                [&](QStringView, int) {
+                    is_reading = true;
+                    while (!go_on) std::this_thread::sleep_for(1ms);
+                },
+                SearchStop());
+        });
+        while (!is_reading) std::this_thread::sleep_for(1ms);
+        /* only looked at when it is opened */
+        QFile file(path);
+        const bool is_changed = file.open(QIODevice::ReadWrite) && file.seek(68) && file.write("none") == 4;
+        file.close();
+
+        const PlaceIndex::Rows stopped = index.find(query("lonely"), SearchStop().within(50ms));
+        const bool has_failed = index.failed();
+        PlaceIndex::Rows found;
+        std::thread waiting([&] { found = index.find(query("lonely"), SearchStop()); });
+        std::this_thread::sleep_for(20ms);
+        go_on = true;
+        reader.join();
+        waiting.join();
+        QVERIFY(is_changed);
+        QVERIFY(stopped.rows.empty() && !stopped.complete && !has_failed);
+        QCOMPARE(ids(found), QList<qint64>{street(4)});
+        QCOMPARE(ids(index.find(query("lonely"), SearchStop())), QList<qint64>{street(4)});
+        QVERIFY(!index.failed());
+        QCOMPARE(takeLog().filter("Can't search").size(), 0);
     }
 
     /** A search, the address of a position and so on at the same time. The first ones of them open the file. */

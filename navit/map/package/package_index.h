@@ -26,8 +26,12 @@ class PackageIndex : public PlaceIndex {
     /** The same for what is around a position */
     static constexpr int max_around = 1000;
 
-    /** @param time_limit For each question, but not for the list of all words */
-    explicit PackageIndex(QString path, std::chrono::milliseconds time_limit = SafeDatabase::Limits().time);
+    /** Only against files that were made to be slow. An old SD card can need some hundred milliseconds for the first
+     * questions, how long that is worth waiting for is up to the caller and its SearchStop. */
+    static constexpr std::chrono::seconds default_time_limit{10};
+
+    /** @param time_limit For each question, except to open the file and for the list of all words */
+    explicit PackageIndex(QString path, std::chrono::milliseconds time_limit = default_time_limit);
     ~PackageIndex() override;
 
     Rows find(const Query &query, const SearchStop &stop) const override;
@@ -62,7 +66,8 @@ class PackageIndex : public PlaceIndex {
      * @return `nullptr` if it can't be used, which is only final if it #m_failed. Then the reason is in the log. */
     std::shared_ptr<SafeDatabase> open(const SearchStop &stop, Keys &keys) const;
     /** @param query Finds rows, see the statements. Its other parameters are already set.
-     * @return The places come before the streets, and those before the points of interest */
+     * @return The places come before the streets, and those before the points of interest. Nothing if it had to stop.
+     */
     static Rows read(SafeDatabase::Query &query, const Keys &keys);
     /** @brief Ask for something that belongs to some rows
      * @param function Gets the connection and each row. It returns `false` to stop. */
