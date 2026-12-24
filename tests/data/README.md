@@ -39,6 +39,13 @@
 
 `realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. It also cancels each calculation after a third of its time. This is the only test that cancels the search inside of Valhalla, so run it after an update with some long routes. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.
 
+## `search/normaliser.txt` and `search/normaliser_characters.txt`
+
+- **License:** CC0-1.0, written for the tests. The names are ones of well-known places.
+- **normaliser.txt:** Texts in the languages and scripts that the search has rules for, and their words behind ` =>`. They were checked by hand. `\uXXXX` is a character that can't be seen, or half of one.
+- **normaliser_characters.txt:** For each 4096 characters of Unicode: how many of them don't just separate words, and a hash of what becomes of them. It is different if a version of Qt has other tables. A second version of the rules, in Python with the tables of Unicode 15.0, had the same result for all characters.
+- **The words are a part of the format of the packages.** If one of the files has to change, `normaliser_version` has to change too, and there have to be new packages.
+
 ## `prompts/<language>.txt`
 
 What Navit says and shows in English, German, French and Hungarian, written by `test_prompts` for a route that is made in the test, and for all situations. They are for people who speak the language: read them after a change of the sentences in `po/` or `core/prompt_builder.cpp`. `NAVIT_UPDATE_GOLDEN=1` writes them again. To add a language, translate all of the sentences and add it to the lists in `testPrompts.cpp`.

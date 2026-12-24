@@ -54,6 +54,8 @@ add_library(
     core/nmea.h
     core/nmea.cpp
     core/plugin_registry.cpp
+    core/found_place.h
+    core/place_index.h
     core/region_package.h
     core/region_package.cpp
     core/position.h
@@ -86,6 +88,8 @@ add_library(
     core/sea_merger.h
     core/sea_merger.cpp
     core/search_service.cpp
+    core/search_words.h
+    core/search_words.cpp
     core/speech.h
     core/speech.cpp
     core/driving_monitor.h
@@ -95,6 +99,8 @@ add_library(
     core/stop_position.h
     core/stop_position.cpp
     core/sun.cpp
+    core/text_normaliser.h
+    core/text_normaliser.cpp
     core/track_file.h
     core/track_file.cpp
     core/tracking.h
@@ -162,6 +168,11 @@ endif()
 file(GLOB JSON_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/config/*.json)
 install(FILES ${JSON_FILES} DESTINATION ${SHARE_DIR})
 add_custom_target(navit_config_json ALL COMMAND ${CMAKE_COMMAND} -E copy ${JSON_FILES} ${CMAKE_BINARY_DIR})
+
+# The words that the search knows, see core/search_words.h
+install(DIRECTORY search DESTINATION ${SHARE_DIR})
+add_custom_target(navit_search_words ALL COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/search
+                                                 ${CMAKE_BINARY_DIR}/search)
 
 target_link_libraries(graphics_qt PRIVATE navit_core)
 target_link_libraries(map_binfile PRIVATE navit_core)

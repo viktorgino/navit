@@ -1,0 +1,98 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include "core/address.h"
+#include "core/bookmarks_store.h"
+#include "core/geo_coord.h"
+#include "core/item_type.h"
+
+/**
+ * @file
+ * @brief The search for a text in all maps that have a PlaceIndex: what is asked, and what the user gets
+ *
+ * All of this are plain values. They are made on the thread of the search, and can be used without the maps.
+ */
+
+/** @brief What the user is looking for */
+struct TextRequest {
+    QString text; /**< As it was typed. It never gets into the log: it can be where somebody lives. */
+    /** Results that are close to it are better. The vehicle, or the center of the map if the user has moved it. */
+    GeoCoord center;
+    std::optional<GeoCoord> vehicle = {}; /**< For the distances. They are from the #center if it isn't known. */
+    bool exact = false;                   /**< Don't correct typing errors */
+    std::size_t limit = 50;               /**< Number of results, a driver gets less */
+    QList<SavedPlace> saved = {};         /**< Favourites and so on, which are searched as well. Best first. */
+};
+
+/**
+ * @brief A row of a PlaceIndex
+ *
+ * It can always be compared, also after the map was closed: no other map gets the same MapId while the program runs. To
+ * ask for more, look for the map in the current ones with find_map(). Never save it.
+ */
+struct PlaceRef {
+    MapId map = MapId::None;
+    qint64 row = 0; /**< See PlaceIndex::Row::id */
+
+    explicit operator bool() const { return map != MapId::None; }
+    bool operator==(const PlaceRef &) const = default;
+};
+
+/** @brief One of the results */
+struct FoundPlace {
+    enum class Kind { Town, Street, House, Postcode, Poi, Coordinates, Saved };
+
+    Kind kind = Kind::Town;
+    PlaceRef ref;  /**< Of a house it is its street. None for postcodes, coordinates and saved places. */
+    ItemType item; /**< For the icon, `type_none` if there is none */
+    QString tag;   /**< What it is, like `amenity=dentist`. See PlaceIndex::Row::tag */
+    /** The one that fits to the text best. Of a house it is the one of the street. A point of interest without a name
+     * has its brand here, otherwise who operates it, or nothing: then the user has to see what it is. */
+    QString name;
+    QString other_name; /**< The one on the signs, if #name is another one, for example in another language */
+    Address address;    /**< What the index knows. Everything can be empty. */
+    /** The row of the town in the #address, in the same map as #ref. 0 if it isn't known. For the other rows of a
+     * street and their houses, see PlaceIndex::Query::town: the name isn't enough, two towns can have the same one. */
+    qint64 town_row = 0;
+    QString context; /**< Tells it from others with the same name, like `Castle, Cardiff` */
+    GeoCoord position;
+    std::optional<int> distance; /**< In meters, in a straight line */
+    /** Around here: the house is estimated from its neighbours, or it is the middle of several postcodes */
+    bool approximate = false;
+    bool has_numbers = false; /**< A street whose house numbers can be shown */
+    QString missing_number;   /**< The house number in the text, if the map doesn't have it in this street */
+    /** Which one of TextRequest::saved it is, for its icon. Only of the kind `Saved`. */
+    std::optional<int> saved;
+
+    bool operator==(const FoundPlace &) const = default;
+};
+
+/** @brief Everything that was found for a text. There is one of these for each text, never a part of it. */
+struct PlaceResults {
+    /** @brief The text means a kind of place, and not one with this name: "petrol station near Tenby" */
+    struct Category {
+        /** See SearchCategory. Several ones if the text means all of them: a "garage" sells petrol or repairs cars. */
+        QStringList ids;
+        QString place; /**< The name of the place, empty for "near me" */
+        GeoCoord center;
+
+        bool operator==(const Category &) const = default;
+    };
+
+    std::vector<FoundPlace> places; /**< Best first. With a #category these are its closest ones. */
+    std::optional<Category> category;
+    /** What was searched instead, because there is nothing for the text. Empty if it wasn't changed. */
+    QString corrected_text;
+    /* the regions in the language of the user, see RegionPackage::name() */
+    QStringList searched; /**< Without the ones that failed */
+    QStringList failed;   /**< The index can't be read, so something may be missing */
+
+    bool operator==(const PlaceResults &) const = default;
+};
