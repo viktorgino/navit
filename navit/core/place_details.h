@@ -24,6 +24,7 @@
 /** @brief One line of the card of a place, in the language of the user */
 struct DetailLine {
     enum class Kind {
+        Private,   /**< Who may go there, if it isn't everybody */
         Connector, /**< Of a charging station, there is one line for each kind of plug and power */
         Hours,     /**< As in OpenStreetMap. It says nothing about now. */
         Fee,
@@ -37,7 +38,8 @@ struct DetailLine {
     Kind kind = Kind::Hours;
     QString text;
     /** What the user can open: a `tel:` or a `https:` or `http:` address. It has only ASCII letters, and nothing else
-     * than what the user has to see before a website is opened. Empty for the other kinds. */
+     * than what the user has to see before a website is opened. Empty for the other kinds, and for a phone number that
+     * may be another one than its text. */
     QString target;
 
     bool operator==(const DetailLine &) const = default;
@@ -58,6 +60,7 @@ QString detail_summary(const QString &tag, std::span<const PlaceIndex::Detail> d
  * @brief A text of a stranger in one line, as the user would read it in the map
  *
  * Without control characters, marks for the direction and everything else that can't be seen but changes what one sees.
+ * Empty if nothing can be seen.
  *
  * @param max_length More than that is replaced by an ellipsis
  */
@@ -77,11 +80,12 @@ std::optional<Website> read_website(const QString &value);
 
 struct PhoneNumber {
     QString text;
-    QString number; /**< Only digits, perhaps with a `+` at the beginning */
+    /** Only digits, perhaps with a `+` at the beginning. Empty if nobody can tell from the text where it ends. */
+    QString number;
 
     bool operator==(const PhoneNumber &) const = default;
 };
-/** @return Only what can be dialed. Each number once. */
+/** @return Only what looks like a phone number. Each one once. */
 std::vector<PhoneNumber> read_phones(const QString &value);
 
 struct Connector {

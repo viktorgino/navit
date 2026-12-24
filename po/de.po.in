@@ -3108,6 +3108,18 @@ msgstr "Gebühr: %1"
 msgid "Customers only"
 msgstr "Nur für Kunden"
 
+msgid "Private"
+msgstr "Privat"
+
+msgid "Permit holders only"
+msgstr "Nur mit Berechtigung"
+
+msgid "Only for disabled people"
+msgstr "Nur für Menschen mit Behinderung"
+
+msgid "Coaches only"
+msgstr "Nur für Reisebusse"
+
 msgid "Wheelchair accessible"
 msgstr "Rollstuhlgerecht"
 

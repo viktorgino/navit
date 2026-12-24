@@ -128,6 +128,8 @@ void PlaceController::showDetails(const PlaceDetails &details) {
     findPrograms();
     const auto name_of = [](DetailLine::Kind kind) {
         switch (kind) {
+            case DetailLine::Kind::Private:
+                return "private";
             case DetailLine::Kind::Connector:
                 return "connector";
             case DetailLine::Kind::Hours:

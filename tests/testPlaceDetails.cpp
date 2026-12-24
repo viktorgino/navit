@@ -87,6 +87,11 @@ class TestPlaceDetails : public QObject {
                                  << "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645";
         QTest::newRow("HTML") << "<b>a</b>" << "<b>a</b>";
         QTest::newRow("only invisible") << "\u200b \u202e\n" << "";
+        QTest::newRow("only joiners") << "\u200d\u200c" << "";
+        QTest::newRow("only a variation of nothing") << "\ufe0f" << "";
+        /* letters without a picture */
+        QTest::newRow("blank letters") << "a\u2800\u3164\u115fb\u1160\uffa0" << "a b";
+        QTest::newRow("only blank letters") << "\u3164\u2800\uffa0" << "";
     }
     void cleansTexts() {
         QFETCH(QString, text);
@@ -203,6 +208,35 @@ class TestPlaceDetails : public QObject {
                                                 "+44 1654 713815", "+441654713815"};
         QTest::newRow("direction mark") << "\u202d+44 1970 636666\u202c"
                                         << QStringList{"+44 1970 636666", "+441970636666"};
+        /* the zero is never dialed after the code of a country, in whatever way it is written */
+        QTest::newRow("zero after 00") << "0044 (0)29 2034 5678"
+                                       << QStringList{"0044 (0)29 2034 5678", "00442920345678"};
+        QTest::newRow("zero after 00 with a space")
+            << "00 49 (0)711 123456" << QStringList{"00 49 (0)711 123456", "0049711123456"};
+        QTest::newRow("area in brackets") << "+49 (0711) 1234" << QStringList{"+49 (0711) 1234", "+497111234"};
+        QTest::newRow("British area in brackets")
+            << "+44 (029) 2034 5678" << QStringList{"+44 (029) 2034 5678", "+442920345678"};
+        QTest::newRow("the same number twice")
+            << "+44 (029) 2034 5678;+44 29 2034 5678" << QStringList{"+44 (029) 2034 5678", "+442920345678"};
+        QTest::newRow("national area in brackets")
+            << "(029) 2034 5678" << QStringList{"(029) 2034 5678", "02920345678"};
+        /* there it is a part of the number */
+        QTest::newRow("Italy") << "+39 (06) 1234567" << QStringList{"+39 (06) 1234567", "+39061234567"};
+        QTest::newRow("Italy with a zero") << "0039 (0)6 1234567" << QStringList{"0039 (0)6 1234567", "0039061234567"};
+        /* a second number with the same beginning */
+        QTest::newRow("two last digits") << "01248 670444/5" << QStringList{"01248 670444/5", "01248670444"};
+        QTest::newRow("two numbers") << "+44 1248 670444 / 670445"
+                                     << QStringList{"+44 1248 670444 / 670445", "+441248670444"};
+        QTest::newRow("area with a slash") << "0711 / 123456/7" << QStringList{"0711 / 123456/7", "0711123456"};
+        QTest::newRow("international area with a slash")
+            << "+49 (0)711/123456" << QStringList{"+49 (0)711/123456", "+49711123456"};
+        QTest::newRow("area with a dash") << "030 - 1234567" << QStringList{"030 - 1234567", "0301234567"};
+        QTest::newRow("direct dialing") << "+49 711 1234-0" << QStringList{"+49 711 1234-0", "+4971112340"};
+        /* nobody can tell where these end, so they are only shown */
+        QTest::newRow("extension") << "+44 1234 567890 - 2" << QStringList{"+44 1234 567890 - 2", ""};
+        QTest::newRow("something after a slash") << "+44 29 20 / 01234" << QStringList{"+44 29 20 / 01234", ""};
+        QTest::newRow("short numbers") << "112 / 110;112 / 110" << QStringList{"112 / 110", ""};
+        QTest::newRow("short number and more") << "0711 1234 / 5678" << QStringList{"0711 1234 / 5678", ""};
         QTest::newRow("a letter") << "+44 2920 862 a944" << QStringList{};
         QTest::newRow("code of a network") << "*#06#" << QStringList{};
         QTest::newRow("call forwarding") << "**21*0900123456#" << QStringList{};
@@ -258,6 +292,21 @@ class TestPlaceDetails : public QObject {
                                << "6 \u00d7 CCS 350 kW | 4 \u00d7 CCS 40 kW";
         QTest::newRow("lists that don't fit")
             << QStringList{"socket:type2_combo=12;1", "socket:type2_combo:output=150"} << "CCS 150 kW";
+        QTest::newRow("two groups of the same")
+            << QStringList{"socket:type2=2;3", "socket:type2:output=22 kW;22000"} << "5 \u00d7 Type 2 22 kW";
+        QTest::newRow("two groups with both names")
+            << QStringList{"socket:ccs=2;3", "socket:ccs:output=50;50", "socket:type2_combo=5",
+                           "socket:type2_combo:output=50"}
+            << "5 \u00d7 CCS 50 kW";
+        QTest::newRow("a group without a number")
+            << QStringList{"socket:type2=2;yes", "socket:type2:output=22;22"} << "Type 2 22 kW";
+        QTest::newRow("a group without a power") << QStringList{"socket:type2=2;3", "socket:type2:output=22;a lot"}
+                                                 << "2 \u00d7 Type 2 22 kW | 3 \u00d7 Type 2";
+        QTest::newRow("none of several") << QStringList{"socket:type2=0", "socket:type2:output=22 kW;11 kW"} << "";
+        QTest::newRow("no of several") << QStringList{"socket:type2=no", "socket:type2:output=22 kW;11 kW"} << "";
+        QTest::newRow("none in all groups") << QStringList{"socket:type2=0;0", "socket:type2:output=22 kW"} << "";
+        QTest::newRow("two plugs of Tesla") << QStringList{"socket:tesla_supercharger=8", "socket:tesla_destination=2"}
+                                            << "8 \u00d7 Tesla | 2 \u00d7 Tesla Destination";
         QTest::newRow("only the power") << QStringList{"socket:type1:output=7kW"} << "Type 1 7 kW";
         QTest::newRow("no number") << QStringList{"socket:type2=yes", "socket:type2:output=a lot"} << "Type 2";
         QTest::newRow("a number as the power")
@@ -283,6 +332,22 @@ class TestPlaceDetails : public QObject {
         add("fee=\u00a32.10 (Saturdays Only)", "Fee: \u00a32.10 (Saturdays Only)",
             "Geb\u00fchr: \u00a32.10 (Saturdays Only)");
         add("fee= ", "", "");
+        add("fee=unknown", "", "");
+        add("fee=Unknown", "", "");
+        add("fee=?", "", "");
+        add("fee=\u200d", "", "");
+        add("fee=\u3164", "", "");
+        add("fee=\u2800", "", "");
+        add("opening_hours=unknown", "", "");
+        add("opening_hours=\u2800", "", "");
+        add("access=private", "Private", "Privat");
+        add("access=No", "Private", "Privat");
+        add("access=residents", "Private", "Privat");
+        add("access=permit", "Permit holders only", "Nur mit Berechtigung");
+        add("access=disabled", "Only for disabled people", "Nur f\u00fcr Menschen mit Behinderung");
+        add("access=coach", "Coaches only", "Nur f\u00fcr Reisebusse");
+        add("access=permissive", "", "");
+        add("access=unknown", "", "");
         add("wheelchair=yes", "Wheelchair accessible", "Rollstuhlgerecht");
         add("wheelchair=designated", "Wheelchair accessible", "Rollstuhlgerecht");
         add("wheelchair=limited", "Limited wheelchair access", "Eingeschr\u00e4nkt rollstuhlgerecht");
@@ -331,6 +396,18 @@ class TestPlaceDetails : public QObject {
             << "Type 2 22 kW \u00b7 Fee \u00b7 Customers only";
         QTest::newRow("car park") << "amenity=parking" << QStringList{"capacity=20", "access=customers", "fee=no"}
                                   << "Free | Customers only | 20 places" << "Free \u00b7 Customers only";
+        /* the price is of no use for anybody else */
+        QTest::newRow("private car park") << "amenity=parking" << QStringList{"access=private", "capacity=20", "fee=no"}
+                                          << "Private | Free | 20 places" << "Private \u00b7 Free";
+        QTest::newRow("car park with permits")
+            << "amenity=parking" << QStringList{"access=permit", "opening_hours=Mo-Fr 08:00-18:00", "fee=no"}
+            << "Permit holders only | Free | Mo-Fr 08:00-18:00" << "Permit holders only \u00b7 Free";
+        QTest::newRow("private charger") << "amenity=charging_station"
+                                         << QStringList{"access=private", "socket:type2=40", "socket:type2:output=7"}
+                                         << "Private | 40 \u00d7 Type 2 7 kW" << "Private \u00b7 Type 2 7 kW";
+        QTest::newRow("private pool") << "leisure=swimming_pool" << QStringList{"access=private", "opening_hours=24/7"}
+                                      << "Private | 24/7" << "Private \u00b7 24/7";
+        QTest::newRow("only private") << "amenity=parking" << QStringList{"access=private"} << "Private" << "Private";
         QTest::newRow("only the size") << "amenity=parking" << QStringList{"capacity=20", "access=yes"} << "20 places"
                                        << "20 places";
         QTest::newRow("no hours") << "amenity=cafe" << QStringList{"phone=112", "wheelchair=no"}
@@ -351,10 +428,11 @@ class TestPlaceDetails : public QObject {
     void targets() {
         const auto found = detail_lines(
             "shop=supermarket",
-            detailsOf({"phone=+44 (0)1970 1", "website=tesco.com/a", "fee=https://a.example", "capacity=1"}));
-        QCOMPARE(found.size(), 4);
+            detailsOf({"phone=+44 (0)1970 1;112 / 110", "website=tesco.com/a", "fee=https://a.example", "capacity=1"}));
+        QCOMPARE(found.size(), 5);
         for (const DetailLine &line : found) {
-            const QString expected = line.kind == Kind::Phone     ? "tel:+4419701"
+            const QString expected = line.text == "112 / 110"     ? ""
+                                     : line.kind == Kind::Phone   ? "tel:+4419701"
                                      : line.kind == Kind::Website ? "https://tesco.com/a"
                                                                   : "";
             QCOMPARE(line.target, expected);

@@ -15,6 +15,7 @@ Flickable {
     property bool canCall: false
     property bool canBrowse: false
     readonly property var icons: ({
+        "private": "assets/ionicons/md-lock.svg",
         "connector": "assets/ionicons/md-flash.svg",
         "hours": "assets/ionicons/md-time.svg",
         "fee": "assets/ionicons/md-cash.svg",
@@ -48,7 +49,7 @@ Flickable {
                 required property var modelData
                 readonly property bool isPhone: modelData.kind === "phone"
                 readonly property bool isWebsite: modelData.kind === "website"
-                readonly property bool canOpen: (isPhone && __root.canCall) || (isWebsite && __root.canBrowse)
+                readonly property bool canOpen: modelData.target !== "" && ((isPhone && __root.canCall) || (isWebsite && __root.canBrowse))
 
                 width: column.width
                 height: canOpen ? Theme.touchSize : content.height + Theme.spacing
@@ -110,14 +111,20 @@ Flickable {
         font.pixelSize: Theme.textSize
     }
 
-    // How far it was scrolled, only if there is something else
-    Rectangle {
-        parent: __root
+    ScrollMark {
+        view: __root
+    }
+
+    //* How far something was scrolled, only if there is more than what can be seen
+    component ScrollMark: Rectangle {
+        required property Flickable view
+
+        parent: view
         anchors.right: parent.right
-        y: __root.visibleArea.yPosition * __root.height
+        y: view.visibleArea.yPosition * view.height
         width: Math.max(2, Theme.spacing / 3)
-        height: __root.visibleArea.heightRatio * __root.height
-        visible: __root.contentHeight > __root.height + 1
+        height: view.visibleArea.heightRatio * view.height
+        visible: view.contentHeight > view.height + 1
         color: Theme.border
     }
 
