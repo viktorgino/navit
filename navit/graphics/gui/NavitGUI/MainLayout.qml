@@ -19,6 +19,8 @@ Item {
     property bool resultsBehind: false
     //* The #prevState of the drawer with the results
     property string stateBehind: ""
+    //* The state with this drawer, it can be the one beside the overview
+    property string drawerBehind: ""
     //* The part of the window that the keyboard covers, empty if there is none
     property rect keyboard: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle : Qt.rect(0, 0, 0, 0)
     //* The driver looks at the routes to the destination
@@ -103,17 +105,19 @@ Item {
     //* Show the card of a result, the drawer keeps the others
     function openResult(coordinate, label, title, detail) {
         const before = prevState;
+        const drawer = state;
         closeDrawer();
         openPlace(coordinate, label);
         placeController.describe(title, detail);
         stateBehind = before;
+        drawerBehind = drawer;
         resultsBehind = true;
     }
 
     function backToResults() {
         resultsBehind = false;
         prevState = stateBehind;
-        state = "searchDrawerSearchActive";
+        state = drawerBehind;
     }
 
     //* Nobody goes back to them any more. The next search begins from the start.
@@ -450,11 +454,17 @@ Item {
             if (destinations.length === 1)
                 navigation.newTrip = true;
 
-            // it begins with the last destinations again the next time
-            if (searchDrawer.visible && searchDrawer.state === "resultsOpen")
+            // the list was beside the overview, which is already there
+            if (__root.resultsBehind && __root.drawerBehind === "routeOverviewPOIs")
+                __root.forgetResults();
+
+            if (["searchDrawerOpen", "searchDrawerSearchActive"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
+                __root.drawerBehind = __root.state;
                 __root.resultsBehind = true;
-            else if (searchDrawer.visible)
+            } else if (searchDrawer.visible && !__root.resultsBehind) {
+                // it begins with the last destinations again the next time
                 searchDrawer.close();
+            }
             // the search goes on after another stop, like one for fuel
             if (destinations.length === 1 && !__root.resultsBehind)
                 searchDrawer.forgetAddress();

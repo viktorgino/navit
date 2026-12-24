@@ -32,7 +32,8 @@ Item {
     //* Something else may be under a finger now
     signal entriesMoved()
     signal placeRequested(point coordinate, string label)
-    //* The user opens a result of the one field. The other ones stay for the case that he comes back.
+    //* The user opens a result of the one field, or a point of interest. The other ones stay for the case that he comes
+    //* back.
     signal resultRequested(point coordinate, string label, string title, string detail)
     //* The user wants to look for a place on the map
     signal mapRequested()
@@ -126,6 +127,10 @@ Item {
         if (state === "searchOpen" && oneField) {
             searchController.addresses.reset();
             state = "resultsOpen";
+        } else if (state === "poiView" && stackView.depth > 2) {
+            // the results for the text are below it
+            state = "resultsOpen";
+            searchController.pois.reset();
         } else {
             closeSearch();
         }
@@ -138,8 +143,19 @@ Item {
      * @param title what is searched, for the user
      */
     function searchPOIs(type, title) {
-        poisTitle.text = title;
         searchController.pois.search(type, title);
+        showPOIs(title);
+    }
+
+    //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
+    function openCategory(ids, center, title) {
+        field.release();
+        searchController.pois.searchCategories(ids, center);
+        showPOIs(title);
+    }
+
+    function showPOIs(title) {
+        poisTitle.text = title;
         stackView.push(searchResultsComponents, {
             "results": searchController.pois
         });
@@ -149,8 +165,15 @@ Item {
     clip: true
     Component.onCompleted: chooseSearch()
     onVisibleChanged: {
-        if (visible)
-            chooseSearch();
+        const results = searchController.results;
+        if (!visible) {
+            results.release();
+            return ;
+        }
+        chooseSearch();
+        // it doesn't do this for somebody who comes back
+        if (results.text !== "")
+            results.prepare();
 
     }
     onCloseSearch: {
@@ -259,7 +282,7 @@ Item {
         // the driver may have moved the map, or looks at the route
         pois.aroundVehicle: __root.driving.reduced
         results.reduced: __root.driving.reduced
-        // the title is above the rows, there is no list with all places of a category around another place yet
+        // the title is above the rows, and opens the list with all of them
         results.categoryRow: false
     }
 
@@ -277,8 +300,8 @@ Item {
     }
 
     Connections {
-        function onPlaceRequested(coordinate, label) {
-            __root.placeRequested(coordinate, label);
+        function onPlaceRequested(coordinate, label, name, detail) {
+            __root.resultRequested(coordinate, label, name, detail);
         }
 
         target: searchController.pois
@@ -298,6 +321,10 @@ Item {
             __root.resultRequested(coordinate, label, name, detail);
         }
 
+        function onCategoryRequested(ids, center, title) {
+            __root.openCategory(ids, center, title);
+        }
+
         target: searchController.results
     }
 
@@ -312,6 +339,11 @@ Item {
         anchors.rightMargin: parent.height * 0.02
         anchors.leftMargin: parent.height * 0.02
         anchors.fill: parent
+
+        // A tap beside a button would close the drawer
+        MouseArea {
+            anchors.fill: parent
+        }
 
         Item {
             id: element
@@ -520,7 +552,7 @@ Item {
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
                         icon: "assets/ionicons/md-arrow-back.svg"
-                        onClicked: __root.closeSearch()
+                        onClicked: __root.goBack()
                     }
 
                     ThemeButton {
@@ -589,7 +621,14 @@ Item {
             boxRadius: contentRect.radius / 2
             reduced: __root.driving.reduced
             emptyText: __root.state == "poiView" ? __root.noPOIs : ""
+            hasRoutes: true
             onItemClicked: (index) => {
+                if (__root.driving.reduced)
+                    searchController.pois.setAsDestination(index);
+                else
+                    searchController.pois.viewOnMap(index);
+            }
+            onRouteRequested: (index) => {
                 searchController.pois.setAsDestination(index);
             }
             onViewRequested: (index) => {

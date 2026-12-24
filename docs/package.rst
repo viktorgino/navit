@@ -30,6 +30,11 @@ towns, streets with a house number, postcodes, names of places, kinds of places 
 latitude and longitude. A tap on a result shows it on the map, the arrow in its row shows the route to it. While you drive
 there is no field, but what was found before can still be used, and each tap shows the route.
 
+If nothing has all of your words, Navit corrects typing errors or leaves out a word. A line above the results tells what it
+has searched for, and the button beside it searches for exactly what you have typed. A place outside of your packages can
+become another one like this: with only Wales, "glasgow" finds Glasgoed. For a kind of place, the title above the results
+opens the list with all of them. The distances in both are the ones from the place in the title.
+
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
 last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
 screen are outside of all packages. A package and a binfile of the same region are drawn on top of each other. If you only

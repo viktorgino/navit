@@ -44,6 +44,35 @@ class TestSearchField : public QObject {
         QTRY_VERIFY(m_results->isAvailable() == available && m_results->hasOtherMaps() == others);
     }
 
+    NavitPOIModel *pois() const { return m_drawer->findChild<SearchController *>()->pois(); }
+    /** The sample town with some more petrol stations, the first of them is 140 m away from it */
+    static std::shared_ptr<IndexMap> manyStations(int count = 70) {
+        const auto ret = IndexMap::sampleTown();
+        for (int i = 1; i <= count; i++) {
+            ret->index.add(
+                {.type = PlaceIndex::Type::Poi,
+                 .tag = "amenity=fuel",
+                 .names = i == 1 ? QStringList() : QStringList{QString("Station %1").arg(i)},
+                 .street = "Long Road",
+                 .town = "Neustadt",
+                 .town_id = 1,
+                 .position = {.lat = 48.1014 + 0.0001 * i, .lng = 11.5012}});
+        }
+        return ret;
+    }
+    /** The list with all places of a category */
+    QQuickItem *fullList() const {
+        for (QQuickItem *item : GuiFixture::findItems(m_drawer, "GlanceList")) {
+            if (item->property("model").value<QObject *>() == pois()) return item;
+        }
+        return nullptr;
+    }
+    void openFullList() {
+        click([&] { return m_drawer->findChild<QQuickItem *>("category"); }, "category");
+        QCOMPARE(m_drawer->state(), "poiView");
+        QTRY_VERIFY(pois()->isComplete() && fullList());
+    }
+
     static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
 
     QQuickItem *findText(const QString &text) const {
@@ -426,6 +455,257 @@ class TestSearchField : public QObject {
         QCOMPARE(findRow("Harbour Fuels")->property("distance").toString(), "130 m");
         /* nothing was corrected */
         QVERIFY(!m_gui.findButton("Only \"petrol station near neustadt\""));
+    }
+
+    /** From the title to the list of all, to a card, and all of the way back */
+    void listsAllPlacesOfACategory() {
+        setMaps({IndexMap::package(manyStations(), "Sampleland", {.lat = 47.6, .lng = 11}, 1)}, true);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("petrol station near neustadt");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        QTest::qWait(300);
+        QMetaObject::invokeMethod(list(), "positionViewAtEnd");
+        const double position = list()->property("contentY").toDouble();
+        QVERIFY(position > 0);
+        QCOMPARE(m_results->rowCount(), 20);
+
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!m_field->hasActiveFocus());
+        QTRY_COMPARE(m_drawer->width(), m_layout->width());
+        QTRY_VERIFY(findText("Petrol stations near Neustadt"));
+        QCOMPARE(pois()->rowCount(), 50);
+        QTRY_COMPARE(rows().value(0), "Harbour Fuels");
+        const QQuickItem *row = findRow("Harbour Fuels");
+        QCOMPARE(row->property("distance").toString(), "130 m");
+        QCOMPARE(row->property("detail").toString(), "Petrol station \u00b7 Near Neue Stra\u00dfe, Neustadt");
+        /* the one without a name */
+        QCOMPARE(pois()->data(pois()->index(1), NavitPOIModel::NameRole).toString(), "Petrol station");
+        QCOMPARE(pois()->data(pois()->index(1), NavitPOIModel::DetailRole).toString(), "Near Long Road, Neustadt");
+        /* there are more of them */
+        QTest::qWait(300);
+        QMetaObject::invokeMethod(fullList(), "positionViewAtEnd");
+        QTRY_COMPARE(pois()->rowCount(), 72);
+        QTest::qWait(300);
+        const double full_position = fullList()->property("contentY").toDouble();
+        const QString name = rows().value(1);
+        QVERIFY(full_position > position && name.startsWith("Station"));
+
+        clickRow(qPrintable(name));
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_place->title(), name);
+        QCOMPARE(m_place->detail(), "Petrol station \u00b7 Near Long Road, Neustadt");
+        QCOMPARE(m_gui.destinationCount(), 0);
+        QTRY_VERIFY(!m_drawer->isVisible());
+        clickButton("md-arrow-back.svg");
+        QTRY_COMPARE(m_drawer->x(), 0);
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        QTRY_VERIFY(findRow(name));
+        QCOMPARE(fullList()->property("contentY").toDouble(), full_position);
+
+        /* the route at once, and back */
+        clickArrow(qPrintable(name));
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(m_gui.destinationCount(), 1);
+        QTRY_VERIFY(!m_drawer->isVisible());
+        clickButton("Back");
+        QTRY_VERIFY(findRow(name));
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        QCOMPARE(fullList()->property("contentY").toDouble(), full_position);
+
+        /* the results are where they were */
+        clickButton("md-arrow-back.svg");
+        QCOMPARE(m_drawer->state(), "resultsOpen");
+        QCOMPARE(m_field->property("text").toString(), "petrol station near neustadt");
+        QTRY_VERIFY(!fullList());
+        QCOMPARE(list()->property("contentY").toDouble(), position);
+        QCOMPARE(m_results->rowCount(), 20);
+        clickButton("md-arrow-back.svg");
+        QTRY_COMPARE(m_layout->state(), "searchDrawerOpen");
+        QCOMPARE(m_results->text(), "");
+    }
+
+    /** The heading of a text without a place, also after the vehicle has started */
+    void listsPlacesAroundTheVehicle() {
+        setMaps({IndexMap::package(manyStations(20), "Sampleland", {.lat = 47.6, .lng = 11}, 1)});
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("petrol station");
+        QTRY_VERIFY(findText("Petrol stations nearby"));
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findText("Petrol stations nearby") && findRow("Harbour Fuels"));
+        QCOMPARE(pois()->rowCount(), 22);
+        QCOMPARE(pois()->data(pois()->index(0), NavitPOIModel::MetersRole).toInt() < 200, true);
+        drive();
+        QTRY_VERIFY(m_drawer->width() < m_layout->width() * 0.6);
+        /* the next ones are already there, below the end of the list */
+        const auto count_shown = [&] {
+            return std::ranges::count_if(GuiFixture::findItems(m_drawer, "PlaceRow"), [&](const QQuickItem *row) {
+                return row->isVisible() && (rect(row) & rect(fullList())).height() > 1;
+            });
+        };
+        QTRY_VERIFY(count_shown() > 0 && count_shown() <= 6);
+        QVERIFY(findText("More when parked"));
+        for (const QQuickItem *row : GuiFixture::findItems(m_drawer, "PlaceRow")) {
+            if (row->isVisible()) QCOMPARE(row->property("buttonIcon").toUrl(), QUrl());
+        }
+        clickRow("Harbour Fuels");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(m_gui.destinationCount(), 1);
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+        clickButton("Back");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        /* the title of the results isn't a button for a driver */
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findText("Petrol stations nearby") && !fullList());
+        QTRY_VERIFY(!m_gui.isSettling());
+        QTest::qWait(300);
+        m_gui.click(m_drawer->findChild<QQuickItem *>("category"));
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive"); /* nor does it close the drawer */
+        QCOMPARE(m_drawer->state(), "resultsOpen");
+        QVERIFY(!findText("Show all"));
+    }
+
+    /** What was found stays, but there can't be more of it. The results are searched again. */
+    void losesThePackageOfTheList() {
+        setMaps({IndexMap::package(manyStations(), "Sampleland", {.lat = 47.6, .lng = 11}, 1)});
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("petrol station near neustadt");
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        setMaps({}, true);
+        QCOMPARE(m_drawer->state(), "poiView");
+        QMetaObject::invokeMethod(fullList(), "positionViewAtEnd");
+        QTest::qWait(300);
+        QCOMPARE(pois()->rowCount(), 50);
+        const QString name = rows().value(1);
+        clickRow(qPrintable(name));
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_place->title(), name);
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findRow(name));
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findText("Nothing found for \"petrol station near neustadt\""));
+        QVERIFY(m_gui.findButton("Search step by step"));
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findRow("Recent place"));
+    }
+
+    /** The buttons above the recent places work like before with only a binfile map, but a tap opens the card */
+    void buttonsHaveTheSameRows() {
+        setMaps({}, true);
+        clickBar(0);
+        QTRY_COMPARE(m_drawer->x(), 0);
+        clickButton("fuel-14.svg");
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+        clickRow("Tankstelle Nord");
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_place->title(), "Tankstelle Nord");
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+        QCOMPARE(m_layout->state(), "searchDrawerOpen");
+        clickArrow("Tankstelle Nord");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        /* the list is beside the overview of the route now, somebody looks for a stop */
+        clickButton("Back");
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        clickArrow("Tankstelle Nord");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "poisRequested"));
+        QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+        QCOMPARE(m_gui.destinationCount(), 1);
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+        QTest::qWait(300); /* the recent places have the same row, until the list covers them */
+        clickRow("Tankstelle Nord");
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_layout->state(), "routeOverview");
+        clickButton("md-arrow-back.svg");
+        QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+        clickRow("Tankstelle Nord");
+        clickButton("Add stop");
+        clickButton("Add stop");
+        QTRY_COMPARE(m_gui.destinationCount(), 2);
+        QCOMPARE(m_layout->state(), "routeOverview");
+        /* nobody goes back from this route to the list, the trip would be lost */
+        QTRY_COMPARE(m_layout->property("resultsBehind").toBool(), false);
+        QCOMPARE(m_drawer->state(), "");
+    }
+
+    /** The line above the results tells what was searched, and its button has the text as it was typed */
+    void tellsWhatWasCorrected() {
+        setMaps({package()}, true);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("harbor fuels");
+        QTRY_VERIFY(findText("Results for \"harbour fuels\""));
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        clickButton("Only \"harbor fuels\"");
+        QTRY_VERIFY(findText("Nothing found for \"harbor fuels\""));
+        QVERIFY(m_gui.findButton("Search step by step") && !m_gui.findButton("Only \"harbor fuels\""));
+        clickButton("Results for \"harbour fuels\"");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        /* the next letter is searched with a correction again */
+        clickButton("Only \"harbor fuels\"");
+        QTRY_VERIFY(findText("Nothing found for \"harbor fuels\""));
+        click([&] { return m_field; }, "field");
+        QTest::keyClick(m_gui.window, Qt::Key_End);
+        QTest::keyClick(m_gui.window, Qt::Key_Backspace);
+        QTRY_COMPARE(m_results->searchedText(), "harbor fuel");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+
+        /* there is nothing that has all words, so there is no button for it */
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        find("harbour fuels mill lane");
+        QTRY_VERIFY(m_results->correctionTitle().startsWith("Nothing has all of the words. Results for \""));
+        QVERIFY(findText(m_results->correctionTitle()));
+        QTRY_VERIFY(!m_gui.findButton("Only \"harbour fuels mill lane\""));
+
+        /* a driver can't type, and reads less */
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        find("harbor fuels");
+        QTRY_VERIFY(m_gui.findButton("Only \"harbor fuels\""));
+        drive();
+        QVERIFY(findText("Results for \"harbour fuels\""));
+        QVERIFY(!m_gui.findButton("Only \"harbor fuels\""));
+    }
+
+    /** The words of the maps are only in the memory while the drawer is open, however fast somebody is */
+    void readsTheWordsAgain() {
+        setMaps({package()});
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("harbor fuels");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        clickRow("Harbour Fuels");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        for (int i = 0; i < 20; i++) {
+            m_layout->setState(i % 2 ? "searchDrawerSearchActive" : "");
+            QTest::qWait(i % 5 * 20);
+        }
+        QTRY_COMPARE(m_drawer->x(), 0);
+        QVERIFY(m_drawer->isVisible());
+        QCOMPARE(m_results->text(), "harbor fuels");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        clickButton("Only \"harbor fuels\"");
+        QTRY_COMPARE(m_results->rowCount(), 0);
+        clickButton("Results for \"harbour fuels\"");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        /* closed in the moment when the search begins */
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        type("mill garag");
+        m_layout->setState("");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        m_layout->setState("searchDrawerSearchActive");
+        QTRY_VERIFY(findRow("Mill Garage"));
     }
 
     void findsNothing() {

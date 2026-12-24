@@ -866,6 +866,23 @@ class TestScreens : public QObject {
         answer("alphastadt landstrase", some);
         show_field("corrected");
         if (QTest::currentTestFailed()) return;
+        /* the text as it was typed, with and without results */
+        const PlaceResults only{.places = {some.places[1]}, .searched = {"Sampleland"}};
+        results->searchExactly();
+        finder->answer(only);
+        QVERIFY(results->isExact());
+        show_field("exact");
+        if (QTest::currentTestFailed()) return;
+        results->search();
+        finder->answer({.searched = {"Sampleland"}});
+        show_field("exact-nothing");
+        if (QTest::currentTestFailed()) return;
+        some.failed.clear();
+        some.is_complete = true;
+        some.leaves_words_out = true;
+        answer("alphastadt landstrasse somewhere else", some);
+        show_field("left-out");
+        if (QTest::currentTestFailed()) return;
 
         PlaceResults near{
             .places =
@@ -877,6 +894,19 @@ class TestScreens : public QObject {
         answer("petrol near alphastadt", near);
         show_field("category");
         if (QTest::currentTestFailed()) return;
+        near.corrected_text = "petrol near alphastadt";
+        answer("petrl near alphastadt", near);
+        show_field("category-corrected");
+        if (QTest::currentTestFailed()) return;
+        /* all of them, from the map */
+        results->openCategory();
+        QCOMPARE(drawer->state(), "poiView");
+        const NavitPOIModel *pois = qobject_cast<SearchController *>(searchController())->pois();
+        QTRY_VERIFY(pois->isComplete() && pois->rowCount() > 0);
+        show_field("category-list");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(drawer, "goBack"));
+        QCOMPARE(drawer->state(), "resultsOpen");
 
         PlaceResults nothing{.searched = {"Sampleland", "Westland"}};
         answer("a text that nobody has ever written on a map", nothing);

@@ -10,8 +10,11 @@ Item {
     readonly property alias count: listView.count
     //* Shown instead of an empty list
     property string emptyText
+    //* There is an arrow in each row that shows the route at once. A driver doesn't need it, a tap does the same.
+    property bool hasRoutes: false
 
     signal itemClicked(var index)
+    signal routeRequested(var index)
     //* The user wants to see it on the map, with the right button of the mouse
     signal viewRequested(var index)
 
@@ -32,10 +35,12 @@ Item {
             width: ListView.view.width
             iconColor: "transparent"
             hasMenu: !listView.reduced
+            buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
             // nothing tells the user about it, and a slow tap is still a tap
             menuOnHold: false
             onClicked: __root.itemClicked(index)
             onMenuRequested: __root.viewRequested(index)
+            onButtonClicked: __root.routeRequested(index)
         }
 
     }

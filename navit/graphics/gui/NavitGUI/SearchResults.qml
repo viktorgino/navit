@@ -14,6 +14,8 @@ Item {
     //* A text can be typed for the next step only while the vehicle is parked
     readonly property bool canUseSteps: results.otherMaps && !driving.reduced
     readonly property bool isCut: results.cut || list.isCut
+    //* There is no space for two buttons beside each other
+    readonly property bool isNarrow: width < Theme.touchSize * 9
     //* There was not enough time, so somebody may miss something
     readonly property bool isPartial: !results.complete && !results.searching
     //* Nothing was found, or not everything could be searched. A single letter is only the beginning of a text.
@@ -25,6 +27,8 @@ Item {
 
         return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
     }
+    //* The text as it was typed, without a correction
+    readonly property string exactTitle: qsTr("Only \"%1\"").arg(results.searchedText.trim())
 
     //* The user wants to go on with the search step by step
     signal stepsRequested()
@@ -56,27 +60,100 @@ Item {
         anchors.fill: parent
         spacing: Theme.spacing
 
-        // What the rows are for, if that isn't just the text
-        RowLayout {
+        // Which text the rows are for, if that isn't what was typed, or if the user didn't want that
+        GridLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.spacing
-            visible: headline.text !== ""
-            spacing: Theme.spacing
+            visible: correction.text !== ""
+            columns: __root.isNarrow ? 1 : 2
+            columnSpacing: Theme.spacing
+            rowSpacing: Theme.spacing
 
             Line {
-                id: headline
+                id: correction
 
-                text: __root.hasMessage ? "" : __root.results.correctionTitle || __root.results.category
+                Layout.leftMargin: Theme.spacing
+                text: {
+                    if (__root.hasMessage)
+                        return "";
+
+                    return __root.results.exact && __root.results.corrected ? __root.exactTitle : __root.results.correctionTitle;
+                }
                 font.bold: true
             }
 
-            // The text as it was typed
+            // The other one of both
             ThemeButton {
-                Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth * 4
+                // a long text is shortened, so that the button never leaves the screen
+                Layout.preferredWidth: Math.min(Math.ceil(metrics.advanceWidth(text)) + radius * 2, __root.width / 2)
+                Layout.fillWidth: __root.isNarrow
                 visible: __root.results.corrected && !__root.driving.reduced
-                text: qsTr("Only \"%1\"").arg(__root.results.searchedText.trim())
-                onClicked: __root.results.searchExactly()
+                text: __root.results.exact ? __root.results.correctionTitle : __root.exactTitle
+                onClicked: {
+                    if (__root.results.exact)
+                        __root.results.searchCorrected();
+                    else
+                        __root.results.searchExactly();
+                }
+
+                FontMetrics {
+                    id: metrics
+
+                    font.pixelSize: Theme.textSize
+                }
+
+            }
+
+        }
+
+        // The kind of places, and where. A driver sees the closest ones below it, the list has nothing more for him.
+        Rectangle {
+            id: category
+
+            readonly property bool canOpen: !__root.driving.reduced
+
+            objectName: "category"
+            Layout.fillWidth: true
+            implicitHeight: canOpen ? Theme.touchSize : categoryTitle.implicitHeight
+            visible: categoryTitle.text !== ""
+            color: canOpen ? (categoryArea.pressed ? Theme.highlight : Theme.surface) : "transparent"
+            radius: __root.boxRadius
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: category.canOpen ? Theme.spacing * 2 : Theme.spacing
+                anchors.rightMargin: Theme.spacing * 2
+                spacing: Theme.spacing
+
+                Line {
+                    id: categoryTitle
+
+                    text: __root.hasMessage ? "" : __root.results.category
+                    font.bold: true
+                }
+
+                PlainText {
+                    visible: category.canOpen
+                    text: qsTr("Show all")
+                    color: Theme.secondary
+                    font.pixelSize: Theme.smallTextSize
+                }
+
+                Icon {
+                    Layout.preferredWidth: Theme.textSize
+                    Layout.preferredHeight: Theme.textSize
+                    visible: category.canOpen
+                    source: "assets/ionicons/ios-arrow-forward.svg"
+                    color: Theme.secondary
+                }
+
+            }
+
+            MouseArea {
+                id: categoryArea
+
+                anchors.fill: parent
+                enabled: category.canOpen
+                onClicked: __root.results.openCategory()
             }
 
         }
@@ -156,7 +233,7 @@ Item {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: width < Theme.touchSize * 9 ? 1 : 2
+                    columns: __root.isNarrow ? 1 : 2
                     columnSpacing: Theme.spacing
                     rowSpacing: Theme.spacing
 
@@ -165,6 +242,14 @@ Item {
                         primary: true
                         text: qsTr("Try again")
                         onClicked: __root.results.search()
+                    }
+
+                    // The user didn't want this, but there is nothing else
+                    MessageButton {
+                        visible: __root.results.exact && __root.results.corrected && !__root.driving.reduced
+                        primary: true
+                        text: __root.results.correctionTitle
+                        onClicked: __root.results.searchCorrected()
                     }
 
                     MessageButton {
