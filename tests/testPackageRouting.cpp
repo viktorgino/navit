@@ -472,18 +472,10 @@ class TestPackageRouting : public QObject {
 
     void isUsedForItsRegionAndItsVehicles() {
         const PackageRouting routing(m_map);
-        const auto reason = [&](const VehicleProfile &profile, const std::vector<GeoCoord> &places) {
-            return routing.reasonAgainst(profile, places);
-        };
         const GeoCoord outside{45.3, -29.8};
         QVERIFY(routing.hasProfile(m_car) && routing.hasProfile(m_truck) && !routing.hasProfile(m_bike));
         QVERIFY(routing.covers(std::vector{south, north, ring}));
-        QCOMPARE(reason(m_car, {south, north, ring}), QString());
         QVERIFY(!routing.covers(std::vector{south, outside}));
-        QCOMPARE(reason(m_car, {south, outside}), "The destination is outside of Junctions.");
-        QCOMPARE(reason(m_car, {outside, south}), "The vehicle is outside of Junctions.");
-        QCOMPARE(reason(m_car, {south, outside, south}), "A stop is outside of Junctions.");
-        QCOMPARE(reason(m_bike, {south, north}), "Junctions has no routes for this vehicle.");
 
         QCOMPARE(PackageRouting::of(MapCollection({m_map, m_map})).size(), std::size_t(2));
         QVERIFY(PackageRouting::of(MapCollection({MapFixture::open("binfile", "search_test.bin")})).empty());
@@ -502,10 +494,10 @@ class TestPackageRouting : public QObject {
         QCOMPARE(error(north), QString());
         QCOMPARE(router.result()->status, RouteStatus::Done);
         QVERIFY(!router.result()->maneuvers.empty());
-        QCOMPARE(error({45.3, -29.8}), "The destination is outside of Junctions.");
+        QCOMPARE(error({45.3, -29.8}), "The destination isn't in the map 'Junctions'. It needs another map.");
         QCOMPARE(router.result()->status, RouteStatus::NotFound);
         router.setProfile(&m_bike);
-        QCOMPARE(error(north), "Junctions has no routes for this vehicle.");
+        QCOMPARE(error(north), "The map 'Junctions' has no routes for this kind of vehicle. Choose another one.");
 
         /* a map with streets may have the rest of the way, so nobody can say what is missing */
         router.setProfile(&m_car);
@@ -520,8 +512,8 @@ class TestPackageRouting : public QObject {
         router.setMaps({});
     }
 
-    /** The one with the vehicle knows best what is missing, whatever the order in the settings is */
-    void tellsTheReasonOfTheRightPackage() {
+    /** The driver has to know what he can do. Nothing is said about a map that has nothing to do with the trip. */
+    void explainsWhatIsMissing() {
         PackageFolder folder = package();
         folder.set("name", QJsonObject{{"en", "Elsewhere"}});
         folder.set(
@@ -529,26 +521,37 @@ class TestPackageRouting : public QObject {
             PackageFolder::area({{-29.82, 45.29}, {-29.78, 45.29}, {-29.78, 45.32}, {-29.82, 45.32}, {-29.82, 45.29}}));
         QVERIFY(folder.write(m_dir.filePath("elsewhere")));
         const Map elsewhere = openPackage(m_dir.filePath("elsewhere"));
-        QVERIFY(elsewhere && elsewhere.package()->contains({45.3, -29.8}));
-        for (const std::vector<Map> &list : {std::vector{m_map, elsewhere}, std::vector{elsewhere, m_map}}) {
-            Router router;
-            const MapCollection maps(list);
-            router.setMaps(maps, PackageRouting::of(maps));
-            router.setProfile(&m_car);
-            const auto error = [&](const GeoCoord &from, const GeoCoord &to) {
-                router.setDestinations({}, false);
-                router.setPosition(at(from), projection_mg);
-                router.setDestination(stop(to), false);
-                return router.result()->error;
-            };
-            const GeoCoord sea{45.3, -29.6};
-            QCOMPARE(error(south, sea), "The destination is outside of Junctions.");
-            QCOMPARE(error(south, {45.3, -29.8}), "The destination is outside of Junctions.");
-            QCOMPARE(error({45.3, -29.8}, south), "The destination is outside of Elsewhere.");
-            /* in none of them */
-            QCOMPARE(error(sea, south), QString("The vehicle is outside of %1.").arg(list[0].package()->name()));
-            router.setMaps({});
+        const GeoCoord other{45.3, -29.8}, sea{45.3, -29.6};
+        QVERIFY(elsewhere && elsewhere.package()->contains(other));
+        const auto why = [&](const std::vector<Map> &maps, const std::vector<GeoCoord> &places,
+                             const std::vector<bool> &others = {}) {
+            return PackageRouting::whyNoRoute(MapCollection(maps), m_car, places, others);
+        };
+
+        QCOMPARE(why({}, {south, north}), QString());
+        QCOMPARE(why({m_map}, {south, north}), QString());
+        QCOMPARE(
+            why({m_map}, {sea, south}), "The vehicle isn't in the map 'Junctions'. The route begins when it is there.");
+        QCOMPARE(
+            why({m_map}, {sea, sea}), "The vehicle isn't in the map 'Junctions'. The route begins when it is there.");
+        QCOMPARE(why({m_map}, {south, sea}), "The destination isn't in the map 'Junctions'. It needs another map.");
+        QCOMPARE(why({m_map}, {south, sea, north}), "A stop isn't in the map 'Junctions'. Remove it to get a route.");
+        /* the order in the settings doesn't matter */
+        for (const std::vector<Map> &maps : {std::vector{m_map, elsewhere}, std::vector{elsewhere, m_map}}) {
+            QCOMPARE(why(maps, {sea, south}), "The vehicle isn't in any installed map.");
+            QCOMPARE(why(maps, {south, sea}), "The destination isn't in any installed map.");
+            QCOMPARE(why(maps, {south, sea, other}), "A stop isn't in any installed map. Remove it to get a route.");
+            QCOMPARE(
+                why(maps, {south, other}),
+                "The vehicle and the destination are in different maps. Choose a place in 'Junctions' first.");
+            QCOMPARE(
+                why(maps, {other, south}),
+                "The vehicle and the destination are in different maps. Choose a place in 'Elsewhere' first.");
+            QCOMPARE(why(maps, {south, other, north}), "The places of this trip are in different maps.");
         }
+        /* a map that isn't a package has no name */
+        QCOMPARE(why({m_map}, {sea, south}, {true, false}), "The vehicle and the destination are in different maps.");
+        QCOMPARE(why({m_map}, {south, sea}, {false, false}), "The destination isn't in any installed map.");
     }
 
     /** The user can switch it off, or its files can be damaged */
@@ -559,13 +562,19 @@ class TestPackageRouting : public QObject {
         QVERIFY(routing.covers(std::vector{south, north}));
         map.setActive(false);
         QVERIFY(!routing.covers(std::vector{south, north}));
-        QCOMPARE(routing.reasonAgainst(m_bike, std::vector{south, north}), QString());
+        const auto why = [&](const std::vector<Map> &maps) {
+            return PackageRouting::whyNoRoute(MapCollection(maps), m_car, std::vector{south, north});
+        };
+        const QString off = "The map 'Junctions' is switched off. Switch it on in the settings.";
+        QCOMPARE(why({map}), off);
 
         PackageFolder damaged = package();
         damaged.routing.replace(512 + 8, 8, QByteArray(8, '\xff'));
         QVERIFY(damaged.write(m_dir.filePath("damaged")));
         const Map other = openPackage(m_dir.filePath("damaged"));
         QVERIFY(PackageRouting::of(MapCollection({other})).empty());
+        QCOMPARE(why({other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
+        QCOMPARE(why({map, other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
     }
 
     void isCanceled() {

@@ -11,6 +11,8 @@
 
 #include "core/geometry.h"
 #include "core/graph_routing.h"
+#include "core/maneuver.h"
+#include "core/package_routing.h"
 #include "core/tracking.h"
 
 namespace {
@@ -25,16 +27,19 @@ constexpr int kReturnToChosen = 20;
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
 
-/** @brief Why there is no route in any of the data. The one with the vehicle can tell best what is missing. */
-QString reason_against(
-    const std::vector<std::shared_ptr<RoutingBackend>> &backends, const VehicleProfile &profile,
-    const std::vector<GeoCoord> &places) {
-    QString ret;
-    for (const std::shared_ptr<RoutingBackend> &backend : backends) {
-        const QString reason = backend->reasonAgainst(profile, places);
-        if (reason.isEmpty()) continue;
-        if (backend->covers(std::span(places).first(1))) return reason;
-        if (ret.isEmpty()) ret = reason;
+/** Farther away than this in meters a route doesn't lead to a place. It is only used if the place is in the region of
+ * somebody else, who knows that there are streets. Like RouteSolver::max_other_distance. */
+constexpr double kMaxFromPlace = 1000;
+
+/** How far the ends of the legs are from the destinations of a route, in meters */
+std::vector<double> distances_to_destinations(const RouteResult &route) {
+    std::vector<double> ret(route.waypoints.size(), 0);
+    for (const RouteSegment &segment : route.segments) {
+        const auto leg = static_cast<std::size_t>(segment.legIndex);
+        if (leg >= ret.size() || segment.coords.empty()) continue;
+        const RouteWaypoint &place = route.waypoints[leg];
+        ret[leg] =
+            map_distance(route.pro, segment.coords.back(), convert_projection(place.point, place.pro, route.pro));
     }
     return ret;
 }
@@ -42,9 +47,11 @@ QString reason_against(
 }  // namespace
 
 struct Router::Task {
-    std::shared_ptr<RoutingBackend> backend;
+    std::vector<std::shared_ptr<RoutingBackend>> backends; /**< See chooseBackends() */
     RoutingBackend::Task task;
-    QString error = {}; /**< Why there is probably no route, for the user */
+    MapCollection maps;
+    std::vector<GeoCoord> places; /**< The vehicle and the waypoints */
+    std::vector<bool> isInRegion; /**< Which of the places are in the region of one of the backends of setMaps() */
 };
 
 struct Router::MoreRoutes {
@@ -111,18 +118,8 @@ bool Router::leadsElsewhere(const RouteResult &route) const {
                           map_distance(m_pro, m_start.point, route.start().position),
                           map_distance(m_pro, m_position->point, last.progress.position)))
         return true;
-    /* how far the end of a leg is from its destination */
-    const auto distances = [this](const RouteResult &r) {
-        std::vector<double> ret(m_waypoints.size(), 0);
-        for (const RouteSegment &segment : r.segments) {
-            const auto leg = static_cast<std::size_t>(segment.legIndex);
-            if (leg >= ret.size() || segment.coords.empty()) continue;
-            const RouteWaypoint &place = m_waypoints[leg];
-            ret[leg] = map_distance(m_pro, segment.coords.back(), convert_projection(place.point, place.pro, m_pro));
-        }
-        return ret;
-    };
-    return !std::ranges::equal(distances(route), distances(*last.route), std::not_fn(isFarther));
+    return !std::ranges::equal(
+        distances_to_destinations(route), distances_to_destinations(*last.route), std::not_fn(isFarther));
 }
 
 void Router::setProjection(projection pro) {
@@ -328,19 +325,25 @@ void Router::computeSync() {
     applyRoute(calculate(makeTask(true), nullptr), false);
 }
 
-std::shared_ptr<RoutingBackend> Router::chooseBackend(const RouteRequest &request, QString &error) const {
-    std::vector<Map> maps = m_maps.maps(MapUse::Route);
-    if (!m_backends.empty()) {
-        std::vector<GeoCoord> places;
-        for (const Point2i &point : request.points()) places.push_back(to_geo(request.pro, point));
-        for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
-            if (backend->hasProfile(request.profile) && backend->covers(places)) return backend;
-        }
-        /* our own one can have a route everywhere */
-        if (maps.empty()) error = reason_against(m_backends, request.profile, places);
+std::vector<std::shared_ptr<RoutingBackend>> Router::chooseBackends(
+    const RouteRequest &request, std::span<const GeoCoord> places) const {
+    for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
+        if (backend->hasProfile(request.profile) && backend->covers(places)) return {backend};
     }
+    std::vector<std::shared_ptr<RoutingBackend>> ret;
+    std::vector<Map> maps = m_maps.maps(MapUse::Route);
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
-    return std::make_shared<GraphRouting>(std::move(maps));
+    if (!maps.empty() || m_backends.empty() || request.profile.mode == route_mode_offroad)
+        ret.push_back(std::make_shared<GraphRouting>(std::move(maps)));
+    /* the vehicle has left the region, but it is still on one of its streets */
+    if (request.start.street) {
+        const auto found = std::ranges::find_if(m_backends, [&](const std::shared_ptr<RoutingBackend> &backend) {
+            return backend->hasProfile(request.profile) && backend->hasStreet(*request.start.street) &&
+                   backend->covers(places.subspan(1));
+        });
+        if (found != m_backends.end()) ret.push_back(*found);
+    }
+    return ret;
 }
 
 /** The next route starts at the current position */
@@ -359,17 +362,61 @@ Router::Task Router::makeTask(bool startOver) {
         .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
         .wantsMore = wantsAlternatives(),
     };
-    Task ret{.backend = nullptr, .task = std::move(task)};
-    ret.backend = chooseBackend(ret.task.request, ret.error);
+    Task ret{.backends = {}, .task = std::move(task), .maps = m_maps, .places = {}, .isInRegion = {}};
+    for (const Point2i &point : ret.task.request.points()) ret.places.push_back(to_geo(m_pro, point));
+    ret.backends = chooseBackends(ret.task.request, ret.places);
+    for (const GeoCoord &place : ret.places) {
+        ret.isInRegion.push_back(std::ranges::any_of(
+            m_backends, [&](const std::shared_ptr<RoutingBackend> &b) { return b->covers(std::span(&place, 1)); }));
+    }
     return ret;
 }
 
 Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *canceled) {
-    RoutingBackend::Answer answer = task.backend->calculate(task.task, canceled);
-    if (canceled && canceled->load(std::memory_order_relaxed)) return {};
-    if (answer.route.status == RouteStatus::NotFound && answer.route.error.isEmpty()) answer.route.error = task.error;
-    Calculated ret{.route = prepare(std::move(answer.route)), .kept = std::move(answer.kept), .alternatives = {}};
-    if (task.task.wantsMore) ret.alternatives = {.backend = task.backend, .routes = std::move(answer.more)};
+    const RouteRequest &request = task.task.request;
+    Calculated ret;
+    QString error;
+    const auto whyNot = [&](const std::vector<bool> &others) {
+        return PackageRouting::whyNoRoute(task.maps, request.profile, task.places, others);
+    };
+    for (const std::shared_ptr<RoutingBackend> &backend : task.backends) {
+        RoutingBackend::Answer answer = backend->calculate(task.task, canceled);
+        if (canceled && canceled->load(std::memory_order_relaxed)) return {};
+        /* also without a route, the next calculation may only need it for another start */
+        if (!ret.kept) ret.kept = std::move(answer.kept);
+        const RouteResult &route = answer.route;
+        QString reason = route.error;
+        if (route.status == RouteStatus::Done) {
+            std::vector<double> distances = distances_to_destinations(route);
+            distances.insert(distances.begin(), map_distance(route.pro, route.startPos, route.start().position));
+            std::vector<bool> isThere;
+            for (const double distance : distances) isThere.push_back(distance <= kMaxFromPlace);
+            const bool isElsewhere =
+                !std::ranges::equal(isThere, task.isInRegion, [](bool there, bool region) { return there || !region; });
+            if (!isElsewhere) {
+                ret.route = prepare(std::move(answer.route));
+                if (task.task.wantsMore) ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
+                return ret;
+            }
+            reason = whyNot(isThere);
+        }
+        else if (reason.isEmpty() && std::ranges::count(task.isInRegion, true) > 0) {
+            /* nobody knows whether the other places are in our own maps */
+            std::vector<bool> others = task.isInRegion;
+            others.flip();
+            reason = whyNot(others);
+        }
+        if (error.isEmpty()) error = reason;
+    }
+    if (task.backends.empty()) error = whyNot({});
+    RouteResult none;
+    none.status = RouteStatus::NotFound;
+    none.error = error;
+    none.pro = request.pro;
+    none.startPos = request.start.point;
+    none.waypoints = request.waypoints;
+    none.options = request.options;
+    ret.route = prepare(std::move(none));
     return ret;
 }
 
@@ -392,11 +439,16 @@ void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
     m_keptOutdated = startOver;
 
     cancel();
+    Task task = makeTask(startOver);
+    if (task.backends.empty()) {
+        applyRoute(calculate(task, nullptr), true);
+        return;
+    }
     const auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
     setStatus(startOver ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
-    m_pool.start([this, canceled, task = makeTask(startOver)] {
+    m_pool.start([this, canceled, task = std::move(task)] {
         if (canceled->load(std::memory_order_relaxed)) return;
         Calculated calculated = calculate(task, canceled.get());
         if (canceled->load(std::memory_order_relaxed)) return;

@@ -127,12 +127,12 @@ class RoutingBackend {
     virtual bool hasProfile(const VehicleProfile &profile) const = 0;
 
     /**
-     * @brief Why it can't be used for these places or this vehicle, for the user
+     * @brief Whether a street belongs to the data
      *
-     * It is shown if there is no route because no other backend has the places either. The one that covers the start is
-     * asked first. Empty if there is nothing special to tell.
+     * The data has more than what it covers, for example the rest of the streets that lead out of its region. A vehicle
+     * there still gets a route to a place inside of it if nobody else has one.
      */
-    virtual QString reasonAgainst(const VehicleProfile &, std::span<const GeoCoord>) const { return {}; }
+    virtual bool hasStreet(const ItemRef &) const { return false; }
 
     /**
      * @brief Calculate a route, on any thread. Throws no exceptions.

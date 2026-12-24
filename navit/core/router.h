@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <QObject>
@@ -12,6 +13,7 @@
 #include <QThreadPool>
 
 #include "core/coordinates.h"
+#include "core/geo_coord.h"
 #include "core/item_type.h"
 #include "core/map_set.h"
 #include "core/route.h"
@@ -41,7 +43,8 @@ struct RouteState {
  *
  * The route itself comes from a RoutingBackend. For each calculation that is the first one of setMaps() that has all
  * places of the trip and the profile of the vehicle, otherwise our own GraphRouting on the streets of the maps. A route
- * never comes from two of them.
+ * never comes from two of them. If a place is only in the region of a backend but not in the other maps, there is no
+ * route: the closest street of the other maps can be 100 km away.
  *
  * They run on a dedicated background worker thread (QThreadPool max=1) with immediate atomic cancellation when
  * destinations, profile or traffic change. New positions don't cancel it: when the route is ready it is followed from
@@ -235,8 +238,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Everything that a calculation needs, it doesn't depend on the router any more then */
     struct Task;
     Task makeTask(bool startOver);
-    /** @param[out] error Why there is probably no route, for the user. Not changed if there may be one. */
-    std::shared_ptr<RoutingBackend> chooseBackend(const RouteRequest &request, QString &error) const;
+    /** @return The next one is only for the case that the last one has no route. None if there can't be any. */
+    std::vector<std::shared_ptr<RoutingBackend>> chooseBackends(
+        const RouteRequest &request, std::span<const GeoCoord> places) const;
     struct MoreRoutes;
     struct Calculated;
     /** @brief Calculate a route on any thread. It isn't complete if it was canceled. */

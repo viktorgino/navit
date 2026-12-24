@@ -241,6 +241,12 @@ bool is_reverse(const RouteRequest &request, const DirectedStreet &start, const 
     return std::abs(std::remainder(angle, 360)) >= 180 - kStreetAngle;
 }
 
+/** Whether nobody can turn around on a street: a motorway, or one of the two sides of a similar road */
+bool has_other_side(ItemType type, int flags) {
+    return type == type_highway_land || type == type_highway_city ||
+           (type == type_street_n_lanes && (flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0);
+}
+
 }  // namespace
 
 std::vector<std::shared_ptr<RoutingBackend>> PackageRouting::of(const MapCollection &maps) {
@@ -262,17 +268,84 @@ bool PackageRouting::hasProfile(const VehicleProfile &profile) const {
     return profile.mode != route_mode_offroad && m_map.package()->routing->isFor(profile);
 }
 
-QString PackageRouting::reasonAgainst(const VehicleProfile &profile, std::span<const GeoCoord> places) const {
-    if (!m_map.isActive(MapUse::Streets)) return {};
-    const RegionPackage &package = *m_map.package();
-    if (!hasProfile(profile)) return Translations::translate("%1 has no routes for this vehicle.").arg(package.name());
-    const auto outside =
-        std::ranges::find_if_not(places, [&](const GeoCoord &place) { return package.contains(place); });
-    if (outside == places.end()) return {};
-    if (outside == places.begin()) return Translations::translate("The vehicle is outside of %1.").arg(package.name());
-    if (outside + 1 == places.end())
-        return Translations::translate("The destination is outside of %1.").arg(package.name());
-    return Translations::translate("A stop is outside of %1.").arg(package.name());
+bool PackageRouting::hasStreet(const ItemRef &street) const {
+    return m_map.isActive(MapUse::Streets) && street.map == m_map.routing()->streets()->id();
+}
+
+QString PackageRouting::whyNoRoute(
+    const MapCollection &maps, const VehicleProfile &profile, std::span<const GeoCoord> places,
+    const std::vector<bool> &others) {
+    std::vector<Map> packages;
+    std::ranges::copy_if(maps.all(), std::back_inserter(packages), &Map::package);
+    if (packages.empty() || places.empty()) return {};
+    const auto name = [](const Map &map) { return map.package()->name(); };
+
+    /* the best one of the packages that have the whole trip, something else is wrong with it */
+    enum { Off, Damaged, OtherVehicle, Good };
+    const auto state = [&](const Map &map) {
+        if (!map.isEnabled()) return Off;
+        if (!map.package()->routing || !map.routing() || !map.routing()->streets()) return Damaged;
+        if (!map.isActive(MapUse::Streets)) return Off;
+        return PackageRouting(map).hasProfile(profile) ? Good : OtherVehicle;
+    };
+    std::vector<Map> whole;
+    std::ranges::copy_if(packages, std::back_inserter(whole), [&](const Map &map) {
+        return std::ranges::all_of(places, [&](const GeoCoord &place) { return map.package()->contains(place); });
+    });
+    if (!whole.empty()) {
+        const Map &map = *std::ranges::max_element(whole, {}, state);
+        switch (state(map)) {
+            case Off:
+                return Translations::translate("The map '%1' is switched off. Switch it on in the settings.")
+                    .arg(name(map));
+            case Damaged:
+                /* without a problem it is Navit that can't use them */
+                return (map.package()->problem.isEmpty()
+                            ? Translations::translate("The map '%1' has no routes.")
+                            : Translations::translate("The routes of the map '%1' are damaged. Load the map again."))
+                    .arg(name(map));
+            case OtherVehicle:
+                return Translations::translate(
+                           "The map '%1' has no routes for this kind of vehicle. Choose another one.")
+                    .arg(name(map));
+            case Good:
+                return {};
+        }
+    }
+
+    /* a map that is switched off is like none, the driver doesn't want to have it */
+    const bool hasEnabled = std::ranges::any_of(packages, &Map::isEnabled);
+    if (hasEnabled) std::erase_if(packages, [](const Map &map) { return !map.isEnabled(); });
+    const auto isIn = [&](std::size_t place) {
+        return (place < others.size() && others[place]) ||
+               std::ranges::any_of(packages, [&](const Map &map) { return map.package()->contains(places[place]); });
+    };
+    std::size_t missing = 0;
+    while (missing < places.size() && isIn(missing)) missing++;
+    if (missing == places.size()) {
+        if (places.size() > 2) return Translations::translate("The places of this trip are in different maps.");
+        const auto first =
+            std::ranges::find_if(packages, [&](const Map &map) { return map.package()->contains(places.front()); });
+        if (first == packages.end())
+            return Translations::translate("The vehicle and the destination are in different maps.");
+        return Translations::translate(
+                   "The vehicle and the destination are in different maps. Choose a place in '%1' first.")
+            .arg(name(*first));
+    }
+    const bool isOnlyOne = packages.size() == 1 && others.empty();
+    if (missing == 0) {
+        if (!isOnlyOne) return Translations::translate("The vehicle isn't in any installed map.");
+        return Translations::translate("The vehicle isn't in the map '%1'. The route begins when it is there.")
+            .arg(name(packages.front()));
+    }
+    if (missing + 1 == places.size()) {
+        if (!isOnlyOne) return Translations::translate("The destination isn't in any installed map.");
+        return Translations::translate("The destination isn't in the map '%1'. It needs another map.")
+            .arg(name(packages.front()));
+    }
+    if (!isOnlyOne) return Translations::translate("A stop isn't in any installed map. Remove it to get a route.");
+    return Translations::translate("A stop isn't in the map '%1'. Remove it to get a route.")
+        .arg(name(packages.front()));
 }
 
 RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::atomic<bool> *canceled) {
@@ -308,10 +381,12 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
 
     const RoutePosition &vehicle = request.start;
     const bool has_street = vehicle.street && vehicle.street->map == data.streets()->id();
+    bool cannot_turn = false;
     if (has_street) {
         const std::unique_ptr<ItemReader> reader = data.streets()->read(std::nullopt);
         const ItemId id{vehicle.street->id_hi, vehicle.street->id_lo};
         const int flags = reader->find(id) ? MapItem(*reader).number(attr_flags).value_or(0) : 0;
+        cannot_turn = has_other_side(vehicle.street->type, flags);
         for (const int direction : {1, -1}) {
             if (!profile.allows(flags, direction > 0)) continue;
             const bool turns = vehicle.streetDirection && vehicle.streetDirection != direction;
@@ -327,15 +402,22 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
         route.error = answer.error;
         return ret;
     }
-    if (!RouteBuilder(m_map, data, request, route).add(answer.streets, canceled)) {
+    const auto fail = [&](const QString &error) {
         route.segments.clear();
         route.roundabouts.clear();
         route.cost = 0;
-        if (!canceled || !canceled->load(std::memory_order_relaxed))
-            route.error = Translations::translate("The route can't be calculated.");
-        return ret;
+        route.startReverse = false;
+        route.error = error;
+        return std::move(ret);
+    };
+    if (!RouteBuilder(m_map, data, request, route).add(answer.streets, canceled)) {
+        const bool is_canceled = canceled && canceled->load(std::memory_order_relaxed);
+        return fail(is_canceled ? QString() : Translations::translate("The route can't be calculated."));
     }
     route.startReverse = is_reverse(request, answer.streets.front().street, route);
+    /* the motorway leaves the region here, so the data only knows the other side */
+    if (route.startReverse && cannot_turn)
+        return fail(Translations::translate("There is no route in this direction, and you can't turn around here."));
     route.finalize();
     route.status = RouteStatus::Done;
     return ret;

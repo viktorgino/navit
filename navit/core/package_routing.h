@@ -26,9 +26,20 @@ class NAVIT_CORE_EXPORT PackageRouting : public RoutingBackend {
     /** @return One for each package that has data for routes, in their order */
     static std::vector<std::shared_ptr<RoutingBackend>> of(const MapCollection &maps);
 
+    /**
+     * @brief Why no package has a route for a trip, and what the driver can do
+     *
+     * @param places The vehicle, the stops and the destination
+     * @param others Which of the places are in the other maps, empty if there are none
+     * @return Short enough for a small screen. Empty if there is nothing special to tell.
+     */
+    static QString whyNoRoute(
+        const MapCollection &maps, const VehicleProfile &profile, std::span<const GeoCoord> places,
+        const std::vector<bool> &others = {});
+
     bool covers(std::span<const GeoCoord> places) const override;
     bool hasProfile(const VehicleProfile &profile) const override;
-    QString reasonAgainst(const VehicleProfile &profile, std::span<const GeoCoord> places) const override;
+    bool hasStreet(const ItemRef &street) const override;
     Answer calculate(const Task &task, const std::atomic<bool> *canceled) override;
 
    private:
