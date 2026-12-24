@@ -137,9 +137,9 @@ Item {
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.largeTextSize
-                // a high screen has less space
+                // a high screen has less space, and it can take more than a day
                 fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: Theme.textSize
+                minimumPixelSize: Theme.smallTextSize
             }
 
             PlainText {

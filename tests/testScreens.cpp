@@ -1022,6 +1022,8 @@ class TestScreens : public QObject {
         finishAnimations();
         QVERIFY(findText("Donaudampfschifffahrtsgesellschaftsweg")->property("truncated").toBool());
         QVERIFY(!findText("600 m")->property("truncated").toBool());
+        /* and so is the longest time that is left, see above */
+        QVERIFY(!findText("1 day 22 h 35 min")->property("truncated").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
         setSize(displays[0]);
