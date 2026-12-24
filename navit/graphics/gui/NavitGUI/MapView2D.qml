@@ -11,6 +11,9 @@ NavitMap {
 
     //* A gesture with two fingers was made, and one of them may still be there
     property bool severalFingers: false
+    //* The gestures of the map never begin on something in front of it. A list in a drawer couldn't be scrolled
+    //* otherwise, and a finger that slips on a button would move the map.
+    readonly property int gesturePermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
@@ -21,6 +24,7 @@ NavitMap {
         property point last
 
         target: null
+        grabPermissions: root.gesturePermissions
         // two fingers are never lifted at the same time, the last one would move the map by all of its way
         enabled: !root.severalFingers
         acceptedButtons: Qt.LeftButton
@@ -48,6 +52,7 @@ NavitMap {
         property int startOrientation
 
         target: null
+        grabPermissions: root.gesturePermissions
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.ShiftModifier
         maximumPointCount: 1
@@ -94,6 +99,7 @@ NavitMap {
         }
 
         target: null
+        grabPermissions: root.gesturePermissions
         onActiveChanged: {
             if (active) {
                 root.severalFingers = true;

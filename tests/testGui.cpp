@@ -78,6 +78,27 @@ class TestGui : public QObject {
 
     static QPointF middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); }
 
+    /** Press, move and release a finger or the left button of the mouse */
+    void drag(QPointF from, QPointF by, bool finger) {
+        m_window->grabWindow(); /* what has changed gets its place with the next picture */
+        const auto at = [&](int step) { return (from + by * step / 10).toPoint(); };
+        if (finger)
+            QTest::touchEvent(m_window, touchScreen()).press(0, at(0));
+        else
+            QTest::mousePress(m_window, Qt::LeftButton, {}, at(0));
+        for (int i = 1; i <= 10; i++) {
+            QTest::qWait(10); /* a list needs it for its speed */
+            if (finger)
+                QTest::touchEvent(m_window, touchScreen()).move(0, at(i));
+            else
+                QTest::mouseMove(m_window, at(i));
+        }
+        if (finger)
+            QTest::touchEvent(m_window, touchScreen()).release(0, at(10));
+        else
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, at(10));
+    }
+
     /** The search with the recent places, the last one is at the top */
     QQuickItem *showRecents(const QStringList &names) {
         BookmarksStore &store = m_navit->getBookmarks();
@@ -854,6 +875,62 @@ class TestGui : public QObject {
         }
         m_window->resize(800, 480);
         QTRY_COMPARE(m_layout->size().toSize(), QSize(800, 480));
+    }
+
+    /** What is in front of the map gets the gestures that begin there, and the map gets all others */
+    void scrollsTheLists_data() {
+        QTest::addColumn<QByteArray>("view");
+        QTest::addColumn<bool>("finger");
+        QTest::newRow("CPU, mouse") << QByteArray("MapView2D") << false;
+        QTest::newRow("CPU, finger") << QByteArray("MapView2D") << true;
+#ifdef HAVE_GPU_RENDERER
+        QTest::newRow("GPU, mouse") << QByteArray("MapViewGpu") << false;
+        QTest::newRow("GPU, finger") << QByteArray("MapViewGpu") << true;
+#endif
+    }
+    void scrollsTheLists() {
+        QFETCH(QByteArray, view);
+        QFETCH(bool, finger);
+        showView(view);
+        if (QTest::currentTestFailed()) return;
+        QSignalSpy moved(findItem(view), SIGNAL(positionChanged()));
+        QStringList names;
+        for (int i = 1; i <= 10; i++) names << QString("Place %1").arg(i);
+        QQuickItem *list = showRecents(names);
+        if (QTest::currentTestFailed()) return;
+        const auto position = [&] { return list->property("contentY").toDouble(); };
+        QCOMPARE(position(), 0);
+        drag(list->mapToScene({100, list->height() - 20}), {0, -100}, finger);
+        QVERIFY2(position() > 20, qPrintable(QString::number(position())));
+        QTRY_VERIFY(!list->property("moving").toBool());
+        QCOMPARE(m_layout->state(), "searchDrawerOpen");
+        QCOMPARE(m_gui.destinationCount(), 0);
+
+        /* there is nothing more to scroll */
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        const QPointF p = middle(list);
+        for (int i = 0; i < 3; i++) {
+            QWheelEvent event(p, m_window->mapToGlobal(p), {}, {0, -120}, Qt::NoButton, {}, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(m_window, &event);
+        }
+        QCOMPARE(moved.size(), 0);
+        closeRecents();
+
+        /* a card only covers a part of the map */
+        const struct pcoord c = place(48.1004, 11.502);
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("Zoo")));
+        const QQuickItem *sheet = findItem("PlaceSheet");
+        QVERIFY(sheet->isVisible());
+        m_window->grabWindow();
+        drag(middle(m_gui.findButton("Save")), {0, -100}, finger);
+        drag(sheet->mapToScene({20, 20}), {100, 0}, finger);
+        QCOMPARE(moved.size(), 0);
+        QVERIFY(m_gui.findButton("Save") && sheet->isVisible());
+        drag(sheet->mapToScene({sheet->width() + 100, 20}), {100, 0}, finger);
+        QVERIFY(moved.size() > 0);
+        QVERIFY(sheet->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        findItem(view)->setProperty("followVehicle", true);
     }
 
     /** The best position is suggested, and the user can change it */

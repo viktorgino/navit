@@ -44,6 +44,9 @@ Item {
     readonly property color otherRouteBorderColor: Theme.mix("#5c6e88", "#39455a", night)
     //* A gesture with two fingers was made, and one of them may still be there
     property bool severalFingers: false
+    //* The gestures of the map never begin on something in front of it. A list in a drawer couldn't be scrolled
+    //* otherwise, and a finger that slips on a button would move the map.
+    readonly property int gesturePermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
     //* The two fingers move up or down together
     property bool fingersTilt: false
     readonly property bool twoFingers: firstFinger.active && secondFinger.active
@@ -208,6 +211,7 @@ Item {
     // Move the map, the place below the pointer stays there
     DragHandler {
         target: null
+        grabPermissions: root.gesturePermissions
         // two fingers are never lifted at the same time, the last one would move the map by all of its way
         enabled: !root.severalFingers
         acceptedButtons: Qt.LeftButton
@@ -233,6 +237,7 @@ Item {
         property bool tilting: false
 
         target: null
+        grabPermissions: root.gesturePermissions
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.ShiftModifier
         maximumPointCount: 1
@@ -266,6 +271,7 @@ Item {
         property bool rotating: false
 
         target: null
+        grabPermissions: root.gesturePermissions
         onActiveChanged: {
             zooming = rotating = false;
             if (active)

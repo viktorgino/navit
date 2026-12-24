@@ -959,6 +959,9 @@ Item {
 
                 anchors.fill: parent
                 preventStealing: true
+                // a list that is at its end doesn't zoom the map
+                onWheel: {
+                }
                 onClicked: {
                     menuDrawer.close();
                     searchDrawer.close();
