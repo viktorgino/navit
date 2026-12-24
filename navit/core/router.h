@@ -34,7 +34,8 @@ struct RouteState {
     /** The one of the route, or `BuildingGraph` or `BuildingPath` while a new one is being calculated */
     RouteStatus status = RouteStatus::NoDestination;
     /** The current maps have no route to the destinations, so the one of the last maps is still used. The driver should
-     * know that. See Router::setMaps(). */
+     * know that. See Router::setMaps(). It is the same if the map was only switched off, but nobody knows that before
+     * another route is needed. */
     bool outdated = false;
     /** The vehicle has left the route, and there is no other one from where it is. The driver can go back, but the
      * progress and the maneuvers don't tell him anything until he is there. */
@@ -226,6 +227,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool m_keptOutdated = false; /**< It mustn't be used any more, but the new calculation hasn't finished yet */
     /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
     bool m_wantsAlternatives = false;
+    bool m_isOnOldCosts = false;       /**< There was no route for the last change of the costs */
     int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
     std::vector<Alternative> m_others; /**< Without the current route */
     /** What the driver has chosen although there is a better one */
@@ -295,6 +297,6 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool isPendingBecauseItLeft() const { return m_pending && *m_pending <= Reason::LeftRoute; }
     /** Whether a route begins or ends much farther from the places it is for than the current one */
     bool leadsElsewhere(const RouteResult &route) const;
-    /** Go on with the current route behind its first waypoint. The new maps may not have the rest of it. */
+    /** Go on with the current route behind its first waypoint. The maps may not have the rest of it any more. */
     void passWaypoint(std::vector<RouteWaypoint> next, bool async);
 };

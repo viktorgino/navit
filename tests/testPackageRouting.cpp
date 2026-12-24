@@ -926,14 +926,27 @@ class TestPackageRouting : public QObject {
         car.drive({45.2990, -29.9000}, 0);
         QCOMPARE(car.router.result(), route);
         QVERIFY(car.state().progress.onRoute && car.state().error.isEmpty());
-        for (int i = 0; i < 5; i++) car.drive(elsewhere, 270);
+        const QString off = "The map 'West' is switched off. Switch it on in the settings.";
+        /* other costs are no reason to lose it either, but the driver should know that they aren't used */
+        const RouteOptions paved{.avoid = RoadKind::Unpaved};
+        car.router.setOptions(paved, false);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+        QCOMPARE(car.state().error, off);
+        /* he gets to know at once that he has left it */
+        for (int i = 0; i < 3; i++) car.drive(elsewhere, 270);
         QVERIFY(car.state().lost);
-        QCOMPARE(car.state().error, "The map 'West' is switched off. Switch it on in the settings.");
+        QCOMPARE(car.state().error, off);
+        car.router.setTrafficPenalties({{.item = route->segments.back().item, .delay = 100}}, false);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().lost);
         map.setActive(true);
         car.router.mapSwitched();
         QTRY_VERIFY(!car.state().lost);
         QCOMPARE(car.state().status, RouteStatus::Done);
         QCOMPARE(car.state().error, QString());
+        QVERIFY(!car.state().outdated);
+        QVERIFY(car.router.result()->options == paved);
 
         car.start(south, 0, {north});
         const std::shared_ptr<const RouteResult> old = car.router.result();
@@ -948,6 +961,41 @@ class TestPackageRouting : public QObject {
         QCOMPARE(car.state().status, RouteStatus::Done);
         QVERIFY(car.router.result() != old);
         QVERIFY(car.state().progress.onRoute);
+    }
+
+    /** The same with a stop: the driver still wants to go on after it */
+    void mapIsSwitchedOffBeforeAStop() {
+        Map map = openWest();
+        Car car(MapCollection({map}), m_car);
+        car.start(south, 0, {hill, high});
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        map.setActive(false);
+        car.router.mapSwitched();
+        QCOMPARE(car.follow(*route), 1);
+        car.router.removeWaypoint(false);
+        QCOMPARE(car.router.destinationCount(), 1);
+        QVERIFY(car.router.hasPath());
+        QVERIFY(car.state().outdated && !car.state().lost);
+        QCOMPARE(car.state().error, "The map 'West' is switched off. Switch it on in the settings.");
+        QCOMPARE(car.router.result()->segments.back().item, route->segments.back().item);
+        QCOMPARE(car.follow(*route), 2);
+    }
+
+    /** Something has changed while there was no route from the vehicle. It counts as soon as there is one. */
+    void remembersTheOptions() {
+        Car car(MapCollection({openWest()}), m_car);
+        car.start(south, 0, {north});
+        const std::shared_ptr<const RouteResult> last = car.router.result();
+        for (int i = 0; i < 20; i++) car.drive({45.3, -29.875 + i * 0.0003}, 90);
+        QVERIFY(car.state().lost);
+        const RouteOptions paved{.avoid = RoadKind::Unpaved};
+        car.router.setOptions(paved, false);
+        QVERIFY(car.state().lost);
+        QCOMPARE(car.router.result(), last);
+        for (const double north : {45.2971, 45.2972, 45.2973}) car.drive({north, -29.9}, 0);
+        QVERIFY(!car.state().lost && !car.state().outdated);
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->options == paved);
     }
 
     /** The router and the navigation don't know where the route comes from */

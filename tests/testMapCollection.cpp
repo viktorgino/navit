@@ -461,6 +461,21 @@ class TestMapCollection : public QObject {
         for (int east = 5; east <= 100; east += 14) car.drive(east, 1000, 90);
         QCOMPARE(car.router.result(), route);
         QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+
+        /* Another map is switched on or off, it has nothing to do with the route. A map with a worse one doesn't
+         * either, and nobody loses his way because of that. */
+        const Map other = MapCollection::open({write("leave south.txt", south())}).all()[0];
+        for (const MapCollection &maps : {MapCollection(), MapCollection({other})}) {
+            car.use(maps);
+            car.wait();
+            car.router.mapSwitched();
+            car.wait();
+            QCOMPARE(car.router.result(), route);
+            QCOMPARE(car.state().status, RouteStatus::NotFound);
+            QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+            QVERIFY(car.navigation.nextManeuver());
+            car.drive(100, 1000, 90);
+        }
         QCOMPARE(car.navigation.status(), NavigationStatus::Routing);
     }
 
@@ -605,16 +620,16 @@ class TestMapCollection : public QObject {
         };
         QCOMPARE(streets(*router.result()), streets(*routes[1]));
 
-        /* nothing is left to choose without the streets */
+        /* without the streets there is only the current one */
         Map(map).setActive(false);
         const auto last = router.routes();
         QCOMPARE_GE(last.size(), std::size_t(2));
         router.setOptions({.avoid = RoadKind::Motorway}); /* needs a new graph */
         wait();
         QCOMPARE(router.state().status, RouteStatus::NotFound);
-        QVERIFY(!router.hasPath());
-        QVERIFY(router.routes().empty());
-        for (const auto &route : last) QVERIFY(!router.chooseRoute(route->number));
+        QVERIFY(router.state().outdated);
+        QCOMPARE(router.routes(), std::vector{router.result()});
+        for (const auto &route : last) QCOMPARE(router.chooseRoute(route->number), route == router.result());
     }
 
     /** The driver may want to go on with it. No other one is left then. */

@@ -48,6 +48,8 @@ What happens when the vehicle leaves the route:
 * The last route stays until there is a new one. If the maps have none from here, there are no instructions and no time of
   arrival, only the reason. The next try comes after 100 m, or when a map is switched on. If the driver comes back to the
   last route, it goes on.
+* It is the same if a map is switched off, deleted or replaced, or if the driver wants to avoid something else then: he
+  keeps the last route, also over its stops, and there is a note that no other one was found.
 * If the vehicle doesn't follow the new routes either, the next ones come later and later, at most each 1000 m. That is so
   in a car park, in a street that isn't in the map, or if the driver doesn't want to turn around. As soon as it is in a
   street that Navit knows, or takes another direction, there is a new route at once.
