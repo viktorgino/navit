@@ -701,9 +701,60 @@ class TestSearchField : public QObject {
         clickButton("Add stop");
         QTRY_COMPARE(m_gui.destinationCount(), 2);
         QCOMPARE(m_layout->state(), "routeOverview");
-        /* nobody goes back from this route to the list, the trip would be lost */
-        QTRY_COMPARE(m_layout->property("resultsBehind").toBool(), false);
-        QCOMPARE(m_drawer->state(), "");
+        /* only the stop is taken back */
+        clickButton("Back");
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
+        QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+        QTRY_VERIFY(findRow("Tankstelle Nord"));
+    }
+
+    /** Somebody looks for a stop beside the overview, but the arrow replaces the trip. That can be taken back. */
+    void backToTheListBesideTheOverview_data() {
+        QTest::addColumn<bool>("started");
+        QTest::newRow("started") << true;
+        QTest::newRow("not started") << false;
+    }
+    void backToTheListBesideTheOverview() {
+        QFETCH(bool, started);
+        setMaps({package()}, true);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neustadt");
+        clickArrow("Neustadt");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        if (started) {
+            start();
+            QCOMPARE(m_layout->state(), "");
+            QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("MenuDrawer"), "routeOverview"));
+            QCOMPARE(m_layout->state(), "routeOverview");
+        }
+        const QStringList before = destinations();
+        for (int i = 0; i < 2; i++) {
+            if (i == 0) clickButton("md-pin.svg");
+            QTRY_COMPARE(m_layout->state(), "routeOverviewPOIs");
+            QTRY_VERIFY(findRow("Harbour Fuels"));
+            QTest::qWait(300);
+            clickArrow("Harbour Fuels");
+            QTRY_VERIFY(destinations() != before && destinations().size() == 1);
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            clickButton("Back");
+            QTRY_COMPARE(destinations(), before);
+            QCOMPARE(m_layout->state(), "routeOverviewPOIs");
+            QCOMPARE(m_drawer->state(), "poiView");
+            /* the route is still beside the list */
+            QVERIFY(!m_gui.findItem("MapView2D")->property("followVehicle").toBool());
+        }
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        QCOMPARE(m_layout->state(), "routeOverview");
+        QCOMPARE(destinations(), before);
+        /* the trip goes on, or was never started */
+        clickButton(started ? "Close" : "Cancel");
+        QTRY_COMPARE(m_gui.destinationCount(), started ? 1 : 0);
+        QCOMPARE(m_layout->state(), "");
+        QTRY_COMPARE(m_gui.findItem("MapNavigationBar")->state() == "navigationState", started);
+        QVERIFY(m_gui.findItem("MapView2D")->property("followVehicle").toBool());
     }
 
     /** The line above the results tells what was searched, and its button has the text as it was typed */
@@ -742,6 +793,29 @@ class TestSearchField : public QObject {
         drive();
         QVERIFY(findText("Results for \"harbour fuels\""));
         QVERIFY(!m_gui.findButton("Only \"harbor fuels\""));
+        /* but nobody should drive with an empty list if there is something */
+        park();
+        clickButton("Only \"harbor fuels\"");
+        QTRY_VERIFY(findText("Nothing found for \"harbor fuels\""));
+        drive();
+        QVERIFY(!m_gui.findButton("Choose on the map"));
+        clickButton("Results for \"harbour fuels\"");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+    }
+
+    /** With Enter nobody would see that it was another text, the card doesn't tell it */
+    void enterShowsTheCorrectionFirst() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        type("harbor fuels");
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        QTRY_VERIFY(findText("Results for \"harbour fuels\""));
+        QTest::qWait(300);
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible() && findRow("Harbour Fuels"));
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_place->title(), "Harbour Fuels");
     }
 
     /** The words of the maps are only in the memory while the drawer is open, however fast somebody is */

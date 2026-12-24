@@ -420,8 +420,11 @@ Item {
 
         //* The list where the destination or the stop was chosen is still there. Only that is taken back.
         function backToResults() {
-            navit1.followVehicle = true;
             const hasTrip = routeController.restoreDestinations();
+            // the map still shows the route if the list is beside the overview
+            if (!hasTrip || __root.drawerBehind !== "routeOverviewPOIs")
+                navit1.followVehicle = true;
+
             newTrip = hasTrip && newTripBefore;
             if (!hasTrip)
                 __root.stateBehind = "";
@@ -487,11 +490,7 @@ Item {
             if (destinations.length === 1)
                 navigation.newTrip = true;
 
-            // the list was beside the overview, which is already there
-            if (__root.resultsBehind && __root.drawerBehind === "routeOverviewPOIs")
-                __root.forgetResults();
-
-            if (["searchDrawerOpen", "searchDrawerSearchActive"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
+            if (["searchDrawerOpen", "searchDrawerSearchActive", "routeOverviewPOIs"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
                 __root.stateBehind = __root.prevState;
                 __root.drawerBehind = __root.state;
                 __root.resultsBehind = true;
