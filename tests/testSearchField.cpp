@@ -15,6 +15,7 @@
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
+#include "graphics/gui/searchservicefinder.h"
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "test_parts.h"
@@ -23,6 +24,25 @@ static QMutex messages_mutex;
 static QStringList messages;
 static QtMessageHandler last_handler = nullptr;
 
+/** The real search, it only remembers whether the words of the maps can be in the memory */
+class ObservedFinder : public SearchServiceFinder {
+   public:
+    bool has_words = false;
+
+    void search(int number, std::vector<Map> maps, TextRequest request) override {
+        has_words = true;
+        SearchServiceFinder::search(number, std::move(maps), std::move(request));
+    }
+    void prepare(std::vector<Map> maps) override {
+        has_words = true;
+        SearchServiceFinder::prepare(std::move(maps));
+    }
+    void release() override {
+        has_words = false;
+        SearchServiceFinder::release();
+    }
+};
+
 class TestSearchField : public QObject {
     Q_OBJECT
 
@@ -30,6 +50,7 @@ class TestSearchField : public QObject {
     Navit *m_navit = nullptr;
     QQuickItem *m_layout = nullptr, *m_drawer = nullptr, *m_field = nullptr;
     NavitResultsModel *m_results = nullptr;
+    ObservedFinder *m_finder = nullptr;
     DrivingState *m_state = nullptr;
     PlaceController *m_place = nullptr;
     std::vector<Map> m_binfile; /**< The map of the fixture, it only has the search step by step */
@@ -236,6 +257,9 @@ class TestSearchField : public QObject {
         m_state = m_layout->findChild<DrivingState *>();
         m_place = m_layout->findChild<PlaceController *>();
         QVERIFY(m_field && m_results && m_state && m_place);
+        auto finder = std::make_unique<ObservedFinder>();
+        m_finder = finder.get();
+        m_results->setFinder(std::move(finder));
         const MapCollection maps = m_navit->getMaps();
         m_binfile.assign(maps.all().begin(), maps.all().end());
         QCOMPARE(m_binfile.size(), std::size_t(1));
@@ -825,16 +849,19 @@ class TestSearchField : public QObject {
         if (QTest::currentTestFailed()) return;
         find("harbor fuels");
         QTRY_VERIFY(findRow("Harbour Fuels"));
+        QVERIFY(m_finder->has_words);
         clickRow("Harbour Fuels");
         QTRY_VERIFY(!m_drawer->isVisible());
+        QVERIFY(!m_finder->has_words);
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(findRow("Harbour Fuels"));
+        QVERIFY(m_finder->has_words);
         for (int i = 0; i < 20; i++) {
             m_layout->setState(i % 2 ? "searchDrawerSearchActive" : "");
             QTest::qWait(i % 5 * 20);
         }
         QTRY_COMPARE(m_drawer->x(), 0);
-        QVERIFY(m_drawer->isVisible());
+        QVERIFY(m_drawer->isVisible() && m_finder->has_words);
         QCOMPARE(m_results->text(), "harbor fuels");
         QTRY_VERIFY(findRow("Harbour Fuels"));
         clickButton("Only \"harbor fuels\"");
@@ -846,6 +873,8 @@ class TestSearchField : public QObject {
         type("mill garag");
         m_layout->setState("");
         QTRY_VERIFY(!m_drawer->isVisible());
+        QTest::qWait(200);
+        QVERIFY(!m_finder->has_words);
         m_layout->setState("searchDrawerSearchActive");
         QTRY_VERIFY(findRow("Mill Garage"));
     }
@@ -1409,13 +1438,32 @@ class TestSearchField : public QObject {
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(findRow("Neudorf 7"));
         click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        /* corrected, exactly, all places of a kind, and the way to one of them */
+        find("harbor fuels");
+        clickButton("Only \"harbor fuels\"");
+        QTRY_COMPARE(m_results->rowCount(), 0);
+        clickButton("Results for \"harbour fuels\"");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        find("petrol station near neustadt");
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        clickArrow("Mill Garage");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        clickButton("Back");
+        QTRY_VERIFY(findRow("Mill Garage"));
+        clickButton("md-arrow-back.svg");
+        QTRY_VERIFY(!fullList());
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
         find("nowhere at all");
         clickButton("Search step by step");
         QTest::qWait(300);
         clickButton("md-close.svg");
         const QMutexLocker lock(&messages_mutex);
         for (const QString &message : std::as_const(messages)) {
-            for (const char *typed : {"neudorf", "nowhere", "neud", "nowh"})
+            for (const char *typed :
+                 {"neudorf", "nowhere", "neud", "nowh", "harbo", "fuels", "petrol", "neustadt", "mill garage",
+                  "mill lane"})
                 QVERIFY2(!message.contains(typed, Qt::CaseInsensitive), qPrintable(message));
         }
     }
