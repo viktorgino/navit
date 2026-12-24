@@ -295,6 +295,12 @@ bool has_name(const StreetTile &tile, std::span<const std::byte> names) {
     return ret;
 }
 
+/** Like "E 30". The data doesn't tell which numbers are the ones of Europe. */
+bool is_european(std::string_view number) {
+    return number.size() > 2 && number.starts_with("E ") &&
+           std::ranges::all_of(number.substr(2), [](char c) { return c >= '0' && c <= '9'; });
+}
+
 /** Whether a street can't be in an area, because it begins too far away for its length. Most of the ones in a square
  * are left out by this, without reading their lines. */
 bool is_too_far(const DirectedEdge &edge, const Details &details, const StreetTiles::Area &area) {
@@ -440,6 +446,10 @@ StreetTiles::Names StreetTiles::names(const TileStreet &street, std::string &buf
         }
         else if (ret.numbers.empty())
             ret.numbers = text;
+        /* The own numbers of the country are the first ones. In some countries that is also a European one, but in the
+         * others these aren't on the signs. */
+        else if (is_european(text) && !is_european(ret.numbers.substr(0, ret.numbers.find(';'))))
+            return true;
         else {
             buffer = std::string(ret.numbers) + ';' + std::string(text);
             ret.numbers = buffer;

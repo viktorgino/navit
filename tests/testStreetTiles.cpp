@@ -107,7 +107,7 @@ class TestStreetTiles : public QObject {
         QTest::addColumn<QString>("name");
         QTest::addColumn<std::size_t>("count");
         QTest::newRow("town") << "town.tar" << std::size_t(107);
-        QTest::newRow("streets") << "streets.tar" << std::size_t(15);
+        QTest::newRow("streets") << "streets.tar" << std::size_t(16);
     }
     void knowsTheStreetOfEachEdge() {
         QFETCH(QString, name);

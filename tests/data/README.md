@@ -32,7 +32,7 @@
 
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
 - **Source:** `routing/streets.osm`, `routing/make_town.py` makes this file too
-- **Content:** One street of each kind: a one-way street, a roundabout, a tunnel, a bridge, a motorway with an exit, a ferry, streets with numbers and speed limits, and one over the border of two tiles.
+- **Content:** One street of each kind: a one-way street, a roundabout, a tunnel, a bridge, a motorway with an exit, a ferry, streets with numbers (also the ones of Europe) and speed limits, and one over the border of two tiles.
 - **Purpose:** Reading the streets for the position of the vehicle and for traffic: `test_street_driver` and `test_street_tiles`. It is also the routing data of the packages that the tests make.
 
 ### Real routing data

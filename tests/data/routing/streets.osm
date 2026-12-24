@@ -6,6 +6,7 @@
        45.17   - Pier Walk -        - Old Lane -        - Closed Road -   - Field Track -
        45.16   - Water Lane, only to the west -     - tunnel -
        45.15   - High Street - bridge - High Street - roundabout
+       45.14   - no name, two numbers of Europe and another one -
        45.13   - no name, only a number -
        45.12   === M4 to the east === with an exit to the south
        45.119  === M4 to the west ===
@@ -23,6 +24,8 @@
   <node id="11" lat="45.160" lon="-30.020"/>
   <node id="12" lat="45.160" lon="-30.012"/>
   <node id="13" lat="45.160" lon="-29.995"/>
+  <node id="15" lat="45.140" lon="-30.030"/>
+  <node id="16" lat="45.140" lon="-30.020"/>
   <node id="20" lat="45.130" lon="-30.030"/>
   <node id="21" lat="45.130" lon="-30.020"/>
   <node id="30" lat="45.120" lon="-30.040"/>
@@ -109,6 +112,7 @@
     <tag k="highway" v="motorway"/>
     <tag k="oneway" v="yes"/>
     <tag k="ref" v="M4"/>
+    <tag k="int_ref" v="E 30"/>
     <tag k="maxspeed" v="70 mph"/>
     <tag k="lanes" v="3"/>
   </way>
@@ -118,6 +122,7 @@
     <tag k="highway" v="motorway"/>
     <tag k="oneway" v="yes"/>
     <tag k="ref" v="M4"/>
+    <tag k="int_ref" v="E 30"/>
     <tag k="maxspeed" v="70 mph"/>
     <tag k="lanes" v="3"/>
   </way>
@@ -162,5 +167,11 @@
     <tag k="route" v="ferry"/>
     <tag k="name" v="Sea Link"/>
     <tag k="duration" v="00:20"/>
+  </way>
+  <way id="16">
+    <nd ref="15"/>
+    <nd ref="16"/>
+    <tag k="highway" v="trunk"/>
+    <tag k="ref" v="E 6;E 20;55"/>
   </way>
 </osm>

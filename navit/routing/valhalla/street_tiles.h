@@ -61,7 +61,8 @@ class StreetTiles {
     };
     struct Names {
         std::string_view name;
-        std::string_view numbers; /**< Like "A48" or "A48;A4232" */
+        /** Like "A48" or "A48;A4232". Without a European one like "E 30" if there is another one before it. */
+        std::string_view numbers;
     };
 
     /**

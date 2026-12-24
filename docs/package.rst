@@ -45,6 +45,8 @@ If there are other maps too, the streets are only taken from one of them at the 
 Navit chooses again every 500 m, when there is another route, and when a map is switched on or off. Traffic information
 is looked up in all of them.
 
+A street can have a European number like "E 30" beside its own one. Only the own one is shown then.
+
 Several packages
 ~~~~~~~~~~~~~~~~
 All packages together are drawn like one map. The tiles at the border of two regions can be in both of them:

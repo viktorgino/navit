@@ -158,6 +158,8 @@ class TestStreetDriver : public QObject {
         constexpr int seen = AF_SPEED_LIMIT;
         QTest::newRow("motorway") << "" << "M4" << QStringList{"highway_land", "highway_land", "highway_land"}
                                   << (AF_ONEWAY | seen) << 113;
+        /* its number in Europe isn't on the signs, but somewhere else it is */
+        QTest::newRow("numbers of Europe") << "" << "E 6;E 20;55" << QStringList{"street_n_lanes"} << 0 << 0;
         QTest::newRow("exit") << "" << "" << QStringList{"ramp"} << AF_ONEWAY << 0;
         QTest::newRow("tunnel") << "" << "A4232" << QStringList{"street_n_lanes"} << (AF_UNDERGROUND | seen) << 50;
         QTest::newRow("only a number") << "" << "B4265" << QStringList{"street_3_land"} << 0 << 0;
