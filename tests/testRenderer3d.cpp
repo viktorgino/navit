@@ -2970,13 +2970,17 @@ class TestRenderer3d : public QObject {
         /* and not longer, also if a parked vehicle sends its position */
         controller.updateVehicle(map_center, 0, 0);
         while (controller.animating()) controller.tick(1);
-        all->grabWindow();
-        QTest::qWait(300);
         std::atomic<int> frames = 0;
         connect(all.get(), &QQuickWindow::afterRendering, this, [&] { frames++; }, Qt::DirectConnection);
+        const auto count_frames = [&] {
+            frames = 0;
+            QTest::qWait(300);
+            return frames.load();
+        };
+        /* the last ones are still on their way, one can take longer than the time that is waited */
+        QTRY_COMPARE_WITH_TIMEOUT(count_frames(), 0, timeout);
         controller.updateVehicle(map_center, 0, 0);
-        QTest::qWait(300);
-        const int drawn = frames;
+        const int drawn = count_frames();
         disconnect(all.get(), &QQuickWindow::afterRendering, this, nullptr);
         QCOMPARE(drawn, 0);
     }

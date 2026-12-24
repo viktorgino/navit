@@ -18,6 +18,7 @@
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
+#include "signal_counter.h"
 #include "test_parts.h"
 
 Q_IMPORT_PLUGIN(RecordingMapFactory)
@@ -1040,11 +1041,11 @@ class TestGui : public QObject {
         QCOMPARE(m_navit->getVehicleName(), "Demo");
         QVERIFY(m_navit->getVehicleNames().contains("Track"));
         QVERIFY(!m_navit->setVehicle("Unknown"));
-        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
+        SignalCounter changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
         struct pcoord end = place(48.1030, 11.5031);
         m_navit->set_destination(&end, "Destination", 1);
         QVERIFY(m_navit->setVehicle("Track"));
-        QTRY_COMPARE(changed.size(), 1);
+        QTRY_COMPARE(changed.count(), 1);
         QCOMPARE(m_navit->getVehicleName(), "Track");
         QCOMPARE(m_navit->getVehicleProfile()->name, "bike");
 
@@ -1060,7 +1061,7 @@ class TestGui : public QObject {
         QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
 
         QVERIFY(m_navit->setVehicle("Demo"));
-        QTRY_COMPARE(changed.size(), 2);
+        QTRY_COMPARE(changed.count(), 2);
         QCOMPARE(m_navit->getVehicleProfile()->name, "car");
         m_navit->set_destination(nullptr, nullptr, 0);
 
@@ -1279,13 +1280,13 @@ class TestGui : public QObject {
         /* the user can change it, and that is kept */
         m_navit->setAvoided(RoadKind::Toll, false);
         QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
-        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
+        SignalCounter changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
         QVERIFY(m_navit->setVehicle("Demo"));
         QVERIFY(m_navit->setVehicle("Old"));
-        QTRY_COMPARE(changed.size(), 2);
+        QTRY_COMPARE(changed.count(), 2);
         QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
         QVERIFY(m_navit->setVehicle("Demo"));
-        QTRY_COMPARE(changed.size(), 3);
+        QTRY_COMPARE(changed.count(), 3);
     }
 
     /** All routes are beside the panel. They can be chosen from the list and on the map, before the start. It is
@@ -1337,6 +1338,7 @@ class TestGui : public QObject {
 
         /* the list, a label, and the line of a route */
         QTest::qWait(450); /* the first tap after there were other routes doesn't count */
+        QTRY_VERIFY(!GuiFixture::isIgnoringTaps(preview));
         m_gui.click(rows()[2]);
         QTRY_COMPARE(routes->currentRow(), 2);
         QTRY_VERIFY(rows()[2]->property("current").toBool() && !rows()[0]->property("current").toBool());
@@ -1386,12 +1388,14 @@ class TestGui : public QObject {
         QCOMPARE(places(), before);
         /* a finger that is on one of the last ones, and is lifted when there are others */
         QTest::qWait(450);
+        QTRY_VERIFY(!GuiFixture::isIgnoringTaps(preview));
         const QPoint finger = rect(rows()[1]).center().toPoint();
         resets.clear();
         QTest::mousePress(m_window, Qt::LeftButton, {}, finger);
         CoreThread::run([&] { m_navit->setAvoided(RoadKind::Toll, false); }, true);
         QTRY_VERIFY(!resets.isEmpty() && !routes->isCalculating() && routes->count() == 3);
         QTest::qWait(450);
+        QTRY_VERIFY(!GuiFixture::isIgnoringTaps(preview));
         QSignalSpy chosen(routes, SIGNAL(currentRowChanged()));
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, finger);
         CoreThread::run([] {}, true);

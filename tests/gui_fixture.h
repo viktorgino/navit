@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <functional>
 #include <memory>
 
@@ -115,6 +116,16 @@ class GuiFixture {
     bool isSettling() const {
         const auto *cover = layout->findChild<QQuickItem *>("settling");
         return !cover || cover->isVisible();
+    }
+
+    /**
+     * Whether RoutePreview.qml still ignores taps because there are other routes. This is the time of a QML timer,
+     * which passes slower than the one of the clock if the pictures take long.
+     */
+    static bool isIgnoringTaps(const QObject *preview) {
+        return std::ranges::any_of(preview->findChildren<QObject *>(), [](const QObject *object) {
+            return object->inherits("QQmlTimer") && object->property("running").toBool();
+        });
     }
 
     /** Press and release a button of the mouse in the middle of an item */
