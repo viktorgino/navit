@@ -141,6 +141,7 @@ class QNavitQuick_2 : public QQuickPaintedItem {
     QTransform m_gesture; /**< From the picture that was drawn last to what is shown, see previewGesture() */
 
     void useLastPicture();
+    void tellCenter();
     void postToNavit(std::function<void(NavitInterface &navit)> task);
     void requestResize();
     void showRoute();

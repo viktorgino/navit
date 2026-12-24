@@ -680,7 +680,21 @@ class TestGraphicsQt : public QObject {
                 QVERIFY(isClose(coordinateAt(to.toPoint()), shown));
                 const QPoint beside = coordinateAt(to.toPoint() + 2 * (touched - middle));
                 QVERIFY(isClose(beside, expected));
+                const QPoint center = coordinateAt(middle);
+                QVERIFY(!isClose(center, shown));
+                QCOMPARE(controller->mapCenter(), (MapCoord{{center.x(), center.y()}, projection_mg}));
             }
+
+            /* the other one is in the middle now, but the core hasn't drawn that yet */
+            const struct pcoord other = place(51.5, 0.005);
+            QVERIFY(QMetaObject::invokeMethod(m_map, "previewGesture", from, from, 1.0, 0.0));
+            QVERIFY(QMetaObject::invokeMethod(m_map, "positionOf", qReturnArg(position), QPoint(other.x, other.y)));
+            const QPointF start = position.toPointF();
+            for (const char *gesture : {"previewGesture", "applyGesture"})
+                QVERIFY(QMetaObject::invokeMethod(m_map, gesture, start, from, 1.0, 0.0));
+            pois.search("poi_cafe", 2000);
+            QTRY_COMPARE(pois.rowCount(), 2);
+            QCOMPARE(pois.data(pois.index(0, 0), NavitPOIModel::NameRole).toString(), "Far Cafe");
         }
         QTRY_VERIFY(std::abs(coordinateAt(middle).x() - away.x) < std::abs(away.x - here.x) / 10);
         m_navit->transformView({200, 150}, {200, 150}, 0.5, 0);

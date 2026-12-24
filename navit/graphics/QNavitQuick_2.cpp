@@ -84,6 +84,7 @@ void QNavitQuick_2::previewGesture(QPointF from, QPointF to, double zoom, double
     m_overview = false;
     m_gesture =
         QTransform::fromTranslate(to.x(), to.y()).rotate(rotation).scale(zoom, zoom).translate(-from.x(), -from.y());
+    tellCenter();
     update();
     emit viewChanged();
 }
@@ -103,8 +104,15 @@ void QNavitQuick_2::applyGesture(QPointF from, QPointF to, double zoom, double r
 void QNavitQuick_2::useLastPicture() {
     m_gesture.reset();
     m_view = m_graphics ? m_graphics->frame().view : std::nullopt;
-    if (m_view) m_navit->setMapCenter({m_view->center(), m_view->pro()});
+    tellCenter();
     update();
+}
+
+/** What is searched is close to this place, also if the user has just moved it there and it isn't drawn again yet */
+void QNavitQuick_2::tellCenter() {
+    if (!m_navit || !m_view) return;
+    const QPoint center = coordinateAt(m_view->width() / 2, m_view->height() / 2);
+    m_navit->setMapCenter({{center.x(), center.y()}, m_view->pro()});
 }
 
 void QNavitQuick_2::onMapUpdated(qlonglong scale) {
