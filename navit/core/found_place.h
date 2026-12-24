@@ -80,7 +80,8 @@ struct PlaceResults {
     struct Category {
         /** See SearchCategory. Several ones if the text means all of them: a "garage" sells petrol or repairs cars. */
         QStringList ids;
-        QString place; /**< The name of the place, empty for "near me" */
+        /** The name of the place, empty for "near me". If it has none, it is what the user calls it: "car park" */
+        QString place;
         GeoCoord center;
 
         bool operator==(const Category &) const = default;
@@ -89,7 +90,8 @@ struct PlaceResults {
     /** Best first. With a #category its closest ones come first, then others that only have the words of the text. */
     std::vector<FoundPlace> places;
     std::optional<Category> category;
-    /** What was searched instead, because there is nothing for the text. Empty if it wasn't changed. */
+    /** What was searched instead, because there is nothing for the whole text. It is for the first ones of the #places.
+     * Empty if nothing was changed. */
     QString corrected_text;
     /* the regions in the language of the user, see RegionPackage::name() */
     QStringList searched; /**< Without the ones that failed */

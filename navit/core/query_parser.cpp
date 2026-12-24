@@ -181,6 +181,7 @@ class Parser {
         const auto same = std::ranges::find_if(m_readings, [&](const QueryReading &other) {
             QueryReading copy = other;
             copy.leaves_words_out = reading.leaves_words_out;
+            copy.is_first_line = reading.is_first_line;
             return copy == reading;
         });
         if (same == m_readings.end()) m_readings.push_back(std::move(reading));
@@ -343,6 +344,7 @@ class Parser {
         if (end == tokens.end() || end + 1 == tokens.end()) return;
         const Tokens first(tokens.begin(), end + 1);
         reading.leaves_words_out = true;
+        reading.is_first_line = true;
         addAddresses(first, reading);
         reading.kind = Kind::Name;
         reading.name = wordsOf(first);

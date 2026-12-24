@@ -76,6 +76,8 @@ struct QueryReading {
     /** The reading ignores a part of the text, like "flat 2", or all but the first line of an address. A result that
      * has all of it is better. */
     bool leaves_words_out = false;
+    /** The same, but it is only the first line of an address. The rest had the town, so it can be anywhere. */
+    bool is_first_line = false;
 
     bool operator==(const QueryReading &) const = default;
 };

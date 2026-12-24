@@ -144,6 +144,7 @@ struct Region {
         poi(port, "amenity=pub", {"Ridge End"}, at(8, 0));
         poi(port, "amenity=university", {"University of Sampleland"}, at(1, 1));
         poi(port, "amenity=hospital", {"St Marys Hospital"}, at(4, 0));
+        poi(port, "amenity=bar", {"3 High"}, at(0.1, 0.1));
         town("village", {"Tal-y-bont"}, at(-10, -10), "Westshire");
         index.entries[0].row.osm = 1;
 
@@ -235,6 +236,8 @@ class TestPlaceSearch : public QObject {
         row("coop", {"Co-op Food | Millford, Eastshire"});
         row("st marys street", {"St Mary Street | Westport, Westshire"});
         row("saint mary's hospital", {"St Marys Hospital | Westport, Westshire"});
+        /* a name with a number, and not only the house in a street that has the word */
+        row("3 high", {"High Street 3 | Castle, Westport", "3 High | Westport, Westshire"});
 
         /* the region and the country aren't in the index */
         row("westport, sampleland, uk", {"Westport | Westshire"});
@@ -263,6 +266,10 @@ class TestPlaceSearch : public QObject {
         row("petrol station", "fuel", "", "Harbour Garage | Westport, Westshire");
         row("petrol staton", "fuel", "", "Harbour Garage | Westport, Westshire");
         row("petrol station near me", "fuel", "", "Harbour Garage | Westport, Westshire");
+        /* the whole region isn't a place to search around */
+        row("petrol station in sampleland", "fuel", "", "Harbour Garage | Westport, Westshire");
+        row("petrol station in the uk", "fuel", "", "Harbour Garage | Westport, Westshire");
+        row("petrol station near sampleland, uk", "fuel", "", "Harbour Garage | Westport, Westshire");
         row("petrol station millford", "fuel", "Millford", "Mill Fuels | Millford, Eastshire");
         row("petrol station near millford", "fuel", "Millford", "Mill Fuels | Millford, Eastshire");
         row("parking near wp1 2bb", "parking", "WP1 2BB", " | Westport, Westshire");
@@ -452,6 +459,15 @@ class TestPlaceSearch : public QObject {
         results = search({.text = "millford", .center = harbour, .saved = saved});
         QCOMPARE(results.places[0].kind, Kind::Town);
         QCOMPARE(std::ranges::count(results.places, Kind::Saved, &FoundPlace::kind), 2);
+
+        /* a typing error, but not if only exactly this text is searched */
+        const auto countSaved = [&](const char *text, bool exact) {
+            const auto found = search({.text = text, .center = harbour, .exact = exact, .saved = saved});
+            return std::ranges::count(found.places, Kind::Saved, &FoundPlace::kind);
+        };
+        QCOMPARE(countSaved("milford office", false), 1);
+        QCOMPARE(countSaved("milford office", true), 0);
+        QCOMPARE(countSaved("millford off", true), 1);
     }
 
     /** An empty list is the worst answer, but the user has to see that it is for another text */
@@ -469,6 +485,13 @@ class TestPlaceSearch : public QObject {
         row("foo bar Millford", "Millford", "Millford | Eastshire");
         row("parking near mount Westport-Castle", "parking near Westport-Castle", " | Westport, Westshire");
         row("parking near Xyzzy", "parking", "Quay Car Park | Westport, Westshire");
+        /* the town of an address isn't in the map */
+        row("3 High Street, Xyzzy", "3 High Street", "High Street 3 | Castle, Westport");
+        row("High Street, Xyzzy, Plugh", "High Street", "High Street | Castle, Westport");
+        /* the name of a house, or a shop that isn't there */
+        row("Rose Cottage, 3 High Street, Westport", "3 High Street, Westport", "High Street 3 | Castle, Westport");
+        row("Tesco, Unit 5, 3 High Street, Westport", "Unit 5, 3 High Street, Westport",
+            "High Street 3 | Castle, Westport");
         /* a shop doesn't know its street, but it is close to it */
         row("tesco extra western avenue", "tesco extra", "Tesco Extra | Westport, Westshire");
         row("western avenue tesco", "tesco", "Tesco Extra | Westport, Westshire");
@@ -487,28 +510,61 @@ class TestPlaceSearch : public QObject {
         QCOMPARE(results.corrected_text, QString());
     }
 
-    /** Welsh names have small words in the middle, and few people know where to put the hyphens */
-    void joinedNames() {
-        const SearchWords words =
-            SearchWords::load({"en", "cy"}, {"GB"}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));
-        m_region.index.asked = [] {};
-        const SearchedMap map = mapOf(m_region);
-        for (const char *text : {"talybont", "tal y bont", "tal-y-bont"}) {
-            const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, words, {});
-            QCOMPARE(describe(results), QStringList{"Tal-y-bont | Westshire"});
+    /** A chain has more shops than the index returns, and the ones around the vehicle aren't the right ones */
+    void shopWithAddress() {
+        Region region;
+        const Region::Town port{1, {"Westport"}, "Westshire"}, far{9, {"Farport"}, "Farshire"};
+        for (int i = 0; i < 150; i++) region.poi(port, "shop=bakery", {"Greggs"}, at(i * 0.05, 1));
+        region.street(
+            far, {"Long Lane"}, at(100, 0),
+            {{.number = "3", .position = at(100, 0.1)}, {.number = "90", .position = at(100, 0.9)}});
+        region.poi(far, "shop=bakery", {"Greggs"}, at(100, 0.95));
+        region.index.entries.back().row.street = "Long Lane";
+        region.poi(far, "shop=bakery", {"Greggs"}, at(100.2, 0.1));
+        region.index.entries.back().row.street = "Other Lane";
+        const SearchedMap map = mapOf(region);
+        const auto find = [&](const char *text) {
+            return find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
+        };
+        for (const char *text :
+             {"Greggs, 90 Long Lane, Farport", "Greggs, Long Lane, Farport", "Greggs, 5 Long Lane, Farport, UK",
+              "greggs long lane", "greggs long lane farport"}) {
+            const PlaceResults results = find(text);
+            QCOMPARE(describe(results), QStringList{"Greggs | Farport, Farshire"});
+            QCOMPARE(results.places[0].position, at(100, 0.95));
+            /* it has all words of the text */
             QCOMPARE(results.corrected_text, QString());
         }
+        /* there is none in this house */
+        const PlaceResults results = find("Greggs, 3 Long Lane, Farport");
+        QCOMPARE(describe(results, 1), QStringList{"Long Lane 3 | Farport, Farshire"});
+        QCOMPARE(results.corrected_text, "3 Long Lane, Farport");
+        /* the postcode alone isn't enough */
+        const PlaceResults house = search(QStringLiteral("Rose Cottage, 3 High Street, Westport WP1 2BB"));
+        QCOMPARE(describe(house), (QStringList{"High Street 3 | Castle, Westport", "WP1 2BB | Westport"}));
+        QCOMPARE(house.corrected_text, "3 High Street, Westport WP1 2BB");
     }
 
-    /** "ridge e" is still typed: the double letter doesn't make the word "ridge" of it again */
-    void singleLetterAtTheEnd() {
+    /** The postcode says which one of the streets is meant, also if only another one has the number */
+    void addressWithPostcode() {
         Region region;
-        const Region::Town ridge{1, {"Ridge"}, "Westshire"};
-        for (int i = 0; i < 150; i++) region.street(ridge, {QStringLiteral("Lane %1").arg(i)}, harbour);
-        region.poi(ridge, "amenity=pub", {"Elephant"}, harbour);
+        const Region::Town port{1, {"Westport"}, "Westshire"}, mill{2, {"Millford"}, "Eastshire"};
+        region.street(port, {"Mill Lane"}, at(1, 0), {{.number = "2", .position = at(1, 0), .postcode = "WP1 1AA"}});
+        region.street(
+            mill, {"Mill Lane"}, at(9.5, 0), {{.number = "7", .position = at(9.5, 0), .postcode = "WP10 1AA"}});
         const SearchedMap map = mapOf(region);
-        const PlaceResults results = find_places({.text = "ridge e", .center = harbour}, {&map, 1}, m_words, {});
-        QVERIFY(describe(results).contains("Elephant | Ridge, Westshire"));
+        const auto find = [&](const char *text) {
+            return find_places({.text = text, .center = at(9.5, 0)}, {&map, 1}, m_words, {});
+        };
+        for (const char *text : {"7 Mill Lane, WP1 1AA", "7 mill lane wp1"}) {
+            const PlaceResults results = find(text);
+            QCOMPARE(describe(results, 1), QStringList{"Mill Lane | Westport, Westshire"});
+            QCOMPARE(results.places[0].missing_number, "7");
+            QVERIFY(!describe(results).contains("Mill Lane 7 | Millford, Eastshire"));
+        }
+        QCOMPARE(describe(find("7 mill lane wp10 1aa"), 1), QStringList{"Mill Lane 7 | Millford, Eastshire"});
+        /* no street with this name is close to it */
+        QCOMPARE(describe(find("12 great market st wp10 1aa")), QStringList{"WP10 1AA | Westport"});
     }
 
     /** How maps write the numbers of houses */
@@ -539,6 +595,92 @@ class TestPlaceSearch : public QObject {
         const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
         QCOMPARE(results.places.at(0).address.house_number, number);
         QCOMPARE(results.places.at(0).missing_number.isEmpty(), !number.isEmpty());
+    }
+
+    /** That a number is missing is only said if the numbers were read */
+    void unknownNumbers() {
+        Region region;
+        for (int i = 0; i < 50; i++) {
+            region.street(
+                {i + 100, {QStringLiteral("Town %1").arg(i)}, "Westshire"}, {"Long Lane"}, at(i * 2, 0),
+                {{.number = "12", .position = at(i * 2, 0)}});
+        }
+        const SearchedMap map = mapOf(region);
+        const auto find = [&](const char *text) {
+            return find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
+        };
+        const auto missing = [](const PlaceResults &results) {
+            return std::ranges::count_if(
+                results.places, [](const FoundPlace &place) { return !place.missing_number.isEmpty(); });
+        };
+        PlaceResults results = find("12 long lane");
+        QCOMPARE(results.places.size(), 50u);
+        QCOMPARE(missing(results), 0);
+        QCOMPARE(missing(find("99 long lane")), 40);
+        /* the file can't be read any more after the streets */
+        int questions = 0;
+        region.index.asked = [&] { region.index.is_broken = ++questions >= 2; };
+        results = find("12 long lane");
+        QCOMPARE(results.places.size(), 50u);
+        QCOMPARE(missing(results), 0);
+        QCOMPARE(results.failed, QStringList{"Sampleland"});
+    }
+
+    /** Most car parks have none, but this isn't "near me" */
+    void categoryAroundPlaceWithoutName() {
+        Region region;
+        const Region::Town port{1, {"Westport"}, "Westshire"};
+        region.poi(port, "amenity=parking", {}, at(0.5, 0));
+        region.poi(port, "amenity=atm", {"Bank"}, at(0.6, 0));
+        const SearchedMap map = mapOf(region);
+        const PlaceResults results =
+            find_places({.text = "atm near the car park", .center = harbour}, {&map, 1}, m_words, {});
+        QCOMPARE(results.category->place, "car park");
+        QCOMPARE(results.category->center, at(0.5, 0));
+    }
+
+    void namesOfRegions() {
+        SearchedMap map = mapOf(m_region);
+        m_region.index.asked = [] {};
+        const auto find = [&](const char *text, bool exact = false) {
+            return find_places(
+                {.text = QString::fromUtf8(text), .center = harbour, .exact = exact}, {&map, 1}, m_words, {});
+        };
+        map.region_names = {QStringLiteral("Provence-Alpes-Côte d'Azur")};
+        for (const bool exact : {false, true}) {
+            const PlaceResults results = find("millford, provence-alpes-côte d'azur", exact);
+            QCOMPARE(describe(results, 1), QStringList{"Millford | Eastshire"});
+            QCOMPARE(results.corrected_text, QString());
+        }
+        /* a region that is called like its largest town */
+        map.region_names = {QStringLiteral("Millford")};
+        QCOMPARE(find("petrol station in millford").category->place, "Millford");
+        QCOMPARE(find("petrol station millford").category->place, "Millford");
+        QCOMPARE(describe(find("ashby, millford"), 1), QStringList{"Ashby | Westshire"});
+    }
+
+    /** Welsh names have small words in the middle, and few people know where to put the hyphens */
+    void joinedNames() {
+        const SearchWords words =
+            SearchWords::load({"en", "cy"}, {"GB"}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));
+        m_region.index.asked = [] {};
+        const SearchedMap map = mapOf(m_region);
+        for (const char *text : {"talybont", "tal y bont", "tal-y-bont"}) {
+            const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, words, {});
+            QCOMPARE(describe(results), QStringList{"Tal-y-bont | Westshire"});
+            QCOMPARE(results.corrected_text, QString());
+        }
+    }
+
+    /** "ridge e" is still typed: the double letter doesn't make the word "ridge" of it again */
+    void singleLetterAtTheEnd() {
+        Region region;
+        const Region::Town ridge{1, {"Ridge"}, "Westshire"};
+        for (int i = 0; i < 150; i++) region.street(ridge, {QStringLiteral("Lane %1").arg(i)}, harbour);
+        region.poi(ridge, "amenity=pub", {"Elephant"}, harbour);
+        const SearchedMap map = mapOf(region);
+        const PlaceResults results = find_places({.text = "ridge e", .center = harbour}, {&map, 1}, m_words, {});
+        QVERIFY(describe(results).contains("Elephant | Ridge, Westshire"));
     }
 
     void nothing() {
@@ -611,16 +753,27 @@ class TestPlaceSearch : public QObject {
         QCOMPARE(m_questions, 0);
         QCOMPARE(late.searched, QStringList{"Sampleland"});
 
-        /* the time is over during the second question, the results of the first one stay */
-        const auto end = SearchStop::Clock::now() + 200ms;
-        int questions = 0;
-        m_region.index.asked = [&] {
-            while (++questions == 2 && SearchStop::Clock::now() < end) QTest::qSleep(5), questions--;
-        };
+        /* The time is over during the second question, the results of the first one stay. A busy computer may need more
+         * time for that one. */
         const SearchedMap map = mapOf(m_region);
-        const PlaceResults some = find_places(
-            {.text = "99 great market street", .center = harbour}, {&map, 1}, m_words, SearchStop(nullptr, end));
-        QCOMPARE(some.places.at(0).name, "Great Market Street");
+        PlaceResults some;
+        for (const auto time : {200ms, 2'000ms, 20'000ms}) {
+            const auto end = SearchStop::Clock::now() + time;
+            int questions = 0;
+            bool is_in_time = false;
+            m_region.index.asked = [&] {
+                if (++questions != 2) return;
+                is_in_time = SearchStop::Clock::now() < end;
+                while (SearchStop::Clock::now() < end) QTest::qSleep(5);
+            };
+            some =
+                find_places({.text = "3 high street", .center = harbour}, {&map, 1}, m_words, SearchStop(nullptr, end));
+            if (is_in_time) break;
+        }
+        QVERIFY(!some.places.empty());
+        QCOMPARE(some.places[0].name, "High Street");
+        /* it has the number, only nobody has seen it */
+        QCOMPARE(some.places[0].missing_number, QString());
     }
 
     void severalMaps() {
