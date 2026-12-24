@@ -109,7 +109,9 @@ if(MINGW)
     string(APPEND LIBRARY_FLAGS " -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000007")
 endif()
 
-# How to find the compiler and the libraries, the same as for Navit
+# How to find the compiler and the libraries, the same as for Navit. Without CMAKE_C_COMPILER: CMake looks for the one
+# beside the compiler for C++, and only a part of the builds of Navit has C. As a part of the KEY below it would make a
+# second library, or even in the same build when CMake runs again.
 set(LIBRARY_ARGUMENTS
     "-DCMAKE_BUILD_TYPE:STRING=${LIBRARY_BUILD_TYPE}" "-DCMAKE_CXX_FLAGS:STRING=${LIBRARY_FLAGS}"
     "-DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=ON" "-DBUILD_SHARED_LIBS:BOOL=OFF" "-DCMAKE_INSTALL_LIBDIR:STRING=lib"
@@ -121,7 +123,6 @@ foreach(
     BOOST_ROOT
     Boost_DIR
     Boost_INCLUDE_DIR
-    CMAKE_C_COMPILER
     CMAKE_CXX_COMPILER
     CMAKE_CXX_COMPILER_LAUNCHER
     CMAKE_FIND_ROOT_PATH

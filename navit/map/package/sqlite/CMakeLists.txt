@@ -10,6 +10,10 @@ set_target_properties(
                # of them for both.
                C_VISIBILITY_PRESET hidden
                POSITION_INDEPENDENT_CODE ON)
+if(NOT CMAKE_C_COMPILER_LAUNCHER AND CMAKE_CXX_COMPILER_LAUNCHER)
+    # It needs more than a minute, and it never changes: also use ccache if only the one for C++ was set
+    set_target_properties(navit_sqlite PROPERTIES C_COMPILER_LAUNCHER "${CMAKE_CXX_COMPILER_LAUNCHER}")
+endif()
 target_compile_options(navit_sqlite PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
 target_compile_definitions(
     navit_sqlite
@@ -40,8 +44,9 @@ target_compile_definitions(
             SQLITE_MAX_WORKER_THREADS=0
             # Pages that a connection keeps, in KiB
             SQLITE_DEFAULT_CACHE_SIZE=-1000
-            # For all connections together, in bytes. A search needs less than 2 MB, so only a damaged file gets there:
-            # it is an error then, and the rest of Navit has enough memory.
+            # For all connections together, in bytes. A search needs less than 2 MB, so this is for damaged files and
+            # for far too many connections. The query that asks for more ends then, whichever file it belongs to, and
+            # the rest of Navit has enough memory.
             SQLITE_MAX_MEMORY=67108864)
 if(TARGET Threads::Threads)
     target_link_libraries(navit_sqlite PRIVATE Threads::Threads)
