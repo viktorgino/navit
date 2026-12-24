@@ -337,7 +337,6 @@ struct NavitConfig {
     std::vector<NavitTrafficConfig> traffic;
     std::vector<NavitMapset> mapsets;
 
-    int tracking_flag = 1;
     int recentdest_count = 10;
     int center_timeout = 10; /**< See getCenterTimeout() */
     int autozoom_secs = 10;
@@ -345,7 +344,6 @@ struct NavitConfig {
     int autozoom_max = 2097152;
     int use_mousewheel = 1;
     int pitch = 0;
-    int follow_cursor = 1;
     int zoom_min = 1;
     int zoom_max = 2097152;
     int radius = 30;

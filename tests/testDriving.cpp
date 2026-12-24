@@ -89,12 +89,20 @@ class TestDriving : public QObject {
     void clickWhenReady(const std::function<const QQuickItem *()> &find, const QString &name) {
         QRectF last;
         QElapsedTimer rests;
+        /* an animation only goes on with the next picture, which can take longer than the time that is waited */
+        int pictures = 0;
+        QObject context;
+        connect(m_gui.window, &QQuickWindow::frameSwapped, &context, [&] { pictures++; });
         const auto is_ready = [&] {
             const QQuickItem *item = find();
             const QRectF now = item ? rect(item) : QRectF();
-            if (!item || isBusy() || m_gui.isSettling() || now != last || !rect(m_layout).contains(now)) rests.start();
+            if (!item || isBusy() || m_gui.isSettling() || now != last || !rect(m_layout).contains(now)) {
+                rests.start();
+                pictures = 0;
+            }
             last = now;
-            return rests.elapsed() > 150;
+            m_gui.window->update();
+            return rests.elapsed() > 150 && pictures > 3;
         };
         QTRY_VERIFY2(is_ready(), qPrintable(name));
         m_gui.click(find());

@@ -26,6 +26,7 @@
 #include "gui_fixture.h"
 #include "limited_map.h"
 #include "package_folder.h"
+#include "signal_counter.h"
 #include "vector_map.h"
 #include "watched_map.h"
 
@@ -166,7 +167,7 @@ class TestMapSwap : public QObject {
         RecordingMapFactory::beforeOpen = [&] {
             if (++opened == 1) slow_disk.acquire();
         };
-        QSignalSpy changes(&m_navit->getSignals(), &NavitSignals::mapsChanged);
+        SignalCounter changes(&m_navit->getSignals(), &NavitSignals::mapsChanged);
         m_navit->openMaps({b, c});
         QTRY_COMPARE(opened, 1);
         QCOMPARE(paths(), QStringList());
@@ -178,7 +179,7 @@ class TestMapSwap : public QObject {
         QTest::qWait(50);
         QCOMPARE(paths(), QStringList{a.path});
         QCOMPARE(opened, 1);
-        QCOMPARE(changes.size(), 1);
+        QCOMPARE(changes.count(), 1);
 
         /* maps that are set in the meantime are newer, too */
         opened = 0;
@@ -452,9 +453,9 @@ class TestMapSwap : public QObject {
             CoreThread::run([] {}, true);
             /* the item of the map tells this for the picture that is shown */
             m_controller->setMapCenter({{center.x, center.y}, center.pro});
+            QSignalSpy finished(pois.findChild<SearchService *>(), &SearchService::finished);
             pois.search("", 100000);
-            QTest::qWait(100);
-            return pois.rowCount();
+            return finished.wait() ? pois.rowCount() : -1;
         };
         NavitSearchModel towns;
         towns.setNavit(m_controller);

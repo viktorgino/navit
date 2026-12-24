@@ -52,7 +52,6 @@ void DrivingState::setNavit(NavitController *navit) {
 }
 
 void DrivingState::setRestrictions(const NavitDrivingRestrictionsConfig &restrictions) {
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
     m_restrictions = restrictions;
     setReduced(false);

@@ -55,7 +55,7 @@ class NavitPOIModel : public QAbstractListModel {
    private:
     QPointer<NavitController> m_navit;
     QList<PoiResult> m_pois;
-    SearchService m_service;
+    SearchService m_service{this};
     bool m_around_vehicle = false;
     PoiRequest m_request; /**< The last one */
 

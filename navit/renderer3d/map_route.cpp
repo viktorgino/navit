@@ -138,8 +138,6 @@ void RouteReader::readRoute(const Router *router) {
 
 void MapRoute::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
-    /* it may be reading the route, and what it has already sent is not for the new one */
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
     m_navit = navit;
     if (navit) {

@@ -63,6 +63,9 @@ void adopt(QObject *object);
  * For `std::unique_ptr`. The object is destroyed by the core thread after what it is doing, or right away if the
  * thread isn't running. It is never dropped by CoreThread::stop() if the owner lives on the thread that calls stop():
  * either the destruction was queued earlier, and stop() waits for it, or it is done directly afterwards.
+ *
+ * Its signals are disconnected at once, also QObject::destroyed(). Nobody has to do that before. What it has emitted
+ * for another thread until then still arrives there.
  */
 struct CoreObjectDeleter {
     void operator()(QObject *object) const;

@@ -33,9 +33,11 @@
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/gui/windowinsets.h"
+#include "gui_fixture.h"
 #include "navit.h"
 #include "recording_map.h"
 #include "runtime_paths.h"
+#include "signal_counter.h"
 
 /** Two streets, a wood and two cafes around 51.5 N 0 E, and three roads between two villages around 51.5 N 2 E */
 static const char *const map_data =
@@ -529,9 +531,9 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(yaw(), direction);
         QVERIFY(isClose(toScreen(place), {200, 150}));
 
-        QSignalSpy orientation(&m_navit->getSignals(), &NavitSignals::orientationChanged);
+        SignalCounter orientation(&m_navit->getSignals(), &NavitSignals::orientationChanged);
         pinch(100, 100, 90);
-        QTRY_VERIFY(orientation.size() > 0);
+        QTRY_VERIFY(orientation.count() > 0);
         /* the gesture is recognized a bit later than it starts */
         const int turned = (direction - yaw() + 360) % 360;
         QVERIFY2(turned > 60 && turned <= 91, qPrintable(QString::number(turned)));
@@ -795,7 +797,7 @@ class TestGraphicsQt : public QObject {
         QTRY_VERIFY(route_time() > 0);
         const long car_time = route_time(); /* 40 km/h */
 
-        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::vehicleProfileChanged);
+        SignalCounter changed(&m_navit->getSignals(), &NavitSignals::vehicleProfileChanged);
         selectOption(model, "pedestrian"); /* 5 km/h */
         QTRY_COMPARE(active(), QStringList{"pedestrian"});
         QTRY_VERIFY(std::abs(route_time() - 8 * car_time) < 50);
@@ -1115,6 +1117,7 @@ class TestGraphicsQt : public QObject {
         const auto place_of = [&](int row) { return list->mapToScene({100, (row + 0.5) * height}).toPoint(); };
         const auto settle = [&] {
             QTest::qWait(450);
+            QTRY_VERIFY(!GuiFixture::isIgnoringTaps(window));
             window->grabWindow();
             model.chosen = -1;
         };
@@ -1349,9 +1352,9 @@ class TestGraphicsQt : public QObject {
         /* everybody knows at once that a stop was passed, the new route can take some time */
         m_navit->add_stop({{first.x, first.y}, first.pro}, "Next", 1);
         QTRY_COMPARE(route.destinations().size(), 2);
-        QSignalSpy changed(&m_navit->getSignals(), SIGNAL(destinationChanged()));
+        SignalCounter changed(&m_navit->getSignals(), &NavitSignals::destinationChanged);
         CoreThread::run([this] { m_navit->remove_waypoint(); }, true);
-        QCOMPARE(changed.size(), 1);
+        QCOMPARE(changed.count(), 1);
         QTRY_COMPARE(route.destinations(), QStringList{"Next"});
         QCOMPARE(added.size(), 3);
         route.cancelNavigation();

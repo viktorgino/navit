@@ -13,6 +13,7 @@
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
+#include "signal_counter.h"
 #include "test_parts.h"
 #include "town_map.h"
 
@@ -864,16 +865,16 @@ class TestMapView : public QObject {
             QVERIFY(device);
             ID3D12Device5 *removable = nullptr;
             QVERIFY(SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&removable))));
-            QSignalSpy lost(window.get(), &QQuickWindow::sceneGraphInvalidated);
+            SignalCounter lost(window.get(), &QQuickWindow::sceneGraphInvalidated);
             removable->RemoveDevice();
             removable->Release();
             /* Qt Quick only notices it when a frame gets to the screen */
             window->update();
-            QTRY_COMPARE_WITH_TIMEOUT(lost.size(), 1, timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 1, timeout);
             /* there is new hardware with the next frame, grabWindow() of Qt 6.9 crashes until then */
-            QSignalSpy shown(window.get(), &QQuickWindow::frameSwapped);
+            SignalCounter shown(window.get(), &QQuickWindow::frameSwapped);
             window->update();
-            QTRY_VERIFY_WITH_TIMEOUT(!shown.isEmpty(), timeout);
+            QTRY_VERIFY_WITH_TIMEOUT(shown.count() > 0, timeout);
             QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), expected, timeout);
         }
     }

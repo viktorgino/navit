@@ -93,11 +93,11 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
       m_trans_cursor(m_trans),
-      m_vehicleprofiles(load_vehicle_profiles()) {
+      m_vehicleprofiles(load_vehicle_profiles()),
+      m_orientation(navitConfig.orientation) {
     m_opening.setMaxThreadCount(1);
     m_plugins.loadModules();
 
-    m_autozoom_active = 0;
     m_autozoom_paused = 0;
     m_layout_before_tunnel = "";
 
@@ -800,7 +800,7 @@ void Navit::set_center_coord_screen(struct coord *c, struct point *p, int set_ti
 }
 
 LayoutCursor *Navit::get_layout_cursor(const QString &name) {
-    for (LayoutCursor &cursor : m_layout_current->getCursors()) {
+    for (LayoutCursor &cursor : getCurrentLayout()->getCursors()) {
         if (cursor.getName() == name) {
             return &cursor;
         }
@@ -812,8 +812,8 @@ void Navit::set_cursor() {
     Vehicle *vehicle = m_plugins.getVehicle();
     if (!vehicle) return;
     LayoutCursor *cursor = get_layout_cursor(vehicle->getCursorName());
-    if (!cursor && m_layout_current && !m_layout_current->getCursors().empty())
-        cursor = &m_layout_current->getCursors().front();
+    if (!cursor && m_layout_current && !getCurrentLayout()->getCursors().empty())
+        cursor = &getCurrentLayout()->getCursors().front();
     vehicle->set_cursor(cursor, 0);
 }
 
@@ -837,23 +837,24 @@ int Navit::get_cursor_pnt(struct point *p, int keep_orientation, int *dir) {
 
     qCDebug(lcCore, "width=%d height=%d", width, height);
 
-    if (m_config.orientation == -1 || keep_orientation) {
+    const int orientation = m_orientation;
+    if (orientation == -1 || keep_orientation) {
         p->x = 50 * width / 100;
         p->y = (50 + offset) * height / 100;
-        if (dir) *dir = keep_orientation ? m_config.orientation : getDirection(m_plugins.getVehicle());
+        if (dir) *dir = keep_orientation ? orientation : getDirection(m_plugins.getVehicle());
     }
     else {
         int mdir;
-        if (Tracking *tracking = m_plugins.getTracking(); tracking && m_config.tracking_flag) {
-            mdir = static_cast<int>(tracking->current().direction) - m_config.orientation;
+        if (Tracking *tracking = m_plugins.getTracking(); tracking && m_is_tracking) {
+            mdir = static_cast<int>(tracking->current().direction) - orientation;
         }
         else {
-            mdir = getDirection(m_plugins.getVehicle()) - m_config.orientation;
+            mdir = getDirection(m_plugins.getVehicle()) - orientation;
         }
 
         p->x = (50 - offset * sin(M_PI * mdir / 180.)) * width / 100;
         p->y = (50 + offset * cos(M_PI * mdir / 180.)) * height / 100;
-        if (dir) *dir = m_config.orientation;
+        if (dir) *dir = orientation;
     }
 
     qCDebug(lcCore, "x=%d y=%d, offset=%f", p->x, p->y, offset);
@@ -931,7 +932,7 @@ void Navit::transformView(Point2i from, Point2i to, double zoom, int rotation) {
         if (rotation) {
             const int yaw = ((m_trans.yaw() - rotation) % 360 + 360) % 360;
             m_trans.setYaw(yaw);
-            m_config.orientation = yaw;
+            m_orientation = yaw;
             emit m_signals.orientationChanged(yaw);
         }
         const std::optional<Point2i> now = m_trans.toMap(to);
@@ -972,14 +973,14 @@ void Navit::setFollowVehicle(bool follow) {
     /* a zoom by hand was for what was shown until now */
     if (follow) m_autozoom_paused = 0;
     if (Vehicle *vehicle = m_plugins.getVehicle()) vehicle->setFollowCursor(follow);
-    if ((m_config.follow_cursor != 0) == follow) return;
-    m_config.follow_cursor = follow;
+    if (m_follow_vehicle == follow) return;
+    m_follow_vehicle = follow;
     emit m_signals.followCursorChanged(follow);
 }
 
 void Navit::setTracking(bool tracking) {
-    if ((m_config.tracking_flag != 0) == tracking) return;
-    m_config.tracking_flag = tracking;
+    if (m_is_tracking == tracking) return;
+    m_is_tracking = tracking;
     emit m_signals.trackingChanged(tracking);
 }
 
@@ -996,8 +997,8 @@ void Navit::setOrientation(int orientation) {
     else if (m_plugins.getVehicle())
         yaw = getDirection(m_plugins.getVehicle());
     m_trans.setYaw(yaw);
-    if (m_config.orientation == orientation) return;
-    m_config.orientation = orientation;
+    if (m_orientation == orientation) return;
+    m_orientation = orientation;
     requestDraw();
     emit m_signals.orientationChanged(orientation);
 }
@@ -1019,7 +1020,7 @@ std::vector<Layout *> Navit::getLayouts() {
 void Navit::setLayerActive(const QString &name, bool active) {
     CoreThread::run([this, name, active] {
         if (!m_layout_current) return;
-        for (LayoutLayer &layer : m_layout_current->getLayers()) {
+        for (LayoutLayer &layer : getCurrentLayout()->getLayers()) {
             if (layer.getName() == name) layer.setActive(active);
         }
         emit m_signals.layersChanged();
@@ -1166,7 +1167,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
         const bool visible = cursor && m_trans_cursor.isOnScreen(*cursor, m_config.border);
-        if (m_config.follow_cursor && vehicle->getFollowCursor() <= vehicle->getFollow() &&
+        if (m_follow_vehicle && vehicle->getFollowCursor() <= vehicle->getFollow() &&
             (vehicle->getFollowCursor() == 1 || !visible))
             set_center_cursor_draw();
         else if (cursor)
@@ -1387,12 +1388,12 @@ SpeechService *Navit::get_speech() { return m_plugins.getSpeech(); }
 void Navit::layout_switch() {
     Vehicle *vehicle = m_plugins.getVehicle();
     if (!m_config.auto_switch || !vehicle) return;
-    const QString day_layout = m_layout_current->getDaylayout(), night_layout = m_layout_current->getNightlayout();
+    const QString day_layout = getCurrentLayout()->getDaylayout(), night_layout = getCurrentLayout()->getNightlayout();
 
     if (m_config.tunnel_nightlayout) {
         if (Tracking *tracking = m_plugins.getTracking(); tracking && tracking->current().inTunnel) {
             if (m_layout_before_tunnel.isEmpty() && !night_layout.isEmpty()) {
-                const QString current = m_layout_current->getName();
+                const QString current = getCurrentLayout()->getName();
                 if (!set_layout_by_name(night_layout)) m_layout_before_tunnel = current;
             }
             return;
@@ -1452,7 +1453,7 @@ int Navit::set_layout_by_name(const QString &name) {
  */
 Tracking *Navit::getActiveTracking(Vehicle *vehicle) {
     /* tracking can't match the position to a street without a vehicle profile */
-    if (m_plugins.getVehicle() != vehicle || !m_config.tracking_flag || !m_vehicleprofile) return nullptr;
+    if (m_plugins.getVehicle() != vehicle || !m_is_tracking || !m_vehicleprofile) return nullptr;
     return m_plugins.getTracking();
 }
 bool Navit::isPositionValid(Vehicle *vehicle) {

@@ -87,13 +87,13 @@ class Navit : public QObject, public NavitInterface {
     void setPitch(const int &pitch) override;
     void setAutozoom(const int &autozoom, const int &min, const int &max) override;
     int getPitch() const override { return m_pitch; }
-    bool isFollowingVehicle() const override { return m_config.follow_cursor; }
+    bool isFollowingVehicle() const override { return m_follow_vehicle; }
     void setFollowVehicle(bool follow) override;
-    bool isTracking() const override { return m_config.tracking_flag; }
+    bool isTracking() const override { return m_is_tracking; }
     void setTracking(bool tracking) override;
     bool isAutozoomActive() const override { return m_autozoom_active; }
     void setAutozoomActive(bool active) override;
-    int getOrientation() const override { return m_config.orientation; }
+    int getOrientation() const override { return m_orientation; }
     void setOrientation(int orientation) override;
     int getCenterTimeout() const override { return m_config.getCenterTimeout(); }
     QString getRenderer() const override { return m_config.getRenderer(); }
@@ -170,7 +170,8 @@ class Navit : public QObject, public NavitInterface {
     Graphics m_graphics;
     GraphicsDisplayList m_displaylist;
     bool m_show_other_routes = false;
-    Layout *m_layout_current = nullptr; /**< The one that is used to display the map, one of m_layouts */
+    /** The one that is used to display the map, one of m_layouts. The interface reads it, too. */
+    std::atomic<Layout *> m_layout_current = nullptr;
 
     /* Only for the core thread */
     Transform m_trans;            /**< The view on the map */
@@ -195,7 +196,11 @@ class Navit : public QObject, public NavitInterface {
     qint64 m_layout_switch_time = 0; /**< When layout_switch() has checked the position of the sun, in seconds */
     std::optional<bool> m_is_day;    /**< The result of it, empty until there is a position */
 
-    bool m_autozoom_active = false;
+    /* only changed by the core thread, but the interface reads them, too */
+    std::atomic<bool> m_follow_vehicle = true;
+    std::atomic<bool> m_is_tracking = true;
+    std::atomic<bool> m_autozoom_active = false;
+    std::atomic<int> m_orientation;
     int m_autozoom_paused = 0;
 
     mutable std::mutex m_vehicle_state_mutex;

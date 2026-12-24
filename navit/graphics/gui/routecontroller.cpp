@@ -17,7 +17,6 @@ void DestinationReader::read() {
 
 void RouteController::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
-    if (m_reader) disconnect(m_reader.get(), nullptr, this, nullptr);
     m_reader.reset();
     m_navit = navit;
     m_initialized = false;
