@@ -167,6 +167,16 @@ class TestResultsModel : public QObject {
     }
     QStringList names() const { return column(NavitResultsModel::NameRole); }
     int id(int row) const { return value(row, NavitResultsModel::IdRole).toInt(); }
+    /** The router belongs to the other thread */
+    QStringList stops() const {
+        QStringList ret;
+        CoreThread::run(
+            [&] {
+                for (const RouteWaypoint &stop : m_navit->get_route()->destinations()) ret << stop.description;
+            },
+            true);
+        return ret;
+    }
 
     /** Type something, and wait until the search has begun */
     void type(const QString &text) {
@@ -487,7 +497,7 @@ class TestResultsModel : public QObject {
         m_finder->answer(shops({"Boots"}, 10));
         QTest::mouseRelease(window.get(), Qt::LeftButton, {}, button);
         QTRY_COMPARE(m_gui.destinationCount(), 1);
-        QCOMPARE(m_navit->get_route()->destinations().back().description, "Texaco, Near Western Avenue, Cardiff");
+        QCOMPARE(stops().back(), "Texaco, Near Western Avenue, Cardiff");
         QTRY_COMPARE(names(), QStringList{"Boots"});
         QCOMPARE(requested.size(), 1);
         m_navit->set_destination(nullptr, nullptr, 0);
@@ -887,11 +897,6 @@ class TestResultsModel : public QObject {
 
     void showsRoutesAndStops() {
         find("t", shops({"Tesco", "Tesla"}));
-        const auto stops = [this] {
-            QStringList ret;
-            for (const RouteWaypoint &stop : m_navit->get_route()->destinations()) ret << stop.description;
-            return ret;
-        };
         m_model->navigate(id(1));
         QTRY_COMPARE(stops(), QStringList{"Tesla, Near Western Avenue, Cardiff"});
         m_model->addStop(id(0));

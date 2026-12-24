@@ -520,7 +520,8 @@ class TestGui : public QObject {
             QTRY_COMPARE(m_gui.destinationCount(), 1);
             QVERIFY(!sheet->isVisible());
             QCOMPARE(tapped.size(), 0); /* the map behind the button got nothing */
-            const RouteWaypoint destination = m_navit->get_route()->destinations()[0];
+            RouteWaypoint destination;
+            CoreThread::run([&] { destination = m_navit->get_route()->destinations()[0]; }, true);
             QCOMPARE(QPoint(destination.point.x, destination.point.y), selected);
             QTRY_COMPARE(m_layout->state(), "routeOverview");
             m_navit->set_destination(nullptr, nullptr, 0);
@@ -942,7 +943,11 @@ class TestGui : public QObject {
         };
         const auto stops = [&] {
             QStringList ret;
-            for (const RouteWaypoint &stop : m_navit->get_route()->destinations()) ret << stop.description;
+            CoreThread::run(
+                [&] {
+                    for (const RouteWaypoint &stop : m_navit->get_route()->destinations()) ret << stop.description;
+                },
+                true);
             return ret;
         };
         const auto click = [&](const char *name) {
