@@ -42,7 +42,8 @@ void NavigationReader::read() {
     if (const Router *router = m_navit.get_route()) {
         const RouteState state = router->state();
         const bool isEmpty = state.route->segments.empty();
-        ret.routeLost = state.status == RouteStatus::NotFound && (isEmpty || state.lost);
+        /* also while another one is calculated, the last one is still of no use then */
+        ret.routeLost = state.lost || (state.status == RouteStatus::NotFound && isEmpty);
         if (!isEmpty && !ret.routeLost) {
             ret.distance = state.progress.remainingDistance;
             ret.seconds = state.progress.remainingTime / 10;

@@ -5,6 +5,7 @@
 #include <QSignalSpy>
 #include <QThreadPool>
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -494,8 +495,8 @@ class TestMapSwap : public QObject {
         stopToDrive();
     }
 
-    /** The routes that are shown don't exist any more without their streets, and the driver has to know that */
-    void hasNoRouteWithoutTheStreets() {
+    /** Without the streets there is no other route than the current one, and the driver has to know that */
+    void hasNoOtherRouteWithoutTheStreets() {
         use({copyOf("map.bin", "binfile"), copyOf("roads.txt", "textfile")});
         QVERIFY(m_navit->setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
@@ -513,8 +514,13 @@ class TestMapSwap : public QObject {
         QCOMPARE(alternatives.rowCount(), 3); /* the route stays until something else is wanted */
         m_navit->setAvoided(RoadKind::Motorway, true);
         QTRY_COMPARE(m_navit->get_route()->state().status, RouteStatus::NotFound);
+        QTRY_COMPARE(alternatives.rowCount(), 1);
+        QQuickItem *preview = m_gui.findItem("RoutePreview");
+        QTRY_COMPARE(preview->property("hint").toString(), "No route found on the new maps");
+        end = place(51.5, 2.1);
+        m_navit->set_destination(&end, "Other end", 1);
         QTRY_COMPARE(alternatives.rowCount(), 0);
-        QTRY_COMPARE(m_gui.findItem("RoutePreview")->property("message").toString(), "No route found");
+        QTRY_COMPARE(preview->property("message").toString(), "No route found");
         for (int row = 0; row < 3; row++) alternatives.select(row);
 
         setActive(true);
@@ -556,7 +562,7 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!state->isRouteOutdated(), timeout);
         QTRY_VERIFY(!notice->isVisible());
 
-        /* without a route there are no instructions, until the user switches the map on again */
+        /* the last route stays without its map, also if the driver wants to avoid something else */
         const QQuickItem *instructions = m_gui.findItem("Instructions");
         QTRY_VERIFY(instructions->isVisible() && !state->distance().isEmpty());
         const auto setActive = [&](bool active) {
@@ -566,9 +572,38 @@ class TestMapSwap : public QObject {
         setActive(false);
         QVERIFY(!state->isRouteLost());
         m_navit->setAvoided(RoadKind::Motorway, true);
+        QTRY_VERIFY(state->isRouteOutdated() && notice->isVisible());
+        QVERIFY(!state->isRouteLost() && instructions->isVisible());
+        /* when the vehicle isn't on it any more there are no instructions, until the user switches the map on again */
+        QVERIFY(m_navit->setVehicle("Village"));
+        struct pcoord elsewhere = place(51.503, 1.991);
+        m_navit->set_position(&elsewhere);
         QTRY_VERIFY(state->isRouteLost() && notice->isVisible());
         QVERIFY(!instructions->isVisible() && !state->isRouteOutdated());
         QVERIFY(state->distance().isEmpty() && state->timeLeft().isEmpty() && state->arrivalTime().isEmpty());
+        QVERIFY(m_navit->get_route()->hasPath());
+        /* and they don't come back for a moment during another calculation */
+        Router *router = m_navit->get_route();
+        NavigationReader reader(*m_navit);
+        /* the class belongs to another library that doesn't export it, so its signal is only found by name */
+        QSignalSpy snapshots(&reader, SIGNAL(snapshotRead(NavigationSnapshot)));
+        QVERIFY(snapshots.isValid());
+        std::atomic<int> calculations = 0, results = 0;
+        const auto connection = connect(
+            router, &Router::statusChanged, router,
+            [&](RouteStatus status) {
+                ++(status == RouteStatus::NotFound ? results : calculations);
+                reader.read();
+            },
+            Qt::DirectConnection);
+        m_navit->setAvoided(RoadKind::Toll, true);
+        QTRY_VERIFY(results > 0);
+        CoreThread::run([&] { disconnect(connection); }, true);
+        QVERIFY(calculations > 0);
+        QCOMPARE_GE(snapshots.size(), 2);
+        for (const QVariantList &arguments : std::as_const(snapshots))
+            QVERIFY(arguments[0].value<NavigationSnapshot>().routeLost);
+        m_navit->setAvoided(RoadKind::Toll, false);
         setActive(true);
         QTRY_VERIFY(!state->isRouteLost() && instructions->isVisible());
         QTRY_VERIFY(!state->distance().isEmpty() && !notice->isVisible());
