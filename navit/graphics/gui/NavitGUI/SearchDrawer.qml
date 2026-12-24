@@ -35,12 +35,6 @@ Item {
 
     }
 
-    function navigateToAddress() {
-        searchController.addresses.setAddressAsDestination();
-        closeDrawer();
-        forgetAddress();
-    }
-
     /**
      * Search points of interest around the center of the map, or around the vehicle while it drives
      *
@@ -65,7 +59,7 @@ Item {
     }
     onStateChanged: {
         if (state == "searchOpen")
-            stackView.push(searchResultsComponents);
+            stackView.push(stepsComponent);
         else if (state == "")
             stackView.pop();
     }
@@ -96,13 +90,8 @@ Item {
             }
 
             PropertyChanges {
-                target: headerContainer
-                height: Theme.touchSize * 2 + Theme.spacing
-            }
-
-            PropertyChanges {
-                target: addressWrapper
-                visible: true
+                target: contentWrapper
+                anchors.topMargin: Theme.spacing
             }
 
         },
@@ -281,20 +270,6 @@ Item {
 
                 }
 
-                // The next step is to type something, so that there is nothing else to do with it while driving
-                ThemeButton {
-                    readonly property string place: searchController.addresses.street || searchController.addresses.town
-
-                    visible: __root.driving.reduced && __root.state === "searchOpen" && place !== "" && stackView.currentItem !== null && stackView.currentItem.count === 0
-                    primary: true
-                    text: qsTr("Navigate to %1").arg(place)
-                    anchors.top: stackView.top
-                    anchors.left: stackView.left
-                    anchors.right: stackView.right
-                    anchors.margins: Theme.spacing
-                    onClicked: __root.navigateToAddress()
-                }
-
                 // There is always space for it while driving, so that nothing moves when more is found
                 DrivingNotice {
                     id: notice
@@ -380,9 +355,6 @@ Item {
                             onPressed: {
                                 __root.state = "searchOpen";
                                 __root.openSearch();
-                                stackView.push(searchResultsComponents, {
-                                    "results": searchController.addresses
-                                });
                             }
 
                             Binding {
@@ -486,93 +458,6 @@ Item {
 
                 }
 
-                Item {
-                    id: addressWrapper
-
-                    width: parent.width
-                    height: Theme.touchSize
-                    visible: false
-                    anchors.topMargin: Theme.spacing
-                    anchors.top: searchWrapper.bottom
-
-                    SearchDrawerBreadcrumbs {
-                        id: breadcrumbs
-
-                        // the next step is to type something else
-                        enabled: !__root.driving.reduced
-                        reduced: __root.driving.reduced
-                        anchors.rightMargin: Theme.spacing
-                        anchors.right: viewAddress.left
-                        anchors.bottom: parent.bottom
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        country: searchController.addresses.country
-                        town: searchController.addresses.town
-                        street: searchController.addresses.street
-                        house: searchController.addresses.house
-                        onCountryClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchCountry;
-                        }
-                        onTownClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchTown;
-                        }
-                        onStreetClicked: {
-                            searchController.addresses.currentSearchType = NavitSearchModel.SearchStreet;
-                        }
-                        onHouseClicked: {
-                        }
-                    }
-
-                    ThemeButton {
-                        id: viewAddress
-
-                        anchors.rightMargin: Theme.spacing
-                        anchors.right: addressMenu.left
-                        visible: searchController.addresses.town
-                        icon: "assets/ionicons/md-arrow-forward.svg"
-                        onClicked: __root.navigateToAddress()
-                    }
-
-                    ThemeButton {
-                        id: addressMenu
-
-                        anchors.right: parent.right
-                        icon: "assets/ionicons/md-more.svg"
-                        // a finger has no cursor
-                        onClicked: contextMenu.popup(addressMenu, 0, height)
-
-                        SearchDrawerContextMenu {
-                            id: contextMenu
-
-                            reduced: __root.driving.reduced
-                            onItemClicked: (action) => {
-                                switch (action) {
-                                case "addBookmark":
-                                    searchController.addresses.addAddressAsBookmark();
-                                    break;
-                                case "setPosition":
-                                    searchController.addresses.setAddressAsPosition();
-                                    break;
-                                case "addStop":
-                                    searchController.addresses.addAddressStop();
-                                    break;
-                                case "setDestination":
-                                    searchController.addresses.setAddressAsDestination();
-                                    break;
-                                case "view":
-                                    // this closes it already
-                                    searchController.addresses.viewAddressOnMap();
-                                    return ;
-                                }
-                                __root.closeDrawer();
-                                __root.forgetAddress();
-                            }
-                        }
-
-                    }
-
-                }
-
             }
 
         }
@@ -593,26 +478,31 @@ Item {
     }
 
     Component {
+        id: stepsComponent
+
+        SearchSteps {
+            boxRadius: contentRect.radius / 2
+            addresses: searchController.addresses
+            driving: __root.driving
+            onFinished: {
+                __root.closeDrawer();
+                __root.forgetAddress();
+            }
+        }
+
+    }
+
+    Component {
         id: searchResultsComponents
 
         SearchDrawerSearchResults {
             boxRadius: contentRect.radius / 2
             reduced: __root.driving.reduced
             onItemClicked: (index) => {
-                if (__root.state == "poiView") {
-                    searchController.pois.setAsDestination(index);
-                } else if (__root.state == "searchOpen") {
-                    // nothing can be typed for the next step while driving, the route is shown at once then
-                    if (!__root.driving.reduced || !searchController.addresses.setAsDestination(index))
-                        searchController.addresses.select(index);
-
-                }
+                searchController.pois.setAsDestination(index);
             }
             onViewRequested: (index) => {
-                if (__root.state == "poiView")
-                    searchController.pois.viewOnMap(index);
-                else
-                    searchController.addresses.viewResultOnMap(index);
+                searchController.pois.viewOnMap(index);
             }
         }
 

@@ -180,6 +180,7 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerMain.qml
     SearchDrawerSearchResults.qml
     SearchPlacesList.qml
+    SearchSteps.qml
     SpeedGauge.qml
     StreetLabel.qml
     Theme.qml
