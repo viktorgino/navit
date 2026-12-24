@@ -243,6 +243,8 @@ class TestPackageIndex : public QObject {
     }
     void init() { takeLog(); }
     void cleanup() { QVERIFY(!m_index->failed()); }
+    /** Otherwise Qt writes at the very end that it unloads the plugins, and loses the data of the main thread by it */
+    void cleanupTestCase() { QLoggingCategory::setFilterRules(QString()); }
 
 #pragma region Results
 
