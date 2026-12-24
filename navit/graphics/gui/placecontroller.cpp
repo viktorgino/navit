@@ -1,12 +1,26 @@
 #include "placecontroller.h"
 
-#include <QClipboard>
-#include <QGuiApplication>
+#include <algorithm>
+#include <utility>
 
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QGuiApplication>
+#include <QUrl>
+#include <QVariantMap>
+
+#include "core/geometry.h"
 #include "core/map_transform.h"
+#include "core/place_texts.h"
+#include "externalprograms.h"
+#include "navithelper.h"
 
 /** In ms. The user has to see that something happens, an address usually takes less than 200 ms. */
 static constexpr int max_label_time = 1000;
+/** In ms, like in the lists of places */
+static constexpr int distance_interval = 5000;
+/** More doesn't fit on any screen */
+static constexpr int max_text_length = 200;
 
 PlaceController::PlaceController(QObject *parent) : QObject(parent) {
     m_label_timer.setSingleShot(true);
@@ -15,6 +29,9 @@ PlaceController::PlaceController(QObject *parent) : QObject(parent) {
     connect(&m_service, &SearchService::addressFound, this, [this](const Address &address) {
         showAddress(address.toString());
     });
+    connect(&m_details_service, &SearchService::detailsFound, this, &PlaceController::showDetails);
+    m_distance_timer.setInterval(distance_interval);
+    connect(&m_distance_timer, &QTimer::timeout, this, &PlaceController::updateDistance);
 }
 
 void PlaceController::setNavit(NavitController *navit) {
@@ -26,6 +43,8 @@ void PlaceController::setNavit(NavitController *navit) {
         /* the last maps may not have the address, and shouldn't be used any longer */
         connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, [this] {
             if (m_searching) search();
+            /* what is shown already stays */
+            if (m_details_service.isRunning()) findDetails();
         });
     }
     emit navitChanged();
@@ -42,33 +61,157 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
     m_place = {{coordinate.x(), coordinate.y()}, projection_mg};
     const GeoCoord geo = to_geo(m_place.pro, m_place.point);
     m_position = QString("%1, %2").arg(geo.lat, 0, 'f', 5).arg(geo.lng, 0, 'f', 5);
-    m_name = name;
-    m_searching = name.isEmpty();
+    m_name = clean_text(name);
+    m_searching = m_name.isEmpty();
     emit placeChanged();
     emit addressChanged();
+    updateDistance();
+    m_distance_timer.start();
     if (m_searching) search();
+    findDetails();
+    setDescribedLater(m_details_service.isRunning());
 }
 
-void PlaceController::describe(const QString &title, const QString &detail) {
-    if (m_position.isEmpty() || (m_title == title && m_detail == detail)) return;
-    m_title = title;
-    m_detail = detail;
+void PlaceController::describe(const FoundPlace &place) {
+    /* a position has nothing but its address */
+    if (m_position.isEmpty() || place.kind == FoundPlace::Kind::Coordinates) return;
+    m_found = place;
     emit addressChanged();
+    findDetails();
+    setDescribedLater(place.kind == FoundPlace::Kind::Saved && m_details_service.isRunning());
 }
+
+void PlaceController::setDescribedLater(bool is_later) {
+    if (std::exchange(m_described_later, is_later) != is_later) emit describedLaterChanged();
+}
+
+/* All of these texts are from the map */
+QString PlaceController::title() const {
+    return m_found ? clean_text(place_name(*m_found), max_text_length) : QString();
+}
+QString PlaceController::kind() const {
+    return m_found ? clean_text(place_kind(*m_found), max_text_length) : QString();
+}
+QString PlaceController::where() const {
+    return m_found ? clean_text(place_where(*m_found), max_text_length) : QString();
+}
+
+void PlaceController::updateDistance() {
+    const std::optional<MapCoord> vehicle =
+        m_navit && !m_position.isEmpty() ? NavitHelper::vehiclePlace(m_navit->getNavit()) : std::nullopt;
+    const QString distance =
+        vehicle
+            ? NavitHelper::distanceText(m_navit->getNavit(), map_distance(projection_mg, vehicle->point, m_place.point))
+            : QString();
+    if (std::exchange(m_distance, distance) != distance) emit distanceChanged();
+}
+
+#pragma region Details
+
+/** A town, a street or a house has none. There can be something else with the same name at its position. */
+void PlaceController::findDetails() {
+    m_details_service.cancel();
+    const bool may_be_poi =
+        !m_found || m_found->kind == FoundPlace::Kind::Poi || m_found->kind == FoundPlace::Kind::Saved;
+    if (!m_navit || m_name.isEmpty() || !may_be_poi) return;
+    std::vector<Map> maps = m_navit->getNavit().getMaps().maps(MapUse::Search);
+    PlaceDetailsRequest request{
+        .ref = m_found && m_found->kind == FoundPlace::Kind::Poi ? m_found->ref : PlaceRef(),
+        .position = to_geo(m_place.pro, m_place.point),
+        .name = m_name};
+    if (can_have_details(maps, request)) m_details_service.findDetails(std::move(maps), std::move(request));
+}
+
+void PlaceController::showDetails(const PlaceDetails &details) {
+    /* the name was tapped on the map, or it is a favourite */
+    if (details.place && (!m_found || m_found->kind == FoundPlace::Kind::Saved)) {
+        m_found = details.place;
+        emit addressChanged();
+    }
+    const QString tag = m_found ? m_found->tag : QString();
+    const std::vector<DetailLine> lines = detail_lines(tag, details.details);
+    if (lines.empty()) return;
+    findPrograms();
+    const auto name_of = [](DetailLine::Kind kind) {
+        switch (kind) {
+            case DetailLine::Kind::Private:
+                return "private";
+            case DetailLine::Kind::Connector:
+                return "connector";
+            case DetailLine::Kind::Hours:
+                return "hours";
+            case DetailLine::Kind::Fee:
+                return "fee";
+            case DetailLine::Kind::Customers:
+                return "customers";
+            case DetailLine::Kind::Phone:
+                return "phone";
+            case DetailLine::Kind::Website:
+                return "website";
+            case DetailLine::Kind::Wheelchair:
+                return "wheelchair";
+            case DetailLine::Kind::Capacity:
+                return "capacity";
+        }
+        return "";
+    };
+    /* they can come twice, if the maps have changed in the last moment */
+    QVariantList all;
+    for (const DetailLine &line : lines)
+        all << QVariantMap{{"kind", name_of(line.kind)}, {"text", line.text}, {"target", line.target}};
+    m_details = std::move(all);
+    m_summary = detail_summary(tag, details.details);
+    emit detailsChanged();
+}
+
+/** Only once, a new program is found after the next start */
+void PlaceController::findPrograms() {
+    if (std::exchange(m_knows_programs, true) || !ExternalPrograms::canShow()) return;
+    m_pool.start([this] {
+        const bool can_call = ExternalPrograms::exist("tel"), can_browse = ExternalPrograms::exist("https");
+        QMetaObject::invokeMethod(
+            this, [this, can_call, can_browse] { setPrograms(can_call, can_browse); }, Qt::QueuedConnection);
+    });
+}
+
+void PlaceController::setPrograms(bool can_call, bool can_browse) {
+    m_knows_programs = true;
+    m_can_call = can_call;
+    m_can_browse = can_browse;
+    emit programsChanged();
+}
+
+void PlaceController::open(const QString &target) const {
+    const bool is_shown = std::ranges::any_of(
+        m_details, [&](const QVariant &line) { return line.toMap().value("target").toString() == target; });
+    const QUrl url(target, QUrl::StrictMode);
+    const bool is_website = url.scheme() == "https" || url.scheme() == "http";
+    if (is_shown && url.isValid() && (is_website ? m_can_browse : url.scheme() == "tel" && m_can_call))
+        QDesktopServices::openUrl(url);
+}
+
+#pragma endregion
 
 void PlaceController::clear() {
     m_service.cancel();
+    m_details_service.cancel();
     m_label_timer.stop();
+    m_distance_timer.stop();
     if (m_position.isEmpty()) return;
     m_place = {};
     m_position.clear();
     m_name.clear();
     m_address.clear();
-    m_title.clear();
-    m_detail.clear();
+    m_found.reset();
     m_searching = false;
+    setDescribedLater(false);
+    const bool had_details = !m_details.isEmpty();
+    m_details.clear();
+    m_summary.clear();
     emit placeChanged();
     emit addressChanged();
+    if (had_details) emit detailsChanged();
+    updateDistance();
 }
 
 void PlaceController::search() { m_service.findAddress(m_navit->getNavit().getMaps().maps(MapUse::Search), m_place); }

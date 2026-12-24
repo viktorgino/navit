@@ -621,9 +621,9 @@ void NavitResultsModel::open(int id) {
     const std::optional<QPoint> point = point_of(row->place->position);
     if (!point) return;
     if (row->place->kind == FoundPlace::Kind::Coordinates)
-        emit placeRequested(*point, {}, {}, {}); /* the card looks for the address then */
+        emit placeRequested(*point, {}, *row->place); /* the card looks for the address then */
     else
-        emit placeRequested(*point, place_label(*row->place), row->name, row->detail);
+        emit placeRequested(*point, place_label(*row->place), *row->place);
 }
 
 void NavitResultsModel::openCategory() {

@@ -284,8 +284,9 @@ class TestSearchField : public QObject {
         QCOMPARE(m_layout->state(), "");
         QVERIFY(!m_field->hasActiveFocus());
         QCOMPARE(m_place->title(), "Neudorf 12");
-        QCOMPARE(m_place->detail(), "Village \u00b7 Sample County");
-        QVERIFY(findText("Neudorf 12") && findText(m_place->detail()) && findText(m_place->position()));
+        QCOMPARE(m_place->kind(), "Village");
+        QCOMPARE(m_place->where(), "Sample County");
+        QVERIFY(findText("Neudorf 12") && findText("Sample County") && findText(m_place->position()));
         const auto to_geo_place = [this] {
             return to_geo(projection_mg, {m_place->coordinate().x(), m_place->coordinate().y()});
         };
@@ -459,7 +460,9 @@ class TestSearchField : public QObject {
         QTest::keyClick(m_gui.window, Qt::Key_Return);
         QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
         QTEST(m_place->title(), "title");
-        QTEST(m_place->detail(), "detail");
+        QStringList detail{m_place->kind(), m_place->where()};
+        detail.removeAll(QString());
+        QTEST(detail.join(" \u00b7 "), "detail");
         QTRY_VERIFY(!m_place->isSearching());
         QTEST(m_place->label(), "label");
     }
@@ -514,7 +517,8 @@ class TestSearchField : public QObject {
         clickRow(qPrintable(name));
         QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
         QCOMPARE(m_place->title(), name);
-        QCOMPARE(m_place->detail(), "Petrol station \u00b7 Near Long Road, Neustadt");
+        QCOMPARE(m_place->kind(), "Petrol station");
+        QCOMPARE(m_place->where(), "Near Long Road, Neustadt");
         QCOMPARE(m_gui.destinationCount(), 0);
         QTRY_VERIFY(!m_drawer->isVisible());
         clickButton("md-arrow-back.svg");

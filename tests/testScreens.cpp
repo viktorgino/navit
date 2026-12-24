@@ -25,6 +25,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
+#include "indexed_package.h"
 
 /** Animations only move when the test wants it, so that nobody has to wait for them */
 class ManualAnimations : public QAnimationDriver {
@@ -237,8 +238,9 @@ class TestScreens : public QObject {
         if (is_text && !shown.isEmpty()) {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
-            /* what is in a list can have any length */
-            if (!isInList(item)) QVERIFY2(!item->property("truncated").toBool(), describe(item));
+            /* what is in a list can have any length, and so can the opening hours: a tap shows all of them */
+            if (!isInList(item) && item->objectName() != "summaryLine")
+                QVERIFY2(!item->property("truncated").toBool(), describe(item));
         }
         if (is_text || is_icon) {
             const QColor color = item->property("color").value<QColor>();
@@ -672,6 +674,96 @@ class TestScreens : public QObject {
         show("place-navigation");
         m_gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+    }
+
+    /** What the map knows about a place, in both forms of the sheet */
+    void placeDetails_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    void placeDetails() {
+        QFETCH(bool, german);
+        German translator({"PlaceSheet", "PlaceDetails"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+            m_gui.engine->retranslate();
+        }
+        const MapCollection maps = m_gui.navit->getMaps();
+        auto *state = m_layout->findChild<DrivingState *>();
+        const auto finished = qScopeGuard([&] {
+            m_gui.navit->setMaps(maps);
+            state->setRestrictions({.enabled = false});
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            Translations::load(QStringLiteral("C"));
+            m_gui.engine->retranslate();
+        });
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](const char *tag, const char *name, const QStringList &values) {
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.tag = tag;
+            row.names = {name};
+            row.street = "Hafenweg";
+            row.town = "Alphastadt";
+            row.position = {.lat = 48.1004, .lng = 11.502};
+            MemoryPlaceIndex::Entry &entry = index->add(std::move(row));
+            for (const QString &value : values) {
+                entry.details.push_back(
+                    {.poi = entry.row.id, .key = value.section('=', 0, 0), .value = value.section('=', 1)});
+            }
+        };
+        add("shop=supermarket", "Alpha Market",
+            {"opening_hours=Mo-Sa 07:00-22:00; Su,PH 10:00-16:00; Dec 25 off; Dec 24,31 07:00-18:00",
+             "phone=+49 89 12345678", "website=https://www.alpha.example/stores/alphastadt-hafenweg?utm_source=map",
+             "wheelchair=yes"});
+        add("amenity=charging_station", "Alpha Charge",
+            {"socket:type2=4", "socket:type2:output=22 kW", "socket:type2_combo=2", "socket:type2_combo:output=150 kW",
+             "socket:chademo=1", "socket:chademo:output=50 kW", "fee=yes", "access=customers", "capacity=7",
+             "opening_hours=24/7", "phone=+49 800 123456; +49 89 87654321", "website=alpha-charge.example",
+             "wheelchair=limited"});
+        std::vector<Map> all(maps.all().begin(), maps.all().end());
+        all.push_back(IndexedPackage::of(index, {{{.lat = 48, .lng = 11}, {.lat = 49, .lng = 12}}}));
+        m_gui.navit->setMaps(MapCollection(std::move(all)));
+        m_layout->findChild<PlaceController *>()->setPrograms(true, true);
+        finishAnimations();
+
+        QQuickItem *sheet = item("PlaceSheet");
+        const auto show_place = [&](const char *name) {
+            show(qPrintable(QString("details-") + name + (german ? "-german" : "")), sheet);
+        };
+        openPlace(48.1004, 11.502, "Alpha Market");
+        QTRY_VERIFY(sheet->findChild<QQuickItem *>("detailsArea")->isVisible());
+        show_place("shop");
+        if (QTest::currentTestFailed()) return;
+        openPlace(48.1004, 11.502, "Alpha Charge");
+        QTRY_VERIFY(sheet->findChild<QQuickItem *>("detailsArea")->isVisible());
+        show_place("charger");
+        if (QTest::currentTestFailed()) return;
+        m_gui.click(sheet->findChild<QQuickItem *>("detailsArea"));
+        finishAnimations();
+        show_place("charger-open");
+        if (QTest::currentTestFailed()) return;
+        openPlace(48.1004, 11.502, "Alpha Market");
+        QTRY_VERIFY(sheet->findChild<QQuickItem *>("detailsArea")->isVisible());
+        m_gui.click(sheet->findChild<QQuickItem *>("detailsArea"));
+        finishAnimations();
+        show_place("shop-open");
+        if (QTest::currentTestFailed()) return;
+        sheet->setProperty("website", "https://www.alpha.example/stores/alphastadt-hafenweg?utm_source=map");
+        finishAnimations();
+        show_place("website");
+        if (QTest::currentTestFailed()) return;
+
+        QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        finishAnimations();
+        QVERIFY(!sheet->findChild<QQuickItem *>("placeDetails")->isVisible());
+        show_place("driving");
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** Wherever the place is, its pin can be seen next to the sheet */

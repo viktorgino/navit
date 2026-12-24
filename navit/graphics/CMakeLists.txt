@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/externalprograms.h
+    gui/externalprograms.cpp
     gui/drivingstate.h
     gui/drivingstate.cpp
     gui/icon.h
@@ -168,6 +170,7 @@ set(NAVIT_GUI_QML_FILES
     MapPin.qml
     MapView2D.qml
     MenuDrawer.qml
+    PlaceDetails.qml
     PlaceRow.qml
     PlaceSheet.qml
     PlainText.qml

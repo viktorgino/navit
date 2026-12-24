@@ -221,7 +221,14 @@ void NavitPOIModel::addStop(int index) {
 void NavitPOIModel::viewOnMap(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi), name(poi), detail(poi));
+    /* the one of a binfile has no reference, but a name and an address */
+    FoundPlace place{
+        .kind = FoundPlace::Kind::Poi, .ref = poi.ref, .item = poi.type, .tag = poi.tag, .name = name(poi)};
+    place.address.district = poi.address.district;
+    place.address.town = poi.address.town;
+    place.context = place.address.toString();
+    place.address = poi.address;
+    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi), place);
 }
 
 void NavitPOIModel::reset() {

@@ -2553,6 +2553,9 @@ msgstr "Speichern"
 msgid "Saved"
 msgstr "Gespeichert"
 
+msgid "Open website"
+msgstr "Website öffnen"
+
 msgid "Copy coordinates"
 msgstr "Koordinaten kopieren"
 
@@ -3092,6 +3095,68 @@ msgstr "Aussichtspunkt"
 
 msgid "Zoo"
 msgstr "Zoo"
+
+msgid "%1 kW"
+msgstr "%1 kW"
+
+msgid "Fee"
+msgstr "Kostenpflichtig"
+
+msgid "Free"
+msgstr "Kostenlos"
+
+msgid "Fee: %1"
+msgstr "Gebühr: %1"
+
+msgid "Customers only"
+msgstr "Nur für Kunden"
+
+msgid "Private"
+msgstr "Privat"
+
+msgid "Permit holders only"
+msgstr "Nur mit Berechtigung"
+
+msgid "Only for disabled people"
+msgstr "Nur für Menschen mit Behinderung"
+
+msgid "Coaches only"
+msgstr "Nur für Reisebusse"
+
+msgid "Wheelchair accessible"
+msgstr "Rollstuhlgerecht"
+
+msgid "Limited wheelchair access"
+msgstr "Eingeschränkt rollstuhlgerecht"
+
+msgid "Not wheelchair accessible"
+msgstr "Nicht rollstuhlgerecht"
+
+msgid "CCS Type 1"
+msgstr "CCS Typ 1"
+
+msgid "Type 2"
+msgstr "Typ 2"
+
+msgid "Type 2 cable"
+msgstr "Typ 2 mit Kabel"
+
+msgid "Type 1"
+msgstr "Typ 1"
+
+msgid "Type 1 cable"
+msgstr "Typ 1 mit Kabel"
+
+msgid "Type 3C"
+msgstr "Typ 3C"
+
+msgid "CEE blue"
+msgstr "CEE blau"
+
+msgid "%1 place"
+msgid_plural "%1 places"
+msgstr[0] "%1 Platz"
+msgstr[1] "%1 Plätze"
 
 msgid "Shop"
 msgstr "Geschäft"

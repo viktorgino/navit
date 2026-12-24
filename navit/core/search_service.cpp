@@ -108,6 +108,15 @@ void SearchService::searchText(std::vector<Map> maps, TextRequest request) {
         [this](const QList<PlaceResults> &result) { emit placesFound(result.first()); });
 }
 
+void SearchService::findDetails(std::vector<Map> maps, PlaceDetailsRequest request) {
+    start<PlaceDetails>(
+        [maps = std::move(maps), request = std::move(request)](
+            const std::function<void(PlaceDetails)> &found, const SearchProgress &, const std::atomic<bool> &canceled) {
+            found(find_place_details(maps, request, &canceled));
+        },
+        [this](const QList<PlaceDetails> &result) { emit detailsFound(result.first()); });
+}
+
 void SearchService::prepareText(std::vector<Map> maps) {
     start<PlaceResults>(
         [search = m_text_search, maps = std::move(maps)](

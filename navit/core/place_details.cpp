@@ -1,0 +1,539 @@
+#include "core/place_details.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include <QLatin1StringView>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QStringList>
+#include <QUrl>
+
+#include "core/place_questions.h"
+#include "core/place_texts.h"
+#include "core/region_package.h"
+#include "core/text_normaliser.h"
+#include "core/translations.h"
+
+using Translations::translate;
+using Kind = DetailLine::Kind;
+
+namespace {
+
+/** Marks a text that is translated later, for xgettext */
+constexpr const char *_n(const char *text) { return text; }
+
+const QString separator = QStringLiteral(" \u00b7 ");
+
+/** All kinds of them, for a regular expression */
+constexpr const char *dashes = "\u2010-\u2015-";
+
+QString value_of(std::span<const PlaceIndex::Detail> details, QLatin1StringView key) {
+    const auto found = std::ranges::find(details, key, &PlaceIndex::Detail::key);
+    return found == details.end() ? QString() : found->value;
+}
+
+/** Nobody chooses these because of their opening hours */
+bool is_for_cars(const QString &tag) {
+    return tag == QLatin1StringView("amenity=parking") || tag == QLatin1StringView("amenity=charging_station");
+}
+
+struct Restriction {
+    QLatin1StringView access;
+    const char *title;
+};
+/* The same as private_access of the package, which are the places that aren't in the lists of what is nearby */
+constexpr std::array restrictions = {
+    Restriction{QLatin1StringView("private"), _n("Private")},
+    Restriction{QLatin1StringView("no"), _n("Private")},
+    Restriction{QLatin1StringView("residents"), _n("Private")},
+    Restriction{QLatin1StringView("employee"), _n("Private")},
+    Restriction{QLatin1StringView("employees"), _n("Private")},
+    Restriction{QLatin1StringView("staff"), _n("Private")},
+    Restriction{QLatin1StringView("members"), _n("Private")},
+    Restriction{QLatin1StringView("delivery"), _n("Private")},
+    Restriction{QLatin1StringView("emergency"), _n("Private")},
+    Restriction{QLatin1StringView("official"), _n("Private")},
+    Restriction{QLatin1StringView("restricted"), _n("Private")},
+    Restriction{QLatin1StringView("permit"), _n("Permit holders only")},
+    Restriction{QLatin1StringView("disabled"), _n("Only for disabled people")},
+    Restriction{QLatin1StringView("coach"), _n("Coaches only")},
+    Restriction{QLatin1StringView("tourist_bus"), _n("Coaches only")},
+};
+
+QString restriction_text(const QString &access) {
+    const auto found = std::ranges::find(restrictions, access.trimmed().toLower(), &Restriction::access);
+    return found == restrictions.end() ? QString() : translate(found->title);
+}
+
+#pragma region Connectors
+
+struct Socket {
+    QLatin1StringView key; /**< After `socket:` */
+    const char *name;      /**< Most are the same in all languages */
+};
+/* OpenStreetMap has two keys for CCS, a place with both has them only once. All others stay different: a car needs its
+ * own cable for "Type 2", and the CCS of Tesla isn't for all cars. */
+constexpr std::array sockets = {
+    Socket{QLatin1StringView("type2_combo"), "CCS"},
+    Socket{QLatin1StringView("ccs"), "CCS"},
+    Socket{QLatin1StringView("type1_combo"), _n("CCS Type 1")},
+    Socket{QLatin1StringView("tesla_supercharger_ccs"), "Tesla CCS"},
+    Socket{QLatin1StringView("tesla_supercharger"), "Tesla"},
+    Socket{QLatin1StringView("tesla_destination"), "Tesla Destination"},
+    Socket{QLatin1StringView("nacs"), "NACS"},
+    Socket{QLatin1StringView("chademo"), "CHAdeMO"},
+    Socket{QLatin1StringView("type2"), _n("Type 2")},
+    Socket{QLatin1StringView("type2_cable"), _n("Type 2 cable")},
+    Socket{QLatin1StringView("type1"), _n("Type 1")},
+    Socket{QLatin1StringView("type1_cable"), _n("Type 1 cable")},
+    Socket{QLatin1StringView("type3c"), _n("Type 3C")},
+    Socket{QLatin1StringView("bs1363"), "BS 1363"},
+    Socket{QLatin1StringView("schuko"), "Schuko"},
+    Socket{QLatin1StringView("cee_blue"), _n("CEE blue")},
+};
+
+/** @return Nothing for `yes`, a list or what isn't a number between 1 and the maximum */
+std::optional<int> read_number(const QString &value, int maximum) {
+    bool is_number = false;
+    const int ret = value.trimmed().toInt(&is_number);
+    return is_number && ret >= 1 && ret <= maximum ? std::optional(ret) : std::nullopt;
+}
+
+/** @brief The connectors of one socket. The numbers and the powers can be lists, `6;4` of `350 kW;40 kW`. */
+std::vector<Connector> read_socket(const QString &name, const QString &count_value, const QString &power_value) {
+    const QStringList counts = count_value.split(u';', Qt::SkipEmptyParts);
+    const QStringList powers = power_value.split(u';', Qt::SkipEmptyParts);
+    const auto is_none = [](const QString &count) {
+        return count.trimmed() == QLatin1StringView("0") || count.trimmed() == QLatin1StringView("no");
+    };
+    std::vector<Connector> ret;
+    if (!counts.isEmpty() && std::ranges::all_of(counts, is_none)) return ret;
+    const qsizetype size = std::clamp<qsizetype>(powers.size(), 1, 4);
+    for (qsizetype i = 0; i < size; i++) {
+        Connector connector{.name = name, .count = {}, .power = read_power(powers.value(i))};
+        /* it isn't known which ones they are otherwise */
+        if (counts.size() == size) {
+            if (is_none(counts[i])) continue;
+            connector.count = read_number(counts[i], 999);
+        }
+        /* several groups can have the same power */
+        const auto same = std::ranges::find(ret, connector.power, &Connector::power);
+        if (same == ret.end())
+            ret.push_back(std::move(connector));
+        else
+            same->count =
+                same->count && connector.count ? std::optional(*same->count + *connector.count) : std::nullopt;
+    }
+    return ret;
+}
+
+/** Add the ones of a socket. The place may have them already, with the other key for the same plug. */
+void add_connectors(std::vector<Connector> &connectors, const std::vector<Connector> &added) {
+    const std::size_t others = connectors.size();
+    for (const Connector &connector : added) {
+        const auto end = connectors.begin() + static_cast<std::ptrdiff_t>(others);
+        const auto same = std::find_if(connectors.begin(), end, [&](const Connector &other) {
+            return other.name == connector.name &&
+                   (!other.power || !connector.power || *other.power == *connector.power);
+        });
+        if (same == end) {
+            connectors.push_back(connector);
+            continue;
+        }
+        if (!same->power) same->power = connector.power;
+        same->count = std::max(same->count, connector.count);
+    }
+}
+
+/** For numbers. There is no language as long as the texts are English, which would be one without groups of digits. */
+QLocale number_locale() {
+    const QLocale ret(Translations::language());
+    return ret.language() == QLocale::C ? QLocale(QLocale::English) : ret;
+}
+
+QString power_text(double power) {
+    const QLocale locale = number_locale();
+    return translate("%1 kW").arg(locale.toString(power, 'f', power == std::floor(power) ? 0 : 1));
+}
+
+QString connector_text(const Connector &connector) {
+    return connector.power ? connector.name + u' ' + power_text(*connector.power) : connector.name;
+}
+
+#pragma endregion
+
+/** @return Empty if the text says nothing, like `unknown` or `?` */
+QString known_text(const QString &value) {
+    const QString text = clean_text(value);
+    const bool has_words = std::ranges::any_of(text.toUcs4(), [](uint c) { return QChar::isLetterOrNumber(c); });
+    return has_words && text.compare(QLatin1StringView("unknown"), Qt::CaseInsensitive) != 0 ? text : QString();
+}
+
+QString fee_text(const QString &value) {
+    const QString text = known_text(value);
+    if (text.isEmpty()) return {};
+    if (text.compare(QLatin1StringView("yes"), Qt::CaseInsensitive) == 0) return translate("Fee");
+    if (text.compare(QLatin1StringView("no"), Qt::CaseInsensitive) == 0) return translate("Free");
+    return translate("Fee: %1").arg(text);
+}
+
+QString wheelchair_text(const QString &value) {
+    if (value == QLatin1StringView("yes") || value == QLatin1StringView("designated"))
+        return translate("Wheelchair accessible");
+    if (value == QLatin1StringView("limited")) return translate("Limited wheelchair access");
+    if (value == QLatin1StringView("no")) return translate("Not wheelchair accessible");
+    return {};
+}
+
+/** The text of OpenStreetMap. A space after each rule, so that the lines are broken there. */
+QString hours_text(const QString &value) {
+    static const QRegularExpression rule_end(QStringLiteral("\\s*;\\s*"));
+    return known_text(value).replace(rule_end, QStringLiteral("; ")).trimmed();
+}
+
+/** A label with a name at the beginning, like `Smith, Jones & Co, High Street 5, Cardiff`. All as normalised words. */
+struct NameInLabel {
+    QString name;
+    QString address; /**< What follows */
+};
+
+QString words_of(const QString &text) { return normalised_words(text).join(u' '); }
+
+/** @brief The name can end at each of the commas */
+std::vector<NameInLabel> possible_names(const QString &label) {
+    std::vector<NameInLabel> ret{{.name = words_of(label), .address = {}}};
+    for (qsizetype comma = label.indexOf(u','); comma >= 0; comma = label.indexOf(u',', comma + 1))
+        ret.push_back({.name = words_of(label.left(comma)), .address = words_of(label.mid(comma + 1))});
+    return ret;
+}
+
+/** @return How well a label fits to a point of interest, 0 if it is another one */
+int compare_name(const PlaceIndex::Row &row, const std::vector<NameInLabel> &labels, double distance) {
+    /* the place was found in this map before */
+    constexpr double max_same_place = 5;
+    const bool is_same_place = distance <= max_same_place;
+    /* "Ivy Street, Cardiff" is the street and not the car park with its name. The label of a point of interest has the
+     * street that it is in. */
+    const auto fits_address = [&](const QString &address) {
+        const QString street = words_of(row.street);
+        return address.isEmpty() || is_same_place ||
+               (!street.isEmpty() && QString(u' ' + address + u' ').contains(QString(u' ' + street + u' ')));
+    };
+    const auto is_in_label = [&](const QString &name) {
+        const QString words = words_of(name);
+        return !words.isEmpty() && std::ranges::any_of(labels, [&](const NameInLabel &label) {
+            return label.name == words && fits_address(label.address);
+        });
+    };
+    if (std::ranges::any_of(row.names, is_in_label)) return 3;
+    if (is_in_label(row.brand)) return 2;
+    /* what has no name is called by its kind, and there can be several car parks next to each other */
+    return is_same_place && (is_in_label(row.operated_by) || is_in_label(kind_title(row.tag))) ? 1 : 0;
+}
+
+FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
+    FoundPlace ret;
+    ret.kind = FoundPlace::Kind::Poi;
+    ret.ref = ref;
+    ret.item = row.item;
+    ret.tag = row.tag;
+    ret.name = row.names.value(0);
+    if (ret.name.isEmpty()) ret.name = row.brand.isEmpty() ? row.operated_by : row.brand;
+    ret.address.district = row.district;
+    ret.address.town = row.town;
+    ret.context = ret.address.toString();
+    ret.address.house_number = row.house_number;
+    ret.address.street = row.street;
+    /* without a number it is only the closest one */
+    ret.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
+    ret.address.postal = row.postcode;
+    ret.position = row.position;
+    return ret;
+}
+
+/** In meters. The label of the map isn't exactly where the index has the place. */
+constexpr double max_name_distance = 50;
+
+bool can_search(const Map &map, const PlaceDetailsRequest &request) {
+    return map.driver().placeIndex() && !request.name.isEmpty() &&
+           (!map.package() || map.package()->contains(request.position));
+}
+
+/** Letters that have no picture, and one of Braille without dots */
+bool is_blank_letter(char32_t c) { return c == 0x115f || c == 0x1160 || c == 0x2800 || c == 0x3164 || c == 0xffa0; }
+
+/** @return What the user would dial, empty if that isn't sure */
+QString number_to_dial(QString text) {
+    /* the number after the slash is another one, or only its last digits */
+    static const QRegularExpression separators(QStringLiteral("\\s*/\\s*|\\s+[%1]\\s+").arg(QString::fromUtf8(dashes)));
+    static const QRegularExpression not_dialed(QStringLiteral("[^0-9]"));
+    static const QRegularExpression zero_in_brackets(QStringLiteral("\\( *0([0-9 ]*)\\)"));
+    /* there the zero belongs to the number, wherever the call comes from: Italy, San Marino, Ivory Coast, Congo */
+    static const QRegularExpression keeps_zero(QStringLiteral("^(39|378|225|242)"));
+    const auto digits = [&](QStringView part) { return part.toString().remove(not_dialed); };
+
+    const QString prefix = text.startsWith(u'+')                      ? QStringLiteral("+")
+                           : text.startsWith(QLatin1StringView("00")) ? QStringLiteral("00")
+                                                                      : QString();
+    const bool has_country = !prefix.isEmpty();
+    text.remove(0, prefix.size());
+    if (has_country && !keeps_zero.match(digits(text)).hasMatch()) {
+        /* the zero is only for calls inside of the country */
+        if (const QRegularExpressionMatch match = zero_in_brackets.match(text); match.hasMatch())
+            text.replace(match.capturedStart(), match.capturedLength(), match.captured(1));
+    }
+
+    QString ret;
+    qsizetype start = 0;
+    for (const QRegularExpressionMatch &match : separators.globalMatch(text)) {
+        ret += digits(QStringView(text).mid(start, match.capturedStart() - start));
+        start = match.capturedEnd();
+        const bool is_complete = ret.size() >= (has_country ? 10 : 9);
+        if (is_complete) return match.captured().contains(u'/') ? prefix + ret : QString();
+        const bool is_area = has_country ? ret.size() <= 7 : ret.startsWith(u'0') && ret.size() <= 6;
+        const QString next = digits(QStringView(text).mid(start));
+        if (!is_area || next.size() < 3 || next.startsWith(u'0')) return {};
+    }
+    return prefix + ret + digits(QStringView(text).mid(start));
+}
+
+}  // namespace
+
+QString clean_text(const QString &text, int max_length) {
+    QString ret;
+    int marks = 0;
+    bool is_visible = false;
+    bool is_space = true; /* none at the beginning */
+    for (qsizetype i = 0; i < text.size(); i++) {
+        char32_t c = text[i].unicode();
+        if (text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate()) {
+            c = QChar::surrogateToUcs4(text[i], text[i + 1]);
+            i++;
+        }
+        const QChar::Category category = QChar::category(c);
+        /* some languages need these two inside of words */
+        const bool is_joiner = c == 0x200c || c == 0x200d;
+        if ((category == QChar::Other_Format && !is_joiner) || category == QChar::Other_Surrogate ||
+            category == QChar::Other_PrivateUse || category == QChar::Other_NotAssigned)
+            continue;
+        if (QChar::isSpace(c) || category == QChar::Other_Control || is_blank_letter(c)) {
+            if (!is_space) ret += u' ';
+            is_space = true;
+            continue;
+        }
+        /* a pile of accents covers the lines around it */
+        marks = QChar::isMark(c) ? marks + 1 : 0;
+        if (marks > 4) continue;
+        if (ret.size() >= max_length) return ret.trimmed() + QChar(0x2026);
+        ret += QChar::fromUcs4(c);
+        is_space = false;
+        if (!is_joiner && marks == 0) is_visible = true;
+    }
+    return is_visible ? ret.trimmed() : QString();
+}
+
+std::optional<Website> read_website(const QString &value) {
+    /* several ones, a semicolon alone can also be a part of the address */
+    static const QRegularExpression next_one(
+        QStringLiteral("\\s*;\\s*(https?://|www\\.)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression scheme(QStringLiteral("^(https?://)+"), QRegularExpression::CaseInsensitiveOption);
+    /* a colon after the name of a host is for the port */
+    static const QRegularExpression other_scheme(QStringLiteral("^[^/?#.]*:"));
+    constexpr qsizetype max_length = 1000;
+
+    QString text = value.trimmed();
+    if (text.size() > max_length) return std::nullopt;
+    if (const qsizetype end = text.indexOf(next_one); end >= 0) text.truncate(end);
+    /* Nobody types them. They are for something that looks like another address. */
+    if (std::ranges::any_of(text, [](QChar c) {
+            return c.isSpace() || c.category() == QChar::Other_Control || c.category() == QChar::Other_Format ||
+                   c == u'\\';
+        }))
+        return std::nullopt;
+    if (const QRegularExpressionMatch match = scheme.match(text); match.hasMatch())
+        text = match.captured(1).toLower() + text.mid(match.capturedEnd());
+    else if (other_scheme.match(text).hasMatch())
+        return std::nullopt;
+    else
+        text.prepend(QLatin1StringView("https://"));
+
+    const QUrl url(text, QUrl::TolerantMode);
+    /* "https://tesco.com@evil.com" is the website of evil.com */
+    if (!url.isValid() || !url.userInfo().isEmpty()) return std::nullopt;
+    if (url.scheme() != QLatin1StringView("https") && url.scheme() != QLatin1StringView("http")) return std::nullopt;
+    QString host = url.host(QUrl::FullyEncoded).toLower();
+    /* A name on the internet. An address with numbers is often a device at home, like the router. */
+    static const QRegularExpression name(
+        QStringLiteral("^([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])\\.?$"));
+    if (host.size() > 253 || !name.match(host).hasMatch()) return std::nullopt;
+    if (host.startsWith(QLatin1StringView("www.")) && host.count(u'.') > 1) host = host.mid(4);
+    if (url.port() >= 0) host += u':' + QString::number(url.port());
+    return Website{.host = host, .address = url.toString(QUrl::FullyEncoded)};
+}
+
+std::vector<PhoneNumber> read_phones(const QString &value) {
+    static const QRegularExpression separators(QStringLiteral("[;,]"));
+    /* perhaps with a remark, "(option 1)" */
+    static const QRegularExpression phone(
+        QStringLiteral("^(\\+?[0-9 ()./%1]*[0-9])\\s*(\\([^()0-9+][^()]*\\))?$").arg(QString::fromUtf8(dashes)));
+    std::vector<PhoneNumber> ret;
+    for (const QString &part : value.split(separators, Qt::SkipEmptyParts)) {
+        const QString text = clean_text(part, 60);
+        const QRegularExpressionMatch match = phone.match(text);
+        if (!match.hasMatch()) continue;
+        const QString number = number_to_dial(match.captured(1));
+        /* the longest one has 15 digits, with the code of the country */
+        const qsizetype size = number.size() - (number.startsWith(u'+') ? 1 : 0);
+        if (!number.isEmpty() && (size < 3 || size > 15)) continue;
+        const bool is_known = std::ranges::any_of(ret, [&](const PhoneNumber &other) {
+            return other.text == text || (!number.isEmpty() && other.number == number);
+        });
+        if (!is_known) ret.push_back({.text = text, .number = number});
+    }
+    return ret;
+}
+
+std::optional<double> read_power(const QString &value) {
+    static const QRegularExpression power(
+        QStringLiteral("^([0-9]{1,7})(?:[.,]([0-9]{1,3}))?\\s*(kw|w)?$"), QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = power.match(value.trimmed());
+    if (!match.hasMatch()) return std::nullopt;
+    double ret = QString(match.captured(1) + u'.' + match.captured(2) + u'0').toDouble();
+    const QString unit = match.captured(3).toLower();
+    /* no charger has 1,000 kW or more, but the smallest plug has more than 1 kW */
+    if (unit == QLatin1StringView("w") || (unit.isEmpty() && ret >= 1000)) ret /= 1000;
+    ret = std::round(ret * 10) / 10;
+    return ret > 1 && ret < 1000 ? std::optional(ret) : std::nullopt;
+}
+
+std::vector<Connector> read_connectors(std::span<const PlaceIndex::Detail> details) {
+    std::vector<Connector> ret;
+    for (const Socket &socket : sockets) {
+        const QString key = QLatin1StringView("socket:") + socket.key;
+        const auto has_key = [&](const PlaceIndex::Detail &detail) {
+            return detail.key == key || detail.key == key + QLatin1StringView(":output");
+        };
+        if (std::ranges::none_of(details, has_key)) continue;
+        QString count, power;
+        for (const PlaceIndex::Detail &detail : details) {
+            if (detail.key == key)
+                count = detail.value;
+            else if (has_key(detail))
+                power = detail.value;
+        }
+        add_connectors(ret, read_socket(translate(socket.name), count, power));
+    }
+    std::ranges::stable_sort(ret, std::ranges::greater(), &Connector::power);
+    return ret;
+}
+
+std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIndex::Detail> details) {
+    std::vector<DetailLine> ret;
+    const auto add = [&](Kind kind, const QString &text, const QString &target = {}) {
+        if (!text.isEmpty()) ret.push_back({.kind = kind, .text = text, .target = target});
+    };
+    const bool for_cars = is_for_cars(tag);
+    const QLocale locale = number_locale();
+
+    const auto add_plugs = [&] {
+        for (const Connector &connector : read_connectors(details)) {
+            const QString text = connector_text(connector);
+            add(Kind::Connector, connector.count.value_or(1) > 1
+                                     ? QStringLiteral("%1 \u00d7 %2").arg(*connector.count).arg(text)
+                                     : text);
+        }
+    };
+    const auto add_fee = [&] { add(Kind::Fee, fee_text(value_of(details, QLatin1StringView("fee")))); };
+    const auto add_capacity = [&] {
+        if (const auto places = read_number(value_of(details, QLatin1StringView("capacity")), 99'999))
+            add(Kind::Capacity, translate("%1 place", "%1 places", *places).arg(locale.toString(*places)));
+    };
+
+    add(Kind::Private, restriction_text(value_of(details, QLatin1StringView("access"))));
+    if (for_cars) {
+        add_plugs();
+        add_fee();
+        if (value_of(details, QLatin1StringView("access")) == QLatin1StringView("customers"))
+            add(Kind::Customers, translate("Customers only"));
+        add_capacity();
+    }
+    add(Kind::Hours, hours_text(value_of(details, QLatin1StringView("opening_hours"))));
+    if (!for_cars) {
+        add_plugs();
+        add_fee();
+    }
+    constexpr std::size_t max_phones = 3;
+    std::vector<PhoneNumber> phones = read_phones(value_of(details, QLatin1StringView("phone")));
+    if (phones.size() > max_phones) phones.resize(max_phones);
+    for (const PhoneNumber &phone : phones)
+        add(Kind::Phone, phone.text, phone.number.isEmpty() ? QString() : QLatin1StringView("tel:") + phone.number);
+    if (const auto website = read_website(value_of(details, QLatin1StringView("website"))))
+        add(Kind::Website, website->host, website->address);
+    add(Kind::Wheelchair, wheelchair_text(value_of(details, QLatin1StringView("wheelchair")).trimmed()));
+    if (!for_cars) add_capacity();
+    return ret;
+}
+
+QString detail_summary(const QString &tag, std::span<const PlaceIndex::Detail> details) {
+    const std::vector<DetailLine> lines = detail_lines(tag, details);
+    if (lines.empty()) return {};
+    QStringList parts;
+    if (lines.front().kind == Kind::Private) parts << lines.front().text;
+    if (!is_for_cars(tag)) {
+        if (const std::size_t next = parts.size(); next < lines.size()) parts << lines[next].text;
+        return parts.join(separator);
+    }
+    for (const Connector &connector : read_connectors(details)) parts << connector_text(connector);
+    for (const DetailLine &line : lines) {
+        if (line.kind == Kind::Fee || line.kind == Kind::Customers) parts << line.text;
+    }
+    parts.removeDuplicates();
+    return parts.isEmpty() ? lines.front().text : parts.join(separator);
+}
+
+bool can_have_details(std::span<const Map> maps, const PlaceDetailsRequest &request) {
+    return std::ranges::any_of(
+        maps, [&](const Map &map) { return (request.ref && map.id() == request.ref.map) || can_search(map, request); });
+}
+
+PlaceDetails find_place_details(
+    std::span<const Map> maps, const PlaceDetailsRequest &request, const std::atomic<bool> *canceled) {
+    const SearchStop stop = SearchStop(canceled).within(request.time_limit);
+    /* Only the index around a place has its row. That is fast, it is as if somebody looks for something nearby. */
+    const auto rows_around = [&](const PlaceIndex &index) {
+        return index.nearest({.center = request.position, .distance = max_name_distance, .limit = 200}, stop).rows;
+    };
+    const auto read = [&](const Map &map, const PlaceRef &ref, const PlaceIndex::Row *row) {
+        const qint64 id = ref.row;
+        return PlaceDetails{
+            .ref = ref,
+            .place = row ? std::optional(to_place(*row, ref)) : std::nullopt,
+            .details = map.driver().placeIndex()->details({&id, 1}, stop)};
+    };
+
+    if (const Map map = find_map(maps, request.ref.map); map && map.driver().placeIndex()) {
+        const std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
+        const auto found = std::ranges::find(rows, request.ref.row, &PlaceIndex::Row::id);
+        return read(map, request.ref, found == rows.end() ? nullptr : &*found);
+    }
+    /* the map may be gone, or have another number because there is a new build of it */
+    const std::vector<NameInLabel> labels = possible_names(request.name);
+    for (const Map &map : maps) {
+        if (!can_search(map, request)) continue;
+        const PlaceIndex::Row *best = nullptr;
+        int best_match = 0;
+        const std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
+        for (const PlaceIndex::Row &row : rows) {
+            /* the closest one of the ones that fit equally well */
+            const int match = compare_name(row, labels, meters_between(request.position, row.position));
+            if (match > best_match) {
+                best = &row;
+                best_match = match;
+            }
+        }
+        if (best) return read(map, {map.id(), best->id}, best);
+    }
+    return {};
+}

@@ -62,6 +62,8 @@ add_library(
     core/found_place.h
     core/place_finder.h
     core/place_finder.cpp
+    core/place_details.h
+    core/place_details.cpp
     core/place_index.h
     core/place_questions.h
     core/place_questions.cpp

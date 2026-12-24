@@ -9,6 +9,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/navigation.h"
+#include "core/place_texts.h"
 #include "core/router.h"
 #include "core/translations.h"
 #include "graphics/gui/navitresultsmodel.h"
@@ -191,6 +192,9 @@ class TestResultsModel : public QObject {
         type(text);
         m_finder->answer(results);
     }
+
+    /** What placeRequested() has sent */
+    static FoundPlace place(const QList<QVariant> &arguments) { return arguments[2].value<FoundPlace>(); }
 
     std::unique_ptr<QQuickWindow> showList() {
         QQmlComponent component(m_gui.engine.get());
@@ -475,7 +479,7 @@ class TestResultsModel : public QObject {
         QVERIFY(window);
         QTRY_VERIFY(row(*window, "Tesla"));
         window->grabWindow();
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
 
         type("bo");
         const QPoint finger = middle(row(*window, "Tesla"));
@@ -530,7 +534,7 @@ class TestResultsModel : public QObject {
         PlaceResults results;
         results.places = {shop("Texaco", 3), shop("Boots", 10), shop("Tesla", 2)};
         find("te", results);
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         m_model->open(texaco);
         QCOMPARE(requested.size(), 1);
         QVERIFY(requested[0][1].toString().startsWith("Texaco"));
@@ -754,7 +758,7 @@ class TestResultsModel : public QObject {
         QVERIFY(!value(1, NavitResultsModel::CanNavigateRole).toBool());
         m_model->setText("petrol s");
         QCOMPARE(m_model->text(), "petrol");
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         m_model->open(last);
         QTest::qWait(150);
         QCOMPARE(m_gui.destinationCount(), 0);
@@ -917,26 +921,27 @@ class TestResultsModel : public QObject {
         QTRY_COMPARE(m_gui.destinationCount(), 0);
 
         /* the card finds the address of a position by itself */
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         PlaceResults results;
         results.places = {{.kind = Kind::Coordinates, .position = {51.5, 2}}};
         find("51.5 2", results);
         m_model->open(id(0));
         QCOMPARE(requested.size(), 1);
-        for (int i = 1; i <= 3; i++) QCOMPARE(requested[0][i].toString(), "");
+        QCOMPARE(requested[0][1].toString(), "");
+        QCOMPARE(place(requested[0]).kind, Kind::Coordinates);
     }
 
     /** Enter: the letters that were typed last count, also if their results aren't there yet */
     void opensTheBestPlace() {
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         m_model->openBest();
         find("t", shops({"Tesla", "Tesco"}));
         QCOMPARE(requested.size(), 0);
         m_model->openBest();
         QCOMPARE(requested.size(), 1);
         QCOMPARE(requested[0][1].toString(), "Tesla, Near Western Avenue, Cardiff");
-        QCOMPARE(requested[0][2].toString(), "Tesla");
-        QCOMPARE(requested[0][3].toString(), "Supermarket \u00b7 Near Western Avenue, Cardiff");
+        QCOMPARE(place_name(place(requested[0])), "Tesla");
+        QCOMPARE(place_detail(place(requested[0])), "Supermarket \u00b7 Near Western Avenue, Cardiff");
 
         const std::size_t before = m_finder->searches.size();
         m_model->setText("tesco");
@@ -945,7 +950,7 @@ class TestResultsModel : public QObject {
         QCOMPARE(requested.size(), 1);
         m_finder->answer(shops({"Tesco"}, 2));
         QCOMPARE(requested.size(), 2);
-        QCOMPARE(requested[1][2].toString(), "Tesco");
+        QCOMPARE(place_name(place(requested[1])), "Tesco");
         QTest::qWait(150);
         QCOMPARE(m_finder->searches.size(), before + 1);
 
@@ -955,7 +960,7 @@ class TestResultsModel : public QObject {
         find("petrol station near tenby", results);
         m_model->openBest();
         QCOMPARE(requested.size(), 3);
-        QCOMPARE(requested[2][2].toString(), "Shell");
+        QCOMPARE(place_name(place(requested[2])), "Shell");
 
         /* somebody types on, or empties the field, or drives away before the result is there */
         m_model->setText("bo");
@@ -989,7 +994,7 @@ class TestResultsModel : public QObject {
     }
     void forgetsTheBestPlace() {
         QFETCH(QString, way);
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, FoundPlace)));
         QSignalSpy navigates(m_model.get(), SIGNAL(aboutToNavigate()));
         find("t", shops({"Tesla", "Tesco"}));
         const int second = id(1);
@@ -1006,7 +1011,7 @@ class TestResultsModel : public QObject {
         m_finder->answer(shops({"Texaco"}));
         QCOMPARE(m_model->rowCount(), 1);
         QCOMPARE(requested.size(), way == "open" ? 1 : 0);
-        if (way == "open") QCOMPARE(requested[0][2].toString(), "Tesco");
+        if (way == "open") QCOMPARE(requested[0][2].value<FoundPlace>().name, "Tesco");
         /* the trip can be kept before it changes */
         const int count = way == "navigate" || way == "stop" ? 1 : 0;
         QCOMPARE(navigates.size(), count);

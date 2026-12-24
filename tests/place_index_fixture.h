@@ -1,11 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <iterator>
 #include <map>
 #include <numbers>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -166,5 +169,18 @@ class MemoryPlaceIndex : public PlaceIndex {
             }
         }
         return ret;
+    }
+};
+
+/** @brief An index that waits in details() until somebody continues it */
+class SlowPlaceIndex : public MemoryPlaceIndex {
+   public:
+    mutable std::atomic<int> waiting = 0; /**< How often somebody has asked */
+    std::atomic<bool> may_go_on = false;
+
+    std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const override {
+        waiting++;
+        while (!may_go_on && !stop.isDue()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return MemoryPlaceIndex::details(pois, stop);
     }
 };

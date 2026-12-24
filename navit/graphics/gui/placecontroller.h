@@ -4,7 +4,9 @@
 #include <QPoint>
 #include <QPointer>
 #include <QString>
+#include <QThreadPool>
 #include <QTimer>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include "core/search_service.h"
@@ -13,7 +15,8 @@
 /**
  * @brief The place on the map that the user has selected, for QML
  *
- * What is known without the maps can be shown at once. The address follows, it is searched in the background.
+ * What is known without the maps can be shown at once. The address and the details follow, they are searched in the
+ * background.
  */
 class PlaceController : public QObject {
     Q_OBJECT
@@ -27,10 +30,23 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
     /** The best description that is known now: the name of the place, its address or its position */
     Q_PROPERTY(QString label READ label NOTIFY addressChanged)
-    /** What to show for the #label if somebody knows more about the place: its name, and what it is and where in a
-     * second line. Both can be empty. */
+    /** What to show for the #label if more is known about the place: its name, what it is and where. All of them can be
+     * empty, see place_name(), place_kind() and place_where(). */
     Q_PROPERTY(QString title READ title NOTIFY addressChanged)
-    Q_PROPERTY(QString detail READ detail NOTIFY addressChanged)
+    Q_PROPERTY(QString kind READ kind NOTIFY addressChanged)
+    Q_PROPERTY(QString where READ where NOTIFY addressChanged)
+    /** The maps are asked for the three texts above after the place was selected, because only its name was known. They
+     * don't have to know anything. */
+    Q_PROPERTY(bool describedLater READ isDescribedLater NOTIFY describedLaterChanged)
+    /** From the vehicle in a straight line, like "3.4 km". Empty if nobody knows where it is. */
+    Q_PROPERTY(QString distance READ distance NOTIFY distanceChanged)
+    /** The most important details in one line, see detail_summary(). Empty if there are none, or not yet. */
+    Q_PROPERTY(QString summary READ summary NOTIFY detailsChanged)
+    /** All of them, see DetailLine. Each one has the properties `kind` (like "phone"), `text` and `target`. */
+    Q_PROPERTY(QVariantList details READ details NOTIFY detailsChanged)
+    /** Whether there is a program for the phone numbers and the websites */
+    Q_PROPERTY(bool canCall READ canCall NOTIFY programsChanged)
+    Q_PROPERTY(bool canBrowse READ canBrowse NOTIFY programsChanged)
     /** Whether the address may still be found */
     Q_PROPERTY(bool searching READ isSearching NOTIFY addressChanged)
 
@@ -43,19 +59,29 @@ class PlaceController : public QObject {
     QString position() const { return m_position; }
     QString address() const { return m_address; }
     QString label() const;
-    QString title() const { return m_title; }
-    QString detail() const { return m_detail; }
+    QString title() const;
+    QString kind() const;
+    QString where() const;
+    bool isDescribedLater() const { return m_described_later; }
+    QString distance() const { return m_distance; }
+    QString summary() const { return m_summary; }
+    QVariantList details() const { return m_details; }
+    bool canCall() const { return m_can_call; }
+    bool canBrowse() const { return m_can_browse; }
+    /** Use this instead of asking the system */
+    void setPrograms(bool can_call, bool can_browse);
     bool isSearching() const { return m_searching; }
 
     /**
      * @brief Select another place
      *
      * @param coordinate The one of the map
-     * @param name Of the place. If it is empty the address is searched.
+     * @param name Of the place. If it is empty the address is searched, otherwise a point of interest with this name
+     * that has details.
      */
     Q_INVOKABLE void select(QPoint coordinate, const QString &name = {});
-    /** Set the #title and the #detail of the place that is selected. The next one doesn't have them. */
-    Q_INVOKABLE void describe(const QString &title, const QString &detail);
+    /** Tell what is known about the place that was just selected. If it is a point of interest its details are read. */
+    Q_INVOKABLE void describe(const FoundPlace &place);
     /** Forget the place, its address isn't needed any more */
     Q_INVOKABLE void clear();
     /**
@@ -66,21 +92,43 @@ class PlaceController : public QObject {
     Q_INVOKABLE void requestLabel();
     /** Put latitude and longitude into the clipboard */
     Q_INVOKABLE void copyPosition() const;
+    /** Call a phone number or show a website. Nothing happens if it isn't the target of one of the #details. */
+    Q_INVOKABLE void open(const QString &target) const;
 
    signals:
     void navitChanged();
     void placeChanged();
     void addressChanged();
+    void describedLaterChanged();
+    void distanceChanged();
+    void detailsChanged();
+    void programsChanged();
     void labelReady(); /**< See requestLabel(). Never comes for a place that isn't selected any more. */
 
    private:
     QPointer<NavitController> m_navit;
     SearchService m_service;
     MapCoord m_place;
-    QString m_position, m_name, m_address, m_title, m_detail;
+    QString m_position, m_name, m_address;
     bool m_searching = false;
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 
+    std::optional<FoundPlace> m_found; /**< What is known about the place */
+    bool m_described_later = false;
+    SearchService m_details_service;
+    QString m_summary;
+    QVariantList m_details;
+    QString m_distance;
+    QTimer m_distance_timer{this}; /**< The vehicle moves */
+    bool m_can_call = false, m_can_browse = false;
+    bool m_knows_programs = false; /**< See findPrograms() */
+    QThreadPool m_pool;            /**< Has to be the last one, it waits for its threads */
+
+    void updateDistance();
+    void findDetails();
+    void setDescribedLater(bool is_later);
+    void showDetails(const PlaceDetails &details);
+    void findPrograms();
     void search();
     void showAddress(const QString &address);
 };

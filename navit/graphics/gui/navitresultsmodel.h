@@ -172,12 +172,10 @@ class NavitResultsModel : public QAbstractListModel {
     /**
      * @brief The user wants to see a place on the map
      *
-     * If it is only a position all texts are empty.
-     *
-     * @param label To save it, see place_label()
-     * @param name, detail Both lines of its row, for the card
+     * @param label To save it, see place_label(). Empty if it is only a position.
+     * @param place For PlaceController::describe()
      */
-    void placeRequested(QPoint coordinate, const QString &label, const QString &name, const QString &detail);
+    void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
     /** There will be another destination or stop. This is the last moment to keep the ones that are there. */
     void aboutToNavigate();
     /**

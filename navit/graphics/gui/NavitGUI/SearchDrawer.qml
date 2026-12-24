@@ -33,8 +33,8 @@ Item {
     signal entriesMoved()
     signal placeRequested(point coordinate, string label)
     //* The user opens a result of the one field, or a point of interest. The other ones stay for the case that he comes
-    //* back.
-    signal resultRequested(point coordinate, string label, string title, string detail)
+    //* back. PlaceController.describe() needs the place.
+    signal resultRequested(point coordinate, string label, var place)
     //* A result is about to become a destination or a stop
     signal aboutToNavigate()
     //* The user wants to look for a place on the map
@@ -311,8 +311,8 @@ Item {
     }
 
     Connections {
-        function onPlaceRequested(coordinate, label, name, detail) {
-            __root.resultRequested(coordinate, label, name, detail);
+        function onPlaceRequested(coordinate, label, place) {
+            __root.resultRequested(coordinate, label, place);
         }
 
         function onAboutToNavigate() {
@@ -331,9 +331,9 @@ Item {
             __root.showResults();
         }
 
-        function onPlaceRequested(coordinate, label, name, detail) {
+        function onPlaceRequested(coordinate, label, place) {
             field.release();
-            __root.resultRequested(coordinate, label, name, detail);
+            __root.resultRequested(coordinate, label, place);
         }
 
         function onCategoryRequested(ids, center, title) {
