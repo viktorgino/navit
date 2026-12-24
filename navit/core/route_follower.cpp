@@ -72,7 +72,9 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
     const std::optional<int> heading = closest ? headingAt(*closest) : std::nullopt;
     const bool sameDirection = position.heading && heading && angle_between(*position.heading, *heading) <= max_angle;
 
-    if (m_misses >= max_misses && distance > max_distance + m_start_distance) return State::Left;
+    /* who drives beside the route has to follow the same bends, most of the time only the position is wrong then */
+    const int allowed = sameDirection && distance <= max_parallel_distance ? max_parallel_misses : max_misses;
+    if (m_misses >= allowed && distance > max_distance + m_start_distance) return State::Left;
     const bool leadsAway = position.heading && !sameDirection && distance >= min_leaving_distance;
     if (m_joined && leadsAway && !later && position.confidence >= min_confidence) return State::Left;
 

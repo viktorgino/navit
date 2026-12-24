@@ -32,6 +32,8 @@ struct RoutePosition {
  *
  * A position from GPS can be wrong, so a single one beside the route doesn't mean that the vehicle has left it. It has
  *  - after #max_misses positions in a row, if it is more than #max_distance away then,
+ *  - but only after #max_parallel_misses if it drives into the same direction and is less than #max_parallel_distance
+ *    away. A wrong position is like that, and in a street beside the route some seconds don't matter.
  *  - at once if it is certainly on a road that leads away: the confidence of its street is at least #min_confidence, it
  *    is #min_leaving_distance away and drives into another direction than the route (#max_angle),
  *  - at once if it is somewhere else (#jump_distance).
@@ -47,11 +49,13 @@ struct RoutePosition {
 class NAVIT_CORE_EXPORT RouteFollower {
    public:
     static constexpr int max_misses = 3;
-    static constexpr double max_distance = 30;         /**< In meters */
-    static constexpr double min_confidence = 0.8;      /**< See TrackingUpdate::confidence */
-    static constexpr double min_leaving_distance = 20; /**< In meters, less can also be noise at a crossing */
-    static constexpr int max_angle = 20;               /**< In degrees */
-    static constexpr double jump_distance = 500;       /**< In meters */
+    static constexpr double max_distance = 30; /**< In meters */
+    static constexpr int max_parallel_misses = 8;
+    static constexpr double max_parallel_distance = 60; /**< In meters */
+    static constexpr double min_confidence = 0.8;       /**< See TrackingUpdate::confidence */
+    static constexpr double min_leaving_distance = 20;  /**< In meters, less can also be noise at a crossing */
+    static constexpr int max_angle = 20;                /**< In degrees */
+    static constexpr double jump_distance = 500;        /**< In meters */
 
     enum class State {
         OnRoute,

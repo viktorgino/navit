@@ -325,26 +325,34 @@ class TestRouteFollowing : public QObject {
         }
     }
 
-    /** Three positions and 30 m, less isn't enough */
+    void leavesTheRouteAfterSomePositions_data() {
+        QTest::addColumn<double>("distance");
+        QTest::addColumn<int>("needed");
+        QTest::addRow("beside it") << 40. << 8;
+        QTest::addRow("farther away") << 70. << 3;
+    }
+    /** Three positions and 30 m, less isn't enough. It takes longer if only the position may be wrong. */
     void leavesTheRouteAfterSomePositions() {
-        const MapCollection maps = openTown(40);
-        for (const int count : {1, 2, 3}) {
+        QFETCH(double, distance);
+        QFETCH(int, needed);
+        const MapCollection maps = openTown(distance);
+        for (int count = 1; count <= needed; count++) {
             Car car(maps, this->car());
             car.start(on_map({0, 0}), 0, on_map({900, 1000}));
             for (int i = 1; i <= 30; i++) car.drive({0, i * 10.0}, 0);
             const RouteProgress before = car.progress();
             for (int i = 1; i <= count; i++) {
-                car.drive({40, 300 + i * 10.0}, 0);
-                if (i == 3) break;
+                car.drive({distance, 300 + i * 10.0}, 0);
+                if (i == needed) break;
                 /* the last place on the route is shown until then */
                 QCOMPARE(car.progress().position, before.position);
                 QCOMPARE(car.progress().remainingDistance, before.remainingDistance);
                 QVERIFY(!car.progress().onRoute);
                 QCOMPARE(car.router.state().status, RouteStatus::Done);
             }
-            QCOMPARE(car.routes, count == 3 ? 1 : 0);
+            QCOMPARE(car.routes, count == needed ? 1 : 0);
             /* coming back costs nothing */
-            if (count == 3) continue;
+            if (count == needed) continue;
             const std::shared_ptr<const RouteResult> route = car.router.result();
             for (int i = 0; i < 5; i++) car.drive({0, 340 + i * 10.0}, 0);
             QVERIFY(car.progress().onRoute);
