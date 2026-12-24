@@ -1156,6 +1156,7 @@ class TestSearchField : public QObject {
         QQuickItem *sheet = m_gui.findItem("PlaceSheet");
         const auto button = [this](const char *name) { return [this, name] { return m_gui.findButton(name); }; };
         const auto row = [this] { return findRow("Neudorf 1"); };
+        QTRY_VERIFY(row());
         const auto has_results = [&] {
             QTest::qWait(500);
             QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
@@ -1168,7 +1169,7 @@ class TestSearchField : public QObject {
             clickTwice(row, "row", pause);
             QTest::qWait(500);
             QCOMPARE(m_layout->state(), "");
-            QVERIFY(sheet->isVisible() && !m_drawer->isVisible());
+            QTRY_VERIFY(sheet->isVisible() && !m_drawer->isVisible());
             QCOMPARE(m_place->title(), "Neudorf 1");
             QCOMPARE(m_results->text(), "neu");
             clickButton("md-arrow-back.svg");
@@ -1426,17 +1427,20 @@ class TestSearchField : public QObject {
     void logsNothing() {
         QLoggingCategory::setFilterRules("*.debug=true\nqt.*.debug=false");
         {
+            /* other threads can have a message at once, they need the last handler */
             const QMutexLocker lock(&messages_mutex);
             messages.clear();
+            last_handler =
+                qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &text) {
+                    QtMessageHandler next = nullptr;
+                    {
+                        const QMutexLocker lock(&messages_mutex);
+                        messages += text;
+                        next = last_handler;
+                    }
+                    next(type, context, text);
+                });
         }
-        last_handler =
-            qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &text) {
-                {
-                    const QMutexLocker lock(&messages_mutex);
-                    messages += text;
-                }
-                last_handler(type, context, text);
-            });
         const auto finished = qScopeGuard([] {
             qInstallMessageHandler(last_handler);
             QLoggingCategory::setFilterRules({});
