@@ -32,6 +32,8 @@ Item {
     signal mapRequested()
 
     clip: true
+    // the finger may still be on a row, and nothing would change any more
+    Component.onDestruction: results.held = false
 
     // The vehicle moves, and the language can be changed. Every few seconds is enough.
     Timer {

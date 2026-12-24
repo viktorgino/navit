@@ -25,10 +25,15 @@ The path of the folder is enough, Navit finds the files in it:
 
 The plugin ``map_pmtiles`` has to be in the list ``plugins``, and ``map_package`` for the search. The list of maps in the settings shows the name of the region.
 
-**A package is drawn, shows on which street you are, and has routes.** Navit can also look things up in its file for the
-search, but the search in the interface doesn't ask for that yet. For that you also need a binfile of the same region. Then
-both are drawn on top of each other. If you only want to use the package, switch the binfile off in the settings, or with
-``"enabled": false`` in ``navit.json``. There is no search then.
+**A package is drawn, shows on which street you are, has routes, and can be searched.** There is one field for everything:
+towns, streets with a house number, postcodes, names of places, kinds of places like "petrol station near Tenby", and
+latitude and longitude. A tap on a result shows it on the map, the arrow in its row shows the route to it. While you drive
+there is no field, but what was found before can still be used, and each tap shows the route.
+
+The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
+last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
+screen are outside of all packages. A package and a binfile of the same region are drawn on top of each other. If you only
+want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
 
 Routes
 ~~~~~~
