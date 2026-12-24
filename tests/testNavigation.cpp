@@ -1228,15 +1228,24 @@ class TestNavigation : public QObject {
             nav.setRouter(&router);
             router.setPosition(at(-790, 0), projection_mg, false);
             router.setDestination({at(-gap, -380), projection_mg, {}}, false);
-            const std::vector<RouteManeuver> &maneuvers = router.result()->maneuvers;
-            QCOMPARE(maneuvers.size(), std::size_t(4));
-            QCOMPARE(maneuvers[1].action, ManeuverAction::UTurnRight);
-            const double begin = maneuvers[1].distanceTo, end = begin + maneuvers[1].lengthInside;
+            const std::shared_ptr<const RouteResult> route = router.result();
+            const std::vector<const RouteManeuver *> maneuvers = route->maneuversAhead(route->start());
+            QCOMPARE(maneuvers.size(), std::size_t(3));
+            QCOMPARE(maneuvers[0]->action, ManeuverAction::UTurnRight);
+            const double begin = maneuvers[0]->distanceTo, end = begin + maneuvers[0]->lengthInside;
             QVERIFY(std::abs(end - begin - width) <= 1);
-            drive.slowPlaces = {{begin, 15}, {end, 15}, {static_cast<double>(maneuvers[2].distanceTo), 22}};
+            drive.slowPlaces = {{begin, 15}, {end, 15}, {static_cast<double>(maneuvers[1]->distanceTo), 22}};
+            /* who waits on the link sees where he has to go */
+            int shown = 0;
+            drive.afterPosition = [&] {
+                const std::optional<Maneuver> next = nav.nextManeuver();
+                if (drive.driven() <= begin + 1 || drive.driven() >= end - 1 || !next) return;
+                shown += next->action == ManeuverAction::Right && next->streetName == "Castle Street";
+            };
             drive.run();
 
             const QString what = QStringLiteral("%1 m:\n").arg(gap) + texts(drive).join('\n');
+            QVERIFY(shown > 0);
             QCOMPARE(texts(drive).filter(QRegularExpression("^Make a U-turn")).size(), 1);
             QCOMPARE(texts(drive).filter(QRegularExpression("^Turn left onto Bridge Street")).size(), 1);
             QVERIFY2(texts(drive).filter("Westgate").isEmpty(), qPrintable(what));

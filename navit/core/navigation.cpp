@@ -536,14 +536,19 @@ bool Navigation::isLeavingRoundabout(const Next &next, const RouteProgress &prog
 }
 
 /**
- * @brief Whether the vehicle is between two bends of the same turn, for example on the link between two carriageways
+ * @brief Whether the vehicle is on the link between two carriageways, and the driver knows how to turn there
  *
- * What comes after it isn't told yet, like in a roundabout. It would be taken for the second bend.
+ * The next bend belongs to the same turn then, and what comes after it would be taken for this bend.
  */
 bool Navigation::isTurning(const Next &next, int driven) const {
-    if (next.maneuver == next.route->maneuvers.data()) return false;
-    const RouteManeuver &last = *std::prev(next.maneuver);
-    return last.action != ManeuverAction::RoundaboutExit && driven < last.distanceTo + last.lengthInside;
+    if (!m_told) return false;
+    const RouteManeuver *turn = next.maneuver, *const begin = next.route->maneuvers.data();
+    do {
+        if (turn == begin) return false;
+        turn--;
+    } while (turn->firstSegment > 0);
+    return turn->action != ManeuverAction::RoundaboutExit && driven < turn->distanceTo + turn->lengthInside &&
+           m_told->isAbout(*turn);
 }
 
 void Navigation::say(const QString &text) {

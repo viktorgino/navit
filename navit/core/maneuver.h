@@ -46,7 +46,8 @@ struct RouteManeuver {
     ManeuverAction action = ManeuverAction::None;
     std::size_t segment = 0; /**< Index into RouteResult::segments, the last one before the maneuver */
     /** Isn't shown before the vehicle is on this segment. Who enters a roundabout is only told which exit to take, the
-     * turn at the exit is for those who are already in it. */
+     * turn at the exit is for those who are already in it. It is the same with the other bends of a turn over a road
+     * with two carriageways, the driver may have to wait between them. */
     std::size_t firstSegment = 0;
     bool onlyTurnAround = false;       /**< Only if the vehicle points into the wrong direction at the start */
     int distanceTo = 0;                /**< From the start of the route in meters */

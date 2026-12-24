@@ -420,15 +420,15 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
     turnAround.destination.clear();
     ret.push_back(turnAround);
 
-    /* The segments of the last roundabout that was entered on the way */
-    std::size_t roundaboutBegin = 0, roundaboutEnd = 0;
+    /* The segments of the last roundabout that was entered on the way, or between the bends of the last whole turn */
+    std::size_t insideBegin = 0, insideEnd = 0;
     for (std::size_t i = 0; i + 1 < segments.size(); ++i) {
         const RouteSegment &prev = segments[i];
         const RouteSegment &next = segments[i + 1];
         const Point2i junctionPos = prev.coords.empty() ? Point2i{} : prev.coords.back();
         RouteManeuver maneuver{
             .segment = i,
-            .firstSegment = i < roundaboutEnd ? roundaboutBegin : 0,
+            .firstSegment = i < insideEnd ? insideBegin : 0,
             .distanceTo = next.distanceTo,
             .durationTo = next.durationTo,
             .position = junctionPos,
@@ -463,8 +463,8 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
             maneuver.durationInside =
                 (j < segments.size() ? segments[j].durationTo : route.totalTime) - next.durationTo;
             ret.push_back(std::move(maneuver));
-            roundaboutBegin = i + 1;
-            roundaboutEnd = j;
+            insideBegin = i + 1;
+            insideEnd = j;
             continue;
         }
 
@@ -473,14 +473,15 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
 
         maneuver.action = classifyBend(prev, next);
         if (maneuver.action == ManeuverAction::None) continue;
-        if (const std::optional<WholeTurn> turn = findWholeTurn(route, i)) {
+        if (const std::optional<WholeTurn> turn = i < insideEnd ? std::nullopt : findWholeTurn(route, i)) {
             const RouteSegment &target = segments[turn->next];
             maneuver.action = turn->action;
             maneuver.lengthInside = target.distanceTo - next.distanceTo;
             maneuver.durationInside = target.durationTo - next.durationTo;
             setTarget(maneuver, target);
             ret.push_back(std::move(maneuver));
-            i = turn->next - 1; /* nothing is told in the middle of it */
+            insideBegin = i + 1;
+            insideEnd = turn->next;
             continue;
         }
         setTarget(maneuver, next);

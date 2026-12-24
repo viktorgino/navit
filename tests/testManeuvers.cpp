@@ -94,6 +94,14 @@ class TestManeuvers : public QObject {
         }
     };
 
+    /** The ones that the driver knows about before he is there. The others are for who is already on the link between
+     * two bends, or in a roundabout. */
+    static std::vector<RouteManeuver> ahead(const RouteResult &route) {
+        std::vector<RouteManeuver> ret = between(route);
+        std::erase_if(ret, [](const RouteManeuver &maneuver) { return maneuver.firstSegment > 0; });
+        return ret;
+    }
+
     static QList<ManeuverAction> actionsOf(const std::vector<RouteManeuver> &maneuvers) {
         QList<ManeuverAction> ret;
         for (const RouteManeuver &maneuver : maneuvers) ret << maneuver.action;
@@ -290,7 +298,7 @@ class TestManeuvers : public QObject {
              street(type_street_1_city, {.name = link}, d.line({{0, 6}, {0, -6}}), {d.branch(road, 90, true, false)}),
              street(road, castle, d.line({{0, -6}, {-300, -6}}), {d.branch(type_street_1_city, 180)}, AF_ONEWAY),
              street(type_street_1_city, {.name = "Side Street"}, d.line({{-300, -6}, {-300, -100}}))});
-        const auto turns = between(way);
+        const auto turns = ahead(way);
         QCOMPARE(actionsOf(turns), d.actions({UTurnRight, Left}));
         QCOMPARE(turns[0].streetName, "Castle Street");
         QCOMPARE(turns[0].streetNameSystematic, "A 1");
@@ -307,6 +315,13 @@ class TestManeuvers : public QObject {
         QCOMPARE(turns[1].segment, std::size_t(2));
         QCOMPARE(turns[1].distanceTo, way.segments[3].distanceTo);
         QCOMPARE(find_maneuvers(way).back().distanceTo, way.totalDistance);
+
+        /* who has to wait on the link sees the next bend */
+        const std::vector<RouteManeuver> all = between(way);
+        QCOMPARE(actionsOf(all), d.actions({UTurnRight, Right, Left}));
+        QCOMPARE(all[1].firstSegment, std::size_t(1));
+        QCOMPARE(all[1].segment, std::size_t(1));
+        QCOMPARE(all[1].streetName, "Castle Street");
     }
 
     /** The road has two carriageways only near the junction, like Castle Street in Cardiff. The first bend is small. */
@@ -315,7 +330,7 @@ class TestManeuvers : public QObject {
         const ItemType road = type_street_4_city;
         for (const bool left : {true, false}) {
             const Drawing d{left};
-            const auto turns = between(route(
+            const auto turns = ahead(route(
                 {street(road, castle, d.line({{-200, 0}, {-20, 0}}), {d.branch(road, 113, true, false)}),
                  street(road, castle, d.line({{-20, 0}, {-12, 5}, {0, 5}}), {d.branch(road, 80, true)}, AF_ONEWAY),
                  street(
@@ -340,7 +355,7 @@ class TestManeuvers : public QObject {
         /* the types are different where a town begins */
         const ItemType road = type_street_4_city, outside = type_street_4_land, side = type_street_2_city;
         for (const double x : {0., 6., 12.}) {
-            const auto leaves = between(route(
+            const auto leaves = ahead(route(
                 {street(road, castle, d.line({{-300, 6}, {0, 6}}), {d.branch(road, 90, true)}, AF_ONEWAY),
                  street(
                      side, {.name = link}, d.line({{0, 6}, {x, -6}}),
@@ -351,7 +366,7 @@ class TestManeuvers : public QObject {
             QCOMPARE(leaves[0].destination, "Station");
             QCOMPARE(leaves[0].position, d.line({{0, 6}})[0]);
 
-            const auto enters = between(route(
+            const auto enters = ahead(route(
                 {street(
                      side, bridge, d.line({{0, -300}, {0, -6}}),
                      {d.branch(road, 270, true), d.branch(road, 90, true, false)}),
@@ -385,9 +400,9 @@ class TestManeuvers : public QObject {
         /* a short street between two others, back or on into the old direction */
         const RouteSegment first = street(side, high, east, {d.branch(side, 90)}),
                            middle = street(side, mill, over, {d.branch(side, 90)});
-        QCOMPARE(actionsOf(between(route({first, middle, street(side, hill, west)}))), d.actions({Right, Right}));
+        QCOMPARE(actionsOf(ahead(route({first, middle, street(side, hill, west)}))), d.actions({Right, Right}));
         QCOMPARE(
-            actionsOf(between(route({first, middle, street(side, hill, d.line({{0, -6}, {300, -6}}))}))),
+            actionsOf(ahead(route({first, middle, street(side, hill, d.line({{0, -6}, {300, -6}}))}))),
             d.actions({Right, Left}));
 
         /* around a small block of one-way streets: they aren't the same road, or there is space for a house */
@@ -397,26 +412,26 @@ class TestManeuvers : public QObject {
                 between(route({oneway, street(side, mill, over, comes), street(road, hill, west, {}, AF_ONEWAY)}))),
             d.actions({Right, Right}));
         QCOMPARE(
-            actionsOf(between(route(
+            actionsOf(ahead(route(
                 {oneway, street(side, mill, d.line({{0, 6}, {0, -29}}), comes),
                  street(road, high, d.line({{0, -29}, {-300, -29}}), {}, AF_ONEWAY)}))),
             d.actions({Right, Right}));
         /* a one-way street for the houses beside a large road, and two ways in a car park */
         QCOMPARE(
-            actionsOf(between(route(
+            actionsOf(ahead(route(
                 {oneway, street(side, mill, over, {d.branch(side, 90, true, false)}),
                  street(side, high, west, {}, AF_ONEWAY)}))),
             d.actions({Right, Right}));
         const ItemType service = type_street_service;
         QCOMPARE(
-            actionsOf(between(route(
+            actionsOf(ahead(route(
                 {street(service, {}, east, {d.branch(service, 90, true)}, AF_ONEWAY),
                  street(service, {}, over, {d.branch(service, 90, true, false)}),
                  street(service, {}, west, {}, AF_ONEWAY)}))),
             d.actions({Right, Right}));
 
         /* a side street that goes on some meters further, on the other side of the road */
-        const auto staggered = between(route(
+        const auto staggered = ahead(route(
             {street(
                  side, mill, d.line({{0, -300}, {0, -6}}),
                  {d.branch(road, 270, true), d.branch(road, 90, true, false)}),
@@ -426,7 +441,7 @@ class TestManeuvers : public QObject {
         QCOMPARE(staggered[1].streetName, "Hill Road");
 
         /* the road ends with a loop, the driver only follows it */
-        QVERIFY(!actionsOf(between(route(
+        QVERIFY(!actionsOf(ahead(route(
                                {street(road, high, east, {d.branch(side, 0)}, AF_ONEWAY),
                                 street(road, high, over, {d.branch(side, 180)}, AF_ONEWAY),
                                 street(road, high, west, {}, AF_ONEWAY)})))
@@ -442,12 +457,12 @@ class TestManeuvers : public QObject {
             street(road, castle, d.line({{-300, 6}, {0, 6}}), {d.branch(road, 90, true)}, AF_ONEWAY),
             street(type_street_1_city, {}, d.line({{0, 6}, {0, -6}}), {d.branch(road, 90, true, false)}),
             street(road, castle, d.line({{0, -6}, {-300, -6}}), {}, AF_ONEWAY)};
-        QCOMPARE(actionsOf(between(route(segments))), QList{UTurnRight});
+        QCOMPARE(actionsOf(ahead(route(segments))), QList{UTurnRight});
         std::vector<RouteSegment> stops = segments;
         stops[2].legIndex = 1;
-        QCOMPARE(actionsOf(between(route(stops))), (QList{Right, Waypoint}));
+        QCOMPARE(actionsOf(ahead(route(stops))), (QList{Right, Waypoint}));
         stops[1].legIndex = 1;
-        QCOMPARE(actionsOf(between(route(stops))), (QList{Waypoint, Right}));
+        QCOMPARE(actionsOf(ahead(route(stops))), (QList{Waypoint, Right}));
     }
 
     /** Neither the entry and the exit of a roundabout nor the ones of a motorway are the bends of a turn */
@@ -466,7 +481,7 @@ class TestManeuvers : public QObject {
         QCOMPARE(small[1].firstSegment, std::size_t(1));
 
         const ItemType motorway = type_highway_land;
-        const auto exit = between(route(
+        const auto exit = ahead(route(
             {street(motorway, {.systematic = "M 4"}, east, {d.branch(motorway, 90, true)}, AF_ONEWAY),
              street(type_ramp, {}, d.line({{0, 6}, {20, -6}}), {d.branch(motorway, 270, true, false)}, AF_ONEWAY),
              street(road, castle, d.line({{20, -6}, {20, -300}}))}));
