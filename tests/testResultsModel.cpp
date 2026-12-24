@@ -134,6 +134,14 @@ Window {
             onClicked: results.open(rowId)
             onButtonClicked: results.navigate(rowId)
         }
+
+        Connections {
+            function onTopRequested() {
+                list.positionViewAtBeginning();
+            }
+
+            target: results
+        }
     }
 }
 )";
@@ -191,6 +199,19 @@ class TestResultsModel : public QObject {
     void searchAgain(const PlaceResults &results) {
         QVERIFY(QMetaObject::invokeMethod(m_model.get(), "search"));
         m_finder->answer(results);
+    }
+    /** @return The name in the first row that can be seen */
+    static QString firstShown(const QQuickWindow &window) {
+        auto *list = window.property("list").value<QQuickItem *>();
+        QQuickItem *item = nullptr;
+        /* the line between two rows has none */
+        for (int y = 1; y < 100 && !item; y += 5) {
+            const double content_y = list->property("contentY").toDouble() + y;
+            if (!QMetaObject::invokeMethod(
+                    list, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(double, 10.), Q_ARG(double, content_y)))
+                return "no list";
+        }
+        return item ? item->property("name").toString() : QString();
     }
     static QPoint middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
 
@@ -534,6 +555,7 @@ class TestResultsModel : public QObject {
         /* other rows before the first one, and in between */
         PlaceResults more = shops(many);
         more.places.insert(more.places.begin(), shop("Best", 100));
+        QSignalSpy requested(m_model.get(), SIGNAL(topRequested()));
         searchAgain(more);
         window->grabWindow();
         QCOMPARE(top("Best"), first); /* a better one can be seen at once */
@@ -551,6 +573,76 @@ class TestResultsModel : public QObject {
         m_model->updateTexts();
         window->grabWindow();
         QCOMPARE(top("Shop 20"), shown);
+        QCOMPARE(requested.size(), 0);
+    }
+
+    /** What was scrolled away isn't important for another text. The best result is the first, so it has to be seen. */
+    void showsTheBestOfAnotherText_data() {
+        QTest::addColumn<int>("scrolled");
+        QTest::addColumn<int>("count");
+        QTest::addColumn<int>("kept"); /* a row that is also in the new results */
+        QTest::addColumn<bool>("other_text");
+        QTest::newRow("all are new") << 5 << 50 << -1 << true;
+        QTest::newRow("30 are new") << 5 << 30 << -1 << true;
+        QTest::newRow("far away") << 20 << 50 << -1 << true;
+        QTest::newRow("only a few") << 20 << 3 << -1 << true;
+        QTest::newRow("a far one stays") << 5 << 50 << 49 << true;
+        QTest::newRow("a visible one stays") << 5 << 50 << 6 << true;
+        /* the map was replaced by a newer one, its places are others for the program */
+        QTest::newRow("another map") << 5 << 50 << -1 << false;
+        QTest::newRow("another map, a far one stays") << 5 << 50 << 49 << false;
+    }
+    void showsTheBestOfAnotherText() {
+        QFETCH(int, scrolled);
+        QFETCH(int, count);
+        QFETCH(int, kept);
+        QFETCH(bool, other_text);
+        QStringList first, second;
+        for (int i = 0; i < 50; i++) first += QString("F%1").arg(i);
+        for (int i = 0; i < count; i++) second += QString("S%1").arg(i);
+        find("f", shops(first));
+        const std::unique_ptr<QQuickWindow> window = showList();
+        QVERIFY(window);
+        QTRY_COMPARE(firstShown(*window), "F0");
+        auto *list = window->property("list").value<QQuickItem *>();
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, scrolled), Q_ARG(int, 0)));
+        window->grabWindow();
+        QCOMPARE(firstShown(*window), first[scrolled]);
+
+        PlaceResults results = shops(second, 100);
+        if (kept >= 0) results.places.push_back(shop(first[kept], kept + 1));
+        if (other_text)
+            find("s", results);
+        else
+            searchAgain(results);
+        window->grabWindow();
+        QCOMPARE(firstShown(*window), "S0");
+    }
+
+    /** The same with whatever stays, moves and is gone */
+    void alwaysShowsTheBestOfAnotherText() {
+        std::mt19937 random(2);
+        QList<int> all(60);
+        std::iota(all.begin(), all.end(), 0);
+        find("s", shops({"Shop 0"}, 1));
+        const std::unique_ptr<QQuickWindow> window = showList();
+        QVERIFY(window);
+        QTRY_COMPARE(firstShown(*window), "Shop 0");
+        auto *list = window->property("list").value<QQuickItem *>();
+        for (int round = 0; round < 100; round++) {
+            std::shuffle(all.begin(), all.end(), random);
+            const int count = 1 + static_cast<int>(random() % 50);
+            PlaceResults results;
+            for (int i = 0; i < count; i++) results.places.push_back(shop(QString("Shop %1").arg(all[i]), all[i] + 1));
+            const int scrolled = static_cast<int>(random() % m_model->rowCount());
+            QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, scrolled), Q_ARG(int, 0)));
+            window->grabWindow();
+            m_model->setText(QString::number(round));
+            searchAgain(results);
+            window->grabWindow();
+            QCOMPARE(names()[0], results.places[0].name);
+            QVERIFY2(firstShown(*window) == names()[0], qPrintable(QString("round %1").arg(round)));
+        }
     }
 
     /** The rows don't need their map any more, but the search does */
@@ -695,6 +787,22 @@ class TestResultsModel : public QObject {
         QVERIFY(!hasArrow("Boots") && !hasArrow("Bosch"));
         m_model->setReduced(false);
         QVERIFY(hasArrow("Boots") && hasArrow("Bosch"));
+    }
+
+    /** The rows that a driver has are there, wherever the list was */
+    void showsRowsWhenADriveBegins() {
+        QStringList many;
+        for (int i = 0; i < 50; i++) many += QString("Shop %1").arg(i);
+        find("s", shops(many));
+        const std::unique_ptr<QQuickWindow> window = showList();
+        QVERIFY(window);
+        QTRY_COMPARE(firstShown(*window), "Shop 0");
+        auto *list = window->property("list").value<QQuickItem *>();
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, 30), Q_ARG(int, 0)));
+        window->grabWindow();
+        m_model->setReduced(true);
+        window->grabWindow();
+        QCOMPARE(firstShown(*window), "Shop 0");
     }
 
     void showsACategory() {

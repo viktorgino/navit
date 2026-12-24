@@ -321,6 +321,10 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         }
         if (!row.id) row.id = m_next_id++;
     }
+    /* a few old ones aren't enough to stay there, for example after an update of one of two maps */
+    const bool is_other_list =
+        shown.text != m_results.text || 2 * std::ranges::count(is_used, true) < std::ssize(is_used);
+    if (is_other_list) emit topRequested();
     setResults(std::move(shown));
 }
 

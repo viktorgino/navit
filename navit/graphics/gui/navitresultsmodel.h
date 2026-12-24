@@ -120,6 +120,15 @@ class NavitResultsModel : public QAbstractListModel {
     void reducedChanged();
     void cutChanged();
     void heldChanged();
+    /**
+     * @brief A list has to go back to its first row now
+     *
+     * The rows are about to be the ones for another text, or most of them will be new. The list would stay at a row
+     * that isn't important any more, or at the end if there is none of the old ones. It comes before the rows change: a
+     * list that is at the beginning stays there, and doesn't have to make all of its new rows at once. It doesn't come
+     * if only some rows are different for the same text, the user can go on reading then.
+     */
+    void topRequested();
     /** The user wants to see a place on the map. If it is only a position there is no label. */
     void placeRequested(QPoint coordinate, const QString &label);
     /**
