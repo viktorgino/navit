@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QLoggingCategory>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
@@ -29,9 +30,10 @@ constexpr GeoCoord harbour{.lat = 10, .lng = -30};
 /** @brief An index that counts what happens to it */
 class WatchedIndex : public MemoryPlaceIndex {
    public:
-    mutable std::atomic<int> opened = 0, read_ahead = 0;
-    /** Are called by open() and readAhead(), and before each find() */
-    std::function<void(const SearchStop &)> opening = [](const SearchStop &) {}, reading = opening, finding = opening;
+    mutable std::atomic<int> opened = 0, read_ahead = 0, listed = 0;
+    /** Are called by open(), readAhead() and vocabulary(), and before each find() */
+    std::function<void(const SearchStop &)> opening = [](const SearchStop &) {}, reading = opening, listing = opening,
+                                            finding = opening;
     mutable std::atomic<int> rated_fast = 0, rated_slow = 0;
 
     void open(const SearchStop &stop) const override {
@@ -45,6 +47,11 @@ class WatchedIndex : public MemoryPlaceIndex {
     Rows find(const Query &query, const SearchStop &stop) const override {
         finding(stop);
         return MemoryPlaceIndex::find(query, stop);
+    }
+    bool vocabulary(const std::function<void(QStringView, int)> &found, const SearchStop &stop) const override {
+        ++listed;
+        listing(stop);
+        return MemoryPlaceIndex::vocabulary(found, stop);
     }
     void rate(bool is_fast) const override { ++(is_fast ? rated_fast : rated_slow); }
 };
@@ -458,6 +465,166 @@ class TestTextSearch : public QObject {
         QCOMPARE(slow.index().read_ahead.load(), 0);
     }
 
+    /** They are read before the user makes the first error, and only once */
+    void wordsForErrors() {
+        const Region region, other("Farland", {"Farport"});
+        const std::vector<Map> maps{region.map(), other.map()};
+        SearchService service;
+        QSignalSpy finished(&service, &SearchService::finished);
+        service.prepareText(maps);
+        QVERIFY(finished.wait(10'000));
+        QTRY_COMPARE(region.index().listed.load() + other.index().listed.load(), 2);
+        for (const char *text : {"wesport", "westprot", "farpotr"}) {
+            const auto results = search(service, maps, request(text));
+            QVERIFY(results && results->is_complete);
+            const QString expected = text[0] == 'w' ? "Westport" : "Farport";
+            QCOMPARE(names(*results), QStringList{expected});
+            QCOMPARE(results->corrected_text, expected.toLower());
+            QVERIFY(!results->leaves_words_out);
+        }
+        QCOMPARE(region.index().listed.load(), 1);
+        QCOMPARE(other.index().listed.load(), 1);
+
+        /* nothing was prepared, and then without an error */
+        const Region later;
+        QCOMPARE(names(search(service, {later.map()}, request("westport")).value_or(PlaceResults())).size(), 1);
+        QCOMPARE(later.index().listed.load(), 0);
+        QCOMPARE(names(search(service, {later.map()}, request("wesport")).value_or(PlaceResults())).size(), 1);
+        QCOMPARE(later.index().listed.load(), 1);
+    }
+
+    /** What was read isn't lost when the user types on, and the search with an error waits for the end */
+    void wordsAreStillRead() {
+        const Region region("Sampleland", {"Westport", "Eastport"});
+        QSemaphore reached, go_on;
+        region.index().listing = [&](const SearchStop &) {
+            reached.release();
+            go_on.acquire();
+        };
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        service.prepareText({region.map()});
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        /* a text without an error doesn't wait */
+        QCOMPARE(
+            names(search(service, {region.map()}, request("westport")).value_or(PlaceResults())),
+            QStringList{"Westport"});
+        found.clear();
+        finished.clear();
+        for (const char *text : {"wesport", "wespor", "eastprot"}) {
+            service.searchText({region.map()}, request(text));
+            QTest::qWait(20);
+        }
+        QCOMPARE(found.size(), 0);
+        QVERIFY(service.isRunning());
+        go_on.release();
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(names(resultOf(found)), QStringList{"Eastport"});
+        QCOMPARE(resultOf(found).corrected_text, "eastport");
+        QCOMPARE(region.index().listed.load(), 1);
+    }
+
+    /** The user closes the search: everything stops, and the memory is free */
+    void wordsAreReleased() {
+        const Region region;
+        QSemaphore reached;
+        std::atomic<int> stopped = 0;
+        const auto wait = [&](const SearchStop &stop) {
+            reached.release();
+            while (!stop.isDue()) QThread::msleep(1);
+            ++stopped;
+        };
+        region.index().listing = wait;
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        /* nothing to do */
+        service.releaseText();
+        service.searchText({region.map()}, request("wesport"));
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        QElapsedTimer timer;
+        timer.start();
+        service.releaseText();
+        QVERIFY2(timer.elapsed() < 1000, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY(!service.isRunning());
+        QTRY_COMPARE(stopped.load(), 1);
+        QTest::qWait(50);
+        QCOMPARE(found.size(), 0);
+        QCOMPARE(finished.size(), 0);
+        /* neither the lists nor the search have the map any more */
+        QTRY_COMPARE(region.driver.use_count(), 1);
+        QCOMPARE(region.index().listed.load(), 1);
+
+        /* the next time they are read again */
+        region.index().listing = [](const SearchStop &) {};
+        for (int i = 2; i < 4; i++) {
+            QCOMPARE(
+                names(search(service, {region.map()}, request("wesport")).value_or(PlaceResults())),
+                QStringList{"Westport"});
+            QCOMPARE(region.index().listed.load(), i);
+            service.releaseText();
+        }
+
+        /* the end of the program */
+        const Region last;
+        last.index().listing = wait;
+        {
+            SearchService other;
+            other.prepareText({last.map()});
+            QVERIFY(reached.tryAcquire(1, 10'000));
+        }
+        QCOMPARE(stopped.load(), 2);
+        QCOMPARE(last.driver.use_count(), 1);
+    }
+
+    /** Each map has its own words, also another build of the same region */
+    void wordsOfAnotherMap() {
+        auto region = std::make_unique<Region>();
+        const std::shared_ptr<IndexMap::Closed> closed = region->closed;
+        QSemaphore reached;
+        region->index().listing = [&](const SearchStop &stop) {
+            reached.release();
+            while (!stop.isDue()) QThread::msleep(1);
+        };
+        SearchService service;
+        QSignalSpy finished(&service, &SearchService::finished);
+        service.prepareText({region->map()});
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        region.reset();
+        const Region next("Sampleland", {"Eastport"});
+        const auto results = search(service, {next.map()}, request("eastprot"));
+        QVERIFY(results && results->is_complete);
+        QCOMPARE(results->corrected_text, "eastport");
+        /* the list that nobody needs was stopped, and its thread has closed the map */
+        QTRY_COMPARE(closed->count.load(), 1);
+        QVERIFY(closed->by_other_thread);
+    }
+
+    /** The user is told that something can be missing, but doesn't have to wait each time */
+    void wordsCannotBeRead() {
+        const Region broken, slow;
+        broken.index().listing = [&](const SearchStop &) { broken.index().is_broken = true; };
+        SearchService service;
+        QSemaphore end;
+        slow.index().listing = [&](const SearchStop &) { end.acquire(); };
+        for (const Region *region : {&broken, &slow}) {
+            for (int i = 0; i < 2; i++) {
+                QElapsedTimer timer;
+                timer.start();
+                const auto results = search(service, {region->map()}, request("wesport"));
+                QVERIFY(results && results->places.empty() && !results->is_complete);
+                QCOMPARE(results->corrected_text, QString());
+                QVERIFY2(timer.elapsed() < 9'000, qPrintable(QString::number(timer.elapsed())));
+                QCOMPARE(region->index().listed.load(), 1);
+                broken.index().is_broken = false;
+            }
+        }
+        end.release();
+        QTRY_COMPARE(
+            names(search(service, {slow.map()}, request("wesport")).value_or(PlaceResults())), QStringList{"Westport"});
+        QCOMPARE(slow.index().listed.load(), 1);
+    }
+
     /** Opening a map can take as long as it needs, the time of the search begins afterwards. */
     void hasATimeLimit() {
         const Region region;
@@ -592,11 +759,14 @@ class TestTextSearch : public QObject {
         const Region region, broken("Brokenland");
         broken.index().is_broken = true;
         for (const char *text :
-             {"secret", "3 secret street, westport", "geo:51.5,secret", "petrol near secret", "\"secret*"})
+             {"secret", "3 secret street, westport", "geo:51.5,secret", "petrol near secret", "\"secret*",
+              "wesport secret", "wesport"})
             search({region.map(), broken.map()}, text);
         qInstallMessageHandler(before);
         QLoggingCategory::setFilterRules(QString());
-        QVERIFY2(messages.filter("secret", Qt::CaseInsensitive).isEmpty(), qPrintable(messages.join('\n')));
+        QVERIFY2(
+            messages.filter(QRegularExpression("secret|we.*port", QRegularExpression::CaseInsensitiveOption)).isEmpty(),
+            qPrintable(messages.join('\n')));
     }
 
     /** Somebody types quickly while the maps are replaced. For ThreadSanitizer, see docs/development/building.rst. */
@@ -622,7 +792,11 @@ class TestTextSearch : public QObject {
             expected = {town};
             map = current.id();
             is_answered = false;
-            service.searchText({current}, request(town.toLower().first(3 + i % 6)));
+            /* "wetsport" */
+            const bool has_error = i % 4 == 1;
+            QString text = town.toLower().first(has_error ? town.size() : 3 + i % 6);
+            if (has_error) std::swap(text[2], text[3]);
+            service.searchText({current}, request(text));
         };
         for (int i = 0; i < 400; i++) {
             if (i % 7 == 0) {
@@ -637,6 +811,10 @@ class TestTextSearch : public QObject {
                 case 6:
                     is_answered = true;
                     service.cancel();
+                    break;
+                case 9:
+                    is_answered = true;
+                    service.releaseText();
                     break;
                 default:
                     type(i);

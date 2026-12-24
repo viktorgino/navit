@@ -1,6 +1,7 @@
 #include "core/text_search.h"
 
 #include <algorithm>
+#include <chrono>
 #include <vector>
 
 #include <QFileInfo>
@@ -33,6 +34,60 @@ QStringList names_of_region(const RegionPackage &package, const SearchWords &wor
     return ret;
 }
 
+/** After a map couldn't be read. Its disk was too slow, or it is broken: then each search would wait again. */
+static constexpr std::chrono::seconds time_between_tries{30};
+
+VocabularyStore::VocabularyStore() { m_pool.setMaxThreadCount(1); }
+
+VocabularyStore::~VocabularyStore() {
+    clear();
+    m_pool.waitForDone();
+}
+
+void VocabularyStore::keepOnly(std::span<const Map> maps) {
+    const std::lock_guard lock(m_mutex);
+    std::erase_if(m_entries, [&](const auto &entry) {
+        const bool is_needed = std::ranges::find(maps, entry.first, &Map::id) != maps.end();
+        if (!is_needed) entry.second->canceled = true;
+        return !is_needed;
+    });
+}
+
+void VocabularyStore::clear() { keepOnly({}); }
+
+void VocabularyStore::prepare(const Map &map) {
+    const std::lock_guard lock(m_mutex);
+    begin(map);
+}
+
+std::shared_ptr<VocabularyStore::Entry> VocabularyStore::begin(const Map &map) {
+    std::shared_ptr<Entry> &entry = m_entries[map.id()];
+    if (entry && (!entry->is_read || entry->words || SearchStop::Clock::now() < entry->next_try)) return entry;
+    entry = std::make_shared<Entry>();
+    /* the other thread keeps the map, so it is never closed by the one of the user interface */
+    m_pool.start([this, map, entry] {
+        std::shared_ptr<const Vocabulary> words;
+        if (!entry->canceled) words = Vocabulary::read(*map.driver().placeIndex(), SearchStop(&entry->canceled));
+        const std::lock_guard lock(m_mutex);
+        entry->words = std::move(words);
+        entry->next_try = SearchStop::Clock::now() + time_between_tries;
+        entry->is_read = true;
+        m_changed.notify_all();
+    });
+    return entry;
+}
+
+std::shared_ptr<const Vocabulary> VocabularyStore::get(const Map &map, const SearchStop &stop) {
+    /* nobody wakes this up when the search is canceled */
+    constexpr std::chrono::milliseconds interval{5};
+    std::unique_lock lock(m_mutex);
+    /* clear() may have been called after the search was canceled, then nothing must begin again */
+    if (stop.isDue()) return nullptr;
+    const std::shared_ptr<Entry> entry = begin(map);
+    while (!entry->is_read && !stop.isDue()) m_changed.wait_for(lock, interval);
+    return entry->words;
+}
+
 std::shared_ptr<const SearchWords> TextSearch::words(std::span<const Map> maps) {
     QStringList languages = Translations::languages(), countries;
     /* the one that the program really uses is the first one */
@@ -56,6 +111,7 @@ std::shared_ptr<const SearchWords> TextSearch::words(std::span<const Map> maps) 
 PlaceResults TextSearch::find(
     std::span<const Map> maps, const TextRequest &request, const std::atomic<bool> &canceled) {
     const std::shared_ptr<const SearchWords> words = this->words(maps);
+    m_vocabularies.keepOnly(maps);
     std::vector<SearchedMap> searched;
     for (const Map &map : maps) {
         const PlaceIndex *index = map.driver().placeIndex();
@@ -68,6 +124,7 @@ PlaceResults TextSearch::find(
         else {
             entry.name = QFileInfo(map.options().path).fileName();
         }
+        entry.vocabulary = [this, &map](const SearchStop &stop) { return m_vocabularies.get(map, stop); };
         index->open(SearchStop(&canceled));
     }
     std::vector<const PlaceIndex *> failed;
@@ -93,5 +150,11 @@ void TextSearch::prepare(std::span<const Map> maps, const std::atomic<bool> &can
     }
     for (const PlaceIndex *index : indexes) {
         if (!canceled) index->readAhead(SearchStop(&canceled));
+    }
+    /* Only then, it would be in the way of the first search. If that one comes earlier the lists are read when a text
+     * has a typing error. */
+    m_vocabularies.keepOnly(maps);
+    for (const Map &map : maps) {
+        if (!canceled && map.driver().placeIndex()) m_vocabularies.prepare(map);
     }
 }

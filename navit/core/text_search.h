@@ -1,16 +1,20 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <span>
 
 #include <QStringList>
+#include <QThreadPool>
 
 #include "core/found_place.h"
 #include "core/map_set.h"
 #include "core/region_package.h"
 #include "core/search_words.h"
+#include "core/vocabulary.h"
 
 /**
  * @brief What people call the region of a package and its country, for SearchedMap::region_names
@@ -21,12 +25,50 @@
 QStringList names_of_region(const RegionPackage &package, const SearchWords &words);
 
 /**
+ * @brief Keeps the words of the maps, to correct typing errors
+ *
+ * They are read by a thread of its own, one map after the other: it takes too long for a search, and what was read must
+ * not be lost if the user types on. All functions can be called by any thread, and only get() waits.
+ */
+class VocabularyStore {
+   public:
+    VocabularyStore();
+    ~VocabularyStore();
+
+    /** @brief Forget the lists of all other maps */
+    void keepOnly(std::span<const Map> maps);
+    /** @brief Begin to read the list of a map, if that wasn't done yet */
+    void prepare(const Map &map);
+    /** @brief The same, and wait for it. @return `nullptr` if it has to stop, or if the map can't be read (now) */
+    std::shared_ptr<const Vocabulary> get(const Map &map, const SearchStop &stop);
+    /** @brief Forget everything. Doesn't wait for a list that is being read, that one is stopped. */
+    void clear();
+
+   private:
+    /** @brief The list of one map. Its thread keeps it as well. */
+    struct Entry {
+        std::atomic<bool> canceled = false;
+        /* for the mutex of the store */
+        bool is_read = false; /**< Also if that wasn't possible */
+        std::shared_ptr<const Vocabulary> words;
+        SearchStop::Clock::time_point next_try; /**< If there are none */
+    };
+    std::mutex m_mutex; /**< For what follows */
+    std::condition_variable m_changed;
+    std::map<MapId, std::shared_ptr<Entry>> m_entries;
+    QThreadPool m_pool; /**< With one thread. The last one, so that it has stopped before the others are gone. */
+
+    /** The mutex has to be locked */
+    std::shared_ptr<Entry> begin(const Map &map);
+};
+
+/**
  * @brief Finds places in the maps of the user, for SearchService
  *
  * It keeps the words for the search, which are in files. They are read again if there are other languages: the user has
- * changed his one, or there are other maps.
+ * changed his one, or there are other maps. It also keeps the words of the maps, until release().
  *
- * Everything can take long and be called by any thread, also by several ones at the same time.
+ * Everything but release() can take long and be called by any thread, also by several ones at the same time.
  */
 class TextSearch {
    public:
@@ -34,6 +76,8 @@ class TextSearch {
     PlaceResults find(std::span<const Map> maps, const TextRequest &request, const std::atomic<bool> &canceled);
     /** Read everything that the first find() would have to wait for */
     void prepare(std::span<const Map> maps, const std::atomic<bool> &canceled);
+    /** Forget the words of the maps, they need the most memory. This doesn't wait for anything. */
+    void release() { m_vocabularies.clear(); }
 
     /** The words for the user and for the maps */
     std::shared_ptr<const SearchWords> words(std::span<const Map> maps);
@@ -43,4 +87,5 @@ class TextSearch {
     QStringList m_languages;
     QStringList m_countries;
     std::shared_ptr<const SearchWords> m_words;
+    VocabularyStore m_vocabularies;
 };
