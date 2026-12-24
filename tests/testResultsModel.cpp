@@ -668,9 +668,11 @@ class TestResultsModel : public QObject {
         /* and the other one can't be read */
         PlaceResults failed;
         failed.failed = {"Wales"};
+        failed.is_complete = false;
         m_finder->answer(failed);
         QCOMPARE(m_model->rowCount(), 0);
         QCOMPARE(m_model->failedRegions(), QStringList{"Wales"});
+        QVERIFY(!m_model->isComplete());
         QCOMPARE(m_model->searchedText(), "tesco c");
 
         /* nothing is searched again if the maps are the same */

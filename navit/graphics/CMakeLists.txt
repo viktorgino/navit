@@ -46,6 +46,7 @@ navit_add_plugin(
     gui/routecontroller.h
     gui/routecontroller.cpp
     gui/searchcontroller.h
+    gui/searchservicefinder.h
     gui/speedstate.h
     gui/speedstate.cpp
     gui/windowinsets.h

@@ -35,6 +35,8 @@ class NavitResultsModel : public QAbstractListModel {
     /** The text that the rows are for, empty if there was no search yet. Nothing was found if there are no rows then.
      */
     Q_PROPERTY(QString searchedText READ searchedText NOTIFY resultsChanged)
+    /** `false` if there was no time to look for everything. No rows doesn't mean that there is nothing then. */
+    Q_PROPERTY(bool complete READ isComplete NOTIFY resultsChanged)
     /** What was searched instead, because there is nothing with all the words. Empty if it was the text of the user. */
     Q_PROPERTY(QString correctedText READ correctedText NOTIFY resultsChanged)
     /** `Results for "..."` with the #correctedText, for the user. It doesn't say why, words can also be missing. */
@@ -83,6 +85,7 @@ class NavitResultsModel : public QAbstractListModel {
     void setText(const QString &text);
     bool isSearching() const { return m_searching; }
     QString searchedText() const { return m_results.text; }
+    bool isComplete() const { return m_results.is_complete; }
     QString correctedText() const { return m_results.corrected_text; }
     QString correctionTitle() const;
     QString category() const;
@@ -162,6 +165,7 @@ class NavitResultsModel : public QAbstractListModel {
         std::vector<Row> rows; /**< All of them, also what a driver doesn't see */
         std::optional<PlaceResults::Category> category;
         QString corrected_text;
+        bool is_complete = true;
         QStringList searched;
         QStringList failed;
     };

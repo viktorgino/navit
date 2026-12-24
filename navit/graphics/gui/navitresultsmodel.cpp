@@ -293,6 +293,7 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         .text = m_text,
         .category = results.category,
         .corrected_text = results.corrected_text,
+        .is_complete = results.is_complete,
         .searched = results.searched,
         .failed = results.failed,
     };

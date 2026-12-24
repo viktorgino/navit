@@ -8,6 +8,7 @@
 #include "navitrecentsmodel.h"
 #include "navitresultsmodel.h"
 #include "navitsearchmodel.h"
+#include "searchservicefinder.h"
 
 /** @brief All ways to find a destination, for QML */
 class SearchController : public QObject {
@@ -22,7 +23,9 @@ class SearchController : public QObject {
     Q_PROPERTY(NavitResultsModel *results READ results CONSTANT)
 
    public:
-    using QObject::QObject;
+    explicit SearchController(QObject *parent = nullptr) : QObject(parent) {
+        m_results.setFinder(std::make_unique<SearchServiceFinder>());
+    }
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit) {
