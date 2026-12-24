@@ -30,8 +30,9 @@ struct SavedDestination {
  * @brief The places of the user: favourites, home and work, recent destinations and the current destination. Also what
  * the user wants of a route.
  *
- * Every change is written to a file right away, in a way that a power failure can't damage it. All functions can be
- * called by any thread.
+ * Every change is written to a file right away, in a way that a power failure can't damage it. Who makes a change waits
+ * for the disk, and for the changes that others make at the same time. Reading never waits for that. All functions can
+ * be called by any thread.
  */
 class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     Q_OBJECT
@@ -57,9 +58,11 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     bool moveFavourite(int from, int to);
 
     std::optional<SavedPlace> home() const;
-    void setHome(const std::optional<SavedPlace> &place);
+    /** @return `false` if it couldn't be saved, it is still the old one then */
+    bool setHome(const std::optional<SavedPlace> &place);
     std::optional<SavedPlace> work() const;
-    void setWork(const std::optional<SavedPlace> &place);
+    /** The same as setHome() */
+    bool setWork(const std::optional<SavedPlace> &place);
 
     /** The last one is the first */
     QList<SavedPlace> recents() const;
@@ -93,8 +96,11 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
 
    private:
     const QString m_file;
-    mutable std::mutex m_mutex;
-    QJsonObject m_unknown; /**< Things that a newer version has saved, they are kept */
+    /** Held during a change and until it is in the file. Only who has it writes to the members below, so he can read
+     * them without the #m_mutex. */
+    std::mutex m_change;
+    mutable std::mutex m_mutex; /**< For the members below, never held while the disk is used */
+    QJsonObject m_unknown;      /**< Things that a newer version has saved, they are kept */
     bool m_new = false;
     bool m_read_only = false;
     int m_recents_limit = 250;
@@ -108,6 +114,11 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<RouteOptions> m_route_options;
 
     void load();
+    QJsonObject toJson() const;
+    /** @return Whether everything is on the disk */
+    bool write(const QJsonObject &root) const;
     void save() const;
+    /** Nobody sees the new place before it is saved */
+    bool replace(std::optional<SavedPlace> &place, const QString &key, const std::optional<SavedPlace> &value);
     void limitRecents();
 };

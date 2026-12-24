@@ -1,11 +1,14 @@
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
 #include <thread>
 
 #include "core/bookmarks_import.h"
@@ -205,6 +208,60 @@ class TestBookmarks : public QObject {
         const QJsonObject root = QJsonDocument::fromJson(read(file)).object();
         QCOMPARE(root["future"]["a"][1].toInt(), 2);
         QCOMPARE(root["favourites"][0]["label"].toString(), "Zoo");
+    }
+
+    /** What isn't in the file wouldn't be there after the next start, so the user has to know it */
+    void tellsIfHomeIsNotSaved() {
+        BookmarksStore store(m_file);
+        QVERIFY(QDir().mkpath(m_file)); /* there can't be a file with this name */
+        QSignalSpy changed(&store, &BookmarksStore::bookmarksChanged);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't save"));
+        QVERIFY(!store.setHome(zoo));
+        QVERIFY(!store.home());
+        QCOMPARE(changed.size(), 0);
+
+        QVERIFY(QDir().rmdir(m_file));
+        QVERIFY(store.setHome(zoo));
+        QVERIFY(store.setWork(park));
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(BookmarksStore(m_file).home()->label, "Zoo");
+
+        /* the old one is still there */
+        QVERIFY(QFile::remove(m_file));
+        QVERIFY(QDir().mkpath(m_file));
+        for (int i = 0; i < 2; i++) QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't save"));
+        QVERIFY(!store.setHome(harbour));
+        QVERIFY(!store.setWork({}));
+        QCOMPARE(store.home()->label, "Zoo");
+        QCOMPARE(store.work()->label, park.label);
+
+        /* and what has failed isn't written later */
+        QVERIFY(QDir().rmdir(m_file));
+        store.addFavourite(harbour);
+        QCOMPARE(BookmarksStore(m_file).home()->label, "Zoo");
+        QCOMPARE(BookmarksStore(m_file).work()->label, park.label);
+    }
+
+    /** The interface reads the places while another thread writes them */
+    void readingDoesNotWaitForTheDisk() {
+        BookmarksStore store(m_file);
+        QVERIFY(QDir().mkpath(m_file));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't save"));
+        std::atomic<bool> begins = false, ends = false;
+        std::thread writer([&] {
+            begins = true;
+            store.setHome(zoo); /* tries it for more than 200 ms */
+            ends = true;
+        });
+        while (!begins) std::this_thread::yield();
+        QElapsedTimer passed;
+        passed.start();
+        int count = 0;
+        for (; passed.elapsed() < 50; count++) store.home();
+        const bool had_ended = ends;
+        writer.join();
+        QVERIFY(!had_ended);
+        QVERIFY2(count > 100, qPrintable(QString::number(count)));
     }
 
     void severalThreads() {
