@@ -21,6 +21,8 @@ Rectangle {
     property string arrivalTime: ""
     //* The route is the one of the last maps, see NavigationState
     property bool outdated: false
+    //* Why there is no route, if it is known
+    property string error: ""
     //* Nothing has started yet, so that the route isn't needed any more if the driver goes back
     property bool newTrip: false
     property bool choosingOptions: false
@@ -37,7 +39,7 @@ Rectangle {
             return qsTr("Calculating Route...");
 
         if (notFound)
-            return qsTr("No route found");
+            return error || qsTr("No route found");
 
         return status === NavigationState.WaitingForPosition ? qsTr("Waiting for the position of the vehicle") : "";
     }
