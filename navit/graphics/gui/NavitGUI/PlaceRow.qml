@@ -23,6 +23,8 @@ Rectangle {
     property bool menuOnHold: hasMenu
     //* Its menu is open
     property bool selected: false
+    //* There is a finger on it
+    readonly property bool pressed: rowArea.pressed || buttonArea.pressed
     //* The name needs all of the width, the distance is in the second line then
     readonly property bool narrow: width < Theme.touchSize * 7
 

@@ -175,6 +175,14 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_gui 3)
     set_target_properties(test_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_gui PRIVATE graphics_qt Qt6::Network Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The rows of the one search field, with an invented search
+    if(TARGET translations)
+        navit_add_test(test_results_model testResultsModel.cpp ../navit/navit.qrc)
+        set_target_properties(test_results_model PROPERTIES AUTORCC ON)
+        target_link_libraries(test_results_model PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+        target_compile_definitions(test_results_model PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
+        add_dependencies(test_results_model translations)
+    endif()
     # Other maps for the whole program
     navit_add_test(test_map_swap testMapSwap.cpp testMapPlugin.h ../navit/map/pmtiles/tile_address.cpp
                    ../navit/navit.qrc)

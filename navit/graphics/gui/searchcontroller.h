@@ -6,6 +6,7 @@
 #include "navitfavouritesmodel.h"
 #include "navitpoimodel.h"
 #include "navitrecentsmodel.h"
+#include "navitresultsmodel.h"
 #include "navitsearchmodel.h"
 
 /** @brief All ways to find a destination, for QML */
@@ -17,6 +18,8 @@ class SearchController : public QObject {
     Q_PROPERTY(NavitPOIModel *pois READ pois CONSTANT)
     Q_PROPERTY(NavitRecentsModel *recents READ recents CONSTANT)
     Q_PROPERTY(NavitFavouritesModel *favourites READ favourites CONSTANT)
+    /** What is found for a text. It is only there for some maps, see NavitResultsModel::isAvailable(). */
+    Q_PROPERTY(NavitResultsModel *results READ results CONSTANT)
 
    public:
     using QObject::QObject;
@@ -29,6 +32,7 @@ class SearchController : public QObject {
         m_pois.setNavit(navit);
         m_recents.setNavit(navit);
         m_favourites.setNavit(navit);
+        m_results.setNavit(navit);
         emit navitChanged();
     }
 
@@ -36,11 +40,13 @@ class SearchController : public QObject {
     NavitPOIModel *pois() { return &m_pois; }
     NavitRecentsModel *recents() { return &m_recents; }
     NavitFavouritesModel *favourites() { return &m_favourites; }
+    NavitResultsModel *results() { return &m_results; }
 
     /** Forget what was searched */
     Q_INVOKABLE void reset() {
         m_addresses.reset();
         m_pois.reset();
+        m_results.reset();
     }
 
    signals:
@@ -53,4 +59,5 @@ class SearchController : public QObject {
     NavitPOIModel m_pois{this};
     NavitRecentsModel m_recents{this};
     NavitFavouritesModel m_favourites{this};
+    NavitResultsModel m_results{this};
 };

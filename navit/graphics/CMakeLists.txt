@@ -34,10 +34,13 @@ navit_add_plugin(
     gui/navitpoimodel.h
     gui/navitpoimodel.cpp
     gui/navitrecentsmodel.h
+    gui/navitresultsmodel.h
+    gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
     gui/navitsearchmodel.cpp
     gui/placecontroller.h
     gui/placecontroller.cpp
+    gui/placefinder.h
     gui/returntimer.h
     gui/returntimer.cpp
     gui/routecontroller.h
