@@ -6,6 +6,8 @@
 #include <span>
 #include <vector>
 
+#include <QString>
+
 #include "core/coordinates.h"
 #include "core/geo_coord.h"
 #include "core/item_type.h"
@@ -118,11 +120,19 @@ class RoutingBackend {
      * @brief Whether the data has all of these places, so that a route between them can be expected. Has to be quick.
      *
      * The router asks again for each calculation. The user can switch off the map that the data belongs to, and the
-     * router isn't told that. So this has to be `false` as long as Map::isEnabled() is.
+     * router isn't told that. So this has to be `false` as long as the map isn't active.
      */
     virtual bool covers(std::span<const GeoCoord> places) const = 0;
     /** @brief Whether the data is for this kind of vehicle. Has to be quick. */
     virtual bool hasProfile(const VehicleProfile &profile) const = 0;
+
+    /**
+     * @brief Why it can't be used for these places or this vehicle, for the user
+     *
+     * It is shown if there is no route because no other backend has the places either. Empty if there is nothing
+     * special to tell.
+     */
+    virtual QString reasonAgainst(const VehicleProfile &, std::span<const GeoCoord>) const { return {}; }
 
     /**
      * @brief Calculate a route, on any thread. Throws no exceptions.

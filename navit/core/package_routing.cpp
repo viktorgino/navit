@@ -1,0 +1,332 @@
+#include "core/package_routing.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <utility>
+
+#include "NavitRoutingPlugin.h"
+#include "core/geometry.h"
+#include "core/region_package.h"
+#include "core/street_flags.h"
+#include "core/translations.h"
+
+namespace {
+
+/** How much longer another way can take before the vehicle has to turn around at the start, in seconds. That is hardly
+ * possible in traffic, but nobody drives a long way only because he stands in the wrong direction. */
+constexpr double kTurnAround = 120;
+/** From this angle between the vehicle and a street in degrees it drives along it, like RouteSolver */
+constexpr int kStreetAngle = 60;
+
+/** Nothing is needed for the next route. It only says that nobody has to wait for a new graph. */
+struct NothingKept : RoutingBackend::Kept {
+    bool fits(const RouteOptions &, const RouteOptions &) const override { return true; }
+};
+
+/** Get the part of a line between two distances in meters from its start, it has at least two points */
+PointList part_of(projection pro, const PointList &line, double from, double to) {
+    PointList ret;
+    const auto add = [&ret](Point2i p) {
+        if (ret.empty() || ret.back() != p) ret.push_back(p);
+    };
+    double length = 0;
+    for (std::size_t i = 1; i < line.size(); i++) {
+        const Point2i a = line[i - 1], b = line[i];
+        const double end = length + map_distance(pro, a, b);
+        const auto at = [&](double distance) {
+            const double part = end > length ? std::clamp((distance - length) / (end - length), 0., 1.) : 0;
+            return Point2i{
+                a.x + static_cast<int>(std::lround(part * (b.x - a.x))),
+                a.y + static_cast<int>(std::lround(part * (b.y - a.y)))};
+        };
+        if (end >= from) {
+            if (ret.empty()) add(at(from));
+            add(at(to));
+        }
+        if (end >= to) break;
+        length = end;
+    }
+    if (ret.empty()) ret.push_back(line.back());
+    if (ret.size() == 1) ret.push_back(ret.front());
+    return ret;
+}
+
+/** Makes the segments of a route */
+class RouteBuilder {
+   public:
+    RouteBuilder(const Map &map, const NavitRoutingData &data, const RouteRequest &request, RouteResult &route)
+        : m_map(map),
+          m_data(data),
+          m_request(request),
+          m_route(route),
+          m_reader(data.streets()->read(std::nullopt)),
+          m_item(*m_reader, data.streets()->projection(), request.pro) {}
+
+    /** @return `false` if a street can't be read, or if it was canceled */
+    bool add(const std::vector<RoutedStreet> &streets, const std::atomic<bool> *canceled) {
+        std::vector<Used> used;
+        m_route.segments.reserve(streets.size());
+        for (std::size_t i = 0; i < streets.size(); i++) {
+            if (canceled && canceled->load(std::memory_order_relaxed)) return false;
+            const RoutedStreet &street = streets[i];
+            const bool is_only_one = (i == 0 || streets[i - 1].leg != street.leg) &&
+                                     (i + 1 == streets.size() || streets[i + 1].leg != street.leg);
+            /* the time of a street that is left out belongs to the next one */
+            m_time += street.duration;
+            if (!addSegment(street, is_only_one)) return false;
+            m_time += street.waiting;
+            if (m_route.segments.size() > used.size())
+                used.push_back({street.street, street.begin <= 0, street.end >= 1});
+        }
+        if (m_route.segments.empty()) return false;
+        std::vector<RouteSegment> &segments = m_route.segments;
+        for (std::size_t i = 0; i + 1 < segments.size(); i++) {
+            /* a stop can be somewhere on a street */
+            if (used[i].toEnd && used[i + 1].fromStart)
+                segments[i].branches = branches(segments[i], used[i].street, used[i + 1].street);
+        }
+        for (std::size_t i = 1; i < segments.size(); i++) {
+            if (segments[i - 1].isRoundabout() || !segments[i].isRoundabout()) continue;
+            std::size_t end = i;
+            while (end < segments.size() && segments[end].isRoundabout()) end++;
+            m_route.roundabouts.push_back({.firstSegment = i, .line = wholeRoundabout(i, end, used[end - 1].street)});
+        }
+        return true;
+    }
+
+   private:
+    /** Where a segment comes from */
+    struct Used {
+        DirectedStreet street;
+        bool fromStart, toEnd; /**< Whether it isn't cut off there */
+    };
+
+    const Map &m_map;
+    const NavitRoutingData &m_data;
+    const RouteRequest &m_request;
+    RouteResult &m_route;
+    std::unique_ptr<ItemReader> m_reader;
+    MapItem m_item;
+    /* All of it is rounded together. Most streets are short, so the errors would add up to a percent. */
+    double m_length = 0;     /**< Up to the last segment, in meters */
+    double m_time = 0;       /**< In seconds */
+    int m_assigned_time = 0; /**< RouteSegment::duration of all segments */
+
+    bool open(const DirectedStreet &street) { return m_reader->find(street.street) && m_item.coords().size() > 1; }
+
+    /** The line of the current street in the direction of the vehicle */
+    PointList line(int direction) {
+        const std::span<const Point2i> coords = m_item.coords();
+        PointList ret(coords.begin(), coords.end());
+        if (direction < 0) std::ranges::reverse(ret);
+        return ret;
+    }
+
+    int flags() { return m_item.number(attr_flags).value_or(m_item.type().defaultFlags().value_or(AF_ALL)); }
+
+    bool addSegment(const RoutedStreet &street, bool is_only_one) {
+        if (!open(street.street)) return false;
+        const projection pro = m_request.pro;
+        PointList coords = line(street.street.direction);
+        const double whole = polyline_length(pro, coords), from = street.begin * whole, to = street.end * whole,
+                     length = std::max(to - from, 0.);
+        if (length < 0.5 && !is_only_one) return true;
+        if (street.begin > 0 || street.end < 1) coords = part_of(pro, coords, from, to);
+
+        RouteSegment ret;
+        ret.item = m_item.ref();
+        ret.coords = std::move(coords);
+        ret.length = static_cast<int>(std::lround(m_length + length) - std::lround(m_length));
+        m_length += length;
+        ret.speedLimit = m_item.number(attr_maxspeed).value_or(-1);
+        ret.speed = street.duration > 0 ? std::max(static_cast<int>(std::lround(length / street.duration * 3.6)), 1)
+                                        : std::max(ret.speedLimit, 1);
+        ret.duration = std::max(static_cast<int>(std::lround((m_time + street.waiting) * 10)) - m_assigned_time, 1);
+        m_assigned_time += ret.duration;
+        /* so that travel_time() is the duration at the start of the segment, and has the waiting at its end */
+        ret.delay = ret.duration - static_cast<int>(static_cast<int64_t>(ret.length) * 36 / ret.speed);
+        ret.routeCost = ret.duration;
+        ret.flags = flags();
+        ret.direction = street.street.direction;
+        ret.legIndex = street.leg;
+        ret.names = {
+            .name = m_item.text(attr_street_name),
+            .systematic = m_item.text(attr_street_name_systematic),
+            .destination = street.destination};
+        if (!m_route.segments.empty()) {
+            /* A street has many segments. They share its texts, which would be a sixth of the memory of a long route.
+             */
+            const StreetNames &last = m_route.segments.back().names;
+            for (QString StreetNames::*text :
+                 {&StreetNames::name, &StreetNames::systematic, &StreetNames::destination}) {
+                if (ret.names.*text == last.*text) ret.names.*text = last.*text;
+            }
+        }
+        m_route.cost += ret.routeCost;
+        m_route.segments.push_back(std::move(ret));
+        return true;
+    }
+
+    /** The roads for this kind of vehicle that begin where a segment ends */
+    std::vector<RouteBranch> branches(
+        const RouteSegment &segment, const DirectedStreet &street, const DirectedStreet &next) {
+        std::vector<RouteBranch> ret;
+        for (const DirectedStreet &other : m_data.streetsAfter(street)) {
+            if (other.street == street.street || other.street == next.street || !open(other)) continue;
+            const int flags = this->flags();
+            const VehicleProfile &profile = m_request.profile;
+            if (!(flags & profile.flags) || !profile.road(m_item.type())) continue;
+            const std::span<const Point2i> coords = m_item.coords();
+            ret.push_back(
+                {.type = m_item.type(),
+                 .bearing = bearing(segment.coords.back(), other.direction > 0 ? coords[1] : coords[coords.size() - 2]),
+                 .isOneway = (flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0,
+                 .isRoundabout = (flags & AF_ROUNDABOUT) != 0,
+                 .isDrivable = profile.allows(flags, other.direction > 0)});
+        }
+        ret.shrink_to_fit(); /* the route is kept for hours */
+        return ret;
+    }
+
+    /** @param last The street of the last segment in it */
+    PointList wholeRoundabout(std::size_t begin, std::size_t end, DirectedStreet last) {
+        PointList ret;
+        for (std::size_t i = begin; i + 1 < end; i++) {
+            const PointList &coords = m_route.segments[i].coords;
+            ret.insert(ret.end(), coords.begin(), coords.end());
+        }
+        const Point2i entry = m_route.segments[begin].coords.front();
+        const auto add = [&](const DirectedStreet &street) {
+            if (!open(street)) return;
+            const PointList coords = line(street.direction);
+            ret.insert(ret.end(), coords.begin(), coords.end());
+        };
+        add(last);                       /* the route may end in the middle of it */
+        constexpr int max_streets = 100; /* several roundabouts that are connected may never lead back to the entry */
+        for (int i = 0; i < max_streets && !ret.empty() && ret.back() != entry; i++) {
+            const std::vector<DirectedStreet> streets = m_data.streetsAfter(last);
+            const auto next = std::ranges::find_if(streets, [&](const DirectedStreet &street) {
+                if (street.street == last.street || !open(street)) return false;
+                const int flags = this->flags();
+                return (flags & AF_ROUNDABOUT) && m_request.profile.allows(flags, street.direction > 0);
+            });
+            if (next == streets.end()) break;
+            last = *next;
+            add(last);
+        }
+        return ret;
+    }
+};
+
+/** Whether the vehicle has to turn around for a route */
+bool is_reverse(const RouteRequest &request, const RouteResult &route) {
+    const RouteSegment &first = route.segments.front();
+    const RoutePosition &vehicle = request.start;
+    if (vehicle.street == first.item) return vehicle.streetDirection && vehicle.streetDirection != first.direction;
+    /* the street is one of another map */
+    if (!vehicle.street && !vehicle.lostStreet) return false;
+    if (!vehicle.heading || first.coords[0] == first.coords[1]) return false;
+    const int angle = *vehicle.heading - bearing(first.coords[0], first.coords[1]);
+    return std::abs(std::remainder(angle, 360)) >= 180 - kStreetAngle;
+}
+
+}  // namespace
+
+std::vector<std::shared_ptr<RoutingBackend>> PackageRouting::of(const MapCollection &maps) {
+    std::vector<std::shared_ptr<RoutingBackend>> ret;
+    for (const Map &map : maps.all()) {
+        if (map.package() && map.package()->routing && map.routing() && map.routing()->streets())
+            ret.push_back(std::make_shared<PackageRouting>(map));
+    }
+    return ret;
+}
+
+bool PackageRouting::covers(std::span<const GeoCoord> places) const {
+    /* it belongs to the routes, but it isn't a map for our own router */
+    return m_map.isActive(MapUse::Streets) &&
+           std::ranges::all_of(places, [this](const GeoCoord &place) { return m_map.package()->contains(place); });
+}
+
+bool PackageRouting::hasProfile(const VehicleProfile &profile) const {
+    return profile.mode != route_mode_offroad && m_map.package()->routing->isFor(profile);
+}
+
+QString PackageRouting::reasonAgainst(const VehicleProfile &profile, std::span<const GeoCoord> places) const {
+    if (!m_map.isActive(MapUse::Streets)) return {};
+    const RegionPackage &package = *m_map.package();
+    if (!hasProfile(profile)) return Translations::translate("%1 has no routes for this vehicle.").arg(package.name());
+    const auto outside =
+        std::ranges::find_if_not(places, [&](const GeoCoord &place) { return package.contains(place); });
+    if (outside == places.end()) return {};
+    if (outside == places.begin()) return Translations::translate("The vehicle is outside of %1.").arg(package.name());
+    if (outside + 1 == places.end())
+        return Translations::translate("The destination is outside of %1.").arg(package.name());
+    return Translations::translate("A stop is outside of %1.").arg(package.name());
+}
+
+RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::atomic<bool> *canceled) {
+    const RouteRequest &request = task.request;
+    NavitRoutingData &data = *m_map.routing();
+    Answer ret;
+    ret.kept = std::make_shared<const NothingKept>();
+    RouteResult &route = ret.route;
+    route.maps = {m_map};
+    route.pro = request.pro;
+    route.startPos = request.start.point;
+    route.waypoints = request.waypoints;
+    route.options = request.options;
+    route.status = RouteStatus::NotFound;
+    if (request.waypoints.empty()) return ret;
+
+    RoutingQuery query;
+    for (const Point2i &point : request.points()) query.places.push_back(to_geo(request.pro, point));
+    const VehicleProfile &profile = request.profile;
+    query.profile = m_map.package()->routing->profileFor(profile);
+    query.avoid = request.options.avoid;
+    /* a profile that is as fast on all streets is meant to find the shortest way */
+    query.shortest = std::ranges::all_of(profile.roads, [&](const auto &road) {
+        return road.second.route_weight == profile.roads.begin()->second.route_weight;
+    });
+    const auto meters = [](int centimeters) { return std::max(centimeters, 0) / 100.; };
+    const auto tons = [](int kilograms) { return std::max(kilograms, 0) / 1000.; };
+    query.height = meters(profile.height);
+    query.width = meters(profile.width);
+    query.length = meters(profile.length);
+    query.weight = tons(profile.weight);
+    query.axle_weight = tons(profile.axle_weight);
+
+    const RoutePosition &vehicle = request.start;
+    const bool has_street = vehicle.street && vehicle.street->map == data.streets()->id();
+    if (has_street) {
+        const std::unique_ptr<ItemReader> reader = data.streets()->read(std::nullopt);
+        const ItemId id{vehicle.street->id_hi, vehicle.street->id_lo};
+        const int flags = reader->find(id) ? MapItem(*reader).number(attr_flags).value_or(0) : 0;
+        for (const int direction : {1, -1}) {
+            if (!profile.allows(flags, direction > 0)) continue;
+            const bool turns = vehicle.streetDirection && vehicle.streetDirection != direction;
+            query.starts.push_back({{id, direction}, turns ? kTurnAround + profile.turn_around_penalty / 10. : 0});
+        }
+    }
+    else if (vehicle.street || vehicle.lostStreet)
+        query.heading = vehicle.heading;
+
+    const RoutingAnswer answer = data.calculate(query, canceled);
+    if (answer.status == RoutingAnswer::Status::Canceled) return ret;
+    if (answer.status != RoutingAnswer::Status::Done) {
+        route.error = answer.error;
+        return ret;
+    }
+    if (!RouteBuilder(m_map, data, request, route).add(answer.streets, canceled)) {
+        route.segments.clear();
+        route.roundabouts.clear();
+        route.cost = 0;
+        route.error = Translations::translate("The route can't be calculated.");
+        return ret;
+    }
+    route.startReverse = is_reverse(request, route);
+    route.finalize();
+    route.status = RouteStatus::Done;
+    return ret;
+}

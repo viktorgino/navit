@@ -35,6 +35,7 @@
 #include "core/core_thread.h"
 #include "core/logging.h"
 #include "core/map_set.h"
+#include "core/package_routing.h"
 #include "core/plugin_registry.h"
 #include "core/stop_position.h"
 #include "core/sun.h"
@@ -640,7 +641,7 @@ int Navit::init() {
 void Navit::useMaps() {
     const MapCollection maps = m_plugins.getMaps();
     if (Router *router = m_plugins.getRoute()) {
-        router->setMaps(maps);
+        router->setMaps(maps, PackageRouting::of(maps));
         router->setProjection(m_trans.pro());
     }
     if (Tracking *tracking = m_plugins.getTracking()) {
