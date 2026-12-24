@@ -97,6 +97,9 @@ Rectangle {
         }
     }
 
+    // The second tap of a double tap doesn't call the number that has come under the finger
+    onOpenedChanged: settling.restart()
+    onWebsiteChanged: settling.restart()
     implicitWidth: Theme.touchSize * 6
     implicitHeight: content.implicitHeight + Theme.spacing * 2
     color: Theme.panel
@@ -141,9 +144,16 @@ Rectangle {
     Connections {
         function onReducedChanged() {
             __root.closeDetails();
+            settling.restart();
         }
 
         target: __root.driving
+    }
+
+    Timer {
+        id: settling
+
+        interval: 400
     }
 
     // Nothing gets to the map behind it
@@ -451,6 +461,12 @@ Rectangle {
         height: Math.max(texts.height, Theme.touchSize)
         visible: __root.hasDetails && !__root.choosingStop && __root.website === ""
         onClicked: __root.opened = !__root.opened
+    }
+
+    MouseArea {
+        objectName: "placeSettling"
+        anchors.fill: parent
+        visible: settling.running
     }
 
     component Separator: Rectangle {

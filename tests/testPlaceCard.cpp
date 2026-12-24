@@ -127,11 +127,16 @@ class TestPlaceCard : public QObject {
         }
         return nullptr;
     }
+    /** Nothing can be touched for a moment after the card has changed */
+    void tap(const QQuickItem *item) const {
+        QTRY_VERIFY(!isShown("placeSettling"));
+        m_gui.click(item);
+    }
     /** Open the card of the shop with all of its details */
     void openShop() {
         open(Shop, "Alpha Market");
         QTRY_VERIFY(isShown("detailsArea"));
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         m_gui.window->grabWindow();
     }
@@ -209,7 +214,7 @@ class TestPlaceCard : public QObject {
         QCOMPARE(buttons(), before);
         QCOMPARE(m_sheet->height(), height);
 
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         QCOMPARE(
             texts().mid(0, 8), (QStringList{
@@ -219,12 +224,12 @@ class TestPlaceCard : public QObject {
         QVERIFY(now.take("md-close.svg").top() < before["md-close.svg"].top());
         for (const auto &[name, place] : now.asKeyValueRange()) QCOMPARE(place, before[name]);
 
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(!isShown("placeDetails"));
         QCOMPARE(buttons(), before);
 
         /* the next place begins from the start */
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         open(CarPark, "Harbour Car Park");
         QTRY_VERIFY(isShown("detailsArea"));
@@ -266,25 +271,25 @@ class TestPlaceCard : public QObject {
         const OpenedAddresses opened;
         openShop();
         const QString address = "https://www.alpha.example/a?b=c";
-        m_gui.click(findText("alpha.example")->parentItem());
+        tap(findText("alpha.example")->parentItem());
         QTRY_VERIFY(isShown("websitePage"));
         /* all of it is shown before something happens */
         QVERIFY(findText(address));
         QVERIFY(!isShown("placeDetails") && !m_gui.findButton("Navigate"));
         QCOMPARE(opened.addresses, QStringList());
-        m_gui.click(m_gui.findButton("Back"));
+        tap(m_gui.findButton("Back"));
         QTRY_VERIFY(isShown("placeDetails"));
         QCOMPARE(opened.addresses, QStringList());
 
-        m_gui.click(findText("alpha.example")->parentItem());
+        tap(findText("alpha.example")->parentItem());
         QTRY_VERIFY(isShown("websitePage"));
-        m_gui.click(m_gui.findButton("Open website"));
+        tap(m_gui.findButton("Open website"));
         QCOMPARE(opened.addresses, QStringList{address});
         QTRY_VERIFY(isShown("placeDetails"));
         QVERIFY(m_sheet->isVisible());
 
         /* another place doesn't have this page */
-        m_gui.click(findText("alpha.example")->parentItem());
+        tap(findText("alpha.example")->parentItem());
         QTRY_VERIFY(isShown("websitePage"));
         open(Charger, "Alpha Charge");
         QVERIFY(!isShown("websitePage"));
@@ -295,7 +300,7 @@ class TestPlaceCard : public QObject {
     void calls() {
         const OpenedAddresses opened;
         openShop();
-        m_gui.click(findText("+49 89 1234")->parentItem());
+        tap(findText("+49 89 1234")->parentItem());
         QCOMPARE(opened.addresses, QStringList{"tel:+49891234"});
         /* only what is shown, whatever the caller wants */
         for (const char *target :
@@ -307,6 +312,25 @@ class TestPlaceCard : public QObject {
         QCOMPARE(opened.addresses.size(), 1);
     }
 
+    /** The number is where the text was that has opened the details */
+    void doubleTap() {
+        const OpenedAddresses opened;
+        openShop();
+        const QQuickItem *phone = findText("+49 89 1234")->parentItem();
+        QVERIFY(isShown("placeSettling"));
+        m_gui.click(phone);
+        QCOMPARE(opened.addresses, QStringList());
+        QVERIFY(isShown("placeDetails"));
+        tap(phone);
+        QCOMPARE(opened.addresses.size(), 1);
+        /* the other forms of the card, too */
+        tap(findText("alpha.example")->parentItem());
+        QTRY_VERIFY(isShown("websitePage"));
+        m_gui.click(m_gui.findButton("Open website"));
+        QCOMPARE(opened.addresses.size(), 1);
+        QVERIFY(isShown("websitePage"));
+    }
+
     /** Then there are only texts, which can't be touched */
     void withoutOtherPrograms() {
         const OpenedAddresses opened;
@@ -314,7 +338,7 @@ class TestPlaceCard : public QObject {
         openShop();
         for (const char *text : {"alpha.example", "+49 89 1234"}) {
             QVERIFY(findText(text));
-            m_gui.click(findText(text)->parentItem());
+            tap(findText(text)->parentItem());
         }
         m_place->open("tel:+49891234");
         m_place->open("https://www.alpha.example/a?b=c");
@@ -393,9 +417,9 @@ class TestPlaceCard : public QObject {
         QVERIFY(m_navit->setVehicle("Parked"));
         QTRY_VERIFY(!m_state->isReduced());
         QVERIFY(!isShown("placeDetails"));
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
-        m_gui.click(findText("alpha.example")->parentItem());
+        tap(findText("alpha.example")->parentItem());
         QTRY_VERIFY(isShown("websitePage"));
         QVERIFY(m_navit->setVehicle("Moving"));
         QTRY_VERIFY(!isShown("websitePage"));
@@ -412,7 +436,7 @@ class TestPlaceCard : public QObject {
         open(Long, "Long Market");
         QTRY_VERIFY(isShown("detailsArea"));
         const auto before = buttons();
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         const auto now = buttons();
         QCOMPARE(now["Navigate"], before["Navigate"]);
@@ -439,7 +463,7 @@ class TestPlaceCard : public QObject {
         QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
         open(CarPark, "Harbour Car Park");
         QTRY_VERIFY(isShown("detailsArea"));
-        m_gui.click(child("detailsArea"));
+        tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         QVERIFY2(findText("120 Pl\u00e4tze"), qPrintable(texts().join('|')));
         QCOMPARE(m_place->kind(), "Parkplatz");
