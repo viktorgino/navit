@@ -1,6 +1,7 @@
 #include "route_engine.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <format>
 #include <functional>
@@ -170,8 +171,9 @@ class StartStreets {
             edge.mutable_ll()->set_lng(start.place.second);
             edge.set_begin_node(start.begin <= 0);
             edge.set_end_node(start.begin >= 1);
-            /* this is the distance to the place, which Valhalla adds to the cost as seconds */
-            edge.set_distance(start.cost);
+            /* The distance to the place in meters. thor_worker_t::adjust_locations() makes seconds from it, ten times
+             * the square of it. */
+            edge.set_distance(std::sqrt(start.cost / 10));
             for (const valhalla::PathEdge &found : location.correlation().edges()) {
                 if (found.graph_id() == start.edge && is_connected(found, location, false)) m_is_connected = true;
             }
@@ -220,11 +222,14 @@ void find_route(
         return !connected && stops[number - 1].useNext(location);
     };
     while (true) {
+        const google::protobuf::RepeatedPtrField<valhalla::Location> found = locations;
         try {
             thor.route(api);
             return;
         } catch (const valhalla::valhalla_exception_t &error) {
             if (error.code != no_route) throw;
+            /* it has changed the distances, and would do that again */
+            locations = found;
             /* the parts before the one without a route are there already */
             const int part = api.trip().routes().empty() ? 0 : api.trip().routes(0).legs_size();
             const bool start = change(part, false);

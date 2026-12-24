@@ -322,7 +322,8 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
         route.segments.clear();
         route.roundabouts.clear();
         route.cost = 0;
-        route.error = Translations::translate("The route can't be calculated.");
+        if (!canceled || !canceled->load(std::memory_order_relaxed))
+            route.error = Translations::translate("The route can't be calculated.");
         return ret;
     }
     route.startReverse = is_reverse(request, route);
