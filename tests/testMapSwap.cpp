@@ -589,6 +589,26 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(is_shown("No map of this place can be searched"));
     }
 
+    /** The rest of the list comes as soon as the disk is fast enough */
+    void listsMorePlacesLater() {
+        const auto index = petrolStations(120);
+        m_navit->setMaps(MapCollection({packageOf(index)}));
+        NavitPOIModel pois;
+        pois.setNavit(m_controller);
+        showMapAt(48.1004, 11.502);
+        pois.search("poi_fuel", "Petrol Station");
+        QTRY_VERIFY(pois.canFetchMore({}));
+        index->is_broken = true;
+        pois.fetchMore({});
+        QTRY_VERIFY(!pois.findChild<SearchService *>()->isRunning());
+        QCOMPARE(pois.rowCount(), 50);
+        QVERIFY(!pois.canFetchMore({})); /* the view would ask again and again */
+        index->is_broken = false;
+        QTRY_VERIFY(pois.canFetchMore({}));
+        pois.fetchMore({});
+        QTRY_COMPARE(pois.rowCount(), 100);
+    }
+
     /** The maps can be replaced while the index is asked, and after that */
     void listsPlacesWhileThePackageIsRemoved() {
         const Map map = Map::open(copyOf("map.bin", "binfile"));

@@ -97,7 +97,7 @@ struct PoiRequest {
 /** @brief What there is to know about a list of points of interest */
 struct PoiSummary {
     double distance = 0; /**< How far was searched, in meters */
-    /** A larger PoiRequest::index_limit may find more */
+    /** A larger PoiRequest::index_limit may find more. If the disk is slow, perhaps only later. */
     bool has_more = false;
     /** Whether the place is in a map that was searched. A map without an index doesn't tell its area, there this is
      * whether it has a point of interest of any kind nearby. If not, an empty list doesn't mean that there is

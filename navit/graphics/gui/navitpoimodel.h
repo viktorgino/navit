@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QDeadlineTimer>
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
@@ -87,6 +88,7 @@ class NavitPOIModel : public QAbstractListModel {
     PoiSummary m_summary; /**< Of the last search that is complete */
     bool m_complete = false;
     qsizetype m_last_count = 0; /**< Number of rows before the #m_request */
+    QDeadlineTimer m_pause;     /**< No more rows until then */
 
     void updateMaps();
     void start();

@@ -273,7 +273,10 @@ class TestPoiSearch : public QObject {
         PoiRequest more = near(50.5, 10.5);
         more.more_of = map.id();
         QTest::ignoreMessage(QtWarningMsg, message);
-        QCOMPARE(search({map, otherMap()}, more).pois.size(), 0);
+        const Found page = search({map, otherMap()}, more);
+        QCOMPARE(page.pois.size(), 0);
+        /* the user can ask again */
+        QVERIFY(page.summary.has_more);
     }
 
     /** "Nothing found" would be wrong then */
@@ -302,6 +305,32 @@ class TestPoiSearch : public QObject {
         request.index_time = 10ms;
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package"));
         QCOMPARE(search({map, otherMap()}, request).names(), QStringList{"Other Station"});
+    }
+
+    /** The button for all places asks again if too many have no name. What the first question has found isn't lost. */
+    void keepsWhatWasFoundInTime() {
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        for (int i = 0; i < 300; i++) {
+            index->add(
+                {.type = PlaceIndex::Type::Poi,
+                 .tag = "amenity=pub",
+                 .names = i % 2 ? QStringList{QString::number(i)} : QStringList(),
+                 .position = {50.5 + 0.0001 * i, 10.5}});
+        }
+        int questions = 0;
+        index->asked = [&] {
+            if (++questions == 2) std::this_thread::sleep_for(600ms);
+        };
+        PoiRequest request = near(50.5, 10.5, "");
+        request.index_time = 500ms;
+        const Map map = IndexMap::of(index, square);
+        const Found found = search({map}, request);
+        QCOMPARE(questions, 2);
+        QCOMPARE(found.pois.size(), 25);
+        QCOMPARE(found.pois.back().name, "49");
+        QCOMPARE(found.summary.failed, "");
+        QVERIFY(found.summary.has_more);
+        QCOMPARE(search({map}, request).pois.size(), 50);
     }
 
     void overTheDateLine() {

@@ -222,26 +222,30 @@ std::optional<PoiSummary> search_index(
     const PlaceIndex &index = *map.driver().placeIndex();
     const std::size_t limit = std::min(request.index_limit, max_index_results);
     std::vector<PoiResult> results;
-    PlaceIndex::Rows rows;
+    bool has_more = false;
     for (std::size_t count = limit;; count = std::min(count * 4, max_index_results)) {
-        rows = index.nearest(
+        const PlaceIndex::Rows rows = index.nearest(
             {.center = center, .distance = request.index_distance, .tags = tags, .limit = static_cast<int>(count)},
             stop);
-        results.clear();
+        std::vector<PoiResult> usable;
         for (const PlaceIndex::Row &row : rows.rows) {
             const enum projection pro = request.center.pro;
             const std::optional<Point2i> position = from_geo(pro, row.position);
             if (!position) continue;
             PoiResult result = to_poi(row, map.id(), {*position, pro}, center);
             /* nobody looks for one of a thousand kinds of places without knowing its name */
-            if (!tags.isEmpty() || !result.name.isEmpty()) results.push_back(std::move(result));
+            if (!tags.isEmpty() || !result.name.isEmpty()) usable.push_back(std::move(result));
         }
-        if (results.size() >= limit || rows.complete || count == max_index_results || stop.isDue()) break;
+        /* if there was no time for this question, the one before may have found more */
+        if (usable.size() >= results.size()) results = std::move(usable);
+        const bool is_stopped = stop.isDue() || index.failed();
+        if (results.size() < limit && !rows.complete && !is_stopped && count < max_index_results) continue;
+        /* If it has stopped later, these are still the closest ones. The rest comes when somebody asks for more. */
+        if (results.empty() && !rows.complete && limit > 0) return std::nullopt;
+        has_more = results.size() > limit || (!rows.complete && (is_stopped || count < max_index_results));
+        break;
     }
-    /* If it has stopped later, these are still the closest ones. The rest comes when somebody asks for more. */
-    if (results.empty() && !rows.complete && limit > 0) return std::nullopt;
 
-    const bool has_more = !rows.complete || results.size() > limit;
     std::ranges::stable_sort(results, {}, &PoiResult::distance);
     if (results.size() > limit) results.resize(limit);
     for (PoiResult &result : results) found(std::move(result));
@@ -349,6 +353,8 @@ PoiSummary search_pois(
             if (summary) return *summary;
             if (stop.isCanceled()) return ret;
             qCWarning(lcSearch).noquote() << "The places nearby can't be read from the package" << map.options().path;
+            /* the disk may be faster the next time */
+            ret.has_more = request.more_of != MapId::None;
         }
         if (ret.failed.isEmpty()) ret.failed = package.package()->name();
     }

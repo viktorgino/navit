@@ -9,6 +9,9 @@
 
 #include "graphics.h"
 
+/** In ms */
+static constexpr int slow_disk_pause = 2000;
+
 NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
     connect(&m_service, &SearchService::poisFound, this, &NavitPOIModel::addResults);
     connect(&m_service, &SearchService::poisComplete, this, &NavitPOIModel::finish);
@@ -107,7 +110,7 @@ void NavitPOIModel::start() {
 }
 
 bool NavitPOIModel::canFetchMore(const QModelIndex &parent) const {
-    return !parent.isValid() && isValid(0) && m_summary.has_more && !m_service.isRunning();
+    return !parent.isValid() && isValid(0) && m_summary.has_more && m_pause.hasExpired() && !m_service.isRunning();
 }
 
 /** The view asks for this at the end of the list. The package finds the first ones once more, that takes some ms. */
@@ -141,8 +144,8 @@ void NavitPOIModel::addResults(QList<PoiResult> results) {
 
 void NavitPOIModel::finish(const PoiSummary &summary) {
     m_summary = summary;
-    /* otherwise it would ask for the same ones again and again */
-    if (m_pois.size() == m_last_count) m_summary.has_more = false;
+    /* The disk was too slow. The view must not ask again and again, only if somebody scrolls to the end later. */
+    if (m_pois.size() == m_last_count) m_pause.setRemainingTime(slow_disk_pause);
     m_complete = true;
     emit completeChanged();
 }
@@ -184,6 +187,7 @@ void NavitPOIModel::viewOnMap(int index) {
 void NavitPOIModel::reset() {
     m_service.cancel();
     m_summary = {};
+    m_pause = {};
     if (std::exchange(m_complete, false)) emit completeChanged();
     if (m_pois.isEmpty()) return;
     beginResetModel();
