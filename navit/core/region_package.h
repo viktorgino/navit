@@ -11,6 +11,8 @@
 
 #include "core/coordinates.h"
 
+struct VehicleProfile;
+
 /** @brief What a program can read, the default is this one */
 struct RegionPackageReader {
     QVersionNumber navit;                   /**< Version of the program */
@@ -52,6 +54,9 @@ struct RegionPackage {
         qint64 dataset = 0;    /**< Number of the build, it is also in the file */
         bool joins = false;    /**< Whether the data continues in other regions with the same #dataset */
         QVersionNumber engine; /**< The version of Valhalla that made it */
+
+        /** @brief Whether it has all streets for a vehicle, see #profiles */
+        bool isFor(const VehicleProfile &vehicle) const;
     };
     /** Who has to be named because of the licence of the data */
     struct Attribution {

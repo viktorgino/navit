@@ -20,6 +20,7 @@
 #include "navit_core_export.h"
 
 class Router;
+struct RegionPackage;
 
 /**
  * @brief Raw position fix reported by a vehicle source
@@ -156,6 +157,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     bool m_linesLoaded = false;
     /* what the choice of the maps for the streets depended on */
     std::vector<Map> m_activeMaps;
+    const RegionPackage *m_package = nullptr; /**< See packageAt(), belongs to one of the #m_activeMaps */
     std::uint64_t m_routeNumber = 0;
     Point2i m_lastUpdated{};
 
@@ -186,6 +188,8 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     TrackingUpdate m_current;
 
+    bool isBest(const Map &map, const GeoCoord &position) const;
+    const RegionPackage *packageAt(const GeoCoord &position) const;
     bool isOutdated(Point2i center) const;
     void reloadLines(Point2i center);
     std::vector<std::vector<Map>> streetSources(const GeoCoord &position) const;

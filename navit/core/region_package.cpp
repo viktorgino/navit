@@ -13,7 +13,9 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include "core/street_flags.h"
 #include "core/translations.h"
+#include "core/vehicle_profile.h"
 
 namespace {
 
@@ -410,6 +412,23 @@ QString RegionPackage::name(const QStringList &languages) const {
 }
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
+
+bool RegionPackage::Routing::isFor(const VehicleProfile &vehicle) const {
+    /* Valhalla doesn't know the others, for example horses */
+    static constexpr std::pair<const char *, int> names[] = {
+        {"car", AF_CAR},
+        {"truck", AF_TRANSPORT_TRUCK | AF_DELIVERY_TRUCK},
+        {"motorcycle", AF_MOTORCYCLE},
+        {"moped", AF_MOPED},
+        {"bus", AF_PUBLIC_BUS},
+        {"taxi", AF_TAXI},
+        {"bicycle", AF_BIKE},
+        {"pedestrian", int(AF_PEDESTRIAN)},
+    };
+    return std::ranges::any_of(names, [&](const auto &entry) {
+        return (vehicle.flags & entry.second) && profiles.contains(QLatin1String(entry.first));
+    });
+}
 
 bool RegionPackage::isCompleteAt(const CoordRect &square) const {
     if (!complete || !bounds.intersects(square)) return false;

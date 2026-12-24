@@ -35,7 +35,7 @@ class TestStreetDriver : public QObject {
     Q_OBJECT
 
     QTemporaryDir m_dir;
-    VehicleProfile m_profile;
+    VehicleProfile m_profile, m_bike;
 
     /** The area of the package has all streets but the ferry, and the west end of High Street isn't in it */
     static PackageFolder folder(qint64 build = 2026110101) {
@@ -143,8 +143,9 @@ class TestStreetDriver : public QObject {
         QVERIFY(ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config));
         for (const VehicleProfile &profile : VehicleProfile::fromConfig(config)) {
             if (profile.name == "car") m_profile = profile;
+            if (profile.name == "bike") m_bike = profile;
         }
-        QVERIFY(!m_profile.roads.empty());
+        QVERIFY(!m_profile.roads.empty() && !m_bike.roads.empty());
     }
 
 #pragma region Streets
@@ -418,6 +419,49 @@ class TestStreetDriver : public QObject {
             car.drive(45.2, -30);
             QCOMPARE(car.name(), "Sea Link/");
         }
+    }
+
+    /** Just behind the border the package still has other streets nearby */
+    void choosesTheMapAtTheBorder() {
+        Car car(m_profile, MapCollection({sea().all()[0], otherMap()}));
+        const auto drive = [&](double from, double to) {
+            const double step = from < to ? 0.0004 : -0.0004;
+            for (double lng = from; (lng < to) == (from < to); lng += step) {
+                car.drive(45.15, lng, from < to ? 90 : 270);
+                QCOMPARE(car.name(), lng < -30.025 ? "Other Street/" : lng < -30.02 ? "High Street/A48" : car.name());
+                QVERIFY(car.tracking.current().matchedItem);
+            }
+        };
+        drive(-30.0211, -30.045);
+        drive(-30.0301, -30.0201);
+    }
+
+    /** The data for cars has no paths. A bicycle would seem to be on the next street. */
+    void choosesTheMapForTheVehicle() {
+        const QString path = m_dir.filePath("paths.txt");
+        QVERIFY(VectorMap::Archive::writeFile(
+            path, "type=cycleway street_name=\"River Path\"\n-30.0600 45.1503\n-30.0100 45.1503\n"));
+        const Map paths = MapFixture::open("textfile", path);
+        QVERIFY(paths);
+        const Map cars = sea().all()[0];
+        PackageFolder folder = this->folder();
+        const Map all = open(folder.set("parts.2.profiles", QJsonArray{"car", "bicycle"}), "all").all()[0];
+
+        double lng = -30.019;
+        const auto nameFor = [&](Car &car, const VehicleProfile &profile) {
+            car.tracking.setProfile(&profile);
+            car.drive(45.1503, lng += 0.0002);
+            return car.name();
+        };
+        Car car(m_bike, MapCollection({cars, paths}));
+        QCOMPARE(nameFor(car, m_bike), "River Path/");
+        QCOMPARE(nameFor(car, m_profile), "High Street/A48;B4487");
+        QCOMPARE(nameFor(car, m_bike), "River Path/");
+        car.tracking.setMaps(MapCollection({all, paths}));
+        QCOMPARE(nameFor(car, m_bike), "High Street/A48;B4487");
+        /* nobody has asked for it, but it is better than nothing */
+        car.tracking.setMaps(MapCollection({cars}));
+        QCOMPARE(nameFor(car, m_bike), "High Street/A48;B4487");
     }
 
     /** The route only knows its own streets */

@@ -39,11 +39,12 @@ the plugin ``routing_valhalla`` in the list ``plugins``. That is only there if N
 If there are other maps too, the streets are only taken from one of them at the same time:
 
 * On the way to a destination it is the map of the route, because the route only knows its own streets.
-* Otherwise it is the package in whose ``area`` the vehicle is.
-* Outside of all packages it is the binfile, and if there is none any package that has something there.
+* Otherwise it is the package in whose ``area`` the vehicle is, but only if the ``profiles`` in its manifest have this
+  kind of vehicle. The data for cars has almost no paths, so for a bicycle the binfile is better.
+* Otherwise it is the binfile, and if there is none any package that has something there.
 
-Navit chooses again every 500 m, when there is another route, and when a map is switched on or off. Traffic information
-is looked up in all of them.
+Navit chooses again every 500 m, at the border of an ``area``, when there is another route or another vehicle profile, and
+when a map is switched on or off. Traffic information is looked up in all of them.
 
 A street can have a European number like "E 30" beside its own one. Only the own one is shown then.
 

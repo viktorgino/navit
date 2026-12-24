@@ -81,9 +81,15 @@ void Tracking::setMaps(MapCollection maps) {
     /* the old streets are used until the next position, they don't need their map */
     m_linesLoaded = false;
     m_activeMaps.clear();
+    m_package = nullptr;
 }
 
-void Tracking::setProfile(const VehicleProfile *profile) { m_profile = profile; }
+void Tracking::setProfile(const VehicleProfile *profile) {
+    if (profile == m_profile) return;
+    m_profile = profile;
+    /* a package can have all streets for one vehicle, but not for another one */
+    m_linesLoaded = false;
+}
 
 void Tracking::setRouter(const Router *router) { m_router = router; }
 
@@ -113,6 +119,20 @@ std::span<const Point2i> Tracking::currentStreetCoords() const {
     return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
 }
 
+/** Whether a map is a package that has all streets for the vehicle at a position */
+bool Tracking::isBest(const Map &map, const GeoCoord &position) const {
+    const RegionPackage *package = map.package();
+    return package && m_profile && package->routing && package->routing->isFor(*m_profile) &&
+           package->contains(position);
+}
+
+/** @return `nullptr` if there is none, or if there is only one map to choose from */
+const RegionPackage *Tracking::packageAt(const GeoCoord &position) const {
+    if (m_activeMaps.size() < 2) return nullptr;
+    const auto found = std::ranges::find_if(m_activeMaps, [&](const Map &map) { return isBest(map, position); });
+    return found == m_activeMaps.end() ? nullptr : found->package();
+}
+
 /** Whether other streets are needed: the vehicle has left the area of the last ones, or they may be from the wrong map
  */
 bool Tracking::isOutdated(Point2i center) const {
@@ -122,21 +142,24 @@ bool Tracking::isOutdated(Point2i center) const {
 #endif
     /* the user can switch a map on or off at any time */
     const auto isActive = [](const Map &map) { return map.isActive(MapUse::Streets); };
-    return std::ranges::count_if(m_maps.all(), isActive) != std::ssize(m_activeMaps) ||
-           !std::ranges::all_of(m_activeMaps, isActive);
+    if (std::ranges::count_if(m_maps.all(), isActive) != std::ssize(m_activeMaps) ||
+        !std::ranges::all_of(m_activeMaps, isActive))
+        return true;
+    /* A package still has streets near its border then, but maybe not the one that the vehicle is on */
+    return packageAt(to_geo(m_pro, center)) != m_package;
 }
 
 /**
  * The groups of maps that can have the streets around a position, beginning with the best one
  *
  * A street of the route can only be recognized in the maps of the route. Without a route a package is used in its area,
- * because it has everything there.
+ * because it has everything there. The one for cars has almost no paths, so it isn't the best one for a bicycle.
  */
 std::vector<std::vector<Map>> Tracking::streetSources(const GeoCoord &position) const {
     std::vector<std::vector<Map>> ret = m_maps.streetSources();
     if (ret.size() > 1) {
         std::stable_partition(ret.begin(), ret.end(), [&](const std::vector<Map> &maps) {
-            return !maps.empty() && maps.front().package() && maps.front().package()->contains(position);
+            return !maps.empty() && isBest(maps.front(), position);
         });
     }
 #ifdef USE_ROUTING
@@ -162,12 +185,14 @@ void Tracking::reloadLines(Point2i center) {
     m_linesLoaded = true;
     m_lastUpdated = center;
     m_activeMaps = m_maps.maps(MapUse::Streets);
+    const GeoCoord position = to_geo(m_pro, center);
+    m_package = packageAt(position);
 #ifdef USE_ROUTING
     m_routeNumber = m_router ? m_router->result()->number : 0;
 #endif
 
     /* the next ones are for places where the best one has nothing, for example beyond the border of a package */
-    for (const std::vector<Map> &maps : streetSources(to_geo(m_pro, center))) {
+    for (const std::vector<Map> &maps : streetSources(position)) {
         readStreets(maps, center);
         if (!m_streets.empty()) return;
     }
