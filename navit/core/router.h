@@ -36,6 +36,10 @@ struct RouteState {
     /** The current maps have no route to the destinations, so the one of the last maps is still used. The driver should
      * know that. See Router::setMaps(). */
     bool outdated = false;
+    /** The vehicle has left the route, and there is no other one from where it is. The driver can go back, but the
+     * progress and the maneuvers don't tell him anything until he is there. */
+    bool lost = false;
+    QString error; /**< Why there is no route, or no new one. For the user, empty if there is nothing special to tell */
 };
 
 /**
@@ -53,6 +57,10 @@ struct RouteState {
  *
  * A route is shared by all readers and never changes. As long as the vehicle follows it, a new position only changes
  * the RouteProgress, which costs the same for short and long routes. RouteFollower decides when it has left the route.
+ *
+ * The last route stays until there is a new one, also if none can be found, see RouteState::lost. That is tried again
+ * each time the vehicle has moved some way. If the vehicle doesn't use the new routes either, for example because the
+ * driver doesn't want to turn around or because his street isn't in the map, the next ones come later and later.
  *
  * A new route is published at once. If setAlternatives() was used, other ways follow while the driver can already use
  * the first one, see routes(). They are only calculated for something that the user has asked for (another destination,
@@ -85,6 +93,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     /** Use streets that the driver wants to avoid only if it is necessary, also for the current destinations */
     void setOptions(const RouteOptions &options, bool async = true);
+
+    /** A map was switched on or off. A route on it stays, but if there is none it may be possible now. */
+    void mapSwitched();
     const RouteOptions &options() const { return m_options; }
 
     /** How many other ways are calculated for a new route, 0 by default */
@@ -211,6 +222,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool m_keptOutdated = false; /**< It mustn't be used any more, but the new calculation hasn't finished yet */
     /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
     bool m_wantsAlternatives = false;
+    int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
     std::vector<Alternative> m_others; /**< Without the current route */
     /** What the driver has chosen although there is a better one */
     std::shared_ptr<const RouteResult> m_chosen;
@@ -220,6 +232,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     RouteProgress m_progress;
     RouteStatus m_status = RouteStatus::NoDestination;
     bool m_outdated = false;                                  /**< See RouteState::outdated */
+    bool m_lost = false;                                      /**< See RouteState::lost */
+    QString m_error;                                          /**< See RouteState::error */
     std::vector<std::shared_ptr<const RouteResult>> m_routes; /**< See routes() */
 
     RouteFollower m_follower; /**< Of the current route, only used by the thread of the router */
@@ -228,6 +242,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     void updatePosition(const RoutePosition &position, bool async);
     void setProgress(const RouteProgress &progress);
+    /** Whether the next route would only be another one that isn't used */
+    bool waitsForNextRoute(const RoutePosition &position, const std::optional<RoutePosition> &last);
+    /** The vehicle is on the current route again, so that no other one is needed */
+    void returnToRoute();
     void setStatus(RouteStatus status);
     /** @param startOver Without what the last calculation has kept */
     void triggerUpdate(Reason reason, bool startOver, bool async);
@@ -255,6 +273,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** Add the number and the maneuvers to a route and make it ready to be shared, on any thread */
     std::shared_ptr<const RouteLocator> prepare(RouteResult route);
     void applyRoute(Calculated calculated, bool async);
+    /** @brief Go on with the current route because there is no other one */
+    void keepRoute(Reason reason, const QString &error);
     /**
      * @brief Make a route the current one, and tell everybody
      * @return `false` if somebody has already changed it again because of that

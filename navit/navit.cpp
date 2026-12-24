@@ -701,6 +701,7 @@ void Navit::replaceMaps(const MapCollection &maps) {
 void Navit::setMapActive(Map map, bool active) {
     CoreThread::run([this, map, active]() mutable {
         map.setActive(active);
+        if (Router *router = m_plugins.getRoute()) router->mapSwitched();
         emit m_signals.mapsChanged();
         requestDraw();
     });

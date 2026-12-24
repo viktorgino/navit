@@ -71,6 +71,9 @@ class NAVIT_CORE_EXPORT RouteFollower {
      */
     const RouteProgress &progress() const { return m_progress; }
 
+    /** Whether the vehicle was on the route, also if it has left it since then */
+    bool hasJoined() const { return m_joined; }
+
     /** Go on at the same place of a route that has the same segments, see skip_waypoint() */
     void replaceRoute(std::shared_ptr<const RouteLocator> locator);
 

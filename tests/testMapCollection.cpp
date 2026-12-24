@@ -435,23 +435,33 @@ class TestMapCollection : public QObject {
         QCOMPARE(car.prompts, QStringList{"Make a U-turn"});
     }
 
-    /** Something else than another map: the old route is of no use then */
-    void forgetsTheLastRouteIfItIsLeft() {
+    /** The driver can only go back then, and has to know that */
+    void keepsTheLastRouteIfItIsLeft() {
         const MapOptions options = write("leave.txt", town());
         Car car(MapCollection::open({options}), this->car());
         car.drive(0, 100, 0);
         car.goTo(1000, 1900);
         car.use({});
         car.wait();
-        QVERIFY(car.router.hasPath());
-        for (int north = 110; north <= 1300 && car.router.hasPath(); north += 14) {
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        QVERIFY(!route->segments.empty());
+        for (int north = 110; north <= 1300; north += 14) {
+            QVERIFY(car.state().outdated && !(car.state().lost && north < 1000));
             car.drive(0, north, 0);
             car.wait();
         }
-        QVERIFY(!car.router.hasPath());
+        QVERIFY(car.state().lost);
+        QCOMPARE(car.router.result(), route);
         QCOMPARE(car.state().status, RouteStatus::NotFound);
         QCOMPARE(car.navigation.status(), NavigationStatus::NoRoute);
-        QVERIFY(!car.navigation.nextManeuver());
+        const int prompts = static_cast<int>(car.prompts.size());
+
+        for (int north = 1290; north > 1000; north -= 14) car.drive(0, north, 180);
+        QCOMPARE(car.prompts.size(), prompts);
+        for (int east = 5; east <= 100; east += 14) car.drive(east, 1000, 90);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.state().outdated && !car.state().lost && car.state().progress.onRoute);
+        QCOMPARE(car.navigation.status(), NavigationStatus::Routing);
     }
 
     void usesTheLastOfSeveralCollections() {

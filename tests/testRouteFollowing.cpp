@@ -602,12 +602,76 @@ class TestRouteFollowing : public QObject {
         QVERIFY(car.progress().onRoute);
     }
 
+    /** Nobody is told about each try, only if there is a route */
     void triesAgainIfThereIsNoRoute() {
-        Car car(openMap({{"Here", {{0, 0}, {0, 2000}}}, {"Island", {{5000, 0}, {5000, 1000}}}}), this->car());
+        const Map land = openMap({{"Here", {{0, 0}, {0, 2000}}}, {"Island", {{5000, 0}, {5000, 1000}}}}).all()[0];
+        Map bridge = openMap({{"Bridge", {{0, 2000}, {5000, 1000}}}}).all()[0];
+        bridge.setActive(false);
+        Car car(MapCollection({land, bridge}), this->car());
         car.start(on_map({0, 0}), 0, on_map({5000, 500}));
         QCOMPARE(car.router.result()->status, RouteStatus::NotFound);
-        for (int i = 1; i <= 50; i++) car.drive({0, i * 12.0}, 0);
-        QCOMPARE(car.routes, 5);
+        const QSignalSpy statuses(&car.router, &Router::statusChanged);
+        for (int north = 12; north <= 600; north += 12) car.drive({0, double(north)}, 0);
+        QCOMPARE(car.routes, 0);
+        QCOMPARE(statuses.size(), 0);
+        bridge.setActive(true);
+        int north = 600;
+        for (; !car.routes && north < 1000; north += 12) car.drive({0, double(north)}, 0);
+        QCOMPARE_LE(north, 720);
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+        QVERIFY(car.progress().onRoute);
+
+        /* or at once if somebody tells it */
+        bridge.setActive(false);
+        car.start(on_map({0, 1500}), 0, on_map({5000, 500}));
+        QCOMPARE(car.router.result()->status, RouteStatus::NotFound);
+        bridge.setActive(true);
+        car.router.mapSwitched();
+        QTRY_COMPARE(car.router.state().status, RouteStatus::Done);
+    }
+
+    /** The driver goes on although he should turn around. He has heard it, and there is no street where he could turn.
+     */
+    void doesNotTellToTurnAroundAgainAndAgain() {
+        const MapCollection maps = openMap(
+            {{"Main Road", {{0, 0}, {0, 1000}}},
+             {"Main Road", {{0, 1000}, {0, 5000}}},
+             {"East Road", {{0, 1000}, {1000, 1000}}}});
+        Car car(maps, this->car());
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_map({0, 10}), 0, on_map({900, 1000}));
+        int prompts = 0;
+        connect(&navigation, &Navigation::announceRequested, &navigation, [&](const QString &text) {
+            prompts += text.startsWith("Make a U-turn");
+        });
+        for (int north = 20; north <= 4800; north += 15) car.drive({0, double(north)}, 0, 15);
+        QVERIFY(car.router.result()->startReverse);
+        QVERIFY2(car.routes >= 5 && car.routes <= 8, QByteArray::number(car.routes));
+        QCOMPARE_LE(prompts, 8);
+        QCOMPARE_GE(prompts, 2);
+        /* as soon as he turns, there is one from there */
+        car.routes = 0;
+        for (int north = 4800; north >= 4700; north -= 10) car.drive({0, double(north)}, 180);
+        QCOMPARE(car.routes, 1);
+        QVERIFY(car.progress().onRoute && !car.router.result()->startReverse);
+    }
+
+    /** A street that isn't in the map: each new route begins on another street, and none of them is reached */
+    void isCalmBesideTheStreets() {
+        std::vector<Street> streets{{"North", {{-1000, 3000}, {9000, 3000}}}, {"South", {{-1000, 0}, {9000, 0}}}};
+        for (int east = 0; east < 8000; east += 400)
+            streets.push_back({"Dead End", {{double(east), 0}, {double(east), 300}}});
+        Car car(openMap(streets), this->car());
+        car.start(on_map({0, 400}), 90, on_map({8900, 0}));
+        for (int east = 0; east <= 8000; east += 20) car.drive({double(east), 400}, 90, 20, 4);
+        QVERIFY2(car.routes >= 5 && car.routes <= 12, QByteArray::number(car.routes));
+        /* and then it comes to one of them */
+        for (int north = 390; north > 0; north -= 10) car.drive({8200, double(north)}, 180);
+        car.routes = 0;
+        for (int east = 8200; east <= 8800; east += 10) car.drive({double(east), 0}, 90);
+        QCOMPARE_LE(car.routes, 1);
+        QVERIFY(car.progress().onRoute);
     }
 
     /** Some maps have a new street at each junction, so the last one can be too short for a position on it */
