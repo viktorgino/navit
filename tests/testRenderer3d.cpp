@@ -2423,16 +2423,18 @@ class TestRenderer3d : public QObject {
                 return std::ranges::any_of(keys, [&](const TileKey &key) { return key.contains(wanted); });
             });
         };
+        /* the last tile and the start of the fading can come at once if the PC is busy, but this is told in between */
         bool complete = false;
+        QObject checking;
+        connect(&manager, &QAbstractItemModel::dataChanged, &checking, [&] {
+            if (!manager.isFading()) complete |= has_no_holes();
+        });
         QElapsedTimer timer;
         timer.start();
         while (started.isEmpty() && !timer.hasExpired(timeout)) {
             for (const TileKey &key : manager.visibleKeys()) QCOMPARE(manager.tileStyle(key), day.get());
-            complete |= has_no_holes();
             QTest::qWait(1);
         }
-        /* the last tile and the start can come at once if the PC is busy */
-        complete |= has_no_holes();
         QVERIFY(complete);
         QVERIFY(changed.isEmpty());
         QVERIFY(manager.isFading());
