@@ -313,9 +313,8 @@ QString PackageRouting::whyNoRoute(
         }
     }
 
-    /* a map that is switched off is like none, the driver doesn't want to have it */
-    const bool hasEnabled = std::ranges::any_of(packages, &Map::isEnabled);
-    if (hasEnabled) std::erase_if(packages, [](const Map &map) { return !map.isEnabled(); });
+    /* nobody knows what is wrong with the other maps */
+    if (!others.empty() && std::ranges::count(others, false) == 0) return {};
     const auto isIn = [&](std::size_t place) {
         return (place < others.size() && others[place]) ||
                std::ranges::any_of(packages, [&](const Map &map) { return map.package()->contains(places[place]); });
@@ -324,14 +323,17 @@ QString PackageRouting::whyNoRoute(
     while (missing < places.size() && isIn(missing)) missing++;
     if (missing == places.size()) {
         if (places.size() > 2) return Translations::translate("The places of this trip are in different maps.");
-        const auto first =
-            std::ranges::find_if(packages, [&](const Map &map) { return map.package()->contains(places.front()); });
+        const auto first = std::ranges::find_if(
+            packages, [&](const Map &map) { return map.isEnabled() && map.package()->contains(places.front()); });
         if (first == packages.end())
             return Translations::translate("The vehicle and the destination are in different maps.");
         return Translations::translate(
                    "The vehicle and the destination are in different maps. Choose a place in '%1' first.")
             .arg(name(*first));
     }
+    /* the driver doesn't want to have a map that is switched off, and it has none of the places that are missing */
+    if (std::ranges::any_of(packages, &Map::isEnabled))
+        std::erase_if(packages, [](const Map &map) { return !map.isEnabled(); });
     const bool isOnlyOne = packages.size() == 1 && others.empty();
     if (missing == 0) {
         if (!isOnlyOne) return Translations::translate("The vehicle isn't in any installed map.");

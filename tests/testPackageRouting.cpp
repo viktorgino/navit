@@ -618,6 +618,19 @@ class TestPackageRouting : public QObject {
         /* a map that isn't a package has no name */
         QCOMPARE(why({m_map}, {sea, south}, {true, false}), "The vehicle and the destination are in different maps.");
         QCOMPARE(why({m_map}, {south, sea}, {false, false}), "The destination isn't in any installed map.");
+        /* and nobody knows why there is no route on it */
+        QCOMPARE(why({m_map}, {south, sea}, {true, true}), QString());
+
+        /* A map that is switched off is still installed. Switching it on doesn't help, no map has the whole trip. */
+        Map off = openPackage(m_dir.filePath("elsewhere"));
+        off.setActive(false);
+        QCOMPARE(
+            why({m_map, off}, {south, other}),
+            "The vehicle and the destination are in different maps. Choose a place in 'Junctions' first.");
+        QCOMPARE(why({m_map, off}, {other, south}), "The vehicle and the destination are in different maps.");
+        QCOMPARE(why({m_map, off}, {south, other, north}), "The places of this trip are in different maps.");
+        QCOMPARE(
+            why({m_map, off}, {south, sea}), "The destination isn't in the map 'Junctions'. It needs another map.");
     }
 
     /** The user can switch it off, or its files can be damaged */
@@ -641,6 +654,25 @@ class TestPackageRouting : public QObject {
         QVERIFY(PackageRouting::of(MapCollection({other})).empty());
         QCOMPARE(why({other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
         QCOMPARE(why({map, other}), "The routes of the map 'Junctions' are damaged. Load the map again.");
+
+        /* the driver gets to know it, also if there is another map that has nothing here */
+        PackageFolder folder = package();
+        folder.routing.clear();
+        folder.set("parts.2", QJsonValue::Undefined);
+        QVERIFY(folder.write(m_dir.filePath("without")));
+        const Map without = openPackage(m_dir.filePath("without"));
+        const auto roads = std::make_shared<StreetNetwork>();
+        roads->add({.coords = {at({45.6, -29.9}), at({45.6, -29.8})}});
+        for (const auto &[package, error] :
+             {std::pair{other, "The routes of the map 'Junctions' are damaged. Load the map again."},
+              std::pair{without, "The map 'Junctions' has no routes."}}) {
+            for (const std::vector<Map> &list : {std::vector{package}, std::vector{package, Map(roads, {})}}) {
+                Car car(MapCollection(list), m_car);
+                car.start(south, 0, {north});
+                QCOMPARE(car.state().status, RouteStatus::NotFound);
+                QCOMPARE(car.state().error, error);
+            }
+        }
     }
 
     void isCanceled() {

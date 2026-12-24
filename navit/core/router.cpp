@@ -411,7 +411,8 @@ std::vector<std::shared_ptr<RoutingBackend>> Router::chooseBackends(
     std::vector<std::shared_ptr<RoutingBackend>> ret;
     std::vector<Map> maps = m_maps.maps(MapUse::Route);
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
-    if (!maps.empty() || m_backends.empty() || request.profile.mode == route_mode_offroad)
+    if (!maps.empty() || !std::ranges::any_of(m_maps.all(), &Map::package) ||
+        request.profile.mode == route_mode_offroad)
         ret.push_back(std::make_shared<GraphRouting>(std::move(maps)));
     /* the vehicle has left the region, but it is still on one of its streets */
     if (request.start.street) {
@@ -489,7 +490,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
             /* nobody knows whether the other places are in our own maps */
             std::vector<bool> others;
             for (std::size_t i = 0; i < task.places.size(); i++) others.push_back(!task.hasLimit(i));
-            if (std::ranges::count(others, false) > 0) reason = whyNot(others);
+            reason = whyNot(others);
         }
         if (error.isEmpty()) error = reason;
     }
