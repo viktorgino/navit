@@ -708,7 +708,7 @@ Item {
 
             maximumWidth: {
                 if (!besideDrawer)
-                    return parent.width * 0.6;
+                    return parent.width * (__root.portrait ? 0.8 : 0.6);
 
                 return __root.portrait ? speedGauge.x - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
             }

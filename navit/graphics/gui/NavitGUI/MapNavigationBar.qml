@@ -137,6 +137,9 @@ Item {
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.largeTextSize
+                // a high screen has less space
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.textSize
             }
 
             PlainText {
@@ -213,6 +216,8 @@ Item {
                 elide: Text.ElideRight
                 color: Theme.foreground
                 font.pixelSize: Theme.largeTextSize
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.textSize
             }
 
         }

@@ -77,6 +77,8 @@ class TestScreens : public QObject {
         {{1024, 600}, 6.7},  /* 7 inches */
         {{1280, 720}, 5.7},  /* 10 inches */
         {{1920, 1080}, 7.1}, /* 12 inches */
+        {{480, 800}, 5.2},   /* the first and the third one, mounted upright */
+        {{720, 1280}, 5.7},
     };
 
     GuiFixture m_gui;
@@ -660,7 +662,6 @@ class TestScreens : public QObject {
         QQuickItem *sheet = item("PlaceSheet"), *pin = item("MapPin"), *gauge = item("SpeedGauge");
         std::vector<Display> sizes(std::begin(displays), std::end(displays));
         sizes.push_back({{800, 480}, 6.2});
-        sizes.push_back({{480, 800}, 5.2});
         for (const Display &display : sizes) {
             setSize(display);
             for (const QPointF &part : {QPointF(0.05, 0.95), {0.2, 0.5}, {0.5, 0.02}, {0.95, 0.7}, {0.6, 0.4}}) {
