@@ -103,6 +103,7 @@ class NavitPOIModel : public QAbstractListModel {
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
     QString name(const PoiResult &poi) const;
     QString label(const PoiResult &poi) const;
+    static QString address(const PoiResult &poi);
     QString detail(const PoiResult &poi) const;
     static QUrl icon(Layout &layout, const PoiResult &poi);
 };

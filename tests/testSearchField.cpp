@@ -479,7 +479,7 @@ class TestSearchField : public QObject {
         QTRY_COMPARE(rows().value(0), "Harbour Fuels");
         const QQuickItem *row = findRow("Harbour Fuels");
         QCOMPARE(row->property("distance").toString(), "130 m");
-        QCOMPARE(row->property("detail").toString(), "Petrol station \u00b7 Near Neue Stra\u00dfe, Neustadt");
+        QCOMPARE(row->property("detail").toString(), "Near Neue Stra\u00dfe, Neustadt");
         /* the one without a name */
         QCOMPARE(pois()->data(pois()->index(1), NavitPOIModel::NameRole).toString(), "Petrol station");
         QCOMPARE(pois()->data(pois()->index(1), NavitPOIModel::DetailRole).toString(), "Near Long Road, Neustadt");
@@ -524,6 +524,15 @@ class TestSearchField : public QObject {
         clickButton("md-arrow-back.svg");
         QTRY_COMPARE(m_layout->state(), "searchDrawerOpen");
         QCOMPARE(m_results->text(), "");
+
+        /* a "garage" can be two kinds, so each row has to tell it */
+        const struct pcoord town = GuiFixture::place(48.1002, 11.5010);
+        pois()->searchCategories({"fuel", "car_repair"}, {town.x, town.y});
+        QTRY_VERIFY(pois()->isComplete());
+        QCOMPARE(
+            pois()->data(pois()->index(0), NavitPOIModel::DetailRole).toString(),
+            "Petrol station \u00b7 Near Neue Stra\u00dfe, Neustadt");
+        pois()->reset();
     }
 
     /** The heading of a text without a place, also after the vehicle has started */

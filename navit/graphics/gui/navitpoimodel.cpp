@@ -57,8 +57,12 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         }
         case CoordinatesRole:
             return QPoint(poi.position.point.x, poi.position.point.y);
-        case DetailRole:
-            return detail(poi);
+        case DetailRole: {
+            /* the title of the list is already "Petrol stations near Tenby" */
+            const QStringList &ids = m_request.categories;
+            const bool is_expected = ids.size() == 1 && poi.tag == category_tag(ids.first());
+            return is_expected ? address(poi) : detail(poi);
+        }
         case LabelRole:
             return label(poi);
         default:
@@ -88,16 +92,20 @@ QString NavitPOIModel::label(const PoiResult &poi) const {
     return address.isEmpty() ? name(poi) : QString("%1, %2").arg(name(poi), address);
 }
 
-/** The second line of a row. Everything is nearby, so the street and the town are enough. */
-QString NavitPOIModel::detail(const PoiResult &poi) const {
+/** Everything is nearby, so the street and the town are enough */
+QString NavitPOIModel::address(const PoiResult &poi) {
     Address address = poi.address;
     if (poi.ref) {
         address.postal.clear();
         address.country.clear();
     }
-    /* what somebody has typed can be several kinds, so it is here like in the results for the text */
+    return address.toString();
+}
+
+/** With what it is, like in the results for a text. The lists for the buttons never had that. */
+QString NavitPOIModel::detail(const PoiResult &poi) const {
     const QString kind = m_request.categories.isEmpty() ? QString() : kind_title(poi.tag);
-    QStringList parts{kind == name(poi) ? QString() : kind, address.toString()};
+    QStringList parts{kind == name(poi) ? QString() : kind, address(poi)};
     parts.removeAll(QString());
     return parts.join(QStringLiteral(" \u00b7 "));
 }

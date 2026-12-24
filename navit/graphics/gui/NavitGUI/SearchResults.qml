@@ -62,9 +62,11 @@ Item {
 
         // Which text the rows are for, if that isn't what was typed, or if the user didn't want that
         GridLayout {
+            readonly property bool isNarrow: __root.isNarrow && correction.implicitWidth + otherText.wantedWidth + Theme.spacing * 2 > __root.width
+
             Layout.fillWidth: true
             visible: correction.text !== ""
-            columns: __root.isNarrow ? 1 : 2
+            columns: isNarrow ? 1 : 2
             columnSpacing: Theme.spacing
             rowSpacing: Theme.spacing
 
@@ -83,9 +85,13 @@ Item {
 
             // The other one of both
             ThemeButton {
+                id: otherText
+
+                readonly property real wantedWidth: Math.ceil(metrics.advanceWidth(text)) + radius * 2
+
                 // a long text is shortened, so that the button never leaves the screen
-                Layout.preferredWidth: Math.min(Math.ceil(metrics.advanceWidth(text)) + radius * 2, __root.width / 2)
-                Layout.fillWidth: __root.isNarrow
+                Layout.preferredWidth: Math.min(wantedWidth, __root.width / 2)
+                Layout.fillWidth: parent.isNarrow
                 visible: __root.results.corrected && !__root.driving.reduced
                 text: __root.results.exact ? __root.results.correctionTitle : __root.exactTitle
                 onClicked: {
