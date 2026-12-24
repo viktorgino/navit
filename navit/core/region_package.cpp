@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 
 #include "core/street_flags.h"
+#include "core/text_normaliser.h"
 #include "core/translations.h"
 #include "core/vehicle_profile.h"
 
@@ -199,13 +200,18 @@ QString checkFile(const RegionPackage::Part &part, const QByteArray &mark, qint6
     return {};
 }
 
-Found<RegionPackage::Search> findSearch(Entries &entries, const QDir &folder) {
+Found<RegionPackage::Search> findSearch(Entries &entries, const QDir &folder, const RegionPackageReader &reader) {
     if (entries.size() > 1) return {{}, damaged(entries[1].place("part"))};
     Fields &fields = entries.front();
     Found<RegionPackage::Search> ret = readPart<RegionPackage::Search>(fields, search_file, folder);
     if (!ret.part) return ret;
     ret.part->normaliser = static_cast<int>(fields.integer("normaliser", 1, 1000000));
     if (!fields.wrong().isEmpty()) return {{}, damaged(fields.wrong())};
+    /* Other words are in the index than Navit would look for. If it can't search at all, that isn't a problem of this
+     * package. */
+    if (reader.normaliser && ret.part->normaliser != *reader.normaliser)
+        return {
+            {}, ret.part->normaliser > *reader.normaliser ? tooOld() : translate("the data is too old for this Navit")};
     ret.error = checkFile(*ret.part, QByteArray("SQLite format 3\0", 16));
     return ret;
 }
@@ -396,6 +402,9 @@ RegionPackageReader RegionPackageReader::current() {
 #ifdef NAVIT_VALHALLA_VERSION
     ret.valhalla = QVersionNumber::fromString(QLatin1String(NAVIT_VALHALLA_VERSION));
 #endif
+#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+    ret.normaliser = normaliser_version;
+#endif
     return ret;
 }
 
@@ -527,7 +536,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     if (!use(QStringLiteral("tiles"), translate("map"), std::move(found), tiles)) return refusePart();
     package->tiles = std::move(*tiles);
     if (Entries &all = entries[QStringLiteral("search")]; !all.empty()) {
-        if (!use(QStringLiteral("search"), translate("search"), findSearch(all, dir), package->search))
+        if (!use(QStringLiteral("search"), translate("search"), findSearch(all, dir, reader), package->search))
             return refusePart();
     }
     if (const QString name = QStringLiteral("routing");

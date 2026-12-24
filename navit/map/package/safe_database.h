@@ -105,6 +105,9 @@ class SafeDatabase {
     /** @brief Whether something couldn't be read, by any connection to the file. It is logged once, and then there are
      * no answers any more. A query that was stopped or had not enough memory doesn't count, the next one may work. */
     bool failed() const;
+    /** @brief The same for who has found something that can't be right
+     * @param reason For the log */
+    void fail(const char *reason);
 
     /**
      * @brief Read all of the file and look for damage, for example after it was copied
@@ -135,5 +138,4 @@ class SafeDatabase {
     QString checkSchema(int minor_version, int &result);
     /** @brief SQLite couldn't go on, `result` says why. This is only the fault of the file for some of the reasons. */
     void stopped(int result);
-    void fail(const char *reason);
 };

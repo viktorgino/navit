@@ -186,6 +186,8 @@ class ItemReader {
 /** What is searched for. Each one needs a result of the level before. */
 enum class SearchLevel { Country, Town, Street, HouseNumber };
 
+class PlaceIndex;
+
 /** @brief A search in one map */
 struct MapSearchQuery {
     SearchLevel level = SearchLevel::Town; /**< The countries are not searched in the maps, see core/countries.h */
@@ -243,11 +245,19 @@ class MapDriver {
      * @brief Read items
      *
      * @param selection Everything if it isn't set. A driver may also return items that are outside.
+     * @return `nullptr` if the map has no items at all, because it is only an index
      */
     virtual std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const = 0;
 
     /** @return `nullptr` if there are no results, or if the map can't be searched */
     virtual std::unique_ptr<ItemReader> search(const MapSearchQuery &) const { return nullptr; }
+
+    /**
+     * @brief All names of the map, to search for them without knowing the country or the town first
+     *
+     * @return `nullptr` if the map doesn't have that, otherwise it exists as long as this
+     */
+    virtual const PlaceIndex *placeIndex() const { return nullptr; }
 
    private:
     const MapId m_id;

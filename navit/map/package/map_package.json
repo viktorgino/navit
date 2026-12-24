@@ -1,0 +1,4 @@
+{
+    "name": "map_package",
+    "provides": ["package_index"]
+}

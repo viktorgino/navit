@@ -36,6 +36,9 @@
             "path": "map_binfile"
         },
         {
+            "path": "map_package"
+        },
+        {
             "path": "map_pmtiles"
         },
         {

@@ -92,6 +92,9 @@ class TestPlugins : public QObject {
         const QStringList types = PluginRegistry::instance().types<NavitMapFactory>();
 #ifdef NAVIT_TEST_STATIC_PLUGINS
         QVERIFY(types.contains("binfile") && types.contains("pmtiles") && types.contains("textfile"));
+#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+        QVERIFY(types.contains("package_index"));
+#endif
 #else
         QCOMPARE(types, QStringList());
 #endif
@@ -105,6 +108,9 @@ class TestPlugins : public QObject {
         for (const NavitPluginConfig &plugin : config.plugins) {
             /* only in builds with NAVIT_ENABLE_VALHALLA, which have test_street_driver for it */
             if (plugin.path == "routing_valhalla") continue;
+#ifndef NAVIT_ENABLE_PACKAGE_SEARCH
+            if (plugin.path == "map_package") continue;
+#endif
             QVERIFY2(registry.add(plugin.path), qPrintable(plugin.path));
         }
 
@@ -117,7 +123,12 @@ class TestPlugins : public QObject {
 
         /* adding a plugin twice doesn't change anything */
         const QStringList types = registry.types<NavitMapFactory>();
+#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+        QCOMPARE(types.size(), 4);
+        QVERIFY(types.contains("package_index"));
+#else
         QCOMPARE(types.size(), 3);
+#endif
         QVERIFY(registry.add("map_textfile"));
         QCOMPARE(registry.types<NavitMapFactory>(), types);
         QCOMPARE(registry.find<NavitMapFactory>("textfile"), factory);

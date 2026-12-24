@@ -17,6 +17,7 @@ struct VehicleProfile;
 struct RegionPackageReader {
     QVersionNumber navit;                   /**< Version of the program */
     std::optional<QVersionNumber> valhalla; /**< Version of the library for the routes, if there is one */
+    std::optional<int> normaliser;          /**< Version of the rules for the words of the search, if it can search */
 
     static RegionPackageReader current();
 };
