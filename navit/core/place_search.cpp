@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -45,6 +46,7 @@ constexpr std::size_t max_saved = 2;
 constexpr std::size_t max_corrections = 3;
 /** If a text has less results, and none of them is called like this, it can be an error in the map */
 constexpr std::size_t max_rare_results = 5;
+/** A place that has at least this is called nearly like the text: not "Billingham Crescent" for "billingham" */
 constexpr double similar_name = 0.9;
 /** To wait for the words of the maps. That is only needed once, and nobody likes to see the wrong places instead. */
 constexpr std::chrono::seconds max_time_for_vocabulary{3};
@@ -142,7 +144,7 @@ class Search {
         addSavedPlaces();
         if (!m_request.exact) {
             correct();
-            if (!m_has_all_words) findSomeWords();
+            if (!m_has_all_words && !m_has_saved_place) findSomeWords();
         }
         m_questions.rateMaps();
         return m_questions.stop().isCanceled() ? PlaceResults() : results();
@@ -172,6 +174,8 @@ class Search {
     std::vector<QueryReading> m_readings; /**< The first ones of tries() */
     bool m_has_all_words = false;         /**< Something has all words of the text */
     bool m_is_answered = false;           /**< No other reading can have a better result */
+    bool m_has_saved_place = false;       /**< A favourite fits to the text, perhaps with a typing error */
+    double m_similarity_of_center = 1;    /**< Of the name of the place that the first category is around */
     /** There are only places around something that has more words in its name, or other ones */
     bool m_has_vague_category = false;
     std::size_t m_named = 0;                    /**< Number of results that have all words */
@@ -405,7 +409,8 @@ class Search {
             candidate.named.match = matcher.match({saved.label});
             candidate.named.type = Type::Poi;
             if (!candidate.named.match.is_all_in_name) continue;
-            if (m_request.exact && !hasWords(normalised_words(saved.label), exact)) continue;
+            const bool has_words = hasWords(normalised_words(saved.label), exact);
+            if (m_request.exact && !has_words) continue;
             candidate.named.distance = meters_between(m_request.center, saved.geo);
             candidate.place.kind = FoundPlace::Kind::Saved;
             candidate.place.name = saved.label;
@@ -413,7 +418,9 @@ class Search {
             candidate.place.saved = static_cast<int>(i);
             PlaceFinder::rank(candidate, *name);
             m_found.push_back(std::move(candidate));
-            m_has_all_words = true;
+            m_has_saved_place = true;
+            /* "swnasea" can also be the city, and not only "Mum Swansea" */
+            m_has_all_words |= has_words;
             count++;
         }
     }
@@ -517,8 +524,10 @@ class Search {
              .limit = limit});
         if (rows.empty()) return;
         m_categories.push_back({reading.categories, center.name, center.position});
-        m_has_vague_category =
-            m_categories.size() == 1 && !reading.place_is_sure && center.place.similarity < same_name;
+        if (m_categories.size() == 1) {
+            m_similarity_of_center = center.place.similarity;
+            m_has_vague_category = !reading.place_is_sure && center.place.similarity < same_name;
+        }
         int position = 0;
         for (const MapRow &found : rows) {
             Candidate candidate{.row = &found, .category = static_cast<int>(m_categories.size()) - 1};
@@ -599,8 +608,9 @@ class Search {
         const std::vector<std::shared_ptr<const Vocabulary>> lists = vocabularies();
         if (lists.empty()) return;
         const Spelling spelling(lists, m_words, m_questions.stop());
+        if (is_rare) return addSimilarPlaces(spelling);
         const double min = is_vague ? same_name : min_similarity;
-        if (findCorrected(spelling, is_rare ? Spelling::Which::Rare : Spelling::Which::Unknown, min) || is_rare) return;
+        if (findCorrected(spelling, Spelling::Which::Unknown, min)) return;
 
         const auto name = std::ranges::find(m_readings, Kind::Name, &QueryReading::kind);
         if (name != m_readings.end() && !is_vague) {
@@ -612,7 +622,8 @@ class Search {
                 Attempt attempt(*this, *m_likely_text);
                 attempt.search->findAllWords();
                 if (!attempt.search->m_has_all_words && name->kind == Kind::Name) attempt.search->addWhatAndWhere();
-                if (attempt.search->m_has_all_words) return take(attempt);
+                if (attempt.isGood()) return take(attempt);
+                if (attempt.search->m_has_all_words) m_likely_text.reset();
             }
         }
         /* If a map couldn't be asked, it can be the one that has all of the words */
@@ -657,6 +668,12 @@ class Search {
             : text(std::move(corrected)),
               request{.text = text.text, .center = parent.m_request.center, .limit = parent.m_request.limit},
               search(std::make_unique<Search>(request, parent.m_maps, parent.m_words, parent.m_questions)) {}
+
+        /** Whether there is something with all words. "hotels in birmingham" aren't the ones around Billingham
+         * Crescent: the place of a category isn't in the list, so nobody would see that it is only a similar one. */
+        bool isGood() const {
+            return search->m_has_all_words && (search->m_named > 0 || search->m_similarity_of_center >= similar_name);
+        }
     };
     /** Use what was found for a corrected text */
     void take(Attempt &attempt) {
@@ -670,14 +687,57 @@ class Search {
         m_has_all_words |= attempt.search->m_has_all_words;
     }
 
+    /** Nobody can tell a rare name from an error in the map. So only a town can be before what was typed. A village
+     * comes behind it, and other things aren't there at all: "breach" isn't a beach, and "playgroup" isn't a
+     * playground. */
+    void addSimilarPlaces(const Spelling &spelling) {
+        const auto isPlace = [](const Candidate &candidate) {
+            return candidate.named.type == Type::Place && candidate.named.match.similarity >= same_name;
+        };
+        const auto isTown = [&](const Candidate &candidate) {
+            return isPlace(candidate) && (candidate.named.tag == QLatin1StringView("place=city") ||
+                                          candidate.named.tag == QLatin1StringView("place=town"));
+        };
+        const auto score = [](const Candidate &candidate) { return candidate.rank.score; };
+        const int worst = std::ranges::min(m_found | std::views::transform(score));
+        for (Correction &correction : correctionsFor(spelling, Spelling::Which::Rare)) {
+            if (m_questions.stop().isDue()) return;
+            Attempt attempt(*this, std::move(correction.text));
+            attempt.search->findAllWords();
+            Candidates &found = attempt.search->m_found;
+            /* with a town, what is in it is worth to be shown as well */
+            if (std::ranges::none_of(found, isTown)) std::erase_if(found, std::not_fn(isPlace));
+            const auto others = std::ranges::partition(found, isTown);
+            if (!others.empty()) {
+                const int too_good = std::ranges::max(others | std::views::transform(score)) - worst + 1;
+                for (Candidate &candidate : others) candidate.rank.score -= std::max(too_good, 0);
+            }
+            take(attempt);
+        }
+    }
+
     /**
      * @param min How similar the best name has to be to the corrected text
      * @return Whether there is something
      */
     bool findCorrected(const Spelling &spelling, Spelling::Which which, double min) {
+        bool ret = false;
+        for (Correction &correction : correctionsFor(spelling, which)) {
+            if (m_questions.stop().isDue()) break;
+            Attempt attempt(*this, std::move(correction.text));
+            attempt.search->findAllWords();
+            if (!attempt.isGood() || (min > min_similarity && attempt.search->m_similarity < min)) continue;
+            take(attempt);
+            ret = true;
+        }
+        return ret;
+    }
+
+    /** @return The best ones first, not more than #max_corrections. For each of them something has all words. */
+    std::vector<Correction> correctionsFor(const Spelling &spelling, Spelling::Which which) {
         std::vector<Correction> corrections;
         for (const QueryReading &reading : m_readings) {
-            if (m_questions.stop().isDue()) return false;
+            if (m_questions.stop().isDue()) return {};
             if (reading.kind == Kind::Coordinates || reading.kind == Kind::Postcode || reading.leaves_words_out ||
                 reading.is_corrected)
                 continue;
@@ -686,19 +746,9 @@ class Search {
         std::ranges::sort(corrections, [](const Correction &a, const Correction &b) {
             return std::tuple(-a.score, QStringView(a.text.text)) < std::tuple(-b.score, QStringView(b.text.text));
         });
-        bool ret = false;
-        std::size_t count = 0;
-        for (Correction &correction : corrections) {
-            if (count == max_corrections || m_questions.stop().isDue()) break;
-            count++;
-            Attempt attempt(*this, std::move(correction.text));
-            attempt.search->findAllWords();
-            if (!attempt.search->m_has_all_words || (min > min_similarity && attempt.search->m_similarity < min))
-                continue;
-            take(attempt);
-            ret = true;
-        }
-        return ret;
+        if (corrections.size() > max_corrections)
+            corrections.erase(corrections.begin() + static_cast<std::ptrdiff_t>(max_corrections), corrections.end());
+        return corrections;
     }
 
     void collectCorrections(
@@ -715,6 +765,8 @@ class Search {
             const Row &row = found.row;
             const std::vector<Spelling::Change> changes = spelling.changesFor(*question, query, row);
             if (changes.empty()) continue;
+            /* the wrong town, and nobody would see it: "hotels in berlin" aren't in Bedlinog */
+            if (reading.kind == Kind::Category && std::ranges::any_of(changes, &Spelling::Change::is_longer)) continue;
             const QueryWords words = Spelling::apply(query, changes);
             const NameMatcher &matcher = matchers.try_emplace(words.words, words, m_words).first->second;
             const NamedResult named{
@@ -880,7 +932,9 @@ class Search {
     }
     /** @brief Whether the user would take two results for the same place */
     bool isSame(const Candidate &a, const Candidate &b) const {
-        if (!a.row || !b.row) return false;
+        if (!a.row || !b.row) /* a postcode that was found again for the corrected text */
+            return !a.row && !b.row && a.place.kind == b.place.kind && a.place.name == b.place.name &&
+                   a.place.position == b.place.position && a.place.saved == b.place.saved;
         const Row &row = a.row->row, &other = b.row->row;
         const bool is_same_map = a.row->map == b.row->map;
         if (is_same_map && row.id == other.id) return true;
@@ -902,6 +956,7 @@ class Search {
     /** A street has several rows, one of them can be a short piece with another spelling: "Great Darkgate St." The
      * position and everything else is the one of the most important row, but a house is better than any street. */
     static void merge(Candidate &shown, const Candidate &same) {
+        if (!shown.row || !same.row) return;
         shown.has_numbers |= same.has_numbers;
         const auto isStreet = [](const Candidate &candidate) {
             return candidate.row->row.type == Type::Street && candidate.place.kind != FoundPlace::Kind::House;

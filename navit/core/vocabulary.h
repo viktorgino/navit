@@ -28,6 +28,8 @@ class Vocabulary {
         std::size_t words = 500'000;
         std::size_t bytes = 5'000'000;
     };
+    /** The beginnings of so many words are similar to anything with two errors: "aberdeen" isn't Aberpennar */
+    static constexpr int max_errors_of_beginning = 1;
     /** Nobody types a longer word with an error, and most names with one are made of several ones */
     static constexpr qsizetype max_letters = 40;
 
@@ -60,7 +62,7 @@ class Vocabulary {
      * @brief Find the words that somebody could have meant. The word itself isn't one of them.
      *
      * @param errors At most so many, see allowed_errors()
-     * @param is_open The word can also be the beginning of a longer one
+     * @param is_open The word can also be the beginning of a longer one, with #max_errors_of_beginning
      * @param limit The best ones: with few errors, the right first letter, and then the ones that most rows have
      */
     std::vector<Similar> similar(QStringView word, int errors, bool is_open, std::size_t limit) const;

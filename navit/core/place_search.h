@@ -32,8 +32,13 @@ struct SearchedMap {
  * It asks the maps as few questions as possible, for everything that parse_query() has read in the text. If no map has
  * something with all of the words, these are the next steps, always for all maps together:
  *
- *  -# Typing errors are corrected, see Spelling. First only words that are in no map, then all of them.
+ *  -# Typing errors are corrected, see Spelling. First only words that are in no map, then all of them. A place in
+ *     TextRequest::saved only counts if it has the words as they were typed.
  *  -# Some of the words are left out.
+ *
+ * There are two exceptions. If only a few rows have a word, towns and villages with a similar name are added:
+ * "carmathen" is an error in the map. And "conway castle" is Conwy Castle, although there are castles around the Conway
+ * Road.
  *
  * PlaceResults::corrected_text has what was really searched then. What begins like the text isn't an error: the user
  * may still type.

@@ -109,6 +109,10 @@ class TestVocabulary : public QObject {
         QCOMPARE(found[1].rows, 300);
         QCOMPARE(similar("carsig", true, 1), QStringList{"cardigan"});
         QCOMPARE(similar("carsig", true, 0), QStringList());
+        /* Two errors are only allowed in a whole word. Too much begins like that. */
+        QCOMPARE(similar("aberistwi", true), QStringList{"aberystwith"});
+        QCOMPARE(similar("abersytwit", true), (QStringList{"aberystwith"}));
+        QCOMPARE(similar("abirystwe", true), QStringList());
     }
 
     /** The mask of the letters must not hide anything */

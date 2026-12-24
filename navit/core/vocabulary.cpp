@@ -113,7 +113,9 @@ std::vector<Vocabulary::Similar> Vocabulary::similar(
         if (found.word == word) continue;
         found.errors = can_be_whole ? edit_distance(word, found.word, errors) : errors + 1;
         if (found.errors > errors && can_be_longer) {
-            found.errors = edit_distance(word, found.word, errors, true);
+            const int most = std::min(errors, max_errors_of_beginning);
+            found.errors = edit_distance(word, found.word, most, true);
+            if (found.errors > most) continue;
             found.is_longer = true;
         }
         if (found.errors > errors) continue;

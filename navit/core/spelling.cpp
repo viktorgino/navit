@@ -23,6 +23,11 @@ constexpr std::size_t max_similar_part = 3;
 constexpr qsizetype min_unfinished_word = 5;
 /** For words that belong together or apart, and have an error as well */
 constexpr qsizetype min_part = 2, min_first_part = 4, max_split = 16;
+/** Two words that are at least that long can also be a name and its town: "tescocardiff" */
+constexpr qsizetype min_long_part = 4;
+/** Beside another part with an error. With shorter ones nearly each word is two others: "debrecen" isn't "de brecon".
+ */
+constexpr qsizetype min_right_part = 3;
 /** Only the space is missing */
 constexpr double apart_penalty = 0.05;
 /** An error in the map is only assumed for a long word */
@@ -72,17 +77,37 @@ QString spelledLike(const QString &word, const PlaceIndex::Row *row, bool is_sma
     return other;
 }
 
-/** Whether a row with some words has an alternative of a question */
-bool hasWord(const QStringList &row, const PlaceIndex::Word &wanted) {
-    const QStringList parts = wanted.text.split(u' ', Qt::SkipEmptyParts);
-    for (qsizetype i = 0; i < parts.size(); i++) {
-        const bool is_open = wanted.open && i + 1 == parts.size();
-        const bool is_there = std::ranges::any_of(
-            row, [&](const QString &word) { return is_open ? word.startsWith(parts[i]) : word == parts[i]; });
-        if (!is_there) return false;
+/** @brief The words that a row has to have, see PlaceIndex::Word */
+struct WantedWords {
+    QStringList words;
+    bool is_open = false; /**< The last one can go on */
+
+    /** Whether a word of the row is the one with this number */
+    bool fits(qsizetype i, const QString &word) const {
+        return is_open && i + 1 == words.size() ? word.startsWith(words[i]) : word == words[i];
     }
-    return !parts.isEmpty();
-}
+    /** @param names The words of each name of the row */
+    bool areIn(const std::vector<QStringList> &names) const {
+        for (qsizetype i = 0; i < words.size(); i++) {
+            const bool is_there = std::ranges::any_of(names, [&](const QStringList &name) {
+                return std::ranges::any_of(name, [&](const QString &word) { return fits(i, word); });
+            });
+            if (!is_there) return false;
+        }
+        return !words.isEmpty();
+    }
+    /** The same, but one name needs all of them beside each other. For NameMatcher they aren't one word otherwise. */
+    bool areTogetherIn(const std::vector<QStringList> &names) const {
+        return !words.isEmpty() && std::ranges::any_of(names, [&](const QStringList &name) {
+            for (qsizetype begin = 0; begin + words.size() <= name.size(); begin++) {
+                qsizetype i = 0;
+                while (i < words.size() && fits(i, name[begin + i])) i++;
+                if (i == words.size()) return true;
+            }
+            return false;
+        });
+    }
+};
 
 /** The best one is the first. A rare word is often an error of the map itself, so a frequent one can have an error
  * more: "aberistwith" is Aberystwyth, although somebody has written "Aberystwith". */
@@ -153,6 +178,8 @@ const std::vector<Vocabulary::Similar> &Spelling::similar(
 
 void Spelling::addChanges(std::vector<Change> &changes, const QueryWords &query, qsizetype i, Which which) const {
     const QString &word = query.words[i];
+    /* "flat12" isn't a floor with a number */
+    if (std::ranges::any_of(word, [](QChar c) { return c.isDigit(); })) return;
     const qsizetype size = query.words.size();
     const auto isOpen = [&](qsizetype last) { return query.last_is_open && last + 1 == size; };
     /* what was typed until now can be right, so nothing is changed before it is wrong */
@@ -167,11 +194,14 @@ void Spelling::addChanges(std::vector<Change> &changes, const QueryWords &query,
         const bool is_open = isOpen(i) && word.size() >= min_unfinished_word;
         for (const Vocabulary::Similar &similar : this->similar(word, errors, is_open, max_similar)) {
             if (which != Which::All && similar.rows < own_rows * min_rows_factor) continue;
-            if (which == Which::Rare && (!similar.has_first_letter || similar.is_longer)) continue;
+            if (which == Which::Rare && (!similar.has_first_letter || similar.is_longer || similar.errors > 1))
+                continue;
             found.push_back(
                 {i,
                  1,
                  {similar.word},
+                 false,
+                 similar.is_longer,
                  false,
                  error_penalty(similar.errors, similar.has_first_letter, similar.is_longer),
                  similar.rows});
@@ -180,21 +210,25 @@ void Spelling::addChanges(std::vector<Change> &changes, const QueryWords &query,
     if (!is_known && which != Which::Rare) {
         /* "colwinbay" */
         const auto addParts = [&](const QString &first, const QString &second, double penalty, int rows) {
-            found.push_back({i, 1, {first, second}, false, penalty, rows});
+            found.push_back({i, 1, {first, second}, false, false, true, penalty, rows});
         };
         for (qsizetype n = min_part; n + min_part <= word.size() && word.size() <= max_split; n++) {
             const QString first = word.first(n), second = word.sliced(n);
             const int first_rows = count(first).whole, second_rows = count(second).whole;
             /* "barryisl", as long as the second word is still typed */
+            const bool are_long = first.size() >= min_long_part && second.size() >= min_long_part;
             if (isOpen(i) && n >= min_first_part && first_rows >= min_rows_of_known_word && isBeginning(second))
-                found.push_back({i, 1, {first, second}, true, apart_penalty, first_rows});
-            if (first_rows >= min_rows_of_known_word && allowed_errors(second) > 0) {
+                found.push_back({i, 1, {first, second}, true, false, !are_long, apart_penalty, first_rows});
+            else if (are_long && first_rows >= min_rows_of_known_word && second_rows >= min_rows_of_known_word)
+                found.push_back(
+                    {i, 1, {first, second}, false, false, false, apart_penalty, std::min(first_rows, second_rows)});
+            if (n >= min_right_part && first_rows >= min_rows_of_known_word && allowed_errors(second) > 0) {
                 for (const auto &other : similar(second, 1, false, max_similar_part))
                     addParts(
                         first, other.word, error_penalty(1, other.has_first_letter, false),
                         std::min(first_rows, other.rows));
             }
-            if (second_rows >= min_rows_of_known_word && allowed_errors(first) > 0) {
+            if (second.size() >= min_right_part && second_rows >= min_rows_of_known_word && allowed_errors(first) > 0) {
                 for (const auto &other : similar(first, 1, false, max_similar_part))
                     addParts(
                         other.word, second, error_penalty(1, other.has_first_letter, false),
@@ -208,7 +242,14 @@ void Spelling::addChanges(std::vector<Change> &changes, const QueryWords &query,
         if (allowed_errors(together) > 0) {
             for (const auto &other : similar(together, 1, false, max_similar_part))
                 found.push_back(
-                    {i, 2, {other.word}, false, error_penalty(1, other.has_first_letter, false), other.rows});
+                    {i,
+                     2,
+                     {other.word},
+                     false,
+                     false,
+                     false,
+                     error_penalty(1, other.has_first_letter, false),
+                     other.rows});
         }
     }
     std::ranges::sort(found, {}, order);
@@ -238,8 +279,16 @@ std::optional<Spelling::Question> Spelling::question(const QueryWords &query, Wh
 
 std::vector<Spelling::Change> Spelling::changesFor(
     const Question &question, const QueryWords &query, const PlaceIndex::Row &row) const {
-    QStringList words;
-    for (const QString &name : row.names + QStringList{row.brand} + row.context) words += normalised_words(name);
+    std::vector<QStringList> names;
+    for (const QString &name : row.names + QStringList{row.brand} + row.context)
+        names.push_back(normalised_words(name));
+    const auto isTyped = [&](const PlaceIndex::Word &word) {
+        return WantedWords{word.text.split(u' ', Qt::SkipEmptyParts), word.open}.areTogetherIn(names);
+    };
+    const auto isIn = [&](const Change &change) {
+        const WantedWords wanted{change.words, change.is_open};
+        return change.is_one_name ? wanted.areTogetherIn(names) : wanted.areIn(names);
+    };
     const bool has_all = std::cmp_equal(question.typed.words.size(), query.words.size());
     std::vector<Change> ret;
     std::size_t entry = 0;
@@ -250,11 +299,9 @@ std::vector<Spelling::Change> Spelling::changesFor(
         }
         const auto &alternatives = question.typed.words[entry];
         const Change *best = nullptr;
-        if (!std::ranges::any_of(alternatives, [&](const PlaceIndex::Word &word) { return hasWord(words, word); })) {
+        if (std::ranges::none_of(alternatives, isTyped)) {
             for (const Change &change : question.changes) {
-                if (change.begin == i && (!best || order(change) < order(*best)) &&
-                    hasWord(words, {change.words.join(u' '), change.is_open}))
-                    best = &change;
+                if (change.begin == i && (!best || order(change) < order(*best)) && isIn(change)) best = &change;
             }
             if (!best) return {};
             ret.push_back(*best);
@@ -270,7 +317,9 @@ std::vector<Spelling::Change> Spelling::mostLikely(const QueryWords &query) cons
     for (qsizetype i = 0; i < query.words.size();) {
         std::vector<Change> changes;
         addChanges(changes, query, i, Which::Unknown);
-        std::erase_if(changes, [](const Change &change) { return change.is_open; });
+        std::erase_if(changes, [](const Change &change) {
+            return change.is_open || change.is_longer || std::cmp_greater(change.words.size(), change.count);
+        });
         const auto best = std::ranges::min_element(changes, {}, order);
         i += best == changes.end() ? 1 : best->count;
         if (best != changes.end()) ret.push_back(std::move(*best));
