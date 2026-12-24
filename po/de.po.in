@@ -2736,6 +2736,43 @@ msgstr "%1 in der Nähe"
 msgid "near %1 · %2"
 msgstr "bei %1 · %2"
 
+#. The one search field of the maps that can be searched as a whole, see SearchField.qml and SearchResults.qml
+msgid "Address, place or postcode"
+msgstr "Adresse, Ort oder PLZ"
+
+msgid "Other maps: search step by step"
+msgstr "Andere Karten: schrittweise suchen"
+
+msgid "Search step by step"
+msgstr "Schrittweise suchen"
+
+msgid "Choose on the map"
+msgstr "Auf der Karte wählen"
+
+msgid "Hold a finger on the place on the map"
+msgstr "Finger auf den Ort auf der Karte halten"
+
+msgid "Nothing found for \"%1\""
+msgstr "Nichts gefunden für „%1“"
+
+msgid "Searched in: %1"
+msgstr "Gesucht in: %1"
+
+msgid "Try again"
+msgstr "Nochmals versuchen"
+
+msgid "Not everything could be searched in time"
+msgstr "Es konnte nicht alles rechtzeitig durchsucht werden"
+
+msgid "The map of %1 can't be searched"
+msgstr "Die Karte von %1 kann nicht durchsucht werden"
+
+msgid "These maps can't be searched: %1"
+msgstr "Diese Karten können nicht durchsucht werden: %1"
+
+msgid "Only \"%1\""
+msgstr "Nur „%1“"
+
 #. %1 is latitude and longitude
 msgid "Place at %1"
 msgstr "Ort bei %1"
