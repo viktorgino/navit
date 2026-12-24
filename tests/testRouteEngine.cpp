@@ -32,7 +32,7 @@ class TestRouteEngine : public QObject {
     /** @return How often the engine asks if the calculation is canceled */
     int countQuestions(const Places &places) const {
         int ret = 0;
-        const auto result = m_engine->calculate(places, "auto", [&] {
+        const auto result = m_engine->calculate({.places = places, .costing = "auto"}, [&] {
             ret++;
             return false;
         });
@@ -67,13 +67,14 @@ void TestRouteEngine::cancelsAtEachQuestion() {
     QVERIFY(questions > 0);
     for (int i = 1; i <= questions; i++) {
         int asked = 0;
-        const auto result = m_engine->calculate(three_places, "auto", [&] { return ++asked == i; });
+        const auto result =
+            m_engine->calculate({.places = three_places, .costing = "auto"}, [&] { return ++asked == i; });
         QCOMPARE(result.status, Status::Canceled);
         QCOMPARE(asked, i);
-        QVERIFY(result.line.empty());
+        QVERIFY(result.edges.empty());
     }
     /* nothing is left of them */
-    QCOMPARE(m_engine->calculate(three_places, "auto", {}).status, Status::Done);
+    QCOMPARE(m_engine->calculate({.places = three_places, .costing = "auto"}, {}).status, Status::Done);
 }
 
 QTEST_GUILESS_MAIN(TestRouteEngine)

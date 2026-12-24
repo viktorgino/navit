@@ -1,5 +1,8 @@
 #include "valhalla_plugin.h"
 
+#include <algorithm>
+#include <format>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -8,6 +11,7 @@
 #include <QFileInfo>
 #include <QHash>
 
+#include "core/geometry.h"
 #include "core/logging.h"
 #include "core/translations.h"
 #include "route_engine.h"
@@ -54,6 +58,12 @@ class ValhallaRoutingData : public NavitRoutingData {
 
     const MapDriver *streets() const override { return &m_streets; }
 
+    std::vector<DirectedStreet> streetsAfter(const DirectedStreet &street) const override {
+        std::vector<DirectedStreet> ret;
+        std::ranges::transform(m_streets.tiles().streetsAfter(directionOf(street)), std::back_inserter(ret), &streetOf);
+        return ret;
+    }
+
     RoutingDataInfo info() const override {
         return {QString::fromStdString(m_index.version), m_index.dataset, static_cast<int>(m_index.tiles.size())};
     }
@@ -64,13 +74,20 @@ class ValhallaRoutingData : public NavitRoutingData {
             return failed(Translations::translate("There is no routing data for this vehicle."));
         if (query.places.size() < 2)
             return failed(Translations::translate("The route needs a start and a destination."));
-        std::vector<RouteEngine::Coordinate> places;
-        for (const GeoCoord &place : query.places) places.emplace_back(place.lat, place.lng);
 
         try {
+            RouteEngine::Request request{.costing = *costing, .starts = starts(query), .heading = query.heading};
+            for (const GeoCoord &place : query.places) request.places.emplace_back(place.lat, place.lng);
             std::unique_ptr<RouteEngine> engine = takeEngine();
-            const RouteEngine::Result result = engine->calculate(
-                places, *costing, [canceled] { return canceled && canceled->load(std::memory_order_relaxed); });
+            RouteEngine::Result result;
+            /* Valhalla can only forbid the unpaved streets, but they are better than no route */
+            for (const bool allow_unpaved : {!query.avoid.testFlag(RoadKind::Unpaved), true}) {
+                request.options = options(query, allow_unpaved);
+                result = engine->calculate(
+                    request, [canceled] { return canceled && canceled->load(std::memory_order_relaxed); });
+                using enum RouteEngine::Status;
+                if (allow_unpaved || (result.status != NoRoute && result.status != NoStreet)) break;
+            }
             giveBack(std::move(engine));
             return answer(result);
         } catch (const std::exception &error) {
@@ -102,7 +119,62 @@ class ValhallaRoutingData : public NavitRoutingData {
         std::swap(m_idle, engine);
     }
 
-    static RoutingAnswer answer(const RouteEngine::Result &result) {
+    /** Of the costing, as JSON. Valhalla uses the nearest value that it allows. */
+    static std::string options(const RoutingQuery &query, bool allow_unpaved) {
+        std::string ret = std::format(R"({{"shortest":{},"exclude_unpaved":{})", query.shortest, !allow_unpaved);
+        if (query.avoid.testFlag(RoadKind::Toll)) ret += R"(,"use_tolls":0)";
+        if (query.avoid.testFlag(RoadKind::Motorway)) ret += R"(,"use_highways":0)";
+        if (query.avoid.testFlag(RoadKind::Ferry)) ret += R"(,"use_ferry":0,"use_rail_ferry":0)";
+        const std::pair<const char *, double> sizes[] = {
+            {"height", query.height},
+            {"width", query.width},
+            {"length", query.length},
+            {"weight", query.weight},
+            {"axle_load", query.axle_weight}};
+        for (const auto &[name, size] : sizes) {
+            if (size > 0) ret += std::format(R"(,"{}":{:.2f})", name, size);
+        }
+        return ret + '}';
+    }
+
+    /** The places on the streets of the vehicle that are the closest ones to it */
+    std::vector<RouteEngine::Start> starts(const RoutingQuery &query) const {
+        std::vector<RouteEngine::Start> ret;
+        const std::optional<Point2i> position = from_geo(projection_mg, query.places.front());
+        if (!position) return ret;
+        std::vector<StreetTiles::Coordinate> coordinates;
+        for (const RoutingQuery::Start &start : query.starts) {
+            const StreetTiles::Direction direction = directionOf(start.street);
+            const std::optional<std::uint64_t> edge = m_streets.tiles().edgeOf(direction);
+            const std::optional<TileStreet> street = m_streets.tiles().find(direction.street);
+            if (!edge || !street || !StreetTiles::readLine(*street, coordinates)) continue;
+            PointList line;
+            for (const auto &[lat, lng] : coordinates) line.push_back(*from_geo(projection_mg, {lat, lng}));
+            const std::optional<ClosestPoint> closest = closest_point(line, *position);
+            const double length = polyline_length(projection_mg, line);
+            if (!closest || length <= 0) continue;
+            const double before =
+                polyline_length(projection_mg, std::span(line).first(static_cast<std::size_t>(closest->segment) + 1)) +
+                map_distance(projection_mg, line[static_cast<std::size_t>(closest->segment)], closest->point);
+            const double part = std::clamp(before / length, 0., 1.);
+            const GeoCoord place = to_geo(projection_mg, closest->point);
+            ret.push_back(
+                {.edge = *edge,
+                 .begin = direction.direction > 0 ? part : 1 - part,
+                 .place = {place.lat, place.lng},
+                 .cost = start.cost});
+        }
+        return ret;
+    }
+
+    static StreetTiles::Direction directionOf(const DirectedStreet &street) {
+        return {StreetDriver::streetOf(street.street), street.direction};
+    }
+    static DirectedStreet streetOf(const StreetTiles::Direction &direction) {
+        return {StreetDriver::idOf(direction.street), direction.direction};
+    }
+
+    RoutingAnswer answer(const RouteEngine::Result &result) const {
         RoutingAnswer ret;
         switch (result.status) {
             case RouteEngine::Status::Done:
@@ -124,9 +196,22 @@ class ValhallaRoutingData : public NavitRoutingData {
         }
         ret.length = result.length;
         ret.duration = result.duration;
-        ret.line.reserve(result.line.size());
-        for (const auto &[lat, lng] : result.line) ret.line.push_back({lat, lng});
-        for (const std::string &street : result.streets) ret.streets.append(QString::fromStdString(street));
+        ret.streets.reserve(result.edges.size());
+        for (const RouteEngine::Edge &edge : result.edges) {
+            const std::optional<StreetTiles::Direction> street = m_streets.tiles().streetOf(edge.id);
+            if (!street) {
+                qCWarning(lcRoute) << "The route has something that isn't a street:" << edge.id;
+                return failed(Translations::translate("The route can't be calculated."));
+            }
+            ret.streets.push_back(
+                {.street = streetOf(*street),
+                 .begin = edge.begin,
+                 .end = edge.end,
+                 .leg = edge.leg,
+                 .duration = edge.duration,
+                 .waiting = edge.waiting,
+                 .destination = QString::fromStdString(edge.towards)});
+        }
         return ret;
     }
 };

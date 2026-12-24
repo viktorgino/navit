@@ -23,6 +23,10 @@ class StreetDriver : public MapDriver {
         return {static_cast<int>(street >> 32), static_cast<int>(static_cast<std::uint32_t>(street))};
     }
 
+    static std::uint64_t streetOf(ItemId id) {
+        return static_cast<std::uint64_t>(static_cast<std::uint32_t>(id.hi)) << 32 | static_cast<std::uint32_t>(id.lo);
+    }
+
     /** Not for our own router: it would need the details of the junctions, and Valhalla is there for that */
     bool supports(MapUse use) const override { return use == MapUse::Streets; }
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override;
