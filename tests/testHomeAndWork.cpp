@@ -675,6 +675,23 @@ class TestHomeAndWork : public QObject {
         QVERIFY(!m_gui.findButton("Save as home") && !m_gui.findButton("More") && m_gui.findButton("Save"));
     }
 
+    void settings() {
+        QQuickItem *menu = m_gui.findItem("MenuDrawer");
+        const auto open = [&](const char *action) {
+            m_layout->setState("menuDrawerOpen");
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(), QVariant(0)));
+        };
+        open("chooseHome");
+        QTRY_VERIFY(isChoosing());
+        QVERIFY(!menu->isVisible() || m_layout->state() == "searchDrawerSearchActive");
+        clickRow("Recent place");
+        QTRY_COMPARE(savedHome(), "Recent place");
+        open("deleteHome");
+        QTRY_COMPARE(savedHome(), "");
+        QTRY_COMPARE(message(), "Home is deleted");
+    }
+
     /** Only what the maps have. The kinds are typed ones, so the list has the same places as for the word. */
     void categories() {
         setMaps({package()});

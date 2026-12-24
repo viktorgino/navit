@@ -2859,6 +2859,22 @@ msgstr "Zuhause konnte nicht gelöscht werden"
 msgid "Work couldn't be deleted"
 msgstr "Arbeit konnte nicht gelöscht werden"
 
+#. The same in the settings
+msgid "Home and Work"
+msgstr "Zuhause und Arbeit"
+
+msgid "Choose home"
+msgstr "Zuhause wählen"
+
+msgid "Choose work"
+msgstr "Arbeit wählen"
+
+msgid "Delete home"
+msgstr "Zuhause löschen"
+
+msgid "Delete work"
+msgstr "Arbeit löschen"
+
 msgid "Nothing found for \"%1\""
 msgstr "Nichts gefunden für „%1“"
 

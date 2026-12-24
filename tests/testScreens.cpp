@@ -589,7 +589,7 @@ class TestScreens : public QObject {
         const std::pair<const char *, const char *> pages[] = {
             {"mapRules", "Map Rules"},      {"display", "Display Settings"}, {"layouts", "Layout"},
             {"layers", "Layers"},           {"settings", "Settings"},        {"maps", "Maps"},
-            {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"},
+            {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"}, {"ownPlaces", "Home and Work"},
         };
         for (const auto &[action, title] : pages) {
             QVERIFY(QMetaObject::invokeMethod(

@@ -1214,6 +1214,15 @@ Item {
             visible: false
             route: navigationState
             driving: drivingState
+            places: savedPlaces
+            onChoiceRequested: (kind) => {
+                close();
+                __root.state = "searchDrawerOpen";
+                searchDrawer.choose(kind);
+            }
+            onRemoveRequested: (kind) => {
+                savedPlaces[kind].clear();
+            }
             onCloseMenu: __root.closeDrawer()
             onRouteOverview: {
                 navigation.routeOverview();
