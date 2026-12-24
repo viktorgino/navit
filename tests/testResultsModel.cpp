@@ -187,6 +187,11 @@ class TestResultsModel : public QObject {
         });
         return found == rows.end() ? nullptr : *found;
     }
+    /** Without another text, like after a change of the maps */
+    void searchAgain(const PlaceResults &results) {
+        QVERIFY(QMetaObject::invokeMethod(m_model.get(), "search"));
+        m_finder->answer(results);
+    }
     static QPoint middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
 
    private slots:
@@ -510,7 +515,7 @@ class TestResultsModel : public QObject {
         QVERIFY(id(0) != tesco);
     }
 
-    /** Best results first, but somebody who has scrolled doesn't lose his place */
+    /** Other results for the same text: somebody who has scrolled doesn't lose his place */
     void keepsThePositionOfTheList() {
         QStringList many;
         for (int i = 0; i < 50; i++) many += QString("Shop %1").arg(i);
@@ -529,7 +534,7 @@ class TestResultsModel : public QObject {
         /* other rows before the first one, and in between */
         PlaceResults more = shops(many);
         more.places.insert(more.places.begin(), shop("Best", 100));
-        find("sh", more);
+        searchAgain(more);
         window->grabWindow();
         QCOMPARE(top("Best"), first); /* a better one can be seen at once */
 
@@ -540,7 +545,7 @@ class TestResultsModel : public QObject {
         PlaceResults fewer = more;
         fewer.places.erase(fewer.places.begin() + 3, fewer.places.begin() + 6);
         fewer.places.insert(fewer.places.begin() + 1, shop("Second", 101));
-        find("sho", fewer);
+        searchAgain(fewer);
         window->grabWindow();
         QCOMPARE(top("Shop 20"), shown);
         m_model->updateTexts();
@@ -665,6 +670,31 @@ class TestResultsModel : public QObject {
         m_model->setText("");
         QCOMPARE(m_model->rowCount(), 0);
         QVERIFY(!m_model->isCut());
+    }
+
+    /** Also for the rows that stay when a drive begins or ends */
+    void hasTheArrowOnlyWhileParked() {
+        find("t", shops({"Tesco", "Tesla"}));
+        const std::unique_ptr<QQuickWindow> window = showList();
+        QVERIFY(window);
+        QTRY_VERIFY(row(*window, "Tesla"));
+        const auto hasArrow = [&](const QString &name) {
+            return !row(*window, name)->property("buttonIcon").toUrl().isEmpty();
+        };
+        QVERIFY(hasArrow("Tesco") && hasArrow("Tesla"));
+        QSignalSpy changed(m_model.get(), &QAbstractItemModel::dataChanged);
+        m_model->setReduced(true);
+        QVERIFY(!hasArrow("Tesco") && !hasArrow("Tesla"));
+        QCOMPARE(changed.size(), 2);
+        for (const auto &signal : std::as_const(changed))
+            QCOMPARE(signal[2].value<QList<int>>(), QList<int>{NavitResultsModel::CanNavigateRole});
+
+        /* these are found while driving */
+        searchAgain(shops({"Boots", "Bosch"}, 10));
+        QTRY_VERIFY(row(*window, "Boots") && !row(*window, "Tesco"));
+        QVERIFY(!hasArrow("Boots") && !hasArrow("Bosch"));
+        m_model->setReduced(false);
+        QVERIFY(hasArrow("Boots") && hasArrow("Bosch"));
     }
 
     void showsACategory() {

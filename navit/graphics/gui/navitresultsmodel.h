@@ -139,10 +139,11 @@ class NavitResultsModel : public QAbstractListModel {
         int id = 0;
         std::optional<FoundPlace> place; /**< Nothing for the row of the category */
         QUrl icon;
-        /* they depend on the language, the units and the vehicle, see describe() */
+        /* they depend on the language, the units, the vehicle and #reduced, see describe() */
         QString name;
         QString detail;
         QString distance;
+        bool can_navigate = false;
 
         Kind kind() const { return place ? static_cast<Kind>(place->kind) : Category; }
     };
@@ -197,6 +198,6 @@ class NavitResultsModel : public QAbstractListModel {
     static bool isSamePlace(const Row &a, const Row &b);
     void updateRows();
     void replaceRow(std::size_t index, const Row &row);
-    QVariant value(const Row &row, int role) const;
+    static QVariant value(const Row &row, int role);
     std::optional<Row> find(int id) const;
 };

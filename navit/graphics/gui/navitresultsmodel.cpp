@@ -346,6 +346,7 @@ void NavitResultsModel::setReduced(bool reduced) {
     const bool was_cut = isCut();
     m_reduced = reduced;
     if (reduced) setHeld(false); /* its row may be one that is removed now */
+    for (Row &row : m_results.rows) describe(row);
     updateRows();
     emit reducedChanged();
     if (isCut() != was_cut) emit cutChanged();
@@ -373,7 +374,7 @@ QString NavitResultsModel::correctionTitle() const {
 
 #pragma region Rows
 
-/** Everything that depends on the language, the units and the vehicle */
+/** Everything that can change while the place is the same, so that replaceRow() can compare it */
 void NavitResultsModel::describe(Row &row) const {
     if (!row.place) {
         row.name = category();
@@ -387,6 +388,7 @@ void NavitResultsModel::describe(Row &row) const {
         meters = meters_between(*m_vehicle, place.position);
     else if (m_has_center && place.distance)
         meters = *place.distance;
+    row.can_navigate = !m_reduced && point_of(place.position);
     row.distance = meters && m_navit ? NavitHelper::distanceText(m_navit->getNavit(), *meters) : QString();
 }
 
@@ -483,7 +485,7 @@ QVariant NavitResultsModel::data(const QModelIndex &index, int role) const {
     return value(m_rows[static_cast<std::size_t>(index.row())], role);
 }
 
-QVariant NavitResultsModel::value(const Row &row, int role) const {
+QVariant NavitResultsModel::value(const Row &row, int role) {
     switch (role) {
         case IdRole:
             return row.id;
@@ -498,7 +500,7 @@ QVariant NavitResultsModel::value(const Row &row, int role) const {
         case DistanceRole:
             return row.distance;
         case CanNavigateRole:
-            return !m_reduced && row.place && point_of(row.place->position);
+            return row.can_navigate;
         default:
             return {};
     }
