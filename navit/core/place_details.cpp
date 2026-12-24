@@ -102,8 +102,14 @@ void add_connector(std::vector<Connector> &connectors, const Connector &added) {
     same->count = std::max(same->count, added.count);
 }
 
+/** For numbers. There is no language as long as the texts are English, which would be one without groups of digits. */
+QLocale number_locale() {
+    const QLocale ret(Translations::language());
+    return ret.language() == QLocale::C ? QLocale(QLocale::English) : ret;
+}
+
 QString power_text(double power) {
-    const QLocale locale(Translations::language());
+    const QLocale locale = number_locale();
     return translate("%1 kW").arg(locale.toString(power, 'f', power == std::floor(power) ? 0 : 1));
 }
 
@@ -155,6 +161,26 @@ QStringList possible_names(const QString &label) {
     for (qsizetype comma = label.indexOf(u','); comma >= 0; comma = label.indexOf(u',', comma + 1))
         ret << normalised_words(label.left(comma)).join(u' ');
     ret.removeAll(QString());
+    return ret;
+}
+
+FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
+    FoundPlace ret;
+    ret.kind = FoundPlace::Kind::Poi;
+    ret.ref = ref;
+    ret.item = row.item;
+    ret.tag = row.tag;
+    ret.name = row.names.value(0);
+    if (ret.name.isEmpty()) ret.name = row.brand.isEmpty() ? row.operated_by : row.brand;
+    ret.address.district = row.district;
+    ret.address.town = row.town;
+    ret.context = ret.address.toString();
+    ret.address.house_number = row.house_number;
+    ret.address.street = row.street;
+    /* without a number it is only the closest one */
+    ret.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
+    ret.address.postal = row.postcode;
+    ret.position = row.position;
     return ret;
 }
 
@@ -304,6 +330,7 @@ std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIn
         if (!text.isEmpty()) ret.push_back({.kind = kind, .text = text, .target = target});
     };
     const bool for_cars = is_for_cars(tag);
+    const QLocale locale = number_locale();
 
     const auto add_connectors = [&] {
         for (const Connector &connector : read_connectors(details)) {
@@ -316,7 +343,7 @@ std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIn
     const auto add_fee = [&] { add(Kind::Fee, fee_text(value_of(details, QLatin1StringView("fee")))); };
     const auto add_capacity = [&] {
         if (const auto places = read_number(value_of(details, QLatin1StringView("capacity")), 99'999))
-            add(Kind::Capacity, translate("%1 place", "%1 places", *places).arg(*places));
+            add(Kind::Capacity, translate("%1 place", "%1 places", *places).arg(locale.toString(*places)));
     };
 
     if (for_cars) {
@@ -367,16 +394,18 @@ PlaceDetails find_place_details(
     const auto rows_around = [&](const PlaceIndex &index) {
         return index.nearest({.center = request.position, .distance = max_name_distance, .limit = 200}, stop).rows;
     };
-    const auto read = [&](const Map &map, const PlaceRef &ref, std::optional<PlaceIndex::Row> row) {
+    const auto read = [&](const Map &map, const PlaceRef &ref, const PlaceIndex::Row *row) {
         const qint64 id = ref.row;
         return PlaceDetails{
-            .ref = ref, .row = std::move(row), .details = map.driver().placeIndex()->details({&id, 1}, stop)};
+            .ref = ref,
+            .place = row ? std::optional(to_place(*row, ref)) : std::nullopt,
+            .details = map.driver().placeIndex()->details({&id, 1}, stop)};
     };
 
     if (const Map map = find_map(maps, request.ref.map); map && map.driver().placeIndex()) {
-        std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
+        const std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
         const auto found = std::ranges::find(rows, request.ref.row, &PlaceIndex::Row::id);
-        return read(map, request.ref, found == rows.end() ? std::nullopt : std::optional(std::move(*found)));
+        return read(map, request.ref, found == rows.end() ? nullptr : &*found);
     }
     /* the map may be gone, or have another number because there is a new build of it */
     const QStringList names = possible_names(request.name);
@@ -393,7 +422,7 @@ PlaceDetails find_place_details(
                 best_match = match;
             }
         }
-        if (best) return read(map, {map.id(), best->id}, *best);
+        if (best) return read(map, {map.id(), best->id}, best);
     }
     return {};
 }

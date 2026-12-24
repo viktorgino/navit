@@ -7,17 +7,32 @@ import QtQuick.Layouts
  *
  * There is always enough space for the address, so that the buttons don't move when it is found. A stop has a second
  * page with its position among the others.
+ *
+ * If the map has details like the opening hours, the most important ones are below the address. All of them are shown
+ * after a tap on the text. They are often found after the sheet has opened, and then they get a line that was already
+ * there. The sheet grows to the top, so the buttons below stay where they are.
+ *
+ * While driving there is only what can be used at a glance.
  */
 Rectangle {
     id: __root
 
     required property PlaceController place
     required property RouteController route
+    required property DrivingState driving
+    //* For the opened form, there may be more details than space
+    property real maximumHeight: Infinity
     //* What to do as soon as the name of the place is known, empty if there is nothing
     property string action: ""
     property bool saved: false
     property bool copied: false
     property bool choosingStop: false
+    //* The user wants to see all details
+    property bool opened: false
+    //* The whole address of a website, while the user decides if he wants to open it
+    property string website: ""
+    readonly property bool hasDetails: place.details.length > 0 && !driving.reduced
+    readonly property bool showsDetails: opened && hasDetails && !choosingStop
     //* The place was found in a list, and there is a button to go back to it
     property bool canGoBack: false
     //* Index of the new stop among the destinations
@@ -38,6 +53,19 @@ Rectangle {
         saved = false;
         copied = false;
         choosingStop = false;
+        closeDetails();
+    }
+
+    function closeDetails() {
+        opened = false;
+        website = "";
+    }
+
+    //* What is left between the texts at the top and the buttons, as long as it can be used
+    function middleHeight(wanted) {
+        const buttons = website === "" ? actions.implicitHeight : Theme.touchSize;
+        const others = header.implicitHeight + buttons + Theme.spacing * 6 + 2;
+        return Math.min(wanted, Math.max(Theme.touchSize, maximumHeight - others));
     }
 
     function suggestStop() {
@@ -110,6 +138,14 @@ Rectangle {
         target: __root.route
     }
 
+    Connections {
+        function onReducedChanged() {
+            __root.closeDetails();
+        }
+
+        target: __root.driving
+    }
+
     // Nothing gets to the map behind it
     MouseArea {
         anchors.fill: parent
@@ -125,18 +161,22 @@ Rectangle {
         spacing: Theme.spacing
 
         RowLayout {
+            id: header
+
             spacing: Theme.spacing
 
             ThemeButton {
                 objectName: "placeBack"
                 Layout.alignment: Qt.AlignTop
                 // the second page has its own button for the first one
-                visible: __root.canGoBack && !__root.choosingStop
+                visible: __root.canGoBack && !__root.choosingStop && __root.website === ""
                 icon: "assets/ionicons/md-arrow-back.svg"
                 onClicked: __root.backRequested()
             }
 
             Column {
+                id: texts
+
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
                 Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + positionLine.implicitHeight * 2
@@ -152,8 +192,8 @@ Rectangle {
                     id: titleLine
 
                     width: parent.width
-                    // Each line needs whole pixels. With a detail it is only as high as it has to be.
-                    height: detailLine.visible ? undefined : Math.ceil(metrics.lineSpacing) * 2
+                    // Each line needs whole pixels. It is only as high as it has to be if more is known.
+                    height: kindLine.visible || whereLine.visible ? undefined : Math.ceil(metrics.lineSpacing) * 2
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
@@ -180,21 +220,58 @@ Rectangle {
                 }
 
                 Line {
-                    id: detailLine
+                    id: kindLine
+
+                    // a point on the map is only its address
+                    readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
 
                     visible: !__root.choosingStop && text !== ""
-                    // instead of the second one of the title
-                    wrapMode: Text.Wrap
-                    maximumLineCount: titleLine.lineCount > 1 ? 1 : 2
-                    text: __root.place.detail
+                    text: [__root.place.kind, distance].filter((part) => {
+                        return part !== "";
+                    }).join(" \u00b7 ")
                 }
 
                 Line {
-                    id: positionLine
+                    id: whereLine
 
-                    visible: !__root.choosingStop
-                    // it is already the label as long as there is no better one
-                    text: __root.place.label === __root.place.position ? "" : __root.place.position
+                    visible: !__root.choosingStop && !__root.driving.reduced && text !== ""
+                    // instead of the second one of the title
+                    wrapMode: Text.Wrap
+                    maximumLineCount: titleLine.lineCount > 1 ? 1 : 2
+                    text: __root.place.where
+                }
+
+                Item {
+                    width: parent.width
+                    height: positionLine.implicitHeight
+                    visible: !__root.choosingStop && !__root.driving.reduced
+
+                    Line {
+                        id: positionLine
+
+                        // the details are more useful, and the position is there if they are open
+                        readonly property bool isSummary: __root.hasDetails && !__root.opened
+
+                        objectName: "summaryLine"
+                        width: parent.width - (arrow.visible ? arrow.width : 0)
+                        // it is already the label as long as there is no better one
+                        text: isSummary ? __root.place.summary : (__root.place.label === __root.place.position ? "" : __root.place.position)
+                        color: isSummary ? Theme.foreground : Theme.secondary
+                    }
+
+                    Icon {
+                        id: arrow
+
+                        objectName: "detailsArrow"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: __root.hasDetails
+                        width: Math.round(Theme.smallTextSize * 1.5)
+                        height: width
+                        source: __root.opened ? "assets/ionicons/md-arrow-dropdown.svg" : "assets/ionicons/md-arrow-dropup.svg"
+                        color: Theme.accent
+                    }
+
                 }
 
             }
@@ -207,9 +284,78 @@ Rectangle {
 
         }
 
+        Separator {
+        }
+
+        PlaceDetails {
+            objectName: "placeDetails"
+            Layout.fillWidth: true
+            Layout.preferredHeight: __root.middleHeight(implicitHeight)
+            visible: __root.showsDetails && __root.website === ""
+            lines: __root.place.details
+            canCall: __root.place.canCall
+            canBrowse: __root.place.canBrowse
+            onCallRequested: (target) => {
+                __root.place.open(target);
+            }
+            onWebsiteRequested: (target) => {
+                __root.website = target;
+            }
+        }
+
+        // The name of a website can be made to look like another one, so the user sees all of it before it is opened
+        Flickable {
+            objectName: "websitePage"
+            Layout.fillWidth: true
+            Layout.preferredHeight: __root.middleHeight(address.height)
+            visible: __root.showsDetails && __root.website !== ""
+            contentHeight: address.height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+
+            PlainText {
+                id: address
+
+                x: Theme.spacing
+                width: parent.width - 2 * Theme.spacing
+                wrapMode: Text.WrapAnywhere
+                text: __root.website
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+            }
+
+        }
+
+        Separator {
+        }
+
         GridLayout {
             Layout.fillWidth: true
-            visible: !__root.choosingStop
+            visible: __root.showsDetails && __root.website !== ""
+            columns: 2
+            columnSpacing: Theme.spacing
+
+            SheetButton {
+                text: qsTr("Back")
+                onClicked: __root.website = ""
+            }
+
+            SheetButton {
+                primary: true
+                text: qsTr("Open website")
+                onClicked: {
+                    __root.place.open(__root.website);
+                    __root.website = "";
+                }
+            }
+
+        }
+
+        GridLayout {
+            id: actions
+
+            Layout.fillWidth: true
+            visible: !__root.choosingStop && __root.website === ""
             columns: 2
             columnSpacing: Theme.spacing
             rowSpacing: Theme.spacing
@@ -233,12 +379,16 @@ Rectangle {
             }
 
             SheetButton {
+                Layout.columnSpan: copyButton.visible ? 1 : 2
                 enabled: __root.action === "" && !__root.saved
                 text: __root.saved ? qsTr("Saved") : qsTr("Save")
                 onClicked: __root.start("save")
             }
 
             SheetButton {
+                id: copyButton
+
+                visible: !__root.driving.reduced
                 text: __root.copied ? qsTr("Copied") : qsTr("Copy coordinates")
                 onClicked: {
                     __root.place.copyPosition();
@@ -290,6 +440,24 @@ Rectangle {
 
         }
 
+    }
+
+    // All of the text opens and closes the details, so the finger doesn't have to find the arrow
+    MouseArea {
+        objectName: "detailsArea"
+        x: content.x + header.x + texts.x
+        y: content.y + header.y + texts.y
+        width: texts.width
+        height: Math.max(texts.height, Theme.touchSize)
+        visible: __root.hasDetails && !__root.choosingStop && __root.website === ""
+        onClicked: __root.opened = !__root.opened
+    }
+
+    component Separator: Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 1
+        visible: __root.showsDetails
+        color: Theme.border
     }
 
     component Line: PlainText {

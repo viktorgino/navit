@@ -32,8 +32,10 @@ Item {
     //* Something else may be under a finger now
     signal entriesMoved()
     signal placeRequested(point coordinate, string label)
+    //* A place nearby, with what PlaceController.describe() needs
+    signal poiRequested(point coordinate, string label, var place)
     //* The user opens a result of the one field. The other ones stay for the case that he comes back.
-    signal resultRequested(point coordinate, string label, string title, string detail)
+    signal resultRequested(point coordinate, string label, var place)
     //* The user wants to look for a place on the map
     signal mapRequested()
 
@@ -273,8 +275,8 @@ Item {
     }
 
     Connections {
-        function onPlaceRequested(coordinate, label) {
-            __root.placeRequested(coordinate, label);
+        function onPlaceRequested(coordinate, label, place) {
+            __root.poiRequested(coordinate, label, place);
         }
 
         target: searchController.pois
@@ -289,9 +291,9 @@ Item {
             __root.showResults();
         }
 
-        function onPlaceRequested(coordinate, label, name, detail) {
+        function onPlaceRequested(coordinate, label, place) {
             field.release();
-            __root.resultRequested(coordinate, label, name, detail);
+            __root.resultRequested(coordinate, label, place);
         }
 
         target: searchController.results

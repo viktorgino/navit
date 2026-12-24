@@ -113,7 +113,8 @@ struct PlaceDetailsRequest {
 /** @brief What the maps know about a place. Everything is empty if they don't have it. */
 struct PlaceDetails {
     PlaceRef ref;
-    std::optional<PlaceIndex::Row> row; /**< A private one with a #ref doesn't have this */
+    /** What it is and where, to be shown. A place that isn't for everybody doesn't have this. */
+    std::optional<FoundPlace> place;
     std::vector<PlaceIndex::Detail> details;
 };
 

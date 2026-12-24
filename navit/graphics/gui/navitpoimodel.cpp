@@ -181,7 +181,19 @@ void NavitPOIModel::addStop(int index) {
 void NavitPOIModel::viewOnMap(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi));
+    FoundPlace place;
+    place.kind = poi.ref ? FoundPlace::Kind::Poi : FoundPlace::Kind::Coordinates;
+    if (poi.ref) {
+        place.ref = poi.ref;
+        place.item = poi.type;
+        place.tag = poi.tag;
+        place.name = name(poi);
+        place.address.district = poi.address.district;
+        place.address.town = poi.address.town;
+        place.context = place.address.toString();
+        place.address = poi.address;
+    }
+    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi), place);
 }
 
 void NavitPOIModel::reset() {

@@ -75,8 +75,13 @@ class NavitPOIModel : public QAbstractListModel {
     void navitChanged();
     void aroundVehicleChanged();
     void completeChanged();
-    /** The user wants to see a place on the map */
-    void placeRequested(QPoint coordinate, const QString &label);
+    /**
+     * @brief The user wants to see a place on the map
+     *
+     * @param place For PlaceController::describe(). Only a package knows more, otherwise it is of the kind
+     * `Coordinates`.
+     */
+    void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
 
    private:
     QPointer<NavitController> m_navit;

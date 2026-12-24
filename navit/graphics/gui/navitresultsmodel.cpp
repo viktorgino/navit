@@ -599,9 +599,9 @@ void NavitResultsModel::open(int id) {
     if (!row->place)
         emit categoryRequested(m_results.category->ids, *point, category());
     else if (row->place->kind == FoundPlace::Kind::Coordinates)
-        emit placeRequested(*point, {}, {}, {}); /* the card looks for the address then */
+        emit placeRequested(*point, {}, *row->place); /* the card looks for the address then */
     else
-        emit placeRequested(*point, place_label(*row->place), row->name, row->detail);
+        emit placeRequested(*point, place_label(*row->place), *row->place);
 }
 
 void NavitResultsModel::openBest() {

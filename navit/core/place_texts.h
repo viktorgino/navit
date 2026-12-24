@@ -29,10 +29,19 @@ QString category_tag(const QString &id);
 /** @brief The name of a result, or what it is if it has none */
 QString place_name(const FoundPlace &place);
 /**
+ * @brief What a result is: `Pharmacy`, or `Cardiff · City` with its other name
+ *
+ * It begins with what the user has to know first: that the house number isn't in the map, or that the position is only
+ * approximate. Empty if there is nothing to say, for example for a house.
+ */
+QString place_kind(const FoundPlace &place);
+/** @brief Where a result is: `Bute Street 8, Cardiff`, or `Near Bute Street, Cardiff` if the street is only the closest
+ * one. Can be empty. */
+QString place_where(const FoundPlace &place);
+/**
  * @brief What tells a result from others with the same name: `Pharmacy · Bute Street 8, Cardiff`
  *
- * What is missing in the map is left out, so this can be empty. It begins with what the user has to know first: that
- * the house number isn't in the map, or that the position is only approximate.
+ * It is place_kind() and place_where(). What is missing in the map is left out, so this can be empty.
  */
 QString place_detail(const FoundPlace &place);
 /** @brief The name and the address, for the destination and the lists of the user */

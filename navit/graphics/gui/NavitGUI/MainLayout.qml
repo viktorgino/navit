@@ -101,11 +101,11 @@ Item {
     }
 
     //* Show the card of a result, the drawer keeps the others
-    function openResult(coordinate, label, title, detail) {
+    function openResult(coordinate, label, place) {
         const before = prevState;
         closeDrawer();
         openPlace(coordinate, label);
-        placeController.describe(title, detail);
+        placeController.describe(place);
         stateBehind = before;
         resultsBehind = true;
     }
@@ -1010,8 +1010,15 @@ Item {
             width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
             height: implicitHeight
             visible: placeController.position !== ""
+            maximumHeight: {
+                // the instructions, and the speed if it is above the card
+                const top = instructions.visible ? instructions.usualY + instructions.height : 0;
+                const height = mapNavigationBar.y - top - Theme.spacing * 2;
+                return beside ? height : Math.min(parent.height * 0.6, height - speedGauge.height - Theme.spacing);
+            }
             place: placeController
             route: routeController
+            driving: drivingState
             canGoBack: __root.resultsBehind
             onClosed: __root.leavePlace()
             onBackRequested: {
@@ -1072,8 +1079,13 @@ Item {
                 closeDrawer();
                 __root.openPlace(coordinate, label);
             }
-            onResultRequested: (coordinate, label, title, detail) => {
-                __root.openResult(coordinate, label, title, detail);
+            onPoiRequested: (coordinate, label, place) => {
+                closeDrawer();
+                __root.openPlace(coordinate, label);
+                placeController.describe(place);
+            }
+            onResultRequested: (coordinate, label, place) => {
+                __root.openResult(coordinate, label, place);
             }
             onMapRequested: {
                 closeDrawer();

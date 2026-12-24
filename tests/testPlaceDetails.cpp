@@ -34,19 +34,6 @@ QString lines(const char *tag, const QStringList &values) {
     return textsOf(detail_lines(tag, detailsOf(values))).join(" | ");
 }
 
-/** An index that waits in details() until somebody continues it */
-class SlowIndex : public MemoryPlaceIndex {
-   public:
-    mutable std::atomic<int> waiting = 0;
-    std::atomic<bool> may_go_on = false;
-
-    std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const override {
-        waiting++;
-        while (!may_go_on && !stop.isDue()) QThread::msleep(1);
-        return MemoryPlaceIndex::details(pois, stop);
-    }
-};
-
 template <class Index = MemoryPlaceIndex>
 std::shared_ptr<Index> shops() {
     auto ret = std::make_shared<Index>();
@@ -303,6 +290,7 @@ class TestPlaceDetails : public QObject {
         add("wheelchair=unknown", "", "");
         add("capacity=20", "20 places", "20 Pl\u00e4tze");
         add("capacity=1", "1 place", "1 Platz");
+        add("capacity=20750", "20,750 places", "20.750 Pl\u00e4tze");
         add("capacity=0", "", "");
         add("capacity=about 20", "", "");
         add("capacity=20;30", "", "");
@@ -428,7 +416,7 @@ class TestPlaceDetails : public QObject {
         QCOMPARE(found.ref, expected ? PlaceRef(map.id(), expected) : PlaceRef());
         QCOMPARE(found.details.empty(), expected == 0);
         if (expected) QVERIFY(can_have_details(maps, request));
-        if (found.row) QCOMPARE(found.row->id, expected);
+        if (found.place) QCOMPARE(found.place->ref, found.ref);
     }
 
     /** The map was replaced by a newer one after somebody has found the place */
@@ -450,11 +438,11 @@ class TestPlaceDetails : public QObject {
         const Map map = IndexedPackage::of(index, square);
         const PlaceDetails found = find_place_details(
             std::vector{map}, {.ref = {map.id(), 1}, .position = {50.5, 10.5}, .name = "Tesco Extra"});
-        QVERIFY(found.details.empty() && !found.row);
+        QVERIFY(found.details.empty() && !found.place);
     }
 
     void slowIndex() {
-        const auto index = shops<SlowIndex>();
+        const auto index = shops<SlowPlaceIndex>();
         const Map map = IndexedPackage::of(index, square);
         const PlaceDetails found =
             find_place_details(std::vector{map}, {.position = {50.5, 10.5}, .name = "Tesco Extra", .time_limit = 30ms});
@@ -464,7 +452,7 @@ class TestPlaceDetails : public QObject {
 
     /** Only the last place is of interest */
     void service() {
-        const auto index = shops<SlowIndex>();
+        const auto index = shops<SlowPlaceIndex>();
         const auto map = std::make_unique<Map>(IndexedPackage::of(index, square));
         SearchService service;
         QSignalSpy found(&service, &SearchService::detailsFound);

@@ -203,6 +203,8 @@ QString street_text(const QString &street, const QString &house_number, bool is_
     return ret.toString();
 }
 
+const QString separator = QStringLiteral(" \u00b7 ");
+
 QString join(QStringList parts, const QString &separator) {
     parts.removeAll(QString());
     return parts.join(separator);
@@ -262,8 +264,8 @@ QString place_name(const FoundPlace &place) {
     return ret.isEmpty() ? translate("Place") : ret;
 }
 
-QString place_detail(const FoundPlace &place) {
-    if (place.kind == FoundPlace::Kind::Saved) return split_label(place.name).second.simplified();
+QString place_kind(const FoundPlace &place) {
+    if (place.kind == FoundPlace::Kind::Saved) return {};
     QStringList parts;
     if (!place.missing_number.isEmpty()) parts += translate("No number %1").arg(place.missing_number);
     if (place.approximate) parts += translate("Approximate");
@@ -272,15 +274,22 @@ QString place_detail(const FoundPlace &place) {
     if (place.kind == FoundPlace::Kind::Town || place.kind == FoundPlace::Kind::Poi) {
         if (const QString kind = kind_title(place.tag); kind != place_name(place)) parts += kind;
     }
+    return join(parts, separator).simplified();
+}
+
+QString place_where(const FoundPlace &place) {
+    if (place.kind == FoundPlace::Kind::Saved) return split_label(place.name).second.simplified();
     QString street;
     if (place.kind == FoundPlace::Kind::Poi) {
         const Address &address = place.address;
         street = street_text(address.street, address.house_number, address.near_street);
     }
     /* a county often has the name of its town */
-    parts += join({street, place.context == place.other_name ? QString() : place.context}, QStringLiteral(", "));
-    return join(parts, QStringLiteral(" \u00b7 ")).simplified();
+    return join({street, place.context == place.other_name ? QString() : place.context}, QStringLiteral(", "))
+        .simplified();
 }
+
+QString place_detail(const FoundPlace &place) { return join({place_kind(place), place_where(place)}, separator); }
 
 QString place_label(const FoundPlace &place) {
     QString where;
