@@ -1093,11 +1093,11 @@ class TestGui : public QObject {
         QTRY_VERIFY(street->isVisible()); /* the bar around it is animated */
 
         /* without the tracking nobody knows which street it is */
-        m_navit->setTracking(false);
+        CoreThread::run([this] { m_navit->setTracking(false); });
         QTRY_VERIFY(shows(55, -1, "km/h", false));
         QTRY_VERIFY(!street->isVisible());
         CoreThread::run([this] { m_navit->get_navigation()->setImperial(true); });
-        m_navit->setTracking(true);
+        CoreThread::run([this] { m_navit->setTracking(true); });
         QTRY_VERIFY(shows(34, 19, "mph", true));
         QTRY_VERIFY(street->isVisible());
 

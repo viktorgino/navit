@@ -112,7 +112,7 @@ class TestScreens : public QObject {
     /** Show the same part of the map each time, whatever happened before */
     void setMap() {
         struct pcoord center = GuiFixture::place(48.0995, 11.5005);
-        m_gui.navit->setAutozoomActive(false);
+        CoreThread::run([this] { m_gui.navit->setAutozoomActive(false); });
         m_gui.navit->zoom_level(3, nullptr);
         m_gui.navit->set_center(&center, 0);
     }

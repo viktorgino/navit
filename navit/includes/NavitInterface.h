@@ -146,7 +146,7 @@ class NavitInterface {
     /** The last one of setPitch(), can be called from any thread */
     virtual int getPitch() const = 0;
 
-    /* NavitSignals tells when one of these has changed. They are only changed by the core thread. */
+    /* NavitSignals tells when one of these has changed. Only the core thread changes them, any thread can read them. */
     /** Whether the map moves with the vehicle */
     virtual bool isFollowingVehicle() const = 0;
     virtual void setFollowVehicle(bool follow) = 0;
@@ -192,6 +192,7 @@ class NavitInterface {
     /** Can be used by any thread */
     virtual BookmarksStore &getBookmarks() = 0;
 
+    /** Can be called from any thread. A layout stays the same after the start, only its layers are shown or hidden. */
     virtual Layout *getCurrentLayout() = 0;
     virtual std::vector<Layout *> getLayouts() = 0;
     /** Show or hide a layer of the current layout, NavitSignals::layersChanged() is emitted afterwards */
