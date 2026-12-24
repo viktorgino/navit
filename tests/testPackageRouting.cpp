@@ -622,6 +622,31 @@ class TestPackageRouting : public QObject {
         }
     }
 
+    /** Then the calculation still ends, and the next one doesn't use it any more */
+    void packageIsSwitchedOffDuringTheCalculation() {
+        QVERIFY(package().write(m_dir.filePath("switched")));
+        for (int i = 0; i < 20; i++) {
+            Map map = openPackage(m_dir.filePath("switched"));
+            QVERIFY(map && map.routing());
+            Router router;
+            const MapCollection maps({map});
+            router.setMaps(maps, PackageRouting::of(maps));
+            router.setProfile(&m_car);
+            router.setPosition(at(south), projection_mg);
+            router.setDestinations({stop(east), stop(hill), stop(market), stop(back), stop(ring)});
+            if (i % 2) std::this_thread::sleep_for(std::chrono::microseconds(100 * i));
+            map.setActive(false);
+            QTRY_COMPARE(router.result()->status, RouteStatus::Done);
+            QCOMPARE(router.result()->segments.back().names.name, "Ring Close");
+            router.setDestination(stop(north), false);
+            QCOMPARE(router.result()->status, RouteStatus::NotFound);
+            map.setActive(true);
+            router.setDestination(stop(north), false);
+            QCOMPARE(router.result()->status, RouteStatus::Done);
+            router.setMaps({});
+        }
+    }
+
     /** The router and the navigation don't know where the route comes from */
     void isFollowed() {
         Router router;
