@@ -288,9 +288,10 @@ Rectangle {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         visible: __root.hasDetails
-                        width: Math.round(Theme.smallTextSize * 1.5)
+                        // it is higher than its line, but not by so much that it covers the one above
+                        width: Math.round(Theme.smallTextSize * 2.2)
                         height: width
-                        source: __root.opened ? "assets/ionicons/md-arrow-dropdown.svg" : "assets/ionicons/md-arrow-dropup.svg"
+                        source: __root.opened ? "assets/ionicons/md-arrow-dropdown-circle.svg" : "assets/ionicons/md-arrow-dropup-circle.svg"
                         color: Theme.accent
                     }
 
