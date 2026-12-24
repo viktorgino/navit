@@ -894,6 +894,48 @@ class TestPackageIndex : public QObject {
         }
     }
 
+    /** A search has stopped the questions because they took too long. One of them can be bad luck. */
+    void breakAfterSlowSearches() {
+        const PackageIndex index(m_path, no_limit, 200ms);
+        const auto isAsked = [&] { return !index.find(query("lonely"), SearchStop()).rows.empty(); };
+        for (const bool is_fast : {false, false, true, false, false}) index.rate(is_fast);
+        QVERIFY(!index.failed() && isAsked());
+        index.rate(false);
+        QVERIFY(index.failed());
+        QStringList messages = takeLog();
+        QCOMPARE(messages.size(), 1);
+        QVERIFY2(messages[0].endsWith(" 0.2 s"), qPrintable(messages[0]));
+        /* others that were running say the same */
+        for (const bool is_fast : {false, true}) index.rate(is_fast);
+        QCOMPARE(takeLog(), QStringList());
+        /* the next one has to be enough, otherwise such a file still takes most of the time */
+        QTRY_VERIFY(isAsked());
+        QVERIFY(!index.failed());
+        index.rate(false);
+        messages = takeLog();
+        QCOMPARE(messages.size(), 1);
+        QVERIFY2(messages[0].endsWith(" 0.4 s"), qPrintable(messages[0]));
+    }
+
+    /** On a long drive the disk can be busy now and then, that has nothing to do with the last time */
+    void oldBreaksDontCount() {
+        const PackageIndex index(m_path, no_limit, 20ms);
+        const auto rate = [&](int count) {
+            for (int i = 0; i < count; i++) index.rate(false);
+            const QStringList messages = takeLog();
+            return messages.isEmpty() ? QString() : messages.join(' ').section("next try in ", 1);
+        };
+        for (int i = 0; i < 3; i++) {
+            QCOMPARE(rate(PackageIndex::max_slow_searches), "0.02 s");
+            QVERIFY(index.failed());
+            QTest::qSleep(20 + 200 + 5);
+            QVERIFY(!index.find(query("lonely"), SearchStop()).rows.empty());
+            QCOMPARE(rate(PackageIndex::max_slow_searches - 1), QString());
+            QVERIFY(!index.failed());
+            index.rate(true);
+        }
+    }
+
     /** An old SD card right after the start, when everything else is read as well: the first try to open the file takes
      * too long. That doesn't switch off the search, and not each letter waits for the disk. */
     void slowDisk() {

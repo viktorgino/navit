@@ -70,12 +70,14 @@ PlaceResults TextSearch::find(
         }
         index->open(SearchStop(&canceled));
     }
-    const auto hasFailed = [](const SearchedMap &map) { return map.index->failed(); };
-    const auto failed = std::ranges::count_if(searched, hasFailed);
+    std::vector<const PlaceIndex *> failed;
+    for (const SearchedMap &map : searched) {
+        if (map.index->failed()) failed.push_back(map.index);
+    }
     const SearchStop stop(&canceled, SearchStop::Clock::now() + request.time_limit);
     PlaceResults ret = find_places(request, searched, *words, stop);
     /* A disk was too slow before, and works now. The first questions had no answer from it, so this isn't complete. */
-    if (std::cmp_less(ret.failed.size(), failed)) ret = find_places(request, searched, *words, stop);
+    if (!std::ranges::all_of(failed, &PlaceIndex::failed)) ret = find_places(request, searched, *words, stop);
     return canceled ? PlaceResults() : ret;
 }
 

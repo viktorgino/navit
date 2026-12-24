@@ -30,8 +30,9 @@ constexpr GeoCoord harbour{.lat = 10, .lng = -30};
 class WatchedIndex : public MemoryPlaceIndex {
    public:
     mutable std::atomic<int> opened = 0, read_ahead = 0;
-    /** Are called by open() and readAhead() */
-    std::function<void(const SearchStop &)> opening = [](const SearchStop &) {}, reading = opening;
+    /** Are called by open() and readAhead(), and before each find() */
+    std::function<void(const SearchStop &)> opening = [](const SearchStop &) {}, reading = opening, finding = opening;
+    mutable std::atomic<int> rated_fast = 0, rated_slow = 0;
 
     void open(const SearchStop &stop) const override {
         ++opened;
@@ -41,6 +42,11 @@ class WatchedIndex : public MemoryPlaceIndex {
         ++read_ahead;
         reading(stop);
     }
+    Rows find(const Query &query, const SearchStop &stop) const override {
+        finding(stop);
+        return MemoryPlaceIndex::find(query, stop);
+    }
+    void rate(bool is_fast) const override { ++(is_fast ? rated_fast : rated_slow); }
 };
 
 /** @brief A map that only has an index */
@@ -472,6 +478,90 @@ class TestTextSearch : public QObject {
         const auto results = search(service, {region.map()}, some);
         QVERIFY(results && !results->is_complete);
         QCOMPARE(results->searched, QStringList{"Sampleland"});
+    }
+
+    /** One package is on a card that is broken, or somebody has made it to be slow. The others are still searched, and
+     * the user is told that something may be missing. */
+    void slowMapBesideAnother() {
+        const Region slow("Slowland"), good("Goodland", {"Westport", "Eastport"});
+        const auto wait = [](const SearchStop &stop) {
+            while (!stop.isDue()) QThread::msleep(1);
+        };
+        slow.index().finding = wait;
+        SearchService service;
+        TextRequest some = request("westport");
+        some.time_limit = 1s;
+        const auto isAnswered = [&](const std::vector<Map> &maps) {
+            const auto results = search(service, maps, some);
+            return results && names(*results) == QStringList{"Westport"} && !results->is_complete &&
+                   results->searched == QStringList{"Goodland"} && results->failed == QStringList{"Slowland"};
+        };
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(isAnswered({slow.map(), good.map()}));
+        QVERIFY2(timer.elapsed() < 950, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY(isAnswered({good.map(), slow.map()}));
+        QCOMPARE(slow.index().rated_slow.load(), 2);
+        QCOMPARE(slow.index().rated_fast.load(), 0);
+        QCOMPARE(good.index().rated_slow.load(), 0);
+        QCOMPARE(good.index().rated_fast.load(), 2);
+        /* two of them aren't too many either */
+        const Region other("Slowland");
+        other.index().finding = wait;
+        auto results = search(service, {slow.map(), other.map(), good.map()}, some);
+        QVERIFY(results && !results->is_complete);
+        QCOMPARE(names(*results), QStringList{"Westport"});
+        QCOMPARE(results->searched, QStringList{"Goodland"});
+        QCOMPARE(results->failed.size(), 2);
+
+        /* without others it can use all of the time. A search that the user has stopped says nothing about the map. */
+        slow.index().rated_slow = 0;
+        some.time_limit = 100ms;
+        results = search(service, {slow.map()}, some);
+        QVERIFY(results && !results->is_complete);
+        QCOMPARE(slow.index().rated_slow.load(), 1);
+        some.time_limit = 1h;
+        QSemaphore reached;
+        slow.index().finding = [&](const SearchStop &stop) {
+            reached.release();
+            wait(stop);
+        };
+        service.searchText({slow.map(), good.map()}, some);
+        QVERIFY(reached.tryAcquire(1, 10'000));
+        QVERIFY(search(service, {good.map()}, some));
+        QCOMPARE(slow.index().rated_slow.load(), 1);
+        QCOMPARE(slow.index().rated_fast.load(), 0);
+    }
+
+    /** "The map doesn't have this number" would be wrong if there was no time to read them */
+    void houseNumbersOfASlowMap() {
+        const Region slow("Slowland"), good("Goodland");
+        for (const Region *region : {&slow, &good}) {
+            region->index()
+                .add(
+                    {.type = PlaceIndex::Type::Street,
+                     .names = {region->package->names["en"] + " Road"},
+                     .position = harbour,
+                     .has_numbers = true})
+                .houses = {{.number = "1", .position = harbour}};
+        }
+        int questions = 0;
+        /* the first one is for the street */
+        slow.index().asked = [&] {
+            if (++questions == 2) QThread::msleep(700);
+        };
+        TextRequest some = request("slowland road 5");
+        some.time_limit = 1s;
+        SearchService service;
+        auto results = search(service, {slow.map(), good.map()}, some);
+        QVERIFY(results && !results->places.empty());
+        QCOMPARE(results->places[0].name, "Slowland Road");
+        QCOMPARE(results->places[0].missing_number, QString());
+        QVERIFY(!results->is_complete);
+        some.text = "goodland road 5";
+        results = search(service, {good.map()}, some);
+        QVERIFY(results && !results->places.empty());
+        QCOMPARE(results->places[0].missing_number, "5");
     }
 
     /** The disk was too slow, and works again since the second question. Without another try something would be missing

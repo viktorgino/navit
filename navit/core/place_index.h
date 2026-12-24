@@ -35,8 +35,12 @@ class SearchStop {
         : m_canceled(canceled), m_end(end) {}
 
     /** @return The same, but with a time limit for the next step as well */
-    SearchStop within(std::chrono::milliseconds time) const {
+    SearchStop within(Clock::duration time) const {
         return SearchStop(m_canceled, std::min(m_end, Clock::now() + time));
+    }
+    /** @return The time until the end, the longest possible one if there is no limit */
+    Clock::duration left() const {
+        return m_end == Clock::time_point::max() ? Clock::duration::max() : m_end - Clock::now();
     }
 
     /** Nobody wants the result any more */
@@ -249,4 +253,11 @@ class PlaceIndex {
     /** @brief Read what most searches need, so that the first one doesn't have to wait for a slow disk. That can take
      * some seconds, and it doesn't matter if it is stopped. */
     virtual void readAhead(const SearchStop &) const {}
+    /**
+     * @brief Tell the index at the end of a search whether it was fast enough
+     *
+     * It can't know that: a question that takes too long is stopped like one that nobody needs any more. If it is too
+     * slow again and again it should fail for a while, so that not every search has to wait for it.
+     */
+    virtual void rate(bool) const {}
 };

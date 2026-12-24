@@ -514,18 +514,41 @@ class PackageIndex::Connection {
 };
 
 PackageIndex::PackageIndex(QString path, std::chrono::milliseconds time_limit, std::chrono::milliseconds first_break)
-    : m_path(std::move(path)), m_limits{.rows = 100'000, .time = time_limit}, m_next_break(first_break) {}
+    : m_path(std::move(path)), m_limits{.rows = 100'000, .time = time_limit}, m_first_break(first_break) {}
 
 PackageIndex::~PackageIndex() = default;
 
 void PackageIndex::takeBreak() const {
     const std::lock_guard lock(m_mutex);
+    beginBreak();
+}
+
+void PackageIndex::beginBreak() const {
     if (m_has_break) return;
+    forgetOldBreaks();
+    m_last_break =
+        m_last_break.count() ? std::min<std::chrono::milliseconds>(m_last_break * 2, longest_break) : m_first_break;
     qCWarning(lcMap).noquote() << "Can't search in" << m_path + ": it needs too much time or memory, next try in"
-                               << std::chrono::duration<double>(m_next_break).count() << "s";
-    m_end_of_break = SearchStop::Clock::now() + m_next_break;
-    m_next_break = std::min<std::chrono::milliseconds>(m_next_break * 2, longest_break);
+                               << std::chrono::duration<double>(m_last_break).count() << "s";
+    m_end_of_break = SearchStop::Clock::now() + m_last_break;
     m_has_break = true;
+}
+
+void PackageIndex::forgetOldBreaks() const {
+    /* so a file that was made to be slow can only take a small part of the time */
+    if (!m_last_break.count() || SearchStop::Clock::now() < m_end_of_break + 10 * m_last_break) return;
+    m_last_break = {};
+    m_slow_searches = 0;
+}
+
+void PackageIndex::rate(bool is_fast) const {
+    const std::lock_guard lock(m_mutex);
+    if (m_failed || m_has_break) return;
+    forgetOldBreaks();
+    if (is_fast)
+        m_slow_searches = 0;
+    else if (++m_slow_searches >= max_slow_searches)
+        beginBreak(); /* and again after the next slow one */
 }
 
 std::shared_ptr<SafeDatabase> PackageIndex::connect(const SearchStop &stop, Keys &keys) const {

@@ -71,6 +71,7 @@ class ObservedIndex : public PlaceIndex {
         m_index.open(stop);
     }
     void readAhead(const SearchStop &stop) const override { m_index.readAhead(stop); }
+    void rate(bool is_fast) const override { m_index.rate(is_fast); }
 
    private:
     PackageIndex m_index;

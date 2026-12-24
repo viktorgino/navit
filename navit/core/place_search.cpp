@@ -194,6 +194,7 @@ class Search {
         }
         addSavedPlaces(tries.front());
         if (m_found.empty() && !m_request.exact) leaveWordsOut(tries.front());
+        m_questions.rateMaps();
         return m_questions.stop().isCanceled() ? PlaceResults() : results();
     }
 
@@ -521,7 +522,8 @@ class Search {
         std::set<const Candidate *> is_read;
         if (!m_questions.stop().isDue()) {
             for (const Candidate *street : with_numbers) {
-                if (!street->row->map->index->failed()) is_read.insert(street);
+                const SearchedMap &map = *street->row->map;
+                if (!map.index->failed() && m_questions.isComplete(map)) is_read.insert(street);
             }
         }
         for (Candidate &street : streets) {
@@ -1081,7 +1083,11 @@ class Search {
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
         if (!best.empty()) ret.corrected_text = best.front().searched_text;
         ret.is_complete = !m_questions.stop().isDue();
-        for (const SearchedMap &map : m_maps) (map.index->failed() ? ret.failed : ret.searched) += map.name;
+        for (const SearchedMap &map : m_maps) {
+            const bool has_failed = map.index->failed() || m_questions.isLeftOut(map);
+            (has_failed ? ret.failed : ret.searched) += map.name;
+            ret.is_complete = ret.is_complete && m_questions.isComplete(map);
+        }
         return ret;
     }
 

@@ -107,7 +107,7 @@ struct PlaceResults {
     bool is_complete = true;
     /* the regions in the language of the user, see RegionPackage::name() */
     QStringList searched; /**< Without the ones that failed */
-    QStringList failed;   /**< Their index can't be read (now), so something may be missing */
+    QStringList failed;   /**< Their index can't be read (now) or is too slow, so something may be missing */
 
     bool operator==(const PlaceResults &) const = default;
 };
