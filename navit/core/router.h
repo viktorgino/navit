@@ -60,7 +60,9 @@ struct RouteState {
  *
  * The last route stays until there is a new one, also if none can be found, see RouteState::lost. That is tried again
  * each time the vehicle has moved some way. If the vehicle doesn't use the new routes either, for example because the
- * driver doesn't want to turn around or because his street isn't in the map, the next ones come later and later.
+ * driver doesn't want to turn around or because his street isn't in the map, the next ones come later and later. But as
+ * long as his street is known, it is checked often whether going on has become the better way. Nobody is told about a
+ * calculation that only finds the same again.
  *
  * A new route is published at once. If setAlternatives() was used, other ways follow while the driver can already use
  * the first one, see routes(). They are only calculated for something that the user has asked for (another destination,
@@ -188,6 +190,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
    private:
     /** Why a new route is calculated, the most important reason is the last one */
     enum class Reason {
+        GoesOn,    /**< The driver doesn't turn around. Only a route that goes on in his direction is of use. */
         LeftRoute, /**< The current route would be fine if the vehicle came back */
         Costs,     /**< The current route leads to the destinations, but there may be a better one */
         Maps,      /**< The same, but it is on other maps. It is better than none if these have no route. */
@@ -216,6 +219,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     std::optional<RoutePosition> m_position; /**< The latest one of the vehicle */
     RoutePosition m_start;                   /**< Where the last calculation has started */
+    RoutePosition m_routeStart;              /**< The same for the current route */
     std::optional<Reason> m_pending;         /**< There is no route for this yet */
     std::vector<RouteWaypoint> m_waypoints;
     std::vector<RouteTrafficPenalty> m_penalties;
@@ -244,6 +248,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void setProgress(const RouteProgress &progress);
     /** Whether the next route would only be another one that isn't used */
     bool waitsForNextRoute(const RoutePosition &position, const std::optional<RoutePosition> &last);
+    /** Whether going on in the same street may be better by now than the current route, which the driver doesn't use */
+    bool shouldLookAhead(const RoutePosition &position) const;
     /** The vehicle is on the current route again, so that no other one is needed */
     void returnToRoute();
     void setStatus(RouteStatus status);
@@ -285,6 +291,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void dropKept();
     /** Whether a route is on maps that were replaced. One that is only switched off doesn't matter. */
     bool isOnOldMaps(const RouteResult &route) const;
+    /** Whether the vehicle leaves the current route, and there is no more important reason for a new one */
+    bool isPendingBecauseItLeft() const { return m_pending && *m_pending <= Reason::LeftRoute; }
     /** Whether a route begins or ends much farther from the places it is for than the current one */
     bool leadsElsewhere(const RouteResult &route) const;
     /** Go on with the current route behind its first waypoint. The new maps may not have the rest of it. */

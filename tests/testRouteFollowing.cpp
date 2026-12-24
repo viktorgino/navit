@@ -665,6 +665,78 @@ class TestRouteFollowing : public QObject {
         QVERIFY(car.progress().onRoute && !car.router.result()->startReverse);
     }
 
+    void tellsWhenGoingOnIsBetter_data() {
+        QTest::addColumn<int>("second"); /* how far to the north the second road is */
+        for (const int second : {2600, 3000, 3400, 3800, 4200, 4300, 4600, 5000})
+            QTest::addRow("%d m", second) << second;
+    }
+    /** The driver doesn't turn around after he has missed a road. There is another one ahead, and he has to know that
+     * in time: going on is shorter from 700 m before it. Until then nothing changes for him. */
+    void tellsWhenGoingOnIsBetter() {
+        QFETCH(int, second);
+        const double north = second;
+        const MapCollection maps = openMap(
+            {{"Main Road", {{0, 0}, {0, 1000}}},
+             {"Main Road", {{0, 1000}, {0, north}}},
+             {"Main Road", {{0, north}, {0, 8000}}},
+             {"First Road", {{0, 1000}, {1000, 1000}}},
+             {"Back Road", {{1000, 1000}, {1000, north}}},
+             {"Second Road", {{0, north}, {1000, north}}}});
+        Car car(maps, this->car());
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_map({0, 10}), 0, on_map({1000, 1700}));
+        QStringList prompts;
+        connect(&navigation, &Navigation::announceRequested, &navigation, [&](const QString &t) { prompts << t; });
+        const auto next = [&] { return navigation.nextManeuver().value_or(Maneuver()); };
+        double position = 20;
+        for (; position < 1100; position += 14) car.drive({0, position}, 0, 14);
+        QVERIFY(next().action == ManeuverAction::UTurnLeft || next().action == ManeuverAction::UTurnRight);
+        for (; position < north - 760; position += 14) car.drive({0, position}, 0, 14);
+        QVERIFY(car.router.result()->startReverse);
+        QCOMPARE_LE(car.routes, 5);
+        QCOMPARE_LE(prompts.filter("U-turn").size(), 5);
+
+        for (; position < north - 600; position += 14) car.drive({0, position}, 0, 14);
+        QCOMPARE(next().action, ManeuverAction::Right);
+        QCOMPARE(next().streetName, "Second Road");
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        prompts.clear();
+        for (; position < north; position += 14) car.drive({0, position}, 0, 14);
+        QCOMPARE(car.router.result(), route);
+        QVERIFY(car.progress().onRoute);
+        QVERIFY(prompts.filter("Second Road").size() >= 2 && prompts.filter("U-turn").isEmpty());
+    }
+
+    /** Calculations that find nothing new don't change anything on the screen, also in the background */
+    void looksAheadSilently() {
+        Car car(
+            openMap(
+                {{"Main Road", {{0, 0}, {0, 1000}}},
+                 {"Main Road", {{0, 1000}, {0, 5000}}},
+                 {"East Road", {{0, 1000}, {1000, 1000}}}}),
+            this->car());
+        car.start(on_map({0, 10}), 0, on_map({900, 1000}));
+        for (int north = 20; north <= 1100; north += 15) car.drive({0, double(north)}, 0, 15);
+        QVERIFY(car.router.result()->startReverse);
+        const std::shared_ptr<const RouteResult> route = car.router.result();
+        const QSignalSpy statuses(&car.router, &Router::statusChanged);
+        int calculations = 0;
+        for (int north = 1100; north <= 1190; north += 10) {
+            car.tracking.update(
+                {.coord = to_geo(projection_mg, on_map({0, double(north)})),
+                 .speed = 36,
+                 .direction = 0,
+                 .valid = true});
+            car.router.setPositionFromTracking(car.tracking.current());
+            calculations += car.router.isRunning();
+            QTRY_VERIFY(!car.router.isRunning());
+        }
+        QVERIFY2(calculations >= 1 && calculations <= 3, QByteArray::number(calculations));
+        QCOMPARE(car.router.result(), route);
+        QCOMPARE(statuses.size(), 0);
+    }
+
     /** A street that isn't in the map: each new route begins on another street, and none of them is reached */
     void isCalmBesideTheStreets() {
         std::vector<Street> streets{{"North", {{-1000, 3000}, {9000, 3000}}}, {"South", {{-1000, 0}, {9000, 0}}}};

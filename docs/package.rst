@@ -51,6 +51,8 @@ What happens when the vehicle leaves the route:
 * If the vehicle doesn't follow the new routes either, the next ones come later and later, at most each 1000 m. That is so
   in a car park, in a street that isn't in the map, or if the driver doesn't want to turn around. As soon as it is in a
   street that Navit knows, or takes another direction, there is a new route at once.
+* If the driver goes on in a known street instead of turning around, Navit checks each 50 m whether that has become the
+  better way. He only gets to know it if it has.
 * The streets of a package can go on a bit behind its ``area``. On them there is still a route. If a motorway
   leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around.
 

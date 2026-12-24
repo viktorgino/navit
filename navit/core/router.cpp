@@ -24,6 +24,9 @@ constexpr double kRetryDistance = 100.0;
 constexpr double kMaxRetryDistance = 1000.0;
 /** If the vehicle drives into another direction in degrees, there may be a route that it can use */
 constexpr int kOtherDirection = 45;
+/** How often it is checked in meters whether going on has become the better way if the driver doesn't turn around. The
+ * next instruction has to come early enough before a crossing in a town. */
+constexpr double kLookAheadDistance = 50.0;
 /** How much better another route has to be in percent before it replaces the one that the driver has chosen */
 constexpr int kStayOnChosen = 50;
 /** The same when the vehicle has left it. Coming back is good, but the driver may have changed his mind. */
@@ -49,6 +52,17 @@ std::vector<double> distances_to_destinations(const RouteResult &route) {
             map_distance(route.pro, segment.coords.back(), convert_projection(place.point, place.pro, route.pro));
     }
     return ret;
+}
+
+/** Whether a vehicle knows its street and its direction there */
+bool is_sure(const RoutePosition &position) {
+    return position.street && position.heading && position.confidence >= RouteFollower::min_confidence;
+}
+
+/** Whether a vehicle can follow a route without turning around, and without looking for its first street */
+bool goes_on(const RouteResult &route) {
+    return !route.startReverse &&
+           map_distance(route.pro, route.startPos, route.start().position) <= RouteFollower::max_distance;
 }
 
 }  // namespace
@@ -214,10 +228,9 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
          * positions */
         const RouteFollower::State follows = m_pending != Reason::Request ? m_follower.update(position) : Left;
         if (follows == OnRoute || (follows == Beside && m_pending == Reason::Maps)) {
-            if (m_pending == Reason::LeftRoute && !wantsAlternatives()) {
+            if (isPendingBecauseItLeft() && !wantsAlternatives()) {
                 cancel();
-                m_pending.reset();
-                returnToRoute();
+                if (std::exchange(m_pending, std::nullopt) == Reason::LeftRoute) returnToRoute();
             }
             setProgress(m_follower.progress());
             return;
@@ -247,7 +260,8 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
             else if (result()->startReverse)
                 m_unused = std::max(m_unused, 1); /* the driver knows that he should turn around */
             if (!position.certain && waitsForNextRoute(position, last)) {
-                setProgress(m_follower.progress());
+                if (shouldLookAhead(position)) triggerUpdate(Reason::GoesOn, !m_kept, async);
+                if (hasPath()) setProgress(m_follower.progress());
                 return;
             }
             ++m_unused;
@@ -258,20 +272,24 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
 
 /**
  * The same route to turn around, or to a street beside the one that isn't in the map, doesn't help the driver a second
- * time. What can be done ahead only changes slowly then.
+ * time. What is ahead is checked more often if the street is known, see shouldLookAhead().
  */
 bool Router::waitsForNextRoute(const RoutePosition &position, const std::optional<RoutePosition> &last) {
     if (m_unused == 0) return false;
     if (last && map_distance(m_pro, last->point, position.point) > RouteFollower::jump_distance) return false;
-    const auto isSure = [](const RoutePosition &p) {
-        return p.street && p.heading && p.confidence >= RouteFollower::min_confidence;
-    };
     /* it has come to a street, or it has turned */
-    if (isSure(position) &&
-        (!isSure(m_start) || std::abs(std::remainder(*position.heading - *m_start.heading, 360)) > kOtherDirection))
+    if (is_sure(position) &&
+        (!is_sure(m_routeStart) ||
+         std::abs(std::remainder(*position.heading - *m_routeStart.heading, 360)) > kOtherDirection))
         return false;
     const double distance = std::min(kRetryDistance * std::pow(2, m_unused), kMaxRetryDistance);
-    return map_distance(m_pro, m_start.point, position.point) < distance;
+    return map_distance(m_pro, m_routeStart.point, position.point) < distance;
+}
+
+bool Router::shouldLookAhead(const RoutePosition &position) const {
+    /* the other routes of the last calculation would have to start again */
+    if (!is_sure(position) || m_alternativesCanceled) return false;
+    return map_distance(m_pro, m_start.point, position.point) >= kLookAheadDistance;
 }
 
 void Router::returnToRoute() {
@@ -419,7 +437,7 @@ Router::Task Router::makeTask(bool startOver) {
              .penalties = m_penalties},
         .kept = startOver ? nullptr : m_kept,
         .chosen = m_chosen,
-        .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
+        .stay = isPendingBecauseItLeft() ? kReturnToChosen : kStayOnChosen,
         .wantsMore = wantsAlternatives(),
     };
     Task ret{.backends = {}, .task = std::move(task), .maps = m_maps, .places = {}, .limits = {}, .own = {}};
@@ -490,7 +508,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
 void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
     if (reason == Reason::Costs && isOnOldMaps(*result())) reason = Reason::Maps;
     m_pending = std::max(m_pending.value_or(reason), reason);
-    if (reason != Reason::LeftRoute) m_unused = 0;
+    if (reason > Reason::LeftRoute) m_unused = 0;
     /* the driver hasn't seen them yet, or he can still choose one */
     if (m_alternativesCanceled || (reason == Reason::Costs && !m_others.empty())) m_wantsAlternatives = true;
     if (reason == Reason::Request) {
@@ -514,8 +532,8 @@ void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
     }
     const auto canceled = std::make_shared<std::atomic<bool>>(false);
     m_canceled = canceled;
-    /* it is tried again and again without a route, the driver doesn't need to know about that */
-    if (m_pending != Reason::LeftRoute || state().status != RouteStatus::NotFound)
+    /* it is tried again and again, the driver doesn't need to know about that */
+    if (m_pending != Reason::GoesOn && (m_pending != Reason::LeftRoute || state().status != RouteStatus::NotFound))
         setStatus(startOver ? RouteStatus::BuildingGraph : RouteStatus::BuildingPath);
 
     m_pool.start([this, canceled, task = std::move(task)] {
@@ -543,10 +561,16 @@ void Router::applyRoute(Calculated calculated, bool async) {
     const std::shared_ptr<const RouteResult> route = calculated.route->route();
     m_keptOutdated = false;
     const std::optional<Reason> reason = std::exchange(m_pending, std::nullopt);
-    m_others.clear();
     m_kept.swap(calculated.kept);
     const bool isNothing = route->status == RouteStatus::NotFound;
-    if (hasPath() && ((reason == Reason::LeftRoute && isNothing) ||
+    RouteFollower follower(calculated.route, m_start);
+    /* the vehicle has moved during the calculation */
+    const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
+                         follower.update(*m_position) == RouteFollower::State::Left;
+    /* the driver knows already that he should turn around */
+    if (reason == Reason::GoesOn && !isNothing && (hasLeft || !goes_on(*route))) return;
+    m_others.clear();
+    if (hasPath() && ((reason && *reason <= Reason::LeftRoute && isNothing) ||
                       (reason == Reason::Maps && (isNothing || leadsElsewhere(*route))))) {
         keepRoute(*reason, route->error);
         return;
@@ -557,10 +581,7 @@ void Router::applyRoute(Calculated calculated, bool async) {
         return;
     /* it shouldn't keep maps open that aren't used any more, and the new route is like it or better */
     if (m_chosen && isOnOldMaps(*m_chosen)) m_chosen = route->segments.empty() ? nullptr : route;
-    RouteFollower follower(calculated.route, m_start);
-    /* the vehicle has moved during the calculation */
-    const bool hasLeft = !route->segments.empty() && m_position && *m_position != m_start &&
-                         follower.update(*m_position) == RouteFollower::State::Left;
+    m_routeStart = m_start;
     if (!useRoute(std::move(calculated.route), std::move(follower)) || route->segments.empty()) return;
     /* it is shown until there is a better one, but the next maneuver may be far behind the vehicle */
     if (hasLeft && !m_pending && m_profile) {
@@ -575,7 +596,7 @@ void Router::applyRoute(Calculated calculated, bool async) {
 void Router::keepRoute(Reason reason, const QString &error) {
     const bool hasChanged = [&] {
         std::lock_guard lock(m_mutex);
-        const bool isLost = m_lost || reason == Reason::LeftRoute, isOutdated = m_outdated || reason == Reason::Maps;
+        const bool isLost = m_lost || reason <= Reason::LeftRoute, isOutdated = m_outdated || reason == Reason::Maps;
         const bool ret =
             m_status != RouteStatus::NotFound || m_lost != isLost || m_outdated != isOutdated || m_error != error;
         m_lost = isLost;
@@ -694,7 +715,7 @@ bool Router::chooseRoute(uint64_t number, bool async) {
 
     if (*route != result()) {
         Alternative next = *other;
-        if (m_pending == Reason::LeftRoute) {
+        if (isPendingBecauseItLeft()) {
             /* the vehicle isn't on the current one any more */
             cancel();
             m_pending.reset();
