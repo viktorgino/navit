@@ -1504,6 +1504,18 @@ class TestPlaceSearch : public QObject {
         saved = {{"Border Meeting", at(4.04, 2)}};
         QCOMPARE(countAt(find("border", saved), at(4, 2)), 2);
 
+        /* the place has several rows: the pieces of a street, or a shop and its building */
+        for (int i = 0; i < 3; i++) both.west.street(both.west_town, {"Long Street"}, at(-10, 0.1 * i));
+        for (int i = 0; i < 3; i++) both.west.poi(both.west_town, "shop=supermarket", {"Tesco"}, at(-10, 0.02 * i));
+        for (const auto &[text, label] : {std::pair("long street", "Long Street, Leftbridge"), {"tesco", "Tesco"}}) {
+            for (int i = 0; i < 3; i++) {
+                const GeoCoord position = at(-10, (label[0] == 'T' ? 0.02 : 0.1) * i);
+                results = find(text, {{label, position}});
+                QCOMPARE(describe(results), QStringList{label});
+                QCOMPARE(results.places[0].position, position);
+            }
+        }
+
         /* the two that fit best, and not the first ones */
         saved = {
             {"Old Border Post", at(-300, 0)},

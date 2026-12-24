@@ -53,8 +53,8 @@ longer, so what is closer than the border comes first.
 * The package with your vehicle is asked first, and then the closest ones. If one can't be read, or is too slow, a line
   below the results tells its name, and the others are still searched.
 
-Up to two of your favourites and last destinations whose name has the words that you typed are results too, with a star or a
-clock. They come first unless something else fits much better. If the place itself was found as well, only your favourite
+Up to two of your favourites and last destinations whose name has the words that you typed are results too, with a bookmark or
+a clock. They come first unless something else fits much better. If the place itself was found as well, only your favourite
 is in the list.
 
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the

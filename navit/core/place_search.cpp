@@ -965,12 +965,14 @@ class Search {
     }
     /** @brief Whether the user would take two results for the same place */
     bool isSame(const Candidate &a, const Candidate &b) const {
+        /* the user can have several ones in a street */
+        if (a.place.saved && b.place.saved) return false;
         if (a.row && b.row && isSameRow(a, b)) return true;
-        if (a.place.saved && !b.place.saved) return isSavedPlace(a, b);
-        if (b.place.saved && !a.place.saved) return isSavedPlace(b, a);
+        if (a.place.saved) return isSavedPlace(a, b);
+        if (b.place.saved) return isSavedPlace(b, a);
         /* a postcode that was found again for the corrected text */
         return !a.row && !b.row && a.place.kind == b.place.kind && a.place.name == b.place.name &&
-               a.place.position == b.place.position && a.place.saved == b.place.saved;
+               a.place.position == b.place.position;
     }
 
     /** Whether the user has saved the other place. He can have given it another name. */
@@ -1016,12 +1018,7 @@ class Search {
             shown.place = same.place;
             return;
         }
-        if (shown.place.saved && !shown.row && same.row) {
-            shown.row = same.row;
-            if (shown.category < 0) shown.category = same.category;
-            return;
-        }
-        if (!shown.row || !same.row) return;
+        if (shown.place.saved || !shown.row || !same.row) return;
         shown.has_numbers |= same.has_numbers;
         const auto isStreet = [](const Candidate &candidate) {
             return candidate.row->row.type == Type::Street && candidate.place.kind != FoundPlace::Kind::House;
@@ -1035,8 +1032,27 @@ class Search {
         shown.place.position = same.place.position;
     }
 
+    /** Give the saved places the row of the place that they are for, if it was found as well. The other pieces of a
+     * street and the other entrances of a shop are the same place as that row, but not close enough to the favourite.
+     */
+    void findRowsOfSavedPlaces() {
+        for (Candidate &saved : m_found) {
+            if (!saved.place.saved) continue;
+            const auto same = std::ranges::find_if(
+                m_found, [&](const Candidate &other) { return !other.place.saved && isSavedPlace(saved, other); });
+            if (same == m_found.end()) continue;
+            saved.row = same->row;
+            saved.names = same->names;
+            saved.category = same->category;
+        }
+    }
+
     PlaceResults results() {
         PlaceResults ret;
+        for (Candidate &candidate : m_found) {
+            if (candidate.row) candidate.names = wordsOfNames(candidate);
+        }
+        findRowsOfSavedPlaces();
         const auto isThere = [&](const Candidate &candidate) {
             return candidate.row && isInRegion(*candidate.row) && candidate.searched_text.isEmpty();
         };
@@ -1050,7 +1066,6 @@ class Search {
         std::ranges::sort(m_found, comes_before, &Candidate::rank);
         Candidates best;
         for (Candidate &candidate : m_found) {
-            if (candidate.row) candidate.names = wordsOfNames(candidate);
             const auto same =
                 std::ranges::find_if(best, [&](const Candidate &other) { return isSame(other, candidate); });
             if (same != best.end())
