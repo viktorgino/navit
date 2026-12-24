@@ -13,12 +13,16 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
+#include "graphics/gui/navitresultsmodel.h"
 #include "graphics/gui/placecontroller.h"
+#include "graphics/gui/placefinder.h"
 #include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
+#include "graphics/gui/searchcontroller.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
 
@@ -47,7 +51,7 @@ class German : public QTranslator {
         if (!file.open(QIODevice::ReadOnly)) return;
         const QRegularExpression entry("^msgid \"(.*)\"\r?\nmsgstr \"(.*)\"\r?$", QRegularExpression::MultilineOption);
         for (const QRegularExpressionMatch &match : entry.globalMatch(QString::fromUtf8(file.readAll())))
-            m_texts[match.captured(1).toUtf8()] = match.captured(2);
+            m_texts[match.captured(1).replace("\\\"", "\"").toUtf8()] = match.captured(2).replace("\\\"", "\"");
     }
     bool isEmpty() const override { return false; }
     QString translate(const char *context, const char *source, const char *, int) const override {
@@ -56,6 +60,19 @@ class German : public QTranslator {
         return ret;
     }
     QString missing() const { return m_missing.join(", "); }
+};
+
+/** The results for the one search field, as the test wants them */
+class InventedFinder : public PlaceFinder {
+    int m_number = 0;
+
+   public:
+    bool canSearch(const std::vector<Map> &) const override { return true; }
+    void search(int number, std::vector<Map>, TextRequest) override { m_number = number; }
+    void prepare(std::vector<Map>) override {}
+    void cancel() override {}
+    void release() override {}
+    void answer(const PlaceResults &results) { emit found(m_number, results); }
 };
 
 /**
@@ -748,6 +765,229 @@ class TestScreens : public QObject {
             }
         }
         show("search-menu", overlay());
+    }
+
+    /** The one field for everything, with all that it can tell */
+    void searchField_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    void searchField() {
+        QFETCH(bool, german);
+        German translator({"SearchField", "SearchResults", "SearchDrawer", "PlaceSheet", "RoutePreview", "MainLayout"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+#ifdef NAVIT_TEST_LOCALE_DIR
+            /* the texts of the model */
+            QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
+#endif
+        }
+        NavitResultsModel *results = qobject_cast<SearchController *>(searchController())->results();
+        auto *state = m_layout->findChild<DrivingState *>();
+        auto own_finder = std::make_unique<InventedFinder>();
+        InventedFinder *finder = own_finder.get();
+        results->setFinder(std::move(own_finder));
+        const auto finished = qScopeGuard([&] {
+            state->setRestrictions({.enabled = false});
+            results->reset();
+            results->setFinder({}); /* the other tests go step by step */
+            if (!german) return;
+            Translations::load("C");
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        QQuickItem *drawer = item("SearchDrawer");
+        const auto show_field = [&](const QString &name, QQuickItem *top = nullptr) {
+            show(qPrintable("field-" + name + (german ? "-german" : "")), top ? top : drawer);
+        };
+        const auto answer = [&](const QString &text, const PlaceResults &found) {
+            results->setText(text);
+            results->search();
+            finder->answer(found);
+            QVERIFY(QMetaObject::invokeMethod(drawer, "showResults"));
+        };
+        using Kind = FoundPlace::Kind;
+        const auto place = [](Kind kind, const QString &tag, const QString &name, const Address &address,
+                              double north) {
+            return FoundPlace{
+                .kind = kind,
+                .ref = {static_cast<MapId>(1), qRound64(north * 1e5) + 1},
+                .tag = tag,
+                .name = name,
+                .address = address,
+                .context = "County of Sampleshire",
+                .position = {.lat = 48.1 + north, .lng = 11.5}};
+        };
+
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        QCOMPARE(drawer->state(), "textOpen");
+        show_field("empty");
+        if (QTest::currentTestFailed()) return;
+
+        const PlaceResults many{
+            .places =
+                {place(Kind::Town, "place=city", "Alphastadt", {}, 0.01),
+                 place(
+                     Kind::Street, "", "Alphastädter Landstraße", {.district = "Ringallee", .town = "Alphaville"},
+                     0.002),
+                 place(
+                     Kind::House, "", "Alphastädter Landstraße", {.house_number = "12a", .town = "Alphaville"}, 0.0021),
+                 place(
+                     Kind::Poi, "amenity=fuel",
+                     "Alpha Petrol and Service Station at the Motorway Junction Alphastadt North-East",
+                     {.town = "Alphastadt"}, 0.7),
+                 place(Kind::Postcode, "", "80331", {.town = "Alphastadt"}, 0.02),
+                 place(Kind::Poi, "shop=supermarket", "Alpha", {.town = "Alphaville"}, 0.03),
+                 place(Kind::Poi, "railway=station", "Alphastadt Central", {.town = "Alphastadt"}, 0.04),
+                 place(Kind::Poi, "amenity=pharmacy", "Alpha Pharmacy", {.town = "Alphastadt"}, 0.05)},
+            .searched = {"Sampleland"}};
+        answer("alph", many);
+        QCOMPARE(drawer->state(), "resultsOpen");
+        show_field("results");
+        if (QTest::currentTestFailed()) return;
+
+        /* the user is somewhere else */
+        drawer->setProperty("otherMapsFirst", true);
+        show_field("elsewhere");
+        drawer->setProperty("otherMapsFirst", false);
+        if (QTest::currentTestFailed()) return;
+
+        /* it takes a while */
+        QQuickItem *line = drawer->findChild<QQuickItem *>("searchingLine");
+        QVERIFY(line && !line->isVisible());
+        results->search();
+        QTRY_VERIFY(results->isSearching() && line->isVisible());
+        show_field("searching");
+        if (QTest::currentTestFailed()) return;
+
+        PlaceResults some = many;
+        some.places.resize(2);
+        some.corrected_text = "alphastadt landstrasse";
+        some.is_complete = false;
+        some.failed = {"Westland"};
+        answer("alphastadt landstrase", some);
+        show_field("corrected");
+        if (QTest::currentTestFailed()) return;
+        /* the text as it was typed, with and without results */
+        const PlaceResults only{.places = {some.places[1]}, .searched = {"Sampleland"}};
+        results->searchExactly();
+        finder->answer(only);
+        QVERIFY(results->isExact());
+        show_field("exact");
+        if (QTest::currentTestFailed()) return;
+        results->search();
+        finder->answer({.searched = {"Sampleland"}});
+        show_field("exact-nothing");
+        if (QTest::currentTestFailed()) return;
+        some.failed.clear();
+        some.is_complete = true;
+        some.leaves_words_out = true;
+        answer("alphastadt landstrasse somewhere else", some);
+        show_field("left-out");
+        if (QTest::currentTestFailed()) return;
+
+        PlaceResults near{
+            .places =
+                {place(Kind::Poi, "amenity=fuel", "Alpha Petrol", {.street = "Ringallee", .town = "Alphastadt"}, 0.011),
+                 place(Kind::Poi, "amenity=fuel", "Motorway Services", {.town = "Alphastadt"}, 0.05)},
+            .category =
+                PlaceResults::Category{.ids = {"fuel"}, .place = "Alphastadt", .center = {.lat = 48.11, .lng = 11.5}},
+            .searched = {"Sampleland"}};
+        answer("petrol near alphastadt", near);
+        QCOMPARE(
+            results->category(), Translations::language() == "de" ? "Tankstellen in der Nähe von Alphastadt"
+                                                                  : "Petrol stations near Alphastadt");
+        show_field("category");
+        if (QTest::currentTestFailed()) return;
+        near.corrected_text = "petrol near alphastadt";
+        answer("petrl near alphastadt", near);
+        show_field("category-corrected");
+        if (QTest::currentTestFailed()) return;
+        /* all of them, from the map */
+        results->openCategory();
+        QCOMPARE(drawer->state(), "poiView");
+        const NavitPOIModel *pois = qobject_cast<SearchController *>(searchController())->pois();
+        QTRY_VERIFY(pois->isComplete() && pois->rowCount() > 0);
+        show_field("category-list");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(drawer, "goBack"));
+        QCOMPARE(drawer->state(), "resultsOpen");
+
+        PlaceResults nothing{.searched = {"Sampleland", "Westland"}};
+        answer("a text that nobody has ever written on a map", nothing);
+        show_field("nothing");
+        if (QTest::currentTestFailed()) return;
+        nothing.is_complete = false;
+        answer("qwertz", nothing);
+        show_field("not-complete");
+        if (QTest::currentTestFailed()) return;
+        nothing.failed = {"Sampleland", "Westland"};
+        nothing.searched.clear();
+        answer("qwertz", nothing);
+        show_field("failed");
+        if (QTest::currentTestFailed()) return;
+
+        /* the card and the route of a result */
+        answer("alph", many);
+        results->openBest();
+        finishAnimations();
+        QVERIFY(item("PlaceSheet")->isVisible());
+        show_field("card", m_layout);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(item("PlaceSheet"), "backRequested"));
+        finishAnimations();
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        results->open(results->index(2, 0).data(NavitResultsModel::IdRole).toInt());
+        finishAnimations();
+        show_field("card-house", item("PlaceSheet"));
+        if (QTest::currentTestFailed()) return;
+        clickButton(german ? "Navigieren" : "Navigate");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        finishAnimations();
+        show_field("route", item("RoutePreview"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "closed"));
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        finishAnimations();
+        QCOMPARE(drawer->state(), "resultsOpen");
+
+        /* the vehicle has started */
+        QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        show_field("driving");
+        if (QTest::currentTestFailed()) return;
+        state->setRestrictions({.enabled = false});
+        nothing.failed = {"Westland"};
+        answer("qwertz", nothing);
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        show_field("driving-failed");
+        if (QTest::currentTestFailed()) return;
+        state->setRestrictions({.enabled = false});
+        QVERIFY(QMetaObject::invokeMethod(drawer, "edit", QVariant("")));
+        QCOMPARE(drawer->state(), "textOpen");
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        show_field("driving-empty");
+        if (QTest::currentTestFailed()) return;
+        state->setRestrictions({.enabled = false});
+
+        /* the time passes faster here, see finishAnimations() */
+        QQuickItem *hint = item("MapHint");
+        for (QObject *timer : hint->findChildren<QObject *>()) {
+            if (timer->inherits("QQmlTimer")) timer->setProperty("interval", 1'000'000'000);
+        }
+        QVERIFY(QMetaObject::invokeMethod(drawer, "mapRequested"));
+        finishAnimations();
+        show_field("choose-on-map", m_layout);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(hint->isVisible());
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     void pointsOfInterest() {

@@ -1112,20 +1112,44 @@ class TestGui : public QObject {
         QTRY_VERIFY(shows_text("Points of Interest"));
         QVERIFY(!shows_text("Petrol Station"));
         QTRY_VERIFY(pois->rowCount() > 1);
-        const QQuickItem *result = nullptr;
+        QQuickItem *result = nullptr;
         QTRY_VERIFY([&] {
-            for (const QQuickItem *text : GuiFixture::findItems(drawer, "QQuickText")) {
+            for (QQuickItem *text : GuiFixture::findItems(drawer, "QQuickText")) {
                 if (text->property("text").toString() == "Tankstelle Nord") result = text;
             }
             return result != nullptr;
         }());
         waitUntilItRests([&] { return result->mapToScene({}); }); /* the list is still moving */
-        m_gui.click(result, Qt::RightButton);
-        QVERIFY(findItem("PlaceSheet")->isVisible());
-        QCOMPARE(m_layout->state(), "");
-        const QString label = m_layout->findChild<PlaceController *>()->label();
-        QVERIFY2(label.startsWith("Tankstelle Nord"), qPrintable(label));
-        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
+        const int count = pois->rowCount();
+        for (const Qt::MouseButton button : {Qt::LeftButton, Qt::RightButton}) {
+            m_gui.click(result, button);
+            QVERIFY(findItem("PlaceSheet")->isVisible());
+            QCOMPARE(m_layout->state(), "");
+            const auto *place = m_layout->findChild<PlaceController *>();
+            QVERIFY2(place->label().startsWith("Tankstelle Nord"), qPrintable(place->label()));
+            QCOMPARE(place->title(), "Tankstelle Nord");
+            QCOMPARE(m_gui.destinationCount(), 0);
+            /* back to the list, which is beside the map as before */
+            waitForTheDrawers();
+            QVERIFY(QMetaObject::invokeMethod(findItem("PlaceSheet"), "backRequested"));
+            QCOMPARE(m_layout->state(), "searchDrawerOpen");
+            QCOMPARE(drawer->state(), "poiView");
+            QCOMPARE(pois->rowCount(), count);
+            waitUntilItRests([&] { return result->mapToScene({}); });
+        }
+        /* the arrow in the row is the route, and the list is still there */
+        QQuickItem *row = result;
+        while (row && !QByteArray(row->metaObject()->className()).startsWith("PlaceRow")) row = row->parentItem();
+        QVERIFY(row);
+        m_gui.click(GuiFixture::findItems(row, "QQuickMouseArea").last());
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
+        QVERIFY(QMetaObject::invokeMethod(findItem("RoutePreview"), "closed"));
+        QCOMPARE(m_layout->state(), "searchDrawerOpen");
+        QCOMPARE(pois->rowCount(), count);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        QVERIFY(QMetaObject::invokeMethod(drawer, "closeDrawer"));
+        QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
         waitForTheDrawers();
     }
 

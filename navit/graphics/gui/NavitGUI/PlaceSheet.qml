@@ -18,6 +18,8 @@ Rectangle {
     property bool saved: false
     property bool copied: false
     property bool choosingStop: false
+    //* The place was found in a list, and there is a button to go back to it
+    property bool canGoBack: false
     //* Index of the new stop among the destinations
     property int stopPosition: 0
     //* The destinations that the index is for
@@ -26,6 +28,10 @@ Rectangle {
 
     //* The user doesn't need the place any more
     signal closed()
+    //* The user wants to look at the other results
+    signal backRequested()
+    //* The place is about to become a destination or a stop
+    signal aboutToNavigate()
     //* The place belongs to the route now
     signal navigated()
 
@@ -51,10 +57,12 @@ Rectangle {
         action = "";
         switch (name) {
         case "navigate":
+            aboutToNavigate();
             route.setDestination(place.label, place.coordinate);
             navigated();
             break;
         case "addStop":
+            aboutToNavigate();
             route.addStop(place.label, place.coordinate, stopPosition);
             navigated();
             break;
@@ -123,6 +131,15 @@ Rectangle {
         RowLayout {
             spacing: Theme.spacing
 
+            ThemeButton {
+                objectName: "placeBack"
+                Layout.alignment: Qt.AlignTop
+                // the second page has its own button for the first one
+                visible: __root.canGoBack && !__root.choosingStop
+                icon: "assets/ionicons/md-arrow-back.svg"
+                onClicked: __root.backRequested()
+            }
+
             Column {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
@@ -136,13 +153,16 @@ Rectangle {
                 }
 
                 PlainText {
+                    id: titleLine
+
                     width: parent.width
-                    height: Math.ceil(metrics.lineSpacing) * 2 // each line needs whole pixels
+                    // Each line needs whole pixels. With a detail it is only as high as it has to be.
+                    height: detailLine.visible ? undefined : Math.ceil(metrics.lineSpacing) * 2
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
-                    text: __root.place.label
+                    text: __root.place.title || __root.place.label
                     color: Theme.foreground
                     font.pixelSize: Theme.textSize
                     font.bold: true
@@ -161,6 +181,16 @@ Rectangle {
 
                     visible: __root.choosingStop
                     text: stop ? qsTr("Before %1").arg(stop) : qsTr("New destination")
+                }
+
+                Line {
+                    id: detailLine
+
+                    visible: !__root.choosingStop && text !== ""
+                    // instead of the second one of the title
+                    wrapMode: Text.Wrap
+                    maximumLineCount: titleLine.lineCount > 1 ? 1 : 2
+                    text: __root.place.detail
                 }
 
                 Line {

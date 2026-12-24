@@ -58,6 +58,14 @@ class RouteController : public QObject {
     /** Make a bookmark of the last destination */
     Q_INVOKABLE void saveDestination();
     Q_INVOKABLE void cancelNavigation();
+    /** Keep the destinations, because the user may want them back after he has chosen another one */
+    Q_INVOKABLE void rememberDestinations() { m_remembered = m_destinations; }
+    /**
+     * Go back to the ones of rememberDestinations(). They aren't new, so there is no destinationAdded().
+     *
+     * @return `false` if there were none, the navigation ends then
+     */
+    Q_INVOKABLE bool restoreDestinations();
 
    signals:
     void navitChanged();
@@ -71,6 +79,8 @@ class RouteController : public QObject {
     QPointer<NavitController> m_navit;
     std::unique_ptr<DestinationReader, CoreObjectDeleter> m_reader;
     std::vector<RouteWaypoint> m_destinations;
+    std::vector<RouteWaypoint> m_remembered; /**< See rememberDestinations() */
+    bool m_restoring = false;                /**< The next ones are the #m_remembered */
     bool m_saved = false;
     bool m_initialized = false; /**< Destinations that existed before aren't new */
 

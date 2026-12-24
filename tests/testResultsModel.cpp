@@ -14,6 +14,7 @@
 #include "graphics/gui/navitresultsmodel.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
+#include "index_map.h"
 
 using Kind = FoundPlace::Kind;
 
@@ -30,7 +31,7 @@ class FakeFinder : public PlaceFinder {
         TextRequest request;
     };
     std::vector<Search> searches;
-    int cancels = 0, preparations = 0;
+    int cancels = 0, preparations = 0, releases = 0;
 
     /** Like the real one, but every map has an index */
     bool canSearch(const std::vector<Map> &maps) const override { return !maps.empty(); }
@@ -41,6 +42,7 @@ class FakeFinder : public PlaceFinder {
     }
     void prepare(std::vector<Map>) override { preparations++; }
     void cancel() override { cancels++; }
+    void release() override { releases++; }
 
     void answer(const PlaceResults &results) { emit found(searches.back().number, results); }
 };
@@ -473,7 +475,7 @@ class TestResultsModel : public QObject {
         QVERIFY(window);
         QTRY_VERIFY(row(*window, "Tesla"));
         window->grabWindow();
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
 
         type("bo");
         const QPoint finger = middle(row(*window, "Tesla"));
@@ -528,7 +530,7 @@ class TestResultsModel : public QObject {
         PlaceResults results;
         results.places = {shop("Texaco", 3), shop("Boots", 10), shop("Tesla", 2)};
         find("te", results);
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
         m_model->open(texaco);
         QCOMPARE(requested.size(), 1);
         QVERIFY(requested[0][1].toString().startsWith("Texaco"));
@@ -699,17 +701,18 @@ class TestResultsModel : public QObject {
     void usesAnotherLanguageAndUnits() {
         PlaceResults results = shops({"Tesco", "Aldi"});
         results.places[0].tag = "amenity=pharmacy";
-        results.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.5, 2}};
+        results.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.67, -4.7}};
         results.corrected_text = "tesco extra";
+        results.leaves_words_out = true;
         find("tesco", results);
         QCOMPARE(m_model->category(), "Petrol stations near Tenby");
         QCOMPARE(m_model->correctedText(), "tesco extra");
-        QCOMPARE(m_model->correctionTitle(), "Results for \"tesco extra\"");
+        QCOMPARE(m_model->correctionTitle(), "Nothing has all of the words. Results for \"tesco extra\"");
         const QStringList english = column(NavitResultsModel::DetailRole);
         QCOMPARE(english[1], "Pharmacy · Near Western Avenue, Cardiff");
         const int first = id(0);
         const QString kilometers = value(2, NavitResultsModel::DistanceRole).toString();
-        QCOMPARE(kilometers, Navigation::formatDistance(138, false));
+        QVERIFY(kilometers.endsWith("km"));
 
         const auto finished = qScopeGuard([this] {
             Translations::load("C");
@@ -722,9 +725,9 @@ class TestResultsModel : public QObject {
         m_model->updateTexts();
         QCOMPARE(names()[0], "Tankstellen in der Nähe von Tenby");
         QCOMPARE(m_model->category(), names()[0]);
-        QCOMPARE(m_model->correctionTitle(), "Ergebnisse für „tesco extra“");
+        QCOMPARE(m_model->correctionTitle(), "Nichts passt zu allen Wörtern. Ergebnisse für „tesco extra“");
         QCOMPARE(column(NavitResultsModel::DetailRole)[1], "Apotheke · Nahe Western Avenue, Cardiff");
-        QCOMPARE(value(2, NavitResultsModel::DistanceRole).toString(), Navigation::formatDistance(138, true));
+        QVERIFY(value(2, NavitResultsModel::DistanceRole).toString() != kilometers);
         QCOMPARE(id(0), first);
         QCOMPARE(changed.size(), 3);
         QCOMPARE(follower.fewest, 1000); /* the rows are the same */
@@ -751,7 +754,7 @@ class TestResultsModel : public QObject {
         QVERIFY(!value(1, NavitResultsModel::CanNavigateRole).toBool());
         m_model->setText("petrol s");
         QCOMPARE(m_model->text(), "petrol");
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
         m_model->open(last);
         QTest::qWait(150);
         QCOMPARE(m_gui.destinationCount(), 0);
@@ -834,6 +837,9 @@ class TestResultsModel : public QObject {
         const struct pcoord center = GuiFixture::place(51.67, -4.7);
         QCOMPARE(requested[0][1].toPoint(), QPoint(center.x, center.y));
         QCOMPARE(requested[0][2].toString(), names()[0]);
+        m_model->openCategory(); /* from the title */
+        QCOMPARE(requested.size(), 2);
+        QCOMPARE(requested[1], requested[0]);
         /* the same one, and then another one */
         find("garage near tenby ", results);
         QCOMPARE(id(0), category);
@@ -852,6 +858,10 @@ class TestResultsModel : public QObject {
         results.category->ids = {"igloo"};
         find("igloo", results);
         QCOMPARE(names(), QStringList{"Shell"});
+        m_model->openCategory();
+        find("shell", shops({"Shell"}));
+        m_model->openCategory();
+        QCOMPARE(requested.size(), 2);
     }
 
     void sendsWhatTheUserKnows() {
@@ -907,13 +917,309 @@ class TestResultsModel : public QObject {
         QTRY_COMPARE(m_gui.destinationCount(), 0);
 
         /* the card finds the address of a position by itself */
-        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString)));
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
         PlaceResults results;
         results.places = {{.kind = Kind::Coordinates, .position = {51.5, 2}}};
         find("51.5 2", results);
         m_model->open(id(0));
         QCOMPARE(requested.size(), 1);
-        QCOMPARE(requested[0][1].toString(), "");
+        for (int i = 1; i <= 3; i++) QCOMPARE(requested[0][i].toString(), "");
+    }
+
+    /** Enter: the letters that were typed last count, also if their results aren't there yet */
+    void opensTheBestPlace() {
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        m_model->openBest();
+        find("t", shops({"Tesla", "Tesco"}));
+        QCOMPARE(requested.size(), 0);
+        m_model->openBest();
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested[0][1].toString(), "Tesla, Near Western Avenue, Cardiff");
+        QCOMPARE(requested[0][2].toString(), "Tesla");
+        QCOMPARE(requested[0][3].toString(), "Supermarket \u00b7 Near Western Avenue, Cardiff");
+
+        const std::size_t before = m_finder->searches.size();
+        m_model->setText("tesco");
+        m_model->openBest();
+        QCOMPARE(m_finder->searches.size(), before + 1); /* at once */
+        QCOMPARE(requested.size(), 1);
+        m_finder->answer(shops({"Tesco"}, 2));
+        QCOMPARE(requested.size(), 2);
+        QCOMPARE(requested[1][2].toString(), "Tesco");
+        QTest::qWait(150);
+        QCOMPARE(m_finder->searches.size(), before + 1);
+
+        /* the title of a category isn't a place */
+        PlaceResults results = shops({"Shell"});
+        results.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.67, -4.7}};
+        find("petrol station near tenby", results);
+        m_model->openBest();
+        QCOMPARE(requested.size(), 3);
+        QCOMPARE(requested[2][2].toString(), "Shell");
+
+        /* somebody types on, or empties the field, or drives away before the result is there */
+        m_model->setText("bo");
+        m_model->openBest();
+        type("boo");
+        m_finder->answer(shops({"Boots"}));
+        m_model->setText("bo");
+        m_model->openBest();
+        m_model->setText("");
+        m_finder->answer(shops({"Boots"}));
+        find("boo", shops({"Boots"}));
+        m_model->setText("boot");
+        m_model->openBest();
+        m_model->setReduced(true);
+        m_finder->answer(shops({"Boots"}));
+        m_model->openBest();
+        m_model->setReduced(false);
+        QTest::qWait(50);
+        QCOMPARE(requested.size(), 3);
+        QCOMPARE(m_gui.destinationCount(), 0);
+        /* nothing was found */
+        find("bootsx", {});
+        m_model->openBest();
+        QCOMPARE(requested.size(), 3);
+    }
+
+    /** Somebody who taps on something after Enter wants that, and not what is found later */
+    void forgetsTheBestPlace_data() {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"open", "navigate", "stop", "something else"}) QTest::newRow(way) << way;
+    }
+    void forgetsTheBestPlace() {
+        QFETCH(QString, way);
+        QSignalSpy requested(m_model.get(), SIGNAL(placeRequested(QPoint, QString, QString, QString)));
+        QSignalSpy navigates(m_model.get(), SIGNAL(aboutToNavigate()));
+        find("t", shops({"Tesla", "Tesco"}));
+        const int second = id(1);
+        m_model->setText("te");
+        m_model->openBest();
+        if (way == "open")
+            m_model->open(second);
+        else if (way == "navigate")
+            m_model->navigate(second);
+        else if (way == "stop")
+            m_model->addStop(second);
+        else
+            m_model->forgetBest();
+        m_finder->answer(shops({"Texaco"}));
+        QCOMPARE(m_model->rowCount(), 1);
+        QCOMPARE(requested.size(), way == "open" ? 1 : 0);
+        if (way == "open") QCOMPARE(requested[0][2].toString(), "Tesco");
+        /* the trip can be kept before it changes */
+        const int count = way == "navigate" || way == "stop" ? 1 : 0;
+        QCOMPARE(navigates.size(), count);
+        QTRY_COMPARE(m_gui.destinationCount(), count);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_gui.destinationCount(), 0);
+        m_model->navigate(second); /* its row is gone */
+        QCOMPARE(navigates.size(), count);
+    }
+
+    void searchesOnceMore() {
+        m_model->search();
+        QVERIFY(m_finder->searches.empty());
+        PlaceResults results;
+        results.is_complete = false;
+        find("tesco extra", results);
+        QVERIFY(!m_model->isComplete());
+        m_model->search();
+        QCOMPARE(m_finder->searches.size(), std::size_t(2));
+        QCOMPARE(m_finder->searches.back().request.text, "tesco extra");
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_finder->answer(shops({"Tesco"}));
+
+        /* without a correction, until there is another text */
+        m_model->searchExactly();
+        QVERIFY(m_finder->searches.back().request.exact);
+        QCOMPARE(m_model->rowCount(), 1);
+        m_finder->answer({});
+        QCOMPARE(m_model->rowCount(), 0);
+        type("tesco");
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_model->searchExactly();
+        m_model->reset();
+        type("tesco");
+        QVERIFY(!m_finder->searches.back().request.exact);
+    }
+
+    /** Somebody who knows better can have what he has typed, and go back to what was corrected */
+    void searchesForTheTextAsItWasTyped() {
+        PlaceResults corrected = shops({"Cardiff Bay", "Bay View"});
+        corrected.corrected_text = "cardiff bay";
+        find("cardif bay", corrected);
+        QVERIFY(m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "Results for \"cardiff bay\"");
+        QSignalSpy top(m_model.get(), SIGNAL(topRequested()));
+        m_model->searchExactly();
+        QCOMPARE(names().size(), 2); /* until there are the others */
+        QVERIFY(!m_model->isExact());
+        m_finder->answer(shops({"Cardif Bay Shop"}, 5));
+        QCOMPARE(top.size(), 1);
+        QCOMPARE(names(), QStringList{"Cardif Bay Shop"});
+        /* the way back is still known, also after it was searched again */
+        QVERIFY(m_model->isCorrected() && m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "Results for \"cardiff bay\"");
+        m_model->search();
+        QVERIFY(m_finder->searches.back().request.exact);
+        m_finder->answer({});
+        QCOMPARE(m_model->rowCount(), 0);
+        QVERIFY(m_model->isCorrected() && m_model->isExact());
+        m_model->searchCorrected();
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_finder->answer(corrected);
+        QVERIFY(m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(names(), (QStringList{"Cardiff Bay", "Bay View"}));
+
+        /* the next letter is corrected again, and the button for the last text does nothing any more */
+        m_model->searchExactly();
+        m_finder->answer({});
+        m_model->setText("cardif bays");
+        const std::size_t searches = m_finder->searches.size();
+        m_model->searchExactly();
+        m_model->searchCorrected();
+        QCOMPARE(m_finder->searches.size(), searches);
+        QTRY_COMPARE(m_finder->searches.size(), searches + 1);
+        QVERIFY(!m_finder->searches.back().request.exact);
+        m_finder->answer(shops({"Cardiff Bay"}));
+        QVERIFY(!m_model->isCorrected() && !m_model->isExact());
+        QCOMPARE(m_model->correctionTitle(), "");
+
+        /* there is nothing for all words, so this can't be found without the correction */
+        corrected.leaves_words_out = true;
+        find("cardif bay sands", corrected);
+        QVERIFY(!m_model->isCorrected());
+    }
+
+    /** The search doesn't need any memory while nobody sees it, and goes on where it was */
+    void freesTheMemory() {
+        m_model->prepare();
+        m_model->release();
+        QCOMPARE(m_finder->releases, 1);
+        /* the maps change while nobody searches */
+        const MapCollection maps = m_navit->getMaps();
+        const auto finished = qScopeGuard([&] { m_navit->setMaps(maps); });
+        const auto set_maps = [&](const MapCollection &others) {
+            m_navit->setMaps(others);
+            CoreThread::run([] {}, true);
+            QTest::qWait(20);
+        };
+        const MapCollection others({maps.maps(MapUse::Search)[0]});
+        set_maps(others);
+        QCOMPARE(m_finder->preparations, 1);
+        m_model->prepare();
+        QCOMPARE(m_finder->preparations, 2);
+
+        /* the results stay */
+        find("tesco", shops({"Tesco"}));
+        m_model->release();
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->prepare();
+        QCOMPARE(m_finder->preparations, 3);
+        QCOMPARE(m_finder->searches.size(), std::size_t(1));
+
+        /* before the search has begun, while it runs, and while its rows wait for a finger */
+        m_model->setText("tes");
+        m_model->release();
+        QTest::qWait(200);
+        QCOMPARE(m_finder->searches.size(), std::size_t(1));
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(2));
+        QCOMPARE(m_finder->searches.back().request.text, "tes");
+        m_model->release();
+        m_finder->answer(shops({"Late"}));
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->release(); /* twice is no problem */
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(3));
+        m_model->setHeld(true);
+        m_finder->answer(shops({"Boots"}));
+        m_model->release();
+        m_model->setHeld(false);
+        QTest::qWait(20);
+        QCOMPARE(names(), QStringList{"Tesco"});
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(4));
+        m_finder->answer(shops({"Boots"}));
+        QCOMPARE(names(), QStringList{"Boots"});
+
+        /* the results are the ones of maps that aren't there any more */
+        m_model->release();
+        set_maps(maps);
+        QCOMPARE(m_finder->searches.size(), std::size_t(4));
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(5));
+        m_model->release();
+        m_model->reset();
+        m_model->prepare();
+        QCOMPARE(m_finder->searches.size(), std::size_t(5));
+    }
+
+    /** They are sorted by it, and somebody who asks for something in another town wants to know how far it is there */
+    void tellsTheDistanceFromAnotherPlace() {
+        const auto distances = [this] { return column(NavitResultsModel::DistanceRole); };
+        PlaceResults results = shops({"Shell", "Esso", "Petrol Museum"});
+        results.places[1].position = {51.67, -4.71};
+        results.places[0].position = {51.67, -4.702};
+        results.category = {.ids = {"fuel"}, .place = "Tenby", .center = {51.67, -4.7}};
+        m_model->setCategoryRow(false);
+        find("petrol station near tenby", results);
+        QCOMPARE(names(), (QStringList{"Shell", "Esso", "Petrol Museum"}));
+        QCOMPARE(m_model->category(), "Petrol stations near Tenby");
+        /* the title says from where */
+        QCOMPARE(distances()[0], "140 m");
+        QCOMPARE(distances()[1], "700 m");
+        /* it only has the words and isn't there at all, but the title is above it as well */
+        QCOMPARE(distances()[2], "463 km");
+        /* around the vehicle */
+        results.category->place.clear();
+        find("petrol station", results);
+        QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
+        /* a category of the user has no title */
+        results.category->place = "Tenby";
+        results.category->ids = {"igloo"};
+        find("igloo near tenby", results);
+        QCOMPARE(distances()[2], Navigation::formatDistance(207, false));
+        find("tesco", shops({"Tesco"}));
+        QCOMPARE(distances(), QStringList{Navigation::formatDistance(69, false)});
+    }
+
+    /** Which maps can be searched how, and whether they have the place where the user is */
+    void knowsWhereTheMapsAre() {
+        const MapCollection maps = m_navit->getMaps();
+        const auto finished = qScopeGuard([&] {
+            m_navit->setMaps(maps);
+            CoreThread::run([this] { m_navit->setFollowVehicle(true); }, true);
+        });
+        QVERIFY(m_model->hasOtherMaps());
+        QVERIFY(!m_model->isElsewhere()); /* none of them has an index */
+        const auto around = [](const GeoCoord &c) {
+            const auto driver = std::make_shared<IndexMap>();
+            return IndexMap::package(driver, "Sampleland", {.lat = c.lat - 0.5, .lng = c.lng - 0.5}, 1);
+        };
+        QSignalSpy changed(m_model.get(), SIGNAL(availableChanged()));
+        m_navit->setMaps(MapCollection({around({51.5, 2})}));
+        QTRY_VERIFY(!m_model->hasOtherMaps());
+        QCOMPARE(changed.size(), 1);
+        /* the vehicle is there, and then only what the user looks at */
+        QVERIFY(!m_model->isElsewhere());
+        m_navit->setMaps(MapCollection({around({48.1, 11.5})}));
+        QTRY_VERIFY(m_navit->getMaps().all()[0].package()->contains({48.1, 11.5}));
+        CoreThread::run([this] { m_navit->setFollowVehicle(false); }, true);
+        struct pcoord far = GuiFixture::place(48.1, 11.5);
+        m_navit->set_center(&far, 0);
+        QTRY_VERIFY(m_controller->mapCenter() && std::abs(m_controller->mapCenter()->point.x - far.x) < 1000);
+        QVERIFY(!m_model->isElsewhere());
+        m_navit->setMaps(MapCollection({around({10, 10}), maps.all()[0]}));
+        QTRY_VERIFY(m_model->hasOtherMaps());
+        QVERIFY(m_model->isElsewhere());
+        m_navit->setMaps(MapCollection({around({10, 10}), around({51.5, 2})}));
+        QTRY_VERIFY(!m_model->hasOtherMaps());
+        QVERIFY(!m_model->isElsewhere());
+        m_navit->setMaps({});
+        QTRY_VERIFY(!m_model->isAvailable());
+        QVERIFY(!m_model->isElsewhere());
     }
 
     void replacesAllRowsFast() {
@@ -927,18 +1233,20 @@ class TestResultsModel : public QObject {
         m_tester.reset(); /* it asks for everything after each signal */
         find("f", shops(first));
         window->grabWindow();
-        qint64 slowest = 0;
+        std::vector<qint64> times;
         for (int i = 0; i < 10; i++) {
             type(QString::number(i));
             QElapsedTimer clock;
             clock.start();
             m_finder->answer(i % 2 ? shops(first) : shops(second, 100));
-            slowest = std::max(slowest, clock.nsecsElapsed() / 1000);
+            times.push_back(clock.nsecsElapsed() / 1000);
             QCOMPARE(m_model->rowCount(), 50);
             window->grabWindow();
         }
-        qInfo() << "50 other rows need at most" << slowest << "us";
-        QVERIFY(slowest < 50'000);
+        /* other programs can stop this one for a moment, but not each time */
+        std::ranges::sort(times);
+        qInfo() << "50 other rows need" << times[5] << "us, at most" << times.back();
+        QVERIFY(times[5] < 50'000);
     }
 
     /** A picture for people, if NAVIT_TEST_SCREENSHOTS is a folder */

@@ -22,6 +22,7 @@ class SearchServiceFinder : public PlaceFinder {
     }
     void prepare(std::vector<Map> maps) override { m_service.prepareText(std::move(maps)); }
     void cancel() override { m_service.cancel(); }
+    void release() override { m_service.releaseText(); }
 
    private:
     SearchService m_service;

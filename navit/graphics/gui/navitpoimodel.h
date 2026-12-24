@@ -62,6 +62,12 @@ class NavitPOIModel : public QAbstractListModel {
      * package is always searched further, see PoiRequest.
      */
     void search(const QString &filter, const QString &title = QString(), int distance = 15000);
+    /**
+     * @brief Search all places of some categories around any place, also one that is on no map now
+     * @param ids See SearchCategory::id
+     */
+    void searchCategories(const QStringList &ids, QPoint center);
+    /** Show the route. The list stays, somebody may come back to it. */
     void setAsDestination(int index);
     void setAsPosition(int index);
     void addAsBookmark(int index);
@@ -75,8 +81,10 @@ class NavitPOIModel : public QAbstractListModel {
     void navitChanged();
     void aroundVehicleChanged();
     void completeChanged();
-    /** The user wants to see a place on the map */
-    void placeRequested(QPoint coordinate, const QString &label);
+    /** The user wants to see a place on the map, see NavitResultsModel::placeRequested() */
+    void placeRequested(QPoint coordinate, const QString &label, const QString &name, const QString &detail);
+    /** The same as NavitResultsModel::aboutToNavigate() */
+    void aboutToNavigate();
 
    private:
     QPointer<NavitController> m_navit;
@@ -84,7 +92,7 @@ class NavitPOIModel : public QAbstractListModel {
     SearchService m_service{this};
     bool m_around_vehicle = false;
     PoiRequest m_request; /**< The last one */
-    QString m_title;
+    QString m_title;      /**< Empty for searchCategories(), there can be several kinds of places */
     PoiSummary m_summary; /**< Of the last search that is complete */
     bool m_complete = false;
     qsizetype m_last_count = 0; /**< Number of rows before the #m_request */
@@ -95,8 +103,9 @@ class NavitPOIModel : public QAbstractListModel {
     void addResults(QList<PoiResult> results);
     void finish(const PoiSummary &summary);
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
-    QString name(const PoiResult &poi) const { return poi.name.isEmpty() ? m_title : poi.name; }
+    QString name(const PoiResult &poi) const;
     QString label(const PoiResult &poi) const;
-    static QString detail(const PoiResult &poi);
+    static QString address(const PoiResult &poi);
+    QString detail(const PoiResult &poi) const;
     static QUrl icon(Layout &layout, const PoiResult &poi);
 };

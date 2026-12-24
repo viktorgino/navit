@@ -27,6 +27,10 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
     /** The best description that is known now: the name of the place, its address or its position */
     Q_PROPERTY(QString label READ label NOTIFY addressChanged)
+    /** What to show for the #label if somebody knows more about the place: its name, and what it is and where in a
+     * second line. Both can be empty. */
+    Q_PROPERTY(QString title READ title NOTIFY addressChanged)
+    Q_PROPERTY(QString detail READ detail NOTIFY addressChanged)
     /** Whether the address may still be found */
     Q_PROPERTY(bool searching READ isSearching NOTIFY addressChanged)
 
@@ -39,6 +43,8 @@ class PlaceController : public QObject {
     QString position() const { return m_position; }
     QString address() const { return m_address; }
     QString label() const;
+    QString title() const { return m_title; }
+    QString detail() const { return m_detail; }
     bool isSearching() const { return m_searching; }
 
     /**
@@ -48,6 +54,8 @@ class PlaceController : public QObject {
      * @param name Of the place. If it is empty the address is searched.
      */
     Q_INVOKABLE void select(QPoint coordinate, const QString &name = {});
+    /** Set the #title and the #detail of the place that is selected. The next one doesn't have them. */
+    Q_INVOKABLE void describe(const QString &title, const QString &detail);
     /** Forget the place, its address isn't needed any more */
     Q_INVOKABLE void clear();
     /**
@@ -69,7 +77,7 @@ class PlaceController : public QObject {
     QPointer<NavitController> m_navit;
     SearchService m_service;
     MapCoord m_place;
-    QString m_position, m_name, m_address;
+    QString m_position, m_name, m_address, m_title, m_detail;
     bool m_searching = false;
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 

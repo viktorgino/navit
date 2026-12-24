@@ -8,6 +8,7 @@
 
 #include "core/place_questions.h"
 #include "core/place_texts.h"
+#include "core/region_package.h"
 #include "core/translations.h"
 #include "navithelper.h"
 
@@ -62,6 +63,9 @@ void NavitResultsModel::setText(const QString &text) {
     const bool is_empty = text.trimmed().isEmpty();
     if (m_reduced && !is_empty) return;
     m_text = text;
+    m_exact = false;
+    m_opens_best = false;
+    m_unfinished = false;
     stopSearch();
     if (is_empty)
         clear();
@@ -72,6 +76,9 @@ void NavitResultsModel::setText(const QString &text) {
 
 void NavitResultsModel::reset() {
     stopSearch();
+    m_exact = false;
+    m_opens_best = false;
+    m_unfinished = false;
     if (std::exchange(m_prepared, false)) m_finder->cancel();
     clear();
     if (!std::exchange(m_text, QString()).isEmpty()) emit textChanged();
@@ -86,10 +93,28 @@ void NavitResultsModel::stopSearch() {
 }
 
 void NavitResultsModel::prepare() {
+    const bool was_released = std::exchange(m_released, false);
     /* the search does the same */
-    if (!m_finder || !m_available || m_running || m_delay.isActive()) return;
+    if (!m_finder || m_running || m_delay.isActive()) return;
+    if (was_released && !m_text.trimmed().isEmpty() && (m_unfinished || areOtherMaps(maps()))) return search();
+    if (!m_available) return;
     m_prepared = true;
     m_finder->prepare(maps());
+}
+
+void NavitResultsModel::release() {
+    m_released = true;
+    m_prepared = false;
+    m_opens_best = false; /* no card opens by itself */
+    if (m_delay.isActive() || m_running || m_waiting) m_unfinished = true;
+    stopSearch();
+    setSearching(false);
+    if (m_finder) m_finder->release();
+}
+
+/** Compared with the ones of the last search */
+bool NavitResultsModel::areOtherMaps(const std::vector<Map> &maps) const {
+    return !std::ranges::equal(maps, m_searched_maps, {}, &Map::id);
 }
 
 TextRequest NavitResultsModel::request() {
@@ -104,7 +129,7 @@ TextRequest NavitResultsModel::request() {
     const std::optional<GeoCoord> center = is_at_vehicle ? m_vehicle : map;
     m_has_center = center.has_value();
 
-    TextRequest ret{.text = m_text, .center = center.value_or(GeoCoord()), .vehicle = m_vehicle};
+    TextRequest ret{.text = m_text, .center = center.value_or(GeoCoord()), .vehicle = m_vehicle, .exact = m_exact};
     ret.saved = navit.getBookmarks().favourites();
     m_favourites = ret.saved.size();
     for (const SavedPlace &recent : navit.getBookmarks().recents()) {
@@ -116,7 +141,8 @@ TextRequest NavitResultsModel::request() {
 
 void NavitResultsModel::search() {
     stopSearch();
-    if (!m_finder || !m_navit) return;
+    if (!m_finder || !m_navit || m_text.trimmed().isEmpty()) return;
+    m_unfinished = false;
     std::vector<Map> maps = this->maps();
     m_searched_maps.resize(maps.size());
     std::ranges::transform(maps, m_searched_maps.begin(), &Map::id);
@@ -125,19 +151,54 @@ void NavitResultsModel::search() {
     m_finder->search(++m_number, std::move(maps), request());
 }
 
+/* somebody who has typed on sees the button for the last text for a moment, that isn't the right one any more */
+void NavitResultsModel::searchExactly() {
+    if (m_text != m_results.text) return;
+    m_exact = true;
+    search();
+}
+
+void NavitResultsModel::searchCorrected() {
+    if (m_text != m_results.text) return;
+    m_exact = false;
+    search();
+}
+
 /** The rows of a map that isn't there any more stay until there are the ones of the other maps, they don't need it */
 void NavitResultsModel::updateMaps() {
     const std::vector<Map> maps = this->maps();
     const bool is_available = m_finder && m_finder->canSearch(maps);
-    if (std::exchange(m_available, is_available) != is_available) emit availableChanged();
+    const bool has_others = std::ranges::any_of(maps, [](const Map &map) { return !map.driver().placeIndex(); });
+    const bool is_other = m_available != is_available || m_other_maps != has_others;
+    m_available = is_available;
+    m_other_maps = has_others;
+    if (is_other) emit availableChanged();
     if (m_text.trimmed().isEmpty()) {
         if (!m_prepared) return;
         m_finder->cancel(); /* it would keep the old ones open */
         prepare();
     }
-    else if (!m_delay.isActive() && !std::ranges::equal(maps, m_searched_maps, {}, &Map::id)) {
+    else if (!m_released && !m_delay.isActive() && areOtherMaps(maps)) { /* otherwise prepare() does it */
         search();
     }
+}
+
+bool NavitResultsModel::isElsewhere() const {
+    if (!m_navit) return false;
+    std::vector<GeoCoord> places;
+    for (const std::optional<MapCoord> &place :
+         {NavitHelper::vehiclePlace(m_navit->getNavit()), m_navit->mapCenter()}) {
+        if (place) places.push_back(to_geo(place->pro, place->point));
+    }
+    bool ret = false;
+    for (const Map &map : maps()) {
+        if (!map.driver().placeIndex()) continue;
+        const RegionPackage *package = map.package();
+        if (!package || std::ranges::any_of(places, [&](const GeoCoord &place) { return package->contains(place); }))
+            return false;
+        ret = !places.empty();
+    }
+    return ret;
 }
 
 void NavitResultsModel::addResults(int number, const PlaceResults &results) {
@@ -293,13 +354,21 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         .text = m_text,
         .category = results.category,
         .corrected_text = results.corrected_text,
+        .is_corrected = !results.corrected_text.isEmpty() && !results.leaves_words_out,
+        .leaves_words_out = results.leaves_words_out,
+        .is_exact = m_exact,
         .is_complete = results.is_complete,
         .searched = results.searched,
         .failed = results.failed,
     };
+    if (m_exact && m_text == m_results.text) {
+        shown.corrected_text = m_results.corrected_text;
+        shown.is_corrected = m_results.is_corrected;
+        shown.leaves_words_out = m_results.leaves_words_out;
+    }
     shown.rows.reserve(results.places.size() + 1);
     /* a category without a title is one that somebody has added to the file, its places are there nevertheless */
-    if (results.category && !category_title(*results.category).isEmpty()) {
+    if (m_category_row && results.category && !category_title(*results.category).isEmpty()) {
         QString tag;
         for (const QString &id : results.category->ids) {
             if (tag.isEmpty()) tag = category_tag(id);
@@ -323,10 +392,11 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         if (!row.id) row.id = m_next_id++;
     }
     /* a few old ones aren't enough to stay there, for example after an update of one of two maps */
-    const bool is_other_list =
-        shown.text != m_results.text || 2 * std::ranges::count(is_used, true) < std::ssize(is_used);
+    const bool is_other_list = shown.text != m_results.text || shown.is_exact != m_results.is_exact ||
+                               2 * std::ranges::count(is_used, true) < std::ssize(is_used);
     if (is_other_list) emit topRequested();
     setResults(std::move(shown));
+    if (std::exchange(m_opens_best, false)) openBest();
 }
 
 void NavitResultsModel::clear() {
@@ -350,7 +420,10 @@ void NavitResultsModel::setReduced(bool reduced) {
     if (m_reduced == reduced) return;
     const bool was_cut = isCut();
     m_reduced = reduced;
-    if (reduced) setHeld(false); /* its row may be one that is removed now */
+    if (reduced) {
+        setHeld(false);       /* its row may be one that is removed now */
+        m_opens_best = false; /* no route begins by itself */
+    }
     for (Row &row : m_results.rows) describe(row);
     updateRows();
     emit reducedChanged();
@@ -366,12 +439,19 @@ void NavitResultsModel::updateTexts() {
     emit titlesChanged();
 }
 
+void NavitResultsModel::setCategoryRow(bool row) {
+    if (std::exchange(m_category_row, row) != row) emit categoryRowChanged();
+}
+
 QString NavitResultsModel::category() const {
     return m_results.category ? category_title(*m_results.category) : QString();
 }
 
 QString NavitResultsModel::correctionTitle() const {
     if (m_results.corrected_text.isEmpty()) return {};
+    if (m_results.leaves_words_out)
+        return Translations::translate("Nothing has all of the words. Results for \"%1\"")
+            .arg(m_results.corrected_text);
     return Translations::translate("Results for \"%1\"").arg(m_results.corrected_text);
 }
 
@@ -388,13 +468,21 @@ void NavitResultsModel::describe(Row &row) const {
     const FoundPlace &place = *row.place;
     row.name = place_name(place);
     row.detail = place_detail(place);
+    row.can_navigate = !m_reduced && point_of(place.position);
+    row.distance.clear();
+    if (!m_navit) return;
     std::optional<double> meters;
-    if (m_vehicle)
+    /* What is near another place is sorted by the distance from there, and that is what the user has asked for. The
+     * title says it for all rows, so they all have to be from the same place. */
+    if (const auto &around = m_results.category; around && !around->place.isEmpty() && !category().isEmpty())
+        meters = meters_between(around->center, place.position);
+    else if (m_vehicle)
         meters = meters_between(*m_vehicle, place.position);
     else if (m_has_center && place.distance)
         meters = *place.distance;
-    row.can_navigate = !m_reduced && point_of(place.position);
-    row.distance = meters && m_navit ? NavitHelper::distanceText(m_navit->getNavit(), *meters) : QString();
+    else
+        return;
+    row.distance = NavitHelper::distanceText(m_navit->getNavit(), *meters);
 }
 
 /** Whether it is the same for the user, also if something about it is different now. An id never gets another place. */
@@ -522,34 +610,58 @@ std::optional<NavitResultsModel::Row> NavitResultsModel::find(int id) const {
 }
 
 void NavitResultsModel::open(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row) return;
     if (row->place && m_reduced) {
         navigate(id);
         return;
     }
-    const std::optional<QPoint> point = point_of(row->place ? row->place->position : m_results.category->center);
+    if (!row->place) return openCategory();
+    const std::optional<QPoint> point = point_of(row->place->position);
     if (!point) return;
-    if (!row->place)
-        emit categoryRequested(m_results.category->ids, *point, category());
-    else if (row->place->kind == FoundPlace::Kind::Coordinates)
-        emit placeRequested(*point, {}); /* the card looks for the address then */
+    if (row->place->kind == FoundPlace::Kind::Coordinates)
+        emit placeRequested(*point, {}, {}, {}); /* the card looks for the address then */
     else
-        emit placeRequested(*point, place_label(*row->place));
+        emit placeRequested(*point, place_label(*row->place), row->name, row->detail);
+}
+
+void NavitResultsModel::openCategory() {
+    if (category().isEmpty()) return;
+    if (const std::optional<QPoint> center = point_of(m_results.category->center))
+        emit categoryRequested(m_results.category->ids, *center, category());
+}
+
+void NavitResultsModel::openBest() {
+    if (m_reduced) return;
+    /* there are no more letters */
+    if (m_delay.isActive()) search();
+    if (m_running || m_waiting) {
+        m_opens_best = true;
+        return;
+    }
+    const auto best = std::ranges::find_if(m_rows, [](const Row &row) { return row.place.has_value(); });
+    if (best != m_rows.end()) open(best->id);
 }
 
 void NavitResultsModel::navigate(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
-    if (const std::optional<QPoint> point = point_of(row->place->position))
-        NavitHelper::setDestination(m_navit->getNavit(), place_label(*row->place), point->x(), point->y());
+    const std::optional<QPoint> point = point_of(row->place->position);
+    if (!point) return;
+    emit aboutToNavigate();
+    NavitHelper::setDestination(m_navit->getNavit(), place_label(*row->place), point->x(), point->y());
 }
 
 void NavitResultsModel::addStop(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
-    if (const std::optional<QPoint> point = point_of(row->place->position))
-        NavitHelper::addStop(m_navit->getNavit(), place_label(*row->place), *point);
+    const std::optional<QPoint> point = point_of(row->place->position);
+    if (!point) return;
+    emit aboutToNavigate();
+    NavitHelper::addStop(m_navit->getNavit(), place_label(*row->place), *point);
 }
 
 #pragma endregion

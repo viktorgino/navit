@@ -27,6 +27,8 @@ Rectangle {
     property string error: ""
     //* Nothing has started yet, so that the route isn't needed any more if the driver goes back
     property bool newTrip: false
+    //* The destination was chosen in a list, and the driver can go back to it
+    property bool canGoBack: false
     property bool choosingOptions: false
     readonly property var destinations: route.destinations
     readonly property string destination: destinations[destinations.length - 1] ?? ""
@@ -242,7 +244,7 @@ Rectangle {
             ThemeButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                text: __root.newTrip ? qsTr("Cancel") : qsTr("Close")
+                text: __root.canGoBack ? qsTr("Back") : __root.newTrip ? qsTr("Cancel") : qsTr("Close")
                 onClicked: __root.closed()
             }
 

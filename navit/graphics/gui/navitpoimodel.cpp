@@ -7,10 +7,17 @@
 #include <QRegularExpression>
 #include <QUrl>
 
+#include "core/place_texts.h"
+#include "core/translations.h"
 #include "graphics.h"
 
 /** In ms */
 static constexpr int slow_disk_pause = 2000;
+/** In meters, for maps without an index */
+static constexpr double default_distance = 15'000;
+/** In meters. The search for a text looks as far as this around the vehicle, so there is always something in the list
+ * behind it. See place_search.cpp */
+static constexpr double max_distance_of_category = 60'000;
 
 NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
     connect(&m_service, &SearchService::poisFound, this, &NavitPOIModel::addResults);
@@ -50,8 +57,12 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         }
         case CoordinatesRole:
             return QPoint(poi.position.point.x, poi.position.point.y);
-        case DetailRole:
-            return detail(poi);
+        case DetailRole: {
+            /* the title of the list is already "Petrol stations near Tenby" */
+            const QStringList &ids = m_request.categories;
+            const bool is_expected = ids.size() == 1 && poi.tag == category_tag(ids.first());
+            return is_expected ? address(poi) : detail(poi);
+        }
         case LabelRole:
             return label(poi);
         default:
@@ -69,19 +80,34 @@ QUrl NavitPOIModel::icon(Layout &layout, const PoiResult &poi) {
     return QFile::exists(file) ? QUrl::fromLocalFile(file) : QUrl();
 }
 
+QString NavitPOIModel::name(const PoiResult &poi) const {
+    if (!poi.name.isEmpty()) return poi.name;
+    if (!m_title.isEmpty()) return m_title;
+    const QString kind = kind_title(poi.tag);
+    return kind.isEmpty() ? Translations::translate("Place") : kind;
+}
+
 QString NavitPOIModel::label(const PoiResult &poi) const {
     const QString address = poi.address.toString();
     return address.isEmpty() ? name(poi) : QString("%1, %2").arg(name(poi), address);
 }
 
-/** The second line of a row. Everything is nearby, so the street and the town are enough. */
-QString NavitPOIModel::detail(const PoiResult &poi) {
+/** Everything is nearby, so the street and the town are enough */
+QString NavitPOIModel::address(const PoiResult &poi) {
     Address address = poi.address;
     if (poi.ref) {
         address.postal.clear();
         address.country.clear();
     }
     return address.toString();
+}
+
+/** With what it is, like in the results for a text. The lists for the buttons never had that. */
+QString NavitPOIModel::detail(const PoiResult &poi) const {
+    const QString kind = m_request.categories.isEmpty() ? QString() : kind_title(poi.tag);
+    QStringList parts{kind == name(poi) ? QString() : kind, address(poi)};
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral(" \u00b7 "));
 }
 
 QString NavitPOIModel::searchedDistance() const {
@@ -101,6 +127,19 @@ void NavitPOIModel::search(const QString &filter, const QString &title, int dist
         .distance = static_cast<double>(distance),
     };
     if (!filter.isEmpty()) m_request.type = ItemType::fromName(filter.toUtf8().constData());
+    start();
+}
+
+void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center) {
+    reset();
+    m_title.clear();
+    if (!m_navit || ids.isEmpty()) return;
+    m_request = {
+        .center = {{center.x(), center.y()}, projection_mg},
+        .distance = default_distance,
+        .categories = ids,
+        .index_distance = max_distance_of_category,
+    };
     start();
 }
 
@@ -153,8 +192,8 @@ void NavitPOIModel::finish(const PoiSummary &summary) {
 void NavitPOIModel::setAsDestination(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
+    emit aboutToNavigate();
     NavitHelper::setDestination(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
-    reset();
 }
 
 void NavitPOIModel::setAsPosition(int index) {
@@ -174,6 +213,7 @@ void NavitPOIModel::addAsBookmark(int index) {
 void NavitPOIModel::addStop(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
+    emit aboutToNavigate();
     NavitHelper::addStop(m_navit->getNavit(), label(poi), {poi.position.point.x, poi.position.point.y});
     reset();
 }
@@ -181,7 +221,7 @@ void NavitPOIModel::addStop(int index) {
 void NavitPOIModel::viewOnMap(int index) {
     if (!isValid(index)) return;
     const PoiResult &poi = m_pois[index];
-    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi));
+    emit placeRequested({poi.position.point.x, poi.position.point.y}, label(poi), name(poi), detail(poi));
 }
 
 void NavitPOIModel::reset() {

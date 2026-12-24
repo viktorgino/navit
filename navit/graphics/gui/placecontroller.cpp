@@ -49,6 +49,13 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
     if (m_searching) search();
 }
 
+void PlaceController::describe(const QString &title, const QString &detail) {
+    if (m_position.isEmpty() || (m_title == title && m_detail == detail)) return;
+    m_title = title;
+    m_detail = detail;
+    emit addressChanged();
+}
+
 void PlaceController::clear() {
     m_service.cancel();
     m_label_timer.stop();
@@ -57,6 +64,8 @@ void PlaceController::clear() {
     m_position.clear();
     m_name.clear();
     m_address.clear();
+    m_title.clear();
+    m_detail.clear();
     m_searching = false;
     emit placeChanged();
     emit addressChanged();

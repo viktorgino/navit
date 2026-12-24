@@ -35,6 +35,8 @@ class PlaceFinder : public QObject {
     /** Read what the first search needs, because the user is about to type */
     virtual void prepare(std::vector<Map> maps) = 0;
     virtual void cancel() = 0;
+    /** The user has finished: cancel(), and free the memory that only a search needs. The next one reads it again. */
+    virtual void release() = 0;
 
    signals:
     void found(int number, const PlaceResults &results);

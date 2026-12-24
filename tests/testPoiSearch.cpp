@@ -243,6 +243,70 @@ class TestPoiSearch : public QObject {
         QCOMPARE(search({map, zoo}, near(50.5, 10.5, "poi_zoo")).names(), QStringList{"Zoo"});
     }
 
+    /** What somebody has typed can mean several kinds of places */
+    void findsSeveralKinds() {
+        const Map map = IndexedPackage::of(petrolStations(), square);
+        PoiRequest request = near(50.5, 10.5, "");
+        request.categories = {"fuel", "dentist"};
+        const Found found = search({map, otherMap()}, request);
+        QCOMPARE(found.names(), (QStringList{"Tesco", "Shell", "Smith", "", "Dr. Dent", "Far Station"}));
+        QCOMPARE(found.pois[4].tag, "amenity=dentist");
+        request.categories = {"dentist"};
+        QCOMPARE(search({map, otherMap()}, request).names(), QStringList{"Dr. Dent"});
+        /* the order of the car parks is the same as for the button */
+        auto car_parks = std::make_shared<MemoryPlaceIndex>();
+        for (const char *name : {"", "Castle"}) {
+            car_parks->add(
+                {.type = PlaceIndex::Type::Poi,
+                 .tag = "amenity=parking",
+                 .names = *name ? QStringList{name} : QStringList(),
+                 .position = {*name ? 50.503 : 50.501, 10.5}});
+        }
+        request.categories = {"parking"};
+        const Map parking = IndexedPackage::of(car_parks, square);
+        QCOMPARE(search({parking}, request).names(), (QStringList{"Castle", ""}));
+
+        /* the other maps have types, but not for every kind */
+        request.categories = {"dentist", "fuel", "bank"};
+        QCOMPARE(search({otherMap()}, request).names(), (QStringList{"Other Station", "Bank"}));
+        request.categories = {"dentist"};
+        const Found none = search({otherMap()}, request);
+        QCOMPARE(none.pois.size(), 0);
+        QVERIFY(none.summary.has_map);
+        /* the file with the categories is another one now */
+        request.categories = {"igloo"};
+        QCOMPARE(search({map, otherMap()}, request).pois.size(), 0);
+    }
+
+    /** The search for a text finds the places of a package also from outside. The list behind it can't be empty. */
+    void findsKindsOnTheOtherSideOfTheBorder() {
+        const Map map = IndexedPackage::of(petrolStations(), square);
+        PoiRequest request = near(50.5, 9.9, "");
+        request.categories = {"fuel"};
+        request.index_limit = 2;
+        Found found = search({map}, request);
+        QCOMPARE(found.pois.size(), 2);
+        QVERIFY(found.summary.has_map && found.summary.has_more);
+        request.index_limit = 50;
+        request.more_of = map.id();
+        found = search({map}, request);
+        QCOMPARE(found.pois.size(), 5);
+        QVERIFY(!found.summary.has_more);
+        /* a map of the place itself is better */
+        request = near(50.5, 9.9, "");
+        request.categories = {"fuel"};
+        const Map here = textMap("here", "9.9000 50.5005 type=poi_fuel label=Here\n");
+        QCOMPARE(search({map, here}, request).names(), QStringList{"Here"});
+        /* it isn't there for the buttons, they only have maps of the place */
+        QVERIFY(!search({map}, near(50.5, 9.9)).summary.has_map);
+        /* too far away */
+        request = near(50.5, 9, "");
+        request.categories = {"fuel"};
+        found = search({map}, request);
+        QCOMPARE(found.pois.size(), 0);
+        QVERIFY(!found.summary.has_map);
+    }
+
     void takesTheFirstPackageThatWorks() {
         auto other = std::make_shared<MemoryPlaceIndex>();
         other->add(

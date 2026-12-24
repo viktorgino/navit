@@ -142,6 +142,14 @@ class GuiFixture {
         for (const PositionRecord &record : records) file.write(to_nmea(record));
     }
 
+    /** The words of the search field, like the ones for petrol stations. For the function that changes the
+     * configuration. */
+    void addSearchWords() const {
+        QVERIFY(QDir().mkpath(dir.filePath("search")));
+        for (const QFileInfo &file : QDir(NAVIT_TEST_CONFIG_DIR "/../search").entryInfoList({"*.json"}))
+            QVERIFY(QFile::copy(file.filePath(), dir.filePath("search/" + file.fileName())));
+    }
+
     /**
      * Add a map with three ways from West Village to East Village around 51.5 N 2 E, one with a toll road, and a
      * vehicle "Village" that is parked where they begin. For the function that changes the configuration.
