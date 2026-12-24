@@ -179,13 +179,6 @@ double nearness(const std::optional<double> &distance) {
  */
 int toScore(double value) { return static_cast<int>(std::floor(value * 10'000 + 0.3183)); }
 
-/** Which letters a word has, each one is a bit. Words with too many different ones can't be similar. */
-quint32 letters_of(QStringView word) {
-    quint32 ret = 0;
-    for (const QChar c : word) ret |= 1u << (c.unicode() % 32);
-    return ret;
-}
-
 bool isVowel(QChar c) { return QStringView(u"aeiou").contains(c); }
 
 /**
@@ -264,6 +257,12 @@ int edit_distance(QStringView a, QStringView b, int limit, bool b_may_continue) 
     }
     if (!b_may_continue) return last[size_b];
     return *std::min_element(last.begin() + std::max<qsizetype>(size_a - limit, 0), last.end());
+}
+
+quint32 letters_of(QStringView word) {
+    quint32 ret = 0;
+    for (const QChar c : word) ret |= 1u << (c.unicode() % 32);
+    return ret;
 }
 
 int allowed_errors(QStringView word) {

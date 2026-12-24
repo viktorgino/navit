@@ -39,6 +39,10 @@ int edit_distance(QStringView a, QStringView b, int limit, bool b_may_continue =
  * number: the A4067 is another road than the A4068. */
 int allowed_errors(QStringView word);
 
+/** @return Which letters a word has, each one is a bit. Words with too many different ones can't be similar, and this
+ * is faster than edit_distance(): a wrong letter changes two bits. */
+quint32 letters_of(QStringView word);
+
 /** @brief How well the names of a place fit to what was searched for */
 struct NameMatch {
     /** From 0 to 1, which is a name with exactly these words */
@@ -72,7 +76,7 @@ class NameMatcher {
     };
     struct Word {
         QString text;
-        quint32 letters = 0; /**< See letters_of() in the source file */
+        quint32 letters = 0; /**< See letters_of() */
         std::vector<Spelling> spellings = {};
         QStringList joined = {}; /**< With the next word, the next two and so on */
         double weight = 0;

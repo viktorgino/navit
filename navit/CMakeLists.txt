@@ -111,6 +111,8 @@ add_library(
     core/shop_search.cpp
     core/text_search.h
     core/text_search.cpp
+    core/vocabulary.h
+    core/vocabulary.cpp
     core/speech.h
     core/speech.cpp
     core/driving_monitor.h

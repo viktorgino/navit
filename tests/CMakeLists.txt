@@ -69,6 +69,7 @@ navit_add_test(test_text_search testTextSearch.cpp)
 # If it is started in the build folder it finds the words there
 add_dependencies(test_text_search navit_search_words)
 navit_add_test(test_text_normaliser testTextNormaliser.cpp)
+navit_add_test(test_vocabulary testVocabulary.cpp)
 navit_add_test(test_plugins testPlugins.cpp)
 navit_add_test(test_transform testTransform.cpp)
 navit_add_test(test_tracking testTracking.cpp)
