@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <iterator>
 #include <span>
 #include <utility>
@@ -31,9 +32,11 @@ constexpr int kReturnToChosen = 20;
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
 
-/** Farther away than this in meters a route doesn't lead to a place. It is only used if the place is in the region of
- * somebody else, who knows that there are streets. Like RouteSolver::max_other_distance. */
+/** Farther away than this in meters a route on our own streets doesn't lead to a place. It is only used if the place is
+ * in the region of somebody else, who has a better one. Like RouteSolver::max_other_distance. */
 constexpr double kMaxFromPlace = 1000;
+/** The same if the other one has no routes for this vehicle: a place in the mountains can be far away from a street */
+constexpr double kMaxFromPlaceOfOthers = 10000;
 
 /** How far the ends of the legs are from the destinations of a route, in meters */
 std::vector<double> distances_to_destinations(const RouteResult &route) {
@@ -55,7 +58,12 @@ struct Router::Task {
     RoutingBackend::Task task;
     MapCollection maps;
     std::vector<GeoCoord> places; /**< The vehicle and the waypoints */
-    std::vector<bool> isInRegion; /**< Which of the places are in the region of one of the backends of setMaps() */
+    /** How far away from each of the places a route of `own` can be, in meters. Without a limit it isn't in the region
+     * of one of the backends of setMaps(). */
+    std::vector<double> limits;
+    std::shared_ptr<RoutingBackend> own; /**< The one of the backends that uses the streets of all maps, or null */
+
+    bool hasLimit(std::size_t place) const { return std::isfinite(limits[place]); }
 };
 
 struct Router::MoreRoutes {
@@ -414,13 +422,19 @@ Router::Task Router::makeTask(bool startOver) {
         .stay = m_pending == Reason::LeftRoute ? kReturnToChosen : kStayOnChosen,
         .wantsMore = wantsAlternatives(),
     };
-    Task ret{.backends = {}, .task = std::move(task), .maps = m_maps, .places = {}, .isInRegion = {}};
+    Task ret{.backends = {}, .task = std::move(task), .maps = m_maps, .places = {}, .limits = {}, .own = {}};
     for (const Point2i &point : ret.task.request.points()) ret.places.push_back(to_geo(m_pro, point));
     ret.backends = chooseBackends(ret.task.request, ret.places);
     for (const GeoCoord &place : ret.places) {
-        ret.isInRegion.push_back(std::ranges::any_of(
-            m_backends, [&](const std::shared_ptr<RoutingBackend> &b) { return b->covers(std::span(&place, 1)); }));
+        double limit = std::numeric_limits<double>::infinity();
+        for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
+            if (backend->covers(std::span(&place, 1)))
+                limit = std::min(limit, backend->hasProfile(*m_profile) ? kMaxFromPlace : kMaxFromPlaceOfOthers);
+        }
+        ret.limits.push_back(limit);
     }
+    const auto isOwn = [&](const auto &backend) { return std::ranges::count(m_backends, backend) == 0; };
+    if (const auto own = std::ranges::find_if(ret.backends, isOwn); own != ret.backends.end()) ret.own = *own;
     return ret;
 }
 
@@ -442,21 +456,22 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
             std::vector<double> distances = distances_to_destinations(route);
             distances.insert(distances.begin(), map_distance(route.pro, route.startPos, route.start().position));
             std::vector<bool> isThere;
-            for (const double distance : distances) isThere.push_back(distance <= kMaxFromPlace);
-            const bool isElsewhere =
-                !std::ranges::equal(isThere, task.isInRegion, [](bool there, bool region) { return there || !region; });
-            if (!isElsewhere) {
+            for (std::size_t i = 0; i < distances.size(); i++)
+                isThere.push_back(distances[i] <= std::min(task.limits[i], kMaxFromPlaceOfOthers));
+            const bool isElsewhere = !std::ranges::equal(distances, task.limits, std::less_equal());
+            /* everybody else only covers what he has */
+            if (backend != task.own || !isElsewhere) {
                 ret.route = prepare(std::move(answer.route));
                 if (task.task.wantsMore) ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
                 return ret;
             }
             reason = whyNot(isThere);
         }
-        else if (reason.isEmpty() && std::ranges::count(task.isInRegion, true) > 0) {
+        else if (reason.isEmpty()) {
             /* nobody knows whether the other places are in our own maps */
-            std::vector<bool> others = task.isInRegion;
-            others.flip();
-            reason = whyNot(others);
+            std::vector<bool> others;
+            for (std::size_t i = 0; i < task.places.size(); i++) others.push_back(!task.hasLimit(i));
+            if (std::ranges::count(others, false) > 0) reason = whyNot(others);
         }
         if (error.isEmpty()) error = reason;
     }

@@ -834,6 +834,26 @@ class TestPackageRouting : public QObject {
         }
     }
 
+    /** The package knows that the closest street of a place in the hills is the right one, also if it is far away */
+    void placeIsFarFromAStreet() {
+        const GeoCoord hills{45.3195, -29.9195};
+        Car car(MapCollection({m_map}), m_car);
+        car.start(south, 0, {hills});
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        const std::vector<RouteSegment> &segments = car.router.result()->segments;
+        QCOMPARE(segments.back().names.name, "Back Road");
+        QVERIFY(map_distance(projection_mg, segments.back().coords.back(), at(hills)) > 1000);
+
+        /* the package can't help a bicycle, so everything that another map has nearby is good */
+        const auto roads = std::make_shared<StreetNetwork>();
+        roads->add({.coords = {at(south), at(high)}});
+        car.router.setProfile(&m_bike);
+        car.use(MapCollection({m_map, Map(roads, {})}));
+        car.start(south, 0, {hills});
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->maps != std::vector{m_map});
+    }
+
     /** The motorway ends at the border of the map. The way back is only on its other side, that is never an
      * instruction. */
     void doesNotTurnAroundOnAMotorway() {
