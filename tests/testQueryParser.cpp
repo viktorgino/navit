@@ -157,6 +157,11 @@ class TestQueryParser : public QObject {
         add("superm", {"name [superm*]", "category supermarket unlikely"});
         add("superm ", {"name [superm]"});
         add("su", {"name [su*]"});
+        /* with a typing error */
+        add("petrol staton near tenby", {fuel + " [tenby*]", "name [petrol staton near tenby*]"});
+        add("tenby car prak", {"category parking [tenby]", "name [tenby car prak*]"});
+        add("resturant", {"name [resturant*]", "category restaurant unlikely"});
+        add("hotol", {"name [hotol*]"});
         /* these are names more often */
         add("station road", {"name [station road*]", "category train_station unlikely"});
         add("station road cardiff",

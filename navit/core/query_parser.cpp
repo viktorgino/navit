@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/coordinate_text.h"
+#include "core/search_ranking.h"
 #include "core/text_normaliser.h"
 
 namespace {
@@ -16,6 +17,8 @@ constexpr qsizetype max_words = 32;
 constexpr qsizetype max_phrase = 5;
 /** Shorter ones are the beginning of too many categories */
 constexpr qsizetype min_category_beginning = 3;
+/** An error in a shorter one makes another word: "burger" isn't "Burgen", the German castles */
+constexpr qsizetype min_phrase_with_error = 6, min_word_with_error = 8;
 /** "Flat 2, 14 Mill Lane, Cardiff 5" */
 constexpr std::size_t max_house_numbers = 3;
 
@@ -158,7 +161,7 @@ class Parser {
     struct CategoryPhrase {
         Range range;
         QStringList ids;
-        bool is_complete = true;
+        bool is_complete = true; /**< Otherwise it is only probable */
     };
 
     const SearchWords &m_words;
@@ -412,9 +415,29 @@ class Parser {
             find(0);
             if (count < size && find(size - count)) continue;
             if (count > 1 && ret.empty()) addUnfinished(tokens, count, ret);
+            if (count > 1 && ret.empty()) addWithError(tokens, count, ret);
         }
+        /* a single word like this is more often something else */
         if (ret.empty() && size > 0) addUnfinished(tokens, 1, ret);
+        if (ret.empty() && size > 0) addWithError(tokens, 1, ret);
         return ret;
+    }
+
+    /** "petrol staton" */
+    void addWithError(const Tokens &tokens, qsizetype count, std::vector<CategoryPhrase> &phrases) const {
+        const qsizetype end = std::ssize(tokens) - count;
+        const qsizetype min_size = count > 1 ? min_phrase_with_error : min_word_with_error;
+        for (const qsizetype begin : {qsizetype(0), end}) {
+            const QString text = join(tokens, begin, count);
+            if (text.size() < min_size || !phrases.empty()) continue;
+            /* few people get the first letter wrong, and this leaves few phrases to compare */
+            for (auto i = m_words.category_phrases.lower_bound(text.first(1));
+                 i != m_words.category_phrases.end() && i->first.startsWith(text.front()); ++i) {
+                if (i->first.size() < min_size || edit_distance(text, i->first, 1) > 1) continue;
+                phrases.push_back({{begin, count}, i->second, count > 1});
+                break;
+            }
+        }
     }
 
     /** "tenby petrol sta" */
