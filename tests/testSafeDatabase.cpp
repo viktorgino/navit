@@ -142,7 +142,7 @@ class TestSafeDatabase : public QObject {
         return ret;
     }
     static QString text(SafeDatabase &database, const char *sql) {
-        auto query = database.query(sql);
+        auto query = database.query(sql, {}, {.time = no_limit});
         return query.next() ? query.text(0) : QString("nothing");
     }
 
@@ -614,25 +614,33 @@ class TestSafeDatabase : public QObject {
         const QString path = copy("slow.sqlite");
         /* SQLite reads this table when it opens the file */
         SearchFile::makeEndless(path, "sqlite_stat1");
-        QString error = "from before";
+        QString error;
         std::atomic<bool> canceled = false;
-        QElapsedTimer timer;
-        timer.start();
-        std::thread other([&] {
-            std::this_thread::sleep_for(50ms);
-            canceled = true;
-        });
-        const auto database = SafeDatabase::open(path, error, SearchStop(&canceled));
-        const qint64 elapsed = timer.elapsed();
-        other.join();
-        QVERIFY(!database);
-        QVERIFY2(elapsed >= 45 && elapsed < 1500, qPrintable(QString::number(elapsed)));
+        SearchStop::Clock::time_point start, end;
+        /* On a computer that is busy the other thread can be too late, after the limit for opening. Then try again. */
+        for (int i = 0; i < 10 && (i == 0 || start >= end); i++) {
+            canceled = false;
+            error = "from before";
+            std::thread other([&] {
+                std::this_thread::sleep_for(50ms);
+                start = SearchStop::Clock::now();
+                canceled = true;
+            });
+            const auto database = SafeDatabase::open(path, error, SearchStop(&canceled));
+            end = SearchStop::Clock::now();
+            other.join();
+            QVERIFY(!database);
+            if (start >= end) takeLog();
+        }
+        const double elapsed = std::chrono::duration<double, std::milli>(end - start).count();
+        QVERIFY2(elapsed > 0 && elapsed < 1000, qPrintable(QString::number(elapsed)));
         /* nothing is wrong with the file, as far as anybody knows */
         QCOMPARE(error, "");
         QVERIFY(!SafeDatabase::open(path, error, SearchStop().within(20ms)));
         QCOMPARE(error, "");
         QCOMPARE(takeLog(), QStringList());
 
+        QElapsedTimer timer;
         timer.start();
         QVERIFY(!SafeDatabase::open(path, error));
         QVERIFY2(timer.elapsed() >= 1900 && timer.elapsed() < 10000, qPrintable(QString::number(timer.elapsed())));
