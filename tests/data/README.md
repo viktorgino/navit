@@ -46,6 +46,16 @@
 - **normaliser_characters.txt:** For each 4096 characters of Unicode: how many of them don't just separate words, and a hash of what becomes of them. It is different if a version of Qt has other tables. A second version of the rules, in Python with the tables of Unicode 15.0, had the same result for all characters.
 - **The words are a part of the format of the packages.** If one of the files has to change, `normaliser_version` has to change too, and there have to be new packages.
 
+## `search/schema.sql`
+
+- **License:** CC0-1.0
+- **Content:** The tables of the search index of a map package, format 1.0, as a program that makes packages writes them. `search_file.h` makes indexes with it for the tests, and fills them with invented places. `search_schema.h` in `navit/map/package` is what Navit compares a file with. It was written separately, so the tests notice if one of them is wrong.
+- **If it changes**, packages that exist can't be used any more: it needs a new version of the format.
+
+### Real search index
+
+`realIndex` in `test_safe_database` reads all of the file `NAVIT_TEST_SEARCH_INDEX`, which is the `search.sqlite` of a map package, and logs the time. `randomDamage` there and in `test_house_list` makes other damaged files for `NAVIT_TEST_FUZZ_SECONDS`, best with AddressSanitizer. `NAVIT_TEST_FUZZ_SEED` is a number, so that several processes don't do the same.
+
 ## `prompts/<language>.txt`
 
 What Navit says and shows in English, German, French and Hungarian, written by `test_prompts` for a route that is made in the test, and for all situations. They are for people who speak the language: read them after a change of the sentences in `po/` or `core/prompt_builder.cpp`. `NAVIT_UPDATE_GOLDEN=1` writes them again. To add a language, translate all of the sentences and add it to the lists in `testPrompts.cpp`.

@@ -2,7 +2,7 @@
 # SQLite.
 add_subdirectory(sqlite)
 
-add_library(map_package_index OBJECT house_list.cpp house_list.h)
+add_library(map_package_index OBJECT house_list.cpp house_list.h safe_database.cpp safe_database.h search_schema.h)
 set_target_properties(map_package_index PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(
     map_package_index
