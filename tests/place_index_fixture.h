@@ -1,0 +1,155 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <utility>
+#include <vector>
+
+#include "core/place_index.h"
+#include "core/text_normaliser.h"
+
+/** @brief An index in memory for the tests, with the rows in the order of their importance */
+class MemoryPlaceIndex : public PlaceIndex {
+   public:
+    struct Entry {
+        Row row;
+        std::vector<House> houses = {};
+        std::vector<Detail> details = {};
+        std::vector<qint64> towns = {}; /**< Of a street, see Query::town */
+    };
+
+    std::vector<Entry> entries;
+    std::map<QString, Postcode> postcodes; /**< By their code */
+    std::atomic<bool> is_broken = false;   /**< Nothing can be read any more */
+
+    static double distance(const GeoCoord &a, const GeoCoord &b) {
+        constexpr double degree = 111195;
+        const double east = std::remainder(a.lng - b.lng, 360) * std::cos((a.lat + b.lat) / 360 * std::numbers::pi);
+        return degree * std::hypot(a.lat - b.lat, east);
+    }
+
+    Rows find(const Query &query, const SearchStop &stop) const override {
+        if (query.words.empty()) return {};
+        return collect(static_cast<std::size_t>(query.limit), stop, [&](const Entry &entry) {
+            if (query.type && *query.type != entry.row.type) return false;
+            if (query.town && std::ranges::find(entry.towns, *query.town) == entry.towns.end()) return false;
+            if (query.around && distance(*query.around, entry.row.position) > 20'000) return false;
+            const QStringList words = wordsOf(entry.row);
+            return std::ranges::all_of(query.words, [&](const QStringList &alternatives) {
+                const bool open = query.last_is_open && &alternatives == &query.words.back();
+                return std::ranges::any_of(alternatives, [&](const QString &alternative) {
+                    const QStringList parts = alternative.split(' ', Qt::SkipEmptyParts);
+                    return !parts.isEmpty() && std::ranges::all_of(parts, [&](const QString &part) {
+                        return std::ranges::any_of(words, [&](const QString &word) {
+                            return open && &part == &parts.back() ? word.startsWith(part) : word == part;
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    Rows nearest(const Nearest &query, const SearchStop &stop) const override {
+        Rows ret = collect(entries.size(), stop, [&](const Entry &entry) {
+            return entry.row.type == query.type && (query.tags.isEmpty() || query.tags.contains(entry.row.tag)) &&
+                   distance(query.center, entry.row.position) <= query.distance;
+        });
+        std::ranges::stable_sort(ret.rows, {}, [&](const Row &row) { return distance(query.center, row.position); });
+        if (std::cmp_greater(ret.rows.size(), query.limit)) {
+            ret.rows.resize(query.limit);
+            ret.complete = false;
+        }
+        return ret;
+    }
+
+    Rows streetsAround(const GeoCoord &center, double max_distance, const SearchStop &stop) const override {
+        return collect(entries.size(), stop, [&](const Entry &entry) {
+            return std::ranges::any_of(
+                entry.houses, [&](const House &house) { return distance(center, house.position) <= max_distance; });
+        });
+    }
+
+    std::vector<House> houses(std::span<const qint64> streets, const SearchStop &stop) const override {
+        return collectParts(streets, stop, &Entry::houses, &House::street);
+    }
+    std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const override {
+        return collectParts(pois, stop, &Entry::details, &Detail::poi);
+    }
+
+    std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const override {
+        if (is_broken || stop.isDue()) return std::nullopt;
+        std::optional<Postcode> ret;
+        int count = 0;
+        for (const auto &[whole, postcode] : postcodes) {
+            if (whole.size() != length || !whole.startsWith(code)) continue;
+            if (!ret) ret = Postcode{code, {}, postcode.district, postcode.town, postcode.county};
+            if (whole == code) ret->name = postcode.name;
+            ret->position.lat += postcode.position.lat;
+            ret->position.lng += postcode.position.lng;
+            count++;
+        }
+        if (ret) ret->position = {.lat = ret->position.lat / count, .lng = ret->position.lng / count};
+        return ret;
+    }
+
+    bool vocabulary(const std::function<void(QStringView, int)> &found, const SearchStop &stop) const override {
+        std::map<QString, int> counts;
+        for (const Entry &entry : entries) {
+            QStringList words = wordsOf(entry.row);
+            words.removeDuplicates();
+            for (const QString &word : words) counts[word]++;
+        }
+        for (const auto &[word, rows] : counts) {
+            if (is_broken || stop.isDue()) return false;
+            found(word, rows);
+        }
+        return !is_broken;
+    }
+
+    bool has(const QStringList &tags) const override {
+        return !is_broken && std::ranges::any_of(entries, [&](const Entry &entry) {
+            return entry.row.type == Type::Poi && tags.contains(entry.row.tag);
+        });
+    }
+
+    bool failed() const override { return is_broken; }
+
+   private:
+    static QStringList wordsOf(const Row &row) {
+        QStringList ret;
+        for (const QString &name : row.names + row.context + QStringList{row.brand}) ret += normalised_words(name);
+        return ret;
+    }
+
+    template <class Predicate>
+    Rows collect(std::size_t limit, const SearchStop &stop, Predicate predicate) const {
+        Rows ret;
+        for (const Entry &entry : entries) {
+            if (is_broken || stop.isDue()) return {std::move(ret.rows), false};
+            if (!predicate(entry)) continue;
+            if (ret.rows.size() == limit) return {std::move(ret.rows), false};
+            ret.rows.push_back(entry.row);
+        }
+        return ret;
+    }
+
+    /** Get the houses or the details of some rows */
+    template <class Part>
+    std::vector<Part> collectParts(
+        std::span<const qint64> ids, const SearchStop &stop, std::vector<Part> Entry::*parts,
+        qint64 Part::*owner) const {
+        std::vector<Part> ret;
+        for (const qint64 id : ids) {
+            const auto entry = std::ranges::find(entries, id, [](const Entry &e) { return e.row.id; });
+            if (is_broken || stop.isDue()) break;
+            if (entry == entries.end()) continue;
+            for (Part part : (*entry).*parts) {
+                part.*owner = id;
+                ret.push_back(std::move(part));
+            }
+        }
+        return ret;
+    }
+};

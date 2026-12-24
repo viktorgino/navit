@@ -21,6 +21,8 @@ struct Address {
     QString postal;           /**< Only if it is certain. A large town has several ones. */
     QString country;          /**< Its name in the language of the user */
 
+    bool operator==(const Address &) const = default;
+
     /** For people, for example `Main Street 5, 12345 Springfield, Germany` */
     QString toString() const;
 };

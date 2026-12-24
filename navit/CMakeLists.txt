@@ -54,6 +54,8 @@ add_library(
     core/nmea.h
     core/nmea.cpp
     core/plugin_registry.cpp
+    core/found_place.h
+    core/place_index.h
     core/region_package.h
     core/region_package.cpp
     core/position.h

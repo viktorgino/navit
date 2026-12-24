@@ -1,0 +1,224 @@
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include <QString>
+#include <QStringList>
+#include <QStringView>
+
+#include "core/geo_coord.h"
+#include "core/item_type.h"
+
+/**
+ * @file
+ * @brief What a map with an index of all its names offers, the plugin for the packages implements it
+ *
+ * It only looks things up. What the text of the user means, which questions are asked for it and which result is the
+ * best one is decided by who asks: that is the same for all maps, see core/found_place.h for its results.
+ */
+
+/** @brief Tells a search whether to go on: it can be canceled, and it can have a time limit */
+class SearchStop {
+   public:
+    using Clock = std::chrono::steady_clock;
+
+    /** Never stops */
+    SearchStop() = default;
+    /** @param canceled Is set by another thread. Has to exist as long as this and its copies, can be `nullptr`. */
+    explicit SearchStop(const std::atomic<bool> *canceled, Clock::time_point end = Clock::time_point::max())
+        : m_canceled(canceled), m_end(end) {}
+
+    /** @return The same, but with a time limit for the next step as well */
+    SearchStop within(std::chrono::milliseconds time) const {
+        return SearchStop(m_canceled, std::min(m_end, Clock::now() + time));
+    }
+
+    /** Nobody wants the result any more */
+    bool isCanceled() const { return m_canceled && *m_canceled; }
+    /** Return with what was found so far, because of one or the other. Look at this about once in a millisecond. */
+    bool isDue() const { return isCanceled() || (m_end != Clock::time_point::max() && Clock::now() >= m_end); }
+
+   private:
+    const std::atomic<bool> *m_canceled = nullptr;
+    Clock::time_point m_end = Clock::time_point::max();
+};
+
+/**
+ * @brief The towns, streets and points of interest of a map by their names and positions
+ *
+ * It belongs to the driver of its map, so who uses it has to keep the Map. The results are plain values, they stay
+ * valid.
+ *
+ * All functions can be called by several threads at the same time. They read from the disk, also has(), which may be
+ * the first one that opens the file: nothing of this is for the thread of the GUI or the core.
+ *
+ * **When a function is stopped** it returns what it has found so far. After isCanceled() the caller has to throw it
+ * away.
+ *
+ * **Errors** aren't told apart from "nothing found" by the results. If the data can't be read the index logs that once,
+ * finds nothing from then on, and failed() is true. So it is enough to ask for that at the end of a search.
+ *
+ * All texts come from the map. They can be long, and have HTML or line breaks.
+ */
+class PlaceIndex {
+   public:
+    PlaceIndex() = default;
+    PlaceIndex(const PlaceIndex &) = delete;
+    PlaceIndex &operator=(const PlaceIndex &) = delete;
+    virtual ~PlaceIndex() = default;
+
+    enum class Type {
+        Place,  /**< A town, a village, a district, but also an island or a farm */
+        Street, /**< All pieces with the same name in the same place. A long street has several rows. */
+        Poi,    /**< A point of interest */
+    };
+
+    /** @brief A place, street or point of interest. Everything but #id, #type and #position can be missing. */
+    struct Row {
+        /** Only one row of the index has it, whatever its type is. It must not be saved: another build of the map has
+         * other ones. */
+        qint64 id = 0;
+        Type type = Type::Place;
+        ItemType item;     /**< For the icon, `type_none` if there is none for the #tag */
+        QString tag;       /**< What it is, like `amenity=dentist` or `place=town`. Streets have none. */
+        QStringList names; /**< The one on its signs is the first, then the ones in other languages and older ones */
+        QString brand;     /**< Of a point of interest. It is found by this too, but it isn't its name. */
+        /* where a point of interest is, the street is the nearest one if its address isn't known */
+        QString street;
+        QString house_number;
+        /* what a row is in, never the row itself: a town has no #town */
+        QString district;
+        QString town; /**< Also a village. If it isn't in one, it is the closest one. */
+        QString county;
+        QString country;  /**< ISO 3166-1 alpha 2, see find_country() */
+        QString postcode; /**< Only if there is just one */
+        /** The names of all towns and counties that it can be found by, in all languages. To compare them with the
+         * words of the user, not to be shown. */
+        QStringList context;
+        GeoCoord position;        /**< Of a street it is on the street, near its middle */
+        bool has_numbers = false; /**< Whether houses() has something for the street */
+        qint64 osm = 0; /**< 4 * id + 0 for a node, 1 for a way, 2 for a relation of OpenStreetMap. 0 for streets. The
+                           same object can be in two maps. */
+
+        bool operator==(const Row &) const = default;
+    };
+    struct Rows {
+        std::vector<Row> rows;
+        /** `false` if there may be more, because of the limit, a stop or an error */
+        bool complete = true;
+    };
+
+    /** @brief Words that a row has to have, in its names or the ones of its towns and counties */
+    struct Query {
+        /**
+         * A row needs one alternative of each entry. They are in the form of normalised_words(). If one has several
+         * words with spaces between them, the row needs all of these.
+         *
+         * Nothing is found without any entry, or if one is empty.
+         */
+        std::vector<QStringList> words;
+        /** The user may still type the last word: each word that begins with an alternative of the last entry counts */
+        bool last_is_open = false;
+        std::optional<Type> type = {};
+        /** Only streets that belong to the place with this id. Also if it is only the town of their district, or the
+         * town in some of their addresses. */
+        std::optional<qint64> town = {};
+        /** Only what is close to it. How far that is is up to the index, but everything within about 10 km has to be
+         * there. It is for a second try if the first one wasn't complete. */
+        std::optional<GeoCoord> around = {};
+        int limit = 100;
+    };
+    /** @return For each type the most important ones first, for example cities before villages. How well the names fit
+     * doesn't matter. */
+    virtual Rows find(const Query &query, const SearchStop &stop) const = 0;
+
+    /** @brief What is around a position */
+    struct Nearest {
+        GeoCoord center;
+        double distance = 1000; /**< In meters */
+        /** `Place` or `Poi`. For streets there is streetsAround(). */
+        Type type = Type::Poi;
+        QStringList tags = {}; /**< Any of these, all if it is empty. See SearchCategory::tags */
+        int limit = 50;
+    };
+    /** @return The closest ones first */
+    virtual Rows nearest(const Nearest &query, const SearchStop &stop) const = 0;
+    /**
+     * @brief Get the streets that have a house around a position, to look for that house
+     *
+     * Streets without house numbers are never found.
+     *
+     * @param distance In meters
+     * @return All of them, in any order. There can also be some that are a bit further away.
+     */
+    virtual Rows streetsAround(const GeoCoord &center, double distance, const SearchStop &stop) const = 0;
+
+    /** @brief A house, or several ones with a number like `29-31` */
+    struct House {
+        qint64 street = 0; /**< The id of its street */
+        QString number;    /**< As in the map, also `12a` or `Flat 1;Flat 2` */
+        GeoCoord position;
+        QString postcode;
+        bool estimated = false; /**< Only the numbers at both ends of the row of houses are known */
+
+        bool operator==(const House &) const = default;
+    };
+    /**
+     * @param streets The ids of rows. Ask for all of them at once, others are ignored.
+     * @return The numbers of a street in their order. The streets are in the order of the parameter.
+     */
+    virtual std::vector<House> houses(std::span<const qint64> streets, const SearchStop &stop) const = 0;
+
+    /** @brief The middle of the addresses with a postcode */
+    struct Postcode {
+        QString name; /**< As it is written, like `CF10 1EP`. For several ones it is what they begin with. */
+        GeoCoord position;
+        QString district;
+        QString town;
+        QString county;
+    };
+    /**
+     * @brief Find a postcode, or the middle of all that begin the same
+     *
+     * @param code Capital letters and digits without a space
+     * @param length How long the whole code is. If it is longer than `code`, these are all codes with this length that
+     * begin with it: `SA1` with a length of 6 has `SA1 1AA`, but not `SA10 1AA`.
+     * @return Nothing if there is none. The caller can ask again for a shorter beginning, and call that approximate.
+     */
+    virtual std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const = 0;
+
+    /** @brief A property of a point of interest */
+    struct Detail {
+        qint64 poi = 0; /**< The id of its row */
+        QString key;    /**< As in OpenStreetMap, like `phone`, `opening_hours` or `socket:type2:output` */
+        QString value;  /**< As somebody has written it there. It isn't checked. */
+
+        bool operator==(const Detail &) const = default;
+    };
+    /** @param pois The ids of rows. Ask for all of them at once, others are ignored. */
+    virtual std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const = 0;
+
+    /**
+     * @brief Get all words of the index, to find the ones that are similar to a word with a typing error
+     *
+     * This takes long, so the caller should keep them. The words that the index only uses for itself are left out.
+     *
+     * @param found Is called for each word in alphabetical order, and with the number of rows that have it. The word
+     * only exists during the call.
+     * @return `false` if some are missing, because it was stopped or there was an error
+     */
+    virtual bool vocabulary(
+        const std::function<void(QStringView word, int rows)> &found, const SearchStop &stop) const = 0;
+
+    /** @brief Whether there is any point of interest with one of these tags. If not, the category isn't offered. */
+    virtual bool has(const QStringList &tags) const = 0;
+
+    /** @brief Whether the data couldn't be read, in this search or in another one. It stays like that. */
+    virtual bool failed() const = 0;
+};
