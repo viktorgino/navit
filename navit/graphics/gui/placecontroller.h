@@ -35,6 +35,9 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY addressChanged)
     Q_PROPERTY(QString kind READ kind NOTIFY addressChanged)
     Q_PROPERTY(QString where READ where NOTIFY addressChanged)
+    /** The maps are asked for the three texts above after the place was selected, because only its name was known. They
+     * don't have to know anything. */
+    Q_PROPERTY(bool describedLater READ isDescribedLater NOTIFY describedLaterChanged)
     /** From the vehicle in a straight line, like "3.4 km". Empty if nobody knows where it is. */
     Q_PROPERTY(QString distance READ distance NOTIFY distanceChanged)
     /** The most important details in one line, see detail_summary(). Empty if there are none, or not yet. */
@@ -59,6 +62,7 @@ class PlaceController : public QObject {
     QString title() const;
     QString kind() const;
     QString where() const;
+    bool isDescribedLater() const { return m_described_later; }
     QString distance() const { return m_distance; }
     QString summary() const { return m_summary; }
     QVariantList details() const { return m_details; }
@@ -95,6 +99,7 @@ class PlaceController : public QObject {
     void navitChanged();
     void placeChanged();
     void addressChanged();
+    void describedLaterChanged();
     void distanceChanged();
     void detailsChanged();
     void programsChanged();
@@ -109,6 +114,7 @@ class PlaceController : public QObject {
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 
     std::optional<FoundPlace> m_found; /**< What is known about the place */
+    bool m_described_later = false;
     SearchService m_details_service;
     QString m_summary;
     QVariantList m_details;
@@ -120,6 +126,7 @@ class PlaceController : public QObject {
 
     void updateDistance();
     void findDetails();
+    void setDescribedLater(bool is_later);
     void showDetails(const PlaceDetails &details);
     void findPrograms();
     void search();

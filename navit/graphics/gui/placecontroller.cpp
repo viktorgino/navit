@@ -69,6 +69,7 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
     m_distance_timer.start();
     if (m_searching) search();
     findDetails();
+    setDescribedLater(m_details_service.isRunning());
 }
 
 void PlaceController::describe(const FoundPlace &place) {
@@ -77,6 +78,11 @@ void PlaceController::describe(const FoundPlace &place) {
     m_found = place;
     emit addressChanged();
     findDetails();
+    setDescribedLater(place.kind == FoundPlace::Kind::Saved && m_details_service.isRunning());
+}
+
+void PlaceController::setDescribedLater(bool is_later) {
+    if (std::exchange(m_described_later, is_later) != is_later) emit describedLaterChanged();
 }
 
 /* All of these texts are from the map */
@@ -149,8 +155,11 @@ void PlaceController::showDetails(const PlaceDetails &details) {
         }
         return "";
     };
+    /* they can come twice, if the maps have changed in the last moment */
+    QVariantList all;
     for (const DetailLine &line : lines)
-        m_details << QVariantMap{{"kind", name_of(line.kind)}, {"text", line.text}, {"target", line.target}};
+        all << QVariantMap{{"kind", name_of(line.kind)}, {"text", line.text}, {"target", line.target}};
+    m_details = std::move(all);
     m_summary = detail_summary(tag, details.details);
     emit detailsChanged();
 }
@@ -195,6 +204,7 @@ void PlaceController::clear() {
     m_address.clear();
     m_found.reset();
     m_searching = false;
+    setDescribedLater(false);
     const bool had_details = !m_details.isEmpty();
     m_details.clear();
     m_summary.clear();

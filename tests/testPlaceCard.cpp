@@ -36,6 +36,24 @@ class OpenedAddresses : public QObject {
     const QStringList schemes{"http", "https", "tel", "file", "javascript", "mailto"};
 };
 
+/** Tells that there are other maps as soon as the first details are there */
+class MapsChange : public QObject {
+    Q_OBJECT
+
+    Navit &m_navit;
+
+   public:
+    MapsChange(Navit &navit, PlaceController &place) : m_navit(navit) {
+        connect(&place, SIGNAL(detailsChanged()), this, SLOT(change()));
+    }
+
+   public slots:
+    void change() {
+        disconnect(sender(), nullptr, this, nullptr);
+        emit m_navit.getSignals().mapsChanged();
+    }
+};
+
 class TestPlaceCard : public QObject {
     Q_OBJECT
 
@@ -44,22 +62,25 @@ class TestPlaceCard : public QObject {
     QQuickItem *m_layout = nullptr, *m_sheet = nullptr;
     PlaceController *m_place = nullptr;
     DrivingState *m_state = nullptr;
+    QObject *m_theme = nullptr;
     std::shared_ptr<SlowPlaceIndex> m_index;
     std::vector<Map> m_binfile;
 
     /** Where the places are, one below the other. 0.001 degrees are 111 m. */
     static GeoCoord position(int row) { return {.lat = 48.1 + 0.001 * row, .lng = 11.501}; }
-    enum Row { Shop = 1, Charger, CarPark, Empty, Long };
+    enum Row { Shop = 1, Charger, CarPark, Empty, Long, LongName, LongAddress, LongBoth, Odd };
+    static constexpr const char *long_name = "Llanfairpwllgwyngyll Community Pharmacy and Post Office";
 
     static std::shared_ptr<SlowPlaceIndex> places() {
         auto ret = std::make_shared<SlowPlaceIndex>();
-        const auto add = [&](Row row, const char *tag, const char *name, const QStringList &values) {
+        const auto add = [&](Row row, const char *tag, const char *name, const QStringList &values,
+                             const char *street = "Hafenweg", const char *town = "Alphastadt") {
             PlaceIndex::Row place;
             place.type = PlaceIndex::Type::Poi;
             place.tag = tag;
             place.names = {name};
-            place.street = "Hafenweg";
-            place.town = "Alphastadt";
+            place.street = street;
+            place.town = town;
             place.position = position(row);
             MemoryPlaceIndex::Entry &entry = ret->add(std::move(place));
             QCOMPARE(entry.row.id, qint64(row));
@@ -80,6 +101,13 @@ class TestPlaceCard : public QObject {
              "phone=" + QString("+49 89 123456789;").repeated(50),
              "website=https://" + QString("abcdefghi.").repeated(20) + "example/" + QString("path/").repeated(100),
              "fee=" + QString("a lot ").repeated(100), "wheelchair=limited", "capacity=20"});
+        const char *street = "Western Avenue Industrial Estate and Retail Park", *town = "Llanfairpwllgwyngyll";
+        add(LongName, "amenity=pharmacy", long_name, {"opening_hours=24/7"});
+        add(LongAddress, "shop=supermarket", "Tesco Extra", {"opening_hours=24/7"}, street, town);
+        add(LongBoth, "amenity=pharmacy", long_name, {"opening_hours=24/7"}, street, town);
+        /* these letters are often from another font with higher lines */
+        add(Odd, "shop=supermarket", "\u0e17\u0e35\u0e48 \u0645\u062d\u0645\u062f \u5317\u4eac", {"opening_hours=24/7"},
+            "\u0e17\u0e35\u0e48", "\u5317\u4eac");
         return ret;
     }
 
@@ -176,7 +204,8 @@ class TestPlaceCard : public QObject {
         m_sheet = m_gui.findItem("PlaceSheet");
         m_place = m_layout->findChild<PlaceController *>();
         m_state = m_layout->findChild<DrivingState *>();
-        QVERIFY(m_sheet && m_place && m_state);
+        m_theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
+        QVERIFY(m_sheet && m_place && m_state && m_theme);
         const MapCollection maps = m_navit->getMaps();
         m_binfile.assign(maps.all().begin(), maps.all().end());
     }
@@ -235,6 +264,89 @@ class TestPlaceCard : public QObject {
         QTRY_VERIFY(isShown("detailsArea"));
         QVERIFY(!isShown("placeDetails"));
         QVERIFY(findText("Fee"));
+    }
+
+    void nothingMoves_data() {
+        QTest::addColumn<int>("row");
+        QTest::addColumn<bool>("saved"); /**< A favourite in the results of the search */
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<double>("density");
+        const std::pair<QSize, double> sizes[] = {{{800, 480}, 5.2}, {{480, 800}, 5.2}, {{1280, 720}, 5.7}};
+        const auto add = [&](const char *name, Row row, std::size_t size, bool saved = false) {
+            QTest::addRow("%s %dx%d", name, sizes[size].first.width(), sizes[size].first.height())
+                << int(row) << saved << sizes[size].first << sizes[size].second;
+        };
+        for (const std::size_t size : {0, 1}) {
+            add("long name", LongName, size);
+            add("long address", LongAddress, size);
+            add("both", LongBoth, size);
+            add("favourite", LongBoth, size, true);
+        }
+        add("both", LongBoth, 2);
+        add("other letters", Odd, 0);
+    }
+    /** Whatever the map tells about the place, the card has the size from before. All of it is there when it is open.
+     */
+    void nothingMoves() {
+        QFETCH(int, row);
+        QFETCH(bool, saved);
+        QFETCH(QSize, size);
+        QFETCH(double, density);
+        const double usual = m_theme->property("density").toDouble();
+        const auto finished = qScopeGuard([&] {
+            m_theme->setProperty("density", usual);
+            m_gui.window->resize(800, 480);
+        });
+        m_theme->setProperty("density", density);
+        m_gui.window->resize(size);
+        QTRY_COMPARE(m_layout->size().toSize(), size);
+
+        m_index->may_go_on = false;
+        const PlaceIndex::Row &place = m_index->entries[row - 1].row;
+        QString label = place.names[0];
+        if (saved) label += ", Near " + place.street + ", " + place.town;
+        open(row, label);
+        if (saved) m_place->describe({.kind = FoundPlace::Kind::Saved, .name = label, .position = position(row)});
+        QTRY_VERIFY(m_index->waiting > 0);
+        const auto before = buttons();
+        QCOMPARE(before.size(), 4);
+        const QRectF sheet = rect(m_sheet);
+        m_index->may_go_on = true;
+        QTRY_VERIFY(isShown("detailsArea"));
+        QCOMPARE(buttons(), before);
+        QCOMPARE(rect(m_sheet), sheet);
+        /* nothing is behind the buttons or on top of each other */
+        double bottom = 0;
+        const double end = m_sheet->mapRectFromScene(before["Navigate"]).top();
+        for (const QQuickItem *text :
+             GuiFixture::findItems(m_sheet->findChild<QQuickItem *>("placeTexts"), "QQuickText")) {
+            if (!text->isVisible() || text->property("text").toString().isEmpty()) continue;
+            const QRectF area = text->mapRectToItem(m_sheet, text->boundingRect());
+            QVERIFY(area.top() >= bottom - 1);
+            bottom = area.bottom();
+        }
+        QVERIFY2(bottom <= end + 2, qPrintable(QString("%1 %2").arg(bottom).arg(end)));
+        QVERIFY(findText("24/7"));
+
+        tap(child("detailsArea"));
+        QTRY_VERIFY(isShown("placeDetails"));
+        const auto opened = buttons();
+        for (const char *name : {"Navigate", "Save", "Copy coordinates"}) QCOMPARE(opened[name], before[name]);
+        QVERIFY(QRectF(QPointF(), size).contains(rect(m_sheet)));
+        QVERIFY(findText(m_place->where()));
+        QCOMPARE(findText(m_place->where())->property("truncated").toBool(), false);
+        tap(child("detailsArea"));
+        QTRY_VERIFY(!isShown("placeDetails"));
+        QCOMPARE(buttons(), before);
+    }
+
+    /** The maps change in the moment when the details arrive, so they come twice */
+    void sameDetailsTwice() {
+        MapsChange maps_change(*m_navit, *m_place);
+        QSignalSpy changed(m_place, SIGNAL(detailsChanged()));
+        open(Shop, "Alpha Market");
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(m_place->details().size(), 4);
     }
 
     void withoutDetails_data() {
@@ -457,6 +569,14 @@ class TestPlaceCard : public QObject {
         m_gui.window->grabWindow();
         QVERIFY(window.contains(rect(m_sheet)));
         QVERIFY(m_gui.findButton("Open website"));
+        /* one can see that the address goes on */
+        QVERIFY(child("websitePage")->property("contentHeight").toDouble() > child("websitePage")->height());
+        QVERIFY(isShown("websiteScroll"));
+        const QRectF mark = rect(child("websiteScroll")), page = rect(child("websitePage"));
+        QVERIFY(page.contains(mark) && mark.width() >= 2 && mark.height() >= 10);
+        m_sheet->setProperty("website", "https://a.example");
+        m_gui.window->grabWindow();
+        QVERIFY(!isShown("websiteScroll"));
     }
 
     void inGerman() {

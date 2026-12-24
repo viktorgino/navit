@@ -10,7 +10,8 @@ import QtQuick.Layouts
  *
  * If the map has details like the opening hours, the most important ones are below the address. All of them are shown
  * after a tap on the text. They are often found after the sheet has opened, and then they get a line that was already
- * there. The sheet grows to the top, so the buttons below stay where they are.
+ * there. If also the address comes later, it is shortened until the user opens the sheet, so that it never grows by
+ * itself. It grows to the top, so the buttons below stay where they are.
  *
  * While driving there is only what can be used at a glance.
  */
@@ -33,6 +34,8 @@ Rectangle {
     property string website: ""
     readonly property bool hasDetails: place.details.length > 0 && !driving.reduced
     readonly property bool showsDetails: opened && hasDetails && !choosingStop
+    //* The texts have to fit into the space that there was before they were known
+    readonly property bool compact: place.describedLater && !showsDetails
     //* The place was found in a list, and there is a button to go back to it
     property bool canGoBack: false
     //* Index of the new stop among the destinations
@@ -187,9 +190,12 @@ Rectangle {
             Column {
                 id: texts
 
+                objectName: "placeTexts"
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
                 Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + positionLine.implicitHeight * 2
+                // some fonts have higher lines
+                Layout.maximumHeight: __root.compact ? Layout.minimumHeight : Infinity
 
                 Line {
                     readonly property string stop: __root.destinations[__root.stopPosition - 1] ?? ""
@@ -234,9 +240,11 @@ Rectangle {
 
                     // a point on the map is only its address
                     readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
+                    // there is no line for the address if the title needs two of them
+                    readonly property bool hasWhere: __root.compact && titleLine.lineCount > 1 && !__root.driving.reduced
 
                     visible: !__root.choosingStop && text !== ""
-                    text: [__root.place.kind, distance].filter((part) => {
+                    text: [__root.place.kind, distance, hasWhere ? __root.place.where : ""].filter((part) => {
                         return part !== "";
                     }).join(" \u00b7 ")
                 }
@@ -244,10 +252,10 @@ Rectangle {
                 Line {
                     id: whereLine
 
-                    visible: !__root.choosingStop && !__root.driving.reduced && text !== ""
-                    // instead of the second one of the title
+                    visible: !__root.choosingStop && !__root.driving.reduced && !kindLine.hasWhere && text !== ""
                     wrapMode: Text.Wrap
-                    maximumLineCount: titleLine.lineCount > 1 ? 1 : 2
+                    // the second one is instead of the second one of the title, all of it is only there if it is open
+                    maximumLineCount: __root.showsDetails ? 3 : (__root.compact || titleLine.lineCount > 1 ? 1 : 2)
                     text: __root.place.where
                 }
 
@@ -315,6 +323,8 @@ Rectangle {
 
         // The name of a website can be made to look like another one, so the user sees all of it before it is opened
         Flickable {
+            id: websitePage
+
             objectName: "websitePage"
             Layout.fillWidth: true
             Layout.preferredHeight: __root.middleHeight(address.height)
@@ -322,6 +332,11 @@ Rectangle {
             contentHeight: address.height
             boundsBehavior: Flickable.StopAtBounds
             clip: true
+
+            PlaceDetails.ScrollMark {
+                objectName: "websiteScroll"
+                view: websitePage
+            }
 
             PlainText {
                 id: address
