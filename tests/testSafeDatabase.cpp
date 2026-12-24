@@ -217,6 +217,14 @@ class TestSafeDatabase : public QObject {
         QCOMPARE(query.text(0), "new");
         QVERIFY(!query.next());
         QVERIFY(query.isComplete());
+        /* a list can be longer than all other texts */
+        for (const std::size_t limit : {std::size_t{1'000}, std::size_t{100'000}}) {
+            auto all = database->query("select term, doc from vocabulary", {}, {.text = limit});
+            std::size_t size = 0;
+            while (all.next()) size += static_cast<std::size_t>(all.text(0).size());
+            QCOMPARE(all.isComplete(), limit == 100'000);
+            QVERIFY(size < limit + 100);
+        }
     }
 
     void refuses_data() {

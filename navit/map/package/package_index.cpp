@@ -802,7 +802,11 @@ bool PackageIndex::vocabulary(const std::function<void(QStringView, int)> &found
     if (!database) return false;
     auto words = database->query(
         "select term, doc from vocabulary", stop,
-        {.rows = std::numeric_limits<int>::max(), .time = default_time_limit});
+        /* None of them is kept here, so only the time has a limit. A part of the list would be worse than none: what is
+         * missing would look like a typing error. */
+        {.rows = std::numeric_limits<int>::max(),
+         .time = default_time_limit,
+         .text = std::numeric_limits<std::size_t>::max()});
     while (words.next()) {
         const QString word = words.text(0);
         if (word.isEmpty() || word[0].category() == QChar::Other_PrivateUse) continue;

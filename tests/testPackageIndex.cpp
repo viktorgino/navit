@@ -22,6 +22,7 @@
 #include "core/search_service.h"
 #include "core/text_normaliser.h"
 #include "core/text_search.h"
+#include "core/vocabulary.h"
 #include "map/package/package_index.h"
 #include "map_fixture.h"
 #include "package_folder.h"
@@ -686,6 +687,24 @@ class TestPackageIndex : public QObject {
         QCOMPARE(rows["newport"], 11);
         QCOMPARE(rows["hauptstrasse"], 1);
         for (const QString &word : words) QCOMPARE(normalised_words(word), QStringList{word});
+    }
+
+    /** More than anything else that is read. Without the list there would be no correction, and with a part of it all
+     * words behind that would look like errors. */
+    void hugeVocabulary() {
+        const PackageIndex index(
+            write(
+                "words.sqlite",
+                "with recursive n(i) as (select 0 union all select i+1 from n where i<299999) "
+                "insert into words(rowid,text) select 4000002+4*(i/1000), group_concat(printf('%036d',i),' ') from n "
+                "group by i/1000;"),
+            no_limit);
+        const auto words = Vocabulary::read(index, SearchStop());
+        QVERIFY(words);
+        QVERIFY(!index.failed());
+        QVERIFY(words->memory() < 14'000'000);
+        QCOMPARE(words->count(u"newport", 5).whole, 11);
+        QCOMPARE(takeLog(), QStringList());
     }
 
     void has() {

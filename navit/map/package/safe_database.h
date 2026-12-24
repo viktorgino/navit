@@ -48,6 +48,8 @@ class SafeDatabase {
     struct Limits {
         int rows = 10000;
         std::chrono::milliseconds time{200};
+        /** All texts together, in bytes of the file */
+        std::size_t text = 8'000'000;
     };
     /**
      * @brief A question, its rows are read one after the other
@@ -87,6 +89,7 @@ class SafeDatabase {
         sqlite3_stmt *m_statement; /**< `nullptr` if there is no answer */
         SearchStop m_stop;
         int m_rows_left;
+        const std::size_t m_max_text_size;
         mutable std::size_t m_text_size = 0;
         bool m_complete = false;
     };
