@@ -13,6 +13,9 @@ Menu {
     signal itemClicked(var action)
 
     implicitWidth: Theme.textSize * 14
+    // a tap beside it only closes it
+    modal: true
+    dim: false
 
     Entry {
         id: setDestination

@@ -4,6 +4,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/geometry.h"
+#include "core/navigation.h"
 #include "core/router.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/routecontroller.h"
@@ -316,6 +317,66 @@ class TestDriving : public QObject {
         cancelRoute();
     }
 
+    /** The driver only chooses a place, everything else is for later */
+    void hasNoMenusWhileDriving() {
+        openSearch();
+        QQuickItem *list = m_gui.findItem("SearchPlacesList");
+        QVERIFY(list);
+        QObject *menu = nullptr;
+        for (QObject *object : list->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) menu = object;
+        }
+        QVERIFY(menu);
+        const auto button = [&] {
+            const QQuickItem *row = GuiFixture::findItems(list, "PlaceRow").value(0);
+            return row ? GuiFixture::findItems(const_cast<QQuickItem *>(row), "QQuickMouseArea").last() : nullptr;
+        };
+        clickWhenReady(button, "menu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        /* the vehicle starts while it is open */
+        drive();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!button()->isVisible());
+        QQuickItem *row = findText("Recent 12");
+        QVERIFY(row);
+        m_gui.click(row, Qt::RightButton);
+        QTest::qWait(50);
+        QVERIFY(!menu->property("visible").toBool());
+        QCOMPARE(m_gui.destinationCount(), 0);
+
+        /* a finger that stays on the entry for a moment too long has chosen it as well */
+        const QPoint finger = rect(row).center().toPoint();
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
+        QTest::qWait(1000);
+        QVERIFY(!menu->property("visible").toBool());
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
+        QCOMPARE(m_navit->get_route()->destinationDescription(0), "Recent 12");
+        cancelRoute();
+    }
+
+    /** The distances are the ones from the vehicle, which moves */
+    void updatesTheDistances() {
+        auto *controller = m_search->findChild<SearchController *>();
+        const NavitPlacesModel *recents = controller->recents();
+        const auto distance = [&] {
+            return recents->data(recents->index(0, 0), NavitPlacesModel::DistanceRole).toString();
+        };
+        openSearch();
+        QTRY_COMPARE(distance(), "200 m");
+        QVERIFY(m_navit->setVehicle("Evening")); /* it is closer */
+        const QStringList closer = {"160 m", "170 m", "180 m"};
+        QTRY_VERIFY_WITH_TIMEOUT(closer.contains(distance()), 10000);
+
+        Navigation *navigation = m_navit->get_navigation();
+        navigation->setImperial(true);
+        const QString feet = distance();
+        navigation->setImperial(false);
+        QVERIFY2(feet.startsWith('5') && feet.endsWith("0 ft"), qPrintable(feet));
+    }
+
     /** The list was somewhere else when the vehicle started */
     void beginsWithTheFirstEntry() {
         openSearch();
@@ -340,7 +401,7 @@ class TestDriving : public QObject {
         };
         const auto nearest_first = [&] {
             return std::ranges::is_sorted(
-                values(NavitSearchModel::DistanceRole), {}, [](const QVariant &value) { return value.toInt(); });
+                values(NavitSearchModel::MetersRole), {}, [](const QVariant &value) { return value.toInt(); });
         };
         typeTown("Al");
         if (QTest::currentTestFailed()) return;
@@ -525,7 +586,7 @@ class TestDriving : public QObject {
         QSignalSpy place(addresses(), SIGNAL(placeRequested(QPoint, QString)));
         addresses()->setSearchQuery("Alphaville");
         QTRY_COMPARE(addresses()->rowCount(), 1);
-        const QVariant distance = addresses()->data(addresses()->index(0, 0), NavitSearchModel::DistanceRole);
+        const QVariant distance = addresses()->data(addresses()->index(0, 0), NavitSearchModel::MetersRole);
         addresses()->viewResultOnMap(0);
         check_distance(distance, place.value(0).value(0).toPoint());
         if (QTest::currentTestFailed()) return;
@@ -534,7 +595,7 @@ class TestDriving : public QObject {
         clickButton("fuel-14.svg");
         QTRY_COMPARE(pois()->rowCount(), 1);
         check_distance(
-            pois()->data(pois()->index(0, 0), NavitPOIModel::DistanceRole),
+            pois()->data(pois()->index(0, 0), NavitPOIModel::MetersRole),
             pois()->data(pois()->index(0, 0), NavitPOIModel::CoordinatesRole).toPoint());
     }
 

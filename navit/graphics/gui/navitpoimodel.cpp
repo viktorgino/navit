@@ -1,5 +1,11 @@
 #include "navitpoimodel.h"
 
+#include <QFile>
+#include <QRegularExpression>
+#include <QUrl>
+
+#include "graphics.h"
+
 NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
     connect(&m_service, &SearchService::poisFound, this, &NavitPOIModel::addResults);
 }
@@ -15,8 +21,8 @@ void NavitPOIModel::setNavit(NavitController *navit) {
 }
 
 QHash<int, QByteArray> NavitPOIModel::roleNames() const {
-    return {{NameRole, "name"},          {TypeRole, "type"},       {DistanceRole, "distance"}, {IconRole, "icon"},
-            {CoordinatesRole, "coords"}, {AddressRole, "address"}, {LabelRole, "label"}};
+    return {{NameRole, "name"}, {TypeRole, "type"},          {DistanceRole, "distance"}, {MetersRole, "meters"},
+            {IconRole, "icon"}, {CoordinatesRole, "coords"}, {DetailRole, "detail"},     {LabelRole, "label"}};
 }
 
 QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
@@ -28,14 +34,16 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         case TypeRole:
             return QString::fromUtf8(poi.type.name());
         case DistanceRole:
+            return NavitHelper::distanceText(m_navit->getNavit(), poi.distance);
+        case MetersRole:
             return poi.distance;
         case IconRole: {
             Layout *layout = m_navit->getNavit().getCurrentLayout();
-            return layout ? NavitHelper::get_icon(*layout, poi.type, poi.icon) : QString();
+            return layout ? icon(*layout, poi) : QUrl();
         }
         case CoordinatesRole:
             return QPoint(poi.position.point.x, poi.position.point.y);
-        case AddressRole:
+        case DetailRole:
             return poi.address.toString();
         case LabelRole:
             return label(poi);
@@ -45,6 +53,14 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
 }
 
 int NavitPOIModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_pois.size(); }
+
+/** Empty if the file isn't there. The map only chooses one of the icons of Navit, it can't name other files. */
+QUrl NavitPOIModel::icon(Layout &layout, const PoiResult &poi) {
+    static const QRegularExpression path(R"([/\\:$])");
+    const QString custom = poi.icon.contains(path) ? QString() : poi.icon;
+    const QString file = Graphics::icon_path(NavitHelper::get_icon(layout, poi.type, custom));
+    return QFile::exists(file) ? QUrl::fromLocalFile(file) : QUrl();
+}
 
 QString NavitPOIModel::label(const PoiResult &poi) {
     const QString address = poi.address.toString();

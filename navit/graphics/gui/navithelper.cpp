@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/core_thread.h"
+#include "core/navigation.h"
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
@@ -14,6 +15,11 @@ std::optional<MapCoord> NavitHelper::vehiclePlace(NavitInterface &navit) {
     const std::optional<Point2i> point =
         from_geo(projection_mg, {.lat = vehicle.position.lat, .lng = vehicle.position.lng});
     return point ? std::optional(MapCoord{*point, projection_mg}) : std::nullopt;
+}
+
+QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
+    const Navigation *navigation = navit.get_navigation();
+    return Navigation::formatDistance(static_cast<int>(meters), navigation && navigation->isImperial());
 }
 
 void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {

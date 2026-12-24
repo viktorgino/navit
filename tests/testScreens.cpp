@@ -354,13 +354,19 @@ class TestScreens : public QObject {
         finishAnimations();
     }
 
-    /** The menu of an entry in the list of recent places or favourites */
+    /** The menu of an entry in the list of recent places or favourites, with the button at its end */
     void showPlaceMenu(const char *name, const QString &place) {
-        QQuickItem *text = findText(place);
-        QVERIFY(text);
-        click(text, Qt::RightButton);
+        QQuickItem *list = item("SearchPlacesList");
+        QVERIFY(list);
+        QQuickItem *button = nullptr;
+        for (QQuickItem *row : GuiFixture::findItems(list, "PlaceRow")) {
+            if (row->property("name").toString() == place)
+                button = GuiFixture::findItems(row, "QQuickMouseArea").last();
+        }
+        QVERIFY(button && button->isVisible());
+        click(button);
         show(name, overlay());
-        for (QObject *menu : text->parentItem()->findChildren<QObject *>()) {
+        for (QObject *menu : list->findChildren<QObject *>()) {
             if (!menu->inherits("QQuickMenu")) continue;
             QVERIFY(menu->property("opened").toBool());
             QVERIFY2(!menu->property("setPosition").toBool(), "This is only for developers");
@@ -712,7 +718,7 @@ class TestScreens : public QObject {
 
         QQuickItem *tabs = item("TabBar");
         QVERIFY(tabs);
-        showPlaceMenu("recents-menu", "Hafenweg 3, 80331 Alphastadt");
+        showPlaceMenu("recents-menu", "Hafenweg 3");
         if (QTest::currentTestFailed()) return;
         tabs->setProperty("currentIndex", 1);
         show("search-favourites", drawer);

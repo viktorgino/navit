@@ -19,10 +19,11 @@ class NavitPOIModel : public QAbstractListModel {
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1,
         TypeRole,
-        DistanceRole,
+        DistanceRole, /**< Like "3.4 km" */
+        MetersRole,
         IconRole,
         CoordinatesRole,
-        AddressRole,
+        DetailRole, /**< The address */
         LabelRole
     };
 
@@ -63,4 +64,5 @@ class NavitPOIModel : public QAbstractListModel {
     void addResults(const QList<PoiResult> &results);
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
     static QString label(const PoiResult &poi);
+    static QUrl icon(Layout &layout, const PoiResult &poi);
 };

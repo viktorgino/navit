@@ -163,6 +163,7 @@ set(NAVIT_GUI_QML_FILES
     MapPin.qml
     MapView2D.qml
     MenuDrawer.qml
+    PlaceRow.qml
     PlaceSheet.qml
     PlainText.qml
     POIs.qml
@@ -172,10 +173,9 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawer.qml
     SearchDrawerBreadcrumbs.qml
     SearchDrawerContextMenu.qml
-    SearchDrawerFavouritesList.qml
     SearchDrawerMain.qml
-    SearchDrawerRecentsList.qml
     SearchDrawerSearchResults.qml
+    SearchPlacesList.qml
     SpeedGauge.qml
     StreetLabel.qml
     Theme.qml

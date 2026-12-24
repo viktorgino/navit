@@ -661,6 +661,111 @@ class TestGui : public QObject {
         waitForTheDrawers();
     }
 
+    /** What else can be done with a recent place, also for somebody who has neither a mouse nor a keyboard */
+    void opensTheMenuOfAPlace_data() {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"button", "button, finger", "long press", "long press, finger", "right button"})
+            QTest::newRow(way) << way;
+    }
+    void opensTheMenuOfAPlace() {
+        QFETCH(QString, way);
+        const bool finger = way.endsWith("finger"), holds = way.startsWith("long press");
+        static QPointingDevice *const screen = QTest::createTouchDevice();
+        const auto touch = [&](QPointF position, int time) {
+            m_window->grabWindow(); /* what has changed gets its place with the next picture */
+            const QPoint p = position.toPoint();
+            if (finger)
+                QTest::touchEvent(m_window, screen).press(0, p);
+            else
+                QTest::mousePress(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
+            QTest::qWait(time);
+            if (finger)
+                QTest::touchEvent(m_window, screen).release(0, p);
+            else
+                QTest::mouseRelease(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
+        };
+        const auto middle = [](const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); };
+
+        BookmarksStore &store = m_navit->getBookmarks();
+        store.clearRecents();
+        for (const char *name : {"Zoo, Park Street 7, Alphastadt", "Museum", "Library, Alphastadt"})
+            store.addRecent({name, {48.1004, 11.502}});
+        m_layout->setState("searchDrawerOpen");
+        QTRY_COMPARE(findItem("SearchDrawer")->x(), 0);
+        QQuickItem *list = findItem("SearchPlacesList");
+        QTRY_COMPARE(GuiFixture::findItems(list, "PlaceRow").size(), 3);
+        QObject *menu = nullptr;
+        for (QObject *object : list->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) menu = object;
+        }
+        QVERIFY(menu);
+        const auto is_open = [&] { return menu->property("opened").toBool(); };
+        const auto row = [&](const QString &name) -> QQuickItem * {
+            for (QQuickItem *item : GuiFixture::findItems(list, "PlaceRow")) {
+                if (item->property("name").toString() == name) return item;
+            }
+            return nullptr;
+        };
+        const auto open = [&] {
+            QVERIFY(row("Museum"));
+            const QQuickItem *button = GuiFixture::findItems(row("Museum"), "QQuickMouseArea").last();
+            QVERIFY(button->width() >= 48 && button->height() >= 48);
+            touch(middle(way.startsWith("button") ? button : row("Museum")), holds ? 1000 : 0);
+            QTRY_VERIFY(is_open());
+        };
+
+        open();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(row("Museum")->property("selected").toBool());
+        /* what is beside it can't be touched, but this closes it */
+        const QPointF other = middle(row("Library"));
+        if (way == "right button") {
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, other.toPoint());
+        }
+        else {
+            touch(other, 0);
+        }
+        QTRY_VERIFY(!is_open());
+        QCOMPARE(m_gui.destinationCount(), 0);
+        QCOMPARE(store.recents().size(), 3);
+
+        open();
+        if (QTest::currentTestFailed()) return;
+        m_window->grabWindow(); /* the entries are at their places */
+        const QQuickItem *overlay = GuiFixture::findItems(m_window->contentItem(), "QQuickOverlay").value(0);
+        QVERIFY(overlay);
+        const QQuickItem *entry = nullptr;
+        for (const QQuickItem *item : GuiFixture::findItems(const_cast<QQuickItem *>(overlay), "QQuickMenuItem")) {
+            if (item->isVisible() && item->property("text").toString() == "Delete") entry = item;
+        }
+        QVERIFY(entry);
+        if (way == "right button")
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, middle(entry).toPoint());
+        else
+            touch(middle(entry), 0);
+        QTRY_COMPARE(store.recents().size(), 2);
+        QCOMPARE(store.recents()[0].label, "Library, Alphastadt");
+        QCOMPARE(store.recents()[1].label, "Zoo, Park Street 7, Alphastadt");
+        QTRY_VERIFY(!is_open());
+
+        /* a tap is still the way to the place */
+        QTRY_VERIFY(row("Zoo"));
+        QCOMPARE(row("Zoo")->property("detail").toString(), "Park Street 7, Alphastadt");
+        QTRY_VERIFY(!m_gui.isSettling());
+        if (way != "right button") {
+            touch(middle(row("Zoo")), 0);
+            QTRY_COMPARE(m_gui.destinationCount(), 1);
+            QCOMPARE(m_navit->get_route()->destinationDescription(0), "Zoo, Park Street 7, Alphastadt");
+            QTRY_COMPARE(m_layout->state(), "routeOverview");
+            m_navit->set_destination(nullptr, nullptr, 0);
+            QTRY_COMPARE(m_gui.destinationCount(), 0);
+        }
+        store.clearRecents();
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+    }
+
     /** The best position is suggested, and the user can change it */
     void addsAStop() {
         const QQuickItem *sheet = findItem("PlaceSheet");

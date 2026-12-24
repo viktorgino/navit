@@ -538,7 +538,8 @@ Item {
 
                         anchors.right: parent.right
                         icon: "assets/ionicons/md-more.svg"
-                        onClicked: contextMenu.popup()
+                        // a finger has no cursor
+                        onClicked: contextMenu.popup(addressMenu, 0, height)
 
                         SearchDrawerContextMenu {
                             id: contextMenu
@@ -606,7 +607,7 @@ Item {
 
                 }
             }
-            onItemRightClicked: (index) => {
+            onViewRequested: (index) => {
                 if (__root.state == "poiView")
                     searchController.pois.viewOnMap(index);
                 else

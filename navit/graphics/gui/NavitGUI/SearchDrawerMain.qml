@@ -55,29 +55,13 @@ Item {
 
         }
 
-        Loader {
-            anchors.fill: parent
-            anchors.margins: Theme.spacing
-            sourceComponent: tabBar.currentIndex === 1 ? favouritesList : recentsList
-        }
+        SearchPlacesList {
+            readonly property bool showsFavourites: tabBar.currentIndex === 1
 
-    }
-
-    Component {
-        id: recentsList
-
-        SearchDrawerRecentsList {
-            model: __root.controller.recents
-            reduced: __root.driving.reduced
-        }
-
-    }
-
-    Component {
-        id: favouritesList
-
-        SearchDrawerFavouritesList {
-            model: __root.controller.favourites
+            margin: Theme.spacing
+            model: showsFavourites ? __root.controller.favourites : __root.controller.recents
+            icon: showsFavourites ? "assets/ionicons/md-bookmark.svg" : "assets/ionicons/md-time.svg"
+            canAddBookmark: !showsFavourites
             reduced: __root.driving.reduced
         }
 

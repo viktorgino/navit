@@ -1,15 +1,36 @@
 #include "navitplacesmodel.h"
 
+#include <algorithm>
+#include <utility>
+
+#include "core/geometry.h"
 #include "navithelper.h"
 
 QHash<int, QByteArray> NavitPlacesModel::roleNames() const {
-    return {{LabelRole, "label"}, {CoordinatesRole, "coords"}};
+    return {
+        {LabelRole, "label"},   {CoordinatesRole, "coords"}, {NameRole, "name"},
+        {DetailRole, "detail"}, {DistanceRole, "distance"},
+    };
+}
+
+/** The end of the name in a label like "Zoo, Park Street 7, Town". There has to be a letter in it, so that a number of
+ * a house and the first half of a position aren't names. */
+static qsizetype name_length(const QString &label) {
+    const auto letter = std::ranges::find_if(label, [](QChar c) { return c.isLetter(); });
+    const qsizetype comma = label.indexOf(',', letter - label.begin());
+    return comma < 0 ? label.size() : comma;
 }
 
 QVariant NavitPlacesModel::data(const QModelIndex &index, int role) const {
     if (!isValid(index.row())) return {};
     if (role == LabelRole) return m_places[index.row()].label;
     if (role == CoordinatesRole) return coordinate(index.row());
+    if (role == DistanceRole) return distance(index.row());
+    if (role == NameRole || role == DetailRole) {
+        const QString &label = m_places[index.row()].label;
+        const qsizetype length = name_length(label);
+        return (role == NameRole ? label.left(length) : label.mid(length + 1)).trimmed();
+    }
     return {};
 }
 
@@ -27,7 +48,23 @@ void NavitPlacesModel::setNavit(NavitController *navit) {
 void NavitPlacesModel::update() {
     beginResetModel();
     m_places = store() ? read(*store()) : QList<SavedPlace>();
+    m_vehicle = m_navit ? NavitHelper::vehiclePlace(m_navit->getNavit()) : std::nullopt;
     endResetModel();
+}
+
+void NavitPlacesModel::updateDistances() {
+    if (!m_navit) return;
+    const std::optional<MapCoord> vehicle = NavitHelper::vehiclePlace(m_navit->getNavit());
+    if (std::exchange(m_vehicle, vehicle) != vehicle && !m_places.isEmpty())
+        emit dataChanged(index(0), index(m_places.size() - 1), {DistanceRole});
+}
+
+/** @return Nothing if there never was a position of the vehicle */
+QString NavitPlacesModel::distance(int index) const {
+    if (!m_vehicle) return {};
+    const QPoint c = coordinate(index);
+    return NavitHelper::distanceText(
+        m_navit->getNavit(), map_distance(m_vehicle->pro, m_vehicle->point, {c.x(), c.y()}));
 }
 
 QPoint NavitPlacesModel::coordinate(int index) const {

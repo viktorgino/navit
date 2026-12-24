@@ -327,6 +327,55 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(labels(favourites), QStringList{"Animals"});
     }
 
+    /** What all rows with places show */
+    void placesHaveNamesAndDistances() {
+        auto *navit = m_map->property("navit").value<NavitController *>();
+        BookmarksStore &store = navit->getNavit().getBookmarks();
+        const auto clear = [&] {
+            while (!store.favourites().isEmpty()) store.removeFavourite(0);
+        };
+        clear();
+        const auto finished = qScopeGuard([&] {
+            navit->getNavit().get_navigation()->setImperial(false);
+            clear();
+        });
+        const std::tuple<const char *, const char *, const char *> places[] = {
+            {"Zoo", "Zoo", ""},
+            {"Work, Ringallee 7, 80331 Alphastadt", "Work", "Ringallee 7, 80331 Alphastadt"},
+            {"Castle Street 12,Caerphilly", "Castle Street 12", "Caerphilly"},
+            {"51.88350, -3.43640", "51.88350, -3.43640", ""},
+            {"12, High Street, Cardiff", "12, High Street", "Cardiff"},
+            {"\u6771\u4eac, \u65e5\u672c", "\u6771\u4eac", "\u65e5\u672c"},
+            {"Home,", "Home", ""},
+        };
+        NavitFavouritesModel model;
+        for (const auto &[label, name, detail] : places) store.addFavourite({label, {51.5, 0.05}});
+        model.setNavit(navit);
+        QCOMPARE(model.rowCount(), int(std::size(places)));
+        const auto get = [](const QAbstractItemModel &m, int row, const char *role) {
+            return m.data(m.index(row, 0), m.roleNames().key(role)).toString();
+        };
+        for (int i = 0; i < model.rowCount(); i++) {
+            QCOMPARE(get(model, i, "name"), std::get<1>(places[i]));
+            QCOMPARE(get(model, i, "detail"), std::get<2>(places[i]));
+        }
+
+        /* there is no vehicle, see updatesTheDistances() in testDriving.cpp */
+        QCOMPARE(get(model, 0, "distance"), "");
+
+        NavitPOIModel pois;
+        pois.setNavit(navit);
+        QTRY_VERIFY(navit->mapCenter());
+        pois.search("poi_bank", 2000);
+        QTRY_COMPARE(pois.rowCount(), 1);
+        navit->getNavit().get_navigation()->setImperial(true);
+        const int meters = pois.data(pois.index(0, 0), NavitPOIModel::MetersRole).toInt();
+        QCOMPARE(get(pois, 0, "distance"), Navigation::formatDistance(meters, true));
+        navit->getNavit().get_navigation()->setImperial(false);
+        QCOMPARE(get(pois, 0, "distance"), Navigation::formatDistance(meters, false));
+        QVERIFY(get(pois, 0, "distance") != Navigation::formatDistance(meters, true));
+    }
+
     void findsAddressStepByStep() {
         auto *navit = m_map->property("navit").value<NavitController *>();
         NavitSearchModel model;
@@ -338,7 +387,8 @@ class TestGraphicsQt : public QObject {
         for (const char *text : {"G", "Ge", "Germ"}) model.setSearchQuery(text);
         QTRY_COMPARE(model.rowCount(), 1);
         QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::NameRole).toString(), "Germany");
-        QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::DistanceRole).toInt(), -1);
+        QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::MetersRole).toInt(), -1);
+        QCOMPARE(model.data(model.index(0, 0), NavitSearchModel::DistanceRole).toString(), "");
         model.viewResultOnMap(0); /* it has no position */
         model.select(0);
         QCOMPARE(model.property("country").toString(), "Germany");
