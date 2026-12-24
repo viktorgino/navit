@@ -34,6 +34,16 @@ QVariant NavitPlacesModel::data(const QModelIndex &index, int role) const {
     return {};
 }
 
+/** Which place is missing if everything else is the same. The user may delete several ones, and the list has to stay
+ * where it is meanwhile, which it doesn't do after a reset. */
+static std::optional<int> removed_index(const QList<SavedPlace> &before, const QList<SavedPlace> &after) {
+    if (before.size() != after.size() + 1) return std::nullopt;
+    const auto is_same = [](const SavedPlace &a, const SavedPlace &b) { return a.label == b.label && a.geo == b.geo; };
+    const auto [missing, next] = std::ranges::mismatch(before, after, is_same);
+    if (!std::ranges::equal(missing + 1, before.end(), next, after.end(), is_same)) return std::nullopt;
+    return static_cast<int>(missing - before.begin());
+}
+
 int NavitPlacesModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_places.size(); }
 
 void NavitPlacesModel::setNavit(NavitController *navit) {
@@ -46,8 +56,15 @@ void NavitPlacesModel::setNavit(NavitController *navit) {
 }
 
 void NavitPlacesModel::update() {
+    const QList<SavedPlace> places = store() ? read(*store()) : QList<SavedPlace>();
+    if (const std::optional<int> removed = removed_index(m_places, places)) {
+        beginRemoveRows({}, *removed, *removed);
+        m_places = places;
+        endRemoveRows();
+        return;
+    }
     beginResetModel();
-    m_places = store() ? read(*store()) : QList<SavedPlace>();
+    m_places = places;
     m_vehicle = m_navit ? NavitHelper::vehiclePlace(m_navit->getNavit()) : std::nullopt;
     endResetModel();
 }

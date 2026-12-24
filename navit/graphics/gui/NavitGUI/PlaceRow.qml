@@ -17,8 +17,10 @@ Rectangle {
     property color iconColor: Theme.foreground
     //* Of the button at the end of the row, there is none if this is empty
     property url buttonIcon
-    //* A long press and the right button of the mouse do something else than a tap
+    //* The right button of the mouse does something else than a tap
     property bool hasMenu: false
+    //* A long press does the same as the right button
+    property bool menuOnHold: hasMenu
     //* Its menu is open
     property bool selected: false
     //* The name needs all of the width, the distance is in the second line then
@@ -44,8 +46,8 @@ Rectangle {
         }
         onPressAndHold: (mouse) => {
             // it is still a tap otherwise
-            mouse.accepted = __root.hasMenu;
-            if (__root.hasMenu)
+            mouse.accepted = __root.menuOnHold;
+            if (__root.menuOnHold)
                 __root.menuRequested(Qt.point(mouse.x, mouse.y));
 
         }
@@ -65,11 +67,14 @@ Rectangle {
             color: __root.iconColor
         }
 
+        // Names can have line breaks. All of them begin at the same side as the icon, whatever their letters are.
         Column {
             Layout.fillWidth: true
 
             PlainText {
                 width: parent.width
+                horizontalAlignment: Text.AlignLeft
+                maximumLineCount: 1
                 elide: Text.ElideRight
                 text: __root.name
                 color: Theme.foreground
@@ -80,6 +85,8 @@ Rectangle {
             PlainText {
                 width: parent.width
                 visible: text !== ""
+                horizontalAlignment: Text.AlignLeft
+                maximumLineCount: 1
                 elide: Text.ElideRight
                 // the distance is never cut
                 text: __root.narrow ? [__root.distance, __root.detail].filter((part) => {

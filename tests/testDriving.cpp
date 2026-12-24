@@ -346,24 +346,29 @@ class TestDriving : public QObject {
         QVERIFY(!menu->property("visible").toBool());
         QCOMPARE(m_gui.destinationCount(), 0);
 
-        /* a finger that stays on the entry for a moment too long has chosen it as well */
+        /* a finger that stays on the entry for a moment too long has chosen it as well, the vehicle may be there at
+         * once */
+        QSignalSpy added(m_layout->findChild<RouteController *>(), SIGNAL(destinationAdded(QString, QPoint)));
         const QPoint finger = rect(row).center().toPoint();
         QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
         QTest::qWait(1000);
         QVERIFY(!menu->property("visible").toBool());
         QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);
-        QTRY_COMPARE(m_gui.destinationCount(), 1);
-        QCOMPARE(m_navit->get_route()->destinationDescription(0), "Recent 12");
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(added[0][0].toString(), "Recent 12");
         cancelRoute();
     }
 
     /** The distances are the ones from the vehicle, which moves */
     void updatesTheDistances() {
         auto *controller = m_search->findChild<SearchController *>();
-        const NavitPlacesModel *recents = controller->recents();
-        const auto distance = [&] {
-            return recents->data(recents->index(0, 0), NavitPlacesModel::DistanceRole).toString();
+        NavitPlacesModel *recents = controller->recents(), *favourites = controller->favourites();
+        const auto distance_of = [](const NavitPlacesModel *model) {
+            return model->data(model->index(0, 0), NavitPlacesModel::DistanceRole).toString();
         };
+        const auto distance = [&] { return distance_of(recents); };
+        favourites->updateDistances();
+        const QString before = distance_of(favourites);
         openSearch();
         QTRY_COMPARE(distance(), "200 m");
         QVERIFY(m_navit->setVehicle("Evening")); /* it is closer */
@@ -375,6 +380,13 @@ class TestDriving : public QObject {
         const QString feet = distance();
         navigation->setImperial(false);
         QVERIFY2(feet.startsWith('5') && feet.endsWith("0 ft"), qPrintable(feet));
+
+        /* only what can be seen was updated, and nobody waits for the other tab */
+        QVERIFY(!before.isEmpty());
+        QCOMPARE(distance_of(favourites), before);
+        clickText("Favourites");
+        QVERIFY2(distance_of(favourites) != before, qPrintable(before));
+        clickText("Recent");
     }
 
     /** The list was somewhere else when the vehicle started */
@@ -516,6 +528,50 @@ class TestDriving : public QObject {
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         QCOMPARE(addresses()->property("town").toString(), "");
         cancelRoute();
+    }
+
+    /** It would be in the way, because a touch beside it only closes it */
+    void closesTheMenuOfTheAddress() {
+        typeTown("Al");
+        if (QTest::currentTestFailed()) return;
+        clickText("Alphastadt");
+        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
+        QObject *menu = nullptr;
+        for (QObject *object : m_gui.findButton("md-more.svg")->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) menu = object;
+        }
+        QVERIFY(menu);
+        clickButton("md-more.svg");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        drive();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        clickButton("Navigate to Alphastadt");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        cancelRoute();
+    }
+
+    /** Nothing tells that something else could happen, only the right button of the mouse shows it on the map */
+    void slowTapChoosesAResult() {
+        typeTown("Al");
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findText("Alphastadt"));
+        waitForTheGuard();
+        m_gui.window->grabWindow();
+        const QPoint finger = rect(findText("Alphastadt")).center().toPoint();
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
+        QTest::qWait(1000);
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE(addresses()->property("town").toString(), "Alphastadt");
+
+        addresses()->reset();
+        typeTown("Al");
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findText("Alphastadt"));
+        m_gui.click(findText("Alphastadt"), Qt::RightButton);
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "closePlace"));
     }
 
     /** The start page only shows the text, a town that was selected would be a surprise later */

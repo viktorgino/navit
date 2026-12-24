@@ -544,6 +544,7 @@ Item {
                         SearchDrawerContextMenu {
                             id: contextMenu
 
+                            reduced: __root.driving.reduced
                             onItemClicked: (action) => {
                                 switch (action) {
                                 case "addBookmark":

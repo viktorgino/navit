@@ -10,7 +10,7 @@ Item {
     readonly property alias count: listView.count
 
     signal itemClicked(var index)
-    //* The user wants to see it on the map
+    //* The user wants to see it on the map, with the right button of the mouse
     signal viewRequested(var index)
 
     clip: true
@@ -30,6 +30,8 @@ Item {
             width: ListView.view.width
             iconColor: "transparent"
             hasMenu: !listView.reduced
+            // nothing tells the user about it, and a slow tap is still a tap
+            menuOnHold: false
             onClicked: __root.itemClicked(index)
             onMenuRequested: __root.viewRequested(index)
         }

@@ -9,8 +9,12 @@ GlanceList {
     property url icon
     property alias canAddBookmark: menu.addBookmark
 
-    // the driver has no use for it, and doesn't have to close it
-    onReducedChanged: menu.close()
+    // the other places have the distances from when they were shown the last time
+    onModelChanged: {
+        if (model)
+            model.updateDistances();
+
+    }
 
     // The vehicle moves. Every few seconds is enough, and it costs nothing as long as nobody sees it.
     Timer {
@@ -24,6 +28,10 @@ GlanceList {
     Connections {
         // the entry of the menu may be another place now
         function onModelReset() {
+            menu.close();
+        }
+
+        function onRowsRemoved() {
             menu.close();
         }
 
@@ -42,6 +50,7 @@ GlanceList {
 
         // it does nothing here
         view: false
+        reduced: __root.reduced
         onItemClicked: (action) => {
             switch (action) {
             case "addBookmark":

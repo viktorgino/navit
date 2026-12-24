@@ -71,6 +71,49 @@ class TestGui : public QObject {
 
     static struct pcoord place(double lat, double lng) { return GuiFixture::place(lat, lng); }
 
+    static QPointingDevice *touchScreen() {
+        static QPointingDevice *const screen = QTest::createTouchDevice();
+        return screen;
+    }
+
+    static QPointF middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); }
+
+    /** The search with the recent places, the last one is at the top */
+    QQuickItem *showRecents(const QStringList &names) {
+        BookmarksStore &store = m_navit->getBookmarks();
+        store.clearRecents();
+        for (const QString &name : names) store.addRecent({name, {48.1004, 11.502}});
+        m_layout->setState("searchDrawerOpen");
+        QQuickItem *list = findItem("SearchPlacesList");
+        [&] {
+            QTRY_COMPARE(findItem("SearchDrawer")->x(), 0);
+            QTRY_COMPARE(list->property("count").toInt(), names.size());
+            QTRY_VERIFY(!GuiFixture::findItems(list, "PlaceRow").isEmpty());
+        }();
+        return list;
+    }
+    void closeRecents() {
+        m_navit->getBookmarks().clearRecents();
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+    }
+
+    static QObject *findMenu(const QObject *parent) {
+        for (QObject *object : parent->findChildren<QObject *>()) {
+            if (object->inherits("QQuickMenu")) return object;
+        }
+        return nullptr;
+    }
+    const QQuickItem *findMenuEntry(const QString &text) const {
+        for (QQuickItem *overlay : GuiFixture::findItems(m_window->contentItem(), "QQuickOverlay")) {
+            for (const QQuickItem *item : GuiFixture::findItems(overlay, "QQuickMenuItem")) {
+                if (item->isVisible() && item->property("text").toString() == text) return item;
+            }
+        }
+        return nullptr;
+    }
+
     /** The types of the map in QML that everything has to work with */
     static void addViews() {
         QTest::addColumn<QByteArray>("view");
@@ -670,34 +713,25 @@ class TestGui : public QObject {
     void opensTheMenuOfAPlace() {
         QFETCH(QString, way);
         const bool finger = way.endsWith("finger"), holds = way.startsWith("long press");
-        static QPointingDevice *const screen = QTest::createTouchDevice();
         const auto touch = [&](QPointF position, int time) {
             m_window->grabWindow(); /* what has changed gets its place with the next picture */
             const QPoint p = position.toPoint();
             if (finger)
-                QTest::touchEvent(m_window, screen).press(0, p);
+                QTest::touchEvent(m_window, touchScreen()).press(0, p);
             else
                 QTest::mousePress(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
             QTest::qWait(time);
             if (finger)
-                QTest::touchEvent(m_window, screen).release(0, p);
+                QTest::touchEvent(m_window, touchScreen()).release(0, p);
             else
                 QTest::mouseRelease(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
         };
-        const auto middle = [](const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); };
 
-        BookmarksStore &store = m_navit->getBookmarks();
-        store.clearRecents();
-        for (const char *name : {"Zoo, Park Street 7, Alphastadt", "Museum", "Library, Alphastadt"})
-            store.addRecent({name, {48.1004, 11.502}});
-        m_layout->setState("searchDrawerOpen");
-        QTRY_COMPARE(findItem("SearchDrawer")->x(), 0);
-        QQuickItem *list = findItem("SearchPlacesList");
+        const BookmarksStore &store = m_navit->getBookmarks();
+        QQuickItem *list = showRecents({"Zoo, Park Street 7, Alphastadt", "Museum", "Library, Alphastadt"});
+        if (QTest::currentTestFailed()) return;
         QTRY_COMPARE(GuiFixture::findItems(list, "PlaceRow").size(), 3);
-        QObject *menu = nullptr;
-        for (QObject *object : list->findChildren<QObject *>()) {
-            if (object->inherits("QQuickMenu")) menu = object;
-        }
+        const QObject *menu = findMenu(list);
         QVERIFY(menu);
         const auto is_open = [&] { return menu->property("opened").toBool(); };
         const auto row = [&](const QString &name) -> QQuickItem * {
@@ -732,12 +766,7 @@ class TestGui : public QObject {
         open();
         if (QTest::currentTestFailed()) return;
         m_window->grabWindow(); /* the entries are at their places */
-        const QQuickItem *overlay = GuiFixture::findItems(m_window->contentItem(), "QQuickOverlay").value(0);
-        QVERIFY(overlay);
-        const QQuickItem *entry = nullptr;
-        for (const QQuickItem *item : GuiFixture::findItems(const_cast<QQuickItem *>(overlay), "QQuickMenuItem")) {
-            if (item->isVisible() && item->property("text").toString() == "Delete") entry = item;
-        }
+        const QQuickItem *entry = findMenuEntry("Delete");
         QVERIFY(entry);
         if (way == "right button")
             QTest::mouseClick(m_window, Qt::LeftButton, {}, middle(entry).toPoint());
@@ -760,10 +789,71 @@ class TestGui : public QObject {
             m_navit->set_destination(nullptr, nullptr, 0);
             QTRY_COMPARE(m_gui.destinationCount(), 0);
         }
-        store.clearRecents();
-        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
-        m_layout->setState("");
-        waitForTheDrawers();
+        closeRecents();
+    }
+
+    /** Somebody who deletes several places doesn't have to look for the next one each time */
+    void staysWhereSomethingWasDeleted() {
+        QStringList names;
+        for (int i = 10; i >= 1; i--) names << QString("Place %1").arg(i);
+        QQuickItem *list = showRecents(names);
+        if (QTest::currentTestFailed()) return;
+        const double row_height = GuiFixture::findItems(list, "PlaceRow")[0]->height();
+        const auto position = [&] {
+            return list->property("contentY").toDouble() - list->property("originY").toDouble();
+        };
+        list->setProperty("contentY", 2 * row_height);
+        for (const char *name : {"Place 4", "Place 5"}) {
+            m_window->grabWindow();
+            const QQuickItem *button = nullptr;
+            for (QQuickItem *row : GuiFixture::findItems(list, "PlaceRow")) {
+                if (row->property("name").toString() == name)
+                    button = GuiFixture::findItems(row, "QQuickMouseArea").last();
+            }
+            m_gui.click(button);
+            QTRY_VERIFY(findMenu(list)->property("opened").toBool());
+            m_gui.click(findMenuEntry("Delete"));
+            names.removeOne(name);
+            QTRY_COMPARE(m_navit->getBookmarks().recents().size(), names.size());
+            QTRY_VERIFY(!findMenu(list)->property("visible").toBool());
+            QCOMPARE(list->property("count").toInt(), names.size());
+            QTRY_COMPARE(position(), 2 * row_height);
+        }
+        /* the last one, so that the list has to move */
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        const double end = position();
+        m_navit->getBookmarks().removeRecent(names.size() - 1);
+        QTRY_COMPARE(position(), end - row_height);
+        closeRecents();
+    }
+
+    /** All rows look the same, whatever is in a name */
+    void showsOneLineForEachName() {
+        const QString hebrew =
+            QString::fromUtf8("\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df, \u05d7\u05d9\u05e4\u05d4");
+        for (const QSize size : {QSize(800, 480), QSize(480, 800)}) {
+            m_window->resize(size);
+            QTRY_COMPARE(m_layout->size().toSize(), size);
+            QQuickItem *list = showRecents({"Zoo\nSecond line\nThird line, Town\nmore", hebrew, "Museum, Town"});
+            if (QTest::currentTestFailed()) return;
+            m_window->grabWindow();
+            const QList<QQuickItem *> rows = GuiFixture::findItems(list, "PlaceRow");
+            QCOMPARE(rows.size(), 3);
+            for (QQuickItem *row : rows) {
+                const QList<QQuickItem *> texts = GuiFixture::findItems(row, "PlainText");
+                QVERIFY(texts.size() >= 2);
+                for (const QQuickItem *text : texts.mid(0, 2)) {
+                    const QByteArray name = text->property("text").toByteArray();
+                    QVERIFY2(text->property("lineCount").toInt() == 1, name);
+                    QVERIFY2(text->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft, name);
+                    const QRectF place = text->mapRectToItem(row, text->boundingRect());
+                    QVERIFY2(row->boundingRect().contains(place), name);
+                }
+            }
+            closeRecents();
+        }
+        m_window->resize(800, 480);
+        QTRY_COMPARE(m_layout->size().toSize(), QSize(800, 480));
     }
 
     /** The best position is suggested, and the user can change it */
