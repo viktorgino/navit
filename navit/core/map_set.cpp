@@ -250,6 +250,15 @@ std::vector<Map> MapCollection::maps(MapUse use) const {
     return ret;
 }
 
+QStringList MapCollection::regionsWithoutSearch() const {
+    QStringList ret;
+    for (const Map &map : m_maps) {
+        const RegionPackage *package = map.package();
+        if (package && package->lacks_search && map.isEnabled(MapUse::Search)) ret += package->name();
+    }
+    return ret;
+}
+
 std::vector<std::vector<Map>> MapCollection::streetSources() const {
     std::vector<std::vector<Map>> ret(1);
     for (Map &map : maps(MapUse::Streets)) {

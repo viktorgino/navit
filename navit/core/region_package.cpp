@@ -576,6 +576,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     if (Entries &all = entries[QStringLiteral("search")]; !all.empty()) {
         if (!use(QStringLiteral("search"), translate("search"), findSearch(all, dir, reader), package->search))
             return refusePart();
+        package->lacks_search = !package->search;
     }
     if (const QString name = QStringLiteral("routing");
         !use(name, translate("routes"), findRouting(entries[name], dir, reader, required[name]), package->routing))

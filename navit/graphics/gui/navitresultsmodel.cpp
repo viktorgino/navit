@@ -119,7 +119,8 @@ void NavitResultsModel::release() {
 
 /** Compared with the ones of the last search */
 bool NavitResultsModel::areOtherMaps(const std::vector<Map> &maps) const {
-    return !std::ranges::equal(maps, m_searched_maps, {}, &Map::id);
+    return !std::ranges::equal(maps, m_searched_maps, {}, &Map::id) ||
+           (m_navit && m_navit->getNavit().getMaps().regionsWithoutSearch() != m_failed_regions);
 }
 
 static std::optional<GeoCoord> geo_of(const std::optional<MapCoord> &place) {
@@ -156,6 +157,8 @@ TextRequest NavitResultsModel::request() {
         const auto isSame = [&](const SavedPlace &place) { return place.isAt(recent.geo); };
         if (std::none_of(ret.saved.cbegin(), ret.saved.cbegin() + m_favourites, isSame)) ret.saved += recent;
     }
+    m_failed_regions = navit.getMaps().regionsWithoutSearch();
+    ret.failed_regions = m_failed_regions;
     return ret;
 }
 

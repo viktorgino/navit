@@ -1121,6 +1121,7 @@ class Search {
             (has_failed ? ret.failed : ret.searched) += map.name;
             ret.is_complete = ret.is_complete && m_questions.isComplete(map);
         }
+        ret.failed += m_request.failed_regions;
         return ret;
     }
 

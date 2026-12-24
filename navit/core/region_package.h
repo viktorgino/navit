@@ -97,6 +97,8 @@ struct RegionPackage {
 
     Part tiles;
     std::optional<Search> search;
+    /** It should have the #search, but that can't be used. The reason is in the #problem. */
+    bool lacks_search = false;
     std::optional<Routing> routing;
     /** The parts that can't be used although they should be there, for the user. Empty if everything is all right. */
     QString problem;

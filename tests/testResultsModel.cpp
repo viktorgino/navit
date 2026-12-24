@@ -16,6 +16,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "index_map.h"
+#include "limited_map.h"
 
 using Kind = FoundPlace::Kind;
 
@@ -714,6 +715,29 @@ class TestResultsModel : public QObject {
         QTRY_VERIFY(!m_model->isAvailable());
         QTRY_COMPARE(m_finder->searches.size(), before + 2);
         QVERIFY(m_finder->searches.back().maps.empty());
+    }
+
+    /** Its index can't be opened, so it isn't one of the maps for the search. The user should see it nevertheless. */
+    void tellsWhichPackageCantBeSearched() {
+        const MapCollection maps = m_navit->getMaps();
+        const auto finished = qScopeGuard([&] { m_navit->setMaps(maps); });
+        const auto package = std::make_shared<RegionPackage>();
+        package->names = {{"en", "Brokenland"}};
+        package->lacks_search = true;
+        const Map good = maps.maps(MapUse::Search)[0];
+        const Map damaged(
+            std::make_shared<LimitedMap>(good, std::vector{MapUse::Display}), {.type = "package", .path = "damaged"},
+            package);
+        QVERIFY(!damaged.isActive(MapUse::Search));
+        m_navit->setMaps(MapCollection({good, damaged}));
+        find("tesco", shops({"Tesco"}));
+        QCOMPARE(m_finder->searches.back().maps, std::vector<MapId>{good.id()});
+        QCOMPARE(m_finder->searches.back().request.failed_regions, QStringList{"Brokenland"});
+        /* without it the line below the results would be wrong */
+        const std::size_t before = m_finder->searches.size();
+        m_navit->setMaps(MapCollection({good}));
+        QTRY_COMPARE(m_finder->searches.size(), before + 1);
+        QCOMPARE(m_finder->searches.back().request.failed_regions, QStringList());
     }
 
     void usesAnotherLanguageAndUnits() {
