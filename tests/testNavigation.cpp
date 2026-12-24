@@ -1204,6 +1204,49 @@ class TestNavigation : public QObject {
         QVERIFY2(waited <= count / 50, qPrintable(QString::number(waited)));
     }
 
+    /** A U-turn over the link between two carriageways, and another turn behind it. It is told as one turn, and the
+     * next one isn't told between its bends. */
+    void announcesATurnOverTwoCarriageways() {
+        const QByteArray road = "street_4_city";
+        const double width = 20;
+        bool isTogether = false;
+        for (double gap = 40; gap <= 260; gap += 10) {
+            const SyntheticMap m = openStreets(
+                "carriageways.txt", {{road, "Castle Street", {{-800, 0}, {0, 0}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{0, 0}, {500, 0}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{500, -width}, {0, -width}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{0, -width}, {-gap, -width}}, AF_ONEWAY},
+                                     {road, "Castle Street", {{-gap, -width}, {-800, -width}}, AF_ONEWAY},
+                                     {"street_1_city", "Westgate Street", {{0, 0}, {0, -width}}},
+                                     {"street_1_city", "Bridge Street", {{-gap, -width}, {-gap, -400}}}});
+            QVERIFY(m.map);
+            Router router;
+            router.setMaps(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            SimulatedDrive drive(router, nav);
+            nav.setRouter(&router);
+            router.setPosition(at(-790, 0), projection_mg, false);
+            router.setDestination({at(-gap, -380), projection_mg, {}}, false);
+            const std::vector<RouteManeuver> &maneuvers = router.result()->maneuvers;
+            QCOMPARE(maneuvers.size(), std::size_t(4));
+            QCOMPARE(maneuvers[1].action, ManeuverAction::UTurnRight);
+            const double begin = maneuvers[1].distanceTo, end = begin + maneuvers[1].lengthInside;
+            QVERIFY(std::abs(end - begin - width) <= 1);
+            drive.slowPlaces = {{begin, 15}, {end, 15}, {static_cast<double>(maneuvers[2].distanceTo), 22}};
+            drive.run();
+
+            const QString what = QStringLiteral("%1 m:\n").arg(gap) + texts(drive).join('\n');
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Make a U-turn")).size(), 1);
+            QCOMPARE(texts(drive).filter(QRegularExpression("^Turn left onto Bridge Street")).size(), 1);
+            QVERIFY2(texts(drive).filter("Westgate").isEmpty(), qPrintable(what));
+            isTogether |= texts(drive).contains("Make a U-turn. Then immediately turn left");
+            for (const SimulatedDrive::Prompt &prompt : drive.prompts)
+                QVERIFY2(prompt.driven <= begin || prompt.driven >= end - 1, qPrintable(what));
+        }
+        QVERIFY(isTogether);
+    }
+
     /** Where nothing happens for a long time, the driver hears that he is right */
     void tellsHowLongTheWayIs() {
         const SyntheticMap m = openStreets(
