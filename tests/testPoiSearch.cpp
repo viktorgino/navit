@@ -504,6 +504,17 @@ class TestPoiSearch : public QObject {
             progress);
         QCOMPARE(found, (QStringList{"Near", "East", "Far"}));
         QCOMPARE(before, 1);
+        /* they aren't read at all while the package has enough */
+        PoiRequest first_page = nearBorder(-4);
+        first_page.index_limit = 1;
+        Found page = search({package, other}, first_page);
+        QCOMPARE(page.names(), QStringList{"Near"});
+        QVERIFY(page.summary.has_more);
+        first_page.index_limit = 3;
+        first_page.more_of = page.summary.maps;
+        page = search({package, other}, first_page);
+        QCOMPARE(page.names(), (QStringList{"Near", "East", "Far"}));
+        QVERIFY(!page.summary.has_more);
         /* canceled at each point */
         for (int last = 1; last < 5; last++) {
             int count = 0;

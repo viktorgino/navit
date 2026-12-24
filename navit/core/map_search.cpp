@@ -260,7 +260,11 @@ class PoiSearch {
             show({results.begin(), results.begin() + static_cast<std::ptrdiff_t>(shown)});
             if (!m_progress()) return m_summary;
             results.erase(results.begin(), results.begin() + static_cast<std::ptrdiff_t>(shown));
-            if (!addOthers(results)) return m_summary;
+            /* they can wait until somebody has seen all of these */
+            if (shown == limit && limit > 0)
+                m_summary.has_more = true;
+            else if (!addOthers(results))
+                return m_summary;
         }
         const bool is_first = std::exchange(m_has_shown, false);
         if (results.size() > limit - shown) {
