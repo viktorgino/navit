@@ -45,6 +45,16 @@ std::optional<GeoCoord> toPosition(qint64 lat, qint64 lng) {
 }
 qint64 toUnits(double degrees) { return std::llround(degrees * 1e6); }
 
+/** @return The names in one that isn't the main one. OpenStreetMap has several of them with `;` in between, also the
+ * numbers of a road. */
+QStringList separateNames(const QString &names) {
+    QStringList ret;
+    for (const QString &name : names.split(u';')) {
+        if (!name.trimmed().isEmpty()) ret << name.trimmed();
+    }
+    return ret;
+}
+
 bool isOnEarth(const GeoCoord &position) { return std::abs(position.lat) <= 90 && std::abs(position.lng) <= 180; }
 
 #pragma region Statements
@@ -75,7 +85,7 @@ select 0, f.id, f.name, k.name, k.tag, f.osm, f.lat, f.lng, f.place, f.area, s.n
     h.street is not null
   from found f left join kind k on k.id = f.kind left join street s on s.id = f.street
   left join house h on f.id & 3 = 1 and h.street = f.id >> 2
-union all select 1, hit.id, n.name, n.lang, null, null, null, null, null, null, null, null, null, null
+union all select 1, hit.id, n.name, null, null, null, null, null, null, null, null, null, null, null
   from hit cross join name n on n.object = hit.id
 union all select 2, hit.id, d.value, null, null, d.key, null, null, null, null, null, null, null, null
   from hit cross join detail d on d.poi = hit.id >> 2 and d.key in (?1, ?2) where hit.id & 3 = 2
@@ -107,6 +117,7 @@ const std::string find_words = std::string(
 const std::string find_place = std::string("with recursive hit(id) as materialized (select ?3)") + read_hits;
 
 constexpr int cells_per_degree = 16;
+constexpr double meters_per_degree = 111195;
 /** The index of the points of interest has the cell and then the kind. Each cell on its own can use both of them, but
  * that is slow if most of the cells are empty. */
 enum class CellSearch { Ranges, EachOne };
@@ -286,12 +297,7 @@ class RowBuilder {
                 addRow(id, query);
                 break;
             case OtherName:
-                if (Entry *entry = find(id)) {
-                    /* a street can have several road numbers */
-                    const bool is_list = query.text(3) == QLatin1String("ref");
-                    const QString name = query.text(2);
-                    entry->row.names += is_list ? name.split(u';', Qt::SkipEmptyParts) : QStringList(name);
-                }
+                if (Entry *entry = find(id)) entry->row.names += separateNames(query.text(2));
                 break;
             case Property:
                 if (Entry *entry = find(id))
@@ -313,10 +319,10 @@ class RowBuilder {
                 break;
             }
             case TownName:
-                m_towns[id].names << query.text(2);
+                m_towns[id].names += separateNames(query.text(2));
                 break;
             case AreaName:
-                m_areas[id].names << query.text(2);
+                m_areas[id].names += separateNames(query.text(2));
                 break;
             default:
                 break;
@@ -570,21 +576,22 @@ PlaceIndex::Rows PackageIndex::nearest(const Nearest &query, const SearchStop &s
     if (!database || limit < 1) return {.rows = {}, .complete = false};
     const bool is_poi = query.type == Type::Poi;
     const QString tags = toList(query.tags);
+    const double most = std::min(query.distance, 180 * meters_per_degree); /* the other side of the earth */
     /* Most of the time there are enough of them close by. All that are further away would have to be compared. */
-    for (double distance = std::min(query.distance, 2000.);; distance = std::min(distance * 4, query.distance)) {
+    for (double distance = std::min(most, 2000.);; distance = std::min(distance * 4, most)) {
         const CellArea cells(query.center, distance, cells_per_degree);
         const bool each_cell = !query.tags.isEmpty() && cells.size() <= max_cells_and_kinds / query.tags.size();
         const std::string &pois = each_cell ? find_nearest_kinds : find_nearest_pois;
         auto rows = database->query(is_poi ? pois.c_str() : find_nearest_places.c_str(), stop, m_limits);
         cells.bindTo(rows);
-        const double units = std::min(distance / 111195, 180.) * 1e6;
+        const double units = distance / meters_per_degree * 1e6;
         rows.bind(9, tags).bind(10, toUnits(query.center.lat)).bind(11, toUnits(query.center.lng));
         rows.bind(12, toUnits(std::cos(query.center.lat * std::numbers::pi / 180)));
         rows.bind(13, std::llround(units * units)).bind(14, limit + 1);
         rows.bind(15, is_poi ? database.keys().access : 0);
         Rows ret = read(rows, database.keys());
         cut(ret, limit);
-        if (!ret.complete || distance >= query.distance) return ret;
+        if (!ret.complete || distance >= most) return ret;
     }
 }
 
@@ -609,6 +616,9 @@ void PackageIndex::forEach(
         if (hasType(id, type)) numbers.push_back(id >> 2);
     }
     if (numbers.empty()) return;
+    /* each one only once, also if they are in different questions */
+    std::ranges::sort(numbers);
+    numbers.erase(std::ranges::unique(numbers).begin(), numbers.end());
     const Connection database(*this, stop);
     if (!database) return;
     for (std::size_t first = 0; first < numbers.size(); first += ids_per_question) {

@@ -300,6 +300,24 @@ class TestPackageIndex : public QObject {
         QCOMPARE(lonely.context, QStringList());
     }
 
+    /** As somebody has written them into OpenStreetMap */
+    void separatesOtherNames() {
+        const PackageIndex index(
+            write(
+                "names.sqlite",
+                "insert into name values(5,'alt_name','Big Street; Old Street ;;'),(4,'loc_name','Port;Haven'),"
+                "(15,'cy','Gorllewin;Marc');update street set name='High;Street' where id=1;"),
+            no_limit);
+        const Row row = index.find(query("hauptstrasse"), SearchStop()).rows.at(0);
+        /* the one on the signs stays as it is */
+        QStringList names = row.names;
+        QCOMPARE(names.takeFirst(), "High;Street");
+        names.sort();
+        QCOMPARE(names, (QStringList{"A4", "B40", "Big Street", "Hauptstraße", "Old Street"}));
+        for (const char *name : {"Port", "Haven", "Gorllewin", "Marc"}) QVERIFY2(row.context.contains(name), name);
+        QVERIFY(row.context.filter(";").isEmpty());
+    }
+
     void readsPointsOfInterest() {
         const auto fuel = m_index->nearest({.center = {50.5, 8.5}, .distance = 5000, .tags = {"amenity=fuel"}}, {});
         QCOMPARE(ids(fuel), (QList<qint64>{poi(2), poi(1)}));
@@ -539,7 +557,8 @@ class TestPackageIndex : public QObject {
                 nearest({.center = {10, lng}, .distance = 5000, .tags = {"amenity=dentist", "amenity=fuel"}}),
                 QList<qint64>{poi(7)});
         /* the whole earth, with a pole in it */
-        QCOMPARE(nearest({.center = {89, 100}, .distance = 1e9, .type = Type::Place}).size(), 6);
+        for (const double distance : {1e9, double(INFINITY)})
+            QCOMPARE(nearest({.center = {89, 100}, .distance = distance, .type = Type::Place}).size(), 6);
 
         QCOMPARE(nearest({.center = center, .distance = 5000, .type = Type::Street}), QList<qint64>());
         QCOMPARE(nearest({.center = center, .distance = -1}), QList<qint64>());
@@ -591,6 +610,10 @@ class TestPackageIndex : public QObject {
             {poi(1), "brand", "Shell"},
             {poi(1), "operator", "Oil Ltd"}};
         QCOMPARE(m_index->details(pois, SearchStop()), expected);
+        /* a caller can have the same one from several searches, also so many that they need several questions */
+        std::vector<qint64> often;
+        for (int i = 0; i < 150; i++) often.insert(often.end(), pois.begin(), pois.end());
+        QCOMPARE(m_index->details(often, SearchStop()), expected);
     }
 
     void postcodes() {
