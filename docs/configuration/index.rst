@@ -62,6 +62,12 @@ Any number of maps can be used at the same time:
 * **data**: the file or the folder. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``. If several files match, only the first one is used. For packages it is the newest one of each region.
 * **enabled**: ``false`` if the map shouldn't be used. Maps can also be switched off in the menu.
 
+Search
+''''''
+Which words the search for places in map packages understands. Navit can't search in packages yet, so the files have no effect so far.
+
+.. include:: search.rst
+
 Layout
 ''''''
 Maps are displayed according to the rules defined in the layout. All aspects of the layout are configurable, from POI icons to colours for a particular type of highway.
