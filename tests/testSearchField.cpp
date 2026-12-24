@@ -582,6 +582,40 @@ class TestSearchField : public QObject {
         QCOMPARE(m_drawer->findChild<SearchController *>()->addresses()->property("searchQuery").toString(), "Ger");
     }
 
+    /** The keyboard would be in front of the route otherwise, and Enter would open a card there */
+    void releasesTheKeyboard() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QVERIFY(m_field->hasActiveFocus());
+        clickArrow("Neudorf 1");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_field->hasActiveFocus());
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        QCOMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+        clickButton("Back");
+
+        /* the same for a row while driving, the field can be used again when the vehicle stops */
+        click([&] { return m_field; }, "field");
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        drive();
+        clickRow("Neudorf 1");
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        park();
+        QCOMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(!m_field->hasActiveFocus());
+        clickButton("Back");
+
+        /* and for the list of a category, which has no field */
+        clickButton("md-arrow-back.svg");
+        click([&] { return m_field; }, "field");
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        clickButton("fuel-14.svg");
+        QCOMPARE(m_drawer->state(), "poiView");
+        QVERIFY(!m_field->hasActiveFocus());
+    }
+
     /** Only what was chosen in the list is taken back, and not the trip that was there before */
     void backKeepsTheLastTrip_data() {
         QTest::addColumn<bool>("started");
@@ -715,6 +749,24 @@ class TestSearchField : public QObject {
         }
     }
 
+    /** The one for the last letters comes when the user has already decided for something else */
+    void enterIsForgotten() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neu");
+        QTRY_VERIFY(findRow("Neudorf 2"));
+        QTest::qWait(300);
+        QQuickItem *row = findRow("Neudorf 2");
+        type("d");
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        /* before its results */
+        QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+        QCOMPARE(m_place->title(), "Neudorf 2");
+        QTest::qWait(400);
+        QCOMPARE(m_place->title(), "Neudorf 2");
+        QCOMPARE(m_results->text(), "neud");
+    }
+
     /** With only a binfile map nothing is new */
     void keepsTheSteps() {
         setMaps({}, true);
@@ -798,6 +850,18 @@ class TestSearchField : public QObject {
         QTRY_COMPARE(m_drawer->x(), 0);
         QTRY_VERIFY(findRow("Recent place"));
         QCOMPARE(m_field->property("text").toString(), "neud");
+        /* emptying it is the same as beginning to type */
+        click([&] { return m_drawer->findChild<QQuickItem *>("clearButton"); }, "clear");
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        QCOMPARE(m_drawer->state(), "textOpen");
+        QVERIFY(m_field->hasActiveFocus());
+        find("neud");
+        drive();
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        park();
+        clickBar(0);
+        QTRY_COMPARE(m_drawer->x(), 0);
         click([&] { return m_field; }, "field");
         QTRY_VERIFY(findRow("Neudorf 1"));
         /* the next destination ends it */

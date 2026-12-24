@@ -134,6 +134,9 @@ class NavitResultsModel : public QAbstractListModel {
     /** Show the route */
     void navigate(int id);
     void addStop(int id);
+    /** The user does something else after openBest(), so it doesn't wait for the results any more. The functions above
+     * do the same. */
+    void forgetBest() { m_opens_best = false; }
 
    signals:
     void navitChanged();

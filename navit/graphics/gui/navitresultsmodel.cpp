@@ -588,6 +588,7 @@ std::optional<NavitResultsModel::Row> NavitResultsModel::find(int id) const {
 }
 
 void NavitResultsModel::open(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row) return;
     if (row->place && m_reduced) {
@@ -617,6 +618,7 @@ void NavitResultsModel::openBest() {
 }
 
 void NavitResultsModel::navigate(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
     const std::optional<QPoint> point = point_of(row->place->position);
@@ -626,6 +628,7 @@ void NavitResultsModel::navigate(int id) {
 }
 
 void NavitResultsModel::addStop(int id) {
+    forgetBest();
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
     const std::optional<QPoint> point = point_of(row->place->position);

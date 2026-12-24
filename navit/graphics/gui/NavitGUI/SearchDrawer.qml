@@ -87,7 +87,10 @@ Item {
         }
         const results = searchController.results;
         results.text = text;
-        if (text === "") {
+        if (state === "") {
+            // it was closed with a text while driving
+            open();
+        } else if (text === "") {
             state = "textOpen";
             chooseSearch();
         } else {
@@ -105,6 +108,7 @@ Item {
 
     //* The other maps only have the search step by step, it begins with the same text
     function openSteps() {
+        searchController.results.forgetBest();
         searchController.addresses.reset();
         searchController.addresses.searchQuery = searchController.results.text;
         state = "searchOpen";
@@ -126,6 +130,9 @@ Item {
      * @param title what is searched, for the user
      */
     function searchPOIs(type, title) {
+        // there is no field
+        field.release();
+        searchController.results.forgetBest();
         poisTitle.text = title;
         searchController.pois.search(type);
         stackView.push(searchResultsComponents, {
@@ -287,6 +294,8 @@ Item {
         }
 
         function onAboutToNavigate() {
+            // the keyboard would be in front of the route
+            field.release();
             __root.aboutToNavigate();
         }
 
