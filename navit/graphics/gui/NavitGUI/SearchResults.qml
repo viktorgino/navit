@@ -254,9 +254,9 @@ Item {
                         onClicked: __root.results.search()
                     }
 
-                    // The user didn't want this, but there is nothing else
+                    // The user didn't want this, but there is nothing else. A driver can't type another text.
                     MessageButton {
-                        visible: __root.results.exact && __root.results.corrected && !__root.driving.reduced
+                        visible: __root.results.exact && __root.results.corrected
                         primary: true
                         text: __root.results.correctionTitle
                         onClicked: {

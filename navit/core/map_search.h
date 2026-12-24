@@ -84,8 +84,9 @@ struct PoiRequest {
     MapCoord center;
     double distance = 1000;            /**< In meters */
     std::optional<ItemType> type = {}; /**< All if it isn't set, and there are no #categories */
-    /** Instead of the #type: the places of all of these, see SearchCategory::id. If the #center is outside of all
-     * packages and the other maps have nothing there, the closest ones in a package are found. */
+    /** Instead of the #type: the places of all of these, see SearchCategory::id. The list belongs to the results for a
+     * text, which are only from packages. So if the #center is outside of all packages the closest places in one of
+     * them are found, and the other maps are only used if there are none. */
     QStringList categories = {};
     size_t limit = 200; /**< Leave out the ones that are further away */
 

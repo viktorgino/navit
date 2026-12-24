@@ -1061,6 +1061,15 @@ class TestScreens : public QObject {
         show_field("driving-failed");
         if (QTest::currentTestFailed()) return;
         state->setRestrictions({.enabled = false});
+        some.leaves_words_out = false;
+        answer("alphastadt landstrase", some);
+        results->searchExactly();
+        finder->answer({.searched = {"Sampleland"}});
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        show_field("driving-exact-nothing");
+        if (QTest::currentTestFailed()) return;
+        state->setRestrictions({.enabled = false});
         QVERIFY(QMetaObject::invokeMethod(drawer, "edit", QVariant("")));
         QCOMPARE(drawer->state(), "textOpen");
         state->setRestrictions({.passenger_override = true});

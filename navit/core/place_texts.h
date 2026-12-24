@@ -21,8 +21,10 @@ QString kind_title(const QString &tag);
  * @param id See SearchCategory::id
  * @return Empty if there is no text for it */
 QString category_title(const QString &id);
-/** @brief `Petrol stations near Tenby`, or `Petrol stations nearby`. Empty if there is no text for any of its ids. */
-QString category_title(const PlaceResults::Category &category);
+/** @brief `Petrol stations near Tenby`, or `Petrol stations nearby`
+ * @param is_around_map Without a place it is around what the map shows, and not around the vehicle
+ * @return Empty if there is no text for any of its ids */
+QString category_title(const PlaceResults::Category &category, bool is_around_map = false);
 /** @brief The kind of place that stands for a category, for its icon. Empty if the category isn't known. */
 QString category_tag(const QString &id);
 

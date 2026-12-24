@@ -415,19 +415,23 @@ PoiSummary search_pois(
     }
     /* the results of two sources in one list would have places twice */
     if (request.more_of != MapId::None) return ret;
-    bool is_empty = true;
-    const auto add = [&](PoiResult result) {
-        is_empty = false;
-        found(std::move(result));
-    };
-    ret.has_map = read_pois(maps.maps(MapUse::Search), request, types, add, progress, canceled);
-    /* The search for a text finds the ones on the other side of the border, too. Its list must not have less. */
-    if (tags.isEmpty() || request.categories.isEmpty() || !ret.failed.isEmpty()) return ret;
-    for (const Map &map : elsewhere) {
-        const SearchStop stop = SearchStop(canceled).within(request.index_time);
-        if (!is_empty || stop.isCanceled()) break;
-        const std::optional<PoiSummary> summary = search_index(map, request, center, tags, add, stop);
-        if (summary && !is_empty) return *summary;
+    /* The search for a text only knows packages, and finds the places on the other side of the border, too. The list
+     * behind its results must not have less. The other maps aren't searched that far, so they come after it. */
+    if (!tags.isEmpty() && !request.categories.isEmpty()) {
+        bool is_empty = true;
+        const auto add = [&](PoiResult result) {
+            is_empty = false;
+            found(std::move(result));
+        };
+        for (const Map &map : elsewhere) {
+            const SearchStop stop = SearchStop(canceled).within(request.index_time);
+            std::optional<PoiSummary> summary = search_index(map, request, center, tags, add, stop);
+            if (stop.isCanceled()) return ret;
+            if (!summary || is_empty) continue;
+            summary->failed = ret.failed;
+            return *summary;
+        }
     }
+    ret.has_map = read_pois(maps.maps(MapUse::Search), request, types, found, progress, canceled);
     return ret;
 }

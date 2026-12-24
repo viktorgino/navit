@@ -113,6 +113,7 @@ void QNavitQuick_2::tellCenter() {
     if (!m_navit || !m_view) return;
     const QPoint center = coordinateAt(m_view->width() / 2, m_view->height() / 2);
     m_navit->setMapCenter({{center.x(), center.y()}, m_view->pro()});
+    m_navit->setMapMoved(!m_followVehicle && !m_overview);
 }
 
 void QNavitQuick_2::onMapUpdated(qlonglong scale) {
@@ -215,6 +216,7 @@ void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
     if (followVehicle) m_overview = false;
     if (m_followVehicle != followVehicle) {
         m_followVehicle = followVehicle;
+        m_navit->setMapMoved(!followVehicle && !m_overview);
         if (!followVehicle)
             saveSettings();
         else
@@ -327,6 +329,7 @@ void QNavitQuick_2::setNavitController(NavitController *navit) {
         });
         connect(signal, &NavitSignals::followCursorChanged, this, [this](bool enabled) {
             m_followVehicle = enabled;
+            m_navit->setMapMoved(!enabled && !m_overview);
             emit propertiesChanged();
         });
         connect(signal, &NavitSignals::trackingChanged, this, [this](bool enabled) {

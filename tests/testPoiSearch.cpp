@@ -292,11 +292,24 @@ class TestPoiSearch : public QObject {
         found = search({map}, request);
         QCOMPARE(found.pois.size(), 5);
         QVERIFY(!found.summary.has_more);
-        /* a map of the place itself is better */
+        /* The results are only from the package, so this map can't replace them. It has a single one of its kind. */
         request = near(50.5, 9.9, "");
         request.categories = {"fuel"};
-        const Map here = textMap("here", "9.9000 50.5005 type=poi_fuel label=Here\n");
-        QCOMPARE(search({map, here}, request).names(), QStringList{"Here"});
+        const Map here =
+            textMap("here", "9.9000 50.5005 type=poi_fuel label=Here\n9.9000 50.5005 type=poi_bank label=Bank\n");
+        QCOMPARE(search({map, here}, request).pois.size(), 5);
+        QCOMPARE(search({map, here}, request).names(), search({map}, request).names());
+        request.categories = {"bank"};
+        QCOMPARE(search({map, here}, request).names(), QStringList{"Bank"});
+        request.categories = {"fuel"};
+        /* the package of the place itself can't be read */
+        const auto broken = petrolStations();
+        broken->is_broken = true;
+        const Map damaged = IndexedPackage::of(broken, {{{50, 9}, {51, 10}}}, "Westland");
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("can't be read from the package"));
+        found = search({damaged, map, here}, request);
+        QCOMPARE(found.pois.size(), 5);
+        QCOMPARE(found.summary.failed, "Westland");
         /* it isn't there for the buttons, they only have maps of the place */
         QVERIFY(!search({map}, near(50.5, 9.9)).summary.has_map);
         /* too far away */

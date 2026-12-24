@@ -73,6 +73,7 @@ void MapCameraController::setNavit(NavitController *navit) {
         m_director.setMode(core.isFollowingVehicle() ? CameraDirector::Mode::Cruise : CameraDirector::Mode::Free);
         m_orientation = core.getOrientation();
         m_tracking = core.isTracking();
+        navit->setMapMoved(!followVehicle());
         if (!followVehicle()) saveSettings();
         emit settingsChanged();
 
@@ -216,6 +217,7 @@ void MapCameraController::setFollowVehicle(bool follow) {
 void MapCameraController::setMode(CameraDirector::Mode mode) {
     const bool followed = followVehicle();
     m_director.setMode(mode);
+    if (m_navit) m_navit->setMapMoved(mode == CameraDirector::Mode::Free);
     if (mode != CameraDirector::Mode::Overview) m_target_center.reset();
     if (followVehicle()) m_held.reset();
     if (targetShift() != m_camera.shift) setAnimating(true);
