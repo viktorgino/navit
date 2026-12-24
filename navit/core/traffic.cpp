@@ -363,30 +363,41 @@ std::vector<TrafficService::Match> TrafficService::match(const TrafficLocation &
         if (location.direction != Direction::Forward) ret.push_back({*location.street, -1, 1.0, speed});
         return ret;
     }
+    /* The same event for each of them, because the next route can be on any. It only knows its own streets. */
+    for (const std::vector<Map> &maps : m_maps.streetSources()) {
+        if (!maps.empty()) std::ranges::move(match(location, maps), std::back_inserter(ret));
+    }
+    return ret;
+}
 
+/** Find the streets of an event that has no street of its own */
+std::vector<TrafficService::Match> TrafficService::match(
+    const TrafficLocation &location, const std::vector<Map> &maps) const {
+    using Direction = TrafficLocation::Direction;
+
+    std::vector<Match> ret;
     PointList line;
     for (const GeoCoord &geo : location.line) {
         const std::optional<Point2i> point = from_geo(projection_mg, geo);
         if (point && (line.empty() || line.back() != *point)) line.push_back(*point);
     }
     if (line.empty()) return {};
-    if (line.size() == 1) return matchPoint(line.front());
+    if (line.size() == 1) return matchPoint(line.front(), maps);
 
-    if (location.direction != Direction::Backward) ret = matchLine(line);
+    if (location.direction != Direction::Backward) ret = matchLine(line, maps);
     if (location.direction != Direction::Forward) {
         std::ranges::reverse(line);
-        std::ranges::move(matchLine(line), std::back_inserter(ret));
+        std::ranges::move(matchLine(line, maps), std::back_inserter(ret));
     }
     return ret;
 }
 
-std::vector<TrafficService::Match> TrafficService::matchPoint(Point2i point) const {
+std::vector<TrafficService::Match> TrafficService::matchPoint(Point2i point, const std::vector<Map> &maps) const {
     const VehicleProfile &profile = *m_router.profile();
     const Sample sample{point};
     const double tolerance = kPointTolerance * mercator_scale(point.y);
     double best = tolerance * tolerance;
-    const std::vector<Street> streets =
-        read_streets(m_maps.maps(MapUse::Route), profile, std::span(&sample, 1), kPointTolerance);
+    const std::vector<Street> streets = read_streets(maps, profile, std::span(&sample, 1), kPointTolerance);
     const Street *nearest = nullptr;
     for (const Street &street : streets) {
         if (!profile.allows(street.flags, true) && !profile.allows(street.flags, false)) continue;
@@ -400,7 +411,8 @@ std::vector<TrafficService::Match> TrafficService::matchPoint(Point2i point) con
 }
 
 /** Find the streets that are affected if the traffic moves along a line */
-std::vector<TrafficService::Match> TrafficService::matchLine(const PointList &line) const {
+std::vector<TrafficService::Match> TrafficService::matchLine(
+    const PointList &line, const std::vector<Map> &maps) const {
     struct Covered {
         Match match;
         double street_length = 0;
@@ -408,7 +420,6 @@ std::vector<TrafficService::Match> TrafficService::matchLine(const PointList &li
     };
 
     const VehicleProfile &profile = *m_router.profile();
-    const std::vector<Map> maps = m_maps.maps(MapUse::Route);
     const double line_length = polyline_length(projection_mg, line);
     const std::vector<Sample> samples = make_samples(line, line_length);
     if (samples.empty()) return {};

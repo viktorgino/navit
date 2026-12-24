@@ -184,11 +184,15 @@ class TestMap : public QObject {
     /** What a map has no data for can't be enabled either */
     void isOnlyUsedForWhatItHas() {
         const Map all = MapFixture::open("binfile", "search_test.bin");
-        Map drawn = LimitedMap::of(all, {MapUse::Display}), streets = LimitedMap::of(all, {MapUse::Route});
+        Map drawn = LimitedMap::of(all, {MapUse::Display}),
+            streets = LimitedMap::of(all, {MapUse::Route, MapUse::Streets});
         const MapCollection maps({drawn, streets, all});
         QCOMPARE(maps.maps(), (std::vector<Map>{drawn, all}));
         QCOMPARE(maps.maps(MapUse::Route), (std::vector<Map>{streets, all}));
         QCOMPARE(maps.maps(MapUse::Search), std::vector<Map>{all});
+        QCOMPARE(maps.maps(MapUse::Streets), maps.maps(MapUse::Route));
+        QCOMPARE(maps.streetSources(), (std::vector<std::vector<Map>>{{streets, all}}));
+        QCOMPARE(MapCollection({drawn}).streetSources(), std::vector<std::vector<Map>>(1));
         QCOMPARE(maps.maps(MapUse::Any).size(), size_t(3));
 
         drawn.setActive(true, MapUse::Route);
@@ -202,6 +206,10 @@ class TestMap : public QObject {
         QVERIFY(!streets.isEnabled() && !streets.isActive(MapUse::Route));
         streets.setActive(true);
         QVERIFY(streets.isEnabled() && streets.isActive(MapUse::Route));
+
+        /* the user has one switch for the route and the position */
+        streets.setActive(false, MapUse::Route);
+        QVERIFY(streets.isEnabled() && !streets.isActive(MapUse::Streets));
     }
 
     void findsAddress() {

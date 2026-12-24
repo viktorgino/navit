@@ -78,8 +78,9 @@ class NAVIT_CORE_EXPORT TrafficService : public QObject {
     bool m_waits_for_matches = false; /**< Some of the ones that are near are outdated */
 
     std::vector<Match> match(const TrafficLocation &location) const;
-    std::vector<Match> matchLine(const PointList &line) const;
-    std::vector<Match> matchPoint(Point2i point) const;
+    std::vector<Match> match(const TrafficLocation &location, const std::vector<Map> &maps) const;
+    std::vector<Match> matchLine(const PointList &line, const std::vector<Map> &maps) const;
+    std::vector<Match> matchPoint(Point2i point, const std::vector<Map> &maps) const;
     bool matchOutdated(bool onlyNear);
     void continueMatching();
     void applyToRouter();

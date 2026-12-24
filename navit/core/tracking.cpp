@@ -8,6 +8,7 @@
 
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/region_package.h"
 #include "core/router.h"
 
 #include "core/attribute_type.h"
@@ -79,6 +80,7 @@ void Tracking::setMaps(MapCollection maps) {
     m_maps = std::move(maps);
     /* the old streets are used until the next position, they don't need their map */
     m_linesLoaded = false;
+    m_activeMaps.clear();
 }
 
 void Tracking::setProfile(const VehicleProfile *profile) { m_profile = profile; }
@@ -111,6 +113,47 @@ std::span<const Point2i> Tracking::currentStreetCoords() const {
     return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
 }
 
+/** Whether other streets are needed: the vehicle has left the area of the last ones, or they may be from the wrong map
+ */
+bool Tracking::isOutdated(Point2i center) const {
+    if (!m_linesLoaded || map_distance(m_pro, m_lastUpdated, center) > 500.0) return true;
+#ifdef USE_ROUTING
+    if (m_router && m_router->result()->number != m_routeNumber) return true;
+#endif
+    /* the user can switch a map on or off at any time */
+    const auto isActive = [](const Map &map) { return map.isActive(MapUse::Streets); };
+    return std::ranges::count_if(m_maps.all(), isActive) != std::ssize(m_activeMaps) ||
+           !std::ranges::all_of(m_activeMaps, isActive);
+}
+
+/**
+ * The groups of maps that can have the streets around a position, beginning with the best one
+ *
+ * A street of the route can only be recognized in the maps of the route. Without a route a package is used in its area,
+ * because it has everything there.
+ */
+std::vector<std::vector<Map>> Tracking::streetSources(const GeoCoord &position) const {
+    std::vector<std::vector<Map>> ret = m_maps.streetSources();
+    if (ret.size() > 1) {
+        std::stable_partition(ret.begin(), ret.end(), [&](const std::vector<Map> &maps) {
+            return !maps.empty() && maps.front().package() && maps.front().package()->contains(position);
+        });
+    }
+#ifdef USE_ROUTING
+    if (m_router && ret.size() > 1) {
+        const std::shared_ptr<const RouteResult> route = m_router->result();
+        std::vector<Map> maps;
+        for (const Map &map : route->maps) {
+            /* it can be one that was replaced, or switched off */
+            if (Map streets = map.forUse(MapUse::Streets); streets && m_maps.contains(streets.id()))
+                maps.push_back(std::move(streets));
+        }
+        if (!route->segments.empty() && !maps.empty()) ret.insert(ret.begin(), std::move(maps));
+    }
+#endif
+    return ret;
+}
+
 void Tracking::reloadLines(Point2i center) {
     m_streets.clear();
     m_coordPool.clear();
@@ -118,8 +161,19 @@ void Tracking::reloadLines(Point2i center) {
     m_currStreetIndex.reset();
     m_linesLoaded = true;
     m_lastUpdated = center;
+    m_activeMaps = m_maps.maps(MapUse::Streets);
+#ifdef USE_ROUTING
+    m_routeNumber = m_router ? m_router->result()->number : 0;
+#endif
 
-    const std::vector<Map> maps = m_maps.maps(MapUse::Route);
+    /* the next ones are for places where the best one has nothing, for example beyond the border of a package */
+    for (const std::vector<Map> &maps : streetSources(to_geo(m_pro, center))) {
+        readStreets(maps, center);
+        if (!m_streets.empty()) return;
+    }
+}
+
+void Tracking::readStreets(const std::vector<Map> &maps, Point2i center) {
     if (maps.empty()) return;
 
     constexpr int kSearchRadius = 1000;
@@ -312,9 +366,7 @@ void Tracking::update(const VehicleFix &fix) {
     m_lastSeg[0] = m_currSeg[0];
     m_lastSeg[1] = m_currSeg[1];
 
-    if (!m_linesLoaded || map_distance(m_pro, m_lastUpdated, m_currIn) > 500.0) {
-        reloadLines(m_currIn);
-    }
+    if (isOutdated(m_currIn)) reloadLines(m_currIn);
 
     int minScore = INT_MAX / 2;
     std::optional<std::size_t> bestStreet;

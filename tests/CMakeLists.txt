@@ -101,6 +101,7 @@ if(NAVIT_ENABLE_VALHALLA)
                                                          ${CMAKE_SOURCE_DIR}/navit/routing/valhalla)
     target_compile_definitions(test_street_tiles PRIVATE NAVIT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     navit_add_test_run(test_street_tiles test_street_tiles)
+    navit_add_test(test_street_driver testStreetDriver.cpp ../navit/map/pmtiles/tile_address.cpp)
     # Protozero is partly under the Apache License 2.0, and Navit can't be combined with that. The library is checked
     # after it was built, this checks the files of Navit.
     add_test(NAME test_valhalla_headers

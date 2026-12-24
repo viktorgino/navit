@@ -67,6 +67,7 @@ class TestRegionPackage : public QObject {
 
     void readsTheDescription() {
         PackageFolder folder;
+        folder.set("parts.2.dataset", 14339399306);
         const MapOptions options = write(folder);
         const RegionPackageResult result = RegionPackage::open(options.path + '/', reader());
         QVERIFY2(result.package, qPrintable(result.error));

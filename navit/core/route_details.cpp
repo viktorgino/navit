@@ -42,8 +42,8 @@ void addNames(RouteResult &route, const std::atomic<bool> *canceled) {
         const ItemRef &ref = segments[i].item;
         if (ref.map != last) {
             last = ref.map;
-            const Map *map = find_map(route.maps, ref.map);
-            reader = map ? map->driver().read(std::nullopt) : nullptr;
+            const Map map = find_map(route.maps, ref.map);
+            reader = map ? map.driver().read(std::nullopt) : nullptr;
         }
         if (!reader || !reader->find({ref.id_hi, ref.id_lo})) continue;
         MapItem item(*reader);

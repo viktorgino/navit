@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/map_set.h"
+#include "core/plugin_registry.h"
 #include "map_fixture.h"
 #include "package_folder.h"
 #include "vector_map.h"
@@ -21,7 +22,8 @@
 /**
  * What ItemReader promises, the same tests for all drivers
  *
- * The textfile, the vector tiles and the package have the same items, the binfile has the ones of search_test.osm.
+ * The textfile, the vector tiles and the package have the same items, the binfile has the ones of search_test.osm. The
+ * streets in the data for routes are the ones of town.osm.
  */
 class TestMapDrivers : public QObject {
     Q_OBJECT
@@ -44,8 +46,10 @@ class TestMapDrivers : public QObject {
             Attribute attribute;
             for (std::size_t position = 0; reader.attribute(attr_any, position, attribute);)
                 ret.attributes.emplace_back(attribute.type, text(attribute));
-            std::size_t position = 0;
-            if (reader.attribute(attr_label, position, attribute)) ret.label = attribute.text();
+            for (const enum attr_type type : {attr_label, attr_street_name}) {
+                std::size_t position = 0;
+                if (ret.label.empty() && reader.attribute(type, position, attribute)) ret.label = attribute.text();
+            }
             return ret;
         }
         static std::string text(const Attribute &attribute) {
@@ -118,6 +122,13 @@ class TestMapDrivers : public QObject {
             {"textfile", m_dir.filePath("map.txt")},
             {"pmtiles", m_dir.filePath("map.pmtiles")},
             {"package", m_dir.filePath("package")}};
+        /* only if Navit is built with Valhalla */
+        if (!PluginRegistry::instance().add("routing_valhalla")) return;
+        PackageFolder town;
+        town.routing = PackageFolder::dataOf("town.tar");
+        town.describeFiles();
+        QVERIFY(town.write(m_dir.filePath("town")));
+        m_maps.emplace_back("streets of a package", m_dir.filePath("town"));
     }
 
     void addMaps() const {
@@ -128,7 +139,8 @@ class TestMapDrivers : public QObject {
     static Map openMap() {
         QFETCH(QByteArray, type);
         QFETCH(QString, path);
-        return MapFixture::open(type, path);
+        return type.startsWith("streets") ? MapFixture::open("package", path).forUse(MapUse::Streets)
+                                          : MapFixture::open(type, path);
     }
 
    private slots:

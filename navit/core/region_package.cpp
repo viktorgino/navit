@@ -419,6 +419,10 @@ bool RegionPackage::isCompleteAt(const CoordRect &square) const {
     return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, low, high); });
 }
 
+bool RegionPackage::contains(const GeoCoord &position) const {
+    return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, position, position); });
+}
+
 RegionPackageResult RegionPackage::open(const QString &folder, const RegionPackageReader &reader) {
     const QDir dir(QDir::cleanPath(folder));
     QJsonObject manifest;

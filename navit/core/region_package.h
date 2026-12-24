@@ -99,6 +99,8 @@ struct RegionPackage {
      * @param square In the projection of the tiles
      */
     bool isCompleteAt(const CoordRect &square) const;
+    /** @brief Whether a position is in the #area. It takes a while, so not for each picture. */
+    bool contains(const GeoCoord &position) const;
 
     /** @return The name in the first of these languages that it has, otherwise the English one */
     QString name(const QStringList &languages) const;

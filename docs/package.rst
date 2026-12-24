@@ -9,7 +9,7 @@ File                           Content
 ``manifest.json``              What the package is, and which files belong to it
 ``tiles.pmtiles``              The map for drawing, see `Vector tiles (PMTiles)`_. A package without it can't be used.
 ``search.sqlite``              An index for the search
-``routing.tar``                Data for the calculation of routes
+``routing.tar``                Data for the calculation of routes. Its streets are also used for the position.
 ============================== ===================================================================
 
 The path of the folder is enough, Navit finds the files in it:
@@ -25,10 +25,25 @@ The path of the folder is enough, Navit finds the files in it:
 
 The plugin ``map_pmtiles`` has to be in the list ``plugins``. The list of maps in the settings shows the name of the region.
 
-**For now a package is only drawn.** Navit checks whether the files for the search and the routes are there, but can't use
-them yet. For routes, the search and the name of the current street you also need a binfile of the same region. Then both
-are drawn on top of each other. If you only want to look at the package, switch the binfile off in the settings, or with
+**A package is drawn, and shows on which street you are.** Navit checks whether the file for the search is there, but can't
+use it yet, and doesn't calculate routes with a package either. For these you also need a binfile of the same region. Then
+both are drawn on top of each other. If you only want to use the package, switch the binfile off in the settings, or with
 ``"enabled": false`` in ``navit.json``. There are no routes and no search then.
+
+The current street
+~~~~~~~~~~~~~~~~~~
+The name of the current street, its speed limit and the traffic information need the streets of ``routing.tar``, and
+the plugin ``routing_valhalla`` in the list ``plugins``. That is only there if Navit was built with it, see
+`Routes with Valhalla`_. Without it a package is only drawn.
+
+If there are other maps too, the streets are only taken from one of them at the same time:
+
+* On the way to a destination it is the map of the route, because the route only knows its own streets.
+* Otherwise it is the package in whose ``area`` the vehicle is.
+* Outside of all packages it is the binfile, and if there is none any package that has something there.
+
+Navit chooses again every 500 m, when there is another route, and when a map is switched on or off. Traffic information
+is looked up in all of them.
 
 Several packages
 ~~~~~~~~~~~~~~~~
@@ -47,9 +62,10 @@ manifest, and the ones that end with ``.part`` or ``.old``, are left out then.
 
 If something is wrong
 ~~~~~~~~~~~~~~~~~~~~~
-If the search or the routes can't be used, the rest of the package still works. Without its tiles, or if the manifest is
-damaged, the package isn't used at all. Other maps are never affected. There is one message for each package in the log,
-and below the maps in the settings, for example "Wales, search: the file has the wrong size".
+If the search or the routes can't be used, the rest of the package still works, but without the routes there is no name of
+the current street either. Without its tiles, or if the manifest is damaged, the package isn't used at all. Other maps are
+never affected. There is one message for each package in the log, and below the maps in the settings, for example "Wales,
+search: the file has the wrong size".
 
 * **The file is missing**, or **has the wrong size**: copy or load the package again.
 * **This version of Navit is too old**: the package, or a part of it, was made for a later one.
