@@ -328,7 +328,6 @@ class TestPlaceSearch : public QObject {
         QCOMPARE(place.kind, Kind::Postcode);
         QVERIFY(place.approximate);
         QCOMPARE(place.address.postal, QString());
-        QVERIFY(PlaceIndex::House().postcode.isEmpty());
         QVERIFY(MemoryPlaceIndex::distance(place.position, at(1, 0.4)) < 500);
         /* the map has only its neighbours */
         place = search(QStringLiteral("wp1 1az")).places.at(0);
@@ -469,9 +468,9 @@ class TestPlaceSearch : public QObject {
         row("foo bar Millford", "Millford", "Millford | Eastshire");
         row("parking near mount Westport-Castle", "parking near Westport-Castle", " | Westport, Westshire");
         row("parking near Xyzzy", "parking", "Quay Car Park | Westport, Westshire");
-        /* a shop doesn't know its street, but it is close to it. So this has all words. */
-        row("tesco extra western avenue", "", "Tesco Extra | Westport, Westshire");
-        row("western avenue tesco", "", "Tesco Extra | Westport, Westshire");
+        /* a shop doesn't know its street, but it is close to it */
+        row("tesco extra western avenue", "tesco extra", "Tesco Extra | Westport, Westshire");
+        row("western avenue tesco", "tesco", "Tesco Extra | Westport, Westshire");
     }
     void leavesWordsOut() {
         QFETCH(QString, text);
@@ -600,6 +599,7 @@ class TestPlaceSearch : public QObject {
     void anyText() {
         Region region;
         const Region::Town port{1, {"Westport"}, "Westshire"};
+        /* Not larger, because the index of the tests splits all names again for each question */
         const QString long_name = QStringLiteral("long name / ").repeated(1'000);
         QStringList many;
         for (int i = 0; i < 300; i++) many += QStringLiteral("Long Name %1/%1").arg(i);

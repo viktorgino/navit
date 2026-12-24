@@ -738,9 +738,11 @@ class Search {
             };
             return candidate.named.type != Type::Poi || std::ranges::none_of(streets, isClose);
         });
-        const bool ret = !found.empty();
+        if (found.empty()) return false;
         add(std::move(found));
-        return ret;
+        /* That it is in this street is only assumed, so the user has to see it */
+        setLeftOut(where.words);
+        return true;
     }
 
     /* --- what the user gets */
