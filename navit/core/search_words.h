@@ -82,6 +82,9 @@ struct SearchWords {
 
     std::vector<PostcodePattern> postcodes;
 
+    /** How people call the countries besides their real names, by ISO 3166-1 alpha 2: "UK" and "Great Britain" */
+    QHash<QString, QStringList> country_names;
+
     /**
      * @brief What else the index can have for a word of the user: `st` can be `street` or `saint`, and the other way
      * round

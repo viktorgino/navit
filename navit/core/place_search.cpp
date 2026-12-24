@@ -194,6 +194,7 @@ class Search {
         }
         addSavedPlaces(tries.front());
         if (m_found.empty() && !m_request.exact) leaveWordsOut(tries.front());
+        m_questions.rateMaps();
         return m_questions.stop().isCanceled() ? PlaceResults() : results();
     }
 
@@ -255,13 +256,22 @@ class Search {
         std::vector<QueryReading> all = parse_query(m_request.text, m_words);
         if (m_text.size() == m_request.text.size()) return {std::move(all)};
         std::vector<QueryReading> ret = parse_query(m_text, m_words);
-        if (is_town) return {std::move(all), std::move(ret)};
-        /* "national museum wales" */
         const auto name = std::ranges::find_if(all, [](const QueryReading &reading) {
             return reading.kind == Kind::Name && !reading.leaves_words_out && !reading.postcode;
         });
+        if (is_town || (name != all.end() && isCalled(allWordsOf(*name)))) return {std::move(all), std::move(ret)};
+        /* "national museum wales" */
         if (name != all.end()) ret.push_back(*name);
         return {std::move(ret)};
+    }
+
+    /** @return Whether something has exactly this name: "Caffi Cymru" isn't just any café in Wales */
+    bool isCalled(const QueryWords &name) {
+        const NameMatcher matcher = matcherOf(name);
+        return std::ranges::any_of(rowsWith(name), [&](const MapRow &found) {
+            const NameMatch match = matcher.match(namesOf(found.row), found.row.context);
+            return match.is_all_in_name && match.similarity >= same_name;
+        });
     }
 
     /**
@@ -279,19 +289,27 @@ class Search {
         qsizetype longest = 0;
         for (const SearchedMap &map : m_maps) {
             for (const QString &name : map.region_names) {
-                names.push_back(normalised_words(name));
-                longest = std::max(longest, names.back().size());
+                QStringList words = normalised_words(name);
+                /* "12 a" is a house number, whatever the country is called */
+                if (words.size() == 1 && words.front().size() == 1) continue;
+                longest = std::max(longest, words.size());
+                names.push_back(std::move(words));
             }
         }
         while (true) {
             const std::vector<TextEnd> ends = endsOf(m_text, longest);
-            const auto region = std::ranges::find_if(ends, [&](const TextEnd &end) {
+            /* the longest one: "Great Britain" and not only "Britain" */
+            const auto region = std::find_if(ends.rbegin(), ends.rend(), [&](const TextEnd &end) {
                 return !end.words.isEmpty() && std::ranges::find(names, end.words) != names.end();
             });
-            if (region == ends.end()) return is_town;
+            if (region == ends.rend()) return is_town;
             const QStringView shorter = withoutNear(m_text.first(region->begin), m_words);
             const QStringList before = normalised_words(shorter);
-            if (before.isEmpty() || m_words.small_words.contains(before.last())) return is_town;
+            if (before.isEmpty()) return is_town;
+            /* "9 a, wales" is a house number again */
+            const bool is_number =
+                before.size() > 1 && before.last().size() == 1 && before[before.size() - 2][0].isDigit();
+            if (m_words.small_words.contains(before.last()) && !is_number) return is_town;
             m_text = shorter;
             is_town |= townOf({region->words}).has_value();
         }
@@ -504,7 +522,8 @@ class Search {
         std::set<const Candidate *> is_read;
         if (!m_questions.stop().isDue()) {
             for (const Candidate *street : with_numbers) {
-                if (!street->row->map->index->failed()) is_read.insert(street);
+                const SearchedMap &map = *street->row->map;
+                if (!map.index->failed() && m_questions.isComplete(map)) is_read.insert(street);
             }
         }
         for (Candidate &street : streets) {
@@ -1063,7 +1082,12 @@ class Search {
         if (!best.empty() && best.front().category >= 0)
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
         if (!best.empty()) ret.corrected_text = best.front().searched_text;
-        for (const SearchedMap &map : m_maps) (map.index->failed() ? ret.failed : ret.searched) += map.name;
+        ret.is_complete = !m_questions.stop().isDue();
+        for (const SearchedMap &map : m_maps) {
+            const bool has_failed = map.index->failed() || m_questions.isLeftOut(map);
+            (has_failed ? ret.failed : ret.searched) += map.name;
+            ret.is_complete = ret.is_complete && m_questions.isComplete(map);
+        }
         return ret;
     }
 

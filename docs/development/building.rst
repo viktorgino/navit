@@ -118,6 +118,20 @@ driver sees on the way, otherwise the tiles around the place from near to far:
 
     build/navit_tile_times --map wales.pmtiles --center 51.5135,-3.2280 --to 51.4700,-3.1500 --threads 4
 
+The program ``navit_search_quality`` tells how good the search for a text is: it tries the searches of a list in a real
+map package, and counts how often the right result is the first one, or among the first three or ten. It also shows how
+long they take. Run it after each change of the search, and for each region with another kind of address:
+
+.. code-block:: bash
+
+    build/navit_search_quality --package maps/gb-wls/2026110102-car tests/data/search/queries.tsv
+    build/navit_search_quality --package maps/gb-wls/2026110102-car --cold --read-delay 670 tests/data/search/queries.tsv
+
+The second one simulates an old SD card with nothing of the file in the memory. That isn't the same as a real board, which
+is also slower at everything else. ``--typing 40`` types 40 of the texts letter by letter, ``--minimum 95`` fails if fewer
+of the searches without a typing error are right, and ``--show-texts`` shows what was found instead. The words are the ones
+of the user and of the package: the list for Wales also has some in German, so ``LC_ALL=de_DE`` finds more of it.
+
 Options
 =======
 

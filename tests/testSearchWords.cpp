@@ -104,6 +104,10 @@ class TestSearchWords : public QObject {
         QVERIFY(words.always_open.contains("24 7"));
         QVERIFY(words.category_phrases.contains("b b"));
         QVERIFY(words.category_phrases.contains("ladesaule"));
+        QStringList names;
+        for (const QStringList &list : words.country_names) names += list;
+        QVERIFY(names.contains("uk") && names.contains("grossbritannien"));
+        for (const QString &name : std::as_const(names)) QCOMPARE(normalised_words(name).join(' '), name);
     }
 
     void severalLanguages() {

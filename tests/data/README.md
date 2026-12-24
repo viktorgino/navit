@@ -53,6 +53,14 @@
 - **normaliser_characters.txt:** For each 4096 characters of Unicode: how many of them don't just separate words, and a hash of what becomes of them. It is different if a version of Qt has other tables. A second version of the rules, in Python with the tables of Unicode 15.0, had the same result for all characters.
 - **The words are a part of the format of the packages.** If one of the files has to change, `normaliser_version` has to change too, and there have to be new packages.
 
+## `search/queries.tsv`
+
+- **License:** ODbL-1.0, © OpenStreetMap contributors. The names and positions are from an extract of Wales of 2026-11-01.
+- **Source:** Written for the plan of the search, partly by hand and partly taken from the data by chance and changed like people type. The addresses are the ones of shops and public places, nothing in it is about a person.
+- **Content:** 840 searches, one in each line: a number, the set (the 72 of `second` were written after the rules had been tuned with the others, which the program calls `first`), the group, the text, where the vehicle is, what has to be found (`place`, `street`, `house`, `poi`, `postcode`, `coordinate`, `category` or `any`), its names with `|` between them or the category, its position, how many meters away from it is still right, tags of OpenStreetMap if it has to have one of them, and a note.
+- **Purpose:** `navit_search_quality` tries them in a real map package, see docs/development/building.rst. No test uses them, because the package is too large for the repository.
+- **Another format**, for lists that somebody writes by hand: `group|text|latitude,longitude of the vehicle|what|name|latitude|longitude|meters`. What is found has to have the name as a regular expression, `*` is any. A category is written like `category:fuel`, and `none` means that nothing must be found.
+
 ## `search/schema.sql`
 
 - **License:** CC0-1.0

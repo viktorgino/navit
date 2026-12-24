@@ -90,6 +90,41 @@ PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, boo
     return ret;
 }
 
+template <class Question>
+std::invoke_result_t<Question, const PlaceIndex &, const SearchStop &> PlaceQuestions::ask(
+    const SearchedMap &map, Question question) {
+    State &state = m_states[static_cast<std::size_t>(&map - m_maps.data())];
+    if (m_stop.isDue() || state.is_left_out) return {};
+    const bool has_others = std::ranges::any_of(m_maps, [&](const SearchedMap &other) {
+        return &other != &map && !stateOf(other).is_left_out && !other.index->failed();
+    });
+    const SearchStop stop = has_others ? m_stop.within(m_stop.left() / 2) : m_stop;
+    const auto start = SearchStop::Clock::now();
+    auto ret = question(*map.index, stop);
+    if (m_stop.isCanceled()) return ret;
+    state.was_asked = true;
+    if (!stop.isDue()) return ret;
+    state.was_stopped = true;
+    /* Near the end of the time there isn't enough for anybody, that says nothing about this map. But a second slow one,
+     * which only has a quarter of the time, has to be noticed. */
+    if (SearchStop::Clock::now() - start >= m_time / 5) {
+        state.is_slow = true;
+        state.is_left_out = has_others;
+    }
+    return ret;
+}
+
+void PlaceQuestions::rateMaps() const {
+    if (m_stop.isCanceled()) return;
+    for (const SearchedMap &map : m_maps) {
+        const State &state = stateOf(map);
+        if (state.is_slow)
+            map.index->rate(false);
+        else if (state.was_asked && !state.was_stopped)
+            map.index->rate(true);
+    }
+}
+
 PlaceQuestions::Found &PlaceQuestions::everywhere(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type) {
     const auto same = std::ranges::find_if(
         m_found, [&](const Found &found) { return found.type == type && found.question == question; });
@@ -98,13 +133,13 @@ PlaceQuestions::Found &PlaceQuestions::everywhere(const PlaceQuestion &question,
     for (const SearchedMap &map : m_maps) {
         PlaceIndex::Query query{.words = question.words, .type = type};
         /** @return Whether there may be more */
-        const auto ask = [&] {
-            if (m_stop.isDue()) return false;
-            PlaceIndex::Rows found = map.index->find(query, m_stop);
+        const auto hasMore = [&] {
+            PlaceIndex::Rows found =
+                ask(map, [&](const PlaceIndex &index, const SearchStop &stop) { return index.find(query, stop); });
             add(ret.rows, map, std::move(found.rows));
             return !found.complete;
         };
-        if (!ask()) continue;
+        if (!hasMore()) continue;
         if (std::ranges::any_of(ret.rows, [&](const MapRow &found) { return isInTown(found.row, question.joined); })) {
             /* All streets and shops of Bridgend have the word that was made of "bridge end". Without it there is still
              * place for what is really called like this. The first one is the word of the user. */
@@ -113,7 +148,7 @@ PlaceQuestions::Found &PlaceQuestions::everywhere(const PlaceQuestion &question,
                 alternatives.erase(
                     std::remove_if(alternatives.begin() + 1, alternatives.end(), isJoined), alternatives.end());
             }
-            if (!ask()) continue;
+            if (!hasMore()) continue;
         }
         ret.incomplete.emplace_back(&map, std::move(query));
     }
@@ -129,7 +164,8 @@ const MapRows &PlaceQuestions::find(
     MapRows &ret = found.around.emplace_back(center, found.rows).second;
     for (auto &[map, query] : found.incomplete) {
         query.around = center;
-        if (!m_stop.isDue()) add(ret, *map, map->index->find(query, m_stop).rows);
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.find(query, stop); };
+        add(ret, *map, ask(*map, find).rows);
     }
     return ret;
 }
@@ -137,7 +173,8 @@ const MapRows &PlaceQuestions::find(
 const MapRows &PlaceQuestions::nearest(const PlaceIndex::Nearest &query) {
     MapRows &ret = m_around.emplace_back();
     for (const SearchedMap &map : m_maps) {
-        if (!m_stop.isDue()) add(ret, map, map.index->nearest(query, m_stop).rows);
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.nearest(query, stop); };
+        add(ret, map, ask(map, find).rows);
     }
     std::ranges::stable_sort(
         ret, {}, [&](const MapRow &found) { return meters_between(query.center, found.row.position); });
@@ -148,7 +185,10 @@ const MapRows &PlaceQuestions::nearest(const PlaceIndex::Nearest &query) {
 const MapRows &PlaceQuestions::streetsAround(const GeoCoord &center, double distance) {
     MapRows &ret = m_around.emplace_back();
     for (const SearchedMap &map : m_maps) {
-        if (!m_stop.isDue()) add(ret, map, map.index->streetsAround(center, distance, m_stop).rows);
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) {
+            return index.streetsAround(center, distance, stop);
+        };
+        add(ret, map, ask(map, find).rows);
     }
     return ret;
 }
@@ -163,8 +203,9 @@ std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<cons
             ids.push_back(streets[i]->row.id);
             numbers[streets[i]->row.id] = i;
         }
-        if (ids.empty() || m_stop.isDue()) continue;
-        for (PlaceIndex::House &house : map.index->houses(ids, m_stop)) {
+        if (ids.empty()) continue;
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.houses(ids, stop); };
+        for (PlaceIndex::House &house : ask(map, find)) {
             const auto street = numbers.find(house.street);
             if (street != numbers.end()) ret.push_back({street->second, std::move(house)});
         }
@@ -174,8 +215,10 @@ std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<cons
 
 std::optional<PlaceIndex::Postcode> PlaceQuestions::postcode(const QString &code, int length) {
     for (const SearchedMap &map : m_maps) {
-        if (m_stop.isDue()) break;
-        if (auto found = map.index->postcode(code, length, m_stop)) return found;
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) {
+            return index.postcode(code, length, stop);
+        };
+        if (auto found = ask(map, find)) return found;
     }
     return std::nullopt;
 }

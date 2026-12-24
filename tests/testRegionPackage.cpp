@@ -117,6 +117,26 @@ class TestRegionPackage : public QObject {
         QCOMPARE(name({}), "Testland");
     }
 
+    /** For the words and the postcodes of the search. Something wrong in them is no reason to refuse the map. */
+    void knowsLanguagesAndCountries() {
+        PackageFolder folder;
+        const auto codesOf = [&] {
+            const RegionPackageResult result = read(folder);
+            return result.package ? result.package->languages + result.package->countries : QStringList{"refused"};
+        };
+        QCOMPARE(codesOf(), QStringList());
+        folder.set("languages", QJsonArray{"en", "pt-BR", "en"}).set("countries", QJsonArray{"GB", "IE"});
+        QCOMPARE(codesOf(), (QStringList{"en", "pt-BR", "GB", "IE"}));
+        folder.set("languages", QJsonArray{"../en", 3, QString(100, 'a'), "cy", ""}).set("countries", "GB");
+        QCOMPARE(codesOf(), QStringList{"cy"});
+        folder.set("countries", QJsonArray{"gb", "GBR", "", QJsonArray{"GB"}});
+        QCOMPARE(codesOf(), QStringList{"cy"});
+        QJsonArray many;
+        for (int i = 0; i < 5000; i++) many.append(QString("l%1").arg(i));
+        folder.set("languages", many);
+        QCOMPARE(codesOf().size(), 50);
+    }
+
     /** What was added later isn't in the way */
     void readsNewerMinorVersions() {
         PackageFolder folder;

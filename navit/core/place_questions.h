@@ -3,6 +3,7 @@
 #include <deque>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -50,12 +51,22 @@ using MapRows = std::vector<MapRow>;
  *
  * The answers stay where they are until the end of the search. Several readings of a text often have the same words,
  * find() only asks for these once. For another center it only asks again if there was more than the maps have returned.
+ *
+ * The maps are asked one after the other. So that a slow one doesn't leave the others without any time, a question can
+ * only take half of the time that is left. A map that is too slow isn't asked again.
  */
 class PlaceQuestions {
    public:
-    PlaceQuestions(std::span<const SearchedMap> maps, const SearchStop &stop) : m_maps(maps), m_stop(stop) {}
+    PlaceQuestions(std::span<const SearchedMap> maps, const SearchStop &stop)
+        : m_maps(maps), m_stop(stop), m_time(stop.left()), m_states(maps.size()) {}
 
     const SearchStop &stop() const { return m_stop; }
+    /** Whether a map had enough time for all of its answers. Otherwise something can be missing in them. */
+    bool isComplete(const SearchedMap &map) const { return !stateOf(map).was_stopped; }
+    /** Whether a map was so slow that the search goes on without it */
+    bool isLeftOut(const SearchedMap &map) const { return stateOf(map).is_left_out; }
+    /** Tell the maps whether they were fast enough, at the end of the search */
+    void rateMaps() const;
 
     /** @return The most important rows with the words. If there are too many, also the ones that are close. */
     const MapRows &find(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type, const GeoCoord &center);
@@ -85,8 +96,29 @@ class PlaceQuestions {
     };
     Found &everywhere(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type);
 
+    /** @brief How fast a map was in this search */
+    struct State {
+        bool was_asked = false;
+        bool was_stopped = false; /**< A question had not enough time */
+        bool is_slow = false;     /**< That was its own fault, and not the one of all the questions before */
+        bool is_left_out = false;
+    };
+    const State &stateOf(const SearchedMap &map) const {
+        return m_states[static_cast<std::size_t>(&map - m_maps.data())];
+    }
+    /**
+     * @brief Ask one of the #m_maps
+     * @param question Gets the index and when to stop
+     * @return Its answer, an empty one if there is no time for the question
+     */
+    template <class Question>
+    std::invoke_result_t<Question, const PlaceIndex &, const SearchStop &> ask(
+        const SearchedMap &map, Question question);
+
     const std::span<const SearchedMap> m_maps;
     const SearchStop &m_stop;
+    const SearchStop::Clock::duration m_time; /**< For the whole search */
+    std::vector<State> m_states;              /**< In the order of the #m_maps */
     std::deque<Found> m_found;
     std::deque<MapRows> m_around;
 };

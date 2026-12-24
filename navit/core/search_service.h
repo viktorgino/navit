@@ -9,14 +9,20 @@
 #include <QObject>
 #include <QThreadPool>
 
+#include "core/found_place.h"
 #include "core/map_search.h"
 #include "navit_core_export.h"
+
+class TextSearch;
 
 /**
  * @brief Searches in the background
  *
  * There is only one search at a time, starting another one cancels it. The signals are emitted by the thread that this
  * belongs to, and never for a search that was canceled. The maps are kept until the search has stopped.
+ *
+ * No function waits for a search, only the destructor does. That takes some milliseconds, or as long as the disk needs
+ * for a single block.
  */
 class NAVIT_CORE_EXPORT SearchService : public QObject {
     Q_OBJECT
@@ -30,6 +36,23 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     void searchPois(std::vector<Map> maps, PoiRequest request);
     /** Get the address of a place, see find_address() */
     void findAddress(std::vector<Map> maps, MapCoord place);
+    /**
+     * @brief Find what a text means, see find_places()
+     *
+     * There is one placesFound() for it with everything, unless another search or cancel() comes first. That is also so
+     * if there is no map with an index: a text can have coordinates.
+     *
+     * @param maps See MapCollection::maps(MapUse::Search). The ones without an index of all names are ignored.
+     */
+    void searchText(std::vector<Map> maps, TextRequest request);
+    /**
+     * @brief Open the maps and read what the first searchText() needs, so that this one is faster
+     *
+     * It is for the moment when the user is about to type. The search does it as well, but it can take seconds if the
+     * disk is slow and nothing of the maps is in the memory. finished() is emitted at the end. What was read isn't lost
+     * if a search or cancel() comes earlier.
+     */
+    void prepareText(std::vector<Map> maps);
     void cancel();
     bool isRunning() const { return m_canceled != nullptr; }
 
@@ -39,6 +62,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     void poisFound(const QList<PoiResult> &results);
     /** The only result of findAddress(), everything is empty if nothing is known about the place */
     void addressFound(const Address &address);
+    /** The only result of searchText(), also if nothing was found */
+    void placesFound(const PlaceResults &results);
     void finished();
 
    private:
@@ -46,6 +71,7 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
 
     QThreadPool m_pool;
     Canceled m_canceled; /**< Of the current search, `nullptr` if there is none */
+    const std::shared_ptr<TextSearch> m_text_search;
 
     template <class Result, class Search, class Found>
     void start(Search search, Found found);

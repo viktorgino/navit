@@ -112,7 +112,11 @@ a signature.
 
 The file for the search is only opened by the first search. If something in it can't be read then, or later, there is one
 message in the log, and this package isn't searched any more until Navit starts again. It is still drawn and has routes.
-What you search for is never in the log.
+If the disk is only too slow, like an old SD card that is busy with something else, Navit tries it again after 2 seconds.
+That is so if the file can't be opened within 2 seconds, or after three searches one after the other that had to wait too
+long for it. Each of these breaks is twice as long as the one before, up to 2 minutes. If everything goes well for ten
+times as long, the next one is short again. A slow package can take at most half of the time of a search, the rest is for
+the other ones. What you search for is never in the log.
 
 Don't change the files of a package while Navit uses it. A new build belongs into a folder of its own.
 
@@ -127,6 +131,10 @@ Field                          Meaning
 ``version``                    ``1.0``. Any 1.x is read, but no other major version.
 ``region``                     An id like ``gb-wls``, with small letters, digits and ``-``. All builds have the same one.
 ``name``                       Its name by language, like ``{"en": "Wales", "cy": "Cymru"}``. ``en`` has to be there.
+``languages``                  The languages that names in the package have, like ``["en", "cy"]``. The search uses its
+                               words for them. Can be left out.
+``countries``                  Codes like ``["GB"]``, for the postcodes and because people write the country behind an
+                               address. Can be left out.
 ``build``                      The date of the data and two more digits, like ``2026110101``
 ``min_navit``                  The oldest version of Navit that can use it, like ``0.6.0``
 ``edge``                       ``complete`` or ``cut``, see above

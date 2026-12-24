@@ -30,6 +30,9 @@ constexpr const char *private_access =
 constexpr int max_postcodes = 100'000;
 /** Some streets have more, but not all that are asked for at once */
 constexpr std::size_t max_houses_per_street = 500;
+/** For the tables that are read before the first search. The largest regions have more than an old SD card can read in
+ * this time, and the memory of the system is also needed for the map. */
+constexpr std::chrono::seconds max_time_to_read_ahead(3);
 /** Between the texts of a list in a parameter */
 constexpr QChar separator(0x1f);
 
@@ -444,7 +447,7 @@ class PackageIndex::Connection {
             if (takeKept() || !m_keep_trying) return;
             if (!m_known) {
                 Keys keys;
-                std::shared_ptr<SafeDatabase> database = index.open(stop, keys);
+                std::shared_ptr<SafeDatabase> database = index.connect(stop, keys);
                 if (!database) return;
                 const std::lock_guard lock(index.m_mutex);
                 m_keys = index.m_keys = keys;
@@ -481,12 +484,8 @@ class PackageIndex::Connection {
      * If the caller hasn't stopped, "the map doesn't have it" would be wrong. So this has to be an error.
      */
     void require(bool is_complete, const SearchStop &stop) const {
-        if (is_complete || stop.isDue()) return;
-        constexpr const char *reason = "it needs too much time or memory to read it";
-        if (m_database)
-            m_database->fail(reason);
-        else if (!m_index.m_failed.exchange(true))
-            qCCritical(lcMap).noquote() << "Can't search in" << m_index.m_path + ":" << reason;
+        if (!is_complete && !stop.isDue() && !(m_database && m_database->failed()) && !m_index.failed())
+            m_index.takeBreak();
     }
 
    private:
@@ -498,9 +497,10 @@ class PackageIndex::Connection {
     bool m_keep_trying = true;
 
     bool takeKept() {
-        m_keep_trying = !m_index.m_failed;
-        if (!m_keep_trying) return false;
         const std::lock_guard lock(m_index.m_mutex);
+        if (m_index.m_has_break && SearchStop::Clock::now() >= m_index.m_end_of_break) m_index.m_has_break = false;
+        m_keep_trying = !m_index.failed();
+        if (!m_keep_trying) return false;
         if (!m_index.m_database) return false;
         m_keys = m_index.m_keys;
         if (m_index.m_is_used) {
@@ -513,21 +513,57 @@ class PackageIndex::Connection {
     }
 };
 
-PackageIndex::PackageIndex(QString path, std::chrono::milliseconds time_limit)
-    : m_path(std::move(path)), m_limits{.rows = 100'000, .time = time_limit} {}
+PackageIndex::PackageIndex(QString path, std::chrono::milliseconds time_limit, std::chrono::milliseconds first_break)
+    : m_path(std::move(path)), m_limits{.rows = 100'000, .time = time_limit}, m_first_break(first_break) {}
 
 PackageIndex::~PackageIndex() = default;
 
-std::shared_ptr<SafeDatabase> PackageIndex::open(const SearchStop &stop, Keys &keys) const {
+void PackageIndex::takeBreak() const {
+    const std::lock_guard lock(m_mutex);
+    beginBreak();
+}
+
+void PackageIndex::beginBreak() const {
+    if (m_has_break) return;
+    forgetOldBreaks();
+    m_last_break =
+        m_last_break.count() ? std::min<std::chrono::milliseconds>(m_last_break * 2, longest_break) : m_first_break;
+    qCWarning(lcMap).noquote() << "Can't search in" << m_path + ": it needs too much time or memory, next try in"
+                               << std::chrono::duration<double>(m_last_break).count() << "s";
+    m_end_of_break = SearchStop::Clock::now() + m_last_break;
+    m_has_break = true;
+}
+
+void PackageIndex::forgetOldBreaks() const {
+    /* so a file that was made to be slow can only take a small part of the time */
+    if (!m_last_break.count() || SearchStop::Clock::now() < m_end_of_break + 10 * m_last_break) return;
+    m_last_break = {};
+    m_slow_searches = 0;
+}
+
+void PackageIndex::rate(bool is_fast) const {
+    const std::lock_guard lock(m_mutex);
+    if (m_failed || m_has_break) return;
+    forgetOldBreaks();
+    if (is_fast)
+        m_slow_searches = 0;
+    else if (++m_slow_searches >= max_slow_searches)
+        beginBreak(); /* and again after the next slow one */
+}
+
+std::shared_ptr<SafeDatabase> PackageIndex::connect(const SearchStop &stop, Keys &keys) const {
     QString error;
     std::shared_ptr<SafeDatabase> ret = SafeDatabase::open(m_path, error, stop);
     if (!ret) {
         /* without an error the next try may work */
-        if (!error.isEmpty() && !m_failed.exchange(true))
+        if (error.isEmpty()) {
+            if (!stop.isDue()) takeBreak();
+        }
+        else if (!m_failed.exchange(true)) {
             qCCritical(lcMap).noquote() << "Can't search in" << m_path + ":" << error;
+        }
         return nullptr;
     }
-    const SearchStop limit = stop.within(default_time_limit);
     auto query = ret->query(
         "select key, value from meta where key = 'normaliser' or value in ('brand', 'operator', 'access')", stop,
         {.time = default_time_limit});
@@ -546,10 +582,10 @@ std::shared_ptr<SafeDatabase> PackageIndex::open(const SearchStop &stop, Keys &k
         if (normaliser == normaliser_version) return ret;
         ret->fail("its words are the ones of another version of Navit");
     }
-    else if (limit.isDue() && !stop.isDue()) {
-        ret->fail("it takes too long to read it");
-    }
-    if (ret->failed()) m_failed = true;
+    if (ret->failed())
+        m_failed = true;
+    else if (!stop.isDue())
+        takeBreak();
     return nullptr;
 }
 
@@ -773,6 +809,34 @@ bool PackageIndex::vocabulary(const std::function<void(QStringView, int)> &found
         found(word, static_cast<int>(words.integer(1)));
     }
     return words.isComplete();
+}
+
+void PackageIndex::open(const SearchStop &stop) const {
+    {
+        /* another search may use it, this one doesn't need a connection of its own only to know that */
+        const std::lock_guard lock(m_mutex);
+        if (m_database) return;
+    }
+    const Connection database(*this, stop);
+}
+
+void PackageIndex::readAhead(const SearchStop &caller) const {
+    const SearchStop stop = caller.within(max_time_to_read_ahead);
+    const Connection database(*this, stop);
+    if (!database) return;
+    /* What helps most for its size comes first. The sums aren't needed, but for them SQLite reads all of a table or an
+     * index, most of it in the order of the file. Without this the first search would need a hundred places of it. */
+    for (const char *table :
+         {"select sum(lat) from place", "select sum(length(name)) from name", "select sum(level) from area",
+          "select sum(length(name)) from kind", "select sum(pgno) from words_idx",
+          "select sum(length(block)) from words_data", "select sum(lat) from street", "select sum(lat) from poi",
+          "select sum(cell) from poi", "select sum(length(value)) from detail",
+          "select sum(length(list)) from house"}) {
+        auto sum = database->query(table, stop, m_limits);
+        while (sum.next()) {
+        }
+        if (!sum.isComplete()) return;
+    }
 }
 
 bool PackageIndex::has(const QStringList &tags) const {

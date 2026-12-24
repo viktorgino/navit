@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -28,7 +29,16 @@ struct TextRequest {
     std::optional<GeoCoord> vehicle = {}; /**< For the distances. They are from the #center if it isn't known. */
     bool exact = false;                   /**< Don't correct typing errors, and don't leave out words */
     std::size_t limit = 50;               /**< Number of results, a driver gets less */
-    QList<SavedPlace> saved = {};         /**< Favourites and so on, which are searched as well. Best first. */
+    /**
+     * After this time there is what was found until then, see PlaceResults::is_complete. Opening the maps doesn't
+     * count.
+     *
+     * Only strange texts with many words should reach it. All 840 searches of `navit_search_quality` need less than
+     * 50 ms on a PC, and less than 1 s with a simulated SD card that is slow and has nothing in the memory. If the time
+     * is over that isn't bad: what the text means most likely is asked for first.
+     */
+    std::chrono::milliseconds time_limit{1000};
+    QList<SavedPlace> saved = {}; /**< Favourites and so on, which are searched as well. Best first. */
 };
 
 /**
@@ -93,9 +103,11 @@ struct PlaceResults {
     /** What was searched instead, because there is nothing for the whole text. It is for the first ones of the #places.
      * Empty if nothing was changed. */
     QString corrected_text;
+    /** `false` if there was no time to ask for everything. Then an empty list doesn't mean that there is nothing. */
+    bool is_complete = true;
     /* the regions in the language of the user, see RegionPackage::name() */
     QStringList searched; /**< Without the ones that failed */
-    QStringList failed;   /**< The index can't be read, so something may be missing */
+    QStringList failed;   /**< Their index can't be read (now) or is too slow, so something may be missing */
 
     bool operator==(const PlaceResults &) const = default;
 };

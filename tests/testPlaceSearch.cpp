@@ -652,11 +652,46 @@ class TestPlaceSearch : public QObject {
             QCOMPARE(describe(results, 1), QStringList{"Millford | Eastshire"});
             QCOMPARE(results.corrected_text, QString());
         }
+        /* one name can be the end of another one */
+        map.region_names = {QStringLiteral("Britain"), QStringLiteral("Great Britain")};
+        for (const char *text : {"millford britain", "millford, great britain", "millford great britain, britain"}) {
+            const PlaceResults results = find(text);
+            QCOMPARE(describe(results, 1), QStringList{"Millford | Eastshire"});
+            QCOMPARE(results.corrected_text, QString());
+        }
         /* a region that is called like its largest town */
         map.region_names = {QStringLiteral("Millford")};
         QCOMPARE(find("petrol station in millford").category->place, "Millford");
         QCOMPARE(find("petrol station millford").category->place, "Millford");
         QCOMPARE(describe(find("ashby, millford"), 1), QStringList{"Ashby | Westshire"});
+    }
+
+    /** A place that is really called like this is meant, and not what is left without the region */
+    void namesThatEndLikeTheRegion() {
+        Region region;
+        const Region::Town far = region.town("town", {"Farport"}, at(60, 0), "Westshire");
+        region.town("hamlet", {"Millford Du"}, at(50, 0), "Westshire");
+        region.poi(far, "amenity=cafe", {"Cafe Britain"}, at(59, 0));
+        region.poi(far, "amenity=cafe", {"Corner"}, at(1, 0));
+        region.poi(far, "shop=clothes", {"Britain Clothes Farport"}, at(60, 1));
+        region.street(
+            far, {"Long Road"}, at(60, 1),
+            {{.number = "9", .position = at(60, 1)}, {.number = "9a", .position = at(60, 2)}});
+        SearchedMap map = mapOf(region);
+        map.region_names = {QStringLiteral("DU"), QStringLiteral("Britain"), QStringLiteral("A")};
+        const auto first = [&](const char *text) {
+            const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
+            if (results.places.empty()) return QString();
+            return (results.places[0].address.house_number + u' ' + results.places[0].name).trimmed();
+        };
+        for (const char *text : {"millford du", "millford, du", "millford d"}) QCOMPARE(first(text), "Millford Du");
+        QCOMPARE(first("cafe britain"), "Cafe Britain");
+        QCOMPARE(first("millford britain"), "Millford");
+        /* it only has all of the words somewhere */
+        QCOMPARE(first("farport britain"), "Farport");
+        /* a house number, whatever the country is called */
+        QCOMPARE(first("long road 9 a"), "9a Long Road");
+        QCOMPARE(first("farport, long road 9 a, britain"), "9a Long Road");
     }
 
     /** Welsh names have small words in the middle, and few people know where to put the hyphens */

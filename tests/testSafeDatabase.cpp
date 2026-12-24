@@ -644,7 +644,8 @@ class TestSafeDatabase : public QObject {
         timer.start();
         QVERIFY(!SafeDatabase::open(path, error));
         QVERIFY2(timer.elapsed() >= 1900 && timer.elapsed() < 10000, qPrintable(QString::number(timer.elapsed())));
-        QCOMPARE(error, "the file can't be read");
+        /* the next try could be fast enough, so the caller has to decide how often there is one */
+        QCOMPARE(error, "");
         const QStringList messages = takeLog();
         QCOMPARE(messages.size(), 1);
         QVERIFY2(messages[0].contains("too long"), qPrintable(messages[0]));

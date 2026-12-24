@@ -185,6 +185,10 @@ void readLanguage(SearchWords &words, WordFile &file) {
     file.addPhrases(words.streets, "streets");
     file.addPhrases(words.units, "units");
 
+    const QJsonObject countries = file.object("countries");
+    for (auto i = countries.begin(); i != countries.end(); ++i)
+        words.country_names[i.key().toUpper()] += file.phrases(i.value(), i.key());
+
     const QJsonObject categories = file.object("categories");
     /* there is a message already if there are none at all */
     if (words.categories.empty()) return;

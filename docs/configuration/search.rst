@@ -18,6 +18,7 @@ You can add a language, or change the words of one: put the file into the folder
     "always_open": ["24 hours"],
     "streets": ["road", "street"],
     "units": ["flat"],
+    "countries": {"GB": ["UK", "Great Britain"]},
     "categories": {"fuel": ["petrol station", "diesel"]}
   }
 
@@ -30,6 +31,8 @@ You can add a language, or change the words of one: put the file into the folder
 * **open_now**, **always_open**: only places that are open now, or day and night.
 * **streets**: a category beside such a word is the name of a street: "Station Road" isn't a station.
 * **units**: the number behind them isn't the one of the house, like in "flat 2, 14 High Street".
+* **countries**: other names of a country, by its code of two letters. The name of the country of a map can be left out,
+  like the one of its region: "Cardiff, Wales, UK" is Cardiff. The real names are known without this.
 * **categories**: what the categories of ``common.json`` are called.
 
 In ``common.json`` a category has an ``id``, its ``tags`` in OpenStreetMap for map packages, and its ``items``, which are the types for other maps. The first ones in the list are the most important ones. A postcode has two regular expressions: ``whole`` finds a complete one, its parts are groups. ``part`` is for one that isn't complete, and ``rest`` is the number of characters that a complete one has after the first group.

@@ -31,6 +31,7 @@ constexpr int max_depth = 16;
 constexpr qsizetype max_parts = 16;
 constexpr qsizetype max_area_points = 2000;
 constexpr qsizetype max_names = 200;
+constexpr qsizetype max_codes = 50;
 constexpr qsizetype max_attributions = 50;
 constexpr qint64 max_part_size = 64'000'000'000;
 
@@ -365,6 +366,17 @@ void readNames(Fields &fields, std::map<QString, QString> &names) {
     if (!names.contains(QStringLiteral("en"))) fields.fail("name");
 }
 
+/** @return What is a code in a list that doesn't have to be there */
+QStringList readCodes(const Fields &fields, const char *name, const char *pattern) {
+    const QRegularExpression code = wholeText(pattern);
+    QStringList ret;
+    for (const QJsonValue &value : fields.value(name).toArray()) {
+        if (ret.size() == max_codes) break;
+        if (const QString text = value.toString(); code.match(text).hasMatch() && !ret.contains(text)) ret += text;
+    }
+    return ret;
+}
+
 void readAttribution(Fields &fields, std::vector<RegionPackage::Attribution> &result) {
     /* the licence of the data needs somebody to name */
     if (fields.value("attribution").toArray().isEmpty()) return fields.fail("attribution");
@@ -478,6 +490,8 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     auto package = std::make_shared<RegionPackage>();
     package->region = fields.text("region", 40, "[a-z0-9-]+");
     readNames(fields, package->names);
+    package->languages = readCodes(fields, "languages", "[A-Za-z0-9-]{1,35}");
+    package->countries = readCodes(fields, "countries", "[A-Z]{2}");
     package->build = fields.integer("build", min_build, max_build);
     /* a value of a later version is like the one that promises less */
     package->complete = fields.text("edge", 40) == QLatin1String("complete");
