@@ -30,7 +30,8 @@ QString unescape(const QString &line) {
             ret += QChar(match.captured(1).toUShort(nullptr, 16));
         position = match.capturedEnd();
     }
-    return ret + QStringView(line).sliced(position);
+    ret += QStringView(line).sliced(position);
+    return ret;
 }
 
 /** What the index relies on, for each text */
