@@ -49,7 +49,7 @@ using MapRows = std::vector<MapRow>;
  * @brief Asks all maps, and nothing more after the search has stopped
  *
  * The answers stay where they are until the end of the search. Several readings of a text often have the same words,
- * find() only asks for these once.
+ * find() only asks for these once. For another center it only asks again if there was more than the maps have returned.
  */
 class PlaceQuestions {
    public:
@@ -74,16 +74,19 @@ class PlaceQuestions {
     std::optional<PlaceIndex::Postcode> postcode(const QString &code, int length);
 
    private:
+    /* deques don't move what they have when there is more */
     struct Found {
         PlaceQuestion question;
         std::optional<PlaceIndex::Type> type;
-        GeoCoord center;
-        MapRows rows = {};
+        MapRows rows = {}; /**< The most important ones */
+        /** The maps that may have more, with what to ask them for a position */
+        std::vector<std::pair<const SearchedMap *, PlaceIndex::Query>> incomplete = {};
+        std::deque<std::pair<GeoCoord, MapRows>> around = {}; /**< Together with the #rows */
     };
+    Found &everywhere(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type);
 
     const std::span<const SearchedMap> m_maps;
     const SearchStop &m_stop;
-    /* a deque doesn't move them when there are more */
     std::deque<Found> m_found;
     std::deque<MapRows> m_around;
 };

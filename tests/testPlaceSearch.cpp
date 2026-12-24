@@ -144,6 +144,7 @@ struct Region {
         poi(port, "amenity=pub", {"Ridge End"}, at(8, 0));
         poi(port, "amenity=university", {"University of Sampleland"}, at(1, 1));
         poi(port, "amenity=hospital", {"St Marys Hospital"}, at(4, 0));
+        town("village", {"Tal-y-bont"}, at(-10, -10), "Westshire");
         index.entries[0].row.osm = 1;
 
         const auto postcode = [&](const QString &name, GeoCoord position) {
@@ -484,6 +485,30 @@ class TestPlaceSearch : public QObject {
         results = search({.text = text, .center = harbour, .exact = true});
         QVERIFY(results.places.empty());
         QCOMPARE(results.corrected_text, QString());
+    }
+
+    /** Welsh names have small words in the middle, and few people know where to put the hyphens */
+    void joinedNames() {
+        const SearchWords words =
+            SearchWords::load({"en", "cy"}, {"GB"}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));
+        m_region.index.asked = [] {};
+        const SearchedMap map = mapOf(m_region);
+        for (const char *text : {"talybont", "tal y bont", "tal-y-bont"}) {
+            const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, words, {});
+            QCOMPARE(describe(results), QStringList{"Tal-y-bont | Westshire"});
+            QCOMPARE(results.corrected_text, QString());
+        }
+    }
+
+    /** "ridge e" is still typed: the double letter doesn't make the word "ridge" of it again */
+    void singleLetterAtTheEnd() {
+        Region region;
+        const Region::Town ridge{1, {"Ridge"}, "Westshire"};
+        for (int i = 0; i < 150; i++) region.street(ridge, {QStringLiteral("Lane %1").arg(i)}, harbour);
+        region.poi(ridge, "amenity=pub", {"Elephant"}, harbour);
+        const SearchedMap map = mapOf(region);
+        const PlaceResults results = find_places({.text = "ridge e", .center = harbour}, {&map, 1}, m_words, {});
+        QVERIFY(describe(results).contains("Elephant | Ridge, Westshire"));
     }
 
     void nothing() {

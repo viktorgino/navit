@@ -22,6 +22,25 @@ std::optional<QString> withOrWithoutS(const QString &word) {
     return word.endsWith(u's') ? word.chopped(1) : word + u's';
 }
 
+/** @return All ways to write a word in two ones. In three only with a small one between them, like "talybont" for
+ * Tal-y-bont: there would be too many others. */
+QStringList takenApart(const QString &word, const SearchWords &words) {
+    constexpr qsizetype max_small = 3, min_beside_small = 3;
+    QStringList ret;
+    if (word.size() > max_split) return ret;
+    for (qsizetype n = 2; n + 2 <= word.size(); n++) {
+        const QString first = word.first(n);
+        ret += first + u' ' + word.sliced(n);
+        for (qsizetype size = 1; size <= max_small && n >= min_beside_small; size++) {
+            if (n + size + min_beside_small > word.size()) break;
+            const QString small = word.sliced(n, size);
+            if (words.small_words.contains(small) || words.near.contains(small))
+                ret += first + u' ' + small + u' ' + word.sliced(n + size);
+        }
+    }
+    return ret;
+}
+
 /** @return Whether one of the words is the name of the town of a row */
 bool isInTown(const PlaceIndex::Row &row, const QStringList &words) {
     return !words.isEmpty() && std::ranges::any_of(row.context, [&](const QString &town) {
@@ -53,15 +72,15 @@ PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, boo
             ret.words.emplace_back(words.alternatives(word, query.last_is_open && i + 1 == size));
         if (exact) continue;
         if (const auto other = withOrWithoutS(word)) alternatives.push_back({*other});
-        for (qsizetype n = 2; n + 2 <= word.size() && word.size() <= max_split; n++)
-            alternatives.push_back({word.first(n) + u' ' + word.sliced(n)});
+        for (const QString &parts : takenApart(word, words)) alternatives.push_back({parts});
         /* Together with its neighbours. Each of them gets the same word, so a row with it has all of them at once. */
         for (qsizetype begin = std::max<qsizetype>(i - max_joined + 1, 0); begin <= i; begin++) {
             for (qsizetype end = std::max(i + 1, begin + 2); end <= std::min(begin + max_joined, size); end++) {
                 QStringList joined = {query.words.sliced(begin, end - begin).join(QString())};
                 /* Bridgend has only one "e" of "bridge end" */
                 const QString &first = query.words[begin], &second = query.words[begin + 1];
-                if (end == begin + 2 && first.back() == second.front()) joined += first + second.sliced(1);
+                const bool are_words = first.size() > 1 && second.size() > 1;
+                if (end == begin + 2 && are_words && first.back() == second.front()) joined += first + second.sliced(1);
                 for (const QString &text : std::as_const(joined))
                     alternatives.push_back({text, query.last_is_open && end == size});
                 ret.joined += joined;
@@ -71,35 +90,46 @@ PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, boo
     return ret;
 }
 
-const MapRows &PlaceQuestions::find(
-    const PlaceQuestion &question, std::optional<PlaceIndex::Type> type, const GeoCoord &center) {
-    const auto same = std::ranges::find_if(m_found, [&](const Found &found) {
-        return found.type == type && found.center == center && found.question == question;
-    });
-    if (same != m_found.end()) return same->rows;
-    MapRows &ret = m_found.emplace_back(question, type, center).rows;
+PlaceQuestions::Found &PlaceQuestions::everywhere(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type) {
+    const auto same = std::ranges::find_if(
+        m_found, [&](const Found &found) { return found.type == type && found.question == question; });
+    if (same != m_found.end()) return *same;
+    Found &ret = m_found.emplace_back(question, type);
     for (const SearchedMap &map : m_maps) {
         PlaceIndex::Query query{.words = question.words, .type = type};
         /** @return Whether there may be more */
         const auto ask = [&] {
             if (m_stop.isDue()) return false;
             PlaceIndex::Rows found = map.index->find(query, m_stop);
-            add(ret, map, std::move(found.rows));
+            add(ret.rows, map, std::move(found.rows));
             return !found.complete;
         };
         if (!ask()) continue;
-        if (std::ranges::any_of(ret, [&](const MapRow &found) { return isInTown(found.row, question.joined); })) {
+        if (std::ranges::any_of(ret.rows, [&](const MapRow &found) { return isInTown(found.row, question.joined); })) {
             /* All streets and shops of Bridgend have the word that was made of "bridge end". Without it there is still
-             * place for what is really called like this. */
+             * place for what is really called like this. The first one is the word of the user. */
             for (std::vector<PlaceIndex::Word> &alternatives : query.words) {
-                std::erase_if(alternatives, [&](const PlaceIndex::Word &word) {
-                    return alternatives.size() > 1 && question.joined.contains(word.text);
-                });
+                const auto isJoined = [&](const PlaceIndex::Word &word) { return question.joined.contains(word.text); };
+                alternatives.erase(
+                    std::remove_if(alternatives.begin() + 1, alternatives.end(), isJoined), alternatives.end());
             }
             if (!ask()) continue;
         }
+        ret.incomplete.emplace_back(&map, std::move(query));
+    }
+    return ret;
+}
+
+const MapRows &PlaceQuestions::find(
+    const PlaceQuestion &question, std::optional<PlaceIndex::Type> type, const GeoCoord &center) {
+    Found &found = everywhere(question, type);
+    if (found.incomplete.empty()) return found.rows;
+    const auto same = std::ranges::find(found.around, center, &std::pair<GeoCoord, MapRows>::first);
+    if (same != found.around.end()) return same->second;
+    MapRows &ret = found.around.emplace_back(center, found.rows).second;
+    for (auto &[map, query] : found.incomplete) {
         query.around = center;
-        ask();
+        if (!m_stop.isDue()) add(ret, *map, map->index->find(query, m_stop).rows);
     }
     return ret;
 }
