@@ -75,6 +75,8 @@ class AddressFinder {
         QString town;         /**< Of a district, if it is known */
         QString postal;       /**< One of its postal codes */
         QString country = {}; /**< Its name, only from an index */
+        /** Of a district: the index has only a #town that is too far away, so the right one isn't in the map */
+        bool has_far_town = false;
 
         bool isDistrict() const { return item.type.isDistrict(); }
     };
@@ -100,6 +102,8 @@ class AddressFinder {
     static std::optional<Town> read(MapItem &item);
     static std::optional<Town> read(const PlaceIndex::Row &row, enum projection pro);
     void readItems(Surroundings &around, Point2i place, enum projection pro);
+    void checkTowns(
+        std::vector<PlaceIndex::Row> &places, Point2i place, enum projection pro, const SearchStop &stop) const;
     void readIndex(Surroundings &around, Point2i place, enum projection pro) const;
     void readStreets(Surroundings &around, Point2i place, enum projection pro);
     static double relativeDistance(const Town &town, Point2i place, enum projection pro);

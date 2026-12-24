@@ -98,7 +98,7 @@ std::shared_ptr<Index> addTestland(std::shared_ptr<Index> index) {
         index->add(std::move(more));
     };
     place("town_label_2e5", "Bigtown", {50, 10}, {.postcode = "10115"});
-    place("district_label", "Suburb", {50.03, 10}, {.town = "Bigtown"});
+    place("district_label", "Suburb", {50.03, 10}, {.town = "Bigtown", .town_id = index->entries.front().row.id});
     place("town_label_2e3", "Village", {50.2, 10}, {.postcode = "36001"});
     place("town_label_2e2", "Quiet\n Hamlet", {50.4, 10});
     /* a farm has no type, and nobody lives on a rock */
@@ -115,7 +115,9 @@ std::shared_ptr<Index> addTestland(std::shared_ptr<Index> index) {
                         {.number = "16", .position = {50.0002, 10.0060}, .postcode = {}, .estimated = true},
                         {.number = "18", .position = {50.0002, 10.0061}},
                         {.number = "29-31", .position = {50.0002, 9.9980}}});
-    street("Side Road", {{.number = "2", .position = {50.00018, 10.0030}, .postcode = "10119"}});
+    street(
+        "Side Road", {{.number = "2", .position = {50.00018, 10.0030}, .postcode = "10119"},
+                      {.number = "4", .position = {50.00018, 10.0040}, .postcode = "10119", .estimated = true}});
     return index;
 }
 std::shared_ptr<MemoryPlaceIndex> testlandIndex() { return addTestland(std::make_shared<MemoryPlaceIndex>()); }
@@ -177,7 +179,11 @@ class TestAddress : public QObject {
         row("house at a corner", 50.00012, 10.0030, "Side Road 2, 10119 Bigtown, Germany");
         row("several numbers", 50.0002, 9.9980, "Main Street 29-31, Bigtown, Germany");
         row("the number is only estimated", 50.0002, 10.0020, "Main Street, Bigtown, Germany");
-        row("behind one that is estimated", 50.0002, 10.0060, "Main Street 18, Bigtown, Germany");
+        /* number 18 is 7 m away */
+        row("beside one that is estimated", 50.0002, 10.0060, "Main Street, Bigtown, Germany");
+        row("closer than one that is estimated", 50.0002, 10.00607, "Main Street 18, Bigtown, Germany");
+        /* Main Street is closer */
+        row("estimated number at a corner", 50.00012, 10.0040, "Side Road, Bigtown, Germany");
         row("street", 50.0001, 9.9950, "Main Street, Bigtown, Germany");
         row("near a street", 50.0020, 9.9950, "Near Main Street, Bigtown, Germany");
         row("road without a name", 50.0050, 10.0000, "Long Lane, Bigtown, Germany");
@@ -208,6 +214,44 @@ class TestAddress : public QObject {
         QCOMPARE(
             find_address({package(testlandIndex())}, place, projection_garmin).toString(),
             "Main Street 12, 10117 Bigtown, Germany");
+    }
+
+    /** At a border the right town can be missing. Then the index has the closest one, which can be far away. */
+    void townOfADistrictIsFarAway_data() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<double>("lat");
+        QTest::addColumn<bool>("is_known");
+        QTest::addColumn<QString>("address");
+        /* one degree is 111 km */
+        QTest::newRow("close") << "town_label_2e4" << 50.08 << true << "Suburb, Bigtown, Germany";
+        QTest::newRow("just not around the place") << "town_label_2e4" << 50.0895 << true << "Suburb, Bigtown, Germany";
+        QTest::newRow("too far") << "town_label_2e4" << 50.14 << true << "Suburb, Germany";
+        QTest::newRow("very large city") << "town_label_5e6" << 50.2 << true << "Suburb, Bigtown, Germany";
+        QTest::newRow("too far for that as well") << "town_label_5e6" << 50.6 << true << "Suburb, Germany";
+        QTest::newRow("not in the index") << "town_label_2e4" << 50.08 << false << "Suburb, Germany";
+    }
+    void townOfADistrictIsFarAway() {
+        QFETCH(const QString, type);
+        QFETCH(const double, lat);
+        QFETCH(const bool, is_known);
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        const qint64 town = index
+                                ->add(
+                                    {.item = ItemType::fromName(type.toStdString()),
+                                     .names = {"Bigtown"},
+                                     .country = "DE",
+                                     .position = {lat, 10}})
+                                .row.id;
+        /* it isn't the right one only because it is closer */
+        index->add({.item = type_town_label_2e2, .names = {"Hamlet"}, .country = "DE", .position = {50.05, 10}});
+        index->add(
+            {.item = type_district_label,
+             .names = {"Suburb"},
+             .town = "Bigtown",
+             .town_id = is_known ? town : 0,
+             .country = "DE",
+             .position = {50, 10}});
+        QTEST(find({package(index, "0 0 type=town_label label=Null\n")}, 49.9990, 10), "address");
     }
 
     /** Each question to the index and the tiles can need the disk */
