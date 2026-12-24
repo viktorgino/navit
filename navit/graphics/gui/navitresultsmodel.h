@@ -28,6 +28,8 @@ class NavitResultsModel : public QAbstractListModel {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** Whether there is a map that can be searched like this. The others only have the search step by step. */
     Q_PROPERTY(bool available READ isAvailable NOTIFY availableChanged)
+    /** Whether there is a map that only has the search step by step, so that this one can't find everything */
+    Q_PROPERTY(bool otherMaps READ hasOtherMaps NOTIFY availableChanged)
     /** What the user has typed. The search starts when it hasn't changed for a moment. */
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     /** The search takes so long that the user should see it */
@@ -41,8 +43,14 @@ class NavitResultsModel : public QAbstractListModel {
     Q_PROPERTY(QString correctedText READ correctedText NOTIFY resultsChanged)
     /** `Results for "..."` with the #correctedText, for the user. It doesn't say why, words can also be missing. */
     Q_PROPERTY(QString correctionTitle READ correctionTitle NOTIFY titlesChanged)
+    /** The #correctedText has no typing errors any more, so searchExactly() can find something else. If words were left
+     * out it can't: there is nothing that has all of them. */
+    Q_PROPERTY(bool corrected READ isCorrected NOTIFY resultsChanged)
     /** The title of the category that the text means, like "Petrol stations near Tenby". Empty if there is none. */
     Q_PROPERTY(QString category READ category NOTIFY titlesChanged)
+    /** Whether the #category also is the first row, which opens the list of all its places. Only the next results have
+     * it. */
+    Q_PROPERTY(bool categoryRow READ hasCategoryRow WRITE setCategoryRow NOTIFY categoryRowChanged)
     /** The names of the maps that were searched, and of the ones that can't be read */
     Q_PROPERTY(QStringList searchedRegions READ searchedRegions NOTIFY resultsChanged)
     Q_PROPERTY(QStringList failedRegions READ failedRegions NOTIFY resultsChanged)
@@ -81,6 +89,7 @@ class NavitResultsModel : public QAbstractListModel {
     void setFinder(std::unique_ptr<PlaceFinder> finder);
 
     bool isAvailable() const { return m_available; }
+    bool hasOtherMaps() const { return m_other_maps; }
     QString text() const { return m_text; }
     void setText(const QString &text);
     bool isSearching() const { return m_searching; }
@@ -88,7 +97,10 @@ class NavitResultsModel : public QAbstractListModel {
     bool isComplete() const { return m_results.is_complete; }
     QString correctedText() const { return m_results.corrected_text; }
     QString correctionTitle() const;
+    bool isCorrected() const { return m_results.is_corrected; }
     QString category() const;
+    bool hasCategoryRow() const { return m_category_row; }
+    void setCategoryRow(bool row);
     QStringList searchedRegions() const { return m_results.searched; }
     QStringList failedRegions() const { return m_results.failed; }
     bool isReduced() const { return m_reduced; }
@@ -96,6 +108,10 @@ class NavitResultsModel : public QAbstractListModel {
     bool isCut() const { return m_rows.size() < m_results.rows.size(); }
     bool isHeld() const { return m_held; }
     void setHeld(bool held);
+
+    /** @return Whether the vehicle and what the map shows are both outside of all maps that can be searched like this.
+     * Then the user most likely looks for something in the #otherMaps. */
+    Q_INVOKABLE bool isElsewhere() const;
 
    public slots:
     /** The search field opens: read what the first search needs, it would have to wait for a slow disk otherwise */
@@ -105,10 +121,16 @@ class NavitResultsModel : public QAbstractListModel {
     /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
      * uses another language and other units. */
     void updateTexts();
+    /** Search for the #text without waiting, for example once more if there was not enough time */
+    void search();
+    /** Search for the #text as it was typed, without correcting it. Another text is corrected again. */
+    void searchExactly();
 
     /* What the user does with a row. Nothing happens if there is no row with this id any more. */
     /** Show the card of the place, or the list of the category. A driver gets the route at once. */
     void open(int id);
+    /** The same for the best place. If the search still runs it waits for that, until there is another #text. */
+    void openBest();
     /** Show the route */
     void navigate(int id);
     void addStop(int id);
@@ -123,6 +145,7 @@ class NavitResultsModel : public QAbstractListModel {
     void reducedChanged();
     void cutChanged();
     void heldChanged();
+    void categoryRowChanged();
     /**
      * @brief A list has to go back to its first row now
      *
@@ -132,8 +155,15 @@ class NavitResultsModel : public QAbstractListModel {
      * if only some rows are different for the same text, the user can go on reading then.
      */
     void topRequested();
-    /** The user wants to see a place on the map. If it is only a position there is no label. */
-    void placeRequested(QPoint coordinate, const QString &label);
+    /**
+     * @brief The user wants to see a place on the map
+     *
+     * If it is only a position all texts are empty.
+     *
+     * @param label To save it, see place_label()
+     * @param name, detail Both lines of its row, for the card
+     */
+    void placeRequested(QPoint coordinate, const QString &label, const QString &name, const QString &detail);
     /**
      * @brief The user wants to see all places of a category
      *
@@ -142,9 +172,6 @@ class NavitResultsModel : public QAbstractListModel {
      * @param title For the list, see #category
      */
     void categoryRequested(const QStringList &ids, QPoint center, const QString &title);
-
-   private slots:
-    void search();
 
    private:
     struct Row {
@@ -165,6 +192,7 @@ class NavitResultsModel : public QAbstractListModel {
         std::vector<Row> rows; /**< All of them, also what a driver doesn't see */
         std::optional<PlaceResults::Category> category;
         QString corrected_text;
+        bool is_corrected = false;
         bool is_complete = true;
         QStringList searched;
         QStringList failed;
@@ -177,6 +205,8 @@ class NavitResultsModel : public QAbstractListModel {
     std::vector<Row> m_rows; /**< What is shown of the #m_results */
     int m_next_id = 1;
     bool m_available = false;
+    bool m_other_maps = false;
+    bool m_category_row = true;
     bool m_searching = false;
     bool m_reduced = false;
     bool m_held = false;
@@ -186,6 +216,8 @@ class NavitResultsModel : public QAbstractListModel {
     QTimer m_patience;                     /**< Until the user sees that it takes long */
     int m_number = 0;                      /**< The last one */
     bool m_running = false;                /**< It has no result yet */
+    bool m_exact = false;                  /**< See searchExactly() */
+    bool m_opens_best = false;             /**< Somebody waits for its result, see openBest() */
     bool m_prepared = false;               /**< prepare() was called, and nothing was reset since then */
     std::vector<MapId> m_searched_maps;    /**< The ones of the last search */
     qsizetype m_favourites = 0;            /**< How many of its saved places are favourites, the others are recent */

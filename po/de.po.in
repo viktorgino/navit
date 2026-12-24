@@ -2732,6 +2732,10 @@ msgstr "%1 in der Nähe von %2"
 msgid "%1 nearby"
 msgstr "%1 in der Nähe"
 
+#. How far a result of the search is from the place in the text: "near Tenby · 0.8 km"
+msgid "near %1 · %2"
+msgstr "bei %1 · %2"
+
 #. %1 is latitude and longitude
 msgid "Place at %1"
 msgstr "Ort bei %1"
