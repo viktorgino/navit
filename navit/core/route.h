@@ -83,7 +83,7 @@ struct NAVIT_CORE_EXPORT RouteSegment {
     int length = 0;   /**< Segment length in meters */
     int duration = 0; /**< Estimated travel time in tenths of a second, the travel_time() for `length` */
     int speed = 0;    /**< Speed in km/h that is expected for the duration */
-    int delay = 0;    /**< Part of the duration that doesn't depend on the length, because of the traffic */
+    int delay = 0;    /**< Part of the duration that doesn't depend on the length: the traffic, or a junction */
     /** Routing cost in tenths of a second, using RoadProfile::route_weight. It is much more than the duration if the
      * street is to be avoided, see RouteOptions. */
     int routeCost = 0;

@@ -1,6 +1,6 @@
 # Routes with Valhalla
 
-This plugin calculates routes on the routing data of a map package (`routing.tar`) with [Valhalla](https://github.com/valhalla/valhalla). It also gives Navit the streets of this data for the position of the vehicle and for traffic, that is the only part that Navit uses yet. It is only built with `-DNAVIT_ENABLE_VALHALLA=ON`. `docs/development/building.rst` explains the options.
+This plugin calculates routes on the routing data of a map package (`routing.tar`) with [Valhalla](https://github.com/valhalla/valhalla). It also gives Navit the streets of this data for the position of the vehicle and for traffic. `core/package_routing.h` makes the routes of Navit from the streets that the plugin returns, so the instructions, the prompts and the drawing are the same as for our own router. It is only built with `-DNAVIT_ENABLE_VALHALLA=ON`. `docs/development/building.rst` explains the options.
 
 | File | What it does |
 | --- | --- |
@@ -72,4 +72,18 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 **Damaged streets.** `tile_index.cpp` only looks at the header of a tile. `StreetTiles` checks once that all parts of a tile are inside of it, and for each street that its names, its line and its end are inside of their part. A street with a wrong place or an endless line is left out, a wrong name is empty. A value that is possible but wrong isn't noticed, like a line that leads somewhere else: only the SHA-256 of the manifest would show that.
 
-**Not there.** Instructions, alternatives, avoiding roads and other options: the interface can be extended when they are needed. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
+**Start.** If Navit knows the street of the vehicle, the route begins there, and not on the street that Valhalla finds. Each direction of the street can have a cost in seconds: `package_routing.cpp` takes two minutes for turning around, so the route goes on in the direction of the vehicle unless that takes much longer. Valhalla only has a distance for this in its candidates. `thor_worker_t::adjust_locations()` makes seconds from it, ten times its square, and it does that again with each call. Check this after an update, `test_package_routing` has routes for it. The vehicle can be exactly at the end of its street, that is normal at a junction. `end_node` must not be set for it, because Valhalla leaves such a street out if there is another one, here the opposite direction. If only the heading is known, Valhalla uses it to choose the direction. If there is no route from that street, for example because it is private, the streets that Valhalla has found are used.
+
+**Options.** The size and the weight of the vehicle are given to Valhalla. Roads that the driver wants to avoid:
+
+| | In Valhalla |
+| --- | --- |
+| Toll roads, motorways, ferries | `use_tolls`, `use_highways`, `use_ferry` and `use_rail_ferry` are 0. They cost much more then, but are still possible. |
+| Unpaved roads | `exclude_unpaved` forbids them. If there is no route, it is calculated again with them. |
+| Roads that are closed in a part of the year | Nothing, the data doesn't have them |
+
+A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Valhalla has its own speeds, the ones of the profile aren't used.
+
+If the size or weight of a vehicle is above the limit of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile.
+
+**Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

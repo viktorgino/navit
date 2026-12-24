@@ -772,6 +772,7 @@ Item {
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
             outdated: navigationState.routeOutdated
+            error: navigationState.routeError
             newTrip: navigation.newTrip
             onVisibleChanged: choosingOptions = false
             onStarted: navigation.startNavigation()

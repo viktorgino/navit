@@ -21,6 +21,7 @@ struct StreetTile {
     std::uint32_t id = 0;
     double south = 0, west = 0;
     std::span<const NodeInfo> junctions;
+    std::span<const NodeTransition> levels; /**< The same junctions in the tiles of other levels */
     std::span<const DirectedEdge> edges;
     std::span<const Admin> regions;
     std::span<const GraphId> lists;                   /**< The edges in each square, one square after the other */
@@ -62,7 +63,7 @@ StreetTile split(const RoutingTile &tile) {
     StreetTile ret;
     ret.id = tile.id;
     next(ret.junctions, header.nodecount());
-    skip(std::type_identity<NodeTransition>(), header.transitioncount());
+    next(ret.levels, header.transitioncount());
     next(ret.edges, header.directededgecount());
     if (header.has_ext_directededge()) skip(std::type_identity<DirectedEdgeExt>(), header.directededgecount());
     skip(std::type_identity<AccessRestriction>(), header.access_restriction_count());
@@ -390,16 +391,57 @@ std::optional<StreetTiles::Direction> StreetTiles::streetOf(std::uint64_t edge) 
     const DirectedEdge &data = tile->edges[index_of(edge)];
     if (!is_street(data)) return std::nullopt;
     if (data.forward()) return Direction{edge, 1};
+    const std::optional<std::uint64_t> other = oppositeOf(*tile, edge);
+    if (!other) return std::nullopt;
+    const DirectedEdge &street = tileOf(*other)->edges[index_of(*other)];
+    if (!street.forward() || !is_street(street)) return std::nullopt;
+    return Direction{*other, -1};
+}
 
-    /* the opposite one starts where this one ends */
+/** The edge of the same road into the other direction, it starts where this one ends */
+std::optional<std::uint64_t> StreetTiles::oppositeOf(const StreetTile &tile, std::uint64_t edge) const {
+    const DirectedEdge &data = tile.edges[index_of(edge)];
     const std::uint64_t end = data.endnode().value;
     const StreetTile *other = tileOf(end);
     if (!other || index_of(end) >= other->junctions.size()) return std::nullopt;
     const NodeInfo &junction = other->junctions[index_of(end)];
     const std::uint64_t index = std::uint64_t{junction.edge_index()} + data.opp_index();
     if (data.opp_index() >= junction.edge_count() || index >= other->edges.size()) return std::nullopt;
-    if (!other->edges[index].forward() || !is_street(other->edges[index])) return std::nullopt;
-    return Direction{number_of(*other, index), -1};
+    return number_of(*other, index);
+}
+
+std::optional<std::uint64_t> StreetTiles::edgeOf(const Direction &street) const {
+    const StreetTile *tile = tileOf(street.street);
+    if (!tile || index_of(street.street) >= tile->edges.size()) return std::nullopt;
+    const DirectedEdge &data = tile->edges[index_of(street.street)];
+    if (!data.forward() || !is_street(data)) return std::nullopt;
+    return street.direction > 0 ? street.street : oppositeOf(*tile, street.street);
+}
+
+std::vector<StreetTiles::Direction> StreetTiles::streetsAfter(const Direction &street) const {
+    std::vector<Direction> ret;
+    const std::optional<std::uint64_t> edge = edgeOf(street);
+    if (!edge) return ret;
+    const StreetTile *from = tileOf(*edge);
+    if (!from || index_of(*edge) >= from->edges.size()) return ret;
+    const auto add = [&](std::uint64_t number) {
+        const StreetTile *tile = tileOf(number);
+        if (!tile || index_of(number) >= tile->junctions.size()) return;
+        const NodeInfo &junction = tile->junctions[index_of(number)];
+        for (std::uint32_t i = 0; i < junction.edge_count(); i++) {
+            const std::uint64_t index = std::uint64_t{junction.edge_index()} + i;
+            if (const std::optional<Direction> next = streetOf(number_of(*tile, index))) ret.push_back(*next);
+        }
+    };
+    const std::uint64_t end = from->edges[index_of(*edge)].endnode().value;
+    add(end);
+    const StreetTile *tile = tileOf(end);
+    if (!tile || index_of(end) >= tile->junctions.size()) return ret;
+    const NodeInfo &junction = tile->junctions[index_of(end)];
+    const std::size_t begin = junction.transition_index(), count = junction.transition_count();
+    if (begin > tile->levels.size() || count > tile->levels.size() - begin) return ret;
+    for (const NodeTransition &other : tile->levels.subspan(begin, count)) add(other.endnode().value);
+    return ret;
 }
 
 std::optional<TileStreet> StreetTiles::find(std::uint64_t street) const {
