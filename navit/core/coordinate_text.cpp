@@ -551,7 +551,7 @@ std::optional<LinkedPlace> read_map_link(QStringView text) {
         if (word.startsWith(geo, Qt::CaseInsensitive))
             ret = readGeoLink(word.sliced(geo.size()));
         else if (has_scheme || (slash > 0 && findSite(word.first(slash).toString().toLower())))
-            ret = readSiteLink(QUrl(has_scheme ? word.toString() : u"https://" + word.toString()));
+            ret = readSiteLink(QUrl(has_scheme ? word.toString() : QStringLiteral("https://") + word.toString()));
         if (ret) {
             if (ret->text.isEmpty())
                 ret->text =
