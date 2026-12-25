@@ -86,7 +86,8 @@ Rectangle {
     }
 
     function suggestStop() {
-        stops = route.destinations;
+        // a copy: until Qt 6.8 the list of a property changes with it, also in a variable
+        stops = route.destinations.slice();
         stopPosition = route.bestStopPosition(place.coordinate);
     }
 
@@ -159,7 +160,7 @@ Rectangle {
                 return name === __root.stops[i + passed];
             })) {
                 // the new stop stays between the same ones
-                __root.stops = left;
+                __root.stops = left.slice();
                 __root.stopPosition = Math.max(0, __root.stopPosition - passed);
             } else {
                 __root.suggestStop();
