@@ -123,6 +123,8 @@ Some streets are closed at certain hours, or only open for residents, for destin
   has the note.
 * If the hours begin while the vehicle is on its way and it would be late, there is a new route in time, and Navit tells it
   once.
+* A pedestrian zone that is only open for deliveries at certain hours is never used for through traffic. For other streets
+  the package doesn't tell deliveries from everybody else, so they can be used in these hours.
 * The local time comes from ``timezones`` and the clock of the device. If the clock is wrong, for example on a board without a
   battery, or if there is no zone, the streets count as closed at all hours, and the note has no hours.
 * The package doesn't tell public holidays, one-way streets that change their direction at certain hours, or why a street is

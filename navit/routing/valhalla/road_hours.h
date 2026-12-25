@@ -30,7 +30,9 @@ bool holds(const valhalla::baldr::TimeDomain &rule, std::int64_t local);
  * @brief The hours in which a road isn't open for everybody
  *
  * The data has three kinds of rules. It doesn't tell the reason: "only with a permit", "only for residents" and "only
- * for destinations" are the same, and a rule that isn't known counts as a closed road.
+ * for destinations" are the same, and a rule that isn't known counts as a closed road. "Only for deliveries at these
+ * hours" is the same as "open at these hours". In a pedestrian zone the first one is meant nearly always, so it is
+ * never open for everybody because of such a rule.
  */
 class RoadHours {
    public:
@@ -59,7 +61,7 @@ class RoadHours {
     };
     std::vector<Rule> m_rules;
     std::vector<int> m_minutes; /**< Of a day, when a rule can begin or end */
-    bool m_isLocal;
+    bool m_isLocal, m_isPedestrian;
 };
 
 /**

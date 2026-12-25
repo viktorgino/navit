@@ -137,7 +137,7 @@ What the data can tell depends on Valhalla's `src/mjolnir/pbfgraphparser.cc` and
 | In OpenStreetMap | In the data |
 | --- | --- |
 | Hours, also over midnight, days of the week, months and dates, "first Sunday in October" | Yes |
-| `permit`, `residents`, `customers`, `delivery` ... | The data has no reason. As the usual value of a street, all of these are "only for destinations". In a condition, `permit`, `residents`, `customers` and unknown words are the same as `no`, so such a street isn't offered, and `delivery` is the same as `yes`. |
+| `permit`, `residents`, `customers`, `delivery` ... | The data has no reason. As the usual value of a street, all of these are "only for destinations". In a condition, `permit`, `residents`, `customers` and unknown words are the same as `no`, so such a street isn't offered, and `delivery` is the same as `yes`. In a pedestrian zone nearly every `yes` with hours is a `delivery`, so it is never opened for everybody by that. For other streets it can't be seen: in Great Britain about 15 of them are used for through traffic in the hours for deliveries. Only the builder of the package could leave these out. |
 | Public and school holidays (`PH`, `SH`) | Left out. The hours of the weekday count then. |
 | `oneway:conditional`, `motor_vehicle:forward:conditional`, `maxspeed:conditional` | Left out |
 | Several conditions in one tag, sunrise and sunset, `off`, years | Left out or only a part of them |

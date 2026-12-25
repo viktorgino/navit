@@ -94,9 +94,11 @@ bool holds(const baldr::TimeDomain &rule, std::int64_t local) {
 RoadHours::RoadHours(
     const baldr::DirectedEdge &road, const baldr::GraphTile &tile, const baldr::GraphId &id, std::uint32_t mode,
     bool isLocal)
-    : m_isLocal(isLocal) {
+    : m_isLocal(isLocal), m_isPedestrian(road.use() == baldr::Use::kPedestrian || road.use() == baldr::Use::kFootway) {
     if (!(road.access_restriction() & mode)) return;
     for (const baldr::AccessRestriction &rule : tile.GetAccessRestrictions(id.id(), mode)) {
+        /* it is only for destinations at all hours then */
+        if (rule.type() == baldr::AccessType::kTimedAllowed && m_isPedestrian && isLocal) continue;
         if (rule.type() == baldr::AccessType::kTimedAllowed || rule.type() == baldr::AccessType::kTimedDenied ||
             rule.type() == baldr::AccessType::kDestinationAllowed)
             m_rules.push_back({rule.type(), baldr::TimeDomain(rule.value())});
@@ -127,7 +129,7 @@ RoadAccess RoadHours::at(std::int64_t local) const {
             ret = RoadAccess::LocalNow;
     }
     if (ret == RoadAccess::LocalNow || !hasOpenHours) return ret;
-    if (isOpenNow) return RoadAccess::Open;
+    if (isOpenNow) return m_isPedestrian ? RoadAccess::Local : RoadAccess::Open;
     /* Who writes only when a road is open means that it is closed otherwise, for example in winter */
     return m_isLocal ? RoadAccess::LocalNow : RoadAccess::Closed;
 }

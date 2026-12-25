@@ -202,6 +202,10 @@ class TestRoadHours : public QObject {
         row(Turn, "2027-01-13T06:50:00", true, true);
         row(Turn, "2027-01-13T12:00:00", false, false);
         row(Turn, "2027-01-13T19:00:00", true, true);
+        row(Shop, "2027-01-13T12:00:00", false, false);
+        row(Shop, "2027-01-13T20:00:00", false, false); /* only for deliveries */
+        row(Fish, "2027-01-13T12:00:00", false, false);
+        row(Fish, "2027-01-13T20:00:00", false, false);
         row(Mews, "2027-01-13T12:00:00", false, false);
         row(Mews, "2027-01-13T20:00:00", false, false); /* the other half stays only for destinations */
     }
@@ -321,6 +325,19 @@ class TestRoadHours : public QObject {
                 QCOMPARE_LT(length(east, middle), 2500);
                 QCOMPARE_LT(length(middle, west), 2000);
                 QCOMPARE_LT(length(middle, east), 2500);
+            }
+        }
+    }
+
+    /** Pedestrians have these streets, but who has a destination there can drive to it */
+    void reachesPlacesInPedestrianZones() {
+        for (const char *time : {"2027-01-13T12:00:00", "2027-01-13T20:00:00"}) {
+            for (const Row row : {Shop, Fish}) {
+                const RouteEngine::Result there =
+                    calculate(request(place(row, east), place(row, inside), clock_at(time)));
+                QCOMPARE(there.status, RouteEngine::Status::Done);
+                QCOMPARE_LT(there.length, 2500);
+                QVERIFY(closures(there).empty());
             }
         }
     }
