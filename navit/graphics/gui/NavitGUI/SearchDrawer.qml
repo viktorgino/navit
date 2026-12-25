@@ -458,8 +458,9 @@ Item {
         }
 
         function onCorrectionShown() {
-            // Enter opens the first one now, so the field keeps the keys
-            OnScreenKeyboard.hide();
+            // The keyboard of the system would cover them. Enter opens the first one now, so the field keeps the focus.
+            // Our own keys stay, there are results above them, and a second tap on Enter would be on one of the others.
+            Qt.inputMethod.hide();
         }
 
         function onPlaceRequested(coordinate, label, place) {

@@ -552,6 +552,49 @@ class TestKeyboard : public QObject {
         QCOMPARE(m_layout->findChild<PlaceController *>()->title(), "Neustadt");
     }
 
+    /**
+     * Something else was found than what was typed, so the first Enter only shows it and the second one opens the best
+     * result. The keys were hidden before, and the second tap has opened the result that was there then.
+     */
+    void entersACorrection_data() {
+        QTest::addColumn<bool>("mouse");
+        QTest::addColumn<int>("pause");
+        QTest::newRow("finger") << false << 150;
+        QTest::newRow("finger, slow") << false << 900;
+        QTest::newRow("mouse") << true << 150;
+        QTest::newRow("mouse, slow") << true << 900;
+    }
+    void entersACorrection() {
+        QFETCH(bool, mouse);
+        QFETCH(int, pause);
+        search("neudrf");
+        if (QTest::currentTestFailed()) return;
+        const NavitResultsModel *results = m_controller->results();
+        QCOMPARE(results->correctedText(), "neudorf");
+        QTRY_VERIFY(findRow("Neudorf 1"));
+        /* the upper half, there is a row behind it without the keys */
+        const QPoint place = placeOf("enter") - QPoint(0, 12);
+        const auto tap_enter = [&] {
+            if (mouse) {
+                QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, place);
+                return;
+            }
+            touch().press(0, place);
+            touch().release(0, place);
+        };
+        tap_enter();
+        m_gui.window->grabWindow();
+        QTest::qWait(pause);
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+        QVERIFY(m_pad->isVisible() && m_field->hasActiveFocus());
+        /* what was found is still there to read */
+        QVERIFY(findRow("Neudorf 1") && rect(findRow("Neudorf 1")).bottom() <= rect(m_pad).top());
+        tap_enter();
+        QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(m_layout->findChild<PlaceController *>()->title(), "Neudorf 1");
+        QVERIFY(!m_pad->isVisible());
+    }
+
     void closesWithTheDrawer() {
         openField();
         if (QTest::currentTestFailed()) return;
