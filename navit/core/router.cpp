@@ -234,6 +234,11 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
     updatePosition(position, async);
 }
 
+void Router::setStanding(bool async) {
+    if (m_position && m_profile && !m_waypoints.empty() && !m_pending && state().status == RouteStatus::Done)
+        avoidClosing(async);
+}
+
 void Router::updatePosition(const RoutePosition &position, bool async) {
     using enum RouteFollower::State;
     const std::optional<RoutePosition> last = std::exchange(m_position, position);

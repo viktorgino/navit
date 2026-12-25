@@ -205,7 +205,11 @@ class TestPackageHours : public QObject {
         const Point2i place = at({permit, -30.095});
         for (int i = 0; i < 20 * 60; i++) {
             Clock::set(Clock::now().addSecs(1));
-            router.setPosition(place, projection_mg, false);
+            /* a vehicle that stands has no new positions */
+            if (i % 2)
+                router.setPosition(place, projection_mg, false);
+            else
+                router.setStanding(false);
             if (static_cast<std::size_t>(changes.size()) > times.size()) times.push_back(Clock::now().time());
         }
         QCOMPARE(times.size(), 1);
@@ -229,7 +233,7 @@ class TestPackageHours : public QObject {
         QSignalSpy changes(&router, &Router::routeChanged);
         for (int i = 0; i < 20 * 60; i++) {
             Clock::set(Clock::now().addSecs(1));
-            router.setPosition(at(west(permit)), projection_mg, false);
+            router.setStanding(false);
         }
         QCOMPARE(changes.size(), 1);
         QCOMPARE(note_of(*router.result()), note);

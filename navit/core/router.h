@@ -125,6 +125,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * calculated if the vehicle has certainly left the current one, see RouteFollower. */
     void setPositionFromTracking(const TrackingUpdate &update, bool async = true);
 
+    /** The vehicle stands still and has no new position, but the time goes on: a street ahead may be closed now before
+     * it gets there */
+    void setStanding(bool async = true);
+
     /** Set destinations (empty clears the route) */
     void setDestinations(std::vector<RouteWaypoint> waypoints, bool async = true);
     void setDestination(const RouteWaypoint &waypoint, bool async = true);

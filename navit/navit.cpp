@@ -1158,6 +1158,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
         m_vehicle_state.time = time;
         lock.unlock();
         if (changed) emit m_signals.vehicleMoved();
+        if (Router *router = m_plugins.getRoute(); router && valid) router->setStanding();
         return;
     }
     coord cursorCoord = get_vehicle_cursor_coords(vehicle);
