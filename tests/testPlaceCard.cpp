@@ -112,9 +112,9 @@ class TestPlaceCard : public QObject {
     }
 
     void setMaps(std::vector<Map> maps) {
-        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::mapsChanged);
         m_navit->setMaps(MapCollection(std::move(maps)));
-        QTRY_VERIFY(!changed.isEmpty());
+        /* the core thread has them after everything that is queued there */
+        CoreThread::run([] {}, true);
         QCoreApplication::processEvents();
     }
     Map package() const {

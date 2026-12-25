@@ -1266,9 +1266,9 @@ class TestSearchField : public QObject {
         QTRY_VERIFY(findRow("Neudorf 2"));
         QTest::qWait(300);
         QQuickItem *row = findRow("Neudorf 2");
-        type("d");
-        QTest::keyClick(m_gui.window, Qt::Key_Return);
-        /* before its results */
+        /* all before its results, which can't come as long as no events are handled */
+        m_results->setText("neud");
+        m_results->openBest();
         QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
         QCOMPARE(m_place->title(), "Neudorf 2");
         QTest::qWait(400);
