@@ -12,7 +12,7 @@ DestinationReader::DestinationReader(NavitInterface &navit) : m_navit(navit) {
 
 void DestinationReader::read() {
     const Router *router = m_navit.get_route();
-    emit destinationsRead(router ? router->destinations() : std::vector<RouteWaypoint>());
+    emit destinationsRead(router ? router->destinations() : std::vector<RouteWaypoint>(), m_navit.isTripStarted());
 }
 
 void RouteController::setNavit(NavitController *navit) {
@@ -42,15 +42,23 @@ void RouteController::setDestinationSaved(bool saved) {
     if (std::exchange(m_saved, saved) != saved) emit destinationSavedChanged();
 }
 
-void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinations) {
+/** @return Whether it has changed */
+bool RouteController::setStarted(bool started) {
+    if (std::exchange(m_started, started) == started) return false;
+    emit startedChanged();
+    return true;
+}
+
+void RouteController::setDestinations(const std::vector<RouteWaypoint> &destinations, bool started) {
     const std::size_t old_count = m_destinations.size(), count = destinations.size();
     const bool initialized = std::exchange(m_initialized, true);
-    bool is_restored = false;
+    /* before the signals below. A destination is never started as soon as it is new, so this is the last trip then. */
+    bool is_restored = setStarted(started) && started && count > 0;
     if (destinations != m_destinations) {
         /* another place can have the same name */
         const bool same_end = count > 0 && old_count > 0 && destinations.back() == m_destinations.back();
         m_destinations = destinations;
-        is_restored = std::exchange(m_restoring, false);
+        if (std::exchange(m_restoring, false)) is_restored = true;
         if (!same_end) setDestinationSaved(false);
         emit destinationsChanged();
     }
@@ -80,15 +88,32 @@ QPoint RouteController::showLastDestination(const SavedPlace &destination) {
     return {position.x, position.y};
 }
 
+void RouteController::startTrip() {
+    if (!m_navit || m_destinations.empty()) return;
+    setStarted(true);
+    m_navit->getNavit().startTrip();
+}
+
 void RouteController::cancelNavigation() {
     if (m_navit) m_navit->getNavit().set_destination(nullptr, nullptr, 0);
 }
 
+void RouteController::restoreTrip() {
+    if (m_navit) m_navit->getNavit().restoreTrip();
+}
+
+void RouteController::rememberDestinations() {
+    m_remembered = m_destinations;
+    m_remembered_started = m_started;
+}
+
 bool RouteController::restoreDestinations() {
-    if (m_remembered.empty() || !m_navit) {
-        cancelNavigation();
-        return false;
+    if (!m_navit) return false;
+    if (!m_started && (m_remembered.empty() || m_remembered_started)) {
+        restoreTrip();
+        return !m_remembered.empty();
     }
+    /* the trip has another stop now, or the destination before wasn't started either */
     m_restoring = m_remembered != m_destinations;
     m_navit->getNavit().setDestinations(m_remembered);
     return true;

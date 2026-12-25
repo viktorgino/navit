@@ -1,0 +1,276 @@
+/**
+ * @file
+ * @brief Which trip is there again after the program was closed, or after the power was turned off
+ *
+ * That is only one that the driver has started, and not the destination whose route he only looks at. A second process
+ * is the program that crashes, and the one that is started afterwards.
+ */
+
+#include <QProcess>
+#include <cstdlib>
+
+#include "core/bookmarks_store.h"
+#include "core/core_thread.h"
+#include "core/router.h"
+#include "graphics/gui/routecontroller.h"
+#include "gui_fixture.h"
+
+/** The whole program with a parked vehicle, and what a driver does with it */
+class Car {
+   public:
+    GuiFixture gui;
+
+    /** @param folder For the data of the user, the one of the program if it is empty */
+    void start(const QString &folder = {}) {
+        PositionRecord record;
+        record.fix = {
+            .coord = {48.0912, 11.501}, .speed = 0, .direction = 0, .valid = true, .timestampSecs = 1718966400};
+        gui.writeTrack("parked.nmea", {record});
+        gui.start([&](QJsonObject &config) {
+            config["vehicle"] = QJsonArray{QJsonObject{
+                {"name", "Parked"},
+                {"enabled", true},
+                {"active", 1},
+                {"profilename", "car"},
+                {"source", "file:" + gui.dir.filePath("parked.nmea")},
+                {"interval", 1000}}};
+            if (!folder.isEmpty()) qputenv("NAVIT_USER_DATADIR", folder.toLocal8Bit());
+        });
+    }
+    RouteController &route() const { return *gui.layout->findChild<RouteController *>(); }
+    QStringList destinations() const {
+        CoreThread::run([] {}, true);
+        QCoreApplication::processEvents();
+        return route().destinations();
+    }
+    void openCard(const QString &name, double lat) const {
+        const struct pcoord c = GuiFixture::place(lat, 11.501);
+        QVERIFY(QMetaObject::invokeMethod(gui.layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
+        QTRY_VERIFY(gui.findItem("PlaceSheet")->isVisible());
+    }
+    void click(const char *button) const {
+        gui.clickSettled([&] { return gui.findButton(button); }, button);
+    }
+    /** Open the page with the route to a place, which isn't started yet */
+    void choose(const QString &name, double lat) const {
+        openCard(name, lat);
+        click("Navigate");
+        QTRY_COMPARE(destinations(), QStringList{name});
+        QTRY_COMPARE(gui.layout->state(), "routeOverview");
+        QTRY_COMPARE(gui.findItem("RoutePreview")->opacity(), 1);
+        QVERIFY(!route().isStarted());
+    }
+    void addStop(const QString &name, double lat) const {
+        const qsizetype count = destinations().size();
+        openCard(name, lat);
+        click("Add stop");
+        click("Add stop");
+        QTRY_COMPARE(destinations().size(), count + 1);
+        QTRY_COMPARE(gui.layout->state(), "routeOverview");
+        QTRY_COMPARE(gui.findItem("RoutePreview")->opacity(), 1);
+    }
+    /** A trip to the zoo, with a stop at the market */
+    void beginTrip() const {
+        choose("Zoo", 48.102);
+        click("Start");
+        QTRY_COMPARE(gui.layout->state(), "");
+        addStop("Market", 48.098);
+        click("Close");
+        QTRY_COMPARE(gui.layout->state(), "");
+    }
+};
+
+class TestTripRestart : public QObject {
+    Q_OBJECT
+
+    Car m_car;
+    const QStringList m_trip{"Market", "Zoo"};
+
+    /** The trip that the next start would find now */
+    static QStringList saved() {
+        CoreThread::run([] {}, true);
+        QStringList ret;
+        if (const auto trip = BookmarksStore(BookmarksStore::defaultFile()).destination()) {
+            for (const SavedPlace &place : trip->waypoints) ret << place.label;
+        }
+        return ret;
+    }
+    QString bar() const { return m_car.gui.findItem("MapNavigationBar")->state(); }
+
+    /** Run this program again @return What went wrong, empty if nothing */
+    static QString runAgain(const QStringList &arguments, int expected_code) {
+        QProcess program;
+        program.setProcessChannelMode(QProcess::ForwardedChannels);
+        program.start(QCoreApplication::applicationFilePath(), arguments);
+        if (!program.waitForFinished(60000)) {
+            program.kill();
+            program.waitForFinished();
+            return "it hangs";
+        }
+        if (program.exitStatus() != QProcess::NormalExit || program.exitCode() != expected_code)
+            return QString("exit code %1").arg(program.exitCode());
+        return {};
+    }
+
+   private slots:
+    void initTestCase() { m_car.start(); }
+
+    void init() {
+        m_car.gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_car.destinations(), QStringList());
+        QTRY_COMPARE(m_car.gui.layout->state(), "");
+        QCOMPARE(saved(), QStringList());
+    }
+
+    void onlyLookedAt() {
+        m_car.choose("Zoo", 48.102);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(saved(), QStringList());
+        /* a stop doesn't start it */
+        m_car.addStop("Market", 48.098);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(saved(), QStringList());
+        QVERIFY(!m_car.route().isStarted());
+        m_car.click("Cancel");
+        QTRY_COMPARE(m_car.destinations(), QStringList());
+        QCOMPARE(saved(), QStringList());
+        QCOMPARE(bar(), "");
+    }
+
+    void started() {
+        m_car.choose("Zoo", 48.102);
+        if (QTest::currentTestFailed()) return;
+        m_car.click("Start");
+        QTRY_COMPARE(saved(), QStringList{"Zoo"});
+        /* now each change belongs to the trip */
+        m_car.addStop("Market", 48.098);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(saved(), m_trip);
+        QVERIFY(m_car.gui.findButton("Close"));
+        CoreThread::run([this] { m_car.gui.navit->remove_waypoint(); }, true);
+        QCOMPARE(saved(), QStringList{"Zoo"});
+        m_car.click("Close");
+        m_car.route().cancelNavigation();
+        QTRY_COMPARE(m_car.destinations(), QStringList());
+        QCOMPARE(saved(), QStringList());
+    }
+
+    /** The driver looks at the route to another place during a trip, and doesn't want to go there */
+    void anotherPlaceDuringATrip() {
+        m_car.beginTrip();
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(saved(), m_trip);
+        for (const char *name : {"Harbour", "Castle"}) {
+            m_car.choose(name, 48.100);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(saved(), m_trip);
+        }
+        /* not the harbour, nobody has started to go there */
+        m_car.click("Cancel");
+        QTRY_COMPARE(m_car.destinations(), m_trip);
+        QCOMPARE(m_car.gui.layout->state(), "");
+        QVERIFY(m_car.route().isStarted());
+        QTRY_COMPARE(bar(), "navigationState");
+        QCOMPARE(saved(), m_trip);
+        /* nothing comes after it */
+        QTest::qWait(300);
+        QCOMPARE(m_car.gui.layout->state(), "");
+        QCOMPARE(m_car.destinations(), m_trip);
+    }
+
+    void anotherTrip() {
+        m_car.beginTrip();
+        m_car.choose("Harbour", 48.100);
+        if (QTest::currentTestFailed()) return;
+        m_car.click("Start");
+        QTRY_COMPARE(saved(), QStringList{"Harbour"});
+        m_car.choose("Castle", 48.099);
+        if (QTest::currentTestFailed()) return;
+        m_car.click("Cancel");
+        QTRY_COMPARE(m_car.destinations(), QStringList{"Harbour"});
+        QCOMPARE(saved(), QStringList{"Harbour"});
+    }
+
+    /** The place is where the vehicle is, so it is reached while the driver looks at the route */
+    void reachedWithoutAStart() {
+        m_car.beginTrip();
+        if (QTest::currentTestFailed()) return;
+        m_car.gui.navit->setDestinations({});
+        struct pcoord here = GuiFixture::place(48.0912, 11.501);
+        m_car.gui.navit->set_destination(&here, "Here", 1);
+        QTRY_COMPARE(m_car.gui.layout->state(), "routeOverview");
+        CoreThread::run([&] { m_car.gui.navit->restoreTrip(); }, true); /* like in updateVehiclePosition() */
+        QTRY_COMPARE(m_car.destinations(), m_trip);
+        QVERIFY(m_car.route().isStarted());
+        QCOMPARE(saved(), m_trip);
+        m_car.click("Close");
+        QCOMPARE(m_car.destinations(), m_trip);
+    }
+
+    void afterACrash_data() {
+        QTest::addColumn<QStringList>("steps");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("page of a route") << QStringList{"look"} << "";
+        QTest::newRow("page of a route during a trip") << QStringList{"trip", "look"} << "Market|Zoo started";
+    }
+    void afterACrash() {
+        QFETCH(QStringList, steps);
+        QFETCH(QString, expected);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QCOMPARE(runAgain(QStringList{"--crash", folder.path()} + steps, 3), "");
+        QCOMPARE(runAgain({"--start", folder.path()}, 0), "");
+        QFile found(folder.filePath("trip.txt"));
+        QVERIFY(found.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(found.readAll()), expected);
+    }
+
+    void hasNoWarnings() { QVERIFY2(m_car.gui.warnings.isEmpty(), qPrintable(m_car.gui.warnings.join('\n'))); }
+    void cleanupTestCase() { m_car.gui.stop(); }
+};
+
+/** The second process: it does something and is gone, or writes down which trip is there after its start */
+class SecondProcess : public QObject {
+    Q_OBJECT
+
+    const QStringList m_arguments;
+
+   public:
+    explicit SecondProcess(const QStringList &arguments) : m_arguments(arguments) {}
+
+   private slots:
+    void run() {
+        Car car;
+        car.start(m_arguments[2]);
+        if (QTest::currentTestFailed()) return;
+        if (m_arguments[1] == "--start") {
+            QTest::qWait(500);
+            const QString trip = car.destinations().join('|');
+            QFile found(m_arguments[2] + "/trip.txt");
+            QVERIFY(found.open(QIODevice::WriteOnly));
+            found.write((trip.isEmpty() ? trip : trip + (car.route().isStarted() ? " started" : "")).toUtf8());
+            car.gui.stop();
+            return;
+        }
+        if (m_arguments.contains("trip")) car.beginTrip();
+        car.choose("Harbour", 48.100);
+        if (QTest::currentTestFailed()) return;
+        CoreThread::run([] {}, true);
+        std::_Exit(3);
+    }
+};
+
+int main(int argc, char **argv) {
+    GuiFixture::prepareEnvironment();
+    QGuiApplication app(argc, argv);
+    GuiFixture::prepareApplication(app);
+    const QStringList arguments = app.arguments();
+    if (arguments.value(1) == "--crash" || arguments.value(1) == "--start") {
+        SecondProcess process(arguments);
+        return QTest::qExec(&process, QStringList{arguments[0], "-silent"});
+    }
+    TestTripRestart test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "testTripRestart.moc"

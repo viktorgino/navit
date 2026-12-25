@@ -23,7 +23,8 @@ class DestinationReader : public QObject {
     void read();
 
    signals:
-    void destinationsRead(const std::vector<RouteWaypoint> &destinations);
+    /** @param started See NavitInterface::startTrip() */
+    void destinationsRead(const std::vector<RouteWaypoint> &destinations, bool started);
 
    private:
     NavitInterface &m_navit;
@@ -36,6 +37,8 @@ class RouteController : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** The descriptions of the destinations, the next one is the first */
     Q_PROPERTY(QStringList destinations READ destinations NOTIFY destinationsChanged)
+    /** The driver has started the trip to the destinations, and doesn't only look at the route */
+    Q_PROPERTY(bool started READ isStarted NOTIFY startedChanged)
     /** Whether saveDestination() was called for the last destination */
     Q_PROPERTY(bool destinationSaved READ isDestinationSaved NOTIFY destinationSavedChanged)
 
@@ -45,6 +48,7 @@ class RouteController : public QObject {
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     QStringList destinations() const;
+    bool isStarted() const { return m_started; }
     bool isDestinationSaved() const { return m_saved; }
 
     /* Coordinates are the ones of the map */
@@ -57,9 +61,14 @@ class RouteController : public QObject {
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);
     /** Make a bookmark of the last destination */
     Q_INVOKABLE void saveDestination();
+    /** Only a trip that was started is there again after the next start of the program */
+    Q_INVOKABLE void startTrip();
     Q_INVOKABLE void cancelNavigation();
+    /** The user doesn't want to go to a destination that he hasn't started to. The trip that he had before goes on, if
+     * there was one. It isn't new, so there is no destinationAdded(). */
+    Q_INVOKABLE void restoreTrip();
     /** Keep the destinations, because the user may want them back after he has chosen another one */
-    Q_INVOKABLE void rememberDestinations() { m_remembered = m_destinations; }
+    Q_INVOKABLE void rememberDestinations();
     /**
      * Go back to the ones of rememberDestinations(). They aren't new, so there is no destinationAdded().
      *
@@ -70,6 +79,7 @@ class RouteController : public QObject {
    signals:
     void navitChanged();
     void destinationsChanged();
+    void startedChanged();
     void destinationSavedChanged();
     void destinationAdded(const QString &destination, QPoint coordinate);
     void destinationRemoved();
@@ -80,11 +90,14 @@ class RouteController : public QObject {
     std::unique_ptr<DestinationReader, CoreObjectDeleter> m_reader;
     std::vector<RouteWaypoint> m_destinations;
     std::vector<RouteWaypoint> m_remembered; /**< See rememberDestinations() */
-    bool m_restoring = false;                /**< The next ones are the #m_remembered */
+    bool m_remembered_started = false;
+    bool m_restoring = false; /**< The next ones are the #m_remembered */
+    bool m_started = false;
     bool m_saved = false;
     bool m_initialized = false; /**< Destinations that existed before aren't new */
 
     void setDestinationSaved(bool saved);
-    void setDestinations(const std::vector<RouteWaypoint> &destinations);
+    bool setStarted(bool started);
+    void setDestinations(const std::vector<RouteWaypoint> &destinations, bool started);
     QPoint showLastDestination(const SavedPlace &destination);
 };

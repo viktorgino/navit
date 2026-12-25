@@ -68,6 +68,9 @@ class Navit : public QObject, public NavitInterface {
     SpeechService *get_speech() override;
     void zoom_level(int level, struct point *p) override;
     void set_destination(struct pcoord *c, const char *description, int async) override;
+    void startTrip() override;
+    void restoreTrip() override;
+    bool isTripStarted() const override { return m_trip_started; }
     int get_width() override;
     int get_height() override;
     const Transform *get_trans() const override;
@@ -179,6 +182,9 @@ class Navit : public QObject, public NavitInterface {
     Transform m_trans_cursor;     /**< The view of the last time the map was drawn */
     std::atomic<int> m_pitch = 0; /**< The one that was set, m_trans has one that depends on the size of the map */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
+    /* only for the core thread */
+    std::vector<RouteWaypoint> m_trip; /**< The one that was started last, its destination may be replaced by now */
+    bool m_trip_started = false;       /**< The destinations of the route are the ones of #m_trip */
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
     std::atomic<RouteOptions> m_route_options;
@@ -232,6 +238,7 @@ class Navit : public QObject, public NavitInterface {
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
     void save_destinations();
+    void endTrip();
     void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
 

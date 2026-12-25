@@ -424,7 +424,7 @@ void Navit::predraw() {
 }
 
 /**
- * Start or add a given set of coordinates for route computing
+ * Start or add a given set of coordinates for route computing. It isn't a trip before startTrip().
  *
  * @param navit The navit instance
  * @param c The coordinate to start routing to
@@ -443,8 +443,10 @@ void Navit::set_destination(struct pcoord *c, const char *description, int async
         if (Router *router = m_plugins.getRoute()) {
             if (!c) {
                 router->setDestinations({}, async != 0);
+                endTrip();
             }
             else if (m_config.waypoints_flag == 0 || router->destinationCount() == 0) {
+                m_trip_started = false;
                 router->setDestination({{c->x, c->y}, c->pro, text}, async != 0);
             }
             else {
@@ -476,12 +478,40 @@ void Navit::setDestinations(const std::vector<RouteWaypoint> &destinations) {
     CoreThread::run([this, destinations] {
         Router *router = m_plugins.getRoute();
         if (!router) return;
+        if (destinations.empty()) m_trip_started = false;
         router->setDestinations(destinations);
         save_destinations();
 
         emit m_signals.destinationChanged();
         if (m_ready == 3) requestDraw();
     });
+}
+
+void Navit::startTrip() {
+    CoreThread::run([this] {
+        const Router *router = m_plugins.getRoute();
+        if (!router || router->destinationCount() == 0 || m_trip_started) return;
+        m_trip_started = true;
+        save_destinations();
+        emit m_signals.destinationChanged();
+    });
+}
+
+void Navit::restoreTrip() {
+    CoreThread::run([this] {
+        Router *router = m_plugins.getRoute();
+        if (!router || m_trip_started) return;
+        m_trip_started = !m_trip.empty();
+        router->setDestinations(m_trip);
+        emit m_signals.destinationChanged();
+        if (m_ready == 3) requestDraw();
+    });
+}
+
+void Navit::endTrip() {
+    m_trip_started = false;
+    m_trip.clear();
+    m_bookmarks.setDestination(std::nullopt);
 }
 
 /**
@@ -564,13 +594,15 @@ int Navit::check_route() {
     return 0;
 }
 
-/** Remember where the route goes to, for resuming the navigation */
+/** Remember where the trip goes to, for resuming the navigation. As long as the driver only looks at the route to
+ * another destination the last trip stays in the file, so it is also there after the power was turned off. */
 void Navit::save_destinations() {
+    const Router *router = m_plugins.getRoute();
+    if (!router || !m_trip_started) return;
+    m_trip = router->destinations();
     SavedDestination saved;
-    if (const Router *router = m_plugins.getRoute()) {
-        for (const RouteWaypoint &stop : router->destinations())
-            saved.waypoints << SavedPlace{stop.description, to_geo(stop.pro, stop.point)};
-    }
+    for (const RouteWaypoint &stop : m_trip)
+        saved.waypoints << SavedPlace{stop.description, to_geo(stop.pro, stop.point)};
     m_bookmarks.setDestination(saved);
 }
 
@@ -586,6 +618,8 @@ void Navit::resume_navigation() {
     }
     if (wps.empty()) return;
     qCInfo(lcCore) << "Resuming the navigation to" << wps.back().description;
+    m_trip = wps;
+    m_trip_started = true;
     m_plugins.getRoute()->setDestinations(std::move(wps), true);
 }
 
@@ -1207,7 +1241,11 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
                 remove_waypoint();
                 break;
             case 2:
-                set_destination(nullptr, nullptr, 0);
+                /* the driver may only have looked at the route to a place that is here */
+                if (m_trip_started)
+                    set_destination(nullptr, nullptr, 0);
+                else
+                    restoreTrip();
                 break;
         }
     }

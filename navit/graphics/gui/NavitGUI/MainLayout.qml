@@ -389,9 +389,7 @@ Item {
         id: navigation
 
         //* The driver has chosen a destination and not started yet
-        property bool newTrip: false
-        //* What it was before the driver has chosen something else
-        property bool newTripBefore: false
+        readonly property bool newTrip: routeController.destinations.length > 0 && !routeController.started
         //* There will be another destination or stop in a moment
         property bool changing: false
 
@@ -404,7 +402,6 @@ Item {
                 return ;
 
             changing = true;
-            newTripBefore = newTrip;
             routeController.rememberDestinations();
         }
 
@@ -416,7 +413,7 @@ Item {
         }
 
         function startNavigation() {
-            newTrip = false;
+            routeController.startTrip();
             mapNavigationBar.setNavigationState();
             navit1.pitch = 45;
             navit1.orientation = -1;
@@ -429,14 +426,14 @@ Item {
             navit1.centerOnPosition();
         }
 
-        //* A trip that has started goes on
+        //* A trip that has started goes on, also if the driver has looked at the route to another destination since then
         function closeOverview() {
             // before the state, like in startNavigation()
             navit1.followVehicle = true;
             __root.state = "";
             __root.prevState = "";
             if (newTrip)
-                routeController.cancelNavigation();
+                routeController.restoreTrip();
 
         }
 
@@ -447,11 +444,9 @@ Item {
             if (!hasTrip || __root.drawerBehind !== "routeOverviewPOIs")
                 navit1.followVehicle = true;
 
-            newTrip = hasTrip && newTripBefore;
             if (!hasTrip)
                 __root.stateBehind = "";
-            else if (!newTrip)
-                mapNavigationBar.setNavigationState();
+
             __root.backToResults();
         }
 
@@ -521,9 +516,6 @@ Item {
         navit: NavitController
         onDestinationAdded: {
             navigation.changing = false;
-            if (destinations.length === 1)
-                navigation.newTrip = true;
-
             if (["searchDrawerOpen", "searchDrawerSearchActive", "routeOverviewPOIs"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
                 __root.stateBehind = __root.prevState;
                 __root.drawerBehind = __root.state;
@@ -541,8 +533,13 @@ Item {
 
             navigation.routeOverview();
         }
+        // it goes on, perhaps without a route: only that one would show it otherwise
+        onStartedChanged: {
+            if (started)
+                mapNavigationBar.setNavigationState();
+
+        }
         onNavigationFinished: {
-            navigation.newTrip = false;
             mapNavigationBar.setNormalState();
             Qt.callLater(navigation.closeWithoutDestination);
         }
