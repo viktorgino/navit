@@ -224,6 +224,108 @@ class TestPackageHours : public QObject {
         QVERIFY(!router.result()->closedAhead);
     }
 
+    /** Somebody with a permit still has the other way then. Who looks at both routes isn't told again. */
+    void offersTheClosedStreetOnTheWay() {
+        set_clock("2027-01-13T06:50:00");
+        Router router;
+        Navigation navigation;
+        navigation.setRouter(&router);
+        use(router, west(permit), east(permit));
+        QCOMPARE(router.routes().size(), 1);
+        QSignalSpy prompts(&navigation, &Navigation::announceRequested);
+        const QString text = "New route: no through traffic from 07:00";
+        const auto told = [&] {
+            return std::ranges::count(prompts, text, [](const QVariantList &args) { return args[0].toString(); });
+        };
+        QCOMPARE(navigation.routeNotice(), QString());
+        while (Clock::now().time() < QTime(7, 5)) {
+            Clock::set(Clock::now().addSecs(5));
+            router.setStanding(false);
+        }
+        const auto routes = router.routes();
+        QCOMPARE(routes.size(), 2);
+        QCOMPARE(routes[0], router.result());
+        QVERIFY(is_around(*routes[0]) && !is_around(*routes[1]));
+        QCOMPARE(note_of(*routes[1]), note);
+        QCOMPARE(told(), 1);
+        QCOMPARE(navigation.routeNotice(), text);
+        QVERIFY(router.chooseRoute(routes[1]->number, false));
+        QCOMPARE(navigation.routeNotice(), QString());
+        QVERIFY(router.chooseRoute(routes[0]->number, false));
+        QCOMPARE(router.result(), routes[0]);
+        QCOMPARE(told(), 1);
+        QCOMPARE(navigation.routeNotice(), QString());
+    }
+
+    /** The driver may use the street, so nothing changes for him */
+    void isQuietAboutTheStreetOfTheDestination_data() {
+        QTest::addColumn<double>("row");
+        QTest::addColumn<QString>("time");
+        QTest::addRow("permit") << permit << "2027-01-13T06:50:00";
+        QTest::addRow("only destinations") << market << "2027-01-13T06:50:00";
+        QTest::addRow("school") << school << "2027-01-13T07:50:00";
+        QTest::addRow("opens") << permit << "2027-01-13T18:50:00";
+    }
+    void isQuietAboutTheStreetOfTheDestination() {
+        QFETCH(double, row);
+        QFETCH(QString, time);
+        for (const GeoCoord &from : {west(row), east(row)}) {
+            set_clock(qPrintable(time));
+            Router router;
+            use(router, from, {row, -30.0785});
+            QVERIFY(!is_around(*router.result()));
+            QSignalSpy changes(&router, &Router::routeChanged);
+            for (int i = 0; i < 20 * 60 / 5; i++) {
+                Clock::set(Clock::now().addSecs(5));
+                router.setStanding(false);
+            }
+            QCOMPARE(changes.size(), 0);
+        }
+    }
+
+    /** The street is still closed when a fast driver gets there, although it was planned to be open */
+    void changesIfTheVehicleIsTooEarly() {
+        set_clock("2027-01-13T18:59:25");
+        Router router;
+        Navigation navigation;
+        navigation.setRouter(&router);
+        use(router, west(permit), east(permit));
+        QVERIFY(!is_around(*router.result()));
+        QCOMPARE(router.routes().size(), 1);
+        QSignalSpy changes(&router, &Router::routeChanged);
+        /* three times as fast as planned */
+        for (double lng = -30.099; lng < -30.081 && changes.empty(); lng += 0.0005) {
+            Clock::set(Clock::now().addSecs(1));
+            router.setPosition(at({permit, lng}), projection_mg, false);
+        }
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(Clock::now().time() < QTime(19, 0));
+        QVERIFY(is_around(*router.result()));
+        QCOMPARE(navigation.routeNotice(), QString("New route: no through traffic until 19:00"));
+        QCOMPARE(router.routes().size(), 2);
+        QCOMPARE(note_of(*router.routes()[1]), note);
+        /* it isn't changed back when it is open, he has gone round already */
+        for (int i = 0; i < 60; i++) {
+            Clock::set(Clock::now().addSecs(5));
+            router.setStanding(false);
+        }
+        QCOMPARE(changes.size(), 1);
+    }
+
+    /** A vehicle that is as fast as planned stays on its way */
+    void arrivesAfterItIsOpened() {
+        set_clock("2027-01-13T18:59:25");
+        Router router;
+        use(router, west(permit), east(permit));
+        QSignalSpy changes(&router, &Router::routeChanged);
+        const int seconds = router.result()->totalTime / 10;
+        for (int i = 0; i < seconds; i += 5) {
+            Clock::set(Clock::now().addSecs(5));
+            router.setPosition(at({permit, -30.099 + 0.043 * i / seconds}), projection_mg, false);
+        }
+        QCOMPARE(changes.size(), 0);
+    }
+
     /** He is told, but the route stays because there is no other one */
     void tellsThatThereIsNoOtherWay() {
         set_clock("2027-01-13T06:50:00");
@@ -304,6 +406,12 @@ class TestPackageHours : public QObject {
         closure.local_from = closure.local_to = QTime(0, 0); /* the whole day */
         QVERIFY(!closure.hasHours());
         QVERIFY(StreetClosure().changeText(true).isEmpty());
+
+        StreetClosure early{.active = false, .local_opened = QTime(19, 0)};
+        QCOMPARE(early.changeText(true), QString("New route: no through traffic until 19:00"));
+        QCOMPARE(early.changeText(false), QString("No through traffic until 19:00, and there is no other way"));
+        early.reason = StreetClosure::Reason::Permit;
+        QCOMPARE(early.changeText(true), QString("New route: permit needed until 19:00"));
 
         /* several ones with other hours have none */
         RouteResult route;

@@ -37,9 +37,9 @@ constexpr int kReturnToChosen = 20;
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
 
-/** How much earlier than a street is closed the vehicle has to be there. A new route needs more than this, so that the
- * next position doesn't change it again. */
-constexpr std::chrono::seconds kBeforeClosing(30);
+/** How much earlier than a street is closed the vehicle has to be there, and how much later than it is opened. A new
+ * route needs more than this, so that the next position doesn't change it again. */
+constexpr std::chrono::seconds kFromClosed(30);
 
 /** Farther away than this in meters a route on our own streets doesn't lead to a place. It is only used if the place is
  * in the region of somebody else, who has a better one. Like RouteSolver::max_other_distance. */
@@ -84,8 +84,8 @@ struct Router::Task {
     /** How far away from each of the places a route of `own` can be, in meters. Without a limit it isn't in the region
      * of one of the backends of setMaps(). */
     std::vector<double> limits;
-    std::shared_ptr<RoutingBackend> own;  /**< The one of the backends that uses the streets of all maps, or null */
-    std::optional<StreetClosure> closing; /**< For RouteResult::closedAhead */
+    std::shared_ptr<RoutingBackend> own; /**< The one of the backends that uses the streets of all maps, or null */
+    std::optional<Closing> closing;      /**< For RouteResult::closedAhead */
 
     bool hasLimit(std::size_t place) const { return std::isfinite(limits[place]); }
 };
@@ -236,7 +236,7 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
 
 void Router::setStanding(bool async) {
     if (m_position && m_profile && !m_waypoints.empty() && !m_pending && state().status == RouteStatus::Done)
-        avoidClosing(async);
+        avoidClosed(async);
 }
 
 void Router::updatePosition(const RoutePosition &position, bool async) {
@@ -276,7 +276,7 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
             if (follows == OnRoute || (follows == Beside && !m_lost)) {
                 setProgress(m_follower.progress());
                 /* who was told about the position may have changed something */
-                if (m_position == position && !m_waypoints.empty() && !m_pending) avoidClosing(async);
+                if (m_position == position && !m_waypoints.empty() && !m_pending) avoidClosed(async);
                 return;
             }
         }
@@ -322,21 +322,28 @@ bool Router::shouldLookAhead(const RoutePosition &position) const {
     return map_distance(m_pro, m_start.point, position.point) >= kLookAheadDistance;
 }
 
-void Router::avoidClosing(bool async) {
+void Router::avoidClosed(bool async) {
     const RouteState last = state();
     const RouteResult &route = *last.route;
     if (route.closures.empty() || m_closingRoute == route.number) return;
     const QDateTime now = Clock::now();
     const int done = route.totalTime - last.progress.remainingTime;
     for (const RouteClosure &next : route.closures) {
-        if (next.closure.active || next.segment <= last.progress.segment || !next.closure.from.isValid()) continue;
+        if (next.closure.active || next.segment <= last.progress.segment) continue;
         const std::chrono::milliseconds left(std::max(route.segments[next.segment].durationTo - done, 0) * 100LL);
         const QDateTime arrival = now.addDuration(left);
-        if (arrival.addDuration(kBeforeClosing) < next.closure.from) continue;
-        /* it is open again, for example after a long break */
-        if (next.closure.to.isValid() && arrival >= next.closure.to) continue;
+        StreetClosure closure = next.closure;
+        /* the vehicle is faster than expected */
+        const bool isEarly = closure.opened.isValid() && arrival < closure.opened.addDuration(kFromClosed);
+        /* after a long break it can be open again */
+        const bool isLate = closure.from.isValid() && arrival.addDuration(kFromClosed) >= closure.from &&
+                            !(closure.to.isValid() && arrival >= closure.to);
+        if (!isEarly && !isLate) continue;
+        if (!isEarly) closure.opened = {}, closure.local_opened = {};
         m_closingRoute = route.number;
-        m_closing = next.closure;
+        m_closing = {route.segments[next.segment].item, closure};
+        /* some drivers may still use the street */
+        m_wantsAlternatives = true;
         triggerUpdate(Reason::Costs, !m_kept, async);
         return;
     }
@@ -529,7 +536,10 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         /* also without a route, the next calculation may only need it for another start */
         if (!ret.kept) ret.kept = std::move(answer.kept);
         answer.route.isUsual = !task.task.chosen;
-        answer.route.closedAhead = task.closing;
+        /* it isn't told if the driver may use the street, because he has a destination there */
+        if (task.closing && (answer.route.activeClosure() ||
+                             std::ranges::count(answer.route.segments, task.closing->street, &RouteSegment::item) == 0))
+            answer.route.closedAhead = task.closing->closure;
         const RouteResult &route = answer.route;
         QString reason = route.error;
         if (route.status == RouteStatus::Done) {

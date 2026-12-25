@@ -155,7 +155,8 @@ struct NAVIT_CORE_EXPORT RouteResult {
     RoadKindLengths roadLengths; /**< How long the special streets on it are, also the ones that needn't be avoided */
     /** Not the ones at the start, a stop or the destination that belong to the way there. In the order of the way. */
     std::vector<RouteClosure> closures;
-    /** There is a new route because the last one would have come to this street too late. The driver has to know it. */
+    /** There is a new route because the last one would have come to this street in its hours. The driver has to know
+     * it, see Navigation::routeNotice(). */
     std::optional<StreetClosure> closedAhead;
     std::vector<RouteManeuver> maneuvers; /**< In the order of the way, added by the router, see find_maneuvers() */
 

@@ -33,6 +33,7 @@ void NavigationReader::read() {
     if (const Navigation *navigation = m_navit.get_navigation()) {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
+        ret.routeNotice = navigation->routeNotice();
         if (const std::optional<Maneuver> next = navigation->nextManeuver()) {
             if (!next->iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next->iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
@@ -51,8 +52,6 @@ void NavigationReader::read() {
             ret.routeOutdated = state.outdated;
         }
         ret.routeError = state.error;
-        if (const auto &closed = state.route->closedAhead)
-            ret.routeNotice = closed->changeText(!state.route->activeClosure());
     }
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     if (const Tracking *tracking = m_navit.get_tracking();

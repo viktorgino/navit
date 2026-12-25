@@ -291,7 +291,7 @@ class HoursCheck {
             if (i && m_route.edges[i].leg == m_route.edges[i - 1].leg) ret |= isForbiddenTurn(i);
             if (visit.isDestination || visit.hours.isEmpty()) continue;
             const GraphId id(m_route.edges[i].id);
-            m_route.edges[i].closure = closure(visit);
+            m_route.edges[i].closure = closure(i);
             if (visit.access < RoadAccess::LocalNow) continue;
             const RoadAccess expected = m_hours.during(visit.hours, id);
             if (visit.access == RoadAccess::LocalNow && (m_hours.through || m_hours.accepted.contains(id))) continue;
@@ -354,16 +354,44 @@ class HoursCheck {
         }
     }
 
-    std::optional<RouteEngine::Closure> closure(const Visit &visit) const {
+    /**
+     * @brief Whether a road would be one for a destination at another time, see Visit::isDestination
+     *
+     * @param local The other time. All roads between it and the start or end of its leg aren't open for everybody then.
+     */
+    bool belongsToPlace(std::size_t number, std::int64_t local) const {
+        const auto isOpen = [&](std::size_t i) {
+            const Visit &visit = m_visits[i];
+            return (visit.hours.isEmpty() ? visit.access : visit.hours.at(local)) == RoadAccess::Open;
+        };
+        const auto isSameLeg = [&](std::size_t i) { return m_route.edges[i].leg == m_route.edges[number].leg; };
+        std::size_t first = number, last = number;
+        while (first > 0 && isSameLeg(first - 1) && !isOpen(first)) --first;
+        while (last + 1 < m_visits.size() && isSameLeg(last + 1) && !isOpen(last)) ++last;
+        return !isOpen(first) || !isOpen(last);
+    }
+
+    std::optional<RouteEngine::Closure> closure(std::size_t number) const {
         constexpr std::int64_t day = 24 * 60 * 60;
+        const Visit &visit = m_visits[number];
         const RoadClock &clock = m_hours.clock;
         const bool isActive = visit.access >= RoadAccess::LocalNow;
         if (!clock.isKnown()) return RouteEngine::Closure{true, {}, {}};
         if (!isActive) {
             const std::int64_t now = clock.local(visit.time);
-            const std::optional<std::int64_t> from = visit.hours.nextChange(now, now + day);
-            if (!from || visit.hours.at(*from) < RoadAccess::LocalNow) return std::nullopt;
-            return RouteEngine::Closure{false, clock.utc(*from), utc(visit.hours.nextChange(*from, *from + day))};
+            const auto matters = [&](std::int64_t time) {
+                return visit.hours.at(time) >= RoadAccess::LocalNow && !belongsToPlace(number, time);
+            };
+            RouteEngine::Closure ret{false, {}, {}};
+            if (const auto from = visit.hours.nextChange(now, now + day); from && matters(*from)) {
+                ret.from = clock.utc(*from);
+                ret.to = utc(visit.hours.nextChange(*from, *from + day));
+            }
+            /* a vehicle that is faster than expected would still find it closed */
+            if (const auto opened = visit.hours.lastChange(now, now - day);
+                opened && clock.utc(*opened) > clock.departure() && matters(*opened - 1))
+                ret.opened = clock.utc(*opened);
+            return ret.from || ret.opened ? std::optional(ret) : std::nullopt;
         }
         /* it may only be closed a bit earlier or later */
         std::int64_t now = clock.local(visit.time);

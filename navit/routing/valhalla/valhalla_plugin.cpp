@@ -251,7 +251,7 @@ class ValhallaRoutingData : public NavitRoutingData {
 
     static std::optional<StreetHours> hours(const RouteEngine::Edge &edge) {
         if (!edge.closure) return std::nullopt;
-        return StreetHours{edge.closure->active, edge.closure->from, edge.closure->to};
+        return StreetHours{edge.closure->active, edge.closure->from, edge.closure->to, edge.closure->opened};
     }
 
     RoutingAnswer answer(const RouteEngine::Result &result) const {

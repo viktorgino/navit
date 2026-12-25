@@ -145,6 +145,7 @@ class RouteBuilder {
         };
         read(hours.from, ret.from, ret.local_from);
         read(hours.to, ret.to, ret.local_to);
+        read(hours.opened, ret.opened, ret.local_opened);
         return ret;
     }
 

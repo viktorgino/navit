@@ -128,6 +128,8 @@ A label of the search has the mark for destinations from the tile, and Valhalla 
 
 A street at the start, a stop or the destination can always be used, together with the ones next to it that aren't open either. If there is no other way to a place, the route goes through a closed street, and tells it (`RoutedStreet::hours`). A street that the vehicle can never use has no access at all in the data, hours for other vehicles don't change that.
 
+`RoutedStreet::hours` also has the next hours of a street that is open, and since when it is open if that is after the departure. The router compares both with the arrival time while the vehicle drives, because it can be slower or faster than expected.
+
 `RoutingQuery::through` opens the streets that are only for destinations at the moment, but not the ones that are closed for everybody (school streets, pedestrian zones). `package_routing.cpp` uses it to offer a second route if that is at least 2 minutes and 10 % faster: some drivers have a permit. It is never used by itself. If the driver has chosen it, `RoutingQuery::accepted` has its streets for the next routes on the way.
 
 If the clock is wrong or the zone isn't known (see `PlaceClock`), every rule counts as active and no hours are told.

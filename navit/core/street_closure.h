@@ -23,6 +23,10 @@ struct NAVIT_CORE_EXPORT StreetClosure {
     QDateTime from = {}, to = {}; /**< In UTC. Invalid if it is more than a day away, or if nobody knows the time. */
     QTime local_from = {};        /**< What the clock at the street shows then, also invalid */
     QTime local_to = {};
+    /** Only if it isn't active: it is still closed before this time, and the vehicle gets there a bit later. Invalid if
+     * it is open since the departure. Also in UTC and on the clock at the street. */
+    QDateTime opened = {};
+    QTime local_opened = {};
 
     bool operator==(const StreetClosure &) const = default;
 
@@ -32,10 +36,10 @@ struct NAVIT_CORE_EXPORT StreetClosure {
     /** @return For the driver, like "No through traffic 07:00-19:00". Short enough for one line on a small screen. */
     QString text() const;
     /**
-     * @brief What to tell the driver when the hours begin before he is there
+     * @brief What to tell the driver when the hours begin before he is there, or when he gets there before they end
      *
      * @param is_avoided There is a new route that doesn't use the street, otherwise there is no other way
-     * @return It also needs the hours, empty without them
+     * @return It tells `opened` if that is known, otherwise the beginning. Empty without both.
      */
     QString changeText(bool is_avoided) const;
 };

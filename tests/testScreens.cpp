@@ -1781,7 +1781,8 @@ class TestScreens : public QObject {
         QVERIFY(text);
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
         for (const char *message :
-             {"New route: no through traffic from %1", "No through traffic from %1, and there is no other way"}) {
+             {"New route: no through traffic from %1", "No through traffic from %1, and there is no other way",
+              "New route: no through traffic until %1", "No through traffic until %1, and there is no other way"}) {
             const QString translated = german.translate("", message, "", 0);
             QVERIFY2(!translated.isEmpty(), message);
             for (const QString &words : {QString(message), translated}) {

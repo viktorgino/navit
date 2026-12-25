@@ -329,6 +329,26 @@ class TestRoadHours : public QObject {
         }
     }
 
+    /** Also if the hours begin or end during the trip, there is nothing to tell about it */
+    void leavesPlacesInsideAlone() {
+        const auto count = [&](Row row, const char *time, double from, double to) {
+            return closures(calculate(request(place(row, from), place(row, to), clock_at(time)))).size();
+        };
+        for (const char *time : {"2027-01-13T06:50:00", "2027-01-13T06:58:00", "2027-01-13T18:58:30"}) {
+            for (const Row row : {Permit, Market}) {
+                QCOMPARE(count(row, time, west, inside), 0);
+                QCOMPARE(count(row, time, east, inside), 0);
+                QCOMPARE(count(row, time, inside, east), 0);
+            }
+        }
+        QCOMPARE(count(School, "2027-01-13T07:50:00", east, inside), 0);
+        /* the yard is behind it */
+        const RouteEngine::Result yard =
+            calculate(request(place(Permit, west), place(Permit, -30.0775, -0.0015), clock_at("2027-01-13T06:50:00")));
+        QCOMPARE(closures(yard).size(), 1);
+        QVERIFY(!closures(yard).front().active);
+    }
+
     /** Pedestrians have these streets, but who has a destination there can drive to it */
     void reachesPlacesInPedestrianZones() {
         for (const char *time : {"2027-01-13T12:00:00", "2027-01-13T20:00:00"}) {
@@ -340,6 +360,20 @@ class TestRoadHours : public QObject {
                 QVERIFY(closures(there).empty());
             }
         }
+    }
+
+    /** A vehicle that is faster than expected must not come before that */
+    void tellsWhenItIsOpened() {
+        const auto first = [&](const char *time) {
+            const auto all = closures(calculate(request(place(Permit, west), place(Permit, east), clock_at(time))));
+            return all.empty() ? RouteEngine::Closure{true, {}, {}} : all.front();
+        };
+        const RouteEngine::Closure before = first("2027-01-13T18:59:30");
+        QVERIFY(!before.active);
+        QCOMPARE(before.opened, at("2027-01-13T19:00:00"));
+        QCOMPARE(before.from, at("2027-01-14T07:00:00"));
+        const RouteEngine::Closure after = first("2027-01-13T19:00:30");
+        QVERIFY(!after.active && !after.opened);
     }
 
     /** Only the road that the driver has chosen */

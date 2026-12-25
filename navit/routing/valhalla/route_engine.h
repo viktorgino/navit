@@ -72,6 +72,8 @@ class RouteEngine {
     struct Closure {
         bool active;                          /**< When the vehicle gets there. If not, these are the next hours. */
         std::optional<std::int64_t> from, to; /**< UTC, nothing if it is far away or not known */
+        /** It isn't active, but the vehicle mustn't get there before this time (UTC) */
+        std::optional<std::int64_t> opened{};
     };
 
     /** A part of a road between two junctions, or a part of that */

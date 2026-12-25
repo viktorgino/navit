@@ -95,6 +95,8 @@ struct RoutingQuery {
 struct StreetHours {
     bool active = true;             /**< When the vehicle gets there. If not, these are the next hours. */
     std::optional<qint64> from, to; /**< Nothing if it is more than a day away, or if nobody knows the time */
+    /** It is open when the vehicle gets there, but not before this time. Nothing if it is open since the departure. */
+    std::optional<qint64> opened = std::nullopt;
 };
 
 /** A street of a route, or a part of it */

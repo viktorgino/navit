@@ -14,6 +14,16 @@ QString StreetClosure::text() const {
 }
 
 QString StreetClosure::changeText(bool is_avoided) const {
+    if (local_opened.isValid()) {
+        const QString text = [&] {
+            if (reason == Reason::Permit)
+                return is_avoided ? Translations::translate("New route: permit needed until %1")
+                                  : Translations::translate("Permit needed until %1, and there is no other way");
+            return is_avoided ? Translations::translate("New route: no through traffic until %1")
+                              : Translations::translate("No through traffic until %1, and there is no other way");
+        }();
+        return text.arg(shown_time(local_opened));
+    }
     if (!local_from.isValid()) return {};
     const QString text = [&] {
         if (reason == Reason::Permit)

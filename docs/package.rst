@@ -122,7 +122,8 @@ Some streets are closed at certain hours, or only open for residents, for destin
 * A destination, a stop or a start in such a street can always be reached. If a place behind it has no other way, the route
   has the note.
 * If the hours begin while the vehicle is on its way and it would be late, there is a new route in time, and Navit tells it
-  once.
+  once. The same happens if the vehicle is faster than expected and would get there before the hours end. The way through
+  the street is offered below the new route then.
 * A pedestrian zone that is only open for deliveries at certain hours is never used for through traffic. For other streets
   the package doesn't tell deliveries from everybody else, so they can be used in these hours.
 * The local time comes from ``timezones`` and the clock of the device. If the clock is wrong, for example on a board without a

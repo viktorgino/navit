@@ -190,6 +190,7 @@ void Navigation::reset() {
     m_next = {};
     {
         std::lock_guard lock(m_mutex);
+        m_notice.clear();
         m_place.route.reset();
         m_place.announceAt.reset();
     }
@@ -226,6 +227,11 @@ QList<Maneuver> Navigation::maneuvers(std::size_t count) const {
 std::optional<Maneuver> Navigation::nextManeuver() const {
     const QList<Maneuver> next = maneuvers(1);
     return next.isEmpty() ? std::nullopt : std::make_optional(next.first());
+}
+
+QString Navigation::routeNotice() const {
+    std::lock_guard lock(m_mutex);
+    return m_notice;
 }
 
 std::vector<ManeuverPlace> Navigation::placesAhead(const RouteResult &route, const RouteProgress &progress) const {
@@ -358,6 +364,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     }
     m_fastest = fastest / 3.6;
 
+    QString notice;
     bool changed, isElsewhere;
     const Place last = [this] {
         std::lock_guard lock(m_mutex);
@@ -368,6 +375,11 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
         isElsewhere = !m_place.route || m_place.route->waypoints != route->waypoints;
         const auto isEmpty = [](const auto &r) { return !r || r->maneuvers.empty(); };
         changed = !isEmpty(m_place.route) || !isEmpty(route);
+        if (route->closedAhead && m_noticeRoute != route->number) {
+            m_noticeRoute = route->number;
+            notice = route->closedAhead->changeText(!route->activeClosure());
+        }
+        m_notice = notice;
         m_place.route = route;
         m_place.progress = route->start();
         m_place.announceAt.reset();
@@ -391,7 +403,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     m_wasOnRoute = false;
     m_next = {};
     if (changed) emit maneuversChanged();
-    if (route->closedAhead) say(route->closedAhead->changeText(!route->activeClosure()));
+    if (!notice.isEmpty()) say(notice);
 }
 
 /**
