@@ -110,7 +110,23 @@ What happens when the vehicle leaves the route:
 
 The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
 isn't avoided. The arrival time is the one of an empty street, with bends, junctions and traffic lights. Where the map has no
-speed limit, it is a guess for the kind of street. There is only one route to choose from.
+speed limit, it is a guess for the kind of street.
+
+Some streets are closed at certain hours, or only open for residents, for destinations or with a permit:
+
+* Navit goes around them if the vehicle would get there in these hours, or a minute before or after them. It counts when it
+  is there, not when it starts. At other hours they are streets like all others.
+* If the way through such a street is much faster (2 minutes and 10 %), it is offered below the other routes with a note like
+  "No through traffic 07:00–19:00". It is only used if the driver chooses it, then also for new routes on the way. Streets
+  that are closed for everybody aren't offered, for example in front of a school.
+* A destination, a stop or a start in such a street can always be reached. If a place behind it has no other way, the route
+  has the note.
+* If the hours begin while the vehicle is on its way and it would be late, there is a new route in time, and Navit tells it
+  once.
+* The local time comes from ``timezones`` and the clock of the device. If the clock is wrong, for example on a board without a
+  battery, or if there is no zone, the streets count as closed at all hours, and the note has no hours.
+* The package doesn't tell public holidays, one-way streets that change their direction at certain hours, or why a street is
+  closed. So the note doesn't say whether it is about a permit.
 
 The current street
 ~~~~~~~~~~~~~~~~~~
@@ -262,7 +278,8 @@ Field                          Meaning
 ``countries``                  Codes like ``["GB"]``, for the postcodes and because people write the country behind an
                                address. Can be left out.
 ``timezones``                  Names of time zones like ``["Europe/London"]``. The first one is used for the opening hours of
-                               all places, see `Opening hours`_. Can be left out.
+                               all places, see `Opening hours`_, and for streets that are closed at certain hours. Can be
+                               left out.
 ``build``                      The date of the data and two more digits, like ``2026110101``
 ``min_navit``                  The oldest version of Navit that can use it, like ``0.6.0``
 ``edge``                       ``complete`` or ``cut``, see above
