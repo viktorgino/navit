@@ -6,6 +6,7 @@
  */
 
 #include <array>
+#include <limits>
 #include <random>
 
 #include <QSet>
@@ -15,8 +16,6 @@
 #include "core/query_parser.h"
 #include "core/street_houses.h"
 #include "place_index_fixture.h"
-
-using namespace std::chrono_literals;
 
 namespace {
 
@@ -700,23 +699,60 @@ class TestStreetHouses : public QObject {
         QVERIFY(!found.is_complete);
     }
 
-    /** Somebody can make a map on purpose that takes as long as possible, or that has strange texts */
-    void hostileMap() {
+    /** Somebody can make a map on purpose that takes as long as possible: all houses have the same number */
+    void sameNumbers_data() {
+        QTest::addColumn<int>("distance"); /* between the parts of the street, in meters */
+        QTest::newRow("same place") << 1;
+        /* each house is compared with the ones of the other parts to find out whether it is the same street */
+        QTest::newRow("other end of the town") << 1'500;
+    }
+    void sameNumbers() {
+        QFETCH(int, distance);
+        const auto measure = [&](int count) {
+            Region region;
+            const qint64 town = region.town("Westport");
+            PlaceIndex::Row row;
+            for (int part = 0; part < 3; part++) {
+                /* some are in all parts, so that they are one street */
+                std::vector<PlaceIndex::House> houses;
+                for (int i = 0; i < count; i++) {
+                    const GeoCoord position = i % 10 == 0 ? at(0, 100) : at(part * distance + i * 60, part * 20);
+                    houses.push_back({.number = "1", .position = position});
+                }
+                row = region.street(town, {}, {"High Street"}, at(part * distance), std::move(houses));
+            }
+            const auto begin = SearchStop::Clock::now();
+            const StreetHouses found = find(region, row);
+            const std::chrono::duration<double, std::milli> time = SearchStop::Clock::now() - begin;
+            return std::pair(found.streets.size(), time.count());
+        };
+        /* It must not look at each house for each other one, then four times the houses would take 16 times as long.
+         * How long they take depends on the build: with ASan and without optimization it is 40 times as long. The other
+         * programs can only make a measurement longer, so the shortest one counts. */
+        constexpr int count = 2'500;
+        double few = std::numeric_limits<double>::max(), many = few;
+        for (int i = 0; i < 3; i++) {
+            for (double *shortest : {&few, &many}) {
+                const auto [streets, time] = measure(shortest == &few ? count : 4 * count);
+                QCOMPARE(streets, 3u);
+                *shortest = std::min(*shortest, time);
+            }
+        }
+        qInfo("%.1f ms, four times the houses: %.1f ms", few, many);
+        QCOMPARE_LT(many, 8 * few);
+    }
+
+    void strangeTexts() {
         Region region;
         const qint64 town = region.town("Westport");
-        std::vector<PlaceIndex::House> houses;
-        for (int i = 0; i < 100'000; i++) houses.push_back({.number = "1", .position = at(i)});
+        std::vector<PlaceIndex::House> houses = row_of_houses(1, 9, 1, 0);
         houses.push_back({.number = QString(100'000, '1'), .position = at(0)});
         houses.push_back({.number = "<b>2</b>\n\u202e", .position = at(0)});
         PlaceIndex::Row row;
         for (int i = 0; i < 3; i++) row = region.street(town, {}, {"High Street"}, at(i), houses);
-        const auto begin = SearchStop::Clock::now();
         const StreetHouses found = find(region, row);
-        const auto time = SearchStop::Clock::now() - begin;
-        qInfo() << "300,000 houses:" << std::chrono::duration_cast<std::chrono::milliseconds>(time).count() << "ms";
-        /* about 1 s, or 14 s with ASan. It must not look at each house for each other one. */
-        QVERIFY(time < 60s);
         QCOMPARE(found.streets.size(), 3u);
+        QVERIFY(found.houses.size() > 9);
         for (const House &house : found.houses) {
             QVERIFY(house.number.size() < 1'000);
             QVERIFY(!house.number.contains('\n') && !house.number.contains(QChar(0x202e)));

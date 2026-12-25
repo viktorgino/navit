@@ -276,20 +276,22 @@ class StreetPieces {
         std::size_t same = 0; /**< How many of these are the same house */
     };
     static Comparison compareHouses(const Piece &a, const Piece &b) {
-        std::unordered_multimap<QString, GeoCoord> numbers;
-        for (const PlaceIndex::House &house : a.houses) numbers.emplace(house.number, house.position);
+        /* there are only many with the same number if somebody made the file on purpose */
+        constexpr std::size_t max_compared = 100;
+        std::unordered_map<QString, std::vector<GeoCoord>> numbers;
+        for (const PlaceIndex::House &house : a.houses) {
+            std::vector<GeoCoord> &positions = numbers[house.number];
+            if (positions.size() < max_compared) positions.push_back(house.position);
+        }
         Comparison ret;
         for (const PlaceIndex::House &house : b.houses) {
-            const auto [first, last] = numbers.equal_range(house.number);
-            if (first == last) continue;
+            const auto found = numbers.find(house.number);
+            if (found == numbers.end()) continue;
             ret.both++;
-            /* there are only many of them if somebody made the file on purpose */
-            int left = 100;
-            for (auto other = first; other != last && left > 0; ++other, left--) {
-                if (meters_between(other->second, house.position) > same_position) continue;
-                ret.same++;
-                break;
-            }
+            const bool is_there = std::ranges::any_of(found->second, [&](const GeoCoord &other) {
+                return meters_between(other, house.position) <= same_position;
+            });
+            if (is_there) ret.same++;
         }
         return ret;
     }
@@ -409,7 +411,7 @@ StreetHouses find_street_houses(
         if (a.house.isNumber() != b.house.isNumber()) return a.house.isNumber();
         if (const int order = compare_house_numbers(a.house.key, b.house.key)) return order < 0;
         const auto place = [](const Candidate &one) {
-            return std::tuple(one.rank, one.house.position.lat, one.house.position.lng, one.house.number);
+            return std::tie(one.rank, one.house.position.lat, one.house.position.lng, one.house.number);
         };
         return place(a) < place(b);
     });
