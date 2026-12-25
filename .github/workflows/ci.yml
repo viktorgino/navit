@@ -1,8 +1,19 @@
 name: CI
 
 on:
+  # Branches are pushed when a step is finished or when several are merged, so it isn't run for each commit.
+  # Trials (tmp/, spike/) aren't built.
   push:
-    branches: [master, navit_new]
+    branches:
+      - master
+      - navit_new
+      - 'integration/**'
+      - 'feat/**'
+      - 'fix/**'
+      - 'refactor/**'
+      - 'perf/**'
+      - 'build/**'
+      - 'test/**'
   pull_request:
   workflow_dispatch:
 
@@ -31,7 +42,8 @@ jobs:
   linux:
     name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}${{ matrix.quick3d == 'OFF' && ' without Qt Quick 3D' || '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The first run also builds Valhalla, and the cache is only saved if the job isn't stopped before its end
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -128,7 +140,7 @@ jobs:
   windows:
     name: Windows MSVC Release
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
@@ -202,7 +214,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     # The Qt of the distribution, as on devices with Debian.
     container: debian:trixie
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Install dependencies
         run: |
