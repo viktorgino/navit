@@ -19,6 +19,8 @@
 #include <valhalla/thor/worker.h>
 #include <valhalla/worker.h>
 
+#include "driving_costs.h"
+
 namespace {
 
 /* Valhalla needs a value for nearly everything, also for what Navit doesn't use: "isochrone", "skadi", "trace", "tile",
@@ -96,6 +98,24 @@ class TileReader : public valhalla::baldr::GraphReader {
             extract->tiles.emplace(tile.id, std::make_pair(data, tile.data.size()));
         }
         tile_extract_ = std::move(extract);
+    }
+};
+
+/** Finds the way with the times of driving_costs.h. Loki doesn't need them, it only looks for streets. */
+class RouteFinder : public valhalla::thor::thor_worker_t {
+   public:
+    RouteFinder(const boost::property_tree::ptree &config, const std::shared_ptr<valhalla::baldr::GraphReader> &reader)
+        : thor_worker_t(config, reader) {
+        using valhalla::Costing;
+        const auto add = [this](Costing::Type type, valhalla::sif::cost_ptr_t (*make)(const Costing &)) {
+            factory.Register(type, [make](const Costing &costing) { return with_usual_times(make(costing), costing); });
+        };
+        add(Costing::auto_, valhalla::sif::CreateAutoCost);
+        add(Costing::bus, valhalla::sif::CreateBusCost);
+        add(Costing::taxi, valhalla::sif::CreateTaxiCost);
+        add(Costing::truck, valhalla::sif::CreateTruckCost);
+        add(Costing::motorcycle, valhalla::sif::CreateMotorcycleCost);
+        add(Costing::motor_scooter, valhalla::sif::CreateMotorScooterCost);
     }
 };
 
@@ -296,7 +316,7 @@ struct RouteEngine::Workers {
 
     std::shared_ptr<TileReader> reader;
     valhalla::loki::loki_worker_t loki;
-    valhalla::thor::thor_worker_t thor;
+    RouteFinder thor;
 };
 
 RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)

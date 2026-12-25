@@ -8,11 +8,12 @@ This plugin calculates routes on the routing data of a map package (`routing.tar
 | `valhalla_plugin.cpp` | Opens files, keeps the engines, makes texts for the user from errors |
 | `tile_index.cpp` | Checks a file before Valhalla sees it |
 | `route_engine.cpp` | Calculates one route after the other |
+| `driving_costs.cpp` | How long the streets and junctions take, for the way and the arrival time |
 | `street_tiles.cpp` | Finds the streets in the tiles, without the classes of Valhalla that read them |
 | `street_driver.cpp` | Makes a map from them, for `MapUse::Streets` |
 | `cmake/valhalla.cmake`, `cmake/valhalla/` | Download, changes and build of the library |
 
-Only `route_engine.cpp`, `street_tiles.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
+Only `route_engine.cpp`, `driving_costs.cpp`, `street_tiles.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
 
 ## Versions
 
@@ -52,7 +53,8 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 5. Compare `configuration` in `route_engine.cpp` with `scripts/valhalla_build_config`. A value that is missing is an exception when the first route is calculated.
 6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
 7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
-8. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
+8. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`.
+9. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
 
@@ -74,6 +76,20 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 **Start.** If Navit knows the street of the vehicle, the route begins there, and not on the street that Valhalla finds. Each direction of the street can have a cost in seconds: `package_routing.cpp` takes two minutes for turning around, so the route goes on in the direction of the vehicle unless that takes much longer. Valhalla only has a distance for this in its candidates. `thor_worker_t::adjust_locations()` makes seconds from it, ten times its square, and it does that again with each call. Check this after an update, `test_package_routing` has routes for it. The vehicle can be exactly at the end of its street, that is normal at a junction. `end_node` must not be set for it, because Valhalla leaves such a street out if there is another one, here the opposite direction. If only the heading is known, Valhalla uses it to choose the direction. If there is no route from that street, for example because it is private, the streets that Valhalla has found are used.
 
+**Times.** The routing data has one speed for each street: the limit if OpenStreetMap has one, and otherwise a guess for the kind of road. Valhalla drives with exactly this speed, so it needed as long for a lane over a mountain as for a straight main road, and a road with a limit in the map seemed to be twice as fast as the same one without. `DrivingCosts` makes a time from it that a car needs without traffic. It is used for the choice of the way and for the arrival time:
+
+| | |
+| --- | --- |
+| Limits up to 65 km/h | 97 % of the limit |
+| Limits from 95 km/h | 95 % on motorways and on one-way roads (dual carriageways), 85 % on other main roads, 80 % on secondary and 70 % on tertiary roads, 55 % on smaller ones, 70 % on ramps. In between it changes slowly. |
+| No limit in the map | The guess of Valhalla stays |
+| Bends | Slower the narrower they are, with 2.2 m/s² to the side. The data has a number from 0 to 15 for the bends of each street. |
+| Roundabouts | 35 km/h at most |
+| Traffic lights | 10 seconds each, also if they are green. Valhalla has 2. |
+| Turns | The ones of Valhalla, up to 7.5 seconds, and 20 more for turning around |
+
+The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. The driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
+
 **Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. Roads that the driver wants to avoid:
 
 | | In Valhalla |
@@ -86,4 +102,4 @@ A profile that has the same weight for all roads gets the shortest route, with `
 
 If the size or weight of a vehicle is above the limit of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile.
 
-**Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
+**Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. `DrivingCosts` would be a place for jams, and for a way to avoid motorways but not trunk roads: `use_highways` is for both. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

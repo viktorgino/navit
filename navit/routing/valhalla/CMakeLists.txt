@@ -1,6 +1,14 @@
 # Only these files use the headers of Valhalla. They have no Qt, so that moc doesn't read all of its headers.
-add_library(routing_valhalla_engine OBJECT route_engine.cpp route_engine.h street_tiles.cpp street_tiles.h
-                                           tile_index.cpp tile_index.h)
+add_library(
+    routing_valhalla_engine OBJECT
+    driving_costs.cpp
+    driving_costs.h
+    route_engine.cpp
+    route_engine.h
+    street_tiles.cpp
+    street_tiles.h
+    tile_index.cpp
+    tile_index.h)
 set_target_properties(
     routing_valhalla_engine
     PROPERTIES AUTOMOC OFF
@@ -10,9 +18,9 @@ set_target_properties(
 target_link_libraries(routing_valhalla_engine PRIVATE navit_valhalla)
 target_include_directories(routing_valhalla_engine PRIVATE ${CMAKE_SOURCE_DIR}/navit)
 if(NAVIT_ENABLE_SANITIZERS)
-    # Valhalla itself is built without them. The linker takes any copy of an inline function, so this file must not
+    # Valhalla itself is built without them. The linker takes any copy of an inline function, so these files must not
     # bring checked ones into the library.
-    set_source_files_properties(route_engine.cpp PROPERTIES COMPILE_OPTIONS -fno-sanitize=all)
+    set_source_files_properties(driving_costs.cpp route_engine.cpp PROPERTIES COMPILE_OPTIONS -fno-sanitize=all)
 endif()
 
 navit_add_plugin(routing_valhalla ValhallaRoutingPlugin valhalla_plugin.cpp valhalla_plugin.h street_driver.cpp

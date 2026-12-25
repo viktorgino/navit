@@ -92,7 +92,8 @@ What happens when the vehicle leaves the route:
   leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around.
 
 The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
-isn't avoided. There is only one route to choose from.
+isn't avoided. The arrival time is the one of an empty street, with bends, junctions and traffic lights. Where the map has no
+speed limit, it is a guess for the kind of street. There is only one route to choose from.
 
 The current street
 ~~~~~~~~~~~~~~~~~~

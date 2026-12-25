@@ -208,7 +208,8 @@ void TestValhalla::calculates() {
 }
 
 void TestValhalla::respectsOneWayStreets() {
-    const RoutingAnswer answer = m_town->calculate({{church_north, harbour_west}});
+    /* the shortest way, the main street takes as long as this one */
+    const RoutingAnswer answer = m_town->calculate({.places = {church_north, harbour_west}, .shortest = true});
     QCOMPARE(answer.status, Status::Done);
     QCOMPARE(names(*m_town, answer), QStringList({QString::fromUtf8("Rue de l'Église"), "Mill Lane", "Harbour Road"}));
     const double expected = length({church_north, {45.10, -29.99}, {45.09, -30.01}, harbour_west});
@@ -227,8 +228,8 @@ void TestValhalla::goesThroughPlaces_data() {
     /* Every part of the route has to use the same street for a place, also if the place has two to choose from */
     QTest::newRow("no way to the nearest street") << Line{harbour_west, farm_west, church_north} << through_station;
     QTest::newRow("no way from the nearest street")
-        << Line{farm_west, farm_east, harbour_west}
-        << Line{station_north, crossing, church_south, church_north, church_south, harbour_east, harbour_west};
+        << Line{farm_west, farm_east, harbour_west} << Line{station_north, crossing, church_south, church_north,
+                                                            church_south,  crossing, harbour_east, harbour_west};
     QTest::newRow("nearest street") << Line{farm_west, farm_east, farm_west} << Line{farm_west, farm_east, farm_west};
 }
 
