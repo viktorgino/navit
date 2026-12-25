@@ -49,6 +49,13 @@
 - **Content:** Different ways to the same places: a motorway, a trunk road and a main road, two bridges with a toll and the ways around them, a ferry to an island, a farm at the end of two unpaved tracks, and a lane beside the motorway.
 - **Purpose:** `test_package_options` calculates routes with the options of the driver, and other routes to choose from.
 
+## `routing/detour.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `detour()` in `routing/make_town.py`
+- **Content:** A main road with a detour of 60 km, a lane that saves it, and 230 short streets
+- **Purpose:** `test_package_options`: Valhalla itself doesn't use the lane, because it is too far away from both ends.
+
 ### Real routing data
 
 `realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. It also cancels each calculation after a third of its time. This is the only test that cancels the search inside of Valhalla, so run it after an update with some long routes. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.

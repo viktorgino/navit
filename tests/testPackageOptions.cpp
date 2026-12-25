@@ -1,6 +1,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -45,7 +46,7 @@ class TestPackageOptions : public QObject {
 
     QTemporaryDir m_dir;
     VehicleProfile m_car;
-    Map m_choices;
+    Map m_choices, m_detour;
 
     /** @param data The name of the file in data/routing */
     Map package(const char *name, const char *data, double south, double north) const {
@@ -70,7 +71,8 @@ class TestPackageOptions : public QObject {
         QVERIFY(m_dir.isValid() && MapFixture::init());
         QVERIFY(PluginRegistry::instance().add("routing_valhalla"));
         m_choices = package("choices", "choices.tar", 45.5, 45.7);
-        QVERIFY(m_choices && m_choices.routing() && m_choices.routing()->streets());
+        m_detour = package("detour", "detour.tar", 45.9, 46.4);
+        for (const Map &map : {m_choices, m_detour}) QVERIFY(map && map.routing() && map.routing()->streets());
 
         NavitVehicleProfilesConfig config;
         QVERIFY(ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config));
@@ -141,6 +143,16 @@ class TestPackageOptions : public QObject {
         QCOMPARE(unwanted_ferry.totalTime, ferry.totalTime);
         QCOMPARE(unwanted_ferry.totalDistance, ferry.totalDistance);
         QVERIFY(unwanted_ferry.cost > 5 * ferry.cost);
+    }
+
+    /** Valhalla itself doesn't look at the lane, because it is far away from both ends */
+    void findsALaneInTheMiddle() {
+        RouteRequest request = this->request({46.0, -29.9}, {46.27, -29.9});
+        const RouteResult route = PackageRouting(m_detour).calculate({.request = request}, nullptr).route;
+        QCOMPARE(route.status, RouteStatus::Done);
+        QCOMPARE(names(route), QStringList({"Main Street 1", "Lane", "Main Street 2"}));
+        const std::atomic<bool> canceled = true;
+        QVERIFY(PackageRouting(m_detour).calculate({.request = request}, &canceled).route.segments.empty());
     }
 };
 

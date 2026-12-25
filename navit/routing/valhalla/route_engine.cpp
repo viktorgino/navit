@@ -62,6 +62,13 @@ constexpr const char *configuration = R"({
             "max_distance": 0, "max_gps_accuracy": 100, "max_search_radius": 100, "max_shape": 1, "max_alternates": 0,
             "max_alternates_shape": 1
         },
+        "hierarchy_limits": {
+            "allow_modification": true,
+            "bidirectional_astar": {
+                "max_allowed_up_transitions": {"1": 1000000, "2": 1000000},
+                "max_expand_within_distance": {"0": 1e8, "1": 1e8, "2": 1e8}
+            }
+        },
         "max_exclude_locations": 50, "max_exclude_polygons_length": 10000, "max_reachability": 100, "max_radius": 200,
         "max_alternates": 2
     }
@@ -206,6 +213,59 @@ std::string make_request(const RouteEngine::Request &request) {
     return std::format(
         R"({{"costing":"{0}","costing_options":{{"{0}":{1}}},"locations":[{2}],"directions_type":"none"}})",
         request.costing, request.options, locations);
+}
+
+/**
+ * @brief Use all roads everywhere
+ *
+ * Usually Valhalla uses residential and unclassified roads (level 2) only up to 5 km from the places, and tertiary and
+ * secondary ones (level 1) up to 20 km. Farther away the main roads are nearly always better.
+ */
+void use_all_roads(valhalla::Options &options) {
+    constexpr float everywhere = 1e8F;
+    for (auto &[type, costing] : *options.mutable_costings()) {
+        auto &levels = *costing.mutable_options()->mutable_hierarchy_limits();
+        for (const unsigned level : {1U, 2U}) {
+            levels[level].set_max_up_transitions(400);
+            levels[level].set_expand_within_dist(everywhere);
+        }
+    }
+}
+
+/**
+ * @brief Whether a small road that is far away from the places could make a route much better
+ *
+ * At the border of a region the main roads often lead out of the data, and then a small one between them saves the way
+ * round. The same is true for a road that the driver wants to avoid. A search with all roads takes up to half a second
+ * on 200 km, so this has to be rare.
+ */
+bool needs_all_roads(const RouteEngine::Request &request, const RouteEngine::Result &route) {
+    if (route.status != RouteEngine::Status::Done) return false;
+    /* bicycles and pedestrians have all roads anyway, and the others aren't expected to be as fast as this */
+    if (request.costing != "auto" && request.costing != "taxi" && request.costing != "motorcycle") return false;
+    /* that is for finding another route, there it isn't worth the time */
+    if (!request.extra.edges.empty() && request.extra.others <= 0) return false;
+
+    double distance = 0; /* in a straight line */
+    for (std::size_t i = 1; i < request.places.size(); i++) {
+        const auto place = [&](std::size_t number) {
+            const auto &[lat, lng] = request.places[number];
+            return valhalla::midgard::PointLL(lng, lat);
+        };
+        distance += place(i - 1).Distance(place(i));
+    }
+    constexpr double min_distance = 20000, max_distance = 250000; /* in meters */
+    if (distance < min_distance || distance > max_distance) return false;
+    /* Of 80 trips in Wales 15 are slower. With main roads it is usually about one minute. */
+    constexpr double slow = 1.45 * 60 / 1000; /* seconds for each meter */
+    if (route.duration > distance * slow) return true;
+
+    constexpr double near = 5000; /* where all roads were used already */
+    double done = 0;
+    return std::ranges::any_of(route.edges, [&](const RouteEngine::Edge &edge) {
+        done += edge.length;
+        return edge.avoided && done > near && done < route.length - near;
+    });
 }
 
 valhalla::midgard::PointLL position(const valhalla::PathEdge &edge) { return {edge.ll().lng(), edge.ll().lat()}; }
@@ -382,7 +442,9 @@ std::string towards(const valhalla::TripLeg::Edge &edge) {
     return ret;
 }
 
-void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
+void read_trip(
+    const valhalla::Trip &trip, const RouteWishes &wishes, valhalla::baldr::GraphReader &reader,
+    RouteEngine::Result &result) {
     const valhalla::LatLng *last = nullptr;
     int number = 0;
     for (const valhalla::TripLeg &leg : trip.routes(0).legs()) {
@@ -398,6 +460,7 @@ void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
             const auto &cost = leg.node(i).cost(), &next = leg.node(i + 1).cost();
             const valhalla::TripLeg::Edge &edge = leg.node(i).edge();
             const double length = static_cast<double>(edge.length_km()) * 1000;
+            const valhalla::baldr::DirectedEdge *road = reader.directededge(valhalla::baldr::GraphId(edge.id()));
             result.edges.push_back({
                 .id = edge.id(),
                 .begin = edge.source_along_edge(),
@@ -408,6 +471,7 @@ void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
                     next.elapsed_cost().seconds() - cost.elapsed_cost().seconds() - cost.transition_cost().seconds(),
                 .waiting = next.transition_cost().seconds(),
                 .cost = next.elapsed_cost().cost() - cost.elapsed_cost().cost(),
+                .avoided = road && wishes.factorOf(*road) > 1,
                 .towards = towards(edge),
             });
             result.length += length;
@@ -438,6 +502,15 @@ RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
 RouteEngine::~RouteEngine() = default;
 
 RouteEngine::Result RouteEngine::calculate(const Request &request, const std::function<bool()> &canceled) {
+    Result ret = calculateOnce(request, false, canceled);
+    if (!needs_all_roads(request, ret)) return ret;
+    Result better = calculateOnce(request, true, canceled);
+    if (better.status == Status::Done || better.status == Status::Canceled) return better;
+    return ret;
+}
+
+RouteEngine::Result RouteEngine::calculateOnce(
+    const Request &request, bool all_roads, const std::function<bool()> &canceled) {
     const std::function<void()> interrupt = [&canceled] {
         if (canceled && canceled()) throw Canceled();
     };
@@ -448,6 +521,7 @@ RouteEngine::Result RouteEngine::calculate(const Request &request, const std::fu
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
         valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
+        if (all_roads) use_all_roads(*api.mutable_options());
         RouteFinder &thor = m_workers->thor;
         thor.wishes = make_wishes(request, *m_workers->reader);
         m_workers->loki.route(api);
@@ -455,7 +529,7 @@ RouteEngine::Result RouteEngine::calculate(const Request &request, const std::fu
         avoid_at_destinations(m_workers->loki, api, request, thor.wishes, *m_workers->reader);
         interrupt();
         find_route(thor, api, request.starts);
-        read_trip(api.trip(), ret);
+        read_trip(api.trip(), thor.wishes, *m_workers->reader, ret);
         if (thor.wishes.hasExtra()) thor.removeExtra(api, ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {

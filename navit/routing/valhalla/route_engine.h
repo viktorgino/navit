@@ -66,6 +66,7 @@ class RouteEngine {
         double duration;     /**< In seconds */
         double waiting;      /**< How long the junction at its end takes in addition */
         double cost;         /**< To compare routes, in seconds. With the junction before it, without Request::extra */
+        bool avoided;        /**< It is a kind of road that Request::avoid has */
         std::string towards; /**< What is on the signs in UTF-8, with a ';' between the places */
     };
 
@@ -86,6 +87,9 @@ class RouteEngine {
     /**
      * @brief Calculate a route
      *
+     * Far away from the places, only the main roads are searched. If the route looks as if a small road would be
+     * better, it is calculated again with all roads, which takes several times longer.
+     *
      * @param canceled Is called every few milliseconds, the calculation ends when it returns `true`. Can be empty.
      */
     Result calculate(const Request &request, const std::function<bool()> &canceled);
@@ -93,4 +97,6 @@ class RouteEngine {
    private:
     struct Workers;
     std::unique_ptr<Workers> m_workers;
+
+    Result calculateOnce(const Request &request, bool all_roads, const std::function<bool()> &canceled);
 };
