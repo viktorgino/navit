@@ -87,8 +87,9 @@ built with it, see `Routes with Valhalla`_.
 
 A route is calculated with a package if the start, the destination and all stops are in its ``area``, and if the
 ``profiles`` in its manifest have this kind of vehicle. Otherwise Navit uses the binfiles, a route is never put together
-from both. They are also used if the package has all places but no route, for example because the next exit of a motorway is
-behind the border. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
+from both. They are also used if the package has all places but no route, and their way leads out of the ``area``: for example
+if the next exit of a motorway is behind the border. A way inside of the ``area`` isn't used, the package has it too and there
+is a reason why it isn't allowed. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
 in a package: the way to it would be a wrong one.
 
 If there is no route, Navit says what is missing and what helps: the vehicle, a stop or the destination is in no

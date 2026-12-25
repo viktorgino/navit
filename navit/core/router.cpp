@@ -65,6 +65,14 @@ bool goes_on(const RouteResult &route) {
            map_distance(route.pro, route.startPos, route.start().position) <= RouteFollower::max_distance;
 }
 
+std::vector<GeoCoord> places_on(const RouteResult &route) {
+    std::vector<GeoCoord> ret;
+    for (const RouteSegment &segment : route.segments) {
+        for (const Point2i &p : segment.coords) ret.push_back(to_geo(route.pro, p));
+    }
+    return ret;
+}
+
 /** Whether nobody can calculate on a map at the moment */
 bool is_switched_off(const Map &map) { return !map.isActive(MapUse::Route) && !map.isActive(MapUse::Streets); }
 
@@ -81,6 +89,14 @@ struct Router::Task {
     std::shared_ptr<RoutingBackend> own; /**< The one of the backends that uses the streets of all maps, or null */
 
     bool hasLimit(std::size_t place) const { return std::isfinite(limits[place]); }
+    /** Whether somebody else has all places of the trip, `own` only comes after him then */
+    bool isInRegion() const { return own && backends.front() != own; }
+    /** Whether somebody else knows all of a route and still has none: it isn't allowed, or there is something wrong */
+    bool wasRefused(const RouteResult &route) const {
+        return isInRegion() && std::ranges::any_of(backends, [&, places = places_on(route)](const auto &backend) {
+                   return backend != own && backend->covers(places);
+               });
+    }
 };
 
 struct Router::MoreRoutes {
@@ -428,7 +444,8 @@ std::vector<std::shared_ptr<RoutingBackend>> Router::chooseBackends(
     });
     std::vector<Map> maps = m_maps.maps(MapUse::Route);
     if (!ret.empty()) {
-        /* the only way between two places can lead out of the region, the other maps may have all of it */
+        /* The only way between two places can lead out of the region, the other maps may have all of it. They aren't
+         * used for a way in the region, see Task::wasRefused(). */
         if (!maps.empty()) ret.push_back(std::make_shared<GraphRouting>(std::move(maps)));
         return ret;
     }
@@ -502,9 +519,11 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
                 isThere.push_back(distances[i] <= std::min(task.limits[i], kMaxFromPlaceOfOthers));
             const bool isElsewhere = !std::ranges::equal(distances, task.limits, std::less_equal());
             /* everybody else only covers what he has */
-            if (backend != task.own || !isElsewhere) {
+            if (backend != task.own || (!isElsewhere && !task.wasRefused(route))) {
                 ret.route = prepare(std::move(answer.route));
-                if (task.task.wantsMore) ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
+                /* the other routes could be in the region */
+                if (task.task.wantsMore && (backend != task.own || !task.isInRegion()))
+                    ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
                 return ret;
             }
             reason = whyNot(isThere);
