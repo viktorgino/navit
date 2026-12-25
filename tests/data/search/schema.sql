@@ -1,4 +1,4 @@
--- search.sqlite of a region package, format 1.0. Coordinates are WGS 84 in millionths of a degree.
+-- search.sqlite of a Waypack, format 1.0. Coordinates are WGS 84 in millionths of a degree.
 PRAGMA application_id = 0x4E565351;            -- "NVSQ"
 PRAGMA user_version = 1000;                    -- 1000 * major + minor
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;

@@ -1,7 +1,7 @@
 Map packages
 ------------
 
-A map package is a folder with everything for one region, for example Wales:
+A map package is a folder with everything for one region, for example Wales. Its format is called Waypack:
 
 ============================== ===================================================================
 File                           Content
@@ -188,7 +188,7 @@ It is a JSON file in UTF-8 with at most 1 MB and 16 levels. Navit reads these fi
 ============================== ===================================================================
 Field                          Meaning
 ============================== ===================================================================
-``format``                     ``navit-region``
+``format``                     ``waypack``
 ``version``                    ``1.0``. Any 1.x is read, but no other major version.
 ``region``                     An id like ``gb-wls``, with small letters, digits and ``-``. All builds have the same one.
 ``name``                       Its name by language, like ``{"en": "Wales", "cy": "Cymru"}``. ``en`` has to be there.

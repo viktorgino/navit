@@ -506,7 +506,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     manifest = document.object();
 
     Fields fields(manifest);
-    if (fields.value("format") != QLatin1String("navit-region")) return refuse(damaged(QStringLiteral("format")));
+    if (fields.value("format") != QLatin1String("waypack")) return refuse(damaged(QStringLiteral("format")));
     /* everything else can mean something else in another major version */
     const Version version = fields.version("version");
     if (version.major > known_major) return refuse(tooOld());

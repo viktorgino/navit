@@ -28,7 +28,7 @@ struct PackageFolder {
         const char *region = "xx-one", const char *name = "Testland", qint64 build = 2026110101,
         const char *edge = "cut") {
         manifest = {
-            {"format", "navit-region"},
+            {"format", "waypack"},
             {"version", "1.0"},
             {"region", region},
             {"name", QJsonObject{{"en", name}, {"de", QString("Land ") + name}, {"pt-BR", "Terra"}}},
