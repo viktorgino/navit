@@ -1,0 +1,96 @@
+#pragma once
+
+#include <optional>
+
+#include <QColor>
+#include <QHash>
+#include <QImage>
+#include <QString>
+#include <QStringList>
+
+#include "core/item_type.h"
+
+class Layout;
+
+/**
+ * @file
+ * @brief The pins for places on the map: a white picture on a round spot, whose colour says what kind of place it is
+ *
+ * There is one table for all layouts and renderers, icons/places/places.json. It is part of the program, together with
+ * the pictures. A layout only says from which zoom level a kind of place is shown, and can change the colours.
+ */
+
+/** The colours of the groups (`food`, `shop` and so on), of the `ring` around the pins and of the `picture` on them */
+using PinColors = QHash<QString, QColor>;
+
+/** @brief Everything that is needed to draw a pin */
+struct PlacePin {
+    /** For Qt Quick, see url() */
+    static constexpr const char *image_provider = "pins";
+    /** Where the pictures are. They have a single colour, which isn't used. */
+    static constexpr const char *pictures = ":/places";
+
+    QString picture; /**< Name of the file without its ending, empty for a pin without a picture */
+    QColor color;
+    QColor ring;
+    QColor foreground; /**< Of the picture */
+    bool small = false;
+
+    bool operator==(const PlacePin &) const = default;
+
+    /** The diameter with the ring, always an even number. The middle would be between two pixels otherwise.
+     * @param icon_size The one of the layout, which is the spot without the ring */
+    static int size(int icon_size, bool small);
+    int size(int icon_size) const { return size(icon_size, small); }
+
+    /** @return The source for an Image of Qt Quick. The pin is made with the `sourceSize`, in pixels of the screen. */
+    QString url() const;
+    /** @param id The last part of url()
+     * @return Nothing if it isn't from there */
+    static std::optional<PlacePin> fromId(const QString &id);
+
+    /**
+     * @brief Get the pin as an image, which is only drawn once for each size. Can be called from any thread.
+     *
+     * If the picture is damaged there is a warning, and the pin is there without it.
+     */
+    QImage image(int pixels) const;
+    /** @brief Draw it every time, and with the pictures of another folder */
+    QImage draw(int pixels, const QString &folder = QString::fromLatin1(pictures)) const;
+};
+
+/** @brief The table of the kinds of places. Nothing changes it after it was loaded, so several threads can use it. */
+class PlaceIcons {
+   public:
+    struct Icon {
+        QString picture;
+        QString group;      /**< For the colour, see PinColors */
+        bool small = false; /**< Something at the road, there can be ten of them at a single crossing */
+    };
+
+    /** The one of the program */
+    static const PlaceIcons &instance();
+    /** What can't be used is logged. These kinds of places, or all of them, get a pin without a picture. */
+    static PlaceIcons load(const QString &file);
+
+    /**
+     * @brief Get the picture for a kind of place
+     *
+     * @param kind The name of a type of item_def.h. Names with a `=` are for tags of OpenStreetMap, like `shop=bakery`,
+     * the map doesn't need them.
+     * @return `nullptr` if it has none on purpose. An unknown one has an empty picture.
+     */
+    const Icon *find(const QString &kind) const;
+    QStringList kinds() const { return m_icons.keys(); }
+    QStringList withoutPicture() const { return m_without; }
+
+    /** The ones for a layout: these of the day or of the night, as it fits to its background, with its own changes */
+    PinColors colors(Layout &layout) const;
+    /** @return Nothing if this kind of place has no pin on purpose */
+    std::optional<PlacePin> pin(ItemType type, const PinColors &colors) const;
+
+   private:
+    QHash<QString, Icon> m_icons;
+    QStringList m_without;
+    PinColors m_day, m_night;
+};

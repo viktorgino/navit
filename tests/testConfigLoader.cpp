@@ -202,9 +202,6 @@ class TestConfigLoader : public QObject {
         QTest::newRow("name of the layout") << QByteArray(R"({"layers": []})") << "'name' is missing on Layout";
         QTest::newRow("size of the cursor")
             << QByteArray(R"({"name": "a", "cursors": [{"w": 5}]})") << "'h' is missing on LayoutCursor";
-        QTest::newRow("icon") << QByteArray(
-                                     R"({"name": "a", "layers": [{"itemgraphs": [{"elements": [{"type": "icon"}]}]}]})")
-                              << "'src' is missing on LayoutIcon";
         QTest::newRow("type of an element")
             << QByteArray(R"({"name": "a", "layers": [{"itemgraphs": [{"elements": [{"type": "x"}]}]}]})")
             << "Unsupported item graph element type: 'x'";

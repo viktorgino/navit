@@ -1,0 +1,25 @@
+# Pictures of places
+
+The pictures on the pins of the map, and `places.json`, the table that says which kind of place has which picture and
+colour. All layouts and both renderers use this table, and it is compiled into the program.
+
+## Origin
+
+All pictures except the ones that begin with `navit_` are from [Pinhead](https://pinhead.ink), at commit
+`492a9fefac4d579f9e34a42b2d7a22e973ad4eee` of <https://github.com/waysidemapping/pinhead>. They are in the public domain
+(CC0 1.0), see `LICENSE.txt`. They were copied without changes by `scripts/import_place_icons.py`, which also has the
+checksum of that version.
+
+`navit_traffic_lights.svg`, `navit_roundabout.svg`, `navit_motorway_exit.svg` and `navit_ruins.svg` were drawn for Navit
+and have its licence. They have the same form: a grid of 15 x 15, and a single path that is 1 wide or more.
+
+## Another picture or another kind of place
+
+1. Change the row in `places.json`. The name of a picture is the one in the folder `icons` of Pinhead. `group` is one of
+   the `colors`, and `small` is for things at the road that can be close together.
+2. Run `python3 scripts/import_place_icons.py <folder with Pinhead>`. It copies what is missing and says what isn't
+   needed any more.
+3. Look at it: `NAVIT_TEST_SCREENSHOTS=<folder> test_place_pins sheet` saves a picture with all pins.
+
+A kind of place that has no picture on purpose is in `without_picture`, the map only shows its name. The test
+`test_place_pins` finds the ones that were forgotten.

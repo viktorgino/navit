@@ -1,9 +1,11 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <vector>
 
 #include <QColor>
+#include <QHash>
 #include <QString>
 #include <QVector>
 
@@ -105,17 +107,20 @@ class LayoutArrows : public LayoutItemGraphElement {
 class LayoutIcon : public LayoutItemGraphElement {
    public:
     using LayoutItemGraphElement::LayoutItemGraphElement;
+    /** A file, empty for the pin of the kind of place, see place_pins.h */
     QString &getSrc() { return m_src; }
     int &getW() { return m_w; }
     int &getH() { return m_h; }
     int &getX() { return m_x; }
     int &getY() { return m_y; }
     int &getRotation() { return m_rotation; }
+    /** Whether items of a type are drawn with the pin for their kind of place */
+    bool isPin(ItemType type) const { return m_src.isEmpty() && !type.isCustomPoi(); }
 
     static constexpr const char *configName = "LayoutIcon";
     template <class Fields>
     void describe(Fields &f) {
-        f.required("src", m_src);
+        f.optional("src", m_src);
         f.optional("w", m_w);
         f.optional("h", m_h);
         f.optional("x", m_x);
@@ -340,6 +345,10 @@ class Layout {
     QString &getName() { return m_name; }
     int &getActive() { return m_active; }
     QColor &getColor() { return m_color; }
+    /** Whether light text would be needed on the background. The same as NavitController::isDark(). */
+    bool isDark() const { return m_color.isValid() && m_color.lightnessF() < 0.5; }
+    /** The ones that are different from the usual ones, see PinColors */
+    const QHash<QString, QColor> &getPinColors() const { return m_pin_colors; }
     /** The colour for places that no map has, always a valid one */
     QColor noMapColor() const { return m_no_map_color.isValid() ? m_no_map_color : defaultNoMapColor(m_color); }
     /** @brief A grey that is neither like the land of a layout nor like the usual colours of water and of streets */
@@ -349,6 +358,8 @@ class Layout {
     QString &getNightlayout() { return m_nightlayout; }
     int &getIconW() { return m_icon_w; }
     int &getIconH() { return m_icon_h; }
+    /** The width of an icon, which can have its own */
+    int iconSize(LayoutIcon &icon) const { return icon.getW() > 0 ? icon.getW() : std::max(m_icon_w, 16); }
     int &getUndergroundAlpha() { return m_underground_alpha; }
     std::vector<LayoutCursor> &getCursors() { return m_cursors; }
     std::vector<LayoutLayer> &getLayers() { return m_layers; }
@@ -360,6 +371,7 @@ class Layout {
         f.optional("active", m_active);
         f.optional("color", m_color);
         f.optional("no_map_color", m_no_map_color);
+        f.optional("pin_colors", m_pin_colors);
         f.optional("font", m_font);
         f.optional("daylayout", m_daylayout);
         f.optional("nightlayout", m_nightlayout);
@@ -375,6 +387,7 @@ class Layout {
     int m_active = 0; /**< Is used if there is no "default_layout" */
     QColor m_color;
     QColor m_no_map_color;
+    QHash<QString, QColor> m_pin_colors;
     QString m_font;
     QString m_daylayout;
     QString m_nightlayout;

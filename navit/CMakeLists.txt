@@ -154,6 +154,8 @@ add_library(
     graphics_displaylist.cpp
     linguistics.cpp
     navit.cpp
+    place_pins.h
+    place_pins.cpp
     core/geo_coord.h
     vehicle.cpp
     includes/NavitSignals.h
@@ -164,6 +166,19 @@ add_library(
     config_loader_layout.h
     config_loader_profiles.h
     graphics_polygons.cpp)
+
+# The pins for places on the map, see place_pins.h
+file(GLOB PLACE_PICTURES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/icons/places/*.svg)
+qt_add_resources(
+    navit_core
+    place_icons
+    PREFIX
+    /places
+    BASE
+    ${CMAKE_CURRENT_SOURCE_DIR}/icons/places
+    FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/icons/places/places.json
+    ${PLACE_PICTURES})
 
 # Changes the classes of the core, so that everything that uses them needs to know it
 if(NAVIT_ENABLE_TRAFFIC)
