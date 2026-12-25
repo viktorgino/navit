@@ -149,7 +149,7 @@ class TestPackageRouting : public QObject {
     /** What a driver has to do who begins in the right direction */
     static std::vector<RouteManeuver> maneuvers(const RouteResult &route) {
         std::vector<RouteManeuver> ret = find_maneuvers(route);
-        std::erase_if(ret, &RouteManeuver::onlyTurnAround);
+        std::erase_if(ret, [](const RouteManeuver &maneuver) { return maneuver.onlyTurnAround; });
         return ret;
     }
 

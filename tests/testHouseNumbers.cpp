@@ -16,17 +16,11 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "limited_map.h"
+#include "sanitizers.h"
 #include "signal_counter.h"
 #include "test_parts.h"
 
 using Entry = MemoryPlaceIndex::Entry;
-
-/** The tools that check memory and threads make everything slower */
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-static constexpr int slower = 10;
-#else
-static constexpr int slower = 1;
-#endif
 
 class TestHouseNumbers : public QObject {
     Q_OBJECT

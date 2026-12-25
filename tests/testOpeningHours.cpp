@@ -9,6 +9,7 @@
 
 #include "benchmark/allocations.h"
 #include "core/opening_hours.h"
+#include "sanitizers.h"
 
 using namespace std::chrono_literals;
 using Kind = OpeningState::Kind;
@@ -859,7 +860,7 @@ class TestOpeningHours : public QObject {
         const double clocks = timer.nsecsElapsed() / 1e3 / rounds;
         qInfo("%.1f us for 100 places, %.1f us of it for the time zone", list, clocks);
         QVERIFY(open > 0);
-        QVERIFY(list < 20000); /* the goal is 1000, but a test can have to share the computer */
+        QVERIFY(list < 20000 * slower); /* the goal is 1000, but a test can have to share the computer */
 
         std::vector<OpeningHours> hours;
         for (const QString &text : texts) hours.push_back(read(text));
