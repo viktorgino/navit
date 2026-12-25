@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 
+#include "core/clock.h"
 #include "core/logging.h"
 #include "core/router.h"
 #include "core/tracking.h"
@@ -50,6 +51,8 @@ void NavigationReader::read() {
             ret.routeOutdated = state.outdated;
         }
         ret.routeError = state.error;
+        if (const auto &closed = state.route->closedAhead)
+            ret.routeNotice = closed->changeText(!state.route->activeClosure());
     }
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     if (const Tracking *tracking = m_navit.get_tracking();
@@ -98,6 +101,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (old.routeOutdated != m_state.routeOutdated) emit routeOutdatedChanged();
     if (old.routeLost != m_state.routeLost) emit routeLostChanged();
     if (old.routeError != m_state.routeError) emit routeErrorChanged();
+    if (old.routeNotice != m_state.routeNotice) emit routeNoticeChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
@@ -126,7 +130,7 @@ QString NavigationState::distance() const {
 
 QString NavigationState::arrivalTime() const {
     if (m_state.seconds < 0) return {};
-    return QDateTime::currentDateTime().addSecs(m_state.seconds).toString("hh:mm");
+    return Clock::now().toLocalTime().addSecs(m_state.seconds).toString("hh:mm");
 }
 
 QString NavigationState::formatDuration(int seconds) {

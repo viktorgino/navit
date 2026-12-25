@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <QAbstractListModel>
 #include <QList>
@@ -19,6 +20,8 @@ struct RouteChoice {
     int seconds = 0;    /**< From the vehicle to the destination */
     int meters = 0;
     RoadKindLengths roads; /**< Also from the vehicle, but the street where it is counts until its end */
+    /** A street that isn't open for everybody, see RouteResult::activeClosure(). Also only from the vehicle on. */
+    std::optional<StreetClosure> closure;
     RoadKinds unavoidable; /**< See RouteResult::unavoidable(), what the vehicle has passed isn't part of it */
     bool current = false;
     QList<QPoint> places; /**< Map coordinates for its label, where no other route is, the best one first */
@@ -86,7 +89,8 @@ class NavitAlternativesModel : public QAbstractListModel {
         DistanceDifferenceRole, /**< Like "-3.5 km" */
         MetersDifferenceRole,
         NoticesRole, /**< What the driver should know before he chooses it, like "Includes a toll road (27 km)" */
-        /** Whether it uses something that the driver wants to avoid. There is no better way then. */
+        /** Whether it uses something that the driver wants to avoid, because there is no better way. Or a street that
+         * he maybe isn't allowed to use. */
         UnwantedRole,
         CurrentRole,
         PlacesRole, /**< Map coordinates (QPoint) for a label, where the other routes aren't, the best one first */

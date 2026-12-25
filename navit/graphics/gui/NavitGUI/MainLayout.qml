@@ -858,22 +858,24 @@ Item {
         }
 
         // The driver can go on with the last route after the maps were replaced. If he has left it and there is no other
-        // one, he only needs to know why.
+        // one, he only needs to know why. It also tells for some seconds why there is another route.
         Rectangle {
             id: noRoute
 
             property bool lost: navigationState.routeLost
+            property string notice: navigationState.routeNotice
 
             objectName: "noRoute"
             width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, instructions.maximumWidth)
             height: noRouteText.implicitHeight + Theme.spacing * 2
             x: instructions.x + (instructions.atLeft ? 0 : instructions.width - width)
             y: instructions.y + (lost ? 0 : instructions.height + Theme.spacing)
-            visible: instructions.driving && (lost || navigationState.routeOutdated)
+            visible: instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
             radius: noRouteMetrics.height / 2 + Theme.spacing
             border.color: Theme.warning
             border.width: 1
+            onNoticeChanged: noticeTimer.restart()
 
             PlainText {
                 id: noRouteText
@@ -883,12 +885,23 @@ Item {
                 anchors.rightMargin: parent.radius
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                text: parent.lost ? navigationState.routeError || qsTr("No route found") : qsTr("No route found on the new maps")
+                text: {
+                    if (parent.lost)
+                        return navigationState.routeError || qsTr("No route found");
+
+                    return navigationState.routeOutdated ? qsTr("No route found on the new maps") : parent.notice;
+                }
                 color: Theme.foreground
                 font: noRouteMetrics.font
                 wrapMode: Text.Wrap
                 maximumLineCount: 5
                 elide: Text.ElideRight
+            }
+
+            Timer {
+                id: noticeTimer
+
+                interval: 20000
             }
 
             FontMetrics {

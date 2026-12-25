@@ -117,6 +117,7 @@ void RouteChoicesReader::read() {
                  .seconds = std::max(route->totalTime - timeDone, 0) / 10,
                  .meters = std::max(route->totalDistance - distanceDone, 0),
                  .roads = roads,
+                 .closure = route->activeClosure(route == state.route ? state.progress.segment : 0),
                  .unavoidable = roads.kinds() & route->unavoidable(),
                  .current = route == state.route,
                  .places = m_places[i],
@@ -193,7 +194,7 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
         case NoticesRole:
             return notices(choice);
         case UnwantedRole:
-            return choice.unavoidable != RoadKinds();
+            return choice.closure || choice.unavoidable != RoadKinds();
         case CurrentRole:
             return choice.current;
         case PlacesRole:
@@ -206,6 +207,7 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
 /** Tolls and ferries are always told. The other ones are only of interest for somebody who wants to avoid them. */
 QStringList NavitAlternativesModel::notices(const RouteChoice &choice) const {
     QStringList ret;
+    if (choice.closure) ret << choice.closure->text();
     const RoadKinds kinds = choice.unavoidable | (choice.roads.kinds() & (RoadKind::Toll | RoadKind::Ferry));
     for (const RoadKind kind : all_road_kinds) {
         if (!kinds.testFlag(kind)) continue;
