@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/onscreenkeyboard.h"
 #include "graphics/gui/placecontroller.h"
@@ -245,6 +246,47 @@ class TestKeyboard : public QObject {
         const QString platform = QString(QTest::currentDataTag()).section(' ', 0, 0);
         QTEST(OnScreenKeyboard::isNeeded(setting, platform, has_other), "needed");
     }
+
+#ifdef NAVIT_TEST_LOCALE_DIR
+    /** What the program does at the start, there are no translations for most of the countries */
+    void hasTheLayoutOfTheCountry_data() {
+        QTest::addColumn<QString>("first"); /**< The first letters */
+        QTest::addColumn<QString>("third"); /**< The first letter of the third row */
+        QTest::newRow("en_GB") << "qwerty" << "z";
+        QTest::newRow("de_AT") << "qwertz" << "y";
+        QTest::newRow("fr_FR.UTF-8") << "azerty" << "w";
+        QTest::newRow("fr_CA.UTF-8") << "qwerty" << "z";
+        QTest::newRow("fr_CH") << "qwertz" << "y";
+        QTest::newRow("nl_NL") << "qwerty" << "z";
+        QTest::newRow("nl_BE") << "azerty" << "w";
+        QTest::newRow("it_IT") << "qwerty" << "z";
+        QTest::newRow("it_CH") << "qwertz" << "y";
+    }
+    void hasTheLayoutOfTheCountry() {
+        const QByteArray language = qgetenv("LC_ALL"), folder = qgetenv("NAVIT_LOCALEDIR");
+        const bool had_language = qEnvironmentVariableIsSet("LC_ALL");
+        const bool had_folder = qEnvironmentVariableIsSet("NAVIT_LOCALEDIR");
+        const auto finished = qScopeGuard([&] {
+            had_language ? qputenv("LC_ALL", language) : qunsetenv("LC_ALL");
+            had_folder ? qputenv("NAVIT_LOCALEDIR", folder) : qunsetenv("NAVIT_LOCALEDIR");
+            Translations::load("C");
+        });
+        qputenv("LC_ALL", QTest::currentDataTag());
+        qputenv("NAVIT_LOCALEDIR", NAVIT_TEST_LOCALE_DIR);
+        Translations::loadForUser();
+        const std::unique_ptr<OnScreenKeyboard> keyboard(OnScreenKeyboard::create(nullptr, nullptr));
+        QVERIFY(keyboard->isAvailable());
+        QString first, third;
+        for (const QVariant &key : keyboard->pages().value(0).toMap().value("keys").toList()) {
+            const int row = key.toMap().value("row").toInt();
+            const QString text = key.toMap().value("text").toString();
+            if (row == 0 && first.size() < 6) first += text;
+            if (row == 2 && third.isEmpty()) third = text;
+        }
+        QTEST(first, "first");
+        QTEST(third, "third");
+    }
+#endif
 
     void typesEveryKey_data() {
         QTest::addColumn<QByteArray>("json");

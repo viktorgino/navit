@@ -36,6 +36,9 @@ QString country();
 /** @return The language that is loaded ("de_CH"), empty if there are no translations */
 QString language();
 
+/** @return Like language(), but with the country of the user: "fr_CA" if there is only "fr" for it */
+QString languageOfUser();
+
 /** Get the translation of a text, empty if there is none. The number selects the plural form. */
 QString find(const char *text, int number = -1);
 

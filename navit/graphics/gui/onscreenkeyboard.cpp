@@ -17,7 +17,7 @@ OnScreenKeyboard *OnScreenKeyboard::create(QQmlEngine *, QJSEngine *) {
         !qEnvironmentVariableIsEmpty("QT_IM_MODULE") || !qEnvironmentVariableIsEmpty("QT_IM_MODULES");
     const NavitInterface &navit = controller->getNavit();
     if (isNeeded(navit.getOnScreenKeyboard(), QGuiApplication::platformName(), has_other))
-        ret->setLayout(KeyboardLayout::load(navit.getKeyboardLayout(), Translations::language()));
+        ret->setLayout(KeyboardLayout::load(navit.getKeyboardLayout(), Translations::languageOfUser()));
     return ret;
 }
 

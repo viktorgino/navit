@@ -95,6 +95,28 @@ class TestTranslations : public QObject {
         qunsetenv("LANG");
         QVERIFY(!Translations::languages().isEmpty());
     }
+
+    /** The texts are the ones for all of a language, but the user has a country */
+    void languageWithCountry() {
+        QCOMPARE(Translations::languageOfUser(), "");
+        qputenv("LC_ALL", "fr_CA.UTF-8");
+        QCOMPARE(Translations::languageOfUser(), "");
+        QVERIFY(load("fr_CA"));
+        QCOMPARE(Translations::language(), "fr");
+        QCOMPARE(Translations::languageOfUser(), "fr_CA");
+        QVERIFY(load("de"));
+        QCOMPARE(Translations::languageOfUser(), "de");
+        qputenv("LC_ALL", "de_CH");
+        QVERIFY(load("de_CH"));
+        QCOMPARE(Translations::language(), "de_CH");
+        QCOMPARE(Translations::languageOfUser(), "de_CH");
+        /* Windows has such names */
+        QVERIFY(load("fr"));
+        qputenv("LC_ALL", "fr_Latn_CA");
+        QCOMPARE(Translations::languageOfUser(), "fr_CA");
+        qputenv("LC_ALL", "fr_Latn");
+        QCOMPARE(Translations::languageOfUser(), "fr");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTranslations)

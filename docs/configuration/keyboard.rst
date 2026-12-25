@@ -6,9 +6,9 @@ A device with a touch screen but without a window system, like a Raspberry Pi wi
   "keyboard_layout": "auto"
 
 * **on_screen_keyboard**: ``auto`` shows it if Qt draws on the screen without a window system (``eglfs``, ``linuxfb`` or ``vkkhrdisplay``) and no other keyboard was chosen with ``QT_IM_MODULE`` or ``QT_IM_MODULES``. Windows, Android and a desktop have their own one, so nothing changes there. ``on`` always shows it, also beside the one of the system, and ``off`` never does. The default is ``auto``.
-* **keyboard_layout**: ``qwerty``, ``qwertz``, ``azerty``, or the name of your own layout. ``auto`` is the one for the language of the user interface, or ``qwerty`` if there is none for it. This is the default.
+* **keyboard_layout**: ``qwerty``, ``qwertz``, ``azerty``, or the name of your own layout. ``auto`` is the one for the language of the user interface and the country of the user (``fr_CA`` has ``qwerty``, ``fr`` has ``azerty``), or ``qwerty`` if there is none for it. This is the default.
 
-The keys are there while a text field is used. A key with an arrow hides them, and so does moving the list of the results. A touch of the field brings them back. A real keyboard can be used at the same time. There are no capital letters and no accents, because the search doesn't need them. While driving nothing can be typed, see ``driving_restrictions``.
+The keys are there while a text field is used. A key with an arrow hides them, and so does moving the list of the results. Only a touch of the field brings them back, or another field. A real keyboard can be used at the same time. There are no capital letters and no accents, because the search doesn't need them. While driving nothing can be typed, see ``driving_restrictions``.
 
 Each layout is a file ``navit_keyboard_<name>.json``. To add one, or to change one, put it into one of the folders above. This is a small one:
 
