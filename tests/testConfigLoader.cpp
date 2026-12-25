@@ -399,6 +399,33 @@ class TestConfigLoader : public QObject {
         QTEST(restrictions.passenger_override, "passenger_override");
     }
 
+    void parsesOnScreenKeyboard_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("setting");
+        QTest::addColumn<QString>("layout");
+        QTest::addColumn<bool>("is_valid");
+        QTest::newRow("default") << QByteArray() << "auto" << "auto" << true;
+        QTest::newRow("on") << QByteArray(R"(,"on_screen_keyboard":"on","keyboard_layout":"qwertz")") << "on"
+                            << "qwertz" << true;
+        QTest::newRow("off") << QByteArray(R"(,"on_screen_keyboard":"off")") << "off" << "auto" << true;
+        QTest::newRow("unknown") << QByteArray(R"(,"on_screen_keyboard":"maybe")") << "auto" << "auto" << false;
+    }
+    void parsesOnScreenKeyboard() {
+        QFETCH(QByteArray, json);
+        QFETCH(bool, is_valid);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!is_valid)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("on_screen_keyboard has to be auto, on or off"));
+        QTEST(config.getOnScreenKeyboard(), "setting");
+        QTEST(config.keyboard_layout, "layout");
+    }
+
     void parsesCenterTimeout_data() {
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<int>("seconds");

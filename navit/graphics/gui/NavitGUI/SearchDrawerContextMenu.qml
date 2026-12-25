@@ -1,3 +1,4 @@
+import NavitGUI
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -20,6 +21,12 @@ Menu {
     dim: false
     // The driver doesn't have to close it. It would also be at the wrong place, the drawer has another size then.
     onReducedChanged: close()
+    // The keys can't be used now. They don't come back after it, or everything behind it would move twice.
+    onAboutToShow: {
+        if (OnScreenKeyboard.shown)
+            OnScreenKeyboard.hide();
+
+    }
 
     Entry {
         id: setDestination

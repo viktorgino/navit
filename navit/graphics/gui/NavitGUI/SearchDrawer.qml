@@ -32,6 +32,8 @@ Item {
     property bool oneField: false
     //* See SearchResults
     property bool otherMapsFirst: false
+    //* Most of the screen is needed for the keys, so there is no space for a frame
+    property bool compact: false
 
     signal openSearch()
     signal closeSearch()
@@ -186,7 +188,7 @@ Item {
 
         state = "numbersOpen";
         // it would be in front of the numbers, and comes back when the field is touched
-        Qt.inputMethod.hide();
+        OnScreenKeyboard.hide();
         // a second tap isn't for the number that is there now
         entriesMoved();
     }
@@ -456,7 +458,8 @@ Item {
         }
 
         function onCorrectionShown() {
-            // Enter opens the first one now, so the field keeps the keys
+            // The keyboard of the system would cover them. Enter opens the first one now, so the field keeps the focus.
+            // Our own keys stay, there are results above them, and a second tap on Enter would be on one of the others.
             Qt.inputMethod.hide();
         }
 
@@ -495,12 +498,9 @@ Item {
         id: contentRect
 
         color: Theme.panel
-        radius: Theme.radius
+        radius: __root.compact ? 0 : Theme.radius
         clip: true
-        anchors.topMargin: parent.height * 0.02
-        anchors.bottomMargin: parent.height * 0.02
-        anchors.rightMargin: parent.height * 0.02
-        anchors.leftMargin: parent.height * 0.02
+        anchors.margins: __root.compact ? 0 : parent.height * 0.02
         anchors.fill: parent
 
         // A tap beside a button would close the drawer
@@ -513,14 +513,14 @@ Item {
 
             anchors.fill: parent
             anchors.topMargin: parent.radius
-            anchors.rightMargin: parent.radius
-            anchors.leftMargin: parent.radius
+            anchors.rightMargin: __root.compact ? Theme.spacing : parent.radius
+            anchors.leftMargin: __root.compact ? Theme.spacing : parent.radius
             anchors.bottomMargin: parent.radius
 
             Item {
                 id: contentWrapper
 
-                anchors.topMargin: contentRect.radius
+                anchors.topMargin: __root.compact ? Theme.spacing : contentRect.radius
                 clip: true
                 anchors.top: headerContainer.bottom
                 anchors.right: parent.right
@@ -650,6 +650,7 @@ Item {
                     }
                     prefix: isNumber ? searchController.houses.title : ""
                     oneField: !isSteps
+                    numbers: isNumber || (isSteps && searchController.addresses.currentSearchType === NavitSearchModel.SearchHouse)
                     hint: {
                         if (isNumber)
                             return qsTr("House number");

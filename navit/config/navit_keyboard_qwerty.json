@@ -1,0 +1,43 @@
+{
+    "name": "QWERTY",
+    "languages": ["en", "fr_CA"],
+    "pages": [
+        {
+            "name": "letters",
+            "rows": [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+                [
+                    {"gap": 1},
+                    "z", "x", "c", "v", "b", "n", "m",
+                    {"action": "backspace", "width": 2}
+                ],
+                [
+                    {"page": "numbers", "label": "123", "width": 1.5},
+                    {"text": " ", "width": 5},
+                    {"action": "enter", "width": 2},
+                    {"action": "hide", "width": 1.5}
+                ]
+            ]
+        },
+        {
+            "name": "numbers",
+            "numbers": true,
+            "rows": [
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                ["-", "/", ",", ".", "'", "&", "+", "(", ")", "°"],
+                [
+                    {"gap": 1},
+                    "a", "b", "c", "d", "e", "f", "g",
+                    {"action": "backspace", "width": 2}
+                ],
+                [
+                    {"page": "letters", "label": "abc", "width": 1.5},
+                    {"text": " ", "width": 5},
+                    {"action": "enter", "width": 2},
+                    {"action": "hide", "width": 1.5}
+                ]
+            ]
+        }
+    ]
+}

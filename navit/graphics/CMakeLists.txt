@@ -23,6 +23,8 @@ navit_add_plugin(
     gui/drivingstate.cpp
     gui/icon.h
     gui/icon.cpp
+    gui/keyboardlayout.h
+    gui/keyboardlayout.cpp
     gui/navigationstate.h
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
@@ -42,6 +44,8 @@ navit_add_plugin(
     gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
     gui/navitsearchmodel.cpp
+    gui/onscreenkeyboard.h
+    gui/onscreenkeyboard.cpp
     gui/placecategories.h
     gui/placecategories.cpp
     gui/placechoice.h
@@ -64,6 +68,17 @@ navit_add_plugin(
     QNavitQuick_2.h
     QNavitQuick_2.cpp
     ${GUI_QT_QML_QRC})
+
+# Without this layout nobody could type if the files are missing or damaged
+qt_add_resources(
+    graphics_qt
+    keyboard_layouts
+    PREFIX
+    /keyboards
+    BASE
+    ../config
+    FILES
+    ../config/navit_keyboard_qwerty.json)
 
 # The sound of the speed warning, see "speed_warning" in navit.json
 if(TARGET Qt6::Multimedia)
@@ -172,6 +187,7 @@ set(NAVIT_GUI_QML_FILES
     DrivingNotice.qml
     GlanceList.qml
     Instructions.qml
+    KeyPad.qml
     MainLayout.qml
     MapControls.qml
     MapHint.qml

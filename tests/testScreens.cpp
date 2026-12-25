@@ -18,6 +18,7 @@
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitresultsmodel.h"
+#include "graphics/gui/onscreenkeyboard.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/resultsfinder.h"
 #include "graphics/gui/returntimer.h"
@@ -871,6 +872,89 @@ class TestScreens : public QObject {
             }
         }
         show("search-menu", overlay());
+    }
+
+    /** The keys on the screen, and what is left above them */
+    void keyboard_data() {
+        QTest::addColumn<QString>("layout");
+        QTest::newRow("English") << "qwerty";
+        QTest::newRow("German") << "qwertz";
+    }
+    void keyboard() {
+        QFETCH(QString, layout);
+        const bool german = layout == "qwertz";
+        German translator({"SearchField", "SearchResults", "SearchDrawer", "SearchStart", "MainLayout", "KeyPad"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+#ifdef NAVIT_TEST_LOCALE_DIR
+            QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
+#endif
+        }
+        auto *keyboard = m_gui.engine->singletonInstance<OnScreenKeyboard *>("NavitGUI", "OnScreenKeyboard");
+        QVERIFY(keyboard && !keyboard->isAvailable()); /* "auto" */
+        NavitResultsModel *results = qobject_cast<SearchController *>(searchController())->results();
+        auto own_finder = std::make_unique<InventedFinder>();
+        InventedFinder *finder = own_finder.get();
+        results->setFinder(std::move(own_finder));
+        const auto finished = qScopeGuard([&] {
+            keyboard->setLayout({});
+            results->reset();
+            results->setFinder({});
+            if (!german) return;
+            Translations::load("C");
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        keyboard->setLayout(KeyboardLayout::load(layout, {}));
+        QQuickItem *drawer = item("SearchDrawer"), *pad = item("KeyPad");
+        const auto show_keys = [&](const QString &name) {
+            QVERIFY(pad->isVisible());
+            show(qPrintable("keyboard-" + name + (german ? "-german" : "")));
+        };
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        QCOMPARE(drawer->state(), "textOpen");
+        show_keys("empty");
+        if (QTest::currentTestFailed()) return;
+
+        const auto answer = [&](const QString &text, const PlaceResults &found) {
+            results->setText(text);
+            results->search();
+            finder->answer(found);
+            QVERIFY(QMetaObject::invokeMethod(drawer, "showResults"));
+        };
+        PlaceResults found{.searched = {"Sampleland"}};
+        for (const char *name :
+             {"Alphastadt", "Alphaville", "Alphadorf", "Alphahausen", "Alphaheim", "Alphatal", "Alphabach", "Alphaburg",
+              "Alphafeld"}) {
+            const int number = int(found.places.size()) + 1;
+            found.places.push_back(
+                {.kind = FoundPlace::Kind::Town,
+                 .ref = {static_cast<MapId>(1), number},
+                 .tag = "place=town",
+                 .name = name,
+                 .context = "County of Sampleshire",
+                 .position = {.lat = 48.1 + 0.01 * number, .lng = 11.5}});
+        }
+        answer("alph", found);
+        show_keys("results");
+        if (QTest::currentTestFailed()) return;
+        pad->setProperty("page", 1);
+        show_keys("signs");
+        if (QTest::currentTestFailed()) return;
+        pad->setProperty("page", 0);
+        found.corrected_text = "alphastadt";
+        answer("alphastdt", found);
+        show_keys("corrected");
+        if (QTest::currentTestFailed()) return;
+        answer("alphastadt landstrasse", {.searched = {"Sampleland"}});
+        show_keys("nothing");
+        if (QTest::currentTestFailed()) return;
+        answer("alphastadt ringallee", {.is_complete = false, .searched = {"Sampleland"}, .failed = {"Westland"}});
+        show_keys("failed");
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** The one field for everything, with all that it can tell */

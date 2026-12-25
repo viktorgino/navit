@@ -8,6 +8,7 @@ Navit is configured with JSON files, which can be changed with any text editor:
 
 * ``navit.json`` has the settings of the program: position sources, maps, speech and so on.
 * ``navit_layout_*.json`` define how the map is drawn, one file per layout.
+* ``navit_keyboard_*.json`` are the layouts of the keyboard on the screen.
 * ``navit_vehicleprofiles.json`` defines how routes are calculated for each means of transport.
 
 Navit comes with a default version of all of them. Don't change these: copy the file to one of the folders that are searched before instead. The folders are, in this order:
@@ -67,6 +68,12 @@ Search
 Which words the search field for map packages understands.
 
 .. include:: search.rst
+
+Keyboard
+''''''''
+How to type on a touch screen that has no keyboard.
+
+.. include:: keyboard.rst
 
 Layout
 ''''''

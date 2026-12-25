@@ -72,6 +72,19 @@ QString Translations::language() {
     return translator ? translator->language() : QString();
 }
 
+QString Translations::languageOfUser() {
+    const QString loaded = language();
+    if (loaded.isEmpty()) return loaded;
+    const QString plain = loaded.section(QLatin1Char('_'), 0, 0);
+    for (const QString &name : languages()) {
+        /* Windows also has names like "fr_Latn_CA" */
+        const QStringList parts = name.split(QLatin1Char('_'));
+        if (parts.size() > 1 && parts.first() == plain && parts.last().size() == 2)
+            return plain + QLatin1Char('_') + parts.last();
+    }
+    return loaded;
+}
+
 QString Translations::find(const char *text, int number) {
     QReadLocker lock(&translator_lock);
     return translator && *text ? translator->translate("", text, nullptr, number) : QString();

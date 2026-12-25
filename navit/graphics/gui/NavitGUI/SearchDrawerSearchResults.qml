@@ -40,7 +40,8 @@ Item {
         GlanceList {
             id: listView
 
-            margin: Theme.spacing
+            // see SearchResults
+            margin: __root.boxRadius > 0 ? Theme.spacing : 0
 
             delegate: PlaceRow {
                 id: row

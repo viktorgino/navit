@@ -319,10 +319,12 @@ struct NavitConfig {
     int recent_dest = 0;
     bool drag_bitmap = false;
     QString default_layout;
-    QString renderer = "gpu";        /**< How to draw the map: "cpu", "quick3d" or "gpu", see getRenderer() */
-    QVector<int> screen_insets;      /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
-    bool developer = false;          /**< Show what only helps to develop Navit, like the state of the map */
-    bool tunnel_nightlayout = false; /* switch to nightlayout if we are in a tunnel? */
+    QString renderer = "gpu";            /**< How to draw the map: "cpu", "quick3d" or "gpu", see getRenderer() */
+    QVector<int> screen_insets;          /**< Unusable pixels: left, top, right, bottom. See getScreenInsets() */
+    QString on_screen_keyboard = "auto"; /**< Whether Navit has its own one, see getOnScreenKeyboard() */
+    QString keyboard_layout = "auto";    /**< See KeyboardLayout::load() */
+    bool developer = false;              /**< Show what only helps to develop Navit, like the state of the map */
+    bool tunnel_nightlayout = false;     /* switch to nightlayout if we are in a tunnel? */
     int sunrise_degrees = -5;
     std::vector<NavitPluginConfig> plugins;
     std::vector<NavitDebugConfig> debug;
@@ -366,6 +368,14 @@ struct NavitConfig {
             if (!name.isEmpty()) qWarning() << "Unknown renderer" << name;
         }
         return "gpu";
+    }
+
+    /** @return Whether Navit shows its own keyboard: "on", "off", or "auto" if it depends on the system */
+    QString getOnScreenKeyboard() const {
+        if (on_screen_keyboard == "auto" || on_screen_keyboard == "on" || on_screen_keyboard == "off")
+            return on_screen_keyboard;
+        qWarning() << "The value of on_screen_keyboard has to be auto, on or off, not" << on_screen_keyboard;
+        return "auto";
     }
 
     /** The part of the screen that can't be used by the user interface, the map is drawn there nevertheless */
@@ -445,6 +455,8 @@ struct NavitConfig {
         f.optional("imperial", imperial);
         f.optional("renderer", renderer);
         f.optional("screen_insets", screen_insets);
+        f.optional("on_screen_keyboard", on_screen_keyboard);
+        f.optional("keyboard_layout", keyboard_layout);
         f.optional("developer", developer);
         f.optional("tunnel_nightlayout", tunnel_nightlayout);
         f.optional("sunrise_degrees", sunrise_degrees);

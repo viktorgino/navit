@@ -15,6 +15,8 @@ Item {
     property string text
     //* It finds everything, and not only the next step of an address
     property bool oneField: false
+    //* Most people type a number now
+    property bool numbers: false
     //* There are buttons to go back and to close the drawer
     property bool open: false
     //* What to type, if it isn't the usual thing
@@ -115,8 +117,14 @@ Item {
             selectedTextColor: Theme.surface
             font.pixelSize: Theme.textSize
             // Each letter is searched, and no keyboard should learn where somebody lives. The steps have the keyboard
-            // that they always had.
-            inputMethodHints: __root.oneField ? Qt.ImhNoPredictiveText | Qt.ImhSensitiveData | (__root.prefix === "" ? Qt.ImhNone : Qt.ImhPreferNumbers) : Qt.ImhNone
+            // of the system that they always had.
+            inputMethodHints: {
+                const numberHint = __root.numbers ? Qt.ImhPreferNumbers : Qt.ImhNone;
+                if (!__root.oneField)
+                    return OnScreenKeyboard.available ? numberHint : Qt.ImhNone;
+
+                return Qt.ImhNoPredictiveText | Qt.ImhSensitiveData | numberHint;
+            }
             EnterKey.type: __root.oneField ? Qt.EnterKeySearch : Qt.EnterKeyDefault
             text: __root.text
             onPressed: __root.opened()
@@ -163,6 +171,8 @@ Item {
             onClicked: {
                 __root.edited("");
                 field.forceActiveFocus();
+                // it had the focus already if only the keys were hidden
+                OnScreenKeyboard.show();
             }
 
             Icon {

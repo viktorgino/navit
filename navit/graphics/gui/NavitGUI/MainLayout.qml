@@ -24,7 +24,12 @@ Item {
     //* The user looks for "home" or "work" on the map, empty otherwise. See SearchDrawer.choosing.
     property string choosingOnMap: ""
     //* The part of the window that the keyboard covers, empty if there is none
-    property rect keyboard: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle : Qt.rect(0, 0, 0, 0)
+    property rect keyboard: {
+        if (keyPad.visible)
+            return Qt.rect(controls.x, controls.y + keyPad.y, keyPad.width, keyPad.height);
+
+        return Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle : Qt.rect(0, 0, 0, 0);
+    }
     //* The driver looks at the routes to the destination
     readonly property bool overview: state === "routeOverview" || state === "routeOverviewPOIs"
     readonly property bool portrait: controls.width < controls.height
@@ -610,6 +615,12 @@ Item {
         window: __root.Window.window
         active: __root.navit1 !== null && __root.navit1.away && !placeSheet.visible && __root.choosingOnMap === "" && (__root.state === "" || __root.state === "mapControlsVisible")
         onTimeout: __root.navit1.returnToVehicle()
+    }
+
+    Binding {
+        target: OnScreenKeyboard
+        property: "window"
+        value: __root.Window.window
     }
 
     WindowInsets {
@@ -1213,8 +1224,9 @@ Item {
             y: 0
             width: __root.drawerWidth
             // the last rows would be below the keyboard
-            height: oneField && __root.keyboard.height > 0 ? Math.min(__root.drawerHeight, Math.max(Theme.touchSize * 3, __root.keyboard.y - controls.y)) : __root.drawerHeight
+            height: (oneField || compact) && __root.keyboard.height > 0 ? Math.min(__root.drawerHeight, Math.max(Theme.touchSize * 3, __root.keyboard.y - controls.y)) : __root.drawerHeight
             visible: false
+            compact: keyPad.visible
             driving: drivingState
             places: savedPlaces
             // the map shows the route then
@@ -1296,6 +1308,17 @@ Item {
             objectName: "settling"
             anchors.fill: parent
             visible: settlingEverywhere.running || (settling.running && __root.drawerOpen)
+        }
+
+        // Above everything, somebody who types fast doesn't have to wait
+        KeyPad {
+            id: keyPad
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            maximumHeight: parent.height * 0.55
+            onClosed: settling.restart()
         }
 
     }
