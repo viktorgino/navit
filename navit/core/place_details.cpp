@@ -235,7 +235,7 @@ int compare_name(const PlaceIndex::Row &row, const std::vector<NameInLabel> &lab
 
 /** Whether a row has the kind of a symbol. Another kind of map can have another symbol for the same thing. */
 bool has_kind(const PlaceIndex::Row &row, const MapSymbol &symbol) {
-    return row.item == symbol.type || (!row.tag.isEmpty() && row.tag == tag_of_type(symbol.type));
+    return row.item == symbol.type || (!row.tag.isEmpty() && row.tag == tag_of_symbol(symbol.type));
 }
 
 /** Whether a row has the name of a symbol. If one of both has one and the other one not they are different places. */

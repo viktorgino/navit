@@ -85,7 +85,7 @@ void PlaceController::selectSymbol(const MapSymbol &symbol) {
     m_found = FoundPlace{
         .kind = FoundPlace::Kind::Poi,
         .item = symbol.type,
-        .tag = tag_of_type(symbol.type),
+        .tag = tag_of_symbol(symbol.type),
         .name = symbol.name,
         .position = geo};
     m_searching = true;

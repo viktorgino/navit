@@ -137,6 +137,29 @@ class TestPlaceTexts : public QObject {
             category_title({.ids = {"fuel"}, .place = {}, .center = {}}, true), "Tankstellen nahe der Kartenmitte");
     }
 
+    /** The card of a symbol says what it is, also if no index knows it */
+    void symbolsHaveKinds() {
+        QStringList titles;
+        for (unsigned type = type_town_label; type < type_town_label + 0x1000; type++) {
+            const ItemType symbol(static_cast<item_type>(type));
+            const QString tag = tag_of_symbol(symbol);
+            if (!tag_of_type(symbol).isEmpty()) QCOMPARE(tag, tag_of_type(symbol));
+            if (tag.isEmpty()) continue;
+            titles << kind_title(tag);
+            QVERIFY2(!titles.last().isEmpty(), qPrintable(tag));
+        }
+        QVERIFY(titles.size() > 90);
+        QVERIFY(load("de"));
+        for (const QString &title : titles) QVERIFY2(!Translations::find(title.toUtf8()).isEmpty(), qPrintable(title));
+        load("C");
+        QCOMPARE(kind_title(tag_of_symbol(type_poi_bus_stop)), "Bus stop");
+        QCOMPARE(kind_title(tag_of_symbol(type_poi_church)), "Place of worship");
+        /* nobody goes to one without a name, see TileMesher */
+        for (const item_type type : {type_poi_bus_stop, type_poi_post_box, type_poi_bicycle_parking})
+            QCOMPARE(tag_of_type(type), "");
+        QCOMPARE(tag_of_symbol(type_poi_bench), "");
+    }
+
     /** Whoever adds a category to the search needs texts for it */
     void allCategoriesHaveTexts() {
         const SearchWords words = SearchWords::load({}, {}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));

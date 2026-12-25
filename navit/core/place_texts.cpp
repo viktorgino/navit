@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 #include <QLatin1StringView>
 #include <QStringList>
@@ -40,21 +41,28 @@ constexpr std::array kinds = {
     Kind{QLatin1StringView("amenity=atm"), _n("Cash machine")},
     Kind{QLatin1StringView("amenity=bank"), _n("Bank")},
     Kind{QLatin1StringView("amenity=bar"), _n("Bar")},
+    Kind{QLatin1StringView("amenity=bicycle_parking"), _n("Bicycle parking")},
+    Kind{QLatin1StringView("amenity=bicycle_rental"), _n("Bicycle rental")},
+    Kind{QLatin1StringView("amenity=biergarten"), _n("Beer garden")},
     Kind{QLatin1StringView("amenity=bus_station"), _n("Bus station")},
     Kind{QLatin1StringView("amenity=cafe"), _n("Café")},
     Kind{QLatin1StringView("amenity=car_rental"), _n("Car rental")},
+    Kind{QLatin1StringView("amenity=car_sharing"), _n("Car sharing")},
     Kind{QLatin1StringView("amenity=car_wash"), _n("Car wash")},
     Kind{QLatin1StringView("amenity=charging_station"), _n("Charging station")},
     Kind{QLatin1StringView("amenity=cinema"), _n("Cinema")},
     Kind{QLatin1StringView("amenity=clinic"), _n("Clinic")},
     Kind{QLatin1StringView("amenity=college"), _n("College")},
     Kind{QLatin1StringView("amenity=community_centre"), _n("Community centre")},
+    Kind{QLatin1StringView("amenity=courthouse"), _n("Courthouse")},
     Kind{QLatin1StringView("amenity=dentist"), _n("Dentist")},
     Kind{QLatin1StringView("amenity=doctors"), _n("Doctor")},
+    Kind{QLatin1StringView("amenity=drinking_water"), _n("Drinking water")},
     Kind{QLatin1StringView("amenity=fast_food"), _n("Fast food")},
     Kind{QLatin1StringView("amenity=ferry_terminal"), _n("Ferry terminal")},
     Kind{QLatin1StringView("amenity=fire_station"), _n("Fire station")},
     Kind{QLatin1StringView("amenity=food_court"), _n("Food court")},
+    Kind{QLatin1StringView("amenity=fountain"), _n("Fountain")},
     Kind{QLatin1StringView("amenity=fuel"), _n("Petrol station")},
     Kind{QLatin1StringView("amenity=grave_yard"), _n("Cemetery")},
     Kind{QLatin1StringView("landuse=cemetery"), _n("Cemetery")},
@@ -67,17 +75,22 @@ constexpr std::array kinds = {
     Kind{QLatin1StringView("amenity=pharmacy"), _n("Pharmacy")},
     Kind{QLatin1StringView("amenity=place_of_worship"), _n("Place of worship")},
     Kind{QLatin1StringView("amenity=police"), _n("Police")},
+    Kind{QLatin1StringView("amenity=post_box"), _n("Post box")},
     Kind{QLatin1StringView("amenity=post_office"), _n("Post office")},
+    Kind{QLatin1StringView("amenity=prison"), _n("Prison")},
     Kind{QLatin1StringView("amenity=pub"), _n("Pub")},
     Kind{QLatin1StringView("amenity=recycling"), _n("Recycling")},
     Kind{QLatin1StringView("amenity=restaurant"), _n("Restaurant")},
     Kind{QLatin1StringView("amenity=school"), _n("School")},
+    Kind{QLatin1StringView("amenity=shelter"), _n("Shelter")},
     Kind{QLatin1StringView("amenity=taxi"), _n("Taxi")},
+    Kind{QLatin1StringView("amenity=telephone"), _n("Telephone")},
     Kind{QLatin1StringView("amenity=theatre"), _n("Theatre")},
     Kind{QLatin1StringView("amenity=toilets"), _n("Toilets")},
     Kind{QLatin1StringView("amenity=townhall"), _n("Town hall")},
     Kind{QLatin1StringView("amenity=university"), _n("University")},
     Kind{QLatin1StringView("amenity=veterinary"), _n("Vet")},
+    Kind{QLatin1StringView("highway=bus_stop"), _n("Bus stop")},
     Kind{QLatin1StringView("highway=motorway_junction"), _n("Junction")},
     Kind{QLatin1StringView("historic=archaeological_site"), _n("Archaeological site")},
     Kind{QLatin1StringView("historic=castle"), _n("Castle")},
@@ -101,6 +114,7 @@ constexpr std::array kinds = {
     Kind{QLatin1StringView("natural=peak"), _n("Mountain")},
     Kind{QLatin1StringView("railway=halt"), _n("Train station")},
     Kind{QLatin1StringView("railway=station"), _n("Train station")},
+    Kind{QLatin1StringView("railway=tram_stop"), _n("Tram stop")},
     Kind{QLatin1StringView("shop=bakery"), _n("Bakery")},
     Kind{QLatin1StringView("shop=beauty"), _n("Beauty salon")},
     Kind{QLatin1StringView("shop=bicycle"), _n("Bicycle shop")},
@@ -119,11 +133,15 @@ constexpr std::array kinds = {
     Kind{QLatin1StringView("shop=furniture"), _n("Furniture")},
     Kind{QLatin1StringView("shop=garden_centre"), _n("Garden centre")},
     Kind{QLatin1StringView("shop=hairdresser"), _n("Hairdresser")},
+    Kind{QLatin1StringView("shop=kiosk"), _n("Kiosk")},
     Kind{QLatin1StringView("shop=laundry"), _n("Laundry")},
     Kind{QLatin1StringView("shop=mall"), _n("Shopping centre")},
     Kind{QLatin1StringView("shop=optician"), _n("Optician")},
     Kind{QLatin1StringView("shop=shoes"), _n("Shoes")},
     Kind{QLatin1StringView("shop=supermarket"), _n("Supermarket")},
+    Kind{QLatin1StringView("sport=climbing"), _n("Climbing")},
+    Kind{QLatin1StringView("sport=soccer"), _n("Football")},
+    Kind{QLatin1StringView("sport=tennis"), _n("Tennis")},
     Kind{QLatin1StringView("tourism=apartment"), _n("Holiday home")},
     Kind{QLatin1StringView("tourism=attraction"), _n("Attraction")},
     Kind{QLatin1StringView("tourism=camp_site"), _n("Campsite")},
@@ -137,6 +155,7 @@ constexpr std::array kinds = {
     Kind{QLatin1StringView("tourism=motel"), _n("Motel")},
     Kind{QLatin1StringView("tourism=museum"), _n("Museum")},
     Kind{QLatin1StringView("tourism=picnic_site"), _n("Picnic site")},
+    Kind{QLatin1StringView("tourism=theme_park"), _n("Theme park")},
     Kind{QLatin1StringView("tourism=viewpoint"), _n("Viewpoint")},
     Kind{QLatin1StringView("tourism=zoo"), _n("Zoo")},
 };
@@ -220,11 +239,21 @@ QString kind_title(const QString &tag) {
     return {};
 }
 
+namespace {
+
+struct Type {
+    enum item_type type;
+    const char *tag;
+};
+
+QString find_tag(std::span<const Type> types, ItemType type) {
+    const auto found = std::ranges::find(types, static_cast<enum item_type>(type), &Type::type);
+    return found == types.end() ? QString() : QString::fromLatin1(found->tag);
+}
+
+}  // namespace
+
 QString tag_of_type(ItemType type) {
-    struct Type {
-        enum item_type type;
-        const char *tag;
-    };
     static constexpr std::array types = {
         Type{type_poi_airport, "aeroway=aerodrome"},
         Type{type_poi_archaeological_site, "historic=archaeological_site"},
@@ -295,8 +324,49 @@ QString tag_of_type(ItemType type) {
         Type{type_poi_wienerwald, "amenity=fast_food"},
         Type{type_poi_worship, "amenity=place_of_worship"},
     };
-    const auto found = std::ranges::find(types, static_cast<enum item_type>(type), &Type::type);
-    return found == types.end() ? QString() : QString::fromLatin1(found->tag);
+    return find_tag(types, type);
+}
+
+QString tag_of_symbol(ItemType type) {
+    static constexpr std::array types = {
+        Type{type_poi_bay, "natural=bay"},
+        Type{type_poi_bicycle_parking, "amenity=bicycle_parking"},
+        Type{type_poi_bicycle_rental, "amenity=bicycle_rental"},
+        Type{type_poi_biergarten, "amenity=biergarten"},
+        Type{type_poi_bus_stop, "highway=bus_stop"},
+        Type{type_poi_car_dealer_parts, "shop=car"},
+        Type{type_poi_car_sharing, "amenity=car_sharing"},
+        Type{type_poi_car_wash, "amenity=car_wash"},
+        Type{type_poi_cave, "natural=cave_entrance"},
+        Type{type_poi_church, "amenity=place_of_worship"},
+        Type{type_poi_climbing, "sport=climbing"},
+        Type{type_poi_fountain, "amenity=fountain"},
+        Type{type_poi_golf, "leisure=golf_course"},
+        Type{type_poi_justice, "amenity=courthouse"},
+        Type{type_poi_kindergarten, "amenity=kindergarten"},
+        Type{type_poi_marine, "leisure=marina"},
+        Type{type_poi_picnic, "tourism=picnic_site"},
+        Type{type_poi_post_box, "amenity=post_box"},
+        Type{type_poi_potable_water, "amenity=drinking_water"},
+        Type{type_poi_prison, "amenity=prison"},
+        Type{type_poi_rail_tram_stop, "railway=tram_stop"},
+        Type{type_poi_resort, "tourism=theme_park"},
+        Type{type_poi_ruins, "historic=ruins"},
+        Type{type_poi_school, "amenity=school"},
+        Type{type_poi_school_college, "amenity=college"},
+        Type{type_poi_school_university, "amenity=university"},
+        Type{type_poi_shelter, "amenity=shelter"},
+        Type{type_poi_shop_drugstore, "shop=chemist"},
+        Type{type_poi_shop_kiosk, "shop=kiosk"},
+        Type{type_poi_soccer, "sport=soccer"},
+        Type{type_poi_sport, "leisure=sports_centre"},
+        Type{type_poi_stadium, "leisure=stadium"},
+        Type{type_poi_telephone, "amenity=telephone"},
+        Type{type_poi_tennis, "sport=tennis"},
+        Type{type_poi_zoo, "tourism=zoo"},
+    };
+    const QString tag = tag_of_type(type);
+    return tag.isEmpty() ? find_tag(types, type) : tag;
 }
 
 QString category_title(const QString &id) {
