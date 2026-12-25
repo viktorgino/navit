@@ -15,12 +15,10 @@ namespace {
 namespace baldr = valhalla::baldr;
 namespace sif = valhalla::sif;
 
-/** Up to this limit in km/h it is made for the road, and nearly everybody drives as fast */
-constexpr float kLowLimit = 65;
-/** From this limit on it is often only the general one of the country, whatever the road is like */
+/** The part of a limit that is left, because of braking and accelerating */
+constexpr float kLimitShare = 0.97F;
+/** From this limit in km/h on it is often only the general one of the country, whatever the road is like */
 constexpr float kHighLimit = 95;
-/** The part of a low limit that is left, because of braking and accelerating */
-constexpr float kLowShare = 0.97F;
 
 /** The part of a high limit that is driven on a straight road */
 float high_share(const baldr::DirectedEdge &road) {
@@ -44,6 +42,14 @@ float high_share(const baldr::DirectedEdge &road) {
     }
 }
 
+/**
+ * Valhalla takes 5 km/h for a farm track and half of that if it isn't paved, and also halves other guesses. That keeps
+ * the route away from them, but nobody needs so long.
+ */
+constexpr float kLowestGuess = 15;
+
+bool is_guess(const baldr::DirectedEdge &road) { return road.speed_type() != baldr::SpeedType::kTagged; }
+
 /** Two cars wait for each other, and nobody drives faster in a bend that is so narrow */
 constexpr float kRoundaboutSpeed = 35;
 
@@ -59,11 +65,16 @@ constexpr float kTrafficLight = 10;
 /** What Valhalla already has of it, but only if the light is in the middle of the junction */
 constexpr float kValhallaTrafficLight = 2;
 
+/** Where there are more streets, Valhalla sees it as a town. The density is between 0 and 15. */
+constexpr unsigned kRuralDensity = 8;
+
 /**
  * How much time a small road has to save on it before it is used instead of a larger one. Drivers stay on the main road
- * for a minute, and the map rarely tells how narrow or steep a small one is. It isn't part of the arrival time.
+ * for a minute, and the map rarely tells how narrow or steep a small one is. In a town that doesn't matter, and the
+ * traffic lights of the main roads are counted. It isn't part of the arrival time.
  */
 float small_road_factor(const baldr::DirectedEdge &road) {
+    if (road.density() > kRuralDensity) return 1;
     const baldr::RoadClass road_class = road.classification();
     if (road_class < baldr::RoadClass::kTertiary) return 1;
     return road_class == baldr::RoadClass::kTertiary ? 1.1F : 1.2F;
@@ -81,15 +92,15 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const baldr::GraphId &id, const baldr::graph_tile_ptr &tile,
         const baldr::TimeInfo &time, uint8_t &flow_sources) const override {
         sif::Cost ret = m_costs->EdgeCost(edge, id, tile, time, flow_sources);
-        ret.cost *= small_road_factor(*edge);
-        if (edge->use() == baldr::Use::kFerry || edge->use() == baldr::Use::kRailFerry) return ret;
+        if (edge->use() == baldr::Use::kFerry || edge->use() == baldr::Use::kRailFerry || ret.secs <= 0) return ret;
         const auto length = static_cast<float>(edge->length());
-        const float more = length * 3.6F / usual_speed(*edge) - ret.secs;
-        if (more <= 0 || ret.secs <= 0) return ret;
-        /* what is multiplied with the wishes of the driver */
+        const float usual = length * 3.6F / std::min(usual_speed(*edge), static_cast<float>(top_speed_));
+        /* The cost never gets lower, so that nobody drives over a farm track to save time */
+        const float slowest = std::max(ret.secs, usual);
+        /* What is multiplied with the wishes of the driver. For the shortest way, most of it is the length. */
         const float before = ret.secs * inv_distance_factor_ + length * distance_factor_;
-        ret.cost *= 1 + more * inv_distance_factor_ / before;
-        ret.secs += more;
+        ret.cost *= 1 + (slowest * small_road_factor(*edge) - ret.secs) * inv_distance_factor_ / before;
+        ret.secs = is_guess(*edge) && static_cast<float>(edge->speed()) < kLowestGuess ? usual : slowest;
         return ret;
     }
 
@@ -189,10 +200,9 @@ class DrivingCosts : public sif::DynamicCost {
 
 float usual_speed(const baldr::DirectedEdge &road) {
     auto ret = static_cast<float>(std::max(road.speed(), 1U));
-    if (road.speed_type() == baldr::SpeedType::kTagged) {
-        const float high = std::clamp((ret - kLowLimit) / (kHighLimit - kLowLimit), 0.F, 1.F);
-        ret *= kLowShare + (high_share(road) - kLowShare) * high;
-    }
+    /* On a small road it is the same speed for all limits in the middle. It must not fall when the limit rises. */
+    ret = is_guess(road) ? std::max(ret, kLowestGuess)
+                         : std::min(ret * kLimitShare, std::max(ret, kHighLimit) * high_share(road));
     if (road.roundabout()) return std::min(ret, kRoundaboutSpeed);
     /* Far below the speed for the bends they don't matter. Far above it, it is reached nearly everywhere. */
     const float bends = ret * ret * static_cast<float>(road.curvature()) / kCurveSpeed2;

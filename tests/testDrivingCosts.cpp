@@ -77,6 +77,13 @@ DirectedEdge road(RoadClass road_class, unsigned speed, unsigned curvature = 0) 
     return ret;
 }
 
+/** A road without a limit in the map */
+DirectedEdge guess(RoadClass road_class, unsigned speed) {
+    DirectedEdge ret = road(road_class, speed);
+    ret.set_speed_type(valhalla::baldr::SpeedType::kClassified);
+    return ret;
+}
+
 DirectedEdge one_way(DirectedEdge road) {
     road.set_reverseaccess(0);
     return road;
@@ -90,8 +97,9 @@ bool is_between(double value, double low, double high) { return low <= value && 
 class TestDrivingCosts : public QObject {
     Q_OBJECT
 
-    static Cost costOf(const DirectedEdge &road, double use_distance = 0) {
+    static Cost costOf(const DirectedEdge &road, double use_distance = 0, unsigned top_speed = 140) {
         valhalla::Costing costing;
+        costing.mutable_options()->set_top_speed(top_speed);
         costing.mutable_options()->set_use_distance(static_cast<float>(use_distance));
         const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
         return costs->EdgeCost(&road, valhalla::baldr::GraphId(), valhalla::baldr::graph_tile_ptr());
@@ -116,15 +124,17 @@ class TestDrivingCosts : public QObject {
         add("country road", road(kTertiary, 97), 60, 70);
         add("country road with sharp bends", road(kTertiary, 97, 13), 45, 57);
         add("lane", road(kUnclassified, 97), 45, 60);
+        add("lane, 40 mph", road(kUnclassified, 64), 45, 60);
+        add("lane, 80 km/h", road(kUnclassified, 80), 45, 60);
         DirectedEdge roundabout = one_way(road(kTrunk, 97, 15));
         roundabout.set_roundabout(true);
         add("roundabout", roundabout, 25, 40);
         DirectedEdge ramp = one_way(road(kMotorway, 113));
         ramp.set_link(true);
         add("ramp", ramp, 65, 90);
-        DirectedEdge guess = road(kTertiary, 50);
-        guess.set_speed_type(valhalla::baldr::SpeedType::kClassified);
-        add("no limit in the map", guess, 50, 50);
+        add("no limit in the map", guess(kTertiary, 50), 50, 50);
+        add("farm track", guess(kServiceOther, 2), 10, 20);
+        add("limit of a camping site", road(kServiceOther, 8), 7, 8);
     }
     void knowsTheUsualSpeed() {
         QFETCH(DirectedEdge, road);
@@ -136,15 +146,22 @@ class TestDrivingCosts : public QObject {
 
     /** Each step of the limit or the bends is a small one, and a higher limit never makes it slower */
     void speedHasNoSteps() {
+        using enum RoadClass;
         for (const RoadClass road_class :
-             {RoadClass::kMotorway, RoadClass::kPrimary, RoadClass::kSecondary, RoadClass::kTertiary}) {
+             {kMotorway, kTrunk, kPrimary, kSecondary, kTertiary, kUnclassified, kResidential, kServiceOther}) {
             for (unsigned curvature = 0; curvature < 16; curvature++) {
                 for (unsigned speed = 5; speed < 140; speed++) {
-                    const double now = usual_speed(road(road_class, speed, curvature)),
-                                 next = usual_speed(road(road_class, speed + 1, curvature));
+                    DirectedEdge edge = road(road_class, speed, curvature);
+                    const double now = usual_speed(edge);
                     QVERIFY(now > 0 && now <= speed);
-                    QVERIFY2(std::abs(next - now) < 1.5, qPrintable(QString::number(speed)));
-                    if (curvature < 15) QVERIFY(usual_speed(road(road_class, speed, curvature + 1)) <= now);
+                    if (curvature < 15) {
+                        edge.set_curvature(curvature + 1);
+                        QVERIFY(usual_speed(edge) <= now);
+                        edge.set_curvature(curvature);
+                    }
+                    edge.set_speed(speed + 1);
+                    const double next = usual_speed(edge);
+                    QVERIFY2(next >= now && next - now < 1.5, qPrintable(QString::number(speed)));
                 }
             }
         }
@@ -169,9 +186,25 @@ class TestDrivingCosts : public QObject {
 
     /** The preference for larger roads isn't in the arrival time */
     void prefersLargerRoads() {
-        const Cost large = costOf(road(RoadClass::kSecondary, 32)), small = costOf(road(RoadClass::kResidential, 32));
-        QCOMPARE(small.secs, large.secs);
-        QVERIFY(small.cost > large.cost);
+        const DirectedEdge large = road(RoadClass::kSecondary, 32);
+        DirectedEdge small = road(RoadClass::kResidential, 32);
+        QCOMPARE(costOf(small).secs, costOf(large).secs);
+        QVERIFY(costOf(small).cost > 1.1 * costOf(large).cost);
+        /* with the shortest way it is only for the small part of the cost that is time */
+        QVERIFY(costOf(small, 0.95).cost < 1.03 * costOf(large, 0.95).cost);
+        /* in a town a street through the houses is as good as the main road */
+        small.set_density(12);
+        QCOMPARE(costOf(small).cost, costOf(large).cost);
+    }
+
+    /** The arrival time is a believable one, but nobody drives over a track to save time */
+    void drivesOnTracks() {
+        const DirectedEdge track = guess(RoadClass::kServiceOther, 2);
+        const Cost cost = costOf(track);
+        QVERIFY(std::abs(cost.secs - 3600 / usual_speed(track)) < 0.01);
+        QVERIFY(cost.cost >= 2 * 3600 / 2);
+        /* a vehicle that is slower than that */
+        QVERIFY(std::abs(costOf(track, 0, 10).secs - 3600. / 10) < 0.01);
     }
 
     void ferryIsNotARoad() {

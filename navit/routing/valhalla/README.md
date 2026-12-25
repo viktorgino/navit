@@ -80,15 +80,15 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 | | |
 | --- | --- |
-| Limits up to 65 km/h | 97 % of the limit |
-| Limits from 95 km/h | 95 % on motorways and on one-way roads (dual carriageways), 85 % on other main roads, 80 % on secondary and 70 % on tertiary roads, 55 % on smaller ones, 70 % on ramps. In between it changes slowly. |
-| No limit in the map | The guess of Valhalla stays |
+| Limit in the map | 97 % of it, because of braking and accelerating |
+| High limits | They are often only the general one of the country. So it is at most 95 % of the limit on motorways and on one-way roads (dual carriageways), 85 % on other main roads, 80 % on secondary and 70 % on tertiary roads, 55 % on smaller ones, 70 % on ramps. For limits below 95 km/h it is this part of 95, so a higher limit never makes it slower. |
+| No limit in the map | The guess of Valhalla stays, but at least 15 km/h. For farm tracks it has 2 to 5, they keep only their high cost, so the way still avoids them. |
 | Bends | Slower the narrower they are, with 2.2 m/s² to the side. The data has a number from 0 to 15 for the bends of each street. |
 | Roundabouts | 35 km/h at most |
 | Traffic lights | 10 seconds each, also if they are green. Valhalla has 2, and only for the ones in the middle of a junction. Two of three in Wales are at the line where the vehicles stop, then the street before the junction has them in the data. |
 | Turns | The ones of Valhalla, up to 7.5 seconds, and 20 more for turning around |
 
-The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. The driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
+The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. Outside of towns the driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time, and doesn't count for the length if the shortest way is wanted. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
 
 **Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. For bicycles and pedestrians the speed is the one on a flat road (`cycling_speed`, `walking_speed`), their times aren't changed by `DrivingCosts`. Roads that the driver wants to avoid:
 
