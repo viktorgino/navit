@@ -942,6 +942,48 @@ class TestPackageRouting : public QObject {
         }
     }
 
+    /**
+     * The other map also has the place of the package, like the binfile of a whole country. A trip from outside is on
+     * the other map up to its end, and the next one in the area is on the package.
+     */
+    void staysOnTheMapOfTheTrip() {
+        const auto roads = std::make_shared<StreetNetwork>();
+        const GeoCoord outside{45.3, -29.865};
+        roads->add({.coords = {at({45.3, -29.86}), at({45.3, -29.8925}), at({45.3, -29.91})}});
+        const Map other(roads, {}), west = openWest();
+        for (const std::vector<Map> &list : {std::vector{west, other}, std::vector{other, west}}) {
+            Car car(MapCollection(list), m_car);
+            const auto maps = [&] { return car.router.result()->maps; };
+            const auto drive = [&](double from, double to) {
+                for (double lng = from; lng > to; lng -= 0.0002) {
+                    car.drive({45.3, lng}, 270);
+                    QCOMPARE(car.state().status, RouteStatus::Done);
+                    QVERIFY(car.state().progress.onRoute);
+                    QVERIFY(maps() == std::vector{other});
+                    QCOMPARE(car.tracking.current().matchedItem->map, other.id());
+                }
+            };
+            car.start(outside, 270, {west_of_town});
+            QVERIFY(maps() == std::vector{other});
+            drive(-29.8652, -29.8940); /* the border is at -29.8925 */
+            QCOMPARE(car.router.destinationReached(), 0);
+
+            /* another destination in the area while driving */
+            car.router.setDestination(stop({45.3, -29.8965}), false);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            QVERIFY(maps() == std::vector{west});
+            car.drive({45.3, -29.8942}, 270);
+            QCOMPARE(car.tracking.current().matchedItem->map, west.forUse(MapUse::Streets).id());
+
+            /* a stop outside of it: the whole trip is on the other map again */
+            car.router.setDestinations({stop(outside), stop(west_of_town)}, false);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            QVERIFY(maps() == std::vector{other});
+            car.router.setDestination(stop(outside), false);
+            QVERIFY(maps() == std::vector{other});
+        }
+    }
+
     /** The package knows that the closest street of a place in the hills is the right one, also if it is far away */
     void placeIsFarFromAStreet() {
         const GeoCoord hills{45.3195, -29.9195};
