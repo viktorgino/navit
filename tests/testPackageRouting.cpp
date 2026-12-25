@@ -361,6 +361,23 @@ class TestPackageRouting : public QObject {
             hill_and_back.segments.back().names.systematic.constData());
     }
 
+    /** The highest speed of the profile counts, the way over the motorway is still the fastest */
+    void vehicleIsSlow() {
+        RouteRequest request = this->request(east, {far_road});
+        const RouteResult car = calculate(request);
+        QCOMPARE_GT(std::ranges::max(car.segments, {}, &RouteSegment::speed).speed, 80);
+        for (auto &[type, road] : request.profile.roads) road.speed = std::min(road.speed, 50);
+        const RouteResult van = calculate(request);
+        verify(van, request);
+        QVERIFY(names(van).contains("Motorway"));
+        for (const RouteSegment &segment : van.segments) QCOMPARE_LE(segment.speed, 51);
+        QCOMPARE_GT(van.totalTime, car.totalTime * 5 / 4);
+        /* slower than anything that Valhalla allows */
+        for (auto &[type, road] : request.profile.roads) road.speed = 5;
+        verify(calculate(request), request);
+        QCOMPARE_GT(calculate(request).totalTime, van.totalTime);
+    }
+
     /** It goes on in its direction if that isn't much longer */
     void startsInTheDirectionOfTheVehicle() {
         const GeoCoord destination{45.3050, -29.9090};

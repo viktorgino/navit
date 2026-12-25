@@ -74,7 +74,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 **Start.** If Navit knows the street of the vehicle, the route begins there, and not on the street that Valhalla finds. Each direction of the street can have a cost in seconds: `package_routing.cpp` takes two minutes for turning around, so the route goes on in the direction of the vehicle unless that takes much longer. Valhalla only has a distance for this in its candidates. `thor_worker_t::adjust_locations()` makes seconds from it, ten times its square, and it does that again with each call. Check this after an update, `test_package_routing` has routes for it. The vehicle can be exactly at the end of its street, that is normal at a junction. `end_node` must not be set for it, because Valhalla leaves such a street out if there is another one, here the opposite direction. If only the heading is known, Valhalla uses it to choose the direction. If there is no route from that street, for example because it is private, the streets that Valhalla has found are used.
 
-**Options.** The size and the weight of the vehicle are given to Valhalla. Roads that the driver wants to avoid:
+**Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. Roads that the driver wants to avoid:
 
 | | In Valhalla |
 | --- | --- |
@@ -82,7 +82,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 | Unpaved roads | `exclude_unpaved` forbids them. If there is no route, it is calculated again with them. |
 | Roads that are closed in a part of the year | Nothing, the data doesn't have them |
 
-A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Valhalla has its own speeds, the ones of the profile aren't used.
+A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Only the highest speed of the profile is used, the other ones are low for the streets that our own router should avoid.
 
 If the size or weight of a vehicle is above the limit of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile.
 

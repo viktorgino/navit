@@ -53,6 +53,7 @@ struct RoutingQuery {
     std::optional<int> heading = std::nullopt;
     RoadKinds avoid = {};  /**< Only a wish. The data has no RoadKind::Seasonal. */
     bool shortest = false; /**< Instead of the fastest route, only for vehicles with an engine */
+    int top_speed = 0;     /**< The vehicle never drives faster, in km/h. 0 is the usual one of the profile. */
     double height = 0;     /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
     double width = 0;
     double length = 0;
@@ -128,5 +129,5 @@ class NavitRoutingFactory {
      */
     virtual std::unique_ptr<NavitRoutingData> open(const RoutingDataOptions &options, QString *error) = 0;
 };
-#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/2"
+#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/3"
 Q_DECLARE_INTERFACE(NavitRoutingFactory, NavitRoutingFactory_iid)

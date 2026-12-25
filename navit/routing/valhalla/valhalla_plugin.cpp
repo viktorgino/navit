@@ -123,6 +123,10 @@ class ValhallaRoutingData : public NavitRoutingData {
     /** Of the costing, as JSON */
     static std::string options(const RoutingQuery &query, bool allow_unpaved) {
         std::string ret = std::format(R"({{"exclude_unpaved":{})", !allow_unpaved);
+        /* Without the second one it would avoid all roads where others are faster. A value that is out of range is
+         * ignored. */
+        if (query.top_speed > 0)
+            ret += std::format(R"(,"top_speed":{},"speed_penalty_factor":0)", std::clamp(query.top_speed, 10, 140));
         /* Not "shortest", because that ignores all of the other wishes, and its costs are meters instead of seconds.
          * With a bit of the time the routes in Wales are as short, and have a fifth less instructions than with 1.
          * Bicycles and pedestrians don't have it. */
