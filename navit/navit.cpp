@@ -1350,6 +1350,9 @@ void Navit::updateWayAhead() {
 /**
  * Set the position of the vehicle
  *
+ * The simulated vehicle is moved there. If the position comes from a receiver this is only the start of the route, and
+ * the place where the vehicle is assumed to be until the receiver knows better.
+ *
  * @param navit The navit instance
  * @param c The coordinate to set as position
  * @returns nothing
@@ -1357,6 +1360,18 @@ void Navit::updateWayAhead() {
 
 void Navit::set_position(struct pcoord *c) {
     CoreThread::run([this, position = *c]() mutable {
+        const GeoCoord geo = to_geo(position.pro, Point2i{position.x, position.y});
+        const coord_geo place{.lng = geo.lng, .lat = geo.lat};
+        Vehicle *vehicle = m_plugins.getVehicle();
+        if (!vehicle || !vehicle->placeAt(place)) {
+            std::unique_lock lock(m_vehicle_state_mutex);
+            if (!m_vehicle_state.valid) {
+                m_vehicle_state.position = place;
+                lock.unlock();
+                emit m_signals.vehicleMoved();
+            }
+        }
+        /* after the vehicle, which has a direction and would only start the route in that one */
         if (Router *router = m_plugins.getRoute()) {
             router->setPosition({position.x, position.y}, position.pro, true);
         }

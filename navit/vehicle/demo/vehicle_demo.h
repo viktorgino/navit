@@ -31,6 +31,7 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     double getDirection() override;
     int getFixType() override;
     int getLag() override;
+    bool placeAt(const coord_geo &position) override;
 
     void timer();
 

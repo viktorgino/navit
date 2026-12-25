@@ -25,6 +25,15 @@ class NavitVehiclePlugin {
     /** What else is known about the position, if anything */
     virtual PositionDetails getDetails() { return {}; }
 
+    /**
+     * @brief Somebody has chosen where the vehicle is
+     *
+     * Reports the new position if it is accepted.
+     *
+     * @return `false` if the plugin gets its position from somewhere else, for example from a receiver
+     */
+    virtual bool placeAt(const coord_geo &) { return false; }
+
     // Signals
     virtual void positionValidChanged(const bool &isValid) = 0;
     virtual void positionChanged(const coord_geo &position) = 0;
@@ -42,5 +51,5 @@ class NavitVehicleFactory {
     virtual std::unique_ptr<NavitVehiclePlugin> instantiate(
         NavitInterface *navit, const NavitVehicleConfig &config) = 0;
 };
-#define NavitVehicleFactory_iid "navit.NavitVehicleFactory/2"
+#define NavitVehicleFactory_iid "navit.NavitVehicleFactory/3"
 Q_DECLARE_INTERFACE(NavitVehicleFactory, NavitVehicleFactory_iid)

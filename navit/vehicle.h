@@ -72,6 +72,8 @@ class Vehicle : public QObject {
     const QString &getProfileName();
 
     // Setters
+    /** @return `false` if the position only comes from somewhere else, see NavitVehiclePlugin::placeAt() */
+    bool placeAt(const coord_geo &position);
     void setFollowCursor(const int &followCursor);
 
    signals:

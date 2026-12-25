@@ -142,3 +142,14 @@ int VehicleDemo::getFixType() {
     return 2;
 }
 int VehicleDemo::getLag() { return 0; }
+
+bool VehicleDemo::placeAt(const coord_geo &position) {
+    m_geo = position;
+    m_speed = 0;
+    if (!m_valid) {
+        m_valid = true;
+        emit positionValidChanged(true);
+    }
+    emit positionChanged(m_geo);
+    return true;
+}

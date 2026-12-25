@@ -210,6 +210,8 @@ void Vehicle::onPluginPositionChanged() {
     emit positionUpdated(fix);
 }
 
+bool Vehicle::placeAt(const coord_geo &position) { return m_plugin && m_plugin->placeAt(position); }
+
 const int &Vehicle::getFollow() { return m_follow; }
 const int &Vehicle::getFollowCursor() { return m_followCursor; }
 const QString &Vehicle::getName() { return m_config.name; }
