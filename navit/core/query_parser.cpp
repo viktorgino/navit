@@ -606,10 +606,17 @@ bool is_between_lines(QChar c) {
 }
 
 QString normalised_house_number(const QString &text) {
-    QString ret = text.toLower();
-    ret.removeIf([](QChar c) { return c.isSpace(); });
-    for (QChar &c : ret) {
-        if (c.isDigit()) c = QChar(static_cast<char16_t>(u'0' + c.digitValue()));
+    QString ret;
+    bool has_space = false;
+    for (const QChar c : text.toLower()) {
+        if (c.isSpace()) {
+            has_space = true;
+            continue;
+        }
+        /* "92 90" are two houses, and not number 9290 */
+        if (has_space && !ret.isEmpty() && ret.back().isDigit() && c.isDigit()) ret += u';';
+        ret += c.isDigit() ? QChar(static_cast<char16_t>(u'0' + c.digitValue())) : c;
+        has_space = false;
     }
     return ret;
 }

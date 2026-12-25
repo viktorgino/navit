@@ -48,6 +48,82 @@ int compare_house_numbers(QStringView a, QStringView b) {
     return whole_a.compare(whole_b);
 }
 
+HouseNumbers::Fit HouseNumbers::fitOf(const HouseNumber &number) const {
+    if (number == first || number == last) return Fit::Yes;
+    if (first.number == last.number) {
+        /* 11a-11d, or 11-11c */
+        const bool has_letter = number.number == first.number && number.letters.size() == 1;
+        const bool is_between = has_letter && first.letters.size() <= 1 && last.letters.size() == 1 &&
+                                first.letters.compare(number.letters) < 0 && number.letters.compare(last.letters) < 0;
+        return is_between ? Fit::Yes : Fit::No;
+    }
+    /* what the letters at the ends mean doesn't matter: 57 is in 55-57a */
+    if (!number.letters.isEmpty() || number.number < first.number || number.number > last.number) return Fit::No;
+    const bool is_one_side = (last.number - first.number) % 2 == 0;
+    return is_one_side && (number.number - first.number) % 2 != 0 ? Fit::OtherSide : Fit::Yes;
+}
+
+std::vector<HouseNumbers> split_house_numbers(QStringView entry) {
+    const auto is_digit = [](QChar c) { return c >= u'0' && c <= u'9'; };
+    const auto are_letters = [](QStringView text) {
+        /* a longer one is a word, like in `4 New Buildings` */
+        constexpr qsizetype max_letters = 3;
+        return text.size() <= max_letters && std::ranges::all_of(text, [](QChar c) { return c.isLetter(); });
+    };
+    const auto parse = [&](QStringView text) -> std::optional<HouseNumber> {
+        constexpr qsizetype max_digits = 9;
+        const qsizetype digits = std::ranges::find_if_not(text, is_digit) - text.begin();
+        if (!digits || digits > max_digits || !are_letters(text.sliced(digits))) return std::nullopt;
+        return HouseNumber{text.first(digits).toInt(), text.sliced(digits)};
+    };
+    const auto is_separator = [](QChar c) { return QStringView(u";,/&+.").contains(c); };
+    const auto is_dash = [](QChar c) { return c == u'-' || (c >= QChar(0x2010) && c <= QChar(0x2015)); };
+    /** @return Where the sign between two numbers is and how long it is, nothing if there is none */
+    const auto sign_of = [&](QStringView text) -> std::pair<qsizetype, qsizetype> {
+        const qsizetype dash = std::ranges::find_if(text, is_dash) - text.begin();
+        if (dash < text.size()) return {dash, 1};
+        for (const QStringView word : {QStringView(u"to"), QStringView(u"bis")}) {
+            const qsizetype at = text.indexOf(word), end = at + word.size();
+            /* 12bis is a number */
+            if (at > 0 && end < text.size() && is_digit(text[end])) return {at, word.size()};
+        }
+        return {text.size(), 0};
+    };
+
+    std::vector<HouseNumbers> ret;
+    std::optional<HouseNumber> before; /* the A of 14A/B */
+    while (!entry.isEmpty()) {
+        const QStringView one = entry.first(std::ranges::find_if(entry, is_separator) - entry.begin());
+        entry = entry.sliced(std::min(one.size() + 1, entry.size()));
+        /** `B` alone goes on from another number */
+        const auto parse_after = [&](QStringView text, const std::optional<HouseNumber> &other) {
+            const bool is_letter = other && text.size() == 1 && text.front().isLetter();
+            return is_letter ? std::optional(HouseNumber{other->number, text}) : parse(text);
+        };
+        const auto [at, size] = sign_of(one);
+        const std::optional<HouseNumber> first = parse_after(one.first(at), before);
+        before = first;
+        if (!first) continue;
+        if (!size) {
+            ret.push_back({*first, *first});
+            continue;
+        }
+        const std::optional<HouseNumber> last = parse_after(one.sliced(at + size), first);
+        /* the rest is something else, like in `4-6 Unit 2` */
+        if (!last) continue;
+        before = last;
+        if (first->number <= last->number) {
+            ret.push_back({*first, *last});
+            continue;
+        }
+        /* From the other end of the street. But 113-5 are 113 to 115, and not everything from 5 on. */
+        constexpr int max_falling = 50;
+        const bool is_falling = first->number - last->number <= max_falling;
+        ret.push_back(is_falling ? HouseNumbers{*last, *first} : HouseNumbers{*first, *first});
+    }
+    return ret;
+}
+
 std::optional<HouseNumberRange> HouseNumberRange::parse(const QString &text, int increment, bool with_ends) {
     if (text.isEmpty()) return std::nullopt;
     const qsizetype separator = text.indexOf(u'-');

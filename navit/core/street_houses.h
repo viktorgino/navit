@@ -91,7 +91,8 @@ class HouseFilter {
     bool isEmpty() const { return m_key.isEmpty(); }
     /** @return Whether the house can be the one: `12` can become 12, 12a or 120, and is also in 10-14 */
     bool matches(const StreetHouses::House &house) const;
-    /** @return Whether it is what was typed, and not only the beginning of it. 10-14 is also the number 12. */
+    /** @return Whether it is what was typed, and not only the beginning of it. 10-14 is also the number 12, but not 13:
+     * that one is on the other side of the street. */
     bool isMeant(const StreetHouses::House &house) const;
     /** @return Whether it is only this number, and not 10-14 */
     bool isExactly(const StreetHouses::House &house) const;

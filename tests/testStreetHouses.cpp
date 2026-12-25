@@ -243,6 +243,74 @@ class TestStreetHouses : public QObject {
         QCOMPARE(exact, meant);
     }
 
+    /** All of these are in real maps */
+    void severalNumbersInOneEntry_data() {
+        QTest::addColumn<QString>("entry");
+        QTest::addColumn<QStringList>("meant");   /* it is one of the houses */
+        QTest::addColumn<QStringList>("between"); /* it is shown, but the page says that it isn't in the map */
+        QTest::addColumn<QStringList>("others");
+        const auto row = [](const char *entry, const QStringList &meant, const QStringList &between,
+                            const QStringList &others) { QTest::newRow(entry) << entry << meant << between << others; };
+        row("13 & 15", {"13", "15"}, {}, {"14", "16", "5"});
+        row("10&12", {"10", "12"}, {}, {"11"});
+        row("2, 8 & 14", {"2", "8", "14"}, {}, {"3", "4", "28"});
+        row("1 to 8", {"1", "3", "8"}, {}, {"9"});
+        row("18 to 20", {"18", "20"}, {"19"}, {"17", "21"});
+        row("51-49", {"49", "51"}, {"50"}, {"48", "52"});
+        row("121-120", {"120", "121"}, {}, {"119"});
+        row("29-31", {"29", "31"}, {"30"}, {"28", "32", "29a"});
+        row("1\u20133", {"1", "3"}, {"2"}, {"4"});
+        row("100 - 98", {"98", "100"}, {"99"}, {"97"});
+        row("92  90", {"90", "92"}, {}, {"91", "9290"});
+        row("55-57a", {"55", "57", "57A"}, {"56"}, {"55a", "58"});
+        row("11B-11C", {"11b", "11c"}, {"11"}, {"11a", "11d", "12"});
+        row("6a-6d", {"6a", "6b", "6d"}, {"6"}, {"6e", "7"});
+        row("87 A-E", {"87a", "87c", "87e"}, {"87"}, {"87f"});
+        row("14A/B", {"14a", "14b"}, {"14"}, {"14c"});
+        row("19-19A", {"19", "19a"}, {}, {"19b"});
+        row("259a,259b", {"259a", "259b"}, {"259"}, {"260"});
+        row("1, Spring Gardens", {"1"}, {}, {"2"});
+        row("402. 403", {"402", "403"}, {}, {"401"});
+        /* 113 to 115, but nobody knows that */
+        row("113-5", {"113"}, {}, {"5", "50"});
+        row("12bis", {"12bis"}, {"12"}, {"13"});
+        /* the 4 of another street, and the one of a floor */
+        row("4 New Buildings", {}, {"4"}, {"5"});
+        row("4-6 Unit 2", {}, {"4"}, {"2"});
+        row("4th Floor", {}, {"4"}, {"5"});
+        row("1-", {}, {"1"}, {"2"});
+        row("99999999999-1", {}, {}, {"1", "5"});
+    }
+    void severalNumbersInOneEntry() {
+        QFETCH(QString, entry);
+        QFETCH(QStringList, meant);
+        QFETCH(QStringList, between);
+        QFETCH(QStringList, others);
+        const std::vector<House> houses = list_of({entry});
+        QCOMPARE(houses.size(), 1u);
+        for (const QString &typed : meant + between + others) {
+            const HouseFilter filter(typed);
+            QVERIFY2(filter.isMeant(houses[0]) == meant.contains(typed), qPrintable(typed));
+            QVERIFY2(filter.matches(houses[0]) != others.contains(typed), qPrintable(typed));
+        }
+    }
+
+    /** While the user types nothing disappears that can still be the right one */
+    void filterForEachLetter() {
+        const std::vector<House> houses = list_of({"13 & 150", "9-121", "3, 45b"});
+        const auto left = [&](const char *typed) {
+            QStringList ret;
+            for (const House &house : houses) {
+                if (HouseFilter(typed).matches(house)) ret += house.number;
+            }
+            return ret;
+        };
+        QCOMPARE(left("15"), (QStringList{"9-121", "13 & 150"}));
+        QCOMPARE(left("150"), QStringList{"13 & 150"});
+        QCOMPARE(left("4"), QStringList{"3, 45b"});
+        QCOMPARE(left("45b"), QStringList{"3, 45b"});
+    }
+
     void closest_data() {
         QTest::addColumn<QStringList>("houses");
         QTest::addColumn<QString>("typed");
@@ -260,6 +328,9 @@ class TestStreetHouses : public QObject {
         QTest::newRow("range") << QStringList{"30-36", "50"} << "38" << "30-36";
         QTest::newRow("beginning of a range") << QStringList{"2", "14-18"} << "12" << "14-18";
         QTest::newRow("several") << QStringList{"2", "14; 16; 30"} << "28" << "14; 16; 30";
+        QTest::newRow("beside a range of the other side") << QStringList{"28", "29-31", "33"} << "30" << "28";
+        QTest::newRow("and") << QStringList{"2", "13 & 15"} << "17" << "13 & 15";
+        QTest::newRow("falling range") << QStringList{"2", "51-49"} << "47" << "51-49";
         QTest::newRow("too far") << QStringList{"1", "3"} << "101" << "";
         QTest::newRow("no numbers") << QStringList{"Flat 1", "Unit 45"} << "47" << "";
         QTest::newRow("words with a number") << QStringList{"4th Floor", "6 Priory Court", "11"} << "5" << "11";

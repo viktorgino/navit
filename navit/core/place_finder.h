@@ -59,7 +59,14 @@ inline constexpr qsizetype max_words_to_leave_out = 8;
 bool is_too_short(const QueryWords &query);
 
 /** @brief Whether a house has the number of the user, exactly or as one of several ones */
-enum class NumberFit { No, OneOfSeveral, Exact };
+enum class NumberFit {
+    No,
+    /** It is only between them: 30 is on the other side of the street than 29-31. As the result of a search that is
+     * good enough, the user sees the range before he chooses it. */
+    OtherSide,
+    OneOfSeveral,
+    Exact
+};
 NumberFit fit_of_number(const QString &number, const QString &typed);
 /** @brief The same for a number that is already in the form of normalised_house_number() */
 NumberFit fit_of_normalised_number(const QString &house, const QString &typed);

@@ -261,13 +261,6 @@ std::optional<int> number_of(QStringView text) {
     return text.first(digits).toInt();
 }
 
-/** @return Whether there is a word in a house number, like in `4th Floor` or `1 Priory Court`. Nobody finds a number
- * near these. 12bis and 12ter are normal numbers. */
-bool has_word(QStringView text) {
-    int letters = 0;
-    return std::ranges::any_of(text, [&](QChar c) { return (letters = c.isLetter() ? letters + 1 : 0) > 3; });
-}
-
 /** @brief How far away a house is from a number that isn't in the map, the smallest one is the closest */
 struct Distance {
     bool is_other_side = true;
@@ -276,27 +269,16 @@ struct Distance {
     auto operator<=>(const Distance &) const = default;
 };
 
-/** @param key One or several numbers, like `10`, `10-14` or `10;12` */
-Distance distance_between(QStringView key, int number) {
+/** @param key One or several numbers, like `10`, `10-14` or `10;12`. Nobody finds a number near `4th Floor`. */
+Distance distance_between(const QString &key, int number) {
     Distance ret;
     const auto add = [&](int value) {
         const int difference = std::abs(value - number);
         if (difference <= max_difference) ret = std::min(ret, Distance{difference % 2 != 0, difference});
     };
-    const auto find = [](QStringView text, auto is_sign) {
-        qsizetype i = 0;
-        while (i < text.size() && !is_sign(text[i])) i++;
-        return i;
-    };
-    while (!key.isEmpty()) {
-        const QStringView one = key.first(find(key, [](QChar c) { return c == u';' || c == u',' || c == u'/'; }));
-        key = key.sliced(std::min(one.size() + 1, key.size()));
-        const std::optional<int> first = number_of(one);
-        if (!first || has_word(one)) continue;
-        add(*first);
-        const qsizetype sign = find(one, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
-        if (sign == one.size()) continue;
-        if (const std::optional<int> last = number_of(one.sliced(sign + 1)); last && *last > *first) add(*last);
+    for (const HouseNumbers &one : split_house_numbers(key)) {
+        add(one.first.number);
+        add(one.last.number);
     }
     return ret;
 }
@@ -407,12 +389,21 @@ HouseFilter::HouseFilter(const QString &typed) : m_key(normalised_house_number(t
 bool HouseFilter::matches(const House &house) const {
     if (isEmpty()) return true;
     if (!house.isNumber()) return !m_words.isEmpty() && house.words.contains(m_words);
-    return house.key.startsWith(m_key) || fit_of_normalised_number(house.key, m_key) != NumberFit::No;
+    if (house.key.startsWith(m_key) || fit_of_normalised_number(house.key, m_key) != NumberFit::No) return true;
+    /* 15 can also become a part of 13 & 150 */
+    const auto begins = [&](const HouseNumber &one) {
+        return (QString::number(one.number) + one.letters).startsWith(m_key);
+    };
+    const bool is_plain = std::ranges::all_of(house.key, is_digit);
+    return !is_plain && std::ranges::any_of(split_house_numbers(house.key), [&](const HouseNumbers &numbers) {
+        return begins(numbers.first) || begins(numbers.last);
+    });
 }
 
 bool HouseFilter::isMeant(const House &house) const {
     if (isEmpty()) return false;
-    return house.isNumber() ? fit_of_normalised_number(house.key, m_key) != NumberFit::No : house.words == m_words;
+    return house.isNumber() ? fit_of_normalised_number(house.key, m_key) >= NumberFit::OneOfSeveral
+                            : house.words == m_words;
 }
 
 bool HouseFilter::isExactly(const House &house) const {

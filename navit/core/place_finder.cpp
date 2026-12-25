@@ -6,6 +6,7 @@
 #include <tuple>
 
 #include "core/countries.h"
+#include "core/house_numbers.h"
 #include "core/text_normaliser.h"
 
 using Row = PlaceIndex::Row;
@@ -29,27 +30,29 @@ NumberFit fit_of_number(const QString &number, const QString &typed) {
 
 NumberFit fit_of_normalised_number(const QString &house, const QString &typed) {
     if (house == typed) return NumberFit::Exact;
-    const auto range = [](QStringView text) -> std::optional<std::pair<int, int>> {
-        const auto sign = std::ranges::find_if(text, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
-        if (sign == text.end()) return std::nullopt;
-        bool has_first = false, has_last = false;
-        const qsizetype size = sign - text.begin();
-        const std::pair ret(text.first(size).toInt(&has_first), text.sliced(size + 1).toInt(&has_last));
-        return has_first && has_last ? std::optional(ret) : std::nullopt;
+    /* nearly all of them have only one number, which was compared already */
+    const auto is_simple = [](const QString &text) {
+        return std::ranges::all_of(text, [](QChar c) { return c >= u'0' && c <= u'9'; });
     };
-    const auto isInRange = [&](QStringView between, QStringView value) {
-        const auto numbers = range(between);
-        bool is_number = false;
-        const int plain = value.toInt(&is_number);
-        return numbers && is_number && numbers->first <= plain && plain <= numbers->second;
+    if (is_simple(house) && is_simple(typed)) return NumberFit::No;
+    const std::vector<HouseNumbers> houses = split_house_numbers(house), wanted = split_house_numbers(typed);
+    if (wanted.size() != 1) return NumberFit::No;
+    auto best = HouseNumbers::Fit::No;
+    const auto compare = [&](const HouseNumbers &range, const HouseNumbers &one) {
+        if (one.first == one.last) best = std::max(best, range.fitOf(one.first));
     };
-    /* A slash isn't a range: in some countries it is between two numbers of the same house */
-    const auto isSeparator = [](QChar c) { return c == u';' || c == u',' || c == u'/'; };
-    for (auto begin = house.begin(); begin != house.end();) {
-        const auto end = std::find_if(begin, house.end(), isSeparator);
-        const QStringView one(begin, end);
-        if (one == typed || isInRange(one, typed) || isInRange(typed, one)) return NumberFit::OneOfSeveral;
-        begin = end == house.end() ? end : end + 1;
+    for (const HouseNumbers &one : houses) {
+        compare(one, wanted.front());
+        /* 12 is also what was meant with 10-14 */
+        compare(wanted.front(), one);
+    }
+    switch (best) {
+        case HouseNumbers::Fit::No:
+            break;
+        case HouseNumbers::Fit::OtherSide:
+            return NumberFit::OtherSide;
+        case HouseNumbers::Fit::Yes:
+            return NumberFit::OneOfSeveral;
     }
     return NumberFit::No;
 }
