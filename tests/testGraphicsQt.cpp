@@ -37,6 +37,7 @@
 #include "gui_fixture.h"
 #include "navit.h"
 #include "package_folder.h"
+#include "place_pins.h"
 #include "recording_map.h"
 #include "runtime_paths.h"
 #include "signal_counter.h"
@@ -763,6 +764,35 @@ class TestGraphicsQt : public QObject {
         m_navit->transformView({200, 150}, {200, 150}, 0.5, 0);
         m_navit->set_center(const_cast<struct pcoord *>(&here), 1);
         QTRY_COMPARE(coordinateAt(middle), shown);
+    }
+
+    /** The CPU renderer has the same pins as the item of the GPU renderer in testPlacePins.cpp, with the names beside
+     */
+    void placesHavePins() {
+        m_map->setProperty("followVehicle", false);
+        const struct pcoord cafe = place(51.5, 0.005);
+        const QPoint middle(200, 150);
+        const double factor = scale() / 4.;
+        m_navit->transformView({200, 150}, {200, 150}, factor, 0);
+        m_navit->set_center(const_cast<struct pcoord *>(&cafe), 1);
+        QTRY_COMPARE(coordinateAt(middle), QPoint(cafe.x, cafe.y));
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const PlacePin pin = icons.pin(type_poi_cafe, icons.colors(*m_navit->getCurrentLayout())).value_or(PlacePin());
+        QVERIFY(!pin.picture.isEmpty());
+        const QImage expected = pin.image(24);
+        const auto different = [&] {
+            const QImage map = m_graphics->frame().map;
+            int ret = 0;
+            for (int y = 0; y < 24; y++) {
+                for (int x = 0; x < 24; x++) {
+                    if (qAlpha(expected.pixel(x, y)) < 255) continue;
+                    ret += map.pixel(middle + QPoint(x - 12, y - 12)) != expected.pixel(x, y);
+                }
+            }
+            return ret;
+        };
+        QTRY_COMPARE(different(), 0);
+        m_navit->transformView({200, 150}, {200, 150}, 1 / factor, 0);
     }
 
     void insetsAreConfigurable() {

@@ -36,6 +36,7 @@ A layout defines how to **draw a map**: from the colours and widths of roads to 
   night. If there is a binfile it isn't used, that one draws everything.
 * **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them at the first position, and when the sun rises and sets. A layout that is chosen by hand stays until then.
 * **icon_w**, **icon_h**: the size of icons that don't have their own.
+* **pin_colors**: other colours for the pins of places, see `Places`_.
 
 Layers
 ------
@@ -47,6 +48,22 @@ The layers are drawn in the order of the file, so that the last ones are on top.
 * **elements**: what is drawn. The types are ``polygon``, ``polyline``, ``circle``, ``text``, ``icon``, ``image``, ``arrows`` and ``spikes``.
 
 A layer with ``"enabled": "no"`` isn't drawn, but can be switched on in the menu.
+
+Places
+------
+An element ``{"type": "icon"}`` draws the pin of the kind of place: a white picture on a round spot, with a ring around it. The layout only says which kinds there are at a zoom level, the pictures are the same for all layouts. They are in the table ``navit/icons/places/places.json``, which is a part of the program. A kind that isn't in it gets a pin without a picture.
+
+The spot is as wide as ``icon_w``, or as ``w`` of the element, and the ring is outside of it. Things at the road like traffic lights and bus stops are smaller, because there can be many of them at one crossing.
+
+The colour of the spot depends on the group that the kind belongs to. There are colours for the day and for the night, Navit takes the ones that fit to the ``color`` of the layout. It can have its own, the ones that it doesn't name stay as they are:
+
+.. code-block:: json
+
+  "pin_colors": {"food": "#a04010", "ring": "#eeeeee"}
+
+The groups are ``food``, ``shop``, ``car`` (also other vehicles and parking), ``road`` (traffic lights, exits and so on), ``health``, ``culture``, ``stay``, ``nature`` and ``public``. ``ring`` is the colour of the ring, and ``picture`` the one of all pictures.
+
+An icon with a file is drawn as it is: ``{"type": "icon", "src": "my_cafe.svg"}``. The file is in the folder ``icons`` of Navit, or ``src`` is its whole path. The types ``poi_custom0`` to ``poi_customf`` always have the file that the map names.
 
 Layouts of older versions
 -------------------------

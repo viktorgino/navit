@@ -903,62 +903,66 @@
                     "item_types": "poi_bank",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "bank.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 },
-                {"item_types": "poi_atm", "order": "12-", "elements": [{"type": "icon", "src": "atm.png"}]},
+                {
+                    "item_types": "poi_car_parking",
+                    "order": "14-",
+                    "elements": [{"type": "icon"}]
+                },
+                {
+                    "item_types": "poi_atm",
+                    "order": "12-",
+                    "elements": [{"type": "icon"}]
+                },
                 {
                     "item_types": "poi_fuel",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "fuel.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 },
                 {
                     "item_types": "poi_hospital",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "hospital.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
-                },
-                {
-                    "item_types": "poi_car_parking",
-                    "order": "14-",
-                    "elements": [{"type": "icon", "src": "assets/osmic/transport/parking-car-14.svg"}]
                 },
                 {
                     "item_types": "poi_police",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "police.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 },
                 {
                     "item_types": "poi_restaurant",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "restaurant.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 },
                 {
                     "item_types": "poi_golf",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "golf.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 },
                 {
                     "item_types": "poi_hotel",
                     "order": "14-",
                     "elements": [
-                        {"type": "icon", "src": "hotel.png"},
-                        {"type": "circle", "color": "#000000", "radius": 3, "text_size": 7}
+                        {"type": "icon"},
+                        {"type": "circle", "color": "#000000", "radius": 0, "text_size": 7}
                     ]
                 }
             ]

@@ -14,6 +14,7 @@
 #include "graphics/gui/routecontroller.h"
 #include "gui_fixture.h"
 #include "indexed_package.h"
+#include "place_pins.h"
 
 class TestMapSymbols : public QObject {
     Q_OBJECT
@@ -270,6 +271,27 @@ class TestMapSymbols : public QObject {
         const QPointF empty = positionOf(coordinate(place)) + QPointF(0, -1.5 * m_reach);
         tap(empty);
         QVERIFY(!m_sheet->isVisible());
+    }
+
+    /** The item that a tap means is the pin of its kind */
+    void symbolsArePins() {
+        show(Fuel);
+        if (QTest::currentTestFailed()) return;
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const std::optional<PlacePin> pin = icons.pin(type_poi_fuel, icons.colors(*m_navit->getCurrentLayout()));
+        QVERIFY(pin && !pin->picture.isEmpty());
+        const auto image = [&]() -> QQuickItem * {
+            QList<QQuickItem *> items{m_map};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                if (item->property("source").toUrl() == QUrl(pin->url())) return item;
+                items += item->childItems();
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(image());
+        QTRY_COMPARE(image()->implicitWidth(), 24);
+        QVERIFY(QLineF(image()->mapToItem(m_map, {12, 12}), positionOf(coordinate(Fuel))).length() < 2);
     }
 
     void showsWhatTheIndexKnows() {
