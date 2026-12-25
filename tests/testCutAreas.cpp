@@ -26,6 +26,7 @@
 #include "renderer3d/map_style.h"
 #include "renderer3d/mesh_buffer.h"
 #include "renderer3d/tile_builder.h"
+#include "sanitizers.h"
 #include "vector_map.h"
 
 /** Everything is relative to this place, about 51.5 N 0.01 E */
@@ -538,7 +539,7 @@ class TestCutAreas : public QObject {
         const QImage image = draw(tiles, map, *layout);
         qInfo("%lld ms", time.elapsed());
         /* a lot more than it should be, other tests can run at the same time */
-        QCOMPARE_LT(time.elapsed(), 10000);
+        QCOMPARE_LT(time.elapsed(), 10000 * slower);
         QCOMPARE(image.pixelColor(400, 300), fill);
     }
 

@@ -641,6 +641,11 @@ class TestOpeningHours : public QObject {
 
     /** Samoa had no 30 December 2011, that was a Friday */
     void aDayThatIsLeftOut() {
+#ifdef Q_OS_WIN
+        /* Qt can use the time zones of Windows, and they don't have this change */
+        if (QTimeZone("Pacific/Apia").offsetFromUtc(utc("2011-12-30T11:00Z")) != 14 * 3600)
+            QSKIP("Windows doesn't know that this day was left out");
+#endif
         const PlaceClock clock("Pacific/Apia", 2011110100, utc("2011-12-29T22:00Z"));
         QCOMPARE(clock.today(), QDate(2011, 12, 29));
         QCOMPARE(tell(read("6300-6780").state(clock, 0s)), QString("closed until 2012-01-06 09:00"));
