@@ -101,7 +101,11 @@ class RoutingBackend {
          * one with a RouteResult::activeClosure(), the new one can use these streets, otherwise no route does it that
          * is found first. */
         std::shared_ptr<const RouteResult> chosen;
-        int stay = 0;
+        int stay = 0; /**< Only for `chosen` */
+        /** Without `chosen`: the route that was used until now for the same places and options. The new one should be
+         * the rest of it, or come back to it, unless another one is clearly better. Otherwise it would change back and
+         * forth while the vehicle drives. A backend whose routes don't do that needn't look at it. */
+        std::shared_ptr<const RouteResult> last;
         bool wantsMore = false; /**< See Answer::more */
     };
 

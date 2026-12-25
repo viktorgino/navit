@@ -525,21 +525,23 @@ class TestRoutingBackend : public QObject {
         QVERIFY(car.router.routes().empty());
     }
 
-    /** The search for the first one doesn't have to be exact, so another one can cost less. It is still a choice. */
+    /** The first one doesn't need to have the lowest cost, it stays the first in the list. Another one that costs less
+     * is still a choice. */
     void remembersAChoiceThatCostsLess() {
         Car car(m_car, {.others = 1, .missesBetterOnes = true}, 1);
         car.goTo({stop(11.65)});
         const Route usual = car.router.result();
         const std::vector<Route> routes = car.router.routes();
         QCOMPARE(routes.size(), std::size_t(2));
-        QCOMPARE(routes[1], usual);
+        QCOMPARE(routes[0], usual);
+        QVERIFY(routes[1]->cost < usual->cost);
         const auto change = [&](int delay) {
             car.router.setTrafficPenalties({{.item = usual->segments[0].item, .delay = delay}});
             car.wait();
             return car.log->tasks.back().chosen;
         };
-        QVERIFY(car.router.chooseRoute(routes[0]->number));
-        QCOMPARE(change(100), routes[0]);
+        QVERIFY(car.router.chooseRoute(routes[1]->number));
+        QCOMPARE(change(100), routes[1]);
         QVERIFY(car.router.chooseRoute(car.router.result()->number));
         const Route again = car.router.result();
         QCOMPARE(change(200), again);
@@ -548,9 +550,42 @@ class TestRoutingBackend : public QObject {
         car.goTo({stop(11.60)});
         QCOMPARE(car.log->tasks.back().chosen, Route());
         const Route first = car.router.result();
-        for (const Route &route : car.router.routes()) QVERIFY(car.router.chooseRoute(route->number));
+        QCOMPARE(car.router.routes().front(), first);
+        for (const Route &route : {car.router.routes().back(), first}) QVERIFY(car.router.chooseRoute(route->number));
         QCOMPARE(car.router.result(), first);
         QCOMPARE(change(300), Route());
+    }
+
+    /** The backend decides whether a new route is better enough, but not if the driver wants something else */
+    void tellsTheLastRoute() {
+        Car car(m_car, {.others = 1}, 1);
+        const auto last = [&] { return car.log->tasks.back().last; };
+        const auto change = [&](int delay) {
+            car.router.setTrafficPenalties({{.delay = delay}});
+            car.wait();
+        };
+        car.goTo({stop(11.65)});
+        QCOMPARE(last(), Route());
+        for (const int delay : {100, 200}) {
+            const Route current = car.router.result();
+            change(delay);
+            QCOMPARE(last(), current);
+            QVERIFY(car.router.result() != current);
+        }
+        /* a choice is more than that */
+        const Route other = car.router.routes().back();
+        QVERIFY(car.router.chooseRoute(other->number));
+        change(300);
+        QCOMPARE(car.log->tasks.back().chosen, other);
+        QCOMPARE(last(), Route());
+
+        car.router.setOptions({.avoid = RoadKind::Motorway});
+        car.wait();
+        QCOMPARE(last(), Route());
+        change(400);
+        QVERIFY(last());
+        car.goTo({stop(11.60)});
+        QCOMPARE(last(), Route());
     }
 
     void hasNoOtherRoutes_data() {

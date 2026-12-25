@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <valhalla/baldr/directededge.h>
@@ -43,12 +44,13 @@ class SimpleCosts : public valhalla::sif::DynamicCost {
     Cost EdgeCost(const DirectedEdge *, const valhalla::baldr::TransitDeparture *, const uint32_t) const override {
         throw std::logic_error("not used");
     }
-    /** The driver doesn't like the road: its time and length count twice */
+    /** The driver doesn't like the road: its time and length count twice. The part for towns is the one of Valhalla. */
     Cost EdgeCost(
         const DirectedEdge *edge, const valhalla::baldr::GraphId &, const valhalla::baldr::graph_tile_ptr &,
         const valhalla::baldr::TimeInfo &, uint8_t &) const override {
         const float length = static_cast<float>(edge->length()), secs = length * 3.6F / edge->speed();
-        return {2 * (secs * inv_distance_factor_ + length * distance_factor_), secs};
+        const float part = 2 * valhalla::sif::kDensityFactor[edge->density()];
+        return {part * (secs * inv_distance_factor_ + length * distance_factor_), secs};
     }
     Cost TransitionCost(
         const DirectedEdge *, const valhalla::baldr::NodeInfo *, const valhalla::sif::EdgeLabel &,
@@ -208,9 +210,7 @@ class TestDrivingCosts : public QObject {
         const Cost usual = costOf(street);
         for (unsigned density = 1; density < 16; density++) {
             street.set_density(density);
-            /* SimpleCosts is the same everywhere, so only what Valhalla has added for a town is missing */
-            const float added = valhalla::sif::kDensityFactor[density] / valhalla::sif::kDensityFactor[0];
-            QVERIFY(std::abs(costOf(street).cost * added - usual.cost) < 0.001 * usual.cost);
+            QVERIFY(std::abs(costOf(street).cost - usual.cost) < 0.001 * usual.cost);
             QCOMPARE(costOf(street).secs, usual.secs);
         }
 
@@ -240,6 +240,54 @@ class TestDrivingCosts : public QObject {
             QVERIFY(std::abs(forward().cost - inCountry.cost) < 0.01);
             QVERIFY(std::abs(reverse().cost - inCountryReverse.cost) < 0.01);
             QCOMPARE(forward().secs, inCountry.secs);
+        }
+    }
+
+    /** The search for a faster route has no preferences, but still avoids what isn't open for everybody */
+    void onlyTimeHasNoPreferences() {
+        const RouteWishes wishes, onlyTime{.onlyTime = true};
+        const DirectedEdge lane = road(RoadClass::kUnclassified, 48), large = road(RoadClass::kPrimary, 48);
+        QVERIFY(costOf(lane).cost > 1.1 * costOf(large).cost);
+        QCOMPARE(costOf(lane, 0, 140, onlyTime).cost, costOf(large).cost);
+        QCOMPARE(costOf(lane, 0, 140, onlyTime).secs, costOf(lane).secs);
+
+        valhalla::Costing costing;
+        costing.mutable_options()->set_top_speed(140);
+        costing.mutable_options()->set_maneuver_penalty(5);
+        costing.mutable_options()->set_destination_only_penalty(600);
+        TripHours hours;
+        const auto usual = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, wishes, hours);
+        const auto fast = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, onlyTime, hours);
+        const DirectedEdge before = road(RoadClass::kSecondary, 48);
+        for (const bool is_private : {false, true}) {
+            DirectedEdge next = road(RoadClass::kSecondary, 48);
+            next.set_stopimpact(0, 5);
+            next.set_turntype(0, valhalla::baldr::Turn::Type::kRight);
+            next.set_dest_only(is_private);
+            /* the road before the junction comes from the south, and this one leads to the east */
+            next.set_localedgeidx(1);
+            valhalla::baldr::NodeInfo node;
+            node.set_heading(0, 180);
+            node.set_heading(1, 90);
+            const auto forward = [&](const auto &costs) {
+                return costs->TransitionCost(&next, &node, {}, {}, {}, false);
+            };
+            const auto reverse = [&](const auto &costs) {
+                return costs->TransitionCostReverse(
+                    0, &node, &before, &next, {}, {}, {}, false, valhalla::sif::InternalTurn::kNoTurn, false);
+            };
+            const double closed = is_private ? 600 : 0;
+            for (const auto &[with, without] :
+                 {std::pair(forward(usual), forward(fast)), std::pair(reverse(usual), reverse(fast))}) {
+                QCOMPARE(without.secs, with.secs);
+                QVERIFY(with.cost > without.cost + 4.9); /* the new name */
+                QVERIFY(std::abs(without.cost - closed - with.secs) < 0.01);
+            }
+            /* turning around is often forbidden, so it isn't a matter of taste */
+            next.set_turntype(0, valhalla::baldr::Turn::Type::kReverse);
+            next.set_name_consistency(0, true);
+            QVERIFY(forward(fast).cost > closed + 100);
+            QVERIFY(reverse(fast).cost > closed + 100);
         }
     }
 
