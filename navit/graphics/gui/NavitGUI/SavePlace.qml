@@ -48,7 +48,6 @@ Item {
             accept();
             return ;
         }
-        settling.restart();
         question.forceActiveFocus();
     }
 
@@ -68,6 +67,10 @@ Item {
         message.warning = isProblem;
         message.show();
     }
+
+    // The question comes or goes, or the place is saved and the page with it is closed. The second tap of a double tap
+    // isn't for what is there now.
+    onWaitingChanged: settling.restart()
 
     Connections {
         function onSaved() {
@@ -197,13 +200,12 @@ Item {
 
         }
 
-        // The second tap of a double tap on a place isn't an answer
-        MouseArea {
-            objectName: "questionSettling"
-            anchors.fill: parent
-            visible: settling.running
-        }
+    }
 
+    MouseArea {
+        objectName: "questionSettling"
+        anchors.fill: parent
+        visible: settling.running
     }
 
     Timer {

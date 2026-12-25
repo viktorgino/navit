@@ -20,6 +20,8 @@
 #include "test_parts.h"
 
 static const SavedPlace old_home{"Hafenweg 3, 80331 Alphastadt", {48.1020, 11.5020}};
+/** So far away from both vehicles that no trip to it ends by itself */
+static const SavedPlace far_place{"Trip", {48.1036, 11.5010}};
 
 class TestHomeAndWork : public QObject {
     Q_OBJECT
@@ -115,11 +117,24 @@ class TestHomeAndWork : public QObject {
             "search");
         QTRY_COMPARE(m_drawer->x(), 0);
     }
+    /** A screen of 7 inches, there are only the small buttons
+     * @return changes it back */
+    auto useSmallScreen(QSize size) const {
+        auto *theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
+        const QVariant density = theme->property("density");
+        theme->setProperty("density", 5.2);
+        m_gui.window->resize(size);
+        return qScopeGuard([this, theme, density] {
+            theme->setProperty("density", density);
+            m_gui.window->resize(1280, 800);
+        });
+    }
     /** Begin to look for the home like the user does it */
     void chooseHome() {
         openSearch();
         const bool is_set = m_places->home()->isSet();
-        clickChild("homeTile", is_set ? Qt::RightButton : Qt::LeftButton);
+        QTRY_VERIFY(child("homeTile") || child("homeButton"));
+        clickChild(child("homeTile") ? "homeTile" : "homeButton", is_set ? Qt::RightButton : Qt::LeftButton);
         if (is_set) clickEntry("Change home");
         QTRY_VERIFY(isChoosing());
         QTRY_VERIFY(child("choiceTitle"));
@@ -141,7 +156,7 @@ class TestHomeAndWork : public QObject {
         return ret;
     }
     void startTrip() {
-        struct pcoord end = GuiFixture::place(48.1036, 11.5010);
+        struct pcoord end = GuiFixture::place(far_place.geo.lat, far_place.geo.lng);
         m_navit->set_destination(&end, "Trip", 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
@@ -406,7 +421,7 @@ class TestHomeAndWork : public QObject {
         /* the second tap isn't an answer */
         QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, {5, 5});
         QVERIFY(child("placeQuestion"));
-        QTRY_VERIFY(!child("questionSettling"));
+        QTRY_VERIFY(!m_gui.isSettling());
         clickButton("Cancel");
         QVERIFY(!child("placeQuestion"));
         QVERIFY(isChoosing());
@@ -419,7 +434,7 @@ class TestHomeAndWork : public QObject {
         QVERIFY(isChoosing());
 
         clickRow("Recent place");
-        QTRY_VERIFY(child("placeQuestion") && !child("questionSettling"));
+        QTRY_VERIFY(child("placeQuestion"));
         clickButton("Replace");
         QTRY_COMPARE(message(), "Home is saved");
         QCOMPARE(savedHome(), "Recent place");
@@ -432,6 +447,70 @@ class TestHomeAndWork : public QObject {
         QTRY_COMPARE(m_drawer->property("choosing").toString(), "");
         QVERIFY(!child("placeQuestion"));
         QCOMPARE(m_gui.destinationCount(), 0);
+    }
+
+    /** Somebody taps twice, and the second tap isn't for what has come below the finger */
+    void ignoresTheSecondTap_data() {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QSize>("size");
+        for (const char *button : {"My position", "Save as home", "Replace", "Cancel", "Delete", "Delete recent"}) {
+            for (const QSize size : {QSize(1280, 800), {800, 480}, {480, 800}})
+                QTest::addRow("%s, %dx%d", button, size.width(), size.height()) << button << size;
+        }
+    }
+    void ignoresTheSecondTap() {
+        QFETCH(QString, button);
+        QFETCH(QSize, size);
+        for (int i = 0; i < 12; i++) store().addRecent({QString("Place %1").arg(i), {48.1005 + 0.0001 * i, 11.5010}});
+        const bool is_menu = button.startsWith("Delete"), is_question = button == "Replace" || button == "Cancel";
+        const bool is_set = is_menu || is_question;
+        if (is_set) QVERIFY(store().setHome(old_home));
+        QTRY_COMPARE(m_places->home()->isSet(), is_set);
+        startTrip();
+        std::optional<decltype(useSmallScreen({}))> small;
+        if (size.width() < 1280) small.emplace(useSmallScreen(size));
+        if (is_menu) {
+            openSearch();
+            QTRY_VERIFY(child("homeTile") || child("homeButton"));
+            if (button == "Delete")
+                clickChild(child("homeTile") ? "homeTile" : "homeButton", Qt::RightButton);
+            else
+                m_gui.clickSettled([&] { return findRow("Place 11"); }, "Place 11", Qt::RightButton);
+            QTRY_VERIFY(findEntry("Delete"));
+        }
+        else {
+            chooseHome();
+            if (QTest::currentTestFailed()) return;
+            if (is_question) {
+                clickRow("Place 11");
+                QTRY_VERIFY(child("placeQuestion"));
+            }
+            else if (button == "Save as home") {
+                clickButton("Choose on the map");
+                const struct pcoord c = GuiFixture::place(48.1004, 11.502);
+                QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant("Zoo")));
+            }
+        }
+        const auto find = [&]() -> QQuickItem * {
+            return is_menu ? findEntry("Delete") : m_gui.findButton(button.toUtf8().constData());
+        };
+        QTRY_VERIFY(find() && !m_gui.isSettling());
+        QTest::qWait(300);
+        m_gui.window->grabWindow();
+        const QPoint finger = GuiFixture::rect(find()).center().toPoint();
+        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, finger);
+        /* the button isn't there any more */
+        QTRY_VERIFY(!find());
+        QTest::qWait(50);
+        QTest::mouseClick(m_gui.window, Qt::LeftButton, {}, finger);
+        QTest::qWait(500);
+        QCOMPARE(trip(), "Trip;");
+        QCOMPARE(m_layout->state(), button == "Cancel" ? "searchDrawerSearchActive" : "searchDrawerOpen");
+        QCOMPARE(m_drawer->state(), button == "Cancel" ? "textOpen" : "");
+        QCOMPARE(m_drawer->property("choosing").toString(), button == "Cancel" ? "home" : "");
+        QCOMPARE(m_places->home()->isSet(), button != "Delete");
+        QCOMPARE(m_places->home()->label() == old_home.label, button == "Cancel" || button == "Delete recent");
+        QVERIFY(!child("placeQuestion"));
     }
 
     void deletesHome() {
@@ -454,15 +533,7 @@ class TestHomeAndWork : public QObject {
     /** A long press is the only way for a finger */
     void longPress() {
         QVERIFY(store().setHome(old_home));
-        /* there are only small buttons on a screen of 7 inches */
-        auto *theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
-        const QVariant density = theme->property("density");
-        theme->setProperty("density", 5.2);
-        m_gui.window->resize(800, 480);
-        const auto finished = qScopeGuard([&] {
-            theme->setProperty("density", density);
-            m_gui.window->resize(1280, 800);
-        });
+        const auto finished = useSmallScreen({800, 480});
         openSearch();
         QTRY_VERIFY(child("homeButton") && child("workButton"));
         QVERIFY(!child("homeTile"));
@@ -570,7 +641,7 @@ class TestHomeAndWork : public QObject {
 
     /** The driver only sees what he can use */
     void whileDriving() {
-        QVERIFY(store().setWork(old_home));
+        QVERIFY(store().setWork(far_place));
         drive();
         openSearch();
         QTRY_VERIFY(child("workTile") || child("workButton"));
@@ -580,7 +651,7 @@ class TestHomeAndWork : public QObject {
         QTest::qWait(100);
         QVERIFY(!findEntry("Delete") && !findEntry("Change work"));
         clickChild(name);
-        QTRY_COMPARE(trip(), old_home.label + ";");
+        QTRY_COMPARE(trip(), "Trip;");
     }
 
     /** The question is gone, too, and nobody has said yes */

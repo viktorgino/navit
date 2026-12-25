@@ -36,6 +36,8 @@ Item {
     signal categoriesRequested()
     signal positionRequested()
     signal mapRequested()
+    //* A menu has closed, something else is under the finger now
+    signal menuClosed()
 
     function use(kind) {
         const place = places[kind];
@@ -267,6 +269,7 @@ Item {
                 canAddBookmark: !showsFavourites
                 hasMenus: __root.choosing === ""
                 reduced: __root.driving.reduced
+                onMenuClosed: __root.menuClosed()
             }
 
         }
@@ -287,6 +290,7 @@ Item {
         addBookmark: false
         view: false
         reduced: __root.driving.reduced
+        onAboutToHide: __root.menuClosed()
         onItemClicked: (action) => {
             switch (action) {
             case "setPosition":

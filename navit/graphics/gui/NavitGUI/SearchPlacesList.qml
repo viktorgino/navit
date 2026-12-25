@@ -11,6 +11,9 @@ GlanceList {
     //* Nothing else can be done with a place if the user looks for his home
     property bool hasMenus: true
 
+    //* Something else is under the finger now
+    signal menuClosed()
+
     // the other places have the distances from when they were shown the last time
     onModelChanged: {
         if (model)
@@ -53,6 +56,7 @@ GlanceList {
         // it does nothing here
         view: false
         reduced: __root.reduced
+        onAboutToHide: __root.menuClosed()
         onItemClicked: (action) => {
             switch (action) {
             case "addBookmark":

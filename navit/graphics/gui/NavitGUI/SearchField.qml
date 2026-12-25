@@ -17,9 +17,9 @@ Item {
     property bool oneField: false
     //* There are buttons to go back and to close the drawer
     property bool open: false
-    //* The driver sees why there is no field, unless there is a text that he can go on with later
     //* What to type, if it isn't the usual thing
     property string hint: ""
+    //* The driver sees why there is no field, unless there is a text that he can go on with later
     readonly property bool hasNotice: driving.reduced && !open
 
     //* Somebody wants to type

@@ -152,7 +152,6 @@ Item {
         } else if (choosingOnMap !== "") {
             prevState = "";
             state = "searchDrawerOpen";
-            settling.restart();
         }
     }
 

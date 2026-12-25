@@ -778,6 +778,7 @@ class TestGui : public QObject {
             QVERIFY(row("Museum"));
             const QQuickItem *button = GuiFixture::findItems(row("Museum"), "QQuickMouseArea").last();
             QVERIFY(button->width() >= 48 && button->height() >= 48);
+            QTRY_VERIFY(!m_gui.isSettling()); /* the menu may have closed just now */
             touch(middle(way.startsWith("button") ? button : row("Museum")), holds ? 1000 : 0);
             QTRY_VERIFY(is_open());
         };
@@ -839,6 +840,7 @@ class TestGui : public QObject {
         };
         list->setProperty("contentY", 2 * row_height);
         for (const char *name : {"Place 4", "Place 5"}) {
+            QTRY_VERIFY(!m_gui.isSettling()); /* the menu may have closed just now */
             m_window->grabWindow();
             const QQuickItem *button = nullptr;
             for (QQuickItem *row : GuiFixture::findItems(list, "PlaceRow")) {

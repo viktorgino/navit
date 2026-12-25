@@ -115,12 +115,13 @@ class GuiFixture {
     }
 
     /** Nothing in a drawer or on the card of a place can be touched for a moment after its content has changed, see
-     * MainLayout.qml and PlaceSheet.qml */
+     * MainLayout.qml, PlaceSheet.qml and SavePlace.qml */
     bool isSettling() const {
-        return std::ranges::any_of(std::array{"settling", "placeSettling"}, [this](const char *name) {
-            const auto *cover = layout->findChild<QQuickItem *>(name);
-            return !cover || cover->isVisible();
-        });
+        return std::ranges::any_of(
+            std::array{"settling", "placeSettling", "questionSettling"}, [this](const char *name) {
+                const auto *cover = layout->findChild<QQuickItem *>(name);
+                return !cover || cover->isVisible();
+            });
     }
 
     /**

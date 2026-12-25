@@ -727,6 +727,7 @@ Item {
             onCategoriesRequested: __root.openCategories()
             onPositionRequested: __root.chooseVehiclePlace()
             onMapRequested: __root.mapRequested()
+            onMenuClosed: __root.entriesMoved()
         }
 
     }
