@@ -71,11 +71,12 @@ constexpr float kValhallaTrafficLight = 2;
  * the lights and the traffic of a town otherwise. Here they are counted, and with both the way around a town won too
  * often: the other routes had some that were shorter and minutes faster than the first one.
  *
- * @return The part of the cost of a street that stays, everything costs as much as in the country then
+ * In the country it is only 0.85. A minute on the road has to cost as much as one at traffic lights, otherwise a route
+ * with many of them loses against a longer one.
+ *
+ * @return The part of the cost of a street that stays, one second costs 1 then
  */
-float street_share(const baldr::DirectedEdge &road) {
-    return sif::kDensityFactor[0] / sif::kDensityFactor[road.density()];
-}
+float street_share(const baldr::DirectedEdge &road) { return 1 / sif::kDensityFactor[road.density()]; }
 
 /** The same for turning at a junction */
 float turn_share(const baldr::NodeInfo &node) {

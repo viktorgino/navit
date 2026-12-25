@@ -43,12 +43,13 @@ class SimpleCosts : public valhalla::sif::DynamicCost {
     Cost EdgeCost(const DirectedEdge *, const valhalla::baldr::TransitDeparture *, const uint32_t) const override {
         throw std::logic_error("not used");
     }
-    /** The driver doesn't like the road: its time and length count twice */
+    /** The driver doesn't like the road: its time and length count twice. The part for towns is the one of Valhalla. */
     Cost EdgeCost(
         const DirectedEdge *edge, const valhalla::baldr::GraphId &, const valhalla::baldr::graph_tile_ptr &,
         const valhalla::baldr::TimeInfo &, uint8_t &) const override {
         const float length = static_cast<float>(edge->length()), secs = length * 3.6F / edge->speed();
-        return {2 * (secs * inv_distance_factor_ + length * distance_factor_), secs};
+        const float part = 2 * valhalla::sif::kDensityFactor[edge->density()];
+        return {part * (secs * inv_distance_factor_ + length * distance_factor_), secs};
     }
     Cost TransitionCost(
         const DirectedEdge *, const valhalla::baldr::NodeInfo *, const valhalla::sif::EdgeLabel &,
@@ -208,9 +209,7 @@ class TestDrivingCosts : public QObject {
         const Cost usual = costOf(street);
         for (unsigned density = 1; density < 16; density++) {
             street.set_density(density);
-            /* SimpleCosts is the same everywhere, so only what Valhalla has added for a town is missing */
-            const float added = valhalla::sif::kDensityFactor[density] / valhalla::sif::kDensityFactor[0];
-            QVERIFY(std::abs(costOf(street).cost * added - usual.cost) < 0.001 * usual.cost);
+            QVERIFY(std::abs(costOf(street).cost - usual.cost) < 0.001 * usual.cost);
             QCOMPARE(costOf(street).secs, usual.secs);
         }
 

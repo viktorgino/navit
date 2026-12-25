@@ -56,7 +56,8 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
 8. Compare the default values in `valhalla/sif/hierarchylimits.h` with the ones in the text about small roads below. `use_more_roads()` only works if `allow_modification` is set, and if the values aren't above the ones in `configuration`.
 9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`. `Allowed()` and `AllowedReverse()` have more than one line because of the hours, and depend on when the profiles look at `destonly()`.
-10. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
+10. Look at `kDensityFactor` in `valhalla/sif/dynamiccost.h`: `street_share()` takes it away again.
+11. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
 
@@ -92,7 +93,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. Outside of towns the driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time, and doesn't count for the length if the shortest way is wanted.
 
-Valhalla itself makes streets in a town up to 1.4 times as expensive, and turning there up to 3.5 times. It needs that because it has no time for the lights and the traffic otherwise. With the table above a town would count twice, so `DrivingCosts` leaves this out. Before, the way around a town was often the first route although one of the other routes was shorter and faster: on 10 of 128 trips in Wales, for example 33 km and 27 minutes from Cardiff to Rhiwderin, which is now 23.5 km and 24 minutes. Now it is 4 of 128, or 6 of 256 if the vehicle is on a street and has a direction, and 100 trips inside of towns are 9 % shorter and 2 % faster, with as many instructions and not more small streets. In the ones that are left, the faster route saves up to 9 % of the time on small roads or with many turns, so the first one stays on the main road as described. The overview still offers the other one.
+Valhalla itself makes streets in a town up to 1.4 times as expensive, and turning there up to 3.5 times. It needs that because it has no time for the lights and the traffic otherwise. With the table above a town would count twice, so `DrivingCosts` leaves this out. In the country Valhalla has 0.85 for each second on the road, but 1 for each second at a light or a junction, so a longer way with fewer lights still won. Now each second costs 1 everywhere. Then come the preferences: 5 seconds for each new street name, Valhalla's cost for turning, and the 10 or 20 % for smaller roads.
 
 Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
 
