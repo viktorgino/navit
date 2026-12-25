@@ -373,6 +373,10 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
     query.shortest = std::ranges::all_of(profile.roads, [&](const auto &road) {
         return road.second.route_weight == profile.roads.begin()->second.route_weight;
     });
+    /* The other speeds of the profile aren't used: they are low for streets that our own router should avoid */
+    for (const auto &[type, road] : profile.roads) {
+        if (type != type_ferry) query.top_speed = std::max(query.top_speed, road.speed);
+    }
     const auto meters = [](int centimeters) { return std::max(centimeters, 0) / 100.; };
     const auto tons = [](int kilograms) { return std::max(kilograms, 0) / 1000.; };
     query.height = meters(profile.height);

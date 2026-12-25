@@ -251,7 +251,7 @@ class TestPackageRouting : public QObject {
         QTest::newRow("a one-way street")
             << west << std::vector{north} << QStringList{"West Road", "Round Square", "North Road"};
         QTest::newRow("not against a one-way street")
-            << south << std::vector{west} << QStringList{"South Road", "Long Road", "West Road"};
+            << GeoCoord{45.2950, -29.9030} << std::vector{west} << QStringList{"Long Road", "West Road"};
         QTest::newRow("around because the place is behind in a one-way street")
             << GeoCoord{45.3000, -29.9030} << std::vector{GeoCoord{45.3000, -29.9070}}
             << QStringList{"West Road", "Round Square", "North Road", "Hill Road",
@@ -359,6 +359,81 @@ class TestPackageRouting : public QObject {
         QCOMPARE(
             hill_and_back.segments.front().names.systematic.constData(),
             hill_and_back.segments.back().names.systematic.constData());
+    }
+
+    /** Junctions take time too, and all of it is in the arrival time */
+    void timesAddUp() {
+        for (const RouteRequest &request : {this->request(south, {high}), this->request(north, {east, hill, ring})}) {
+            const RouteResult route = calculate(request);
+            verify(route, request);
+            int driving = 0, waiting = 0;
+            for (const RouteSegment &segment : route.segments) {
+                driving += travel_time(segment.length, segment.speed, 0);
+                waiting += segment.delay;
+            }
+            QCOMPARE_LE(std::abs(route.totalTime - driving - waiting), 10);
+            QCOMPARE_GT(waiting, 50); /* some turns */
+            QCOMPARE_LT(waiting, driving);
+        }
+        /* a left turn isn't the only thing that needs time, but it needs more than going on */
+        const auto delay = [this](const GeoCoord &to) { return calculate(request(high, {to})).segments; };
+        const std::vector<RouteSegment> straight = delay(market), left = delay(hill);
+        const auto at_junction = [](const std::vector<RouteSegment> &segments) {
+            return std::ranges::find_if(
+                       segments,
+                       [](const RouteSegment &segment) {
+                           return !segment.branches.empty() && segment.names.name == "High Street" &&
+                                  segment.coords.back() == at({45.3050, -29.9000});
+                       })
+                ->delay;
+        };
+        QCOMPARE_GT(at_junction(left), at_junction(straight) + 10);
+    }
+
+    /** The highest speed of the profile counts, the way over the motorway is still the fastest */
+    void vehicleIsSlow() {
+        RouteRequest request = this->request(east, {far_road});
+        const RouteResult car = calculate(request);
+        QCOMPARE_GT(std::ranges::max(car.segments, {}, &RouteSegment::speed).speed, 80);
+        for (auto &[type, road] : request.profile.roads) road.speed = std::min(road.speed, 50);
+        const RouteResult van = calculate(request);
+        verify(van, request);
+        QVERIFY(names(van).contains("Motorway"));
+        for (const RouteSegment &segment : van.segments) QCOMPARE_LE(segment.speed, 51);
+        QCOMPARE_GT(van.totalTime, car.totalTime * 5 / 4);
+        /* slower than anything that Valhalla allows */
+        for (auto &[type, road] : request.profile.roads) road.speed = 5;
+        verify(calculate(request), request);
+        QCOMPARE_GT(calculate(request).totalTime, van.totalTime);
+    }
+
+    /** Neither while driving nor with a new route from the middle of the trip */
+    void arrivalTimeDoesNotJump() {
+        Car car(MapCollection({m_map}), m_car);
+        car.start(south, 0, {hill, ring});
+        const RouteResult way = *car.router.result();
+        QCOMPARE(way.status, RouteStatus::Done);
+        QCOMPARE_GT(way.totalTime, 1500);
+        int checked = 0;
+        for (const RouteSegment &segment : way.segments) {
+            if (segment.legIndex > 0) break;
+            for (const double part : {0.3, 0.7}) {
+                const Point2i a = segment.coords[0], b = segment.coords[1];
+                const Point2i place{
+                    a.x + static_cast<int>((b.x - a.x) * part), a.y + static_cast<int>((b.y - a.y) * part)};
+                const double done = segment.length > 0 ? map_distance(projection_mg, a, place) / segment.length : 0;
+                car.drive(to_geo(projection_mg, place), bearing(a, b));
+                /* as if the vehicle was as fast as expected */
+                const double now = segment.durationTo + done * (segment.duration - segment.delay);
+                QCOMPARE_LE(std::abs(now + car.state().progress.remainingTime - way.totalTime), 20);
+                RouteRequest request = this->request(to_geo(projection_mg, place), {hill, ring});
+                driveOn(request, segment, true);
+                QCOMPARE_LE(std::abs(now + calculate(request).totalTime - way.totalTime), 20);
+                checked++;
+            }
+        }
+        QCOMPARE_GT(checked, 6);
+        QCOMPARE(car.routes, 0);
     }
 
     /** It goes on in its direction if that isn't much longer */
@@ -476,6 +551,7 @@ class TestPackageRouting : public QObject {
 
     void avoidsRoads() {
         RouteRequest request = this->request(south, {west});
+        request.profile = m_shortest;
         QVERIFY(names(calculate(request)).contains("Long Road"));
         request.options.avoid = RoadKind::Unpaved;
         const RouteResult route = calculate(request);

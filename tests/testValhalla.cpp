@@ -149,6 +149,8 @@ class TestValhalla : public QObject {
     void opens();
     void calculates();
     void respectsOneWayStreets();
+    void vehicleIsSlow_data();
+    void vehicleIsSlow();
     void goesThroughPlaces_data();
     void goesThroughPlaces();
     void describesProblems_data();
@@ -208,11 +210,41 @@ void TestValhalla::calculates() {
 }
 
 void TestValhalla::respectsOneWayStreets() {
-    const RoutingAnswer answer = m_town->calculate({{church_north, harbour_west}});
+    /* the shortest way, the main street takes as long as this one */
+    const RoutingAnswer answer = m_town->calculate({.places = {church_north, harbour_west}, .shortest = true});
     QCOMPARE(answer.status, Status::Done);
     QCOMPARE(names(*m_town, answer), QStringList({QString::fromUtf8("Rue de l'Église"), "Mill Lane", "Harbour Road"}));
     const double expected = length({church_north, {45.10, -29.99}, {45.09, -30.01}, harbour_west});
     QVERIFY2(nearly_equal(answer.length, expected), qPrintable(QString::number(answer.length)));
+}
+
+void TestValhalla::vehicleIsSlow_data() {
+    QTest::addColumn<QString>("profile");
+    QTest::addColumn<int>("top_speed");
+    QTest::addColumn<double>("expected");
+    QTest::newRow("car") << "car" << 30 << 30.;
+    QTest::newRow("truck") << "truck" << 30 << 30.;
+    QTest::newRow("moped") << "moped" << 30 << 30.;
+    /* Valhalla's lowest speed for it is 20 km/h, and it would take 45 for a lower one */
+    QTest::newRow("very slow moped") << "moped" << 15 << 20.;
+    QTest::newRow("bicycle") << "bicycle" << 10 << 10.;
+    QTest::newRow("pedestrian") << "pedestrian" << 3 << 3.;
+}
+
+void TestValhalla::vehicleIsSlow() {
+    QFETCH(QString, profile);
+    QFETCH(int, top_speed);
+    QFETCH(double, expected);
+    QString error;
+    /* the file is for cars, but the others can use its streets too */
+    const auto town = m_factory->open({town_path, town_dataset, {profile}}, &error);
+    QVERIFY2(town, qPrintable(error));
+    const RoutingAnswer answer =
+        town->calculate({.places = {harbour_west, church_north}, .profile = profile, .top_speed = top_speed});
+    QCOMPARE(answer.error, QString());
+    /* junctions need a bit of time */
+    const double speed = answer.length / answer.duration * 3.6;
+    QVERIFY2(speed < expected * 1.01 && speed > expected * 0.8, qPrintable(QString::number(speed)));
 }
 
 void TestValhalla::goesThroughPlaces_data() {
@@ -227,8 +259,8 @@ void TestValhalla::goesThroughPlaces_data() {
     /* Every part of the route has to use the same street for a place, also if the place has two to choose from */
     QTest::newRow("no way to the nearest street") << Line{harbour_west, farm_west, church_north} << through_station;
     QTest::newRow("no way from the nearest street")
-        << Line{farm_west, farm_east, harbour_west}
-        << Line{station_north, crossing, church_south, church_north, church_south, harbour_east, harbour_west};
+        << Line{farm_west, farm_east, harbour_west} << Line{station_north, crossing, church_south, church_north,
+                                                            church_south,  crossing, harbour_east, harbour_west};
     QTest::newRow("nearest street") << Line{farm_west, farm_east, farm_west} << Line{farm_west, farm_east, farm_west};
 }
 

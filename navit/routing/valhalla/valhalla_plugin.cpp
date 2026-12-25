@@ -120,9 +120,23 @@ class ValhallaRoutingData : public NavitRoutingData {
         std::swap(m_idle, engine);
     }
 
+    /** The highest speed of the vehicle. Valhalla takes its usual one instead of a value that is out of range. */
+    static std::string speed(const RoutingQuery &query) {
+        if (query.profile == "bicycle")
+            return std::format(R"(,"cycling_speed":{})", std::clamp(query.top_speed, 5, 60));
+        if (query.profile == "pedestrian")
+            return std::format(R"(,"walking_speed":{})", std::clamp(query.top_speed, 1, 25));
+        const bool is_moped = query.profile == "moped";
+        /* without the second one it would avoid all roads where others are faster */
+        return std::format(
+            R"(,"top_speed":{},"speed_penalty_factor":0)",
+            std::clamp(query.top_speed, is_moped ? 20 : 10, is_moped ? 120 : 140));
+    }
+
     /** Of the costing, as JSON */
     static std::string options(const RoutingQuery &query, bool allow_unpaved) {
         std::string ret = std::format(R"({{"exclude_unpaved":{})", !allow_unpaved);
+        if (query.top_speed > 0) ret += speed(query);
         /* Not "shortest", because that ignores all of the other wishes, and its costs are meters instead of seconds.
          * With a bit of the time the routes in Wales are as short, and have a fifth less instructions than with 1.
          * Bicycles and pedestrians don't have it. */
