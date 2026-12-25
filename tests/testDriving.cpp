@@ -402,14 +402,14 @@ class TestDriving : public QObject {
         const QStringList before = completeRows(m_search);
         QVERIFY(!before.isEmpty());
         wheel(findText(before[0]));
-        QVERIFY(completeRows(m_search) != before);
+        QTRY_VERIFY(completeRows(m_search) != before); /* with the next picture */
         drive();
         if (QTest::currentTestFailed()) return;
         QCOMPARE(rows(m_search).value(0), before.value(0));
         park();
         QVERIFY(m_layout->state() == "searchDrawerOpen");
         wheel(findText(before.value(0)));
-        QVERIFY(completeRows(m_search).value(0) != before.value(0));
+        QTRY_VERIFY(completeRows(m_search).value(0) != before.value(0));
     }
 
     /** The map has another order, and the driver can't scroll */
@@ -832,7 +832,13 @@ class TestDriving : public QObject {
         openSearch();
         const QStringList first = completeRows(m_search);
         wheel(findText(first.value(0)));
-        QTest::qWait(1000); /* it still scrolls */
+        /* First it goes beyond the last row, where nothing can be seen. How long that takes depends on the pictures. */
+        const auto is_scrolling = [this] {
+            return std::ranges::any_of(GuiFixture::findItems(m_search, "GlanceList"), [](const QQuickItem *list) {
+                return list->isVisible() && list->property("moving").toBool();
+            });
+        };
+        QTRY_VERIFY(!is_scrolling());
         const QString touched = completeRows(m_search).value(1);
         QVERIFY2(!touched.isEmpty() && !first.contains(touched), qPrintable(rows(m_search).join(", ")));
         const QPoint finger = rect(findText(touched)).center().toPoint();
