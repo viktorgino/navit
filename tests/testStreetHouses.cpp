@@ -262,6 +262,8 @@ class TestStreetHouses : public QObject {
         QTest::newRow("several") << QStringList{"2", "14; 16; 30"} << "28" << "14; 16; 30";
         QTest::newRow("too far") << QStringList{"1", "3"} << "101" << "";
         QTest::newRow("no numbers") << QStringList{"Flat 1", "Unit 45"} << "47" << "";
+        QTest::newRow("words with a number") << QStringList{"4th Floor", "6 Priory Court", "11"} << "5" << "11";
+        QTest::newRow("12bis") << QStringList{"12bis", "20"} << "14" << "12bis";
         QTest::newRow("a word") << both << "lodge" << "";
         QTest::newRow("nothing") << both << "" << "";
         QTest::newRow("huge") << both << "4700000000000000000047" << "";

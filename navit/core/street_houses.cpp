@@ -261,6 +261,13 @@ std::optional<int> number_of(QStringView text) {
     return text.first(digits).toInt();
 }
 
+/** @return Whether there is a word in a house number, like in `4th Floor` or `1 Priory Court`. Nobody finds a number
+ * near these. 12bis and 12ter are normal numbers. */
+bool has_word(QStringView text) {
+    int letters = 0;
+    return std::ranges::any_of(text, [&](QChar c) { return (letters = c.isLetter() ? letters + 1 : 0) > 3; });
+}
+
 /** @brief How far away a house is from a number that isn't in the map, the smallest one is the closest */
 struct Distance {
     bool is_other_side = true;
@@ -285,7 +292,7 @@ Distance distance_between(QStringView key, int number) {
         const QStringView one = key.first(find(key, [](QChar c) { return c == u';' || c == u',' || c == u'/'; }));
         key = key.sliced(std::min(one.size() + 1, key.size()));
         const std::optional<int> first = number_of(one);
-        if (!first) continue;
+        if (!first || has_word(one)) continue;
         add(*first);
         const qsizetype sign = find(one, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
         if (sign == one.size()) continue;
