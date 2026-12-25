@@ -233,6 +233,20 @@ int compare_name(const PlaceIndex::Row &row, const std::vector<NameInLabel> &lab
     return is_same_place && (is_in_label(row.operated_by) || is_in_label(kind_title(row.tag))) ? 1 : 0;
 }
 
+/** Whether a row has the kind of a symbol. Another kind of map can have another symbol for the same thing. */
+bool has_kind(const PlaceIndex::Row &row, const MapSymbol &symbol) {
+    return row.item == symbol.type || (!row.tag.isEmpty() && row.tag == tag_of_type(symbol.type));
+}
+
+/** Whether a row has the name of a symbol. If one of both has one and the other one not they are different places. */
+bool has_name(const PlaceIndex::Row &row, const MapSymbol &symbol) {
+    if (symbol.name.isEmpty()) return row.names.isEmpty();
+    const QString words = words_of(symbol.name);
+    return std::ranges::any_of(row.names, [&](const QString &name) {
+        return name == symbol.name || (!words.isEmpty() && words_of(name) == words);
+    });
+}
+
 FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
     FoundPlace ret;
     ret.kind = FoundPlace::Kind::Poi;
@@ -256,9 +270,20 @@ FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
 /** In meters. The label of the map isn't exactly where the index has the place. */
 constexpr double max_name_distance = 50;
 
+/** The same for a symbol without a name. A map has a large car park at its middle and its index perhaps at the
+ * entrance, so it can be further away. But then nobody can tell it from the next car park, which has other prices. */
+constexpr double max_nameless_distance = 10;
+/** Two maps have rounded the position of the same thing */
+constexpr double max_same_spot = 2;
+
+/** The map shows the symbol. This is safer than the area of a package, whose border isn't that exact. */
+bool has_drawn(const Map &map, const PlaceDetailsRequest &request) {
+    return request.symbol && map.withDriver(request.symbol->map);
+}
+
 bool can_search(const Map &map, const PlaceDetailsRequest &request) {
-    return map.driver().placeIndex() && !request.name.isEmpty() &&
-           (!map.package() || map.package()->contains(request.position));
+    return map.driver().placeIndex() && (request.symbol || !request.name.isEmpty()) &&
+           (!map.package() || has_drawn(map, request) || map.package()->contains(request.position));
 }
 
 /** Letters that have no picture, and one of Braille without dots */
@@ -502,8 +527,8 @@ PlaceDetails find_place_details(
     std::span<const Map> maps, const PlaceDetailsRequest &request, const std::atomic<bool> *canceled) {
     const SearchStop stop = SearchStop(canceled).within(request.time_limit);
     /* Only the index around a place has its row. That is fast, it is as if somebody looks for something nearby. */
-    const auto rows_around = [&](const PlaceIndex &index) {
-        return index.nearest({.center = request.position, .distance = max_name_distance, .limit = 200}, stop).rows;
+    const auto rows_around = [&](const PlaceIndex &index, double distance = max_name_distance) {
+        return index.nearest({.center = request.position, .distance = distance, .limit = 200}, stop).rows;
     };
     const auto read = [&](const Map &map, const PlaceRef &ref, const PlaceIndex::Row *row) {
         const qint64 id = ref.row;
@@ -517,6 +542,27 @@ PlaceDetails find_place_details(
         const std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex());
         const auto found = std::ranges::find(rows, request.ref.row, &PlaceIndex::Row::id);
         return read(map, request.ref, found == rows.end() ? nullptr : &*found);
+    }
+    if (request.symbol) {
+        const double max_distance = request.symbol->name.isEmpty() ? max_nameless_distance : max_name_distance;
+        for (const bool drawn : {true, false}) {
+            for (const Map &map : maps) {
+                if (!can_search(map, request) || has_drawn(map, request) != drawn) continue;
+                std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex(), max_distance);
+                std::erase_if(rows, [&](const PlaceIndex::Row &row) { return !has_name(row, *request.symbol); });
+                /* the closest one is the first */
+                auto found = std::ranges::find_if(
+                    rows, [&](const PlaceIndex::Row &row) { return has_kind(row, *request.symbol); });
+                /* a bakery that is also a cafe can be one of them in the tiles and the other one in the index */
+                if (found == rows.end() && !request.symbol->name.isEmpty()) {
+                    found = std::ranges::find_if(rows, [&](const PlaceIndex::Row &row) {
+                        return meters_between(request.position, row.position) <= max_same_spot;
+                    });
+                }
+                if (found != rows.end()) return read(map, {map.id(), found->id}, &*found);
+            }
+        }
+        return {};
     }
     /* the map may be gone, or have another number because there is a new build of it */
     const std::vector<NameInLabel> labels = possible_names(request.name);

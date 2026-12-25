@@ -103,6 +103,16 @@ std::optional<double> read_power(const QString &value);
 
 #pragma endregion
 
+/** @brief A place that the map shows with a symbol or a name, for somebody who has tapped it */
+struct MapSymbol {
+    ItemType type;
+    QString name;            /**< All of it, also if the map only shows a part. Can be empty. */
+    Point2i position;        /**< `projection_mg` */
+    MapId map = MapId::None; /**< The one that it was read from. It can be gone by now. */
+
+    bool operator==(const MapSymbol &) const = default;
+};
+
 /** @brief The place that somebody wants to know more about */
 struct PlaceDetailsRequest {
     PlaceRef ref; /**< If it is known */
@@ -110,6 +120,9 @@ struct PlaceDetailsRequest {
     /** The name or the whole label. Without a #ref it has to be a point of interest with this name near the position.
      */
     QString name;
+    /** Only this symbol: the place needs the same type and the same name, or neither of both has a name. The other
+     * places nearby are never meant. Used instead of the #name. */
+    std::optional<MapSymbol> symbol = {};
     /** With the time to open the file on a slow disk */
     std::chrono::milliseconds time_limit{3000};
 };

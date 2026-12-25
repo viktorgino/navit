@@ -552,6 +552,104 @@ class TestPlaceDetails : public QObject {
         QVERIFY(!find_place_details({}, request).ref);
     }
 
+    void findsSymbols_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<ItemType>("type");
+        QTest::addColumn<double>("lat");
+        QTest::addColumn<bool>("drawn"); /**< The symbol is from the map with the index */
+        QTest::addColumn<int>("expected");
+        const auto add = [](const char *title, const char *name, ItemType type, double lat, bool drawn, int expected) {
+            QTest::addRow("%s%s", title, drawn ? "" : ", other map") << name << type << lat << drawn << expected;
+        };
+        for (const bool drawn : {true, false}) {
+            add("shop", "Tesco", type_poi_shopping, 50.5, drawn, 1);
+            add("petrol station of the shop", "Tesco", type_poi_fuel, 50.5, drawn, 2);
+            add("another kind", "Tesco", type_poi_cafe, 50.50004, drawn, 0); /* 4 m */
+            add("two kinds in one", "Tesco", type_poi_cafe, 50.50001, drawn, 1);
+            add("another name", "Aldi", type_poi_shopping, 50.5, drawn, 0);
+            add("part of the name", "Tesco Express", type_poi_shopping, 50.5, drawn, 0);
+            add("closest one", "Tesco", type_poi_shopping, 50.50028, drawn, 3); /* 40 m, the next one is 9 m away */
+            add("other language", "Siop Tesco", type_poi_shopping, 50.5, drawn, 1);
+            add("toilets", "", type_poi_toilets, 50.5, drawn, 4);
+            add("nothing without a name", "", type_poi_fuel, 50.5, drawn, 0);
+            add("only signs", "?!", type_poi_shopping, 50.5, drawn, 0);
+            add("too far", "Tesco", type_poi_shopping, 50.501, drawn, 0);
+            add("brand", "BP", type_poi_fuel, 50.6, drawn, 0); /* it would have a symbol without a name */
+            add("brand without a name", "", type_poi_fuel, 50.6, drawn, 5);
+        }
+        /* only the name tells that it is the same, a car park can be right next to the next one */
+        add("a bit further away", "Tesco", type_poi_shopping, 50.4998, true, 1); /* 22 m */
+        add("a bit further away", "", type_poi_toilets, 50.4998, true, 0);
+        add("very close", "", type_poi_toilets, 50.49995, true, 4);
+        add("only the same name", "Tesco", type_poi_shop_grocery, 50.50004, false, 0);
+        add("other symbol for the same tag", "", type_poi_restroom, 50.5, false, 4);
+        /* the border of a package isn't exactly where its last places are */
+        add("outside", "Cafe", type_poi_cafe, 51.0001, true, 6);
+        add("outside", "Cafe", type_poi_cafe, 51.0001, false, 0);
+    }
+    /** Only the place of the symbol, or nothing */
+    void findsSymbols() {
+        QFETCH(QString, name);
+        QFETCH(ItemType, type);
+        QFETCH(double, lat);
+        QFETCH(bool, drawn);
+        QFETCH(int, expected);
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](ItemType item, const char *tag, const QStringList &names, double position,
+                             const char *brand = "") {
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.item = item;
+            row.tag = tag;
+            row.names = names;
+            row.brand = brand;
+            row.position = {position, 10.5};
+            index->add(std::move(row));
+        };
+        add(type_poi_shopping, "shop=supermarket", {"Tesco", "Siop Tesco"}, 50.5);
+        add(type_poi_fuel, "amenity=fuel", {"Tesco"}, 50.5);
+        add(type_poi_shopping, "shop=supermarket", {"Tesco"}, 50.50036);
+        add(type_poi_toilets, "amenity=toilets", {}, 50.5);
+        add(type_poi_fuel, "amenity=fuel", {}, 50.6, "BP");
+        add(type_poi_cafe, "amenity=cafe", {"Cafe"}, 51.0001);
+        const Map map = IndexedPackage::of(index, square);
+        const PlaceDetailsRequest request{
+            .position = {lat, 10.5},
+            .name = {},
+            .symbol = MapSymbol{.type = type, .name = name, .map = drawn ? map.id() : MapId::None}};
+        const PlaceDetails found = find_place_details(std::vector{map}, request);
+        QCOMPARE(found.ref, expected ? PlaceRef(map.id(), expected) : PlaceRef());
+        QCOMPARE(found.place.has_value(), expected != 0);
+        if (expected) QVERIFY(can_have_details(std::vector{map}, request));
+    }
+
+    /** At a border both packages can have a place with this name, and the one that has drawn it knows which one it is
+     */
+    void symbolAtABorder() {
+        std::vector<Map> maps;
+        for (const char *name : {"One", "Two"}) {
+            const auto index = std::make_shared<MemoryPlaceIndex>();
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.item = type_poi_cafe;
+            row.names = {"Cafe"};
+            row.town = name;
+            row.position = {50.5, 10.5};
+            index->add(std::move(row));
+            maps.push_back(IndexedPackage::of(index, square, name));
+        }
+        PlaceDetailsRequest request{
+            .position = {50.5, 10.5}, .name = {}, .symbol = MapSymbol{.type = type_poi_cafe, .name = "Cafe"}};
+        for (const std::size_t drawn : {0, 1}) {
+            request.symbol->map = maps[drawn].id();
+            const PlaceDetails found = find_place_details(maps, request);
+            QCOMPARE(found.ref.map, maps[drawn].id());
+            QCOMPARE(found.place->address.town, drawn ? "Two" : "One");
+        }
+        /* without its map the other one has it as well */
+        QCOMPARE(find_place_details(std::vector{maps[0]}, request).ref.map, maps[0].id());
+    }
+
     void brokenIndex() {
         const auto index = shops();
         index->is_broken = true;

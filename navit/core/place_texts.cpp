@@ -220,6 +220,85 @@ QString kind_title(const QString &tag) {
     return {};
 }
 
+QString tag_of_type(ItemType type) {
+    struct Type {
+        enum item_type type;
+        const char *tag;
+    };
+    static constexpr std::array types = {
+        Type{type_poi_airport, "aeroway=aerodrome"},
+        Type{type_poi_archaeological_site, "historic=archaeological_site"},
+        Type{type_poi_atm, "amenity=atm"},
+        Type{type_poi_attraction, "tourism=attraction"},
+        Type{type_poi_bank, "amenity=bank"},
+        Type{type_poi_bar, "amenity=bar"},
+        Type{type_poi_burgerking, "amenity=fast_food"},
+        Type{type_poi_bus_station, "amenity=bus_station"},
+        Type{type_poi_cafe, "amenity=cafe"},
+        Type{type_poi_camp_rv, "tourism=camp_site"},
+        Type{type_poi_camping, "tourism=camp_site"},
+        Type{type_poi_car_parking, "amenity=parking"},
+        Type{type_poi_car_rent, "amenity=car_rental"},
+        Type{type_poi_castle, "historic=castle"},
+        Type{type_poi_cemetery, "landuse=cemetery"},
+        Type{type_poi_charging_station, "amenity=charging_station"},
+        Type{type_poi_cinema, "amenity=cinema"},
+        Type{type_poi_dining, "amenity=restaurant"},
+        Type{type_poi_fastfood, "amenity=fast_food"},
+        Type{type_poi_firebrigade, "amenity=fire_station"},
+        Type{type_poi_fuel, "amenity=fuel"},
+        Type{type_poi_guesthouse, "tourism=guest_house"},
+        Type{type_poi_hairdresser, "shop=hairdresser"},
+        Type{type_poi_hospital, "amenity=hospital"},
+        Type{type_poi_hostel, "tourism=hostel"},
+        Type{type_poi_hotel, "tourism=hotel"},
+        Type{type_poi_information, "tourism=information"},
+        Type{type_poi_kfc, "amenity=fast_food"},
+        Type{type_poi_library, "amenity=library"},
+        Type{type_poi_mall, "shop=mall"},
+        Type{type_poi_mcdonalds, "amenity=fast_food"},
+        Type{type_poi_memorial, "historic=memorial"},
+        Type{type_poi_monument, "historic=monument"},
+        Type{type_poi_motel, "tourism=motel"},
+        Type{type_poi_museum_history, "tourism=museum"},
+        Type{type_poi_nightclub, "amenity=nightclub"},
+        Type{type_poi_peak, "natural=peak"},
+        Type{type_poi_pharmacy, "amenity=pharmacy"},
+        Type{type_poi_playground, "leisure=playground"},
+        Type{type_poi_police, "amenity=police"},
+        Type{type_poi_post_office, "amenity=post_office"},
+        Type{type_poi_pub, "amenity=pub"},
+        Type{type_poi_rail_halt, "railway=halt"},
+        Type{type_poi_rail_station, "railway=station"},
+        Type{type_poi_recycling, "amenity=recycling"},
+        Type{type_poi_repair_service, "shop=car_repair"},
+        Type{type_poi_restaurant, "amenity=restaurant"},
+        Type{type_poi_restroom, "amenity=toilets"},
+        Type{type_poi_shop_apparel, "shop=clothes"},
+        Type{type_poi_shop_baker, "shop=bakery"},
+        Type{type_poi_shop_bicycle, "shop=bicycle"},
+        Type{type_poi_shop_butcher, "shop=butcher"},
+        Type{type_poi_shop_department, "shop=department_store"},
+        Type{type_poi_shop_florist, "shop=florist"},
+        Type{type_poi_shop_furniture, "shop=furniture"},
+        Type{type_poi_shop_grocery, "shop=convenience"},
+        Type{type_poi_shop_handg, "shop=doityourself"},
+        Type{type_poi_shop_optician, "shop=optician"},
+        Type{type_poi_shop_shoes, "shop=shoes"},
+        Type{type_poi_shopping, "shop=supermarket"},
+        Type{type_poi_swimming, "leisure=swimming_pool"},
+        Type{type_poi_taxi, "amenity=taxi"},
+        Type{type_poi_theater, "amenity=theatre"},
+        Type{type_poi_toilets, "amenity=toilets"},
+        Type{type_poi_townhall, "amenity=townhall"},
+        Type{type_poi_viewpoint, "tourism=viewpoint"},
+        Type{type_poi_wienerwald, "amenity=fast_food"},
+        Type{type_poi_worship, "amenity=place_of_worship"},
+    };
+    const auto found = std::ranges::find(types, static_cast<enum item_type>(type), &Type::type);
+    return found == types.end() ? QString() : QString::fromLatin1(found->tag);
+}
+
 QString category_title(const QString &id) {
     const Category *category = find_category(id);
     return category ? translate(category->title) : QString();

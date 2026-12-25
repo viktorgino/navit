@@ -17,6 +17,10 @@
 /** @brief What a place is, like `Pharmacy` for `amenity=pharmacy`. Empty if there is no text for it. */
 QString kind_title(const QString &tag);
 
+/** @brief The tag for a place of a map without tags, or for a symbol of the map. Empty if there is none that surely
+ * means the same. */
+QString tag_of_type(ItemType type);
+
 /** @brief Several places of a category, like `Petrol stations`
  * @param id See SearchCategory::id
  * @return Empty if there is no text for it */
