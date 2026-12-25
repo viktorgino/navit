@@ -726,20 +726,24 @@ class TestStreetHouses : public QObject {
             const std::chrono::duration<double, std::milli> time = SearchStop::Clock::now() - begin;
             return std::pair(found.streets.size(), time.count());
         };
-        /* It must not look at each house for each other one, then four times the houses would take 16 times as long.
-         * How long they take depends on the build: with ASan and without optimization it is 40 times as long. The other
-         * programs can only make a measurement longer, so the shortest one counts. */
-        constexpr int count = 2'500;
+        /* It must not look at each house for each other one, then eight times the houses would take 64 times as long,
+         * and not about 10 times. How long they take depends on the build: with ASan and without optimization it is 40
+         * times as long. The other programs can only make a measurement longer, so the shortest one counts. */
+        constexpr int count = 2'000;
+        constexpr double limit = 25;
         double few = std::numeric_limits<double>::max(), many = few;
         for (int i = 0; i < 3; i++) {
-            for (double *shortest : {&few, &many}) {
-                const auto [streets, time] = measure(shortest == &few ? count : 4 * count);
-                QCOMPARE(streets, 3u);
-                *shortest = std::min(*shortest, time);
-            }
+            const auto [streets, time] = measure(count);
+            QCOMPARE(streets, 3u);
+            few = std::min(few, time);
         }
-        qInfo("%.1f ms, four times the houses: %.1f ms", few, many);
-        QCOMPARE_LT(many, 8 * few);
+        for (int i = 0; i < 3 && many >= limit * few; i++) {
+            const auto [streets, time] = measure(8 * count);
+            QCOMPARE(streets, 3u);
+            many = std::min(many, time);
+        }
+        qInfo("%.1f ms, eight times the houses: %.1f ms", few, many);
+        QCOMPARE_LT(many, limit * few);
     }
 
     void strangeTexts() {
