@@ -137,6 +137,24 @@ class TestRegionPackage : public QObject {
         QCOMPARE(codesOf().size(), 50);
     }
 
+    /** For the opening hours. The second one is never used instead of the first one. */
+    void knowsTheTimeZone() {
+        PackageFolder folder;
+        const auto zone = [&] {
+            const RegionPackageResult result = read(folder);
+            return result.package ? result.package->timezone : QString("refused");
+        };
+        QCOMPARE(zone(), QString());
+        folder.set("timezones", QJsonArray{"Atlantic/Canary", "Europe/Madrid"});
+        QCOMPARE(zone(), QString("Atlantic/Canary"));
+        folder.set("timezones", QJsonArray{5, "Europe/Madrid"});
+        QCOMPARE(zone(), QString());
+        folder.set("timezones", QJsonArray{});
+        QCOMPARE(zone(), QString());
+        folder.set("timezones", "Europe/Madrid");
+        QCOMPARE(zone(), QString());
+    }
+
     /** What was added later isn't in the way */
     void readsNewerMinorVersions() {
         PackageFolder folder;

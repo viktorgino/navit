@@ -87,7 +87,10 @@ struct RegionPackage {
     /* For the search. They can be empty, and what isn't a code is left out: a package without them is still useful. */
     QStringList languages; /**< The ones that its names are in (BCP 47), the main one first */
     QStringList countries; /**< ISO 3166-1 alpha 2 */
-    qint64 build = 0;      /**< A higher one is newer */
+    /** The zone of its places (IANA), for opening hours. It is only what the manifest says and can be empty, see
+     * PlaceClock. */
+    QString timezone;
+    qint64 build = 0; /**< The date of the data and two more digits. A higher one is newer. */
     /** Whether its tiles have everything in their square, also beyond the border. Otherwise the ones at the border lack
      * what is on the other side. */
     bool complete = false;
