@@ -1036,12 +1036,16 @@ Item {
         Rectangle {
             id: routeCalculating
 
+            //* The trip has started without a position, and goes on by itself as soon as there is one
+            readonly property bool waiting: routeController.started && navigationState.status === NavigationState.WaitingForPosition
+
+            objectName: "routeCalculating"
             width: calculatingText.width + height
             height: Math.max(parent.height * 0.05, calculatingText.height * 1.2)
             anchors.topMargin: parent.height * 0.05
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            visible: navigationState.status === NavigationState.Calculating && !__root.overview
+            visible: (waiting || navigationState.status === NavigationState.Calculating) && !__root.overview
             color: Theme.surface
             radius: height / 2
             border.color: Theme.border
@@ -1050,8 +1054,12 @@ Item {
             PlainText {
                 id: calculatingText
 
-                text: qsTr("Calculating Route...")
+                width: Math.min(Math.ceil(implicitWidth), controls.width * 0.9)
+                text: parent.waiting ? qsTr("Waiting for the position of the vehicle") : qsTr("Calculating Route...")
                 color: Theme.foreground
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.smallTextSize
+                elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter

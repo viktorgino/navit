@@ -12,6 +12,7 @@
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
+#include "graphics/gui/navigationstate.h"
 #include "graphics/gui/routecontroller.h"
 #include "gui_fixture.h"
 
@@ -20,20 +21,29 @@ class Car {
    public:
     GuiFixture gui;
 
-    /** @param folder For the data of the user, the one of the program if it is empty */
-    void start(const QString &folder = {}) {
+    /**
+     * @param folder For the data of the user, the one of the program if it is empty
+     * @param has_position Otherwise there is only one after the vehicle "Parked" was chosen
+     */
+    void start(const QString &folder = {}, bool has_position = true) {
         PositionRecord record;
         record.fix = {
             .coord = {48.0912, 11.501}, .speed = 0, .direction = 0, .valid = true, .timestampSecs = 1718966400};
         gui.writeTrack("parked.nmea", {record});
+        record.fix.valid = false;
+        gui.writeTrack("garage.nmea", {record});
         gui.start([&](QJsonObject &config) {
-            config["vehicle"] = QJsonArray{QJsonObject{
-                {"name", "Parked"},
-                {"enabled", true},
-                {"active", 1},
-                {"profilename", "car"},
-                {"source", "file:" + gui.dir.filePath("parked.nmea")},
-                {"interval", 1000}}};
+            QJsonArray vehicles;
+            for (const char *name : {"Parked", "Garage"}) {
+                vehicles.append(QJsonObject{
+                    {"name", name},
+                    {"enabled", true},
+                    {"active", vehicles.isEmpty() == has_position ? 1 : 0},
+                    {"profilename", "car"},
+                    {"source", "file:" + gui.dir.filePath(QString(name).toLower() + ".nmea")},
+                    {"interval", 1000}});
+            }
+            config["vehicle"] = vehicles;
             if (!folder.isEmpty()) qputenv("NAVIT_USER_DATADIR", folder.toLocal8Bit());
         });
     }
@@ -42,6 +52,9 @@ class Car {
         CoreThread::run([] {}, true);
         QCoreApplication::processEvents();
         return route().destinations();
+    }
+    bool hasRoute() const {
+        return gui.layout->findChild<NavigationState *>()->status() == NavigationState::Navigating;
     }
     void openCard(const QString &name, double lat) const {
         const struct pcoord c = GuiFixture::place(lat, 11.501);
@@ -225,6 +238,13 @@ class TestTripRestart : public QObject {
         QCOMPARE(QString::fromUtf8(found.readAll()), expected);
     }
 
+    /** "Start" is useful without GPS: the trip begins as soon as there is a position, and until then it says so */
+    void withoutAPosition() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QCOMPARE(runAgain({"--garage", folder.path()}, 0), "");
+    }
+
     void hasNoWarnings() { QVERIFY2(m_car.gui.warnings.isEmpty(), qPrintable(m_car.gui.warnings.join('\n'))); }
     void cleanupTestCase() { m_car.gui.stop(); }
 };
@@ -238,11 +258,35 @@ class SecondProcess : public QObject {
    public:
     explicit SecondProcess(const QStringList &arguments) : m_arguments(arguments) {}
 
+    static void beginWithoutPosition(const Car &car) {
+        QVERIFY(!car.gui.navit->getVehicleState().valid);
+        car.choose("Harbour", 48.100);
+        if (QTest::currentTestFailed()) return;
+        const auto *preview = car.gui.findItem("RoutePreview");
+        const QString text = "Waiting for the position of the vehicle";
+        QTRY_COMPARE(preview->property("message").toString(), text);
+        const auto *waiting = car.gui.layout->findChild<QQuickItem *>("routeCalculating");
+        QVERIFY(waiting && !waiting->isVisible());
+        car.click("Start");
+        QTRY_VERIFY(waiting->isVisible());
+        QVERIFY(waiting->property("waiting").toBool());
+        QVERIFY(car.gui.navit->setVehicle("Parked"));
+        QTRY_VERIFY(!waiting->isVisible());
+        QCOMPARE(car.destinations(), QStringList{"Harbour"});
+        QTRY_VERIFY(car.hasRoute());
+        QCOMPARE(car.gui.layout->state(), "");
+    }
+
    private slots:
     void run() {
         Car car;
-        car.start(m_arguments[2]);
+        car.start(m_arguments[2], m_arguments[1] != "--garage");
         if (QTest::currentTestFailed()) return;
+        if (m_arguments[1] == "--garage") {
+            beginWithoutPosition(car);
+            car.gui.stop();
+            return;
+        }
         if (m_arguments[1] == "--start") {
             QTest::qWait(500);
             const QString trip = car.destinations().join('|');
@@ -265,7 +309,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     GuiFixture::prepareApplication(app);
     const QStringList arguments = app.arguments();
-    if (arguments.value(1) == "--crash" || arguments.value(1) == "--start") {
+    if (QStringList{"--crash", "--start", "--garage"}.contains(arguments.value(1))) {
         SecondProcess process(arguments);
         return QTest::qExec(&process, QStringList{arguments[0], "-silent"});
     }
