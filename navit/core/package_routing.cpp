@@ -389,6 +389,7 @@ class MorePackageRoutes : public RoutingBackend::MoreRoutes {
             if (!m_percents.empty()) extra.leaving = static_cast<double>(m_known.leaving()) / 10;
             RouteResult route = m_trip->calculate(std::move(extra), canceled);
             if (route.status != RouteStatus::Done) return std::nullopt;
+            route.isUsual = m_percents.empty();
 
             const RouteWay way = describe(route);
             const bool isUseful = m_known.isUseful(way);

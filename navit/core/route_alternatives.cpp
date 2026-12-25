@@ -67,6 +67,7 @@ std::optional<RouteResult> RouteAlternatives::next(const std::atomic<bool> *canc
         RouteSolver::Solution solution = m_solver->solve(canceled, m_extra);
         if (canceled && canceled->load(std::memory_order_relaxed)) return std::nullopt;
         if (solution.route.status != RouteStatus::Done) return std::nullopt;
+        solution.route.isUsual = m_extra.empty();
 
         const RouteWay way = describe(solution);
         const bool isUseful = m_known.isUseful(way);

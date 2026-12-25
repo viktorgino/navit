@@ -486,6 +486,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         if (canceled && canceled->load(std::memory_order_relaxed)) return {};
         /* also without a route, the next calculation may only need it for another start */
         if (!ret.kept) ret.kept = std::move(answer.kept);
+        answer.route.isUsual = !task.task.chosen;
         const RouteResult &route = answer.route;
         QString reason = route.error;
         if (route.status == RouteStatus::Done) {
@@ -733,7 +734,7 @@ bool Router::chooseRoute(uint64_t number, bool async) {
     const auto other =
         std::ranges::find_if(m_others, [&](const Alternative &a) { return a.locator->route() == *route; });
     if (*route != result() && other == m_others.end()) return false;
-    m_chosen = route == all.begin() ? nullptr : *route;
+    m_chosen = (*route)->isUsual ? nullptr : *route;
 
     if (*route != result()) {
         Alternative next = *other;

@@ -358,8 +358,14 @@ class TestPackageOptions : public QObject {
             routing.calculate({.request = again, .chosen = chosen, .stay = 50, .wantsMore = true}, nullptr);
         QCOMPARE(names(answer.route), names(*chosen));
         std::vector<QStringList> found;
-        while (const std::optional<RouteResult> other = answer.more->next(nullptr)) found.push_back(names(*other));
+        std::vector<bool> usual;
+        while (const std::optional<RouteResult> other = answer.more->next(nullptr)) {
+            found.push_back(names(*other));
+            usual.push_back(other->isUsual);
+        }
         QCOMPARE(found, std::vector<QStringList>({names(routes[0]), names(routes[1])}));
+        /* with this one the driver takes back his choice */
+        QCOMPARE(usual, std::vector<bool>({true, false}));
     }
 
     void routerStaysOnTheChosenRoute() {
