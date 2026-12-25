@@ -186,7 +186,9 @@ In its ``area`` a package knows what is land and what is sea. What is around it 
   the grey isn't used then, and a country without a map looks like sea.
 * In the ``area`` of a package nothing of the binfile is drawn, and it isn't read if the ``area`` has everything that is on the
   screen. At the border both are drawn.
-* If the package has no tiles for a place or for a level of detail, the binfile is drawn there.
+* If the package has no tiles for a place or for a level of detail, or if they are damaged, the binfile is drawn there.
+* A binfile that isn't the map of a region is drawn above the packages, and the places around them stay grey. That is one
+  without towns, streets and sea, for example with height lines or with places of your own.
 
 If there are several packages of the same region, only the one with the newest data is used. The path can have wildcards:
 ``$HOME/maps/*/*`` finds the packages of all regions, and the newest build of each of them is used. Folders without a

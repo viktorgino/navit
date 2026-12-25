@@ -235,7 +235,8 @@ class MapDriver {
      * @brief Whether the map is one of a region, where a place without any item is land
      *
      * It isn't known where the region ends, so nobody can tell which places the map doesn't have. See MapGround. A map
-     * with a trip or with a few places only has what is in it.
+     * with a trip, with a few places or with height lines only has what is in it: that is drawn above all others, and
+     * it says nothing about what is around it.
      */
     virtual bool hasGround() const { return hasTiledSea(); }
 

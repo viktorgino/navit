@@ -35,6 +35,8 @@ class BinfileReader : public ItemReader {
 
     /** The first attribute of a type */
     std::optional<Attribute> first(enum attr_type type);
+    /** @brief Whether the map has an index of towns. Only reads the index. Afterwards something has to be started. */
+    bool hasTowns();
     /** Whether the current item is in a tile that another tile refers to */
     bool isInSubTile() const { return m_tiles.size() > 1; }
 
