@@ -268,6 +268,8 @@ class TestResultsModel : public QObject {
     }
 
     void init() {
+        /* the last test may have put its maps back, the core thread does that later */
+        CoreThread::run([] {}, true);
         m_model = std::make_unique<NavitResultsModel>();
         m_tester = std::make_unique<QAbstractItemModelTester>(
             m_model.get(), QAbstractItemModelTester::FailureReportingMode::QtTest);
