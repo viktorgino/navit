@@ -18,11 +18,11 @@ struct RouteWay {
         int length;   /**< In meters */
         int64_t cost; /**< RouteSegment::routeCost */
     };
-    std::vector<Part> parts;
+    std::vector<Part> parts = {};
     int length = 0;   /**< RouteResult::totalDistance, like the next ones */
     int time = 0;     /**< RouteResult::totalTime */
     int64_t cost = 0; /**< RouteResult::cost */
-    RoadKindLengths roads;
+    RoadKindLengths roads = {};
 };
 
 /**
@@ -68,9 +68,9 @@ class NAVIT_CORE_EXPORT KnownRoutes {
         }
     };
     struct Known {
-        std::unordered_set<uint64_t> streets;
-        std::unordered_map<Place, int64_t, PlaceHash> places; /**< The cost from the start of the leg to them */
-        std::vector<int64_t> legs;                            /**< The cost of each leg */
+        std::unordered_set<uint64_t> streets = {};
+        std::unordered_map<Place, int64_t, PlaceHash> places = {}; /**< The cost from the start of the leg to them */
+        std::vector<int64_t> legs = {};                            /**< The cost of each leg */
         int length;
         int time;
         int64_t cost;
