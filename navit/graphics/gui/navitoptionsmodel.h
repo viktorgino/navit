@@ -133,7 +133,12 @@ class NavitVehicleProfilesModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 };
 
-/** @brief The kinds of streets that a route should avoid. They are in the order of #all_road_kinds. */
+/**
+ * @brief The kinds of streets that a route should avoid. They are in the order of #all_road_kinds.
+ *
+ * What none of the maps knows isn't there, see PackageRouting::knownKinds(). It is still an option of the driver, for
+ * the next map.
+ */
 class NavitRouteOptionsModel : public NavitOptionsModel {
     Q_OBJECT
     QML_ELEMENT
@@ -147,6 +152,8 @@ class NavitRouteOptionsModel : public NavitOptionsModel {
     void apply(NavitInterface &navit, int row, const Option &option) override;
 
    private:
+    QList<RoadKind> m_kinds; /**< Of the rows */
+
     static QString name(RoadKind kind);
 };
 

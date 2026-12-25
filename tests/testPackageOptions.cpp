@@ -196,6 +196,22 @@ class TestPackageOptions : public QObject {
         QVERIFY(PackageRouting(m_detour).calculate({.request = request}, &canceled).route.segments.empty());
     }
 
+    /** The data of the packages has no seasonal roads */
+    void knowsWhatCanBeAvoided() {
+        RoadKinds all;
+        for (const RoadKind kind : all_road_kinds) all |= kind;
+        const RoadKinds of_package = RoadKinds(all).setFlag(RoadKind::Seasonal, false);
+        const Map package = this->package("switched", "choices.tar", 45.5, 45.7);
+        const MapCollection only_package({package}), both({package, MapFixture::open("binfile", "search_test.bin")});
+        QCOMPARE(PackageRouting::knownKinds({}), all);
+        QCOMPARE(PackageRouting::knownKinds(only_package), of_package);
+        QCOMPARE(PackageRouting::knownKinds(both), all);
+        Map(both.all()[1]).setActive(false, MapUse::Route);
+        QCOMPARE(PackageRouting::knownKinds(both), of_package);
+        Map(package).setActive(false);
+        QCOMPARE(PackageRouting::knownKinds(both), all);
+    }
+
     void findsOtherRoutes() {
         const std::vector<RouteResult> routes = calculateAll(request(west, east));
         QCOMPARE(routes.size(), 3);

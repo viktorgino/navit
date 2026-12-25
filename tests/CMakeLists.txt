@@ -186,7 +186,7 @@ if(TARGET translations)
 endif()
 
 if(TARGET graphics_qt)
-    navit_add_test(test_graphics_qt testGraphicsQt.cpp)
+    navit_add_test(test_graphics_qt testGraphicsQt.cpp ../navit/map/pmtiles/tile_address.cpp)
     target_link_libraries(test_graphics_qt PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
     navit_add_test(test_return_timer testReturnTimer.cpp)
     target_link_libraries(test_return_timer PRIVATE graphics_qt Qt6::Quick)

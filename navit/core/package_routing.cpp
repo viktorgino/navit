@@ -448,6 +448,13 @@ std::vector<std::shared_ptr<RoutingBackend>> PackageRouting::of(const MapCollect
     return ret;
 }
 
+RoadKinds PackageRouting::knownKinds(const MapCollection &maps) {
+    RoadKinds ret;
+    for (const RoadKind kind : all_road_kinds) ret |= kind;
+    const bool isOnlyPackages = maps.maps(MapUse::Route).empty() && !maps.maps(MapUse::Streets).empty();
+    return ret.setFlag(RoadKind::Seasonal, !isOnlyPackages);
+}
+
 bool PackageRouting::covers(std::span<const GeoCoord> places) const {
     /* it belongs to the routes, but it isn't a map for our own router */
     return m_map.isActive(MapUse::Streets) &&

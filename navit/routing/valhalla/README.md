@@ -101,7 +101,7 @@ The shares are assumptions, not measurements: 85 % of 60 mph is about what cars 
 
 Only a road with `highway=motorway` in OpenStreetMap is a motorway, and the ramps between two of them. A dual carriageway isn't one, also if it has the rules of a motorway (`motorroad=yes`, which the data doesn't have): this option is for drivers who may not or don't want to use a road with the signs of a motorway, and in Wales they would lose the main roads to the north. A road like the A48(M) is a motorway, also in the map.
 
-If the nearest street to the destination is one that the driver wants to avoid, another one is used if it is at most 100 m farther away. The data doesn't have the roads that are closed in a part of the year. Bicycles and pedestrians don't have `DrivingCosts`: for them, `use_ferry` is 0, and `exclude_unpaved` is used with a second calculation without it if there is no route.
+If the nearest street to the destination is one that the driver wants to avoid, another one is used if it is at most 100 m farther away. The data doesn't have the roads that are closed in a part of the year. `PackageRouting::knownKinds()` tells that, and there is no switch for them if there are only packages. Bicycles and pedestrians don't have `DrivingCosts`: for them, `use_ferry` is 0, and `exclude_unpaved` is used with a second calculation without it if there is no route.
 
 A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Only the highest speed of the profile is used, the other ones are low for the streets that our own router should avoid.
 

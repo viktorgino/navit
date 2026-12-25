@@ -27,6 +27,14 @@ class NAVIT_CORE_EXPORT PackageRouting : public RoutingBackend {
     static std::vector<std::shared_ptr<RoutingBackend>> of(const MapCollection &maps);
 
     /**
+     * @brief The kinds of roads that a driver can avoid on these maps
+     *
+     * The data of the packages doesn't tell which roads are closed in winter. So RoadKind::Seasonal is only there if
+     * routes are calculated on other maps too, or if there are no maps yet.
+     */
+    static RoadKinds knownKinds(const MapCollection &maps);
+
+    /**
      * @brief Why no package has a route for a trip, and what the driver can do
      *
      * @param places The vehicle, the stops and the destination
