@@ -541,9 +541,10 @@ void Navit::restoreTrip() {
 void Navit::pauseTrip() {
     if (!std::exchange(m_trip_started, false)) return;
     const Router *router = m_plugins.getRoute();
+    const bool is_looking = m_chosen_way && std::chrono::steady_clock::now() <= m_chosen_way->end;
     m_paused_trip.emplace(
         router->destinations(), router->state(), router->destinationDistance(),
-        m_chosen_way ? m_chosen_way->route : nullptr);
+        is_looking ? m_chosen_way->route : nullptr);
 }
 
 /** The driver looks at the route to another place, but he still drives */
