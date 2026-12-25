@@ -53,7 +53,7 @@
 
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
 - **Source:** `routing/hours.osm`, which has a drawing of them. `routing/make_town.py` makes this file too.
-- **Content:** Seven times the same few streets. One of them is closed at certain hours, each time with another rule: only with a permit, only for destinations, in front of a school, over midnight, in winter, only for buses, and a forbidden turn.
+- **Content:** Ten times the same few streets. One of them is closed at certain hours, each time with another rule: only with a permit, only for destinations, in front of a school, over midnight, in winter, only for buses, a forbidden turn, two pedestrian zones that are open for deliveries, and a street of which one half is always only for destinations.
 - **Purpose:** `test_road_hours` checks the rules, and `test_package_hours` which routes the driver gets because of them.
 
 ## `routing/detour.tar`

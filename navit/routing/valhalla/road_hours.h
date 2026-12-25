@@ -9,6 +9,7 @@
 
 #include <valhalla/baldr/directededge.h>
 #include <valhalla/baldr/graphid.h>
+#include <valhalla/baldr/graphreader.h>
 #include <valhalla/baldr/graphtile.h>
 #include <valhalla/baldr/timedomain.h>
 
@@ -84,6 +85,8 @@ struct TripHours {
     /** Roads at the start and the destinations that aren't open for everybody */
     std::unordered_set<Id> places;
 
+    valhalla::baldr::GraphReader *reader = nullptr; /**< Of the search */
+
     /* set by DrivingCosts */
     std::uint32_t mode = 0;
     bool isTruck = false;
@@ -98,6 +101,14 @@ struct TripHours {
     }
     /** For the search, see above */
     RoadAccess during(const RoadHours &road, const Id &id) const;
+    /**
+     * @brief Whether a road is open for everybody during the search because of its hours
+     *
+     * Then its mark for destinations doesn't count. Valhalla takes the mark for its labels in any case.
+     *
+     * @param isBackwards The search goes backwards, so the vehicle drives in the opposite direction of this road
+     */
+    bool isOpened(Id id, bool isBackwards) const;
     /** For a vehicle that is there at this time, or some seconds earlier or later */
     RoadAccess at(const RoadHours &road, std::int64_t utc, std::int64_t tolerance) const;
 };

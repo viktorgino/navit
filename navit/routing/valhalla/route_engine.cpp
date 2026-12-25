@@ -237,6 +237,7 @@ RouteWishes make_wishes(const RouteEngine::Request &request, valhalla::baldr::Gr
 TripHours make_hours(const RouteEngine::Request &request, valhalla::baldr::GraphReader &reader) {
     using valhalla::baldr::GraphId;
     TripHours ret;
+    ret.reader = &reader;
     ret.clock = request.clock;
     ret.through = request.through;
     constexpr double slow = 10; /* in m/s, together with the hour nearly all routes are faster */

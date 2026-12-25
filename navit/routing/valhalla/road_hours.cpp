@@ -193,6 +193,16 @@ RoadAccess TripHours::during(const RoadHours &road, const Id &id) const {
     return ret;
 }
 
+bool TripHours::isOpened(Id id, bool isBackwards) const {
+    if (!reader) return false;
+    if (isBackwards) id = reader->GetOpposingEdgeId(id);
+    baldr::graph_tile_ptr tile;
+    const baldr::DirectedEdge *road = id.is_valid() ? reader->directededge(id, tile) : nullptr;
+    if (!road || !(road->access_restriction() & mode)) return false;
+    const RoadHours hours = of(*road, *tile, id);
+    return !hours.isEmpty() && during(hours, id) == RoadAccess::Open;
+}
+
 RoadAccess TripHours::at(const RoadHours &road, std::int64_t utc, std::int64_t tolerance) const {
     if (!clock.isKnown()) return road.strictest();
     RoadAccess ret = road.at(clock.local(utc));

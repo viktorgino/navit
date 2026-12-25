@@ -47,7 +47,7 @@ TimeDomain season(int from_month, int from_day, int to_month, int to_day) {
 }
 
 /* The rows of data/routing/hours.osm, it has a drawing of them */
-enum Row { Permit, Market, School, Night, Winter, Bus, Turn };
+enum Row { Permit, Market, School, Night, Winter, Bus, Turn, Shop, Fish, Mews };
 RouteEngine::Coordinate place(Row row, double lng, double north = 0) { return {45 + 0.05 * int(row) + north, lng}; }
 constexpr double west = -30.099, inside = -30.0785, east = -30.056;
 
@@ -202,6 +202,8 @@ class TestRoadHours : public QObject {
         row(Turn, "2027-01-13T06:50:00", true, true);
         row(Turn, "2027-01-13T12:00:00", false, false);
         row(Turn, "2027-01-13T19:00:00", true, true);
+        row(Mews, "2027-01-13T12:00:00", false, false);
+        row(Mews, "2027-01-13T20:00:00", false, false); /* the other half stays only for destinations */
     }
     void avoidsClosedRoads() {
         QFETCH(int, row);
@@ -217,8 +219,8 @@ class TestRoadHours : public QObject {
         const RouteEngine::Result through = calculate(request);
         QTEST(isDirect(through), "through");
         /* whoever asks for it only gets another route if it was announced */
-        QCOMPARE(route.leftOut, isDirect(through) && !isDirect(route));
-        if (route.leftOut) {
+        if (row != Mews) QCOMPARE(route.leftOut, isDirect(through) && !isDirect(route));
+        if (row != Mews && route.leftOut) {
             const std::vector<RouteEngine::Closure> closed = closures(through);
             QCOMPARE(closed.size(), 2);
             for (const RouteEngine::Closure &closure : closed) {
@@ -286,6 +288,39 @@ class TestRoadHours : public QObject {
                 const std::vector<RouteEngine::Closure> closed = closures(yard);
                 QCOMPARE(closed.size(), 1);
                 QVERIFY(closed.front().active);
+            }
+        }
+    }
+
+    /** The search from the destination comes to the street first. Valhalla's label has the mark for destinations, also
+     * while the street is open. */
+    void usesOpenRoadsNearThePlaces_data() {
+        QTest::addColumn<QString>("departure");
+        QTest::addColumn<bool>("through");
+        QTest::addRow("evening") << "2027-01-13T20:00:00" << false;
+        QTest::addRow("night") << "2027-01-13T03:00:00" << false;
+        QTest::addRow("before it is closed") << "2027-01-13T06:50:00" << false;
+        QTest::addRow("somebody with a permit") << "2027-01-13T12:00:00" << true;
+    }
+    void usesOpenRoadsNearThePlaces() {
+        QFETCH(QString, departure);
+        QFETCH(bool, through);
+        constexpr double before = -30.0805, behind = -30.0745;
+        for (const Row row : {Permit, Market}) {
+            const auto length = [&](double from, double to) {
+                RouteEngine::Request request = this->request(place(row, from), place(row, to), clock_at(departure));
+                request.through = through;
+                return calculate(request).length;
+            };
+            QCOMPARE_LT(length(west, behind), 2500);
+            QCOMPARE_LT(length(east, before), 2500);
+            QCOMPARE_LT(length(before, east), 2500);
+            QCOMPARE_LT(length(behind, west), 2500);
+            for (const double middle : {inside, -30.0765}) {
+                QCOMPARE_LT(length(west, middle), 2000);
+                QCOMPARE_LT(length(east, middle), 2500);
+                QCOMPARE_LT(length(middle, west), 2000);
+                QCOMPARE_LT(length(middle, east), 2500);
             }
         }
     }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- An invented place in the middle of the Atlantic, for streets that are closed at certain hours. It has seven rows of
+<!-- An invented place in the middle of the Atlantic, for streets that are closed at certain hours. It has ten rows of
      streets that aren't connected, and each one has another rule. 0.01 degrees are 1113 m to the north and 786 m to
      the east. This is one of them, 0.05 degrees are between them:
 
@@ -18,7 +18,10 @@
        45.15  Night Street   closed from 22:00 to 5:00 in the nights that begin on Friday and Saturday
        45.20  Winter Street  closed from November to March
        45.25  Bus Street     never for cars, but also for trucks from 19:00 to 7:00
-       45.30  Turn Street    is open, but nobody can come from West Road from 7:00 to 19:00 -->
+       45.30  Turn Street    is open, but nobody can come from West Road from 7:00 to 19:00
+       45.35  Shop Street    pedestrian zone, only for destinations, from 19:00 to 7:00 also for deliveries
+       45.40  Fish Street    pedestrian zone where cars may drive, but only for deliveries from 19:00 to 7:00
+       45.45  Mews Street    the west half is like Permit Street, the east half is only for destinations -->
 <osm version="0.6" generator="navit-test">
   <node id="1" lat="45.000" lon="-30.1000"/>
   <node id="2" lat="45.000" lon="-30.0800"/>
@@ -76,6 +79,30 @@
   <node id="54" lat="45.320" lon="-30.0800"/>
   <node id="55" lat="45.320" lon="-30.0750"/>
   <node id="56" lat="45.298" lon="-30.0775"/>
+  <node id="57" lat="45.350" lon="-30.1000"/>
+  <node id="58" lat="45.350" lon="-30.0800"/>
+  <node id="59" lat="45.350" lon="-30.0775"/>
+  <node id="60" lat="45.350" lon="-30.0750"/>
+  <node id="61" lat="45.350" lon="-30.0550"/>
+  <node id="62" lat="45.370" lon="-30.0800"/>
+  <node id="63" lat="45.370" lon="-30.0750"/>
+  <node id="64" lat="45.348" lon="-30.0775"/>
+  <node id="65" lat="45.400" lon="-30.1000"/>
+  <node id="66" lat="45.400" lon="-30.0800"/>
+  <node id="67" lat="45.400" lon="-30.0775"/>
+  <node id="68" lat="45.400" lon="-30.0750"/>
+  <node id="69" lat="45.400" lon="-30.0550"/>
+  <node id="70" lat="45.420" lon="-30.0800"/>
+  <node id="71" lat="45.420" lon="-30.0750"/>
+  <node id="72" lat="45.398" lon="-30.0775"/>
+  <node id="73" lat="45.450" lon="-30.1000"/>
+  <node id="74" lat="45.450" lon="-30.0800"/>
+  <node id="75" lat="45.450" lon="-30.0775"/>
+  <node id="76" lat="45.450" lon="-30.0750"/>
+  <node id="77" lat="45.450" lon="-30.0550"/>
+  <node id="78" lat="45.470" lon="-30.0800"/>
+  <node id="79" lat="45.470" lon="-30.0750"/>
+  <node id="80" lat="45.448" lon="-30.0775"/>
   <way id="1">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -398,6 +425,149 @@
   <way id="42">
     <nd ref="51"/>
     <nd ref="56"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Yard"/>
+  </way>
+  <way id="43">
+    <nd ref="57"/>
+    <nd ref="58"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="West Road"/>
+  </way>
+  <way id="44">
+    <nd ref="58"/>
+    <nd ref="59"/>
+    <tag k="highway" v="pedestrian"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Shop Street"/>
+    <tag k="motor_vehicle" v="destination"/>
+    <tag k="motor_vehicle:conditional" v="delivery @ (19:00-07:00)"/>
+  </way>
+  <way id="45">
+    <nd ref="59"/>
+    <nd ref="60"/>
+    <tag k="highway" v="pedestrian"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Shop Street"/>
+    <tag k="motor_vehicle" v="destination"/>
+    <tag k="motor_vehicle:conditional" v="delivery @ (19:00-07:00)"/>
+  </way>
+  <way id="46">
+    <nd ref="60"/>
+    <nd ref="61"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="East Road"/>
+  </way>
+  <way id="47">
+    <nd ref="58"/>
+    <nd ref="62"/>
+    <nd ref="63"/>
+    <nd ref="60"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Ring Road"/>
+  </way>
+  <way id="48">
+    <nd ref="59"/>
+    <nd ref="64"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Yard"/>
+  </way>
+  <way id="49">
+    <nd ref="65"/>
+    <nd ref="66"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="West Road"/>
+  </way>
+  <way id="50">
+    <nd ref="66"/>
+    <nd ref="67"/>
+    <tag k="highway" v="pedestrian"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Fish Street"/>
+    <tag k="motor_vehicle" v="yes"/>
+    <tag k="motor_vehicle:conditional" v="delivery @ (19:00-07:00)"/>
+  </way>
+  <way id="51">
+    <nd ref="67"/>
+    <nd ref="68"/>
+    <tag k="highway" v="pedestrian"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Fish Street"/>
+    <tag k="motor_vehicle" v="yes"/>
+    <tag k="motor_vehicle:conditional" v="delivery @ (19:00-07:00)"/>
+  </way>
+  <way id="52">
+    <nd ref="68"/>
+    <nd ref="69"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="East Road"/>
+  </way>
+  <way id="53">
+    <nd ref="66"/>
+    <nd ref="70"/>
+    <nd ref="71"/>
+    <nd ref="68"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Ring Road"/>
+  </way>
+  <way id="54">
+    <nd ref="67"/>
+    <nd ref="72"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Yard"/>
+  </way>
+  <way id="55">
+    <nd ref="73"/>
+    <nd ref="74"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="West Road"/>
+  </way>
+  <way id="56">
+    <nd ref="74"/>
+    <nd ref="75"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Mews Street"/>
+    <tag k="motorcar" v="permit"/>
+    <tag k="motorcar:conditional" v="yes @ (19:00-07:00)"/>
+  </way>
+  <way id="57">
+    <nd ref="75"/>
+    <nd ref="76"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Mews Street"/>
+    <tag k="motor_vehicle" v="destination"/>
+  </way>
+  <way id="58">
+    <nd ref="76"/>
+    <nd ref="77"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="East Road"/>
+  </way>
+  <way id="59">
+    <nd ref="74"/>
+    <nd ref="78"/>
+    <nd ref="79"/>
+    <nd ref="76"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Ring Road"/>
+  </way>
+  <way id="60">
+    <nd ref="75"/>
+    <nd ref="80"/>
     <tag k="highway" v="residential"/>
     <tag k="maxspeed" v="50"/>
     <tag k="name" v="Yard"/>
