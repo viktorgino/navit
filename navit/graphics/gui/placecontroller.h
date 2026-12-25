@@ -130,6 +130,9 @@ class PlaceController : public QObject {
 
     std::optional<FoundPlace> m_found; /**< What is known about the place */
     std::optional<MapSymbol> m_symbol; /**< See selectSymbol() */
+    /** Its address, it isn't used before it is sure that no index has the place of the #m_symbol */
+    std::optional<Address> m_symbol_address;
+    bool m_symbol_is_searched = false; /**< An index may have it */
     bool m_described_later = false;
     SearchService m_details_service;
     SearchService m_houses_service;
@@ -151,5 +154,6 @@ class PlaceController : public QObject {
     void findPrograms();
     void search();
     void showAddress(const Address &address);
+    void showSymbolAddress();
     void endSearch();
 };

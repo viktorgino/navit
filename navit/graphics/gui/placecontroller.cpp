@@ -42,8 +42,7 @@ void PlaceController::setNavit(NavitController *navit) {
         /* the last maps may not have the address, and shouldn't be used any longer */
         connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, [this] {
             const bool needs_details = m_details_service.isRunning();
-            /* a symbol may only need its address if there are no details */
-            if (m_searching && !needs_details) search();
+            if (m_searching && !m_symbol_address) search();
             /* what is shown already stays, also if its map is gone */
             if (needs_details) findDetails();
             if (m_houses_service.isRunning()) findHouses();
@@ -93,6 +92,8 @@ void PlaceController::selectSymbol(const MapSymbol &symbol) {
     emit addressChanged();
     updateDistance();
     m_distance_timer.start();
+    /* Both at once. On a slow disk each of them takes some time, and a driver waits for the last one. */
+    search();
     findDetails();
     setDescribedLater(true);
 }
@@ -145,10 +146,11 @@ void PlaceController::findDetails() {
     if (m_navit && m_symbol) {
         std::vector<Map> maps = m_navit->getNavit().getMaps().maps(MapUse::Search);
         PlaceDetailsRequest request{.position = to_geo(m_place.pro, m_place.point), .name = {}, .symbol = m_symbol};
-        if (can_have_details(maps, request))
+        m_symbol_is_searched = can_have_details(maps, request);
+        if (m_symbol_is_searched)
             m_details_service.findDetails(std::move(maps), std::move(request));
         else
-            search();
+            showSymbolAddress();
         return;
     }
     const bool may_be_poi =
@@ -163,15 +165,17 @@ void PlaceController::findDetails() {
 }
 
 void PlaceController::showDetails(const PlaceDetails &details) {
-    if (m_symbol && !details.place) {
-        search();
-        return;
-    }
-    /* the name was tapped on the map, or it is a favourite */
     if (m_symbol) {
+        m_symbol_is_searched = false;
+        if (!details.place) {
+            showSymbolAddress();
+            return;
+        }
+        m_service.cancel();
         m_found = details.place;
         endSearch();
     }
+    /* it is a favourite, or something else that only has a name */
     else if (details.place && (!m_found || m_found->kind == FoundPlace::Kind::Saved)) {
         m_found = details.place;
         emit addressChanged();
@@ -268,6 +272,8 @@ void PlaceController::clear() {
     m_address.clear();
     m_found.reset();
     m_symbol.reset();
+    m_symbol_address.reset();
+    m_symbol_is_searched = false;
     m_has_no_houses = false;
     m_searching = false;
     setDescribedLater(false);
@@ -283,18 +289,28 @@ void PlaceController::clear() {
 void PlaceController::search() { m_service.findAddress(address_maps(m_navit->getNavit().getMaps()), m_place); }
 
 void PlaceController::showAddress(const Address &address) {
-    m_address = address.toString();
-    if (m_symbol && m_found) {
-        /* as for the other places without a row in an index, see NavitPOIModel::viewOnMap() */
-        m_found->address = address;
-        /* the closest house can be the one of somebody else */
-        m_found->address.house_number.clear();
-        m_found->address.near_street = !address.street.isEmpty();
-        Address town;
-        town.district = address.district;
-        town.town = address.town;
-        m_found->context = town.toString();
+    if (m_symbol) {
+        m_symbol_address = address;
+        showSymbolAddress();
+        return;
     }
+    m_address = address.toString();
+    endSearch();
+}
+
+/** As soon as it is known, and also that no index has the place */
+void PlaceController::showSymbolAddress() {
+    if (!m_symbol_address || m_symbol_is_searched || !m_found) return;
+    m_address = m_symbol_address->toString();
+    /* as for the other places without a row in an index, see NavitPOIModel::viewOnMap() */
+    m_found->address = *m_symbol_address;
+    /* the closest house can be the one of somebody else */
+    m_found->address.house_number.clear();
+    m_found->address.near_street = !m_symbol_address->street.isEmpty();
+    Address town;
+    town.district = m_symbol_address->district;
+    town.town = m_symbol_address->town;
+    m_found->context = town.toString();
     endSearch();
 }
 

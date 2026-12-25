@@ -35,7 +35,7 @@ class TestMapSymbols : public QObject {
     std::shared_ptr<SlowPlaceIndex> m_index;
 
     /** All of them are in a street from the west to the east. 0.001 degrees are 74 m. */
-    enum Place { Fuel, Restaurant, Charger, Lonely, Bridge, SameFuel, SameRestaurant, Left, Right };
+    enum Place { Fuel, Restaurant, Charger, Lonely, Bridge, SameFuel, SameRestaurant, Left, Right, Known, Unknown };
     static double east(Place place) {
         switch (place) {
             case Fuel:
@@ -56,6 +56,10 @@ class TestMapSymbols : public QObject {
                 return lng + 0.018;
             case Right:
                 return lng + 0.0181;
+            case Known:
+                return lng + 0.021;
+            case Unknown:
+                return lng + 0.0212; /* 15 m */
         }
         return lng;
     }
@@ -86,6 +90,9 @@ class TestMapSymbols : public QObject {
         add(Lonely, type_poi_restaurant, "amenity=restaurant", {"Another one"}, "opening_hours=24/7");
         add(SameFuel, type_poi_fuel, "amenity=fuel", {"Harbour"}, "opening_hours=Mo 1:00-2:00");
         add(SameRestaurant, type_poi_restaurant, "amenity=restaurant", {"Harbour"}, "opening_hours=Tu 3:00-4:00");
+        /* between two symbols, but closer to one of them */
+        add(Known, type_poi_charging_station, "amenity=charging_station", {}, "fee=yes");
+        ret->entries.back().row.position.lng += 0.00008;
         ret->may_go_on = true;
         return ret;
     }
@@ -160,6 +167,8 @@ class TestMapSymbols : public QObject {
         add(SameRestaurant, "poi_restaurant", "Harbour");
         add(Left, "poi_charging_station", "");
         add(Right, "poi_fuel", "");
+        add(Known, "poi_charging_station", "");
+        add(Unknown, "poi_charging_station", "");
 
         std::vector<PositionRecord> parked, moving;
         for (int i = 0; i < 20; i++) {
@@ -347,6 +356,59 @@ class TestMapSymbols : public QObject {
         QVERIFY(m_place->details().isEmpty());
     }
 
+    /** What the index has belongs to the one beside it */
+    void onlyOneIsInTheIndex() {
+        m_camera->setProperty("zoomLevel", 18);
+        for (const Place place : {Known, Unknown}) {
+            show(place);
+            if (QTest::currentTestFailed()) return;
+            tap(middle);
+            QTRY_VERIFY(!m_place->isSearching());
+            QCOMPARE(m_place->title(), "Charging station");
+            QVERIFY(QLineF(m_place->coordinate(), coordinate(place)).length() < 3);
+            QCOMPARE(m_place->summary(), place == Known ? "Fee" : "");
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        }
+    }
+
+    /** A driver waits for the last one, so the address isn't searched after the details */
+    void searchesTheAddressAtOnce() {
+        class BusyIndex : public SlowPlaceIndex {
+           public:
+            mutable std::atomic<bool> has_asked_for_address = false;
+            Rows nearest(const Nearest &query, const SearchStop &stop) const override {
+                while (query.restricted && !may_go_on && !stop.isDue())
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                return SlowPlaceIndex::nearest(query, stop);
+            }
+            Rows streetsAround(const GeoCoord &center, double distance, const SearchStop &stop) const override {
+                has_asked_for_address = true;
+                return SlowPlaceIndex::streetsAround(center, distance, stop);
+            }
+        };
+        const auto index = std::make_shared<BusyIndex>();
+        index->entries = places()->entries;
+        m_index = index;
+        setMaps(withIndex());
+        for (const Place place : {Lonely, Fuel}) {
+            index->may_go_on = false;
+            index->has_asked_for_address = false;
+            show(place);
+            if (QTest::currentTestFailed()) return;
+            tap(middle);
+            QTRY_VERIFY(index->has_asked_for_address);
+            QTest::qWait(100);
+            /* the index may still know a better one */
+            QVERIFY(m_place->isSearching());
+            QCOMPARE(m_place->where(), "");
+            index->may_go_on = true;
+            QTRY_VERIFY(!m_place->isSearching());
+            QVERIFY2(m_place->where().startsWith("Near Hafenweg"), qPrintable(m_place->where()));
+            if (place == Fuel) QTRY_COMPARE(detail(), hours);
+            QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        }
+    }
+
     void turnedAndTilted() {
         m_map->setProperty("pitch", 50);
         m_map->setProperty("orientation", 120);
@@ -422,6 +484,8 @@ class TestMapSymbols : public QObject {
         showCloseUp();
         show(Fuel);
         if (QTest::currentTestFailed()) return;
+        const auto count_recents = [&] { return m_navit->getBookmarks().recents().size(); };
+        const qsizetype recents = count_recents();
         tap(middle);
         QTRY_COMPARE(destinations(), QStringList{"Alpha Fuel, Near Hafenweg, Alphastadt"});
         QTRY_COMPARE(m_layout->state(), "routeOverview");
@@ -430,6 +494,8 @@ class TestMapSymbols : public QObject {
         QTRY_COMPARE(destinations(), trip);
         QCOMPARE(m_layout->state(), "");
         QVERIFY(m_route->isStarted());
+        /* it can have been a mistake */
+        QCOMPARE(count_recents(), recents);
 
         /* its other buttons are there after it was held, for example for another stop */
         showCloseUp();
