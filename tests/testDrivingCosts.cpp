@@ -11,6 +11,7 @@
 #include <valhalla/baldr/nodeinfo.h>
 #include <valhalla/baldr/time_info.h>
 #include <valhalla/proto/options.pb.h>
+#include <valhalla/sif/autocost.h>
 #include <valhalla/sif/dynamiccost.h>
 
 #include "driving_costs.h"
@@ -195,7 +196,49 @@ class TestDrivingCosts : public QObject {
         QVERIFY(costOf(small, 0.95).cost < 1.03 * costOf(large, 0.95).cost);
         /* in a town a street through the houses is as good as the main road */
         small.set_density(12);
-        QCOMPARE(costOf(small).cost, costOf(large).cost);
+        DirectedEdge largeInTown = large;
+        largeInTown.set_density(12);
+        QCOMPARE(costOf(small).cost, costOf(largeInTown).cost);
+    }
+
+    /** Valhalla itself would drive around it, but the lights and the low limits are counted already */
+    void townIsNoReasonForADetour() {
+        DirectedEdge street = road(RoadClass::kSecondary, 48);
+        const Cost usual = costOf(street);
+        for (unsigned density = 1; density < 16; density++) {
+            street.set_density(density);
+            /* SimpleCosts is the same everywhere, so only what Valhalla has added for a town is missing */
+            const float added = valhalla::sif::kDensityFactor[density] / valhalla::sif::kDensityFactor[0];
+            QVERIFY(std::abs(costOf(street).cost * added - usual.cost) < 0.001 * usual.cost);
+            QCOMPARE(costOf(street).secs, usual.secs);
+        }
+
+        valhalla::Costing costing;
+        costing.mutable_options()->set_top_speed(140);
+        costing.mutable_options()->set_maneuver_penalty(5);
+        costing.mutable_options()->set_destination_only_penalty(600);
+        const RouteWishes wishes;
+        const auto costs = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, wishes);
+        const DirectedEdge before = road(RoadClass::kSecondary, 48);
+        for (const bool is_private : {false, true}) {
+            DirectedEdge next = street;
+            next.set_stopimpact(0, 5);
+            next.set_turntype(0, valhalla::baldr::Turn::Type::kRight);
+            next.set_dest_only(is_private);
+            valhalla::baldr::NodeInfo node;
+            const auto forward = [&] { return costs->TransitionCost(&next, &node, {}, {}, {}, false); };
+            const auto reverse = [&] {
+                return costs->TransitionCostReverse(
+                    0, &node, &before, &next, {}, {}, {}, false, valhalla::sif::InternalTurn::kNoTurn, false);
+            };
+            const Cost inCountry = forward(), inCountryReverse = reverse();
+            /* turning costs something, and the private street is still avoided */
+            QVERIFY(inCountry.cost > (is_private ? 610 : 10));
+            node.set_density(15);
+            QVERIFY(std::abs(forward().cost - inCountry.cost) < 0.01);
+            QVERIFY(std::abs(reverse().cost - inCountryReverse.cost) < 0.01);
+            QCOMPARE(forward().secs, inCountry.secs);
+        }
     }
 
     /** The arrival time is a believable one, but nobody drives over a track to save time */
