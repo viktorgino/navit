@@ -137,6 +137,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      */
     QList<Maneuver> maneuvers(std::size_t count = std::numeric_limits<std::size_t>::max()) const;
     std::optional<Maneuver> nextManeuver() const;
+    /** Why there is another route, if the driver was told about it when that came (RouteResult::closedAhead). Empty for
+     * other routes, and also if he comes back to it later because he has chosen it again. */
+    QString routeNotice() const;
     /**
      * @brief Get the places of the next maneuvers, for a view that comes closer there
      *
@@ -225,6 +228,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
+    QString m_notice;           /**< See routeNotice() */
+    uint64_t m_noticeRoute = 0; /**< The number of the last route that had one */
     std::unordered_map<enum item_type, AnnounceThreshold> m_thresholds;
     Place m_place;
 

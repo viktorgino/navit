@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 
+#include "core/clock.h"
 #include "core/logging.h"
 #include "core/router.h"
 #include "core/tracking.h"
@@ -32,6 +33,7 @@ void NavigationReader::read() {
     if (const Navigation *navigation = m_navit.get_navigation()) {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
+        ret.routeNotice = navigation->routeNotice();
         if (const std::optional<Maneuver> next = navigation->nextManeuver()) {
             if (!next->iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next->iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
@@ -98,6 +100,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (old.routeOutdated != m_state.routeOutdated) emit routeOutdatedChanged();
     if (old.routeLost != m_state.routeLost) emit routeLostChanged();
     if (old.routeError != m_state.routeError) emit routeErrorChanged();
+    if (old.routeNotice != m_state.routeNotice) emit routeNoticeChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
@@ -126,7 +129,7 @@ QString NavigationState::distance() const {
 
 QString NavigationState::arrivalTime() const {
     if (m_state.seconds < 0) return {};
-    return QDateTime::currentDateTime().addSecs(m_state.seconds).toString("hh:mm");
+    return Clock::now().toLocalTime().addSecs(m_state.seconds).toString("hh:mm");
 }
 
 QString NavigationState::formatDuration(int seconds) {

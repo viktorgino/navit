@@ -22,6 +22,7 @@ struct NavigationSnapshot {
     bool routeOutdated = false;
     bool routeLost = false;
     QString routeError;
+    QString routeNotice;
     bool imperial = false;
     QString street;
 };
@@ -68,6 +69,8 @@ class NavigationState : public QObject {
     Q_PROPERTY(bool routeLost READ isRouteLost NOTIFY routeLostChanged)
     /** Why there is no route, empty if there is nothing special to tell */
     Q_PROPERTY(QString routeError READ routeError NOTIFY routeErrorChanged)
+    /** Why there is another route than before, for example because a street ahead will be closed. Empty for others. */
+    Q_PROPERTY(QString routeNotice READ routeNotice NOTIFY routeNoticeChanged)
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
 
    public:
@@ -99,6 +102,7 @@ class NavigationState : public QObject {
     bool isRouteOutdated() const { return m_state.routeOutdated; }
     bool isRouteLost() const { return m_state.routeLost; }
     QString routeError() const { return m_state.routeError; }
+    QString routeNotice() const { return m_state.routeNotice; }
     QString currentStreet() const { return m_state.street; }
 
     /** All instructions up to the destination, with the distances from the current position. This isn't a property,
@@ -116,6 +120,7 @@ class NavigationState : public QObject {
     void routeOutdatedChanged();
     void routeLostChanged();
     void routeErrorChanged();
+    void routeNoticeChanged();
     void currentStreetChanged();
 
    private:

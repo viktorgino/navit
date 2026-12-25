@@ -7,6 +7,8 @@
 #include <valhalla/proto/options.pb.h>
 #include <valhalla/sif/dynamiccost.h>
 
+#include "road_hours.h"
+
 /**
  * @brief How fast a car is on a road on average when there is no traffic, in km/h
  *
@@ -41,9 +43,14 @@ struct RouteWishes {
  * Valhalla itself drives as fast as it is allowed, also on narrow roads with many bends, and waits for only two seconds
  * at traffic lights. This changes the arrival time and also the choice of the way.
  *
+ * It also knows which roads are closed at certain hours. Valhalla has that too, but only for the whole search with a
+ * departure time: then it takes another algorithm for short ways, and a road that is only for destinations stays that
+ * also in the hours in which it is open for everybody.
+ *
  * @param costs For a vehicle with an engine
  * @param costing What `costs` was made from
  * @param wishes Has to exist as long as the result
+ * @param hours The same. The search writes some members of it.
  */
 valhalla::sif::cost_ptr_t with_usual_times(
-    valhalla::sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes);
+    valhalla::sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes, TripHours &hours);

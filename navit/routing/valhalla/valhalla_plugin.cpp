@@ -84,7 +84,10 @@ class ValhallaRoutingData : public NavitRoutingData {
                 .starts = starts(query),
                 .heading = query.heading,
                 .avoid = avoid(query),
-                .extra = extraCosts(query)};
+                .extra = extraCosts(query),
+                .clock = clock(query),
+                .through = query.through,
+                .accepted = accepted(query)};
             for (const GeoCoord &place : query.places) request.places.emplace_back(place.lat, place.lng);
             std::unique_ptr<RouteEngine> engine = takeEngine();
             RouteEngine::Result result;
@@ -189,6 +192,26 @@ class ValhallaRoutingData : public NavitRoutingData {
         return ret;
     }
 
+    static RoadClock clock(const RoutingQuery &query) {
+        std::vector<RoadClock::Offset> offsets;
+        for (const RoutingClock::Offset &offset : query.clock.offsets) offsets.push_back({offset.from, offset.seconds});
+        return {query.clock.departure, std::move(offsets)};
+    }
+
+    /** One direction of each street */
+    std::vector<std::uint64_t> accepted(const RoutingQuery &query) const {
+        std::vector<std::uint64_t> ret;
+        for (const ItemId &street : query.accepted) {
+            for (const int direction : {1, -1}) {
+                const auto edge = m_streets.tiles().edgeOf(directionOf({street, direction}));
+                if (!edge) continue;
+                ret.push_back(*edge);
+                break;
+            }
+        }
+        return ret;
+    }
+
     /** The places on the streets of the vehicle that are the closest ones to it */
     std::vector<RouteEngine::Start> starts(const RoutingQuery &query) const {
         std::vector<RouteEngine::Start> ret;
@@ -226,6 +249,11 @@ class ValhallaRoutingData : public NavitRoutingData {
         return {StreetDriver::idOf(direction.street), direction.direction};
     }
 
+    static std::optional<StreetHours> hours(const RouteEngine::Edge &edge) {
+        if (!edge.closure) return std::nullopt;
+        return StreetHours{edge.closure->active, edge.closure->from, edge.closure->to, edge.closure->opened};
+    }
+
     RoutingAnswer answer(const RouteEngine::Result &result) const {
         RoutingAnswer ret;
         switch (result.status) {
@@ -247,6 +275,7 @@ class ValhallaRoutingData : public NavitRoutingData {
         }
         ret.length = result.length;
         ret.duration = result.duration;
+        ret.leftOut = result.leftOut;
         ret.streets.reserve(result.edges.size());
         for (const RouteEngine::Edge &edge : result.edges) {
             const std::optional<StreetTiles::Direction> street = m_streets.tiles().streetOf(edge.id);
@@ -262,7 +291,8 @@ class ValhallaRoutingData : public NavitRoutingData {
                  .duration = edge.duration,
                  .waiting = edge.waiting,
                  .cost = edge.cost,
-                 .destination = QString::fromStdString(edge.towards)});
+                 .destination = QString::fromStdString(edge.towards),
+                 .hours = hours(edge)});
         }
         return ret;
     }

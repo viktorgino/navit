@@ -1062,6 +1062,24 @@ class TestGraphicsQt : public QObject {
         QCOMPARE(get(2, Model::TimeDifferenceRole), "-2 min");
     }
 
+    /** A street that is only open for some is the first thing to know about a route */
+    void tellsClosedStreets() {
+        struct Model : NavitAlternativesModel {
+            using NavitAlternativesModel::show;
+        } model;
+        RouteChoice usual{.number = 1, .seconds = 1200, .current = true}, closed{.number = 2, .seconds = 600};
+        closed.closure = StreetClosure{.local_from = QTime(7, 0), .local_to = QTime(19, 0)};
+        closed.roads.add(RoadKind::Toll, 1500);
+        model.show({usual, closed}, false);
+        const auto notices = [&](int row) { return model.data(model.index(row), Model::NoticesRole).toStringList(); };
+        QCOMPARE(notices(0), QStringList());
+        QCOMPARE(
+            notices(1),
+            QStringList({QStringLiteral("No through traffic 07:00\u201319:00"), "Includes a toll road (1.5 km)"}));
+        QVERIFY(!model.data(model.index(0), Model::UnwantedRole).toBool());
+        QVERIFY(model.data(model.index(1), Model::UnwantedRole).toBool());
+    }
+
     /** What the driver is about to touch stays where it is when more routes arrive */
     void alternativesKeepTheirRows() {
         struct Model : NavitAlternativesModel {

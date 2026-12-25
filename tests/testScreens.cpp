@@ -1772,6 +1772,39 @@ class TestScreens : public QObject {
         QTRY_COMPARE(model->count(), 0);
     }
 
+    /** Why there is another route, together with the next turn */
+    void newRoute() {
+        const German german({});
+        QQuickItem *notice = m_layout->findChild<QQuickItem *>("noRoute"), *instructions = item("Instructions");
+        QVERIFY(notice);
+        const auto *text = GuiFixture::findItems(notice, "QQuickText").value(0);
+        QVERIFY(text);
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        for (const char *message :
+             {"New route: no through traffic from %1", "No through traffic from %1, and there is no other way",
+              "New route: no through traffic until %1", "No through traffic until %1, and there is no other way"}) {
+            const QString translated = german.translate("", message, "", 0);
+            QVERIFY2(!translated.isEmpty(), message);
+            for (const QString &words : {QString(message), translated}) {
+                QVERIFY(notice->setProperty("notice", words.arg("19:00")));
+                QVERIFY(notice->isVisible() && instructions->isVisible());
+                QCOMPARE(text->property("text").toString(), words.arg("19:00"));
+                for (const Display &display : {displays[0], Display{{480, 800}, 5.2}, Display{{800, 480}, 6.2}}) {
+                    setSize(display);
+                    finishAnimations();
+                    QVERIFY2(!text->property("truncated").toBool(), describe(text));
+                    const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+                    QVERIFY(rect(m_layout).contains(rect(notice)));
+                    QVERIFY(!rect(notice).intersects(rect(instructions)));
+                }
+                setSize(displays[0]);
+            }
+        }
+        notice->setProperty("notice", "");
+        QVERIFY(!notice->isVisible() && instructions->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
     /** The driver has to know why there is no route, and what he can do. There is enough space for all of it. */
     void noRoute() {
         const German german({});

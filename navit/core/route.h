@@ -16,6 +16,7 @@
 #include "core/maneuver.h"
 #include "core/map_set.h"
 #include "core/route_options.h"
+#include "core/street_closure.h"
 #include "navit_core_export.h"
 
 /**
@@ -72,6 +73,14 @@ struct RouteRoundabout {
     /** In the driving direction from the entry over the exit to the entry again. It ends earlier if the streets don't
      * lead back there. */
     PointList line;
+};
+
+/**
+ * @brief A street of the route that isn't open for everybody at certain hours
+ */
+struct RouteClosure {
+    std::size_t segment = 0; /**< Index into RouteResult::segments */
+    StreetClosure closure;
 };
 
 /**
@@ -144,6 +153,11 @@ struct NAVIT_CORE_EXPORT RouteResult {
     std::vector<RouteWaypoint> waypoints;
     RouteOptions options;        /**< What the driver wanted when it was calculated */
     RoadKindLengths roadLengths; /**< How long the special streets on it are, also the ones that needn't be avoided */
+    /** Not the ones at the start, a stop or the destination that belong to the way there. In the order of the way. */
+    std::vector<RouteClosure> closures;
+    /** There is a new route because the last one would have come to this street in its hours. The driver has to know
+     * it, see Navigation::routeNotice(). */
+    std::optional<StreetClosure> closedAhead;
     std::vector<RouteManeuver> maneuvers; /**< In the order of the way, added by the router, see find_maneuvers() */
 
     /** Calculate the totals and the distances and durations to the segments, after all segments were added */
@@ -151,6 +165,14 @@ struct NAVIT_CORE_EXPORT RouteResult {
 
     /** What the driver wanted to avoid, but there is no other way that is acceptable. He should be told. */
     RoadKinds unavoidable() const { return roadLengths.kinds() & options.avoid; }
+
+    /**
+     * @brief The closure that the driver should know about, because he isn't allowed to use a street of this route
+     *
+     * @param segment The ones before it don't count
+     * @return If there are several ones with other hours, it has none. Nothing if all streets are open.
+     */
+    std::optional<StreetClosure> activeClosure(std::size_t segment = 0) const;
 
     /** The progress of a vehicle that is at the start */
     RouteProgress start() const;

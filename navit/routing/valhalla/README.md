@@ -9,11 +9,12 @@ This plugin calculates routes on the routing data of a map package (`routing.tar
 | `tile_index.cpp` | Checks a file before Valhalla sees it |
 | `route_engine.cpp` | Calculates one route after the other |
 | `driving_costs.cpp` | How long the streets and junctions take, for the way and the arrival time |
+| `road_hours.cpp` | When a street is closed or only for destinations |
 | `street_tiles.cpp` | Finds the streets in the tiles, without the classes of Valhalla that read them |
 | `street_driver.cpp` | Makes a map from them, for `MapUse::Streets` |
 | `cmake/valhalla.cmake`, `cmake/valhalla/` | Download, changes and build of the library |
 
-Only `route_engine.cpp`, `driving_costs.cpp`, `street_tiles.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
+Only `route_engine.cpp`, `driving_costs.cpp`, `road_hours.cpp`, `street_tiles.cpp` and `tile_index.cpp` include headers of Valhalla, and only they get its include paths. Keep it like this: its headers define macros and need Boost and protobuf.
 
 ## Versions
 
@@ -54,7 +55,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
 7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
 8. Compare the default values in `valhalla/sif/hierarchylimits.h` with the ones in the text about small roads below. `use_more_roads()` only works if `allow_modification` is set, and if the values aren't above the ones in `configuration`.
-9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`.
+9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`. `Allowed()` and `AllowedReverse()` have more than one line because of the hours, and depend on when the profiles look at `destonly()`.
 10. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
@@ -111,6 +112,39 @@ A profile that has the same weight for all roads gets the shortest route, with `
 
 If the size, the weight or the speed of a vehicle is outside of the limits of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile. The lowest speed of a moped is 20 km/h.
 
+**Hours.** Some streets are closed at certain hours, or only for destinations, and some turns are forbidden. `road_hours.cpp` knows the hours, and `RoutingQuery::clock` has the departure. Valhalla isn't given a time (`date_time`), because with one version 3.9.3 does this:
+
+| | |
+| --- | --- |
+| A street for destinations that is open for everybody at some hours (`motorcar=permit` with `motorcar:conditional=yes @ (19:00-07:00)`) | It stays only for destinations at all hours: `AutoCost::Allowed()` (`src/sif/autocost.cc`, 426) looks at `destonly()` first. A trip through a town with such streets goes around the town at 3 o'clock too. |
+| Outside of the hours of such a rule | The street is closed completely, also for somebody who lives there (`EvaluateRestrictions()` in `valhalla/sif/dynamiccost.h`, 882) |
+| The search | A short trip gets the search in one direction, which needs more time and finds other routes (`src/thor/route_action.cc`, 257-265). A long one is searched from both ends, but the part from the destination only has an estimate of the time or none (`src/thor/bidirectional_astar.cc`, 533-553). The sum of the times of 40 trips in Wales was 1 % higher with a departure, although only about 40 of its streets have hours. |
+| The local time | Needs the time zone of each junction. Without it (a package can lack it) no rule is ever active. |
+| The hours | The last minute counts, so 19:00 is still closed. "Fr 22:00-05:00" isn't active on Saturday morning. |
+
+Without a time, Valhalla ignores all of these rules, only the mark for destinations counts. So `DrivingCosts` checks them in `Allowed()`. The search doesn't know when the vehicle gets to a street, but most of them are the same during the whole trip. If one changes, the search takes it as open. Then `HoursCheck` in `route_engine.cpp` compares the route with the time at each street, and if one is closed then, the route is calculated again without it. The vehicle has to be a minute away from the limit, and 5 % of the time since the departure in addition. This only costs time if there is such a street on the route, usually one or two searches.
+
+A label of the search has the mark for destinations from the tile, and Valhalla adds its penalty of ten minutes because of it. An open street mustn't cost that, so `TransitionCostReverse()` takes it away again, and nobody goes on from an open street into one that is always for destinations (`TripHours::isOpened()`). Without this, a route at night went round a street that was free, if the search from the destination came to it first.
+
+A street at the start, a stop or the destination can always be used, together with the ones next to it that aren't open either. If there is no other way to a place, the route goes through a closed street, and tells it (`RoutedStreet::hours`). A street that the vehicle can never use has no access at all in the data, hours for other vehicles don't change that.
+
+`RoutedStreet::hours` also has the next hours of a street that is open, and since when it is open if that is after the departure. The router compares both with the arrival time while the vehicle drives, because it can be slower or faster than expected.
+
+`RoutingQuery::through` opens the streets that are only for destinations at the moment, but not the ones that are closed for everybody (school streets, pedestrian zones). `package_routing.cpp` uses it to offer a second route if that is at least 2 minutes and 10 % faster: some drivers have a permit. It is never used by itself. If the driver has chosen it, `RoutingQuery::accepted` has its streets for the next routes on the way.
+
+If the clock is wrong or the zone isn't known (see `PlaceClock`), every rule counts as active and no hours are told.
+
+What the data can tell depends on Valhalla's `src/mjolnir/pbfgraphparser.cc` and `timeparsing.cc`:
+
+| In OpenStreetMap | In the data |
+| --- | --- |
+| Hours, also over midnight, days of the week, months and dates, "first Sunday in October" | Yes |
+| `permit`, `residents`, `customers`, `delivery` ... | The data has no reason. As the usual value of a street, all of these are "only for destinations". In a condition, `permit`, `residents`, `customers` and unknown words are the same as `no`, so such a street isn't offered, and `delivery` is the same as `yes`. In a pedestrian zone nearly every `yes` with hours is a `delivery`, so it is never opened for everybody by that. For other streets it can't be seen: in Great Britain about 15 of them are used for through traffic in the hours for deliveries. Only the builder of the package could leave these out. |
+| Public and school holidays (`PH`, `SH`) | Left out. The hours of the weekday count then. |
+| `oneway:conditional`, `motor_vehicle:forward:conditional`, `maxspeed:conditional` | Left out |
+| Several conditions in one tag, sunrise and sunset, `off`, years | Left out or only a part of them |
+| `restriction:conditional` | Yes, for turns. In all of Great Britain there are 52. |
+
 **Other routes.** `package_routing.cpp` looks for them in the same way as `core/route_alternatives.h` on our own maps, and with the same rules (`core/known_routes.h`): the route is calculated again after the roads of the known ones have become 40 % more expensive. `RoutingQuery::extra` has these roads. It is also used to stay on the route that the driver has chosen: then all other roads are more expensive. The cost of the answer is always the one without them, so that routes can be compared. Valhalla can also return other routes itself (`alternates`), with the first one in one search. By the same rules they were useful less often, on 40 trips in Wales:
 
 | | Second route | Third route | Time for all, median | |
@@ -135,4 +169,4 @@ On 759 trips between any two places in Wales (5 to 250 km) the main roads alone 
 
 Of the 40 usual trips, 5 need the second search and take 25 to 95 ms instead of 5 to 40, and none needs the third one. Between out-of-the-way places the third one is needed on every third long trip, and for half of these it finds a better way. In the middle of a large region there is nothing to find: on 65 trips in all of Great Britain the secondary roads never gave a better route, but took up to three times as long. So they aren't always searched, and never for trips of more than 250 km or for other routes. All of this is only for cars, taxis and motorcycles: such times are normal for a truck or a moped.
 
-**Not there.** Traffic lights that aren't at a junction, if the street has both directions and the map doesn't tell for which one they are: Valhalla leaves them out of the data. On long routes the search uses shortcuts for a row of main streets, which don't have the lights between them. The arrival time has them, but the choice of the way doesn't. Traffic is ignored, also closed streets, and so are restrictions that depend on the time. `RouteWishes::extra` would be a place for jams, it already has costs for single roads and their shortcuts. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
+**Not there.** Traffic lights that aren't at a junction, if the street has both directions and the map doesn't tell for which one they are: Valhalla leaves them out of the data. On long routes the search uses shortcuts for a row of main streets, which don't have the lights between them. The arrival time has them, but the choice of the way doesn't. Traffic is ignored, also closed streets. Hours are only checked for vehicles with an engine. `RouteWishes::extra` would be a place for jams, it already has costs for single roads and their shortcuts. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

@@ -569,6 +569,7 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
 
 RouteResult skip_waypoint(const RouteResult &route) {
     RouteResult ret = route;
+    ret.closedAhead.reset(); /* the driver knows it already */
     if (!ret.waypoints.empty()) ret.waypoints.erase(ret.waypoints.begin());
     for (RouteSegment &segment : ret.segments) segment.legIndex = std::max(segment.legIndex - 1, 0);
 

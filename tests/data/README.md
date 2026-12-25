@@ -49,6 +49,13 @@
 - **Content:** Different ways to the same places: a motorway, a trunk road and a main road, two bridges with a toll and the ways around them, a ferry to an island, a farm at the end of two unpaved tracks, and a lane beside the motorway.
 - **Purpose:** `test_package_options` calculates routes with the options of the driver, and other routes to choose from.
 
+## `routing/hours.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `routing/hours.osm`, which has a drawing of them. `routing/make_town.py` makes this file too.
+- **Content:** Ten times the same few streets. One of them is closed at certain hours, each time with another rule: only with a permit, only for destinations, in front of a school, over midnight, in winter, only for buses, a forbidden turn, two pedestrian zones that are open for deliveries, and a street of which one half is always only for destinations.
+- **Purpose:** `test_road_hours` checks the rules, and `test_package_hours` which routes the driver gets because of them.
+
 ## `routing/detour.tar`
 
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town

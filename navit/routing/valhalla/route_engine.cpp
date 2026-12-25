@@ -116,13 +116,14 @@ class TileReader : public valhalla::baldr::GraphReader {
 class RouteFinder : public valhalla::thor::thor_worker_t {
    public:
     RouteWishes wishes; /**< For the next route */
+    TripHours hours;    /**< The same */
 
     RouteFinder(const boost::property_tree::ptree &config, const std::shared_ptr<valhalla::baldr::GraphReader> &reader)
         : thor_worker_t(config, reader) {
         using valhalla::Costing;
         const auto add = [this](Costing::Type type, valhalla::sif::cost_ptr_t (*make)(const Costing &)) {
             factory.Register(type, [this, make](const Costing &costing) {
-                return with_usual_times(make(costing), costing, wishes);
+                return with_usual_times(make(costing), costing, wishes, hours);
             });
         };
         add(Costing::auto_, valhalla::sif::CreateAutoCost);
@@ -131,6 +132,26 @@ class RouteFinder : public valhalla::thor::thor_worker_t {
         add(Costing::truck, valhalla::sif::CreateTruckCost);
         add(Costing::motorcycle, valhalla::sif::CreateMotorcycleCost);
         add(Costing::motor_scooter, valhalla::sif::CreateMotorScooterCost);
+    }
+
+    /** Look at the hours of the roads at the start and the destinations, before the search */
+    void findPlaces(const valhalla::Api &api, const std::vector<RouteEngine::Start> &starts) {
+        factory.Create(api.options()); /* sets the vehicle */
+        if (!hours.mode) return;
+        for (const RouteEngine::Start &start : starts) addPlace(valhalla::baldr::GraphId(start.edge));
+        for (const valhalla::Location &location : api.options().locations()) {
+            for (const valhalla::PathEdge &found : location.correlation().edges())
+                addPlace(valhalla::baldr::GraphId(found.graph_id()));
+        }
+    }
+    void addPlace(const valhalla::baldr::GraphId &id) {
+        valhalla::baldr::graph_tile_ptr tile;
+        const valhalla::baldr::DirectedEdge *road = reader->directededge(id, tile);
+        if (!road || !(road->access_restriction() & hours.mode)) return;
+        if (hours.during(hours.of(*road, *tile, id), id) == RoadAccess::Open) return;
+        hours.places.insert(id);
+        if (const valhalla::baldr::GraphId other = reader->GetOpposingEdgeId(id); other.is_valid())
+            hours.places.insert(other);
     }
 
     /** What the last route costs without RouteWishes::extra. It has the costs with it, but not for all of its edges. */
@@ -158,6 +179,19 @@ class RouteFinder : public valhalla::thor::thor_worker_t {
         }
     }
 };
+
+/** @return Between the places in a straight line, in meters */
+double direct_distance(const RouteEngine::Request &request) {
+    double ret = 0;
+    for (std::size_t i = 1; i < request.places.size(); i++) {
+        const auto place = [&](std::size_t number) {
+            const auto &[lat, lng] = request.places[number];
+            return valhalla::midgard::PointLL(lng, lat);
+        };
+        ret += place(i - 1).Distance(place(i));
+    }
+    return ret;
+}
 
 /** Finds the other direction and the shortcuts for the edges of a request */
 RouteWishes make_wishes(const RouteEngine::Request &request, valhalla::baldr::GraphReader &reader) {
@@ -194,6 +228,231 @@ RouteWishes make_wishes(const RouteEngine::Request &request, valhalla::baldr::Gr
     ret.extra.merge(shortcuts);
     return ret;
 }
+
+/**
+ * @brief What is known about the hours before the first search
+ *
+ * The time of the arrival is only needed to see which roads are open or closed all the time until then.
+ */
+TripHours make_hours(const RouteEngine::Request &request, valhalla::baldr::GraphReader &reader) {
+    using valhalla::baldr::GraphId;
+    TripHours ret;
+    ret.reader = &reader;
+    ret.clock = request.clock;
+    ret.through = request.through;
+    constexpr double slow = 10; /* in m/s, together with the hour nearly all routes are faster */
+    ret.last = request.clock.departure() + 3600 + static_cast<std::int64_t>(direct_distance(request) / slow);
+    for (const std::uint64_t number : request.accepted) {
+        const GraphId edge(number);
+        for (const GraphId &id : {edge, reader.GetOpposingEdgeId(edge)}) {
+            if (!id.is_valid()) continue;
+            ret.accepted.insert(id);
+            if (const GraphId shortcut = reader.GetShortcut(id); shortcut.is_valid()) ret.accepted.insert(shortcut);
+        }
+    }
+    return ret;
+}
+
+/** The hours of a turn restriction */
+valhalla::baldr::TimeDomain hours_of(const valhalla::baldr::ComplexRestriction &rule) {
+    valhalla::baldr::TimeDomain ret;
+    ret.set_type(rule.dt_type());
+    ret.set_dow(rule.dow());
+    ret.set_begin_hrs(rule.begin_hrs());
+    ret.set_begin_mins(rule.begin_mins());
+    ret.set_begin_month(rule.begin_month());
+    ret.set_begin_day_dow(rule.begin_day_dow());
+    ret.set_begin_week(rule.begin_week());
+    ret.set_end_hrs(rule.end_hrs());
+    ret.set_end_mins(rule.end_mins());
+    ret.set_end_month(rule.end_month());
+    ret.set_end_day_dow(rule.end_day_dow());
+    ret.set_end_week(rule.end_week());
+    return ret;
+}
+
+/** Compares a route with the hours of its roads, when it is known at which time the vehicle gets there */
+class HoursCheck {
+   public:
+    HoursCheck(RouteEngine::Result &route, TripHours &hours, valhalla::baldr::GraphReader &reader)
+        : m_route(route), m_hours(hours), m_reader(reader) {}
+
+    /**
+     * @brief Tell the route about the hours, and tell the hours what the next search mustn't use
+     *
+     * @return Whether there is something that it mustn't use
+     */
+    bool run() {
+        if (!m_hours.mode) return false;
+        visit();
+        bool ret = false;
+        for (std::size_t i = 0; i < m_visits.size(); i++) {
+            const Visit &visit = m_visits[i];
+            if (i && m_route.edges[i].leg == m_route.edges[i - 1].leg) ret |= isForbiddenTurn(i);
+            if (visit.isDestination || visit.hours.isEmpty()) continue;
+            const GraphId id(m_route.edges[i].id);
+            m_route.edges[i].closure = closure(i);
+            if (visit.access < RoadAccess::LocalNow) continue;
+            const RoadAccess expected = m_hours.during(visit.hours, id);
+            if (visit.access == RoadAccess::LocalNow && (m_hours.through || m_hours.accepted.contains(id))) continue;
+            ret = true;
+            for (const GraphId &road : {id, m_reader.GetShortcut(id)}) {
+                if (!road.is_valid()) continue;
+                if (expected == RoadAccess::Open)
+                    m_hours.late[road] = visit.access;
+                else
+                    /* it was used although it should only be for destinations, as there is no other way */
+                    m_hours.banned.insert(road);
+            }
+        }
+        return ret;
+    }
+
+   private:
+    using GraphId = valhalla::baldr::GraphId;
+    struct Visit {
+        valhalla::baldr::graph_tile_ptr tile;
+        const valhalla::baldr::DirectedEdge *road;
+        RoadHours hours;
+        std::int64_t time, tolerance; /**< UTC and seconds */
+        RoadAccess access;
+        bool isDestination = false; /**< A place is in this road, or in a row of roads for destinations after it */
+    };
+
+    RouteEngine::Result &m_route;
+    TripHours &m_hours;
+    valhalla::baldr::GraphReader &m_reader;
+    std::vector<Visit> m_visits;
+
+    void visit() {
+        double elapsed = 0;
+        for (const RouteEngine::Edge &edge : m_route.edges) {
+            const GraphId id(edge.id);
+            valhalla::baldr::graph_tile_ptr tile;
+            const valhalla::baldr::DirectedEdge *road = m_reader.directededge(id, tile);
+            if (!road) throw std::runtime_error("A road of the route is missing");
+            /* nobody drives exactly as fast as expected */
+            const auto tolerance = static_cast<std::int64_t>(60 + elapsed / 20);
+            const std::int64_t time = m_hours.clock.departure() + static_cast<std::int64_t>(elapsed);
+            const RoadHours hours = m_hours.of(*road, *tile, id);
+            const RoadAccess access = !hours.isEmpty()         ? m_hours.at(hours, time, tolerance)
+                                      : m_hours.isLocal(*road) ? RoadAccess::Local
+                                                               : RoadAccess::Open;
+            m_visits.push_back({tile, road, hours, time, tolerance, access});
+            elapsed += edge.duration + edge.waiting;
+        }
+        /* between two of these places there is at least one road that is open for everybody, if it isn't all one row */
+        for (std::size_t i = 0; i < m_visits.size(); i++) {
+            const bool isFirst = i == 0 || m_route.edges[i - 1].leg != m_route.edges[i].leg;
+            m_visits[i].isDestination =
+                m_visits[i].access != RoadAccess::Open && (isFirst || m_visits[i - 1].isDestination);
+        }
+        for (std::size_t i = m_visits.size(); i-- > 0;) {
+            const bool isLast = i + 1 == m_visits.size() || m_route.edges[i + 1].leg != m_route.edges[i].leg;
+            m_visits[i].isDestination |=
+                m_visits[i].access != RoadAccess::Open && (isLast || m_visits[i + 1].isDestination);
+        }
+    }
+
+    /**
+     * @brief Whether a road would be one for a destination at another time, see Visit::isDestination
+     *
+     * @param local The other time. All roads between it and the start or end of its leg aren't open for everybody then.
+     */
+    bool belongsToPlace(std::size_t number, std::int64_t local) const {
+        const auto isOpen = [&](std::size_t i) {
+            const Visit &visit = m_visits[i];
+            return (visit.hours.isEmpty() ? visit.access : visit.hours.at(local)) == RoadAccess::Open;
+        };
+        const auto isSameLeg = [&](std::size_t i) { return m_route.edges[i].leg == m_route.edges[number].leg; };
+        std::size_t first = number, last = number;
+        while (first > 0 && isSameLeg(first - 1) && !isOpen(first)) --first;
+        while (last + 1 < m_visits.size() && isSameLeg(last + 1) && !isOpen(last)) ++last;
+        return !isOpen(first) || !isOpen(last);
+    }
+
+    std::optional<RouteEngine::Closure> closure(std::size_t number) const {
+        constexpr std::int64_t day = 24 * 60 * 60;
+        const Visit &visit = m_visits[number];
+        const RoadClock &clock = m_hours.clock;
+        const bool isActive = visit.access >= RoadAccess::LocalNow;
+        if (!clock.isKnown()) return RouteEngine::Closure{true, {}, {}};
+        if (!isActive) {
+            const std::int64_t now = clock.local(visit.time);
+            const auto matters = [&](std::int64_t time) {
+                return visit.hours.at(time) >= RoadAccess::LocalNow && !belongsToPlace(number, time);
+            };
+            RouteEngine::Closure ret{false, {}, {}};
+            if (const auto from = visit.hours.nextChange(now, now + day); from && matters(*from)) {
+                ret.from = clock.utc(*from);
+                ret.to = utc(visit.hours.nextChange(*from, *from + day));
+            }
+            /* a vehicle that is faster than expected would still find it closed */
+            if (const auto opened = visit.hours.lastChange(now, now - day);
+                opened && clock.utc(*opened) > clock.departure() && matters(*opened - 1))
+                ret.opened = clock.utc(*opened);
+            return ret.from || ret.opened ? std::optional(ret) : std::nullopt;
+        }
+        /* it may only be closed a bit earlier or later */
+        std::int64_t now = clock.local(visit.time);
+        for (const std::int64_t time : {visit.time - visit.tolerance, visit.time + visit.tolerance}) {
+            if (visit.hours.at(now) < RoadAccess::LocalNow) now = clock.local(time);
+        }
+        return RouteEngine::Closure{
+            true, utc(visit.hours.lastChange(now, now - day)), utc(visit.hours.nextChange(now, now + day))};
+    }
+
+    std::optional<std::int64_t> utc(std::optional<std::int64_t> local) const {
+        if (!local) return std::nullopt;
+        return m_hours.clock.utc(*local);
+    }
+
+    /** Valhalla only knows turn restrictions that count at all hours if it isn't told the time */
+    bool isForbiddenTurn(std::size_t i) {
+        using valhalla::baldr::RestrictionType;
+        using valhalla::baldr::WalkingVia;
+        const Visit &visit = m_visits[i];
+        if (!(visit.road->end_restriction() & m_hours.mode)) return false;
+        const GraphId id(m_route.edges[i].id);
+        for (const valhalla::baldr::ComplexRestriction &rule :
+             visit.tile->GetComplexRestrictions(true, id, m_hours.mode)) {
+            if (!rule.has_dt() || rule.type() == RestrictionType::kNoProbable ||
+                rule.type() == RestrictionType::kOnlyProbable)
+                continue;
+            std::size_t before = i; /* the road that is compared next, against the direction of the vehicle */
+            bool isSame = true;
+            const auto compare = [&](const GraphId &road) {
+                isSame = isSame && before > 0 && GraphId(m_route.edges[before - 1].id) == road;
+                before--;
+            };
+            rule.WalkVias([&](const GraphId *road) {
+                compare(*road);
+                return isSame ? WalkingVia::KeepWalking : WalkingVia::StopWalking;
+            });
+            if (isSame) compare(rule.from_graphid());
+            if (!isSame || !isActive(rule, visit)) continue;
+            const GraphId last(m_route.edges[i - 1].id);
+            m_hours.turns[last].insert(id);
+            if (const GraphId other = m_reader.GetOpposingEdgeId(id); other.is_valid())
+                m_hours.turnsBack[other].insert(last);
+            return true;
+        }
+        return false;
+    }
+
+    bool isActive(const valhalla::baldr::ComplexRestriction &rule, const Visit &visit) const {
+        if (!m_hours.clock.isKnown()) return true;
+        valhalla::baldr::TimeDomain hours;
+        try {
+            hours = hours_of(rule);
+        } catch (const std::exception &) {
+            return true; /* impossible hours, for example 25 o'clock */
+        }
+        return std::ranges::any_of(
+            std::initializer_list<std::int64_t>{-visit.tolerance, 0, visit.tolerance},
+            [&](std::int64_t offset) { return holds(hours, m_hours.clock.local(visit.time + offset)); });
+    }
+};
 
 /** Not a std::exception, Valhalla would catch it */
 struct Canceled {};
@@ -254,14 +513,7 @@ bool needs_more_roads(const RouteEngine::Request &request, const RouteEngine::Re
     /* that is for finding another route, there it isn't worth the time */
     if (!request.extra.edges.empty() && request.extra.others <= 0) return false;
 
-    double distance = 0; /* in a straight line */
-    for (std::size_t i = 1; i < request.places.size(); i++) {
-        const auto place = [&](std::size_t number) {
-            const auto &[lat, lng] = request.places[number];
-            return valhalla::midgard::PointLL(lng, lat);
-        };
-        distance += place(i - 1).Distance(place(i));
-    }
+    const double distance = direct_distance(request);
     constexpr double max_distance = 250000; /* in meters */
     if (distance > max_distance) return false;
     /* 20 minutes for each trip, and the rest for the distance: a short trip can be slow only because of a town. With
@@ -518,17 +770,46 @@ RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
 RouteEngine::~RouteEngine() = default;
 
 RouteEngine::Result RouteEngine::calculate(const Request &request, const std::function<bool()> &canceled) {
-    Result ret = calculateOnce(request, Roads::Main, canceled);
+    TripHours hours;
+    try {
+        hours = make_hours(request, *m_workers->reader);
+    } catch (const std::exception &error) {
+        return {.error = error.what()};
+    }
+    Result ret = calculateOnce(request, hours, Roads::Main, canceled);
     for (const Roads roads : {Roads::Secondary, Roads::All}) {
         if (!needs_more_roads(request, ret, roads)) continue;
-        Result better = calculateOnce(request, roads, canceled);
+        Result better = calculateOnce(request, hours, roads, canceled);
         if (better.status == Status::Done || better.status == Status::Canceled) ret = std::move(better);
     }
     return ret;
 }
 
+/** Finds the way, and again without the roads that are closed when the vehicle gets there */
+void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Result &result) {
+    constexpr int max_searches = 10;
+    RouteFinder &thor = m_workers->thor;
+    const valhalla::Options found = api.options();
+    for (int i = 1;; i++) {
+        try {
+            find_route(thor, api, request.starts);
+        } catch (const valhalla::valhalla_exception_t &error) {
+            /* better a route over a closed road that the driver is told about than none */
+            if (error.code == no_route && !result.edges.empty()) return;
+            throw;
+        }
+        Result route;
+        read_trip(api.trip(), thor.wishes, *m_workers->reader, route);
+        result = std::move(route);
+        if (!HoursCheck(result, thor.hours, *m_workers->reader).run() || i == max_searches) return;
+        thor.cleanup();
+        api.Clear();
+        *api.mutable_options() = found;
+    }
+}
+
 RouteEngine::Result RouteEngine::calculateOnce(
-    const Request &request, Roads roads, const std::function<bool()> &canceled) {
+    const Request &request, TripHours &hours, Roads roads, const std::function<bool()> &canceled) {
     const std::function<void()> interrupt = [&canceled] {
         if (canceled && canceled()) throw Canceled();
     };
@@ -542,12 +823,15 @@ RouteEngine::Result RouteEngine::calculateOnce(
         use_more_roads(*api.mutable_options(), roads);
         RouteFinder &thor = m_workers->thor;
         thor.wishes = make_wishes(request, *m_workers->reader);
+        thor.hours = hours;
         m_workers->loki.route(api);
         interrupt();
         avoid_at_destinations(m_workers->loki, api, request, thor.wishes, *m_workers->reader);
         interrupt();
-        find_route(thor, api, request.starts);
-        read_trip(api.trip(), thor.wishes, *m_workers->reader, ret);
+        thor.findPlaces(api, request.starts);
+        findOpenRoute(request, api, ret);
+        ret.leftOut = thor.hours.leftOut;
+        hours = thor.hours; /* the next search with more roads needn't find it out again */
         if (thor.wishes.hasExtra()) thor.removeExtra(api, ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {

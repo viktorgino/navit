@@ -2303,6 +2303,42 @@ msgstr "Enthält eine Fähre (%1)"
 msgid "Includes an unpaved road (%1)"
 msgstr "Enthält eine unbefestigte Straße (%1)"
 
+msgid "Permit needed %1"
+msgstr "Nur mit Genehmigung %1"
+
+msgid "Permit needed at certain times"
+msgstr "Zeitweise nur mit Genehmigung"
+
+msgid "No through traffic %1"
+msgstr "Keine Durchfahrt %1"
+
+msgid "No through traffic at certain times"
+msgstr "Zeitweise keine Durchfahrt"
+
+msgid "New route: permit needed from %1"
+msgstr "Neue Route: ab %1 nur mit Genehmigung"
+
+msgid "Permit needed from %1, and there is no other way"
+msgstr "Ab %1 nur mit Genehmigung, und es gibt keinen anderen Weg"
+
+msgid "New route: permit needed until %1"
+msgstr "Neue Route: bis %1 nur mit Genehmigung"
+
+msgid "Permit needed until %1, and there is no other way"
+msgstr "Bis %1 nur mit Genehmigung, und es gibt keinen anderen Weg"
+
+msgid "New route: no through traffic until %1"
+msgstr "Neue Route: bis %1 keine Durchfahrt"
+
+msgid "No through traffic until %1, and there is no other way"
+msgstr "Bis %1 keine Durchfahrt, und es gibt keinen anderen Weg"
+
+msgid "New route: no through traffic from %1"
+msgstr "Neue Route: ab %1 keine Durchfahrt"
+
+msgid "No through traffic from %1, and there is no other way"
+msgstr "Ab %1 keine Durchfahrt, und es gibt keinen anderen Weg"
+
 msgid "Includes a road that may be closed in winter (%1)"
 msgstr "Enthält eine Straße, die im Winter gesperrt sein kann (%1)"
 

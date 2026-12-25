@@ -6,6 +6,7 @@
 #include <span>
 #include <vector>
 
+#include <QDateTime>
 #include <QString>
 
 #include "core/coordinates.h"
@@ -39,6 +40,9 @@ struct RouteRequest {
     VehicleProfile profile = {};
     RouteOptions options = {};
     std::vector<RouteTrafficPenalty> penalties = {};
+    /** When the vehicle is at the start, for streets that are closed at certain hours. Can be wrong: a board without a
+     * battery begins in 1970. */
+    QDateTime departure = {};
 
     /** The start and the waypoints */
     std::vector<Point2i> points() const {
@@ -93,7 +97,9 @@ class RoutingBackend {
         RouteRequest request;
         std::shared_ptr<const Kept> kept; /**< `nullptr` to start from nothing. Can be the one of another backend. */
         /** The driver has chosen this route instead of the usual one. The new one should stay on it, unless
-         * another one is so much better in percent. A backend that can't do this finds the best route. */
+         * another one is so much better in percent. A backend that can't do this finds the best route. If he has chosen
+         * one with a RouteResult::activeClosure(), the new one can use these streets, otherwise no route does it that
+         * is found first. */
         std::shared_ptr<const RouteResult> chosen;
         int stay = 0;
         bool wantsMore = false; /**< See Answer::more */
