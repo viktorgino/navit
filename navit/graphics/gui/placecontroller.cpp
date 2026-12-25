@@ -176,7 +176,8 @@ void PlaceController::showDetails(const PlaceDetails &details) {
 void PlaceController::findHouses() {
     m_houses_service.cancel();
     if (!m_navit || !m_found || m_found->kind != FoundPlace::Kind::Street || m_found->has_numbers) return;
-    m_houses_service.findHouses(m_navit->getNavit().getMaps().maps(MapUse::Search), {.street = *m_found});
+    NavitInterface &navit = m_navit->getNavit();
+    m_houses_service.findHouses(navit.getMaps().maps(MapUse::Search), NavitHelper::housesOf(navit, *m_found));
 }
 
 void PlaceController::showHouses(const StreetHouses &houses) {

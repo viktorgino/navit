@@ -16,6 +16,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "index_map.h"
+#include "limited_map.h"
 #include "test_parts.h"
 
 using Entry = MemoryPlaceIndex::Entry;
@@ -614,6 +615,64 @@ class TestHouseNumbers : public QObject {
         clickButton("Try again");
         QTRY_COMPARE(textOf("missingNumber"), "48 isn't in the map");
         QCOMPARE(textOf("housesProblem"), "");
+    }
+
+    /** The search of a package at the border can't even be opened, so nobody knows what is on the other side */
+    void damagedPackageNearby() {
+        const auto map = sampleTown();
+        const auto damaged = [&](const GeoCoord &corner) {
+            const Map other = IndexMap::package(IndexMap::sampleTown(), "Brokenland", corner, 1);
+            const auto package = std::make_shared<RegionPackage>(*other.package());
+            package->lacks_search = true;
+            return Map(
+                std::make_shared<LimitedMap>(other, std::vector{MapUse::Display}),
+                {.type = "package", .path = "damaged"}, package);
+        };
+        /* the street is 100 m away from the border of the first one */
+        for (const bool is_near : {true, false}) {
+            const auto open = [&](const char *text) {
+                init();
+                setMaps({package(map), damaged({.lat = is_near ? 48.102 : 49.5, .lng = 11})});
+                openSearch();
+                find(text);
+            };
+            open("kurze gasse");
+            if (QTest::currentTestFailed()) return;
+            clickRow("Kurze Gasse");
+            QTRY_VERIFY(hasCard());
+            QTest::qWait(300);
+            QCOMPARE(textOf("summaryLine"), is_near ? m_place->position() : "No house numbers in the map");
+            open("lange strasse 48");
+            if (QTest::currentTestFailed()) return;
+            clickRow("Lange Straße");
+            QCOMPARE(m_drawer->state(), "numbersOpen");
+            QTRY_VERIFY(m_houses->isLoaded());
+            QCOMPARE(textOf("housesProblem"), is_near ? "The map of Brokenland can't be searched" : "");
+            QCOMPARE(textOf("missingNumber"), is_near ? "" : "48 isn't in the map");
+            QVERIFY(child("nearNumber"));
+        }
+    }
+
+    /** The map is removed before it has answered. Then the page must not say that there are no numbers. */
+    void removedMap() {
+        const auto map = sampleTown();
+        setMaps({package(map)});
+        openSearch();
+        find("lange strasse 48");
+        if (QTest::currentTestFailed()) return;
+        std::atomic<bool> is_slow = true;
+        map->index.asked = [&] {
+            for (int i = 0; is_slow && i < 1000; i++) QThread::msleep(1);
+        };
+        clickRow("Lange Straße");
+        QCOMPARE(m_drawer->state(), "numbersOpen");
+        setMaps({});
+        is_slow = false;
+        QTRY_VERIFY(m_houses->isLoaded());
+        QVERIFY(!m_houses->isEmpty() && !m_houses->isComplete());
+        QCOMPARE(textOf("housesProblem"), "Some house numbers can be missing");
+        QCOMPARE(textOf("missingNumber"), "");
+        map->index.asked = [] {};
     }
 
     /** The user goes back before the map has answered, and it is never shown for another street */

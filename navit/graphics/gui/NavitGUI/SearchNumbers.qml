@@ -23,7 +23,7 @@ Item {
             return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
 
         if (!houses.complete)
-            return qsTr("Not everything could be searched in time");
+            return qsTr("Some house numbers can be missing");
 
         return houses.empty ? qsTr("No house numbers in the map") : "";
     }

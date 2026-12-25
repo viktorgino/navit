@@ -1299,6 +1299,9 @@ class TestPackageIndex : public QObject {
             QVERIFY(!results.places.empty() && results.is_complete);
             QCOMPARE(results.searched, QStringList{"Testland"});
             QCOMPARE(results.failed, QStringList{"Brokenland"});
+            /* a street only needs the ones that are nearby */
+            QCOMPARE(maps.regionsWithoutSearch({47.99, 11.5}, 5'000), QStringList{"Brokenland"});
+            QCOMPARE(maps.regionsWithoutSearch({47.9, 11.5}, 5'000), QStringList());
             /* the user doesn't want to search in it */
             Map(maps.all()[1]).setActive(false, MapUse::Search);
             QCOMPARE(maps.regionsWithoutSearch(), QStringList());

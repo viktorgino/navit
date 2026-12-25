@@ -9,6 +9,11 @@
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
+StreetHousesRequest NavitHelper::housesOf(NavitInterface &navit, const FoundPlace &street) {
+    return {
+        .street = street, .failed_regions = navit.getMaps().regionsWithoutSearch(street.position, max_distance_of_map)};
+}
+
 std::optional<MapCoord> NavitHelper::vehiclePlace(NavitInterface &navit) {
     const NavitVehicleState vehicle = navit.getVehicleState();
     if (!vehicle.valid && vehicle.position.lat == 0 && vehicle.position.lng == 0) return std::nullopt;

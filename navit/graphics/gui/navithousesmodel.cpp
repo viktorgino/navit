@@ -66,7 +66,9 @@ void NavitHousesModel::reset() {
 void NavitHousesModel::search() {
     if (!m_navit || !m_street) return;
     if (!m_searching) m_patience.start();
-    m_service.findHouses(NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search), {.street = *m_street});
+    m_service.findHouses(
+        NavitHelper::mapFiles(m_navit->getNavit(), MapUse::Search),
+        NavitHelper::housesOf(m_navit->getNavit(), *m_street));
 }
 
 void NavitHousesModel::setSearching(bool searching) {

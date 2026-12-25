@@ -250,13 +250,25 @@ std::vector<Map> MapCollection::maps(MapUse use) const {
     return ret;
 }
 
-QStringList MapCollection::regionsWithoutSearch() const {
+/** @param is_wanted Gets each package that should have a search */
+template <class Function>
+static QStringList regions_without_search(std::span<const Map> maps, Function is_wanted) {
     QStringList ret;
-    for (const Map &map : m_maps) {
+    for (const Map &map : maps) {
         const RegionPackage *package = map.package();
-        if (package && package->lacks_search && map.isEnabled(MapUse::Search)) ret += package->name();
+        if (package && package->lacks_search && map.isEnabled(MapUse::Search) && is_wanted(*package))
+            ret += package->name();
     }
     return ret;
+}
+
+QStringList MapCollection::regionsWithoutSearch() const {
+    return regions_without_search(m_maps, [](const RegionPackage &) { return true; });
+}
+
+QStringList MapCollection::regionsWithoutSearch(const GeoCoord &center, double distance) const {
+    return regions_without_search(
+        m_maps, [&](const RegionPackage &package) { return package.distanceTo(center) <= distance; });
 }
 
 std::vector<std::vector<Map>> MapCollection::streetSources() const {
