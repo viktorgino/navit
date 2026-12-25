@@ -250,7 +250,7 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
     if (m_fade && m_fade->picture->pixelSize() == picture->pixelSize() &&
         m_fade->picture->format() == picture->format())
         return m_fade->pipeline != nullptr;
-    m_fade.emplace();
+    m_fade = Fade();  // Clang refuses emplace(), the default values of a nested class only count after the outer one
     m_fade->picture.reset(m_rhi->newTexture(picture->format(), picture->pixelSize()));
     m_fade->sampler.reset(m_rhi->newSampler(
         QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None, QRhiSampler::ClampToEdge,

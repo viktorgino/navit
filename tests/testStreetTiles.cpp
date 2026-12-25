@@ -135,7 +135,7 @@ class TestStreetTiles : public QObject {
         QVERIFY(other_tile > 0); /* a street goes over the border */
 
         for (const std::uint64_t wrong :
-             {~std::uint64_t{0}, std::uint64_t{7}, std::uint64_t{index.tiles[0].id} | 1ULL << 45}) {
+             {~std::uint64_t{0}, std::uint64_t{7}, std::uint64_t{index.tiles[0].id} | std::uint64_t{1} << 45}) {
             QVERIFY(!tiles.streetOf(wrong));
             QVERIFY(!tiles.find(wrong));
         }
