@@ -85,7 +85,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 | No limit in the map | The guess of Valhalla stays |
 | Bends | Slower the narrower they are, with 2.2 m/s² to the side. The data has a number from 0 to 15 for the bends of each street. |
 | Roundabouts | 35 km/h at most |
-| Traffic lights | 10 seconds each, also if they are green. Valhalla has 2. |
+| Traffic lights | 10 seconds each, also if they are green. Valhalla has 2, and only for the ones in the middle of a junction. Two of three in Wales are at the line where the vehicles stop, then the street before the junction has them in the data. |
 | Turns | The ones of Valhalla, up to 7.5 seconds, and 20 more for turning around |
 
 The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. The driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
@@ -102,4 +102,4 @@ A profile that has the same weight for all roads gets the shortest route, with `
 
 If the size, the weight or the speed of a vehicle is outside of the limits of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile. The lowest speed of a moped is 20 km/h.
 
-**Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. `DrivingCosts` would be a place for jams, and for a way to avoid motorways but not trunk roads: `use_highways` is for both. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
+**Not there.** Traffic lights that aren't at a junction, if the street has both directions and the map doesn't tell for which one they are: Valhalla leaves them out of the data. On long routes the search uses shortcuts for a row of main streets, which don't have the lights between them. The arrival time has them, but the choice of the way doesn't. Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. `DrivingCosts` would be a place for jams, and for a way to avoid motorways but not trunk roads: `use_highways` is for both. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

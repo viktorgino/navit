@@ -55,6 +55,13 @@ class SimpleCosts : public valhalla::sif::DynamicCost {
         const bool) const override {
         return {5, 3};
     }
+    Cost TransitionCostReverse(
+        const uint32_t, const valhalla::baldr::NodeInfo *, const DirectedEdge *, const DirectedEdge *,
+        const valhalla::sif::EdgeLabel &, const valhalla::baldr::graph_tile_ptr &,
+        const std::function<valhalla::baldr::LimitedGraphReader()> &, const bool, const valhalla::sif::InternalTurn,
+        const bool) const override {
+        return {5, 3};
+    }
     float AStarCostFactor() const override { return 0; }
 };
 
@@ -173,18 +180,35 @@ class TestDrivingCosts : public QObject {
         QVERIFY(std::abs(costOf(ferry).secs - 3600. / 97) < 0.01);
     }
 
+    /** Most lights aren't in the middle of the junction, but on the street before it. test_route_engine has them too.
+     */
     void waitsAtTrafficLights() {
         const valhalla::Costing costing;
         const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
-        const DirectedEdge edge = road(RoadClass::kPrimary, 48);
+        const DirectedEdge next = road(RoadClass::kPrimary, 48);
+        DirectedEdge before = road(RoadClass::kPrimary, 48);
         valhalla::baldr::NodeInfo node;
-        const Cost without = costs->TransitionCost(&edge, &node, {}, {}, {}, false);
-        QCOMPARE(without.secs, 3);
-        QCOMPARE(without.cost, 5);
+        const auto forward = [&] { return costs->TransitionCost(&next, &node, {}, {}, {}, false); };
+        const auto reverse = [&] {
+            return costs->TransitionCostReverse(
+                0, &node, &before, &next, {}, {}, {}, false, valhalla::sif::InternalTurn::kNoTurn, false);
+        };
+        for (const Cost &without : {forward(), reverse()}) {
+            QCOMPARE(without.secs, 3);
+            QCOMPARE(without.cost, 5);
+        }
+        /* Valhalla has two seconds for this one */
         node.set_traffic_signal(true);
-        const Cost with = costs->TransitionCost(&edge, &node, {}, {}, {}, false);
-        QVERIFY(is_between(with.secs - without.secs, 5, 15));
-        QCOMPARE(with.cost - without.cost, with.secs - without.secs);
+        for (const Cost &with : {forward(), reverse()}) {
+            QCOMPARE(with.secs, 3 + 8);
+            QCOMPARE(with.cost, 5 + 8);
+        }
+        /* the same light is on both */
+        before.set_traffic_signal(true);
+        QCOMPARE(reverse().secs, 3 + 8);
+        node.set_traffic_signal(false);
+        QCOMPARE(reverse().secs, 3 + 10);
+        QCOMPARE(reverse().cost, 5 + 10);
     }
 };
 

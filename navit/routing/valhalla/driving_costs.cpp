@@ -54,8 +54,10 @@ constexpr float kRoundaboutSpeed = 35;
  */
 constexpr float kCurveSpeed2 = 2.2F * 1500 * 3.6F * 3.6F;
 
-/** How long a traffic light takes on average in seconds, also if it is green. Valhalla has 2 of them already. */
-constexpr float kTrafficLight = 10 - 2;
+/** How long a traffic light takes on average in seconds, also if it is green */
+constexpr float kTrafficLight = 10;
+/** What Valhalla already has of it, but only if the light is in the middle of the junction */
+constexpr float kValhallaTrafficLight = 2;
 
 /**
  * How much time a small road has to save on it before it is used instead of a larger one. Drivers stay on the main road
@@ -95,7 +97,9 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const baldr::NodeInfo *node, const sif::EdgeLabel &pred,
         const baldr::graph_tile_ptr &tile, const std::function<baldr::LimitedGraphReader()> &reader,
         const bool edge_destonly) const override {
-        return withLights(m_costs->TransitionCost(edge, node, pred, tile, reader, edge_destonly), *node);
+        return withLight(m_costs->TransitionCost(edge, node, pred, tile, reader, edge_destonly), *node, [&] {
+            return hasLight(pred.edgeid(), tile, reader);
+        });
     }
 
     sif::Cost TransitionCostReverse(
@@ -103,11 +107,11 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *opp_pred_edge, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,
         const std::function<baldr::LimitedGraphReader()> &reader, const bool has_measured_speed,
         const sif::InternalTurn internal_turn, const bool opp_edge_destonly) const override {
-        return withLights(
+        return withLight(
             m_costs->TransitionCostReverse(
                 idx, node, opp_edge, opp_pred_edge, pred, tile, reader, has_measured_speed, internal_turn,
                 opp_edge_destonly),
-            *node);
+            *node, [&] { return opp_edge->traffic_signal(); });
     }
 
     /* The rest is the same. All virtual functions that the profiles for vehicles with an engine override are here. */
@@ -152,11 +156,32 @@ class DrivingCosts : public sif::DynamicCost {
    private:
     const sif::cost_ptr_t m_costs;
 
-    sif::Cost withLights(sif::Cost cost, const baldr::NodeInfo &node) const {
-        if (!node.traffic_signal()) return cost;
-        cost.cost += kTrafficLight * inv_distance_factor_;
-        cost.secs += kTrafficLight;
+    /**
+     * @brief Adds the time for a traffic light
+     *
+     * Most of them aren't in the middle of the junction but at the line where the vehicles stop. Then the street before
+     * the junction has them.
+     */
+    template <typename StreetHasLight>
+    sif::Cost withLight(sif::Cost cost, const baldr::NodeInfo &node, StreetHasLight street_has_light) const {
+        float secs = 0;
+        if (node.traffic_signal())
+            secs = kTrafficLight - kValhallaTrafficLight;
+        else if (street_has_light())
+            secs = kTrafficLight;
+        cost.cost += secs * inv_distance_factor_;
+        cost.secs += secs;
         return cost;
+    }
+
+    static bool hasLight(
+        const baldr::GraphId &street, const baldr::graph_tile_ptr &tile,
+        const std::function<baldr::LimitedGraphReader()> &reader) {
+        if (!street.is_valid()) return false;
+        /* nearly always it is in the same tile as the junction */
+        if (tile && tile->id() == street.tile_base()) return tile->directededge(street)->traffic_signal();
+        const baldr::graph_tile_ptr other = reader().GetGraphTile(street);
+        return other && other->directededge(street)->traffic_signal();
     }
 };
 

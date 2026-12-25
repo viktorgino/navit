@@ -1,11 +1,20 @@
 #include <QFile>
 #include <QTest>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <vector>
+
+#include <valhalla/baldr/directededge.h>
+#include <valhalla/baldr/graphid.h>
+#include <valhalla/baldr/graphtileheader.h>
+#include <valhalla/baldr/nodeinfo.h>
+#include <valhalla/baldr/nodetransition.h>
 
 #include "route_engine.h"
 #include "tile_index.h"
@@ -39,10 +48,24 @@ class TestRouteEngine : public QObject {
         return result.status == Status::Done ? ret : -1;
     }
 
+    /** A street in the memory of the engine, for one of the directions */
+    valhalla::baldr::DirectedEdge &edge(std::uint64_t id) {
+        namespace baldr = valhalla::baldr;
+        const baldr::GraphId edge(id);
+        const auto tile = std::ranges::find(m_index.tiles, edge.tile_base().value, &RoutingTile::id);
+        char *data = m_data.data() + (reinterpret_cast<const char *>(tile->data.data()) - m_data.constData());
+        const auto &header = *reinterpret_cast<const baldr::GraphTileHeader *>(data);
+        auto *edges = reinterpret_cast<baldr::DirectedEdge *>(
+            data + sizeof(baldr::GraphTileHeader) + header.nodecount() * sizeof(baldr::NodeInfo) +
+            header.transitioncount() * sizeof(baldr::NodeTransition));
+        return edges[edge.id()];
+    }
+
    private slots:
     void initTestCase();
     void isAskedByValhalla();
     void cancelsAtEachQuestion();
+    void waitsAtTrafficLights();
 };
 
 void TestRouteEngine::initTestCase() {
@@ -75,6 +98,31 @@ void TestRouteEngine::cancelsAtEachQuestion() {
     }
     /* nothing is left of them */
     QCOMPARE(m_engine->calculate({.places = three_places, .costing = "auto"}, {}).status, Status::Done);
+}
+
+/** A light at the end of a street is part of the time for the junction, also if the next street is in another tile */
+void TestRouteEngine::waitsAtTrafficLights() {
+    const RouteEngine::Request request{.places = two_places, .costing = "auto"};
+    const RouteEngine::Result without = m_engine->calculate(request, {});
+    QCOMPARE(without.status, Status::Done);
+    QVERIFY(without.edges.size() > 2);
+    QVERIFY(without.edges.front().id % (1 << 25) != without.edges.back().id % (1 << 25));
+    for (std::size_t i = 0; i < without.edges.size(); i++) {
+        valhalla::baldr::DirectedEdge &street = edge(without.edges[i].id);
+        QVERIFY(!street.traffic_signal());
+        street.set_traffic_signal(true);
+        const RouteEngine::Result with = m_engine->calculate(request, {});
+        street.set_traffic_signal(false);
+        QCOMPARE(with.edges.size(), without.edges.size());
+        /* the vehicle doesn't get to the end of the last one */
+        const double light = i + 1 < without.edges.size() ? 10 : 0;
+        QVERIFY(std::abs(with.duration - without.duration - light) < 0.1);
+        for (std::size_t k = 0; k < with.edges.size(); k++) {
+            QCOMPARE(with.edges[k].id, without.edges[k].id);
+            QVERIFY(std::abs(with.edges[k].duration - without.edges[k].duration) < 0.1);
+            QVERIFY(std::abs(with.edges[k].waiting - without.edges[k].waiting - (k == i ? light : 0)) < 0.1);
+        }
+    }
 }
 
 QTEST_GUILESS_MAIN(TestRouteEngine)
