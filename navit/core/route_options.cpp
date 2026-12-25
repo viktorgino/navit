@@ -62,6 +62,11 @@ int RouteOptions::costFactor(ItemType type, int flags) const {
     return ret;
 }
 
+int RouteOptions::costFactor(RoadKind kind) const {
+    if (!avoid.testFlag(kind)) return 1;
+    return std::ranges::find(infos, kind, &KindInfo::kind)->factor;
+}
+
 RouteOptions RouteOptions::fromNames(const QString &avoid, QString *unknown) {
     RouteOptions ret;
     for (const QString &part : avoid.split(',', Qt::SkipEmptyParts)) {

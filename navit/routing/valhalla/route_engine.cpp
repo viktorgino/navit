@@ -5,8 +5,11 @@
 #include <exception>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include <boost/property_tree/json_parser.hpp>
@@ -16,6 +19,7 @@
 #include <valhalla/loki/worker.h>
 #include <valhalla/midgard/pointll.h>
 #include <valhalla/proto/api.pb.h>
+#include <valhalla/sif/recost.h>
 #include <valhalla/thor/worker.h>
 #include <valhalla/worker.h>
 
@@ -104,11 +108,15 @@ class TileReader : public valhalla::baldr::GraphReader {
 /** Finds the way with the times of driving_costs.h. Loki doesn't need them, it only looks for streets. */
 class RouteFinder : public valhalla::thor::thor_worker_t {
    public:
+    RouteWishes wishes; /**< For the next route */
+
     RouteFinder(const boost::property_tree::ptree &config, const std::shared_ptr<valhalla::baldr::GraphReader> &reader)
         : thor_worker_t(config, reader) {
         using valhalla::Costing;
         const auto add = [this](Costing::Type type, valhalla::sif::cost_ptr_t (*make)(const Costing &)) {
-            factory.Register(type, [make](const Costing &costing) { return with_usual_times(make(costing), costing); });
+            factory.Register(type, [this, make](const Costing &costing) {
+                return with_usual_times(make(costing), costing, wishes);
+            });
         };
         add(Costing::auto_, valhalla::sif::CreateAutoCost);
         add(Costing::bus, valhalla::sif::CreateBusCost);
@@ -117,7 +125,68 @@ class RouteFinder : public valhalla::thor::thor_worker_t {
         add(Costing::motorcycle, valhalla::sif::CreateMotorcycleCost);
         add(Costing::motor_scooter, valhalla::sif::CreateMotorScooterCost);
     }
+
+    /** What the last route costs without RouteWishes::extra. It has the costs with it, but not for all of its edges. */
+    void removeExtra(const valhalla::Api &api, RouteEngine::Result &result) {
+        wishes.extra.clear();
+        wishes.others = wishes.leaving = 0;
+        const valhalla::sif::cost_ptr_t costs = factory.Create(api.options());
+        for (auto begin = result.edges.begin(); begin != result.edges.end();) {
+            const auto end =
+                std::find_if(begin, result.edges.end(), [&](const auto &e) { return e.leg != begin->leg; });
+            auto next = begin, current = begin;
+            double last = 0;
+            valhalla::sif::recost_forward(
+                *reader, *costs,
+                [&] { return next == end ? valhalla::baldr::GraphId() : valhalla::baldr::GraphId((next++)->id); },
+                [&](const valhalla::sif::PathEdgeLabel &label) {
+                    const double all = label.cost().cost;
+                    current->cost = all - last;
+                    last = all;
+                    ++current;
+                },
+                static_cast<float>(begin->begin), static_cast<float>(std::prev(end)->end),
+                valhalla::baldr::TimeInfo::invalid(), false, true);
+            begin = end;
+        }
+    }
 };
+
+/** Finds the other direction and the shortcuts for the edges of a request */
+RouteWishes make_wishes(const RouteEngine::Request &request, valhalla::baldr::GraphReader &reader) {
+    using valhalla::baldr::GraphId;
+    RouteWishes ret{
+        .toll = request.avoid.toll,
+        .motorway = request.avoid.motorway,
+        .ferry = request.avoid.ferry,
+        .unpaved = request.avoid.unpaved,
+        .extra = {},
+        .others = request.extra.others,
+        .leaving = request.extra.leaving};
+    for (const auto &[number, extra] : request.extra.edges) {
+        const GraphId edge(number);
+        ret.extra[edge] = extra;
+        if (const GraphId other = reader.GetOpposingEdgeId(edge); other.is_valid()) ret.extra[other] = extra;
+    }
+    /* On long routes the search uses shortcuts instead of rows of main roads. They cost what these cost together. */
+    std::unordered_map<GraphId, float> shortcuts;
+    std::unordered_set<GraphId> covered;
+    for (const auto &[edge, extra] : ret.extra) {
+        if (covered.contains(edge)) continue;
+        const GraphId shortcut = reader.GetShortcut(edge);
+        if (!shortcut.is_valid()) continue;
+        float length = 0, sum = 0;
+        for (const GraphId &part : reader.RecoverShortcut(shortcut)) {
+            covered.insert(part);
+            const auto part_length = static_cast<float>(reader.directededge(part)->length());
+            length += part_length;
+            sum += part_length * ret.extraOf(part);
+        }
+        if (length > 0) shortcuts.emplace(shortcut, sum / length);
+    }
+    ret.extra.merge(shortcuts);
+    return ret;
+}
 
 /** Not a std::exception, Valhalla would catch it */
 struct Canceled {};
@@ -140,6 +209,47 @@ std::string make_request(const RouteEngine::Request &request) {
 }
 
 valhalla::midgard::PointLL position(const valhalla::PathEdge &edge) { return {edge.ll().lng(), edge.ll().lat()}; }
+
+/**
+ * @brief Drive to another street if the nearest one to a place is of a kind that the driver wants to avoid
+ *
+ * That is often a motorway or toll road which only passes the place. The other street has to be nearly as close. On an
+ * unpaved street the place is usually meant to be there.
+ */
+void avoid_at_destinations(
+    valhalla::loki::loki_worker_t &loki, valhalla::Api &api, const RouteEngine::Request &request,
+    const RouteWishes &wishes, valhalla::baldr::GraphReader &reader) {
+    constexpr double max_farther = 100; /* in meters, the same as on Navit's own maps */
+    RouteWishes kinds;
+    kinds.toll = wishes.toll;
+    kinds.motorway = wishes.motorway;
+    kinds.ferry = wishes.ferry;
+    for (int i = 1; i < api.options().locations_size(); i++) {
+        const auto &found = api.options().locations(i).correlation().edges();
+        if (found.empty()) continue;
+        const valhalla::baldr::DirectedEdge *edge = reader.directededge(valhalla::baldr::GraphId(found[0].graph_id()));
+        if (!edge || kinds.factorOf(*edge) <= 1) continue;
+        valhalla::Api other;
+        RouteEngine::Request only{.places = {request.places[i], request.places[i]}, .costing = request.costing};
+        only.options = request.options;
+        valhalla::ParseApi(make_request(only), valhalla::Options::route, other);
+        for (valhalla::Location &location : *other.mutable_options()->mutable_locations()) {
+            valhalla::SearchFilter &filter = *location.mutable_search_filter();
+            if (wishes.motorway > 1) filter.set_max_road_class(valhalla::RoadClass::kTrunk);
+            filter.set_exclude_toll(wishes.toll > 1);
+            filter.set_exclude_ferry(wishes.ferry > 1);
+        }
+        loki.cleanup();
+        try {
+            loki.route(other);
+        } catch (const valhalla::valhalla_exception_t &) {
+            continue; /* there is no other street */
+        }
+        auto &streets = *other.mutable_options()->mutable_locations(1)->mutable_correlation()->mutable_edges();
+        if (!streets.empty() && streets[0].distance() <= found[0].distance() + max_farther)
+            api.mutable_options()->mutable_locations(i)->mutable_correlation()->mutable_edges()->Swap(&streets);
+    }
+}
 
 /**
  * @brief The streets that Valhalla has found for a place on the way
@@ -287,17 +397,20 @@ void read_trip(const valhalla::Trip &trip, RouteEngine::Result &result) {
             /* the time for a junction is part of the edge behind it */
             const auto &cost = leg.node(i).cost(), &next = leg.node(i + 1).cost();
             const valhalla::TripLeg::Edge &edge = leg.node(i).edge();
+            const double length = static_cast<double>(edge.length_km()) * 1000;
             result.edges.push_back({
                 .id = edge.id(),
                 .begin = edge.source_along_edge(),
                 .end = edge.target_along_edge(),
                 .leg = number,
+                .length = length,
                 .duration =
                     next.elapsed_cost().seconds() - cost.elapsed_cost().seconds() - cost.transition_cost().seconds(),
                 .waiting = next.transition_cost().seconds(),
+                .cost = next.elapsed_cost().cost() - cost.elapsed_cost().cost(),
                 .towards = towards(edge),
             });
-            result.length += static_cast<double>(edge.length_km()) * 1000;
+            result.length += length;
         }
         result.duration += leg.node().rbegin()->cost().elapsed_cost().seconds();
         number++;
@@ -335,10 +448,15 @@ RouteEngine::Result RouteEngine::calculate(const Request &request, const std::fu
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
         valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
+        RouteFinder &thor = m_workers->thor;
+        thor.wishes = make_wishes(request, *m_workers->reader);
         m_workers->loki.route(api);
         interrupt();
-        find_route(m_workers->thor, api, request.starts);
+        avoid_at_destinations(m_workers->loki, api, request, thor.wishes, *m_workers->reader);
+        interrupt();
+        find_route(thor, api, request.starts);
         read_trip(api.trip(), ret);
+        if (thor.wishes.hasExtra()) thor.removeExtra(api, ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {
         ret.status = Status::Canceled;

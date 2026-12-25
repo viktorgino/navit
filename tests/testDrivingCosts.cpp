@@ -97,11 +97,12 @@ bool is_between(double value, double low, double high) { return low <= value && 
 class TestDrivingCosts : public QObject {
     Q_OBJECT
 
-    static Cost costOf(const DirectedEdge &road, double use_distance = 0, unsigned top_speed = 140) {
+    static Cost costOf(
+        const DirectedEdge &road, double use_distance = 0, unsigned top_speed = 140, const RouteWishes &wishes = {}) {
         valhalla::Costing costing;
         costing.mutable_options()->set_top_speed(top_speed);
         costing.mutable_options()->set_use_distance(static_cast<float>(use_distance));
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
         return costs->EdgeCost(&road, valhalla::baldr::GraphId(), valhalla::baldr::graph_tile_ptr());
     }
 
@@ -213,11 +214,63 @@ class TestDrivingCosts : public QObject {
         QVERIFY(std::abs(costOf(ferry).secs - 3600. / 97) < 0.01);
     }
 
+    /** The options of the driver change the cost, but not the time */
+    void avoidsRoads() {
+        const RouteWishes wishes{.toll = 50, .motorway = 40, .ferry = 30, .unpaved = 10};
+        const auto isAvoided = [&](const DirectedEdge &road, double factor) {
+            const Cost usual = costOf(road), avoided = costOf(road, 0, 140, wishes);
+            /* a multiple of the time, not of the cost: that is already higher for small roads */
+            const double added = avoided.cost - usual.cost, expected = (factor - 1) * usual.secs;
+            return avoided.secs == usual.secs && std::abs(added - expected) <= 0.001 * expected;
+        };
+        using enum RoadClass;
+        QVERIFY(isAvoided(road(kPrimary, 97), 1));
+        QVERIFY(isAvoided(road(kMotorway, 113), 40));
+        /* as fast as a motorway, but it isn't one */
+        QVERIFY(isAvoided(one_way(road(kTrunk, 113)), 1));
+        DirectedEdge edge = road(kPrimary, 97);
+        edge.set_toll(true);
+        QVERIFY(isAvoided(edge, 50));
+        edge = road(kMotorway, 113);
+        edge.set_toll(true);
+        QVERIFY(isAvoided(edge, 50)); /* not both */
+        edge = road(kSecondary, 20);
+        edge.set_use(valhalla::baldr::Use::kFerry);
+        QVERIFY(isAvoided(edge, 30));
+        edge = road(kUnclassified, 40);
+        edge.set_surface(valhalla::baldr::Surface::kGravel);
+        QVERIFY(isAvoided(edge, 10));
+    }
+
+    /** To find another route: the known roads are more expensive, or all of the others */
+    void singleRoadsAreMoreExpensive() {
+        const valhalla::baldr::GraphId known(1, 0, 1), other(1, 0, 2);
+        RouteWishes wishes;
+        const valhalla::Costing costing;
+        const auto cost = [&](const valhalla::baldr::GraphId &id) {
+            const DirectedEdge edge = road(RoadClass::kPrimary, 48);
+            const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
+            return costs->EdgeCost(&edge, id, valhalla::baldr::graph_tile_ptr()).cost;
+        };
+        const float usual = cost(known);
+        QCOMPARE(cost(other), usual);
+        wishes.extra = {{known, 0.4F}};
+        QCOMPARE(cost(known), usual * 1.4F);
+        QCOMPARE(cost(other), usual);
+        wishes.extra = {{known, 0.F}};
+        wishes.others = 0.5F;
+        QCOMPARE(cost(known), usual);
+        QCOMPARE(cost(other), usual * 1.5F);
+        /* the parts at the start and the destination */
+        QCOMPARE(cost({}), usual);
+    }
+
     /** Most lights aren't in the middle of the junction, but on the street before it. test_route_engine has them too.
      */
     void waitsAtTrafficLights() {
         const valhalla::Costing costing;
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
+        const RouteWishes wishes;
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
         const DirectedEdge next = road(RoadClass::kPrimary, 48);
         DirectedEdge before = road(RoadClass::kPrimary, 48);
         valhalla::baldr::NodeInfo node;

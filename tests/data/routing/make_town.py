@@ -5,7 +5,9 @@ It needs the programs of Valhalla, which can be installed in a virtual environme
 they are in PATH:
 
     pip install pyvalhalla==3.9.3
-    python make_town.py
+    python make_town.py [choices ...]
+
+Without a name it makes all of them.
 
 The files only have to be made again after a change of the places, or if a new version of Valhalla can't read them
 anymore. The driver takes any file with an index, so this also shows how the files of the packages are made.
@@ -153,7 +155,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in ("town", "streets", "junctions"):
+for name in sys.argv[1:] or ("town", "streets", "junctions", "choices"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

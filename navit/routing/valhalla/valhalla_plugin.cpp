@@ -77,12 +77,19 @@ class ValhallaRoutingData : public NavitRoutingData {
             return failed(Translations::translate("The route needs a start and a destination."));
 
         try {
-            RouteEngine::Request request{.costing = *costing, .starts = starts(query), .heading = query.heading};
+            const bool has_engine = query.profile != "bicycle" && query.profile != "pedestrian";
+            RouteEngine::Request request{
+                .costing = *costing,
+                .starts = starts(query),
+                .heading = query.heading,
+                .avoid = avoid(query),
+                .extra = extraCosts(query)};
             for (const GeoCoord &place : query.places) request.places.emplace_back(place.lat, place.lng);
             std::unique_ptr<RouteEngine> engine = takeEngine();
             RouteEngine::Result result;
-            /* Valhalla can only forbid the unpaved streets, but they are better than no route */
-            for (const bool allow_unpaved : {!query.avoid.testFlag(RoadKind::Unpaved), true}) {
+            /* For bicycles and pedestrians, Valhalla can only forbid the unpaved streets, but they are better than no
+             * route */
+            for (const bool allow_unpaved : {has_engine || !query.avoid.testFlag(RoadKind::Unpaved), true}) {
                 request.options = options(query, allow_unpaved);
                 result = engine->calculate(
                     request, [canceled] { return canceled && canceled->load(std::memory_order_relaxed); });
@@ -141,9 +148,9 @@ class ValhallaRoutingData : public NavitRoutingData {
          * With a bit of the time the routes in Wales are as short, and have a fifth less instructions than with 1.
          * Bicycles and pedestrians don't have it. */
         if (query.shortest) ret += R"(,"use_distance":0.95)";
-        if (query.avoid.testFlag(RoadKind::Toll)) ret += R"(,"use_tolls":0)";
-        if (query.avoid.testFlag(RoadKind::Motorway)) ret += R"(,"use_highways":0)";
-        if (query.avoid.testFlag(RoadKind::Ferry)) ret += R"(,"use_ferry":0,"use_rail_ferry":0)";
+        /* see avoid() for vehicles with an engine */
+        if ((query.profile == "bicycle" || query.profile == "pedestrian") && query.avoid.testFlag(RoadKind::Ferry))
+            ret += R"(,"use_ferry":0,"use_rail_ferry":0)";
         /* Valhalla takes the usual size of the profile instead of one that is above its limit, so a very heavy vehicle
          * would be allowed on all bridges */
         const std::tuple<const char *, double, double> sizes[] = {
@@ -156,6 +163,29 @@ class ValhallaRoutingData : public NavitRoutingData {
             if (size > 0) ret += std::format(R"(,"{}":{:.2f})", name, std::min(size, limit));
         }
         return ret + '}';
+    }
+
+    static RouteEngine::Avoid avoid(const RoutingQuery &query) {
+        const auto factor = [options = RouteOptions{query.avoid}](RoadKind kind) {
+            return static_cast<float>(options.costFactor(kind));
+        };
+        return {
+            .toll = factor(RoadKind::Toll),
+            .motorway = factor(RoadKind::Motorway),
+            .ferry = factor(RoadKind::Ferry),
+            .unpaved = factor(RoadKind::Unpaved)};
+    }
+
+    RouteEngine::ExtraCosts extraCosts(const RoutingQuery &query) const {
+        const auto part = [](int percent) { return static_cast<float>(percent) / 100; };
+        RouteEngine::ExtraCosts ret{
+            .others = part(query.extra.others), .leaving = static_cast<float>(query.extra.leaving)};
+        ret.edges.reserve(query.extra.streets.size());
+        for (const RoutingQuery::ExtraCosts::Street &street : query.extra.streets) {
+            if (const auto edge = m_streets.tiles().edgeOf(directionOf(street.street)))
+                ret.edges.emplace_back(*edge, part(street.percent));
+        }
+        return ret;
     }
 
     /** The places on the streets of the vehicle that are the closest ones to it */
@@ -230,6 +260,7 @@ class ValhallaRoutingData : public NavitRoutingData {
                  .leg = edge.leg,
                  .duration = edge.duration,
                  .waiting = edge.waiting,
+                 .cost = edge.cost,
                  .destination = QString::fromStdString(edge.towards)});
         }
         return ret;

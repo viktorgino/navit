@@ -42,6 +42,13 @@
 - **Content:** A roundabout with a one-way street that leads into it, a forbidden left turn, a loop, a street that isn't paved, a path that isn't for cars, and a motorway with another road beside it.
 - **Purpose:** `test_package_routing` calculates complete routes on it.
 
+## `routing/choices.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `routing/choices.osm`, which has a drawing of them. `routing/make_town.py` makes this file too.
+- **Content:** Different ways to the same places: a motorway, a trunk road and a main road, two bridges with a toll and the ways around them, a ferry to an island, a farm at the end of two unpaved tracks, and a lane beside the motorway.
+- **Purpose:** `test_package_options` calculates routes with the options of the driver, and other routes to choose from.
+
 ### Real routing data
 
 `realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. It also cancels each calculation after a third of its time. This is the only test that cancels the search inside of Valhalla, so run it after an update with some long routes. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.

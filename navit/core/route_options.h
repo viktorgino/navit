@@ -80,6 +80,8 @@ struct NAVIT_CORE_EXPORT RouteOptions {
 
     /** How many times longer the driver wants to drive instead of using a street, at least 1 */
     int costFactor(ItemType type, int flags) const;
+    /** The same for a street that is only of this kind. The largest one counts for a street of several kinds. */
+    int costFactor(RoadKind kind) const;
 
     /**
      * @brief Read the names from the configuration: "tolls", "motorways", "ferries", "unpaved" and "seasonal"
