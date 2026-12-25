@@ -8,6 +8,7 @@
 
 #include "core/bookmarks_store.h"
 #include "core/map_set.h"
+#include "core/street_houses.h"
 #include "navit.h"
 #include "navitcontroller.h"
 
@@ -20,6 +21,8 @@ class NavitHelper {
    public:
     /** The maps that can be read by the thread of the user interface, or another one */
     static std::vector<Map> mapFiles(NavitInterface &navit, MapUse use);
+    /** What to ask these maps for the house numbers of a street, with the packages nearby that can't be searched */
+    static StreetHousesRequest housesOf(NavitInterface &navit, const FoundPlace &street);
     /**
      * @brief Get the last known place of the vehicle, for a driver who wants to know what is near
      *

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <map>
 #include <memory>
@@ -12,8 +13,10 @@
 
 #include "core/found_place.h"
 #include "core/map_set.h"
+#include "core/place_search.h"
 #include "core/region_package.h"
 #include "core/search_words.h"
+#include "core/street_houses.h"
 #include "core/vocabulary.h"
 
 /**
@@ -76,6 +79,9 @@ class TextSearch {
    public:
     /** @return Nothing if it was canceled. See find_places() */
     PlaceResults find(std::span<const Map> maps, const TextRequest &request, const std::atomic<bool> &canceled);
+    /** @return Nothing if it was canceled. See find_street_houses() */
+    StreetHouses findHouses(
+        std::span<const Map> maps, const StreetHousesRequest &request, const std::atomic<bool> &canceled);
     /** Read everything that the first find() would have to wait for */
     void prepare(std::span<const Map> maps, const std::atomic<bool> &canceled);
     /** Forget the words of the maps, they need the most memory. This doesn't wait for anything. */
@@ -85,6 +91,18 @@ class TextSearch {
     std::shared_ptr<const SearchWords> words(std::span<const Map> maps);
 
    private:
+    /**
+     * @brief Open the maps, and ask them
+     *
+     * @param center The closest maps are asked first
+     * @param find Is called with the maps, the words and the stop, and returns the result. If a disk was too slow
+     * before and works now, that happens twice.
+     */
+    template <class Result, class Find>
+    Result ask(
+        std::span<const Map> maps, const GeoCoord &center, std::chrono::milliseconds time_limit,
+        const std::atomic<bool> &canceled, Find find);
+
     std::mutex m_mutex; /**< For everything below */
     QStringList m_languages;
     QStringList m_countries;

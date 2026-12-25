@@ -117,6 +117,8 @@ add_library(
     core/shop_search.cpp
     core/spelling.h
     core/spelling.cpp
+    core/street_houses.h
+    core/street_houses.cpp
     core/text_search.h
     core/text_search.cpp
     core/vocabulary.h

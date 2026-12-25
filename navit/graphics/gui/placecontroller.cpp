@@ -30,6 +30,7 @@ PlaceController::PlaceController(QObject *parent) : QObject(parent) {
         showAddress(address.toString());
     });
     connect(&m_details_service, &SearchService::detailsFound, this, &PlaceController::showDetails);
+    connect(&m_houses_service, &SearchService::housesFound, this, &PlaceController::showHouses);
     m_distance_timer.setInterval(distance_interval);
     connect(&m_distance_timer, &QTimer::timeout, this, &PlaceController::updateDistance);
 }
@@ -45,6 +46,7 @@ void PlaceController::setNavit(NavitController *navit) {
             if (m_searching) search();
             /* what is shown already stays */
             if (m_details_service.isRunning()) findDetails();
+            if (m_houses_service.isRunning()) findHouses();
         });
     }
     emit navitChanged();
@@ -78,7 +80,9 @@ void PlaceController::describe(const FoundPlace &place) {
     m_found = place;
     emit addressChanged();
     findDetails();
-    setDescribedLater(place.kind == FoundPlace::Kind::Saved && m_details_service.isRunning());
+    findHouses();
+    setDescribedLater(
+        (place.kind == FoundPlace::Kind::Saved && m_details_service.isRunning()) || m_houses_service.isRunning());
 }
 
 void PlaceController::setDescribedLater(bool is_later) {
@@ -90,7 +94,11 @@ QString PlaceController::title() const {
     return m_found ? clean_text(place_name(*m_found), max_text_length) : QString();
 }
 QString PlaceController::kind() const {
-    return m_found ? clean_text(place_kind(*m_found), max_text_length) : QString();
+    if (!m_found) return {};
+    FoundPlace place = *m_found;
+    /* there is a better text, see isWithoutNumbers() */
+    if (m_has_no_houses) place.missing_number.clear();
+    return clean_text(place_kind(place), max_text_length);
 }
 QString PlaceController::where() const {
     return m_found ? clean_text(place_where(*m_found), max_text_length) : QString();
@@ -164,6 +172,21 @@ void PlaceController::showDetails(const PlaceDetails &details) {
     emit detailsChanged();
 }
 
+/** The result only knows about its own part of the street, there can be others in this town or in another map */
+void PlaceController::findHouses() {
+    m_houses_service.cancel();
+    if (!m_navit || !m_found || m_found->kind != FoundPlace::Kind::Street || m_found->has_numbers) return;
+    NavitInterface &navit = m_navit->getNavit();
+    m_houses_service.findHouses(navit.getMaps().maps(MapUse::Search), NavitHelper::housesOf(navit, *m_found));
+}
+
+void PlaceController::showHouses(const StreetHouses &houses) {
+    if (!m_found) return;
+    m_found->has_numbers = !houses.houses.empty();
+    m_has_no_houses = houses.is_known && houses.is_complete && houses.houses.empty();
+    emit addressChanged();
+}
+
 /** Only once, a new program is found after the next start */
 void PlaceController::findPrograms() {
     if (std::exchange(m_knows_programs, true) || !ExternalPrograms::canShow()) return;
@@ -195,6 +218,7 @@ void PlaceController::open(const QString &target) const {
 void PlaceController::clear() {
     m_service.cancel();
     m_details_service.cancel();
+    m_houses_service.cancel();
     m_label_timer.stop();
     m_distance_timer.stop();
     if (m_position.isEmpty()) return;
@@ -203,6 +227,7 @@ void PlaceController::clear() {
     m_name.clear();
     m_address.clear();
     m_found.reset();
+    m_has_no_houses = false;
     m_searching = false;
     setDescribedLater(false);
     const bool had_details = !m_details.isEmpty();

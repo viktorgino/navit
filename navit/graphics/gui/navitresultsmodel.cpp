@@ -553,6 +553,11 @@ void NavitResultsModel::open(int id) {
         return;
     }
     if (!row->place) return openCategory();
+    if (row->place->kind == FoundPlace::Kind::Street && row->place->has_numbers) {
+        /* also for his home: a street is hardly ever where somebody lives */
+        emit numbersRequested(*row->place);
+        return;
+    }
     const std::optional<QPoint> point = point_of(row->place->position);
     if (!point || isChosen(*row->place, *point)) return;
     if (row->place->kind == FoundPlace::Kind::Coordinates)

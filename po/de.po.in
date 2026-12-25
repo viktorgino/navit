@@ -2905,6 +2905,29 @@ msgstr "Keine Nummer %1"
 msgid "Approximate"
 msgstr "Ungefähr"
 
+#. The page with the house numbers of a street, see SearchNumbers.qml
+msgid "Middle of the street"
+msgstr "Mitte der Straße"
+
+#. %1 is a house number
+msgid "%1 isn't in the map"
+msgstr "%1 ist nicht in der Karte"
+
+msgid "Some house numbers can be missing"
+msgstr "Es können Hausnummern fehlen"
+
+#. The closest house number, but its position is only estimated
+msgid "Near %1 (approximate)"
+msgstr "Nahe %1 (ungefähr)"
+
+#. For a street
+msgid "No house numbers in the map"
+msgstr "Keine Hausnummern in der Karte"
+
+#. Opens the page with all of them
+msgid "House number..."
+msgstr "Hausnummer..."
+
 #. A typing error in the text was corrected
 msgid "Results for \"%1\""
 msgstr "Ergebnisse für „%1“"

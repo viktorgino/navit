@@ -9,7 +9,6 @@
 #include <QLocale>
 
 #include "core/countries.h"
-#include "core/place_search.h"
 #include "core/translations.h"
 
 QStringList names_of_region(const RegionPackage &package, const SearchWords &words) {
@@ -122,11 +121,13 @@ static std::vector<Map> sorted_by_distance(std::span<const Map> maps, const GeoC
     return ret;
 }
 
-PlaceResults TextSearch::find(
-    std::span<const Map> all_maps, const TextRequest &request, const std::atomic<bool> &canceled) {
+template <class Result, class Find>
+Result TextSearch::ask(
+    std::span<const Map> all_maps, const GeoCoord &center, std::chrono::milliseconds time_limit,
+    const std::atomic<bool> &canceled, Find find) {
     /* always in the same order, or the words would be loaded again when the vehicle crosses a border */
     const std::shared_ptr<const SearchWords> words = this->words(all_maps);
-    const std::vector<Map> maps = sorted_by_distance(all_maps, request.center);
+    const std::vector<Map> maps = sorted_by_distance(all_maps, center);
     m_vocabularies.keepOnly(maps);
     std::vector<SearchedMap> searched;
     for (const Map &map : maps) {
@@ -154,11 +155,27 @@ PlaceResults TextSearch::find(
     for (const SearchedMap &map : searched) {
         if (map.index->failed()) failed.push_back(map.index);
     }
-    const SearchStop stop(&canceled, SearchStop::Clock::now() + request.time_limit);
-    PlaceResults ret = find_places(request, searched, *words, stop);
+    const SearchStop stop(&canceled, SearchStop::Clock::now() + time_limit);
+    Result ret = find(searched, *words, stop);
     /* A disk was too slow before, and works now. The first questions had no answer from it, so this isn't complete. */
-    if (!std::ranges::all_of(failed, &PlaceIndex::failed)) ret = find_places(request, searched, *words, stop);
-    return canceled ? PlaceResults() : ret;
+    if (!std::ranges::all_of(failed, &PlaceIndex::failed)) ret = find(searched, *words, stop);
+    return canceled ? Result() : ret;
+}
+
+PlaceResults TextSearch::find(
+    std::span<const Map> maps, const TextRequest &request, const std::atomic<bool> &canceled) {
+    const auto find = [&](const auto &searched, const SearchWords &words, const SearchStop &stop) {
+        return find_places(request, searched, words, stop);
+    };
+    return ask<PlaceResults>(maps, request.center, request.time_limit, canceled, find);
+}
+
+StreetHouses TextSearch::findHouses(
+    std::span<const Map> maps, const StreetHousesRequest &request, const std::atomic<bool> &canceled) {
+    const auto find = [&](const auto &searched, const SearchWords &words, const SearchStop &stop) {
+        return find_street_houses(request, searched, words, stop);
+    };
+    return ask<StreetHouses>(maps, request.street.position, request.time_limit, canceled, find);
 }
 
 void TextSearch::prepare(std::span<const Map> maps, const std::atomic<bool> &canceled) {

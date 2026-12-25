@@ -50,6 +50,8 @@ inline constexpr double min_similarity_near_place = 0.5;
 inline constexpr double any_similarity = 0.01;
 /** The pieces of a street in a town are the same one if they are that close, in meters */
 inline constexpr double same_street_in_town = 1'000;
+/** They are the same one if they are that close, wherever it is */
+inline constexpr double same_street = 200;
 /** Each word more is another question when words are left out */
 inline constexpr qsizetype max_words_to_leave_out = 8;
 
@@ -57,8 +59,17 @@ inline constexpr qsizetype max_words_to_leave_out = 8;
 bool is_too_short(const QueryWords &query);
 
 /** @brief Whether a house has the number of the user, exactly or as one of several ones */
-enum class NumberFit { No, OneOfSeveral, Exact };
+enum class NumberFit {
+    No,
+    /** It is only between them: 30 is on the other side of the street than 29-31. As the result of a search that is
+     * good enough, the user sees the range before he chooses it. */
+    OtherSide,
+    OneOfSeveral,
+    Exact
+};
 NumberFit fit_of_number(const QString &number, const QString &typed);
+/** @brief The same for a number that is already in the form of normalised_house_number() */
+NumberFit fit_of_normalised_number(const QString &house, const QString &typed);
 
 /** @brief The words that are left if some of them are left out */
 struct PartOfWords {
@@ -72,6 +83,18 @@ PartOfWords part_of(const QueryWords &all, qsizetype begin, qsizetype end);
 QStringList names_of(const PlaceIndex::Row &row);
 /** @param index In names_of() */
 QString name_of(const PlaceIndex::Row &row, int index = 0);
+
+/** @return The words of the names of a street, also of both parts of "Y Stryd Fawr / Great Darkgate Street". They come
+ * from the map, so there can be any number of them: only the first ones count. */
+std::vector<QStringList> words_of_names(const QStringList &names);
+/** @brief Whether two names are the same, however they are abbreviated */
+bool is_same_name(const QStringList &a, const QStringList &b, const SearchWords &words);
+
+/** @brief Tells a place from others with the same name, like `Castle, Cardiff` */
+QString context_of(const QString &district, const QString &town, const QString &county);
+/** @brief Add everything that a row knows to a result. Its name, position and distance are already there. A house has
+ * the row of its street, and stays a house. */
+void describe_row(FoundPlace &place, const MapRow &found);
 
 /** @brief Finds places by their names, postcodes and house numbers. All parameters have to exist as long as this. */
 class PlaceFinder {
@@ -112,8 +135,7 @@ class PlaceFinder {
      * meant. If there is nothing close to it, the postcode itself is a better result. */
     static Candidates near(const std::optional<FoundPostcode> &postcode, const QueryReading &reading, Candidates found);
 
-    /** Whether two names are the same, however they are abbreviated */
-    bool isSameName(const QStringList &a, const QStringList &b) const;
+    bool isSameName(const QStringList &a, const QStringList &b) const { return is_same_name(a, b, m_words); }
 
     static void setHouse(FoundPlace &place, const PlaceIndex::House &house);
 

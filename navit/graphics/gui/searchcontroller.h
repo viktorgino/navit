@@ -6,6 +6,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "navitfavouritesmodel.h"
+#include "navithousesmodel.h"
 #include "navitpoimodel.h"
 #include "navitrecentsmodel.h"
 #include "navitresultsmodel.h"
@@ -25,6 +26,8 @@ class SearchController : public QObject {
     Q_PROPERTY(NavitFavouritesModel *favourites READ favourites CONSTANT)
     /** What is found for a text. It is only there for some maps, see NavitResultsModel::isAvailable(). */
     Q_PROPERTY(NavitResultsModel *results READ results CONSTANT)
+    /** The numbers of a street that is one of the #results, see NavitResultsModel::numbersRequested() */
+    Q_PROPERTY(NavitHousesModel *houses READ houses CONSTANT)
     /** The buttons for kinds of places */
     Q_PROPERTY(PlaceCategories *categories READ categories CONSTANT)
     /**
@@ -41,6 +44,7 @@ class SearchController : public QObject {
         m_recents.setChoice(&m_choice);
         m_favourites.setChoice(&m_choice);
         m_results.setChoice(&m_choice);
+        m_houses.setChoice(&m_choice);
         connect(&m_choice, &PlaceChoice::chosen, this, &SearchController::placeChosen);
     }
 
@@ -53,6 +57,7 @@ class SearchController : public QObject {
         m_recents.setNavit(navit);
         m_favourites.setNavit(navit);
         m_results.setNavit(navit);
+        m_houses.setNavit(navit);
         m_categories.setNavit(navit);
         emit navitChanged();
     }
@@ -62,6 +67,7 @@ class SearchController : public QObject {
     NavitRecentsModel *recents() { return &m_recents; }
     NavitFavouritesModel *favourites() { return &m_favourites; }
     NavitResultsModel *results() { return &m_results; }
+    NavitHousesModel *houses() { return &m_houses; }
     PlaceCategories *categories() { return &m_categories; }
     bool isChoosing() const { return m_choice.isActive(); }
     void setChoosing(bool choosing) {
@@ -82,6 +88,7 @@ class SearchController : public QObject {
         m_addresses.reset();
         m_pois.reset();
         m_results.reset();
+        m_houses.reset();
     }
 
    signals:
@@ -99,5 +106,6 @@ class SearchController : public QObject {
     NavitRecentsModel m_recents{this};
     NavitFavouritesModel m_favourites{this};
     NavitResultsModel m_results{this};
+    NavitHousesModel m_houses{this};
     PlaceCategories m_categories{this};
 };

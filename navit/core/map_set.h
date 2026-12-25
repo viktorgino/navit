@@ -147,6 +147,8 @@ class MapCollection {
     /** The names of the packages that the user wants to search, but whose part for that is damaged, missing or too old.
      * maps() doesn't have them. */
     QStringList regionsWithoutSearch() const;
+    /** @param distance Only the ones that are at most so far away from the center, in meters */
+    QStringList regionsWithoutSearch(const GeoCoord &center, double distance) const;
     /** What open() couldn't use of the packages, one text for the user for each of them */
     const QStringList &problems() const { return m_problems; }
 

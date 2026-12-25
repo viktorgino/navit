@@ -139,7 +139,8 @@ class NavitResultsModel : public QAbstractListModel {
     void searchCorrected();
 
     /* What the user does with a row. Nothing happens if there is no row with this id any more. */
-    /** Show the card of the place, or the list of the category. A driver gets the route at once. */
+    /** Show the card of the place, the house numbers of a street, or the list of the category. A driver gets the route
+     * at once. */
     void open(int id);
     /** Show the list of the #category, also if it has no row */
     void openCategory();
@@ -182,6 +183,8 @@ class NavitResultsModel : public QAbstractListModel {
      * @param place For PlaceController::describe()
      */
     void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
+    /** The user wants a street that has house numbers, so he can choose one first. See NavitHousesModel::open() */
+    void numbersRequested(const FoundPlace &street);
     /** There will be another destination or stop. This is the last moment to keep the ones that are there. */
     void aboutToNavigate();
     /**
