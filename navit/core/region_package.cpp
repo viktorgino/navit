@@ -516,6 +516,8 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     readNames(fields, package->names);
     package->languages = readCodes(fields, "languages", "[A-Za-z0-9-]{1,35}");
     package->countries = readCodes(fields, "countries", "[A-Z]{2}");
+    /* the most common one is the first. If it can't be used the next one would be wrong for most places. */
+    package->timezone = fields.value("timezones").toArray().first().toString();
     package->build = fields.integer("build", min_build, max_build);
     /* a value of a later version is like the one that promises less */
     package->complete = fields.text("edge", 40) == QLatin1String("complete");

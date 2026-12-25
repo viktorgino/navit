@@ -181,6 +181,53 @@ the other ones. What you search for is never in the log.
 
 Don't change the files of a package while Navit uses it. A new build belongs into a folder of its own.
 
+Opening hours
+~~~~~~~~~~~~~
+``search.sqlite`` can have two details about them: ``opening_hours`` is the text of OpenStreetMap, and ``hours`` is what
+the map compiler has made of it. Navit only calculates with ``hours``. The card of a place still shows the text, Navit
+can already read ``hours`` but doesn't show anything of it yet.
+
+.. code-block:: none
+
+  hours  = ( week | season ) *( "|" season ) [ "!" ]
+  season = MMDD "-" MMDD ":" [ week ]
+  week   = range *( "," range )
+  range  = minute "-" minute
+
+For example ``540-1020,1980-2460|1225-1226:!`` is Monday and Tuesday from 9:00 to 17:00, but closed on 25 and 26 December,
+and may be different on some other days.
+
+* The minutes count from Monday 0:00 in local time. The first one of a range is 0 to 10079, and the second one is later, by
+  at most a week (10080). So Sunday 22:00 to Monday 2:00 is ``9960-10200``, and ``0-10080`` is always open.
+* Ranges can have any order. If they touch or overlap they are one, also Sunday until 24:00 and Monday from 0:00.
+* A season is from the first to the last of its days, in each year. If the first one is later in the year, the turn of the
+  year is inside: ``1101-0229`` is November to February. 29 February is a day like the others, so a winter that ends on
+  ``0228`` doesn't have it.
+* **The last season that has a day counts**, and nothing of the ones before it. So the normal hours come first, then the
+  seasons, and then single days. Only the first one can be without a date, it is for the whole year.
+* A season without ranges is closed, and so is a day that isn't in any season. A place that is never open is ``0101-1231:``.
+* A range up to 24 hours belongs to the day on which it begins. If the season ends on 31 October, a bar still closes at 2:00
+  on 1 November. A longer range is cut at each midnight, so that a season can begin and end on any day of the week.
+* ``!`` means that something was left out, like public holidays or "by appointment". The hours may differ then.
+* There are only digits without zeros before them (but the dates always have four), and no spaces. At most 4000 letters, 50
+  seasons and 400 ranges in each. If anything is wrong, all of it counts as unknown.
+
+If ``hours`` is missing it isn't known whether the place is open. That is right for everything that can't be written like
+this: sunrise and sunset, "the first Monday of the month", Easter, a certain year, or an unknown end like ``17:00+``.
+
+The times are the ones of the first time zone in the manifest, also if you are in another one. If Navit doesn't know this
+zone, or there is none, it isn't known whether a place is open: the zone of the device is never used instead. **On Linux the
+time zones come from the package** ``tzdata`` **of the system** (``/usr/share/zoneinfo``), so it has to be installed, also on
+a small board.
+
+When the clocks go back, an hour comes twice. A bar that closes at 2:30 has closed when it is 2:30 for the first time. If the
+clocks go forward and there is no 2:30, it closes when they are changed.
+
+A board without a battery can start with a wrong clock. If the clock is before the date of ``build`` or more than 10 years
+after it, it isn't known whether a place is open.
+
+The code is in ``navit/core/opening_hours.h``.
+
 The manifest
 ~~~~~~~~~~~~
 It is a JSON file in UTF-8 with at most 1 MB and 16 levels. Navit reads these fields of it, and ignores all others:
@@ -196,6 +243,8 @@ Field                          Meaning
                                words for them. Can be left out.
 ``countries``                  Codes like ``["GB"]``, for the postcodes and because people write the country behind an
                                address. Can be left out.
+``timezones``                  Names of time zones like ``["Europe/London"]``. The first one is used for the opening hours of
+                               all places, see `Opening hours`_. Can be left out.
 ``build``                      The date of the data and two more digits, like ``2026110101``
 ``min_navit``                  The oldest version of Navit that can use it, like ``0.6.0``
 ``edge``                       ``complete`` or ``cut``, see above
