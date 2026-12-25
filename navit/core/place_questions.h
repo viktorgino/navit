@@ -97,15 +97,22 @@ class PlaceQuestions {
     const MapRows &nearest(const PlaceIndex::Nearest &query);
     const MapRows &streetsAround(const GeoCoord &center, double distance);
 
+    struct StreetRows {
+        MapRows rows; /**< Also what several maps have. The ones of the closest map are the first. */
+        /** `false` if there are more of them nearby than an index returns */
+        bool is_complete = true;
+    };
     /**
      * @brief Find all rows of a street that somebody has chosen
      *
      * @param center The middle of the street. Only the maps that are at most `distance` meters away from it are asked.
      * @param town In its map all streets of this town are found, wherever they are. Can be empty.
-     * @return Every row with the words that is around there, also what several maps have. The ones of the closest map
-     * are the first.
+     * @return Every row with the words that is around there. In a big town that can be too many: each Road in Cardiff
+     * has the words of its Cardiff Road.
      */
-    MapRows streets(const PlaceQuestion &question, const GeoCoord &center, double distance, const PlaceRef &town);
+    StreetRows streets(const PlaceQuestion &question, const GeoCoord &center, double distance, const PlaceRef &town);
+    /** @brief Find all streets with a house around a position, whatever their names are */
+    StreetRows streetsWithHouses(const GeoCoord &center, double distance);
 
     struct House {
         std::size_t street = 0; /**< Its number in the list */

@@ -19,11 +19,17 @@
  * @brief All house numbers of a street that was found, and which of them the user means
  */
 
+/** No street goes on so far on the other side of a border, in meters */
+inline constexpr double max_distance_of_map = 5'000;
+
 /** @brief The street that somebody wants to see the numbers of */
 struct StreetHousesRequest {
     /** One of the results of find_places(). If its map isn't there any more, the same street is looked for in the
      * others by its name and position. */
     FoundPlace street;
+    /** The regions nearby whose maps can't even be asked, see MapCollection::regionsWithoutSearch() and
+     * #max_distance_of_map */
+    QStringList failed_regions = {};
     /** With the time to open the files on a slow disk */
     std::chrono::milliseconds time_limit{3000};
 };
@@ -55,8 +61,8 @@ struct StreetHouses {
     std::vector<FoundPlace> streets;
     /** Whether a map has the street. If not, nobody knows anything about its #houses. */
     bool is_known = false;
-    /** `false` if something can be missing, because a map #failed or there was no time. Then a number that isn't in the
-     * list can be there nevertheless. */
+    /** `false` if something can be missing: a map #failed, there was no time, there are too many streets around, or no
+     * map has the street. Then a number that isn't in the list can be there nevertheless. */
     bool is_complete = false;
     QStringList failed; /**< The regions nearby that can't be read (now) */
 
@@ -75,6 +81,10 @@ struct StreetHouses {
  *
  * What is there twice, because it is in two rows or two maps, or because a building and its entrance have the same
  * number, is there once. A house that the map really has is better than an estimated one.
+ *
+ * The other rows need the name that the user has chosen, or the one on the signs of his street. Another name isn't
+ * enough: streets that are beside each other can share one, for example the older name of both. If a row only has the
+ * name in another language on its signs, its houses keep that one.
  *
  * It reads from the disk, see SearchService::findHouses().
  */

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -25,12 +26,12 @@ using House = StreetHouses::House;
 constexpr double max_gap = 300;
 /** A building and its entrance, or two maps that have the same house */
 constexpr double same_house = 50;
+/** The same if they have different postcodes, then one of these is an error */
+constexpr double same_house_with_other_postcode = 15;
 /** An estimated number can be so far away from the real house */
 constexpr double same_estimated_house = 300;
 /** The same house in two maps is at the same position, but they round it */
 constexpr double same_position = 5;
-/** No street goes on so far on the other side of a border */
-constexpr double max_distance_of_map = 5'000;
 
 /** To find out how close two rows are. Even the longest street doesn't need more. */
 constexpr std::size_t max_points = 500;
@@ -73,98 +74,162 @@ struct Piece {
     std::vector<QStringList> names = {};
     std::vector<PlaceIndex::House> houses = {};
     std::vector<GeoCoord> points = {}; /**< Where it is: its middle, and some of the houses */
+    bool is_from_user = false;         /**< No search has found it, so only what is in the result is known */
 };
 
 /** @brief Finds the rows of one street, see find_street_houses() */
 class StreetPieces {
    public:
-    StreetPieces(const FoundPlace &street, const SearchWords &words, PlaceQuestions &questions)
-        : m_street(street), m_words(words), m_questions(questions) {}
+    StreetPieces(
+        const FoundPlace &street, std::span<const SearchedMap> maps, const SearchWords &words,
+        PlaceQuestions &questions)
+        : m_street(street),
+          m_words(words),
+          m_questions(questions),
+          m_names(names_of_street(signsOfUser())),
+          m_own_names(m_names) {
+        const auto own = std::ranges::find(maps, street.ref.map, &SearchedMap::map);
+        if (street.ref && own != maps.end()) m_own_map = &*own;
+    }
 
     /** @return The rows of the street, its own one is the first. Empty if no map has it. */
     std::vector<Piece> find() {
-        findRows();
-        readHouses();
-        const auto own = std::ranges::find_if(m_pieces, [&](const Piece &piece) { return isOwn(piece.found); });
-        std::vector<Piece> ret;
-        if (own != m_pieces.end()) {
+        std::vector<Piece> ret, others;
+        std::vector<Piece> found = findByName();
+        const auto own = std::ranges::find_if(found, [&](const Piece &piece) { return isOwn(piece.found); });
+        if (own != found.end()) {
             ret.push_back(std::move(*own));
-            m_pieces.erase(own);
+            found.erase(own);
         }
         else {
             ret.push_back(streetOfUser());
         }
+        readHouses(ret);
         for (std::size_t i = 0; i < ret.size(); i++) {
-            for (auto other = m_pieces.begin(); other != m_pieces.end();) {
+            if (m_has_too_many) findAround(ret[i], found);
+            std::erase_if(found, [&](const Piece &piece) { return !hasRightName(piece); });
+            readHouses(found);
+            std::ranges::move(found, std::back_inserter(others));
+            found.clear();
+            for (auto other = others.begin(); other != others.end();) {
                 if (m_questions.stop().isDue()) break;
                 if (!isSameStreet(ret[i], *other)) {
                     ++other;
                     continue;
                 }
                 ret.push_back(std::move(*other));
-                other = m_pieces.erase(other);
+                other = others.erase(other);
             }
         }
-        if (!ret.front().found.map) ret.erase(ret.begin());
+        const Piece &first = ret.front();
+        if (!first.found.map || (first.is_from_user && first.found.map->index->failed())) ret.erase(ret.begin());
         return ret;
     }
+    /** @return Whether there can't be other pieces, unless a map has failed or there was no time */
+    bool isComplete() const { return m_is_complete; }
 
    private:
     const FoundPlace &m_street;
     const SearchWords &m_words;
     PlaceQuestions &m_questions;
-    std::vector<Piece> m_pieces;
+    const SearchedMap *m_own_map = nullptr;
+    const std::vector<QStringList> m_names; /**< What the user sees: the chosen one, and the one on the signs */
+    std::vector<QStringList> m_own_names;   /**< All that the map has for his row, if it was found */
+    std::set<std::pair<const SearchedMap *, qint64>> m_known; /**< What was found already */
+    bool m_has_too_many = false;                              /**< The search for the name had a limit */
+    bool m_is_complete = true;
 
-    bool isOwn(const MapRow &found) const {
-        return m_street.ref && found.map->map == m_street.ref.map && found.row.id == m_street.ref.row;
+    bool isOwn(const MapRow &found) const { return found.map == m_own_map && found.row.id == m_street.ref.row; }
+
+    /** The one on the signs is the first */
+    QStringList signsOfUser() const {
+        return m_street.other_name.isEmpty() ? QStringList{m_street.name}
+                                             : QStringList{m_street.other_name, m_street.name};
     }
 
+    /** If its map is still there the houses can be read, whatever a search for the name finds */
     Piece streetOfUser() const {
-        const QStringList names = {m_street.name, m_street.other_name};
-        Piece ret{.names = names_of_street(names), .points = {m_street.position}};
-        ret.found.row.names = names;
+        Piece ret{.names = m_names, .points = {m_street.position}, .is_from_user = true};
+        ret.found.map = m_own_map;
+        ret.found.row.id = m_street.ref.row;
+        ret.found.row.type = PlaceIndex::Type::Street;
+        ret.found.row.names = signsOfUser();
         ret.found.row.town = m_street.address.town;
+        ret.found.row.town_id = m_street.town_row;
         ret.found.row.position = m_street.position;
+        ret.found.row.has_numbers = m_own_map != nullptr;
         return ret;
     }
 
-    bool hasName(const Piece &piece, const QStringList &name) const {
+    bool contains(const std::vector<QStringList> &names, const QStringList &name) const {
+        return std::ranges::any_of(names, [&](const QStringList &one) { return is_same_name(one, name, m_words); });
+    }
+
+    /** Streets beside each other can share an old name or one in another language, but they are different ones. So it
+     * has to have a name that the user sees, or its signs only have another name of his street. */
+    bool hasRightName(const Piece &piece) const {
+        if (std::ranges::any_of(m_names, [&](const QStringList &name) { return contains(piece.names, name); }))
+            return true;
+        const QStringList &names = piece.found.row.names;
         return std::ranges::any_of(
-            piece.names, [&](const QStringList &one) { return is_same_name(one, name, m_words); });
+            names_of_street(names.first(std::min<qsizetype>(names.size(), 1))),
+            [&](const QStringList &sign) { return contains(m_own_names, sign); });
+    }
+
+    void addOwnNames(const std::vector<QStringList> &names) {
+        for (const QStringList &name : names) {
+            if (std::ranges::find(m_own_names, name) == m_own_names.end()) m_own_names.push_back(name);
+        }
     }
 
     /** Each name of the street is another question, a piece of it can have only one of them */
-    void findRows() {
-        std::vector<QStringList> names;
-        const auto add = [&](const std::vector<QStringList> &others) {
-            for (const QStringList &name : others) {
-                if (!name.isEmpty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
-            }
-        };
-        add(streetOfUser().names);
+    std::vector<Piece> findByName() {
+        std::vector<Piece> ret;
         const PlaceRef town{.map = m_street.ref.map, .row = m_street.town_row};
-        for (std::size_t i = 0; i < std::min(names.size(), max_questions); i++) {
-            const QStringList name = names[i];
+        for (std::size_t i = 0; i < std::min(m_own_names.size(), max_questions); i++) {
+            const QStringList name = m_own_names[i];
             const PlaceQuestion question = to_question({.words = name}, m_words, true);
-            for (MapRow &found : m_questions.streets(question, m_street.position, max_distance_of_map, town)) {
-                Piece piece{.names = names_of_street(found.row.names)};
-                if (!hasName(piece, name)) continue;
-                const bool is_known = std::ranges::any_of(m_pieces, [&](const Piece &other) {
-                    return other.found.map == found.map && other.found.row.id == found.row.id;
-                });
-                if (is_known) continue;
-                if (isOwn(found)) add(piece.names);
-                piece.found = std::move(found);
-                m_pieces.push_back(std::move(piece));
+            PlaceQuestions::StreetRows found =
+                m_questions.streets(question, m_street.position, max_distance_of_map, town);
+            if (!found.is_complete) m_has_too_many = true;
+            for (MapRow &row : found.rows) {
+                Piece piece{.names = names_of_street(row.row.names)};
+                if (!contains(piece.names, name) || !m_known.emplace(row.map, row.row.id).second) continue;
+                if (isOwn(row)) addOwnNames(piece.names);
+                piece.found = std::move(row);
+                ret.push_back(std::move(piece));
+            }
+        }
+        return ret;
+    }
+
+    /** @brief The same if too many streets have the words of the name: all streets with houses beside a piece are read
+     * @param ret Gets the ones that aren't known yet, with any name */
+    void findAround(Piece &piece, std::vector<Piece> &ret) {
+        const GeoCoord center = piece.found.row.position;
+        double distance = same_street_in_town;
+        for (const GeoCoord &point : piece.points) distance = std::max(distance, meters_between(center, point));
+        PlaceQuestions::StreetRows found = m_questions.streetsWithHouses(center, distance + max_gap);
+        if (!found.is_complete) m_is_complete = false;
+        for (MapRow &row : found.rows) {
+            const std::vector<QStringList> names = names_of_street(row.row.names);
+            if (piece.is_from_user && isOwn(row)) {
+                addOwnNames(names);
+                piece.names = names;
+                piece.found = std::move(row);
+                piece.is_from_user = false;
+            }
+            else if (!isOwn(row) && m_known.emplace(row.map, row.row.id).second) {
+                ret.push_back({.found = std::move(row), .names = names});
             }
         }
     }
 
     /** Only of the rows that can belong to the street: there is a High Street in each town */
-    void readHouses() {
+    void readHouses(std::vector<Piece> &all) {
         std::vector<const MapRow *> rows;
         std::vector<Piece *> pieces;
-        for (Piece &piece : m_pieces) {
+        for (Piece &piece : all) {
             const PlaceIndex::Row &row = piece.found.row;
             const bool is_in_town = !row.town.isEmpty() && row.town == m_street.address.town;
             piece.points = {row.position};
@@ -182,7 +247,6 @@ class StreetPieces {
     }
 
     bool isSameStreet(const Piece &a, const Piece &b) const {
-        if (std::ranges::none_of(a.names, [&](const QStringList &name) { return hasName(b, name); })) return false;
         const PlaceIndex::Row &row = a.found.row, &other = b.found.row;
         const double distance = meters_between(row.position, other.position);
         /* the same in the list of the results, where only one of them is shown */
@@ -303,7 +367,8 @@ StreetHouses find_street_houses(
     const StreetHousesRequest &request, std::span<const SearchedMap> maps, const SearchWords &words,
     const SearchStop &stop) {
     PlaceQuestions questions(maps, stop);
-    const std::vector<Piece> pieces = StreetPieces(request.street, words, questions).find();
+    StreetPieces finder(request.street, maps, words, questions);
+    const std::vector<Piece> pieces = finder.find();
     StreetHouses ret;
     ret.is_known = !pieces.empty();
 
@@ -313,12 +378,22 @@ StreetHouses find_street_houses(
         std::tuple<bool, bool, std::size_t> rank;
     };
     std::vector<Candidate> found;
+    const std::vector<QStringList> chosen = words_of_names({request.street.name});
+    const auto isChosen = [&](const QStringList &name) {
+        return std::ranges::any_of(chosen, [&](const QStringList &one) { return is_same_name(one, name, words); });
+    };
     for (const Piece &piece : pieces) {
-        /* all of them have the name that the user has chosen */
         FoundPlace &street = ret.streets.emplace_back();
-        street.name = request.street.name;
-        street.position = piece.found.row.position;
-        describe_row(street, piece.found);
+        if (piece.is_from_user) {
+            street = request.street;
+        }
+        else {
+            /* the one that the user has chosen, if it is a name of this piece: the address has to exist */
+            const QStringList &names = piece.found.row.names;
+            street.name = std::ranges::any_of(words_of_names(names), isChosen) ? request.street.name : names.value(0);
+            street.position = piece.found.row.position;
+            describe_row(street, piece.found);
+        }
         const std::size_t number = ret.streets.size() - 1;
         for (const PlaceIndex::House &one : piece.houses) {
             if (questions.stop().isDue()) break;
@@ -343,13 +418,18 @@ StreetHouses find_street_houses(
         const QString key = found[i].house.key;
         for (; i < found.size() && found[i].house.key == key && !questions.stop().isDue(); i++) {
             House &house = found[i].house;
-            const double limit = house.estimated ? same_estimated_house : same_house;
+            const auto isSame = [&](const House &other) {
+                const bool has_other_postcode =
+                    !house.postcode.isEmpty() && !other.postcode.isEmpty() && house.postcode != other.postcode;
+                const double limit = house.estimated      ? same_estimated_house
+                                     : has_other_postcode ? same_house_with_other_postcode
+                                                          : same_house;
+                return meters_between(other.position, house.position) <= limit;
+            };
             /* the last ones are enough, no street has so many houses with the same number */
             constexpr std::size_t max_compared = 20;
             const std::size_t count = std::min(ret.houses.size() - first, max_compared);
-            const bool is_there = std::any_of(
-                ret.houses.end() - std::ptrdiff_t(count), ret.houses.end(),
-                [&](const House &other) { return meters_between(other.position, house.position) <= limit; });
+            const bool is_there = std::any_of(ret.houses.end() - std::ptrdiff_t(count), ret.houses.end(), isSame);
             if (!is_there) ret.houses.push_back(std::move(house));
         }
         const std::span same(ret.houses.begin() + std::ptrdiff_t(first), ret.houses.end());
@@ -371,7 +451,8 @@ StreetHouses find_street_houses(
     }
 
     questions.rateMaps();
-    ret.is_complete = !questions.stop().isDue();
+    ret.failed = request.failed_regions;
+    ret.is_complete = ret.is_known && ret.failed.isEmpty() && finder.isComplete() && !questions.stop().isDue();
     for (const SearchedMap &map : maps) {
         if (map.distanceTo(request.street.position) > max_distance_of_map) continue;
         const bool has_failed = map.index->failed() || questions.isLeftOut(map);

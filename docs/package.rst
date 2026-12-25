@@ -50,11 +50,14 @@ Entries like "13 & 15", "1 to 8" or "51-49" are understood as well.
   numbers are even or odd as well. 30 isn't one of the houses with 29-31, that is the other side. The position of a number
   with a ``~`` is only estimated from its neighbours, and its card says "Approximate".
 * The numbers come from all parts of the street in this town, and also from another package if the street goes over the
-  border. If two houses have the same number, their postcode or district is below it.
+  border. What has another name on its signs is another street, also if both share an older name. If two houses have the same
+  number, their postcode or district is below it.
 * The arrow beside the street goes to its middle without asking for a number, and so does "Middle of the street" on the page.
 * While driving there is no such page, every tap shows the route.
 
 The card of a street without house numbers says "No house numbers in the map", but only if all maps nearby could be read.
+On the page it is the same: if a package nearby can't be searched, or if too many streets are around, it says that numbers can
+be missing.
 
 **Several packages are searched together**, and their results are in one list with the best ones first:
 

@@ -8,6 +8,7 @@
 #include <array>
 #include <random>
 
+#include <QSet>
 #include <QTest>
 
 #include "core/house_numbers.h"
@@ -375,6 +376,71 @@ class TestStreetHouses : public QObject {
         }
     }
 
+    /** All roads of Westport have the words of Westport Road, and an index only returns some of them */
+    void townInTheName() {
+        Region region;
+        const qint64 town = region.town("Westport");
+        for (int i = 0; i < 600; i++)
+            region.street(town, {}, {QStringLiteral("Garden Road %1").arg(i)}, at(10'000 + i), {});
+        const auto row = region.street(
+            town, "Castle", {"Westport Road", "Heol Porth Gorllewin"}, at(150), row_of_houses(1, 30, 1, 0));
+        region.street(town, "Harbour", {"Westport Rd"}, at(1'000), row_of_houses(31, 100, 1, 0));
+        /* further away, but beside the last house of the second one */
+        region.street(town, "Hill", {"Heol Porth Gorllewin"}, at(2'100), row_of_houses(110, 120, 1, 0));
+        region.street(town, "Hill", {"Eastport Road"}, at(200), row_of_houses(501, 502, 1, 0));
+        region.street(town, "Hill", {"Westport Road"}, at(5'000), row_of_houses(1, 9, 1, 5'000));
+        for (MemoryPlaceIndex::Entry &entry : region.index.entries) entry.row.context = {"Westport"};
+        const auto &entries = region.index.entries;
+        for (const auto &one : {row, entries[602].row}) {
+            const StreetHouses found = find(region, one);
+            QVERIFY(found.is_known && found.is_complete);
+            QCOMPARE(found.streets.at(0).ref.row, one.id);
+            QCOMPARE(found.streets[0].address.district, one.district);
+            /* only the first one tells that the third one is the same street in another language */
+            QCOMPARE(found.houses.size(), one.names.size() == 2 ? 111u : 100u);
+            QCOMPARE(found.placeOf(found.houses[0]).name, one.names.front());
+        }
+        /* and there are too many streets around it. What the user has chosen is there nevertheless. */
+        region.index.most_around = 0;
+        const StreetHouses found = find(region, row);
+        QVERIFY(found.is_known && !found.is_complete);
+        QCOMPARE(found.houses.size(), 30u);
+        const FoundPlace place = found.placeOf(found.houses[0]);
+        QCOMPARE(place.name, "Westport Road");
+        QCOMPARE(place.address.house_number, "1");
+        QCOMPARE(place.address.district, "Castle");
+        QCOMPARE(place.kind, FoundPlace::Kind::House);
+    }
+
+    /** Two different streets beside each other had one name before, and the map still has it for both */
+    void differentStreetsWithASharedName() {
+        Region region;
+        const qint64 town = region.town("Westport");
+        const auto docks =
+            region.street(town, {}, {"Docks Way", "Cilgant y Maes"}, at(0), {{.number = "2", .position = at(20)}});
+        const auto crescent =
+            region.street(town, {}, {"Field Crescent", "Cilgant y Maes"}, at(100), row_of_houses(1, 50, 1, 0));
+        const auto sign = region.street(town, {}, {"Cilgant y Maes"}, at(150), {{.number = "60", .position = at(150)}});
+        const auto names = [](const StreetHouses &found) {
+            QSet<QString> ret;
+            for (const House &house : found.houses) ret += found.placeOf(house).name;
+            return ret;
+        };
+        StreetHouses found = find(region, docks);
+        QCOMPARE(numbers(found), (QStringList{"2", "60"}));
+        /* This piece only has the other name on its signs, so there is no "Docks Way 60" */
+        QCOMPARE(found.placeOf(found.houses[0]).name, "Docks Way");
+        QCOMPARE(found.placeOf(found.houses[1]).name, "Cilgant y Maes");
+        found = find(region, crescent);
+        QCOMPARE(found.houses.size(), 51u);
+        QCOMPARE(names(found), (QSet<QString>{"Field Crescent", "Cilgant y Maes"}));
+        /* who has typed the name of both gets both, each house has an address that exists */
+        found = find(region, sign);
+        QCOMPARE(found.houses.size(), 51u);
+        QCOMPARE(names(found), QSet<QString>{"Cilgant y Maes"});
+        QCOMPARE(found.placeOf(found.houses[0]).other_name, "Field Crescent");
+    }
+
     /** One street after the other along a main road, each one has its own numbers */
     void numberOfTheRoad() {
         Region region;
@@ -464,6 +530,24 @@ class TestStreetHouses : public QObject {
         QCOMPARE(found.placeOf(found.houses[4]).address.district, "Harbour");
     }
 
+    /** Several rows of houses in a village only have the name of one street. The postcodes tell them apart, but an
+     * error in the map isn't another house. */
+    void sameNumberWithOtherPostcodes() {
+        Region region;
+        const auto row = region.street(
+            region.town("Westport"), {}, {"High Street"}, at(0),
+            {{.number = "1", .position = at(0), .postcode = "WP1 1AA"},
+             {.number = "1", .position = at(40), .postcode = "WP1 1AB"},
+             {.number = "1", .position = at(80)},
+             {.number = "2", .position = at(0), .postcode = "WP1 1AA"},
+             {.number = "2", .position = at(40), .postcode = "WP1 1AA"},
+             {.number = "3", .position = at(0), .postcode = "WP1 1AA"},
+             {.number = "3", .position = at(10), .postcode = "WP1 1AB"}});
+        QStringList texts;
+        for (const House &house : find(region, row).houses) texts += house.number + ' ' + house.hint;
+        QCOMPARE(texts, (QStringList{"1 WP1 1AA", "1 WP1 1AB", "2 ", "3 "}));
+    }
+
     /** Each package has the houses on its side, and some that both have */
     void overTheBorder() {
         Region west, east;
@@ -502,7 +586,7 @@ class TestStreetHouses : public QObject {
         /* one of them is gone, but the user still looks at its street */
         StreetHouses found = find(west.found(west_row), {&maps[1], 1});
         QCOMPARE(maps[1].name, "Eastland");
-        QVERIFY(!found.is_known);
+        QVERIFY(!found.is_known && !found.is_complete);
         QCOMPARE(found.houses.size(), 0u);
         /* a new version of the map, with other ids */
         Region next;
@@ -566,6 +650,13 @@ class TestStreetHouses : public QObject {
         QCOMPARE(found.houses.size(), 9u);
         QVERIFY(!found.is_complete);
         QCOMPARE(found.failed, QStringList{"Brokenland"});
+        /* that one can't even be opened */
+        const SearchedMap map = region.map();
+        StreetHousesRequest request{.street = region.found(row), .failed_regions = {"Nowhere"}};
+        found = find_street_houses(request, {&map, 1}, m_words, {});
+        QCOMPARE(found.houses.size(), 9u);
+        QVERIFY(found.is_known && !found.is_complete);
+        QCOMPARE(found.failed, QStringList{"Nowhere"});
         /* one that is far away has nothing to do with the street */
         other.setArea(40'000, 90'000);
         maps[1] = other.map();

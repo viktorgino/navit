@@ -28,6 +28,7 @@ class MemoryPlaceIndex : public PlaceIndex {
     std::vector<Entry> entries;
     std::map<QString, Postcode> postcodes; /**< By their code */
     std::atomic<bool> is_broken = false;   /**< Nothing can be read any more */
+    std::size_t most_around = 1000;        /**< The limit of streetsAround() */
     /** Is called before each question of a search, for example to count them or to cancel */
     std::function<void()> asked = [] {};
 
@@ -81,7 +82,7 @@ class MemoryPlaceIndex : public PlaceIndex {
 
     Rows streetsAround(const GeoCoord &center, double max_distance, const SearchStop &stop) const override {
         asked();
-        return collect(entries.size(), stop, [&](const Entry &entry) {
+        return collect(most_around, stop, [&](const Entry &entry) {
             return std::ranges::any_of(
                 entry.houses, [&](const House &house) { return distance(center, house.position) <= max_distance; });
         });
