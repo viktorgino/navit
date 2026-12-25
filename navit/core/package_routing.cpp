@@ -4,10 +4,13 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "NavitRoutingPlugin.h"
 #include "core/geometry.h"
+#include "core/known_routes.h"
 #include "core/region_package.h"
 #include "core/street_flags.h"
 #include "core/translations.h"
@@ -251,7 +254,7 @@ bool has_other_side(ItemType type, int flags) {
            (type == type_street_n_lanes && (flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0);
 }
 
-/** The conditions of a route, for the data */
+/** Calculates routes between the same places, all of them have the same conditions. Never changes. */
 class PackageTrip {
    public:
     PackageTrip(Map map, RouteRequest request) : m_map(std::move(map)), m_request(std::move(request)) {
@@ -260,8 +263,23 @@ class PackageTrip {
         findStart();
     }
 
+    const RouteRequest &request() const { return m_request; }
+
+    /** @brief The costs for a route that stays on a known one if it isn't much worse, see RouteAlternatives::stayOn()
+     */
+    RoutingQuery::ExtraCosts stayOn(const RouteResult &route, int percent) const {
+        RoutingQuery::ExtraCosts ret;
+        for (const RouteSegment &segment : route.segments) {
+            /* it may be one of other maps */
+            if (segment.item.map == m_map.routing()->streets()->id())
+                ret.streets.push_back({.street = {.street = {segment.item.id_hi, segment.item.id_lo}}});
+        }
+        if (!ret.streets.empty()) ret.others = percent;
+        return ret;
+    }
+
     /** @return With the status `NotFound` if there is no route or if it was canceled */
-    RouteResult calculate(const std::atomic<bool> *canceled) const {
+    RouteResult calculate(RoutingQuery::ExtraCosts extra, const std::atomic<bool> *canceled) const {
         RouteResult route;
         route.maps = {m_map};
         route.pro = m_request.pro;
@@ -272,7 +290,9 @@ class PackageTrip {
         if (m_request.waypoints.empty()) return route;
 
         NavitRoutingData &data = *m_map.routing();
-        const RoutingAnswer answer = data.calculate(m_query, canceled);
+        RoutingQuery query = m_query;
+        query.extra = std::move(extra);
+        const RoutingAnswer answer = data.calculate(query, canceled);
         if (answer.status == RoutingAnswer::Status::Canceled) return route;
         if (answer.status != RoutingAnswer::Status::Done) {
             route.error = answer.error;
@@ -347,6 +367,73 @@ class PackageTrip {
             m_query.starts.push_back(
                 {{id, direction}, turns ? kTurnAround + m_request.profile.turn_around_penalty / 10. : 0});
         }
+    }
+};
+
+/** Finds other ways to the destination in the same way as RouteAlternatives does on our own maps */
+class MorePackageRoutes : public RoutingBackend::MoreRoutes {
+   public:
+    /** @param isBest There is no better one than `first`, so it needn't be searched for */
+    MorePackageRoutes(std::shared_ptr<const PackageTrip> trip, const RouteResult &first, bool isBest)
+        : m_trip(std::move(trip)), m_known(m_trip->request().options.avoid, describe(first)) {
+        for (const RouteSegment &segment : first.segments) m_first.insert(segment.item);
+        if (isBest) makeExpensive(m_first);
+    }
+
+    std::optional<RouteResult> next(const std::atomic<bool> *canceled) override {
+        while (m_attempts < KnownRoutes::max_attempts) {
+            ++m_attempts;
+            RoutingQuery::ExtraCosts extra;
+            for (const auto &[street, percent] : m_percents)
+                extra.streets.push_back({.street = {.street = {street.id_hi, street.id_lo}}, .percent = percent});
+            if (!m_percents.empty()) extra.leaving = static_cast<double>(m_known.leaving()) / 10;
+            RouteResult route = m_trip->calculate(std::move(extra), canceled);
+            if (route.status != RouteStatus::Done) return std::nullopt;
+
+            const RouteWay way = describe(route);
+            const bool isUseful = m_known.isUseful(way);
+            if (m_percents.empty()) makeExpensive(m_first);
+            Streets streets;
+            for (const RouteSegment &segment : route.segments) streets.insert(segment.item);
+            makeExpensive(streets);
+            if (!isUseful) continue;
+            m_known.add(way);
+            return route;
+        }
+        return std::nullopt;
+    }
+
+   private:
+    using Streets = std::unordered_set<ItemRef, ItemRefHash>;
+
+    std::shared_ptr<const PackageTrip> m_trip;
+    KnownRoutes m_known;
+    Streets m_first;
+    std::unordered_map<ItemRef, int, ItemRefHash> m_percents; /**< How much more expensive the streets are now */
+    int m_attempts = 0;
+
+    static RouteWay describe(const RouteResult &route) {
+        const auto join = [](int high, int low) {
+            return static_cast<uint64_t>(static_cast<uint32_t>(high)) << 32 | static_cast<uint32_t>(low);
+        };
+        RouteWay ret{
+            .length = route.totalDistance, .time = route.totalTime, .cost = route.cost, .roads = route.roadLengths};
+        ret.parts.reserve(route.segments.size());
+        for (const RouteSegment &segment : route.segments) {
+            /* streets that meet have the same coordinates there */
+            const Point2i &end = segment.coords.back();
+            ret.parts.push_back(
+                {.street = join(segment.item.id_hi, segment.item.id_lo),
+                 .end = join(end.x, end.y),
+                 .leg = segment.legIndex,
+                 .length = segment.length,
+                 .cost = segment.routeCost});
+        }
+        return ret;
+    }
+
+    void makeExpensive(const Streets &streets) {
+        for (const ItemRef &street : streets) m_percents[street] += KnownRoutes::used;
     }
 };
 
@@ -456,6 +543,11 @@ QString PackageRouting::whyNoRoute(
 RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::atomic<bool> *canceled) {
     Answer ret;
     ret.kept = std::make_shared<const NothingKept>();
-    ret.route = PackageTrip(m_map, task.request).calculate(canceled);
+    auto trip = std::make_shared<const PackageTrip>(m_map, task.request);
+    RoutingQuery::ExtraCosts extra;
+    if (task.chosen) extra = trip->stayOn(*task.chosen, task.stay);
+    ret.route = trip->calculate(std::move(extra), canceled);
+    if (task.wantsMore && ret.route.status == RouteStatus::Done)
+        ret.more = std::make_shared<MorePackageRoutes>(std::move(trip), ret.route, !task.chosen);
     return ret;
 }

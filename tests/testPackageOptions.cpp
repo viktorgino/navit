@@ -1,18 +1,26 @@
+#include <QDir>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <memory>
+#include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "NavitRoutingPlugin.h"
 #include "config_loader.h"
 #include "core/geometry.h"
+#include "core/known_routes.h"
 #include "core/map_set.h"
 #include "core/package_routing.h"
 #include "core/plugin_registry.h"
 #include "core/route_options.h"
+#include "core/router.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "package_folder.h"
@@ -40,7 +48,7 @@ RoadKinds unwanted(const RouteResult &route) { return route.roadLengths.kinds() 
 
 }  // namespace
 
-/** What a driver wants to avoid, on the data of a map package */
+/** What a driver wants to avoid, and the other routes to choose from, on the data of a map package */
 class TestPackageOptions : public QObject {
     Q_OBJECT
 
@@ -66,6 +74,32 @@ class TestPackageOptions : public QObject {
     RouteResult calculate(const RouteRequest &request) const {
         return PackageRouting(m_choices).calculate({.request = request}, nullptr).route;
     }
+    /** All that the backend finds, the first one is the best */
+    std::vector<RouteResult> calculateAll(const RouteRequest &request) const {
+        PackageRouting routing(m_choices);
+        RoutingBackend::Answer answer = routing.calculate({.request = request, .wantsMore = true}, nullptr);
+        std::vector<RouteResult> ret{answer.route};
+        while (answer.more) {
+            std::optional<RouteResult> next = answer.more->next(nullptr);
+            if (!next) break;
+            ret.push_back(std::move(*next));
+        }
+        return ret;
+    }
+
+    void use(Router &router, const MapCollection &maps, int alternatives = 2) const {
+        router.setAlternatives(alternatives);
+        router.setMaps(maps, PackageRouting::of(maps));
+        router.setProfile(&m_car);
+        router.setPosition(at(west), projection_mg);
+    }
+
+    static std::vector<QStringList> routesOf(const Router &router) {
+        std::vector<QStringList> ret;
+        for (const auto &route : router.routes()) ret.push_back(names(*route));
+        return ret;
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid() && MapFixture::init());
@@ -143,6 +177,13 @@ class TestPackageOptions : public QObject {
         QCOMPARE(unwanted_ferry.totalTime, ferry.totalTime);
         QCOMPARE(unwanted_ferry.totalDistance, ferry.totalDistance);
         QVERIFY(unwanted_ferry.cost > 5 * ferry.cost);
+
+        const std::vector<RouteResult> routes = calculateAll(request(west, east));
+        const RouteResult trunk = calculate(request(west, east, RoadKind::Motorway));
+        QVERIFY(routes.size() > 1);
+        QCOMPARE(names(routes[1]), names(trunk));
+        QCOMPARE(routes[1].totalTime, trunk.totalTime);
+        QCOMPARE(routes[1].cost, trunk.cost);
     }
 
     /** Valhalla itself doesn't look at the lane, because it is far away from both ends */
@@ -153,6 +194,158 @@ class TestPackageOptions : public QObject {
         QCOMPARE(names(route), QStringList({"Main Street 1", "Lane", "Main Street 2"}));
         const std::atomic<bool> canceled = true;
         QVERIFY(PackageRouting(m_detour).calculate({.request = request}, &canceled).route.segments.empty());
+    }
+
+    void findsOtherRoutes() {
+        const std::vector<RouteResult> routes = calculateAll(request(west, east));
+        QCOMPARE(routes.size(), 3);
+        QCOMPARE(names(routes[0]), QStringList({"West Road", "Motorway", "East Road"}));
+        QCOMPARE(names(routes[1]), QStringList({"West Road", "Trunk Road", "East Road"}));
+        QCOMPARE(names(routes[2]), QStringList({"West Road", "South Way", "East Road"}));
+        for (const RouteResult &route : routes) {
+            QCOMPARE(route.status, RouteStatus::Done);
+            QVERIFY(route.cost >= routes[0].cost);
+            QVERIFY(route.totalTime * 100 <= routes[0].totalTime * (100 + KnownRoutes::max_longer));
+            QCOMPARE(route.segments.front().coords.front(), routes[0].segments.front().coords.front());
+            QCOMPARE(route.segments.back().coords.back(), routes[0].segments.back().coords.back());
+        }
+
+        /* the motorway isn't an alternative for somebody who wants to avoid it */
+        const std::vector<RouteResult> others = calculateAll(request(west, east, RoadKind::Motorway));
+        QCOMPARE(others.size(), 2);
+        QCOMPARE(names(others[0]), names(routes[1]));
+        QCOMPARE(names(others[1]), names(routes[2]));
+
+        /* the way over Inland Road is much longer, and there is no other one to the island */
+        QCOMPARE(calculateAll(request(east, quay)).size(), 1);
+        QCOMPARE(calculateAll(request(quay, island)).size(), 1);
+    }
+
+    /** The driver can already use the first one while the others are calculated */
+    void routerHasOtherRoutes() {
+        Router router;
+        const MapCollection maps({m_choices});
+        use(router, maps);
+        std::vector<std::size_t> counts;
+        std::vector<uint64_t> current;
+        connect(&router, &Router::routesChanged, &router, [&] {
+            counts.push_back(router.routes().size());
+            current.push_back(router.result()->number);
+        });
+        router.setDestination(stop(east));
+        QTRY_COMPARE(router.routes().size(), 3);
+        QCOMPARE(counts, std::vector<std::size_t>({1, 2, 3}));
+        QVERIFY(std::ranges::all_of(current, [&](uint64_t number) { return number == current.front(); }));
+        QCOMPARE(names(*router.result()).at(1), "Motorway");
+
+        /* another option starts over */
+        router.setOptions({RoadKind::Motorway});
+        QTRY_COMPARE(names(*router.result()).at(1), "Trunk Road");
+        QTRY_COMPARE(router.routes().size(), 2);
+        router.setOptions({});
+        QTRY_COMPARE(router.routes().size(), 3);
+        router.setMaps({});
+    }
+
+    /** The search for the others ends with the maps, the destination or the options that it was for */
+    void otherRoutesAreCanceled() {
+        for (int i = 0; i < 30; i++) {
+            Map map = package("replaced", "choices.tar", 45.5, 45.7);
+            QVERIFY(map && map.routing());
+            const std::weak_ptr<NavitRoutingData> data = map.routing();
+            {
+                Router router;
+                use(router, MapCollection({map}));
+                map = {};
+                router.setDestination(stop(east));
+                std::this_thread::sleep_for(std::chrono::microseconds(150 * i));
+                QCoreApplication::processEvents();
+                if (i % 3 == 0) router.setDestination(stop(quay));
+                if (i % 3 == 1) router.setOptions({RoadKind::Toll});
+                if (i % 3 == 2) router.setMaps({});
+                std::this_thread::sleep_for(std::chrono::microseconds(100 * i));
+                QCoreApplication::processEvents();
+                router.setMaps({});
+                router.waitForIdle();
+                QCoreApplication::processEvents();
+                router.setDestinations({});
+            }
+            QVERIFY(data.expired());
+            /* nothing has it open, Windows wouldn't delete it otherwise */
+            QVERIFY(QDir(m_dir.filePath("replaced")).removeRecursively());
+        }
+
+        /* the routes only need the package themselves */
+        const std::atomic<bool> canceled = true;
+        RoutingBackend::Answer answer =
+            PackageRouting(m_choices).calculate({.request = request(west, east), .wantsMore = true}, nullptr);
+        QVERIFY(answer.more);
+        QVERIFY(!answer.more->next(&canceled));
+        QVERIFY(answer.more->next(nullptr));
+        QVERIFY(!PackageRouting(m_choices).calculate({.request = request(west, east)}, nullptr).more);
+    }
+
+    /** The choice of the driver stays when there is a new route on the way, for example after a stop */
+    void staysOnTheChosenRoute() {
+        PackageRouting routing(m_choices);
+        const std::vector<RouteResult> routes = calculateAll(request(west, east));
+        QCOMPARE(routes.size(), 3);
+        const auto chosen = std::make_shared<const RouteResult>(routes[2]);
+        const RouteRequest again = request({45.6, -30.102}, east);
+        const auto next = [&](int stay) {
+            return routing.calculate({.request = again, .chosen = chosen, .stay = stay}, nullptr).route;
+        };
+        const RouteResult route = next(50);
+        QCOMPARE(names(route), names(*chosen));
+        /* its cost is the real one, so that it can be compared */
+        const RouteResult fresh = calculateAll(again).at(2);
+        QCOMPARE(names(fresh), names(route));
+        QVERIFY(std::abs(route.cost - fresh.cost) <= fresh.cost / 1000);
+        /* but not if it is much worse */
+        QCOMPARE(names(next(1)), names(routes[0]));
+
+        /* of another map */
+        RouteResult foreign = *chosen;
+        for (RouteSegment &segment : foreign.segments) segment.item.map = m_detour.routing()->streets()->id();
+        QCOMPARE(
+            names(
+                routing
+                    .calculate(
+                        {.request = again, .chosen = std::make_shared<const RouteResult>(foreign), .stay = 50}, nullptr)
+                    .route),
+            names(routes[0]));
+
+        /* all others are looked for, and the best one is one of them */
+        RoutingBackend::Answer answer =
+            routing.calculate({.request = again, .chosen = chosen, .stay = 50, .wantsMore = true}, nullptr);
+        QCOMPARE(names(answer.route), names(*chosen));
+        std::vector<QStringList> found;
+        while (const std::optional<RouteResult> other = answer.more->next(nullptr)) found.push_back(names(*other));
+        QCOMPARE(found, std::vector<QStringList>({names(routes[0]), names(routes[1])}));
+    }
+
+    void routerStaysOnTheChosenRoute() {
+        Router router;
+        const MapCollection maps({m_choices});
+        use(router, maps);
+        router.setDestinations({stop({45.6, -29.838}), stop(east)});
+        QTRY_COMPARE(router.routes().size(), 3);
+        const auto isOnTrunkRoad = [](const RouteResult &route) { return names(route).contains("Trunk Road"); };
+        uint64_t number = 0;
+        for (const auto &route : router.routes()) {
+            if (isOnTrunkRoad(*route)) number = route->number;
+        }
+        QVERIFY(router.chooseRoute(number, false));
+        QVERIFY(isOnTrunkRoad(*router.result()));
+
+        /* the vehicle is beside the route: a new one, but not to the motorway */
+        router.setPosition(at({45.6005, -30.1045}), projection_mg, false);
+        QVERIFY(router.result()->number != number);
+        QVERIFY(isOnTrunkRoad(*router.result()));
+        router.setPosition(at({45.6002, -30.1015}), projection_mg, false);
+        router.computeSync();
+        QVERIFY(isOnTrunkRoad(*router.result()));
+        router.setMaps({});
     }
 };
 

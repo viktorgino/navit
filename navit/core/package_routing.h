@@ -16,7 +16,7 @@
  * The plugin for the data finds the way, see NavitRoutingData. This makes a RouteResult from its streets, so that
  * nobody has to know where a route comes from.
  *
- * Not there yet: other routes, and what RouteTrafficPenalty tells about the traffic.
+ * Not there yet: what RouteTrafficPenalty tells about the traffic.
  */
 class NAVIT_CORE_EXPORT PackageRouting : public RoutingBackend {
    public:
