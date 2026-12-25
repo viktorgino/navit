@@ -650,7 +650,8 @@ class TestNavigation : public QObject {
         QFETCH(int, turns);
         const auto road = [&](bool oneway, const QByteArray &text) {
             const QByteArray flags = QByteArray::number(oneway ? AF_ALL | AF_ONEWAY : AF_ALL);
-            return "type=street_3_city flags=" + flags + (text.isEmpty() ? "" : " street_name=\"" + text + '"') + '\n';
+            return "type=street_3_city flags=" + flags +
+                   (text.isEmpty() ? QByteArray() : " street_name=\"" + text + '"') + '\n';
         };
         const QByteArray begin = name.isEmpty() ? QByteArray() : QByteArray("Road");
         /* left-hand traffic, both bends have about 27 degrees */
