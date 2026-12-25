@@ -2921,6 +2921,10 @@ msgstr "Nahe %1 (ungefähr)"
 msgid "No house numbers in the map"
 msgstr "Keine Hausnummern in der Karte"
 
+#. Opens the page with all of them
+msgid "House number..."
+msgstr "Hausnummer..."
+
 #. A typing error in the text was corrected
 msgid "Results for \"%1\""
 msgstr "Ergebnisse für „%1“"

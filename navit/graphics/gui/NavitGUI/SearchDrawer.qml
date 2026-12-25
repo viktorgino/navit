@@ -191,6 +191,13 @@ Item {
         entriesMoved();
     }
 
+    //* The same for a street whose card was open. It is the page behind the card if the user comes from there.
+    function showNumbers(street) {
+        if (state !== "numbersOpen")
+            openNumbers(street);
+
+    }
+
     //* Only somebody who stands still chooses a number
     function leaveNumbers() {
         if (state !== "numbersOpen")

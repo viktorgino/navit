@@ -35,6 +35,10 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY addressChanged)
     Q_PROPERTY(QString kind READ kind NOTIFY addressChanged)
     Q_PROPERTY(QString where READ where NOTIFY addressChanged)
+    /** It is a street whose house numbers can be shown, see NavitHousesModel */
+    Q_PROPERTY(bool hasNumbers READ hasNumbers NOTIFY addressChanged)
+    /** It is a street, and the maps surely have no house numbers for it. Is only known a moment later. */
+    Q_PROPERTY(bool withoutNumbers READ isWithoutNumbers NOTIFY addressChanged)
     /** The maps are asked for the three texts above after the place was selected, because only its name was known. They
      * don't have to know anything. */
     Q_PROPERTY(bool describedLater READ isDescribedLater NOTIFY describedLaterChanged)
@@ -62,6 +66,8 @@ class PlaceController : public QObject {
     QString title() const;
     QString kind() const;
     QString where() const;
+    bool hasNumbers() const { return m_found && m_found->kind == FoundPlace::Kind::Street && m_found->has_numbers; }
+    bool isWithoutNumbers() const { return m_has_no_houses; }
     bool isDescribedLater() const { return m_described_later; }
     QString distance() const { return m_distance; }
     QString summary() const { return m_summary; }
@@ -82,6 +88,8 @@ class PlaceController : public QObject {
     Q_INVOKABLE void select(QPoint coordinate, const QString &name = {});
     /** Tell what is known about the place that was just selected. If it is a point of interest its details are read. */
     Q_INVOKABLE void describe(const FoundPlace &place);
+    /** What is known about the place, for NavitHousesModel::open() */
+    Q_INVOKABLE FoundPlace found() const { return m_found.value_or(FoundPlace()); }
     /** Forget the place, its address isn't needed any more */
     Q_INVOKABLE void clear();
     /**
@@ -116,6 +124,8 @@ class PlaceController : public QObject {
     std::optional<FoundPlace> m_found; /**< What is known about the place */
     bool m_described_later = false;
     SearchService m_details_service;
+    SearchService m_houses_service;
+    bool m_has_no_houses = false;
     QString m_summary;
     QVariantList m_details;
     QString m_distance;
@@ -126,6 +136,8 @@ class PlaceController : public QObject {
 
     void updateDistance();
     void findDetails();
+    void findHouses();
+    void showHouses(const StreetHouses &houses);
     void setDescribedLater(bool is_later);
     void showDetails(const PlaceDetails &details);
     void findPrograms();

@@ -1242,7 +1242,7 @@ class TestScreens : public QObject {
         QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
-    /** The numbers of a street with a long name */
+    /** The numbers of a street with a long name, and the card of a street with and without them */
     void houseNumbers_data() {
         QTest::addColumn<bool>("german");
         QTest::newRow("English") << false;
@@ -1304,6 +1304,7 @@ class TestScreens : public QObject {
         for (int i = 1; i <= 60; i++) houses += QString::number(i);
         for (int i = 100; i <= 150; i++) houses += QString::number(i);
         const FoundPlace street = add_street("Wolfgang-Amadeus-Mozart-Straße", houses);
+        const FoundPlace empty = add_street("Kurze Gasse", {});
         const auto broken = std::make_shared<IndexMap>();
         broken->index.is_broken = true;
         const auto set_maps = [&](bool with_broken) {
@@ -1353,6 +1354,23 @@ class TestScreens : public QObject {
             if (QTest::currentTestFailed()) return;
         }
         QVERIFY(model->isNearApproximate());
+
+        /* the card of the street, which goes back to the page */
+        model->chooseStreet();
+        finishAnimations();
+        QVERIFY(item("PlaceSheet")->isVisible() && !drawer->isVisible());
+        show_page("card", item("PlaceSheet"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(item("PlaceSheet"), "numbersRequested"));
+        finishAnimations();
+        QCOMPARE(drawer->state(), "numbersOpen");
+        QVERIFY(drawer->isVisible());
+        const Point2i point = from_geo(projection_mg, empty.position).value();
+        emit controller->results()->placeRequested({point.x, point.y}, empty.name, empty);
+        auto *place = m_layout->findChild<PlaceController *>();
+        QTRY_VERIFY(place->isWithoutNumbers());
+        show_page("card-without", item("PlaceSheet"));
+        if (QTest::currentTestFailed()) return;
 
         reset();
         set_maps(true);

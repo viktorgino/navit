@@ -1121,6 +1121,12 @@ Item {
                 __root.closePlace();
                 __root.backToResults();
             }
+            onNumbersRequested: {
+                const street = placeController.found();
+                __root.closePlace();
+                __root.backToResults();
+                searchDrawer.showNumbers(street);
+            }
             onAboutToNavigate: navigation.rememberTrip()
             onNavigated: {
                 // the route is shown now

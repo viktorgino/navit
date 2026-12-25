@@ -42,6 +42,8 @@ Rectangle {
     readonly property bool compact: place.describedLater && !showsDetails
     //* The place was found in a list, and there is a button to go back to it
     property bool canGoBack: false
+    //* It is a street of the results, and its house numbers can be shown instead of the card
+    readonly property bool hasNumbers: place.hasNumbers && canGoBack && !driving.reduced && !choosingStop
     //* Index of the new stop among the destinations
     property int stopPosition: 0
     //* The destinations that the index is for
@@ -52,6 +54,8 @@ Rectangle {
     signal closed()
     //* The user wants to look at the other results
     signal backRequested()
+    //* The user wants to choose a house of the street
+    signal numbersRequested()
     //* The place is about to become a destination or a stop
     signal aboutToNavigate()
     //* The place belongs to the route now
@@ -294,9 +298,21 @@ Rectangle {
 
                         objectName: "summaryLine"
                         width: parent.width - (arrow.visible ? arrow.width : 0)
-                        // it is already the label as long as there is no better one
-                        text: isSummary ? __root.place.summary : (__root.place.label === __root.place.position ? "" : __root.place.position)
-                        color: isSummary ? Theme.foreground : Theme.secondary
+                        text: {
+                            if (__root.hasNumbers)
+                                return qsTr("House number...");
+
+                            // the position doesn't help somebody who looks for a house
+                            if (__root.place.withoutNumbers)
+                                return qsTr("No house numbers in the map");
+
+                            if (isSummary)
+                                return __root.place.summary;
+
+                            // it is already the label as long as there is no better one
+                            return __root.place.label === __root.place.position ? "" : __root.place.position;
+                        }
+                        color: __root.hasNumbers ? Theme.accent : isSummary ? Theme.foreground : Theme.secondary
                     }
 
                     Icon {
@@ -305,11 +321,11 @@ Rectangle {
                         objectName: "detailsArrow"
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: __root.hasDetails
+                        visible: __root.hasDetails || __root.hasNumbers
                         // it is higher than its line, but not by so much that it covers the one above
                         width: Math.round(Theme.smallTextSize * 2.2)
                         height: width
-                        source: __root.opened ? "assets/ionicons/md-arrow-dropdown-circle.svg" : "assets/ionicons/md-arrow-dropup-circle.svg"
+                        source: __root.hasNumbers ? "assets/ionicons/ios-arrow-forward.svg" : __root.opened ? "assets/ionicons/md-arrow-dropdown-circle.svg" : "assets/ionicons/md-arrow-dropup-circle.svg"
                         color: Theme.accent
                     }
 
@@ -535,15 +551,20 @@ Rectangle {
 
     }
 
-    // All of the text opens and closes the details, so the finger doesn't have to find the arrow
+    // All of the text opens and closes the details or shows the numbers, so the finger doesn't have to find the arrow
     MouseArea {
         objectName: "detailsArea"
         x: content.x + header.x + texts.x
         y: content.y + header.y + texts.y
         width: texts.width
         height: Math.max(texts.height, Theme.touchSize)
-        visible: __root.hasDetails && !__root.choosingStop && __root.website === ""
-        onClicked: __root.opened = !__root.opened
+        visible: (__root.hasDetails || __root.hasNumbers) && !__root.choosingStop && __root.website === ""
+        onClicked: {
+            if (__root.hasNumbers)
+                __root.numbersRequested();
+            else
+                __root.opened = !__root.opened;
+        }
     }
 
     MouseArea {

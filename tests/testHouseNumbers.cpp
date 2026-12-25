@@ -641,6 +641,84 @@ class TestHouseNumbers : public QObject {
         map->index.asked = [] {};
     }
 
+    /** The card opens at once. It only says that there are no numbers if that is known. */
+    void streetWithoutNumbers() {
+        const auto map = sampleTown();
+        const auto broken = IndexMap::sampleTown();
+        broken->index.is_broken = true;
+        const Map other = IndexMap::package(broken, "Brokenland", {.lat = 47.6, .lng = 11}, 1);
+        for (const bool is_known : {true, false}) {
+            for (const bool has_number : {true, false}) {
+                init();
+                setMaps(is_known ? std::vector{package(map)} : std::vector{package(map), other});
+                openSearch();
+                find(has_number ? "kurze gasse 7" : "kurze gasse");
+                if (QTest::currentTestFailed()) return;
+                clickRow("Kurze Gasse");
+                QCOMPARE(m_drawer->state(), "resultsOpen");
+                QTRY_VERIFY(hasCard());
+                QCOMPARE(m_place->title(), "Kurze Gasse");
+                QTest::qWait(300);
+                const QString unknown = has_number ? "No number 7" : "";
+                QCOMPARE(m_place->kind(), is_known ? "" : unknown);
+                QVERIFY(!m_place->hasNumbers());
+                QCOMPARE(textOf("summaryLine"), is_known ? "No house numbers in the map" : m_place->position());
+            }
+        }
+    }
+
+    /** The result is a piece without houses, but another one in the town has some */
+    void numbersFromTheCard() {
+        const auto map = sampleTown();
+        addStreet(*map, "Lange Straße", {"1", "2"}, 48.1012).row.district = "Nord";
+        addStreet(*map, "Lange Straße", {}, 48.1202).row.district = "Hafen";
+        for (int i = 0; i < 4; i++) addStreet(*map, "Lange Straße", {QString::number(500 + i)}, 48.121 + 0.005 * i);
+        const auto restore = useSmallScreen({800, 480});
+        const FoundPlace piece = {
+            .kind = FoundPlace::Kind::Street,
+            .name = "Lange Straße",
+            .address = {.street = "Lange Straße", .town = "Neustadt"},
+            .town_row = 1,
+            .context = "Neustadt",
+            .position = {.lat = 48.1202, .lng = 11.501}};
+        setMaps({package(map)});
+        openSearch();
+        find("lange strasse");
+        if (QTest::currentTestFailed()) return;
+        const Point2i point = from_geo(projection_mg, piece.position).value();
+        emit m_controller->results()->placeRequested({point.x, point.y}, "Lange Straße, Neustadt", piece);
+        QVERIFY(m_place->isDescribedLater());
+        QTRY_VERIFY(hasCard());
+        const double height = m_sheet->height();
+        QTRY_VERIFY(m_place->hasNumbers());
+        QTRY_COMPARE(textOf("summaryLine"), "House number...");
+        QCOMPARE(m_sheet->height(), height);
+        clickChild("detailsArea");
+        QTRY_COMPARE(m_drawer->x(), 0);
+        QCOMPARE(m_drawer->state(), "numbersOpen");
+        QTRY_VERIFY(numbers().contains("500"));
+
+        /* the page is already behind the card if the user comes from there */
+        clickChild("middleOfStreet");
+        QTRY_VERIFY(hasCard());
+        QTRY_COMPARE(textOf("summaryLine"), "House number...");
+        QCOMPARE(m_sheet->height(), height);
+        clickChild("detailsArea");
+        QTRY_COMPARE(m_drawer->x(), 0);
+        QCOMPARE(m_drawer->state(), "numbersOpen");
+        clickButton("md-arrow-back.svg");
+        QCOMPARE(m_drawer->state(), "resultsOpen");
+        QTRY_VERIFY(findRow("Lange Straße"));
+
+        /* a driver has no page, and the card of a house has no numbers */
+        clickRow("Lange Straße");
+        clickChild("middleOfStreet");
+        QTRY_VERIFY(hasCard());
+        drive();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!child("detailsArea") && textOf("summaryLine") != "House number...");
+    }
+
     /** All buttons can be touched, and none is outside of the page */
     void fitsOnSmallScreens() {
         for (const QSize size : {QSize(800, 480), QSize(480, 800), QSize(1280, 720)}) {

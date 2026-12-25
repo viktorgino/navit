@@ -53,6 +53,8 @@ like "Flat 1" are at the end. What you type there leaves only the numbers that f
 * The arrow beside the street goes to its middle without asking for a number, and so does "Middle of the street" on the page.
 * While driving there is no such page, every tap shows the route.
 
+The card of a street without house numbers says "No house numbers in the map", but only if all maps nearby could be read.
+
 **Several packages are searched together**, and their results are in one list with the best ones first:
 
 * Words are only corrected or left out if no package has something with all of them. A town can be in one package, and what
