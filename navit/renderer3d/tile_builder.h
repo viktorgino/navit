@@ -12,6 +12,7 @@
 #include <QString>
 #include <QVector3D>
 
+#include "core/map_ground.h"
 #include "core/map_set.h"
 #include "map_style.h"
 #include "tile_key.h"
@@ -93,7 +94,7 @@ class TileBuilder {
     static constexpr int max_extra_detail = 2;
 
     /** @param maps They are used by other threads, see MapCollection::maps() */
-    explicit TileBuilder(std::vector<Map> maps) : m_maps(std::move(maps)) {}
+    explicit TileBuilder(std::vector<Map> maps) : m_maps(std::move(maps)), m_ground(m_maps) {}
     const std::vector<Map> &maps() const { return m_maps; }
 
     /**
@@ -117,4 +118,5 @@ class TileBuilder {
 
    private:
     std::vector<Map> m_maps;
+    MapGround m_ground;
 };

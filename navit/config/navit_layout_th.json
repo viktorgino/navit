@@ -1,5 +1,6 @@
 {
     "name": "T@H",
+    "no_map_color": "#4c4c4c",
     "icon_w": 22,
     "icon_h": 22,
     "font": "Liberation Sans",

@@ -2,6 +2,7 @@
 #include "core/logging.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #pragma region Init
@@ -80,41 +81,48 @@ void GraphicsDisplayList::xdisplay_free() {
     for (auto &[type, items] : m_items) items.clear();
 }
 
-void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout) {
+void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout, Items which) {
     for (const std::unique_ptr<LayoutItemGraphElement> &element : itemGraph->getElements()) {
         m_display_context.element = element.get();
         for (item_type type : itemGraph->getItemTypes()) {
             std::vector<displayitem> *items = get_items(type);
             if (!items || items->empty()) continue;
+            std::span<displayitem> drawn(*items);
+            if (which != Items::All) {
+                /* they are sorted by this, see do_draw() */
+                const auto others = std::ranges::partition_point(drawn, &displayitem::is_below);
+                drawn = which == Items::Below ? std::span(drawn.begin(), others) : std::span(others, drawn.end());
+                if (drawn.empty()) continue;
+            }
             m_display_context.type = type;
-            m_graphics.displayitems_draw(*items, layout, &m_display_context);
+            m_graphics.displayitems_draw(drawn, layout, &m_display_context);
         }
     }
 }
 
-void GraphicsDisplayList::xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout) {
-    for (LayoutItemGraph &itemGraph : layer->getItemgraphs()) {
-        if (order >= itemGraph.getOrder()->getMin() && order <= itemGraph.getOrder()->getMax())
-            xdisplay_draw_elements(&itemGraph, layout);
-    }
-}
-
-/**
- * FIXME
- * @param <>
- * @returns <>
- * @author Martin Schaller (04/2008)
- */
 void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
     m_graphics.set_z_order(0);
+    std::vector<LayoutItemGraph *> visible;
+    std::size_t sea = 0; /* how many there are up to the last one with the sea */
     for (LayoutLayer &layer : layout->getLayers()) {
-        if (layer.getActive()) {
-            // TODO: fix layer references
-            // if (lay->ref)
-            // lay = lay->ref;
-            xdisplay_draw_layer(&layer, order, layout);
+        // TODO: fix layer references
+        if (!layer.getActive()) continue;
+        for (LayoutItemGraph &itemGraph : layer.getItemgraphs()) {
+            if (order < itemGraph.getOrder()->getMin() || order > itemGraph.getOrder()->getMax()) continue;
+            visible.push_back(&itemGraph);
+            if (itemGraph.getItemTypes().contains(type_poly_water_tiled)) sea = visible.size();
         }
     }
+    const std::span<LayoutItemGraph *> all(visible);
+    if (m_ground.areas.empty()) sea = 0;
+    /* The sea of the other maps, and what is below it, comes before the packages. It would hide their land. */
+    for (LayoutItemGraph *itemGraph : all.first(sea)) xdisplay_draw_elements(itemGraph, layout, Items::Below);
+    if (m_trans) {
+        for (const PointList &seam : m_ground.seams) m_graphics.draw_land(*m_trans, layout, {&seam, 1});
+        for (const auto &area : m_ground.areas) m_graphics.draw_land(*m_trans, layout, *area);
+    }
+    for (LayoutItemGraph *itemGraph : all.first(sea)) xdisplay_draw_elements(itemGraph, layout, Items::NotBelow);
+    for (LayoutItemGraph *itemGraph : all.subspan(sea)) xdisplay_draw_elements(itemGraph, layout, Items::All);
 }
 
 #pragma endregion
@@ -184,6 +192,15 @@ void GraphicsDisplayList::append_route_items() {
     }
 }
 
+/** Begin with the first item of #m_loading */
+void GraphicsDisplayList::start_reading() {
+    xdisplay_free();
+    const MapQuery &query = m_loading->query;
+    m_ground = m_loading->ground.at(
+        convert_area(*query.area, query.pro, projection_mg), query.order, std::ldexp(1., 14 - query.order));
+    m_loading->cursor.emplace(m_loading->maps, query);
+}
+
 void GraphicsDisplayList::do_draw(int cancel, int flags) {
     int workload = 0;
 
@@ -192,32 +209,48 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         m_order_hashed = m_order;
         m_layout_hashed = m_layout;
     }
-    if (!cancel && !m_cursor && m_trans) {
-        const MapQuery query{
-            .area = m_trans->visibleArea(), .pro = m_trans->pro(), .order = m_order, .merge_sea = true};
-        m_cursor.emplace(std::exchange(m_mapset, {}).maps(), query);
+    if (!cancel && !m_loading && m_trans) {
+        m_loading.emplace();
+        m_loading->maps = std::exchange(m_mapset, {}).maps();
+        m_loading->ground = MapGround(m_loading->maps);
+        m_loading->query = {
+            .area = m_trans->visibleArea(),
+            .pro = m_trans->pro(),
+            .order = m_order,
+            .merge_sea = true,
+            .ground = &m_ground};
+        start_reading();
     }
-    while (!cancel && m_cursor) {
-        const MapCursor::Step step = m_cursor->step();
-        if (step == MapCursor::Step::End) break;
+    while (!cancel && m_loading) {
+        const MapCursor::Step step = m_loading->cursor->step();
+        if (step == MapCursor::Step::End) {
+            if (!m_loading->ground.isOutdated(m_ground)) break;
+            /* a tile of a package was damaged, another map may have this place */
+            start_reading();
+            continue;
+        }
         if (step == MapCursor::Step::Busy) {
             if (m_workload) return;
             continue;
         }
-        MapItem &item = m_cursor->item();
+        MapItem &item = m_loading->cursor->item();
         std::vector<displayitem> *items = get_items(item.type());
         if (!items) continue;
         const std::span<const Point2i> coords = item.coordsInArea();
         if (coords.empty()) continue;
         display_add(*items, item, coords);
+        items->back().is_below = m_ground.isBelow(item.ref().map);
         if (++workload == m_workload) return;
     }
     m_load_step.stop();
-    m_cursor.reset();
+    m_loading.reset();
     m_mapset = {};
     busy = 0;
     if (cancel) return;
     append_route_items();
+    if (!m_ground.areas.empty()) {
+        for (auto &[type, items] : m_items) std::ranges::stable_partition(items, &displayitem::is_below);
+    }
     qCDebug(lcProfile, "loaded the map after %lld ms", m_load_timer.elapsed());
     if (m_trans) draw(*m_trans, m_layout, flags);
 }
@@ -233,6 +266,7 @@ void GraphicsDisplayList::draw(const Transform &trans, Layout *layout, int flags
     m_graphics.draw_mode((flags & 8) ? DrawMode::BeginClear : DrawMode::Begin, flags & 1);
     if (!(flags & 2)) {
         m_graphics.draw_background();
+        if (layout && m_ground.has_gaps) m_graphics.draw_no_map(layout);
     }
     if (layout) {
         xdisplay_draw(layout, order > 0 ? order : 0);

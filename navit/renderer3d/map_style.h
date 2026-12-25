@@ -38,9 +38,11 @@ struct MapStyle {
         std::vector<Element> elements;
 
         bool operator==(const Group &) const = default;
+        bool isVisible(int order) const { return order >= orderMin && order <= orderMax; }
     };
 
-    QColor background;
+    QColor background; /**< Of land */
+    QColor noMap;      /**< For places that no map has, see MapGround */
     int undergroundAlpha = 255;
     std::vector<Group> groups; /**< The first one is at the bottom */
 
@@ -48,6 +50,8 @@ struct MapStyle {
 
     static std::shared_ptr<const MapStyle> fromLayout(Layout &layout);
 
+    /** How many of the #groups there are up to the last one with the sea, 0 if it isn't drawn */
+    std::size_t groupsUpToSea(int order) const;
     /** The types of items that can be seen with a level of detail */
     std::unordered_set<int> visibleTypes(int lod) const;
     /** Width of the widest line in pixels */

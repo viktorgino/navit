@@ -23,6 +23,10 @@ constexpr double kSureDistance = 10.0; /**< Meters between the fix and the stree
 constexpr int kSureAngle = 30;         /**< Degrees between the direction of the vehicle and the street */
 constexpr double kSureSpeed = 10.0;    /**< In km/h, a receiver doesn't know the direction of a slow vehicle */
 
+/** How far behind its border a package is still used, in meters. A receiver isn't more precise than that, so otherwise
+ * the street would change all the time along the border. */
+constexpr double kBorderMargin = 30.0;
+
 int angleDiff(int a1, int a2, int full) {
     int ret = (a1 - a2) % full;
     if (ret > full / 2) ret -= full;
@@ -119,16 +123,27 @@ std::span<const Point2i> Tracking::currentStreetCoords() const {
     return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
 }
 
-/** Whether a map is a package that has all streets for the vehicle at a position */
-bool Tracking::isBest(const Map &map, const GeoCoord &position) const {
+/** Whether a map is a package that has all streets for the vehicle in its area */
+bool Tracking::isForVehicle(const Map &map) const {
     const RegionPackage *package = map.package();
-    return package && m_profile && package->routing && package->routing->isFor(*m_profile) &&
-           package->contains(position);
+    return package && m_profile && package->routing && package->routing->isFor(*m_profile);
 }
 
-/** @return `nullptr` if there is none, or if there is only one map to choose from */
+bool Tracking::isBest(const Map &map, const GeoCoord &position) const {
+    return isForVehicle(map) && map.package()->contains(position);
+}
+
+/**
+ * The package for a position, which stays the same one until the vehicle has really left its area
+ *
+ * @return `nullptr` if there is none, or if there is only one map to choose from
+ */
 const RegionPackage *Tracking::packageAt(const GeoCoord &position) const {
     if (m_activeMaps.size() < 2) return nullptr;
+    const auto isStillGood = [&](const Map &map) {
+        return map.package() == m_package && isForVehicle(map) && m_package->distanceTo(position) <= kBorderMargin;
+    };
+    if (m_package && std::ranges::any_of(m_activeMaps, isStillGood)) return m_package;
     const auto found = std::ranges::find_if(m_activeMaps, [&](const Map &map) { return isBest(map, position); });
     return found == m_activeMaps.end() ? nullptr : found->package();
 }
@@ -160,6 +175,9 @@ std::vector<std::vector<Map>> Tracking::streetSources(const GeoCoord &position) 
     if (ret.size() > 1) {
         std::stable_partition(ret.begin(), ret.end(), [&](const std::vector<Map> &maps) {
             return !maps.empty() && isBest(maps.front(), position);
+        });
+        std::stable_partition(ret.begin(), ret.end(), [&](const std::vector<Map> &maps) {
+            return m_package && !maps.empty() && maps.front().package() == m_package;
         });
     }
 #ifdef USE_ROUTING

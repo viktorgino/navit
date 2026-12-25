@@ -18,6 +18,8 @@
 #include "point2i.h"
 
 class NavitRoutingData;
+class PackageOutline;
+struct GroundPart;
 struct RegionPackage;
 
 /**
@@ -61,6 +63,8 @@ class Map {
     /** @brief The data for routes of a package. `nullptr` if there is none, or no plugin for it. Who has it keeps its
      * file open, like the map does. */
     const std::shared_ptr<NavitRoutingData> &routing() const { return m_state->routing; }
+    /** @brief The area of the package on the map, empty if it isn't one. See MapGround. */
+    const std::vector<std::shared_ptr<const PackageOutline>> &outlines() const { return m_state->outlines; }
     LandCounter &land() const { return m_state->land; }
 
     /** @brief Whether the map is used for something: it has the data, see MapDriver::supports(), and it is enabled. For
@@ -85,9 +89,10 @@ class Map {
         std::atomic<bool> display = true;
         std::atomic<std::optional<bool>> route{}, search{};
         LandCounter land;
+        const std::vector<std::shared_ptr<const PackageOutline>> outlines;
 
-        State(std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
-            : driver(std::move(driver)), options(std::move(options)), package(std::move(package)) {}
+        State(
+            std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package);
         std::array<const MapDriver *, 3> drivers() const;
         bool isEnabled(MapUse use) const;
     };
@@ -184,6 +189,8 @@ class MapItem {
 
     ItemType type() const { return m_reader->item().type; }
     const ItemRef &ref() const { return m_reader->item(); }
+    /** The one that its map has, all functions below convert it */
+    enum projection mapProjection() const { return m_map_pro; }
 
     /** The position of a point, or the first one of a line or an area */
     std::optional<Point2i> position();
@@ -239,6 +246,9 @@ struct MapQuery {
     int order = 18;                      /**< Level of detail, 0 is the whole world */
     /** For drawing: leave out the sea of a map where another one has land, see SeaMerger. Needs an area. */
     bool merge_sea = false;
+    /** For drawing: leave out what is hidden by a package, see MapGround. It has to be the one for the same area, and
+     * exist as long as the cursor. */
+    const GroundPart *ground = nullptr;
 };
 
 /**
@@ -276,6 +286,7 @@ class MapCursor {
     std::vector<std::size_t> m_sea_maps;  /**< Indices of the maps whose sea is merged */
 
     bool openNextMap();
+    bool isHidden() const;
     bool hasOtherCompletePackage(std::size_t index) const;
     bool isElsewhere(std::size_t index, std::uint64_t tile, const CoordRect &square) const;
     void prepareSea();

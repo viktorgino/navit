@@ -207,6 +207,39 @@ class TestMapDrivers : public QObject {
         }
     }
 
+    /** The map of a region has land where nothing is, see MapGround. Height lines or some places are only what they
+     * are, they are drawn above the packages. */
+    void onlyRegionsHaveGround_data() {
+        QTest::addColumn<std::vector<item_type>>("types");
+        QTest::addColumn<bool>("has_ground");
+        QTest::newRow("height lines") << std::vector<item_type>{type_height_line_1, type_height_line_2} << false;
+        QTest::newRow("places") << std::vector<item_type>{type_poi_customg, type_poi_fuel} << false;
+        QTest::newRow("a street") << std::vector<item_type>{type_height_line_1, type_street_1_city} << true;
+        QTest::newRow("sea") << std::vector<item_type>{type_poly_water_tiled} << true;
+        QTest::newRow("a town") << std::vector<item_type>{type_town_label} << true;
+    }
+    void onlyRegionsHaveGround() {
+        QFETCH(std::vector<item_type>, types);
+        /* a binfile with a single tile */
+        QByteArray data;
+        for (const item_type type : types) {
+            for (const int word : {8, static_cast<int>(type), 6, 1000, 1000, 2000, 1000, 2000, 2000}) {
+                const qint32 value = qToLittleEndian(word);
+                data.append(reinterpret_cast<const char *>(&value), sizeof(value));
+            }
+        }
+        const QString path = m_dir.filePath("small.bin");
+        QVERIFY(VectorMap::Archive::writeFile(path, data));
+        const Map map = MapFixture::open("binfile", path);
+        QVERIFY(map);
+        QCOMPARE(readAll(map).size(), types.size());
+        QTEST(map.driver().hasGround(), "has_ground");
+        for (const auto &[type, path] : m_maps) {
+            if (type == QByteArray("textfile") || type == QByteArray("streets of a package")) continue;
+            QVERIFY2(Map::open({type, path}).driver().hasGround(), type);
+        }
+    }
+
     /** All of an area is there. There can be more: a textfile always has everything, a binfile whole tiles. */
     void readsAnArea_data() { addMaps(); }
     void readsAnArea() {

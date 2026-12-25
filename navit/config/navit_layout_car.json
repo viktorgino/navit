@@ -2,6 +2,7 @@
     "name": "Car",
     "nightlayout": "Car-dark",
     "color": "#ffefb7",
+    "no_map_color": "#b9b8b4",
     "icon_w": 22,
     "icon_h": 22,
     "underground_alpha": 119,

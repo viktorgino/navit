@@ -18,11 +18,16 @@ namespace {
 /** Newer maps can have something that this version doesn't know */
 constexpr int max_version = 15;
 
+/** How many items are read to find out what kind of map it is. That takes some milliseconds. */
+constexpr int max_checked_items = 100'000;
+
 class BinfileMap : public MapDriver {
    public:
-    explicit BinfileMap(std::unique_ptr<TileArchive> archive) : m_archive(std::move(archive)) {}
+    explicit BinfileMap(std::unique_ptr<TileArchive> archive)
+        : m_archive(std::move(archive)), m_is_region(isRegion()) {}
 
     bool hasTiledSea() const override { return true; }
+    bool hasGround() const override { return m_is_region; }
 
     std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &selection) const override {
         auto ret = std::make_unique<BinfileReader>(id(), *m_archive);
@@ -50,7 +55,23 @@ class BinfileMap : public MapDriver {
 
    private:
     std::unique_ptr<TileArchive> m_archive;
+    const bool m_is_region;
     mutable LastTown m_last_town;
+
+    /**
+     * Whether it is the map of a region. Others only have something to draw above it, like height lines, or some
+     * places. A region has towns. The others are small or have the same all over, so the first items are enough.
+     */
+    bool isRegion() const {
+        BinfileReader reader(id(), *m_archive);
+        if (reader.hasTowns()) return true;
+        reader.start(std::nullopt);
+        for (int i = 0; i < max_checked_items && reader.next() == ItemReader::Step::Item; i++) {
+            const ItemType type = reader.item().type;
+            if (type.isStreet() || type.isTown() || type == type_poly_water_tiled) return true;
+        }
+        return false;
+    }
 };
 
 }  // namespace

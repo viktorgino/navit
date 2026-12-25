@@ -184,13 +184,16 @@ class TestConfigLoader : public QObject {
         QFETCH(QColor, expected);
         QTemporaryFile file;
         QVERIFY(file.open());
-        file.write(QJsonDocument(QJsonObject{{"name", "Test"}, {"color", text}}).toJson());
+        file.write(QJsonDocument(QJsonObject{{"name", "Test"}, {"color", text}, {"no_map_color", "#123456"}}).toJson());
         file.flush();
         Layout layout;
+        QCOMPARE(layout.noMapColor(), Layout::defaultNoMapColor(QColor()));
         QString error;
         QCOMPARE(ConfigLoader::loadLayout(file.fileName(), layout, &error), expected.isValid());
         QCOMPARE(error.isEmpty(), expected.isValid());
-        if (expected.isValid()) QCOMPARE(layout.getColor(), expected);
+        if (!expected.isValid()) return;
+        QCOMPARE(layout.getColor(), expected);
+        QCOMPARE(layout.noMapColor(), QColor(0x12, 0x34, 0x56));
     }
 
     void requiredProperties_data() {

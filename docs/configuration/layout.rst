@@ -30,7 +30,10 @@ A layout defines how to **draw a map**: from the colours and widths of roads to 
   }
 
 * **name**: is shown in the menu, and used by ``default_layout`` in ``navit.json``.
-* **color**: of the background. Colours are ``#rrggbb``, or ``#rrggbbaa`` if they are transparent.
+* **color**: of the background, which is the land. Colours are ``#rrggbb``, or ``#rrggbbaa`` if they are transparent.
+* **no_map_color**: of places that no map has, outside of all packages, see `Map packages`_. It should be a grey that nobody
+  takes for land, sea or a street. Without it Navit chooses one that is darker than the land, or brighter in a layout for the
+  night. If there is a binfile it isn't used, that one draws everything.
 * **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them at the first position, and when the sun rises and sets. A layout that is chosen by hand stays until then.
 * **icon_w**, **icon_h**: the size of icons that don't have their own.
 

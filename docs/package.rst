@@ -77,8 +77,8 @@ is in the list.
 
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
 last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
-screen are outside of all packages. A package and a binfile of the same region are drawn on top of each other. If you only
-want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
+screen are outside of all packages. There a place that is also in the package is found once more, this time in the binfile.
+If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
 
 Routes
 ~~~~~~
@@ -87,7 +87,9 @@ built with it, see `Routes with Valhalla`_.
 
 A route is calculated with a package if the start, the destination and all stops are in its ``area``, and if the
 ``profiles`` in its manifest have this kind of vehicle. Otherwise Navit uses the binfiles, a route is never put together
-from both. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
+from both. They are also used if the package has all places but no route, and their way leads out of the ``area``: for example
+if the next exit of a motorway is behind the border. A way inside of the ``area`` isn't used, the package has it too and there
+is a reason why it isn't allowed. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
 in a package: the way to it would be a wrong one.
 
 If there is no route, Navit says what is missing and what helps: the vehicle, a stop or the destination is in no
@@ -106,7 +108,8 @@ What happens when the vehicle leaves the route:
 * If the driver goes on in a known street instead of turning around, Navit checks each 50 m whether that has become the
   better way. He only gets to know it if it has.
 * The streets of a package can go on a bit behind its ``area``. On them there is still a route. If a motorway
-  leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around.
+  leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around, unless a binfile
+  has the whole way.
 
 The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
 isn't avoided. The arrival time is the one of an empty street, with bends, junctions and traffic lights. Where the map has no
@@ -142,6 +145,9 @@ If there are other maps too, the streets are only taken from one of them at the 
 * Otherwise it is the package in whose ``area`` the vehicle is, but only if the ``profiles`` in its manifest have this
   kind of vehicle. The data for cars has almost no paths, so for a bicycle the binfile is better.
 * Otherwise it is the binfile, and if there is none any package that has something there.
+
+A package is still used up to 30 m behind the border of its ``area``. Otherwise the street would change all the time if
+somebody drives along it.
 
 Navit chooses again every 500 m, at the border of an ``area``, when there is another route or another vehicle profile, and
 when a map is switched on or off. Traffic information is looked up in all of them.
@@ -186,6 +192,23 @@ All packages together are drawn like one map. The tiles at the border of two reg
   a package that isn't complete.
 * If all of them have ``"edge": "cut"``, something is missing in each of them, so they are drawn on top of each other.
 * If a tile of a complete package is damaged, the one of another package is drawn.
+
+Between two packages a gap of up to about 100 m is filled with the colour of land, because the outlines are simplified and
+don't fit exactly.
+
+A package beside other maps
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In its ``area`` a package knows what is land and what is sea. What is around it depends on the other maps:
+
+* Without a binfile, places outside of all packages have a colour of their own. It is a grey, ``no_map_color`` of the layout,
+  see `Layout Options`_. It means that there is no map, not that there is no street.
+* With a binfile, that one is drawn there. It doesn't tell where its region ends: it has squares of sea everywhere else. So
+  the grey isn't used then, and a country without a map looks like sea.
+* In the ``area`` of a package nothing of the binfile is drawn, and it isn't read if the ``area`` has everything that is on the
+  screen. At the border both are drawn.
+* If the package has no tiles for a place or for a level of detail, or if they are damaged, the binfile is drawn there.
+* A binfile that isn't the map of a region is drawn above the packages, and the places around them stay grey. That is one
+  without towns, streets and sea, for example with height lines or with places of your own.
 
 If there are several packages of the same region, only the one with the newest data is used. The path can have wildcards:
 ``$HOME/maps/*/*`` finds the packages of all regions, and the newest build of each of them is used. Folders without a

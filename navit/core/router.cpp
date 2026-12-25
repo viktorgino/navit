@@ -71,6 +71,14 @@ bool goes_on(const RouteResult &route) {
            map_distance(route.pro, route.startPos, route.start().position) <= RouteFollower::max_distance;
 }
 
+std::vector<GeoCoord> places_on(const RouteResult &route) {
+    std::vector<GeoCoord> ret;
+    for (const RouteSegment &segment : route.segments) {
+        for (const Point2i &p : segment.coords) ret.push_back(to_geo(route.pro, p));
+    }
+    return ret;
+}
+
 /** Whether nobody can calculate on a map at the moment */
 bool is_switched_off(const Map &map) { return !map.isActive(MapUse::Route) && !map.isActive(MapUse::Streets); }
 
@@ -88,6 +96,14 @@ struct Router::Task {
     std::optional<Closing> closing;      /**< For RouteResult::closedAhead */
 
     bool hasLimit(std::size_t place) const { return std::isfinite(limits[place]); }
+    /** Whether somebody else has all places of the trip, `own` only comes after him then */
+    bool isInRegion() const { return own && backends.front() != own; }
+    /** Whether somebody else knows all of a route and still has none: it isn't allowed, or there is something wrong */
+    bool wasRefused(const RouteResult &route) const {
+        return isInRegion() && std::ranges::any_of(backends, [&, places = places_on(route)](const auto &backend) {
+                   return backend != own && backend->covers(places);
+               });
+    }
 };
 
 struct Router::MoreRoutes {
@@ -463,11 +479,17 @@ void Router::computeSync() {
 
 std::vector<std::shared_ptr<RoutingBackend>> Router::chooseBackends(
     const RouteRequest &request, std::span<const GeoCoord> places) const {
-    for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
-        if (backend->hasProfile(request.profile) && backend->covers(places)) return {backend};
-    }
     std::vector<std::shared_ptr<RoutingBackend>> ret;
+    std::ranges::copy_if(m_backends, std::back_inserter(ret), [&](const std::shared_ptr<RoutingBackend> &backend) {
+        return backend->hasProfile(request.profile) && backend->covers(places);
+    });
     std::vector<Map> maps = m_maps.maps(MapUse::Route);
+    if (!ret.empty()) {
+        /* The only way between two places can lead out of the region, the other maps may have all of it. They aren't
+         * used for a way in the region, see Task::wasRefused(). */
+        if (!maps.empty()) ret.push_back(std::make_shared<GraphRouting>(std::move(maps)));
+        return ret;
+    }
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
     if (!maps.empty() || !std::ranges::any_of(m_maps.all(), &Map::package) ||
         request.profile.mode == route_mode_offroad)
@@ -533,8 +555,9 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
     for (const std::shared_ptr<RoutingBackend> &backend : task.backends) {
         RoutingBackend::Answer answer = backend->calculate(task.task, canceled);
         if (canceled && canceled->load(std::memory_order_relaxed)) return {};
-        /* also without a route, the next calculation may only need it for another start */
-        if (!ret.kept) ret.kept = std::move(answer.kept);
+        /* Also without a route, the next calculation may only need it for another start. A new graph of our own takes
+         * much longer than what the others keep. */
+        if (!ret.kept || (backend == task.own && answer.kept)) ret.kept = std::move(answer.kept);
         answer.route.isUsual = !task.task.chosen;
         /* it isn't told if the driver may use the street, because he has a destination there */
         if (task.closing && (answer.route.activeClosure() ||
@@ -550,9 +573,11 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
                 isThere.push_back(distances[i] <= std::min(task.limits[i], kMaxFromPlaceOfOthers));
             const bool isElsewhere = !std::ranges::equal(distances, task.limits, std::less_equal());
             /* everybody else only covers what he has */
-            if (backend != task.own || !isElsewhere) {
+            if (backend != task.own || (!isElsewhere && !task.wasRefused(route))) {
                 ret.route = prepare(std::move(answer.route));
-                if (task.task.wantsMore) ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
+                /* the other routes could be in the region */
+                if (task.task.wantsMore && (backend != task.own || !task.isInRegion()))
+                    ret.alternatives = {.backend = backend, .routes = std::move(answer.more)};
                 return ret;
             }
             reason = whyNot(isThere);

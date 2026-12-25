@@ -463,13 +463,30 @@ class TestRoutingBackend : public QObject {
         QCOMPARE(car.router.result()->error, error);
         QCOMPARE(car.navigation.status(), NavigationStatus::NoRoute);
         QVERIFY(car.router.routes().empty());
-        /* our own one isn't a replacement, it might find a way that the other one doesn't allow */
-        QCOMPARE(car.streets->areasRead(), 0);
+        /* Our own one isn't a replacement, it has found a way that the other one knows, too. That one doesn't allow it.
+         */
+        QVERIFY(car.streets->areasRead() > 0);
 
         /* outside there is a route, the message was only for the other one */
         car.goTo({stop(11.75)});
         QVERIFY(car.isOurs());
         QCOMPARE(car.router.result()->error, QString());
+    }
+
+    /** The other one can't know the way if it leads out of its region */
+    void wayLeadsOutOfTheRegion() {
+        Car car(m_car, {.error = "There is no route to the destination."}, 2);
+        const auto around = std::make_shared<StreetNetwork>();
+        around->add({.coords = {at(11.65), at(11.75), at(11.75, 48.2), at(11.55, 48.2), at(11.55)}});
+        const Map other(around, {});
+        car.router.setMaps(MapCollection({other, car.package}), {car.backend});
+        car.router.setPosition(at(11.65), projection_mg);
+        car.goTo({stop(11.55)});
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->maps == std::vector{other});
+        QCOMPARE(car.router.result()->error, QString());
+        QCOMPARE(car.router.routes().size(), std::size_t(1));
+        QVERIFY(car.log->calculations > 0);
     }
 
     /** The driver can use the first one before the others are there */

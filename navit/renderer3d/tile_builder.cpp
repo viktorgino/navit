@@ -45,6 +45,7 @@ constexpr double default_building_height = 8; /**< In meters */
 constexpr std::size_t max_area_steps = 20'000'000, max_tile_steps = 100'000'000;
 
 struct BuildItem {
+    bool is_below = false; /**< It belongs to a map that is drawn below the packages, see MapGround */
     int flags = 0;
     int height = 0; /**< In meters, 0 if it isn't known */
     QString label;
@@ -132,15 +133,29 @@ class TileMesher {
           m_line_pixel(TileKey::resolution(tile.detail)),
           m_ground(m_size) {}
 
-    void run(const ItemMap &items) {
-        const int item_detail = TileBuilder::itemDetail(m_tile.key, m_tile.detail);
-        const auto in_group = [](const MapStyle::Group &group, int order) {
-            return order >= group.orderMin && order <= group.orderMax;
-        };
-        m_ground.setPaint(m_style.background);
+    void run(const ItemMap &items, const GroundPart &ground) {
+        m_ground.setPaint(ground.has_gaps ? m_style.noMap : m_style.background);
         m_ground.addRectangle(0, 0, m_size, m_size);
-        for (const MapStyle::Group &group : m_style.groups) {
-            const bool draw = in_group(group, m_tile.detail), label = in_group(group, item_detail);
+        /* The sea of the other maps, and what is below it, comes before the packages. It would hide their land. */
+        const std::size_t sea = ground.areas.empty() ? 0 : m_style.groupsUpToSea(m_tile.detail);
+        const std::span<const MapStyle::Group> groups(m_style.groups);
+        addGroups(items, groups.first(sea), [](const BuildItem &item) { return item.is_below; });
+        addAreas(ground);
+        addGroups(items, groups.first(sea), [](const BuildItem &item) { return !item.is_below; });
+        addGroups(items, groups.subspan(sea), [](const BuildItem &) { return true; });
+        if (m_canceled) return;
+        if (m_tile.key.lod >= TileBuilder::min_building_lod) addBuildings(items);
+        m_tile.ground = to_mesh_data(m_ground);
+        m_tile.buildings = to_mesh_data(m_buildings);
+        addLabels();
+    }
+
+   private:
+    template <class Filter>
+    void addGroups(const ItemMap &items, std::span<const MapStyle::Group> groups, Filter is_wanted) {
+        const int item_detail = TileBuilder::itemDetail(m_tile.key, m_tile.detail);
+        for (const MapStyle::Group &group : groups) {
+            const bool draw = group.isVisible(m_tile.detail), label = group.isVisible(item_detail);
             if (!draw && !label) continue;
             for (const MapStyle::Element &element : group.elements) {
                 /* what is on the ground has to be the same in all tiles, there are less labels far away */
@@ -151,18 +166,46 @@ class TileMesher {
                     /* the CPU renderer draws the last one first, too */
                     for (const BuildItem &item : std::views::reverse(it->second)) {
                         if (m_canceled) return;
-                        addElement(type, item, element);
+                        if (is_wanted(item)) addElement(type, item, element);
                     }
                 }
             }
         }
-        if (m_tile.key.lod >= TileBuilder::min_building_lod) addBuildings(items);
-        m_tile.ground = to_mesh_data(m_ground);
-        m_tile.buildings = to_mesh_data(m_buildings);
-        addLabels();
     }
 
-   private:
+    /** Fill the places that packages know with the colour of land */
+    void addAreas(const GroundPart &ground) {
+        const auto toTile = [&](const PointList &line) {
+            const QPointF origin = m_tile.key.origin();
+            Ring ret;
+            ret.reserve(line.size());
+            for (const Point2i &p : line) ret.push_back({p.x - origin.x(), p.y - origin.y()});
+            /* what is outside is a lot more, most of the time */
+            clip_ring(ret, m_size);
+            return ret;
+        };
+        const auto fill = [&](const std::vector<Ring> &rings) {
+            Ring points;
+            for (const Ring &ring : rings) points.insert(points.end(), ring.begin(), ring.end());
+            m_ground.addTriangles(points, cutIntoTriangles(rings));
+        };
+        m_ground.setPaint(m_style.background);
+        for (const PointList &seam : ground.seams) {
+            if (Ring ring = toTile(seam); ring.size() >= 3) fill({std::move(ring)});
+        }
+        for (const std::shared_ptr<const GroundPart::Rings> &area : ground.areas) {
+            std::vector<Ring> rings;
+            for (const PointList &line : *area) {
+                Ring ring = toTile(line);
+                if (ring.size() >= 3)
+                    rings.push_back(std::move(ring));
+                else if (rings.empty())
+                    break;
+            }
+            if (!rings.empty()) fill(rings);
+        }
+    }
+
     TileMeshData &m_tile;
     const MapStyle &m_style;
     const std::atomic<bool> &m_canceled;
@@ -479,30 +522,39 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
         return ret;
     };
 
+    GroundPart ground;
     ItemMap items;
-    MapCursor cursor(m_maps, {.area = area, .order = item_detail, .merge_sea = true}, &canceled);
-    while (MapItem *item = cursor.next()) {
-        const ItemType type = item->type();
-        if (!types.contains(type)) continue;
-        const std::span<const Point2i> coords = item->coordsInArea();
-        if (coords.empty()) continue;
+    const auto read = [&] {
+        ground = m_ground.at(area, item_detail, key.resolution());
+        items.clear();
+        tile->items = 0;
+        MapCursor cursor(m_maps, {.area = area, .order = item_detail, .merge_sea = true, .ground = &ground}, &canceled);
+        while (MapItem *item = cursor.next()) {
+            const ItemType type = item->type();
+            if (!types.contains(type)) continue;
+            const std::span<const Point2i> coords = item->coordsInArea();
+            if (coords.empty()) continue;
 
-        BuildItem &build_item = items[type].emplace_back();
-        build_item.points = to_local(coords);
-        build_item.flags = item->number(attr_flags).value_or(0);
-        build_item.label = shorten(item->text(attr_label));
-        if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
-        if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
-        for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
-        if (const std::optional<CutBorder> border = item->cutBorder()) {
-            build_item.border.emplace();
-            for (const PointList &line : border->outline) build_item.border->push_back(to_local(line));
+            BuildItem &build_item = items[type].emplace_back();
+            build_item.is_below = ground.isBelow(item->ref().map);
+            build_item.points = to_local(coords);
+            build_item.flags = item->number(attr_flags).value_or(0);
+            build_item.label = shorten(item->text(attr_label));
+            if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
+            if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
+            for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
+            if (const std::optional<CutBorder> border = item->cutBorder()) {
+                build_item.border.emplace();
+                for (const PointList &line : border->outline) build_item.border->push_back(to_local(line));
+            }
+            tile->items++;
         }
-        tile->items++;
-    }
+    };
+    do read();
+    while (!canceled && m_ground.isOutdated(ground)); /* a tile was damaged, another map may have this place */
     if (canceled) return nullptr;
 
-    TileMesher(*tile, canceled).run(items);
+    TileMesher(*tile, canceled).run(items, ground);
     if (canceled) return nullptr;
     return tile;
 }

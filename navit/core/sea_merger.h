@@ -13,6 +13,8 @@
 #include "core/map_driver.h"
 #include "point2i.h"
 
+struct GroundPart;
+
 /**
  * @brief A square of the world: it is divided into four, each of them into four again, and so on
  *
@@ -75,7 +77,8 @@ class LandCounter {
  *  - Otherwise there is no sea if a map says so that has anything around there. A map without anything there can't know
  *    it: there are gaps between the squares of sea at the border of a region. Next to the coast of another map, it
  *    needs more than the end of a bridge in the square itself.
- *  - Large squares of sea with lots of streets and houses of the same map are wrong, too.
+ *  - Large squares of sea with lots of streets and houses of the same map are wrong, too. Where a package ends the map
+ *    has nothing on the other side: there it is decided for smaller squares.
  *
  * It is used like a reader: add() all of the sea, then next() returns what is left of it.
  */
@@ -90,8 +93,10 @@ class SeaMerger : public ItemReader {
      * @param sources The maps, they have to exist as long as this
      * @param area The part of the world that is needed
      * @param order Level of detail, see MapSelection
+     * @param ground Where packages are drawn above the sea, it has to exist as long as this. `nullptr` if there are
+     * none.
      */
-    SeaMerger(std::vector<Source> sources, const CoordRect &area, int order);
+    SeaMerger(std::vector<Source> sources, const CoordRect &area, int order, const GroundPart *ground = nullptr);
 
     /** @param source Index of the map that has the current item of the reader, which has to be type_poly_water_tiled */
     void add(std::size_t source, ItemReader &reader);
@@ -124,6 +129,7 @@ class SeaMerger : public ItemReader {
 
     std::vector<Source> m_sources;
     CoordRect m_area;
+    const GroundPart *m_ground;
     int m_land_level;  /**< Of the squares in which land is counted, smaller ones are only used at the coast */
     int m_coast_level; /**< Of the smallest ones there, there are too many of them if the whole country is visible */
     std::vector<Polygon> m_polygons;
@@ -133,6 +139,7 @@ class SeaMerger : public ItemReader {
     std::size_t m_next = 0, m_current = 0;
     bool m_finished = false;
 
+    bool hasBorder(const SeaSquare &square) const;
     Sea merge(const SeaSquare &square, const std::vector<const Polygon *> &polygons);
     Sea decide(const SeaSquare &square, const std::vector<const Polygon *> &polygons);
     /** @return The map that is right in a square with a coast. Nothing if the land has to be counted first. */

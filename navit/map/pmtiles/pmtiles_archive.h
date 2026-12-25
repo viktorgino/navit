@@ -3,7 +3,9 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -47,6 +49,10 @@ class PmtilesArchive {
      */
     std::optional<std::uint64_t> nextTile(std::uint64_t number) const { return nextTile(m_root, number, 0); }
 
+    /** @brief The numbers of the tiles that read() couldn't read, or only a part of them. Nobody knows the other ones
+     * that are damaged. */
+    std::vector<std::uint64_t> damagedTiles() const;
+
     /** @brief Log why something can't be shown, but only once for each file: a map is read again and again */
     void report(const QString &problem) const;
 
@@ -80,11 +86,16 @@ class PmtilesArchive {
     std::vector<int> m_zooms; /**< The ones that have tiles, there is at least one */
     Directory m_root;
     mutable std::atomic<bool> m_reported = false;
+    mutable std::mutex m_damaged_mutex;
+    mutable std::set<std::uint64_t> m_damaged; /**< See damagedTiles() */
+    mutable std::atomic<bool> m_has_damaged = false;
 
     PmtilesArchive(const QString &path, std::unique_ptr<CachedFile> file) : m_path(path), m_file(std::move(file)) {}
 
     /** @return Why the file can't be used, empty if it can */
     QString readHeader();
+
+    void addDamaged(std::uint64_t number) const;
 
     static std::span<const Entry> entries(const Directory &directory);
     /** @return The entry that can have a tile, `nullptr` if there is none */

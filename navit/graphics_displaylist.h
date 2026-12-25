@@ -11,6 +11,7 @@
 #include "graphics.h"
 #include "config_loader_layout.h"
 #include "core/core_thread.h"
+#include "core/map_ground.h"
 #include "core/map_set.h"
 #include "core/map_transform.h"
 #include "core/route.h"
@@ -71,8 +72,6 @@ class GraphicsDisplayList {
     void set_route_outdated(bool outdated) { m_route_outdated = outdated; }
     void xdisplay_draw(Layout *layout, int order);
     int draw_cancel();
-    void xdisplay_draw_layer(LayoutLayer *layer, int order, Layout *layout);
-    void xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout);
     void xdisplay_free();
     void display_add(std::vector<displayitem> &items, MapItem &item, std::span<const Point2i> coords);
 
@@ -88,9 +87,17 @@ class GraphicsDisplayList {
     display_context m_display_context{};
     int m_order = 0;
     int m_order_hashed = 0;
-    MapCollection m_mapset;            /**< Only until there is a cursor, it isn't kept open by this then */
-    std::optional<MapCursor> m_cursor; /**< Only while the map is being loaded */
-    int m_flags = 0;                   /**< For drawing the map when it is loaded */
+    MapCollection m_mapset; /**< Only until there is a cursor, it isn't kept open by this then */
+    GroundPart m_ground;    /**< Of the view, for the cursor and to draw it */
+    /** Only while the map is being loaded */
+    struct Loading {
+        std::vector<Map> maps;
+        MapGround ground;
+        MapQuery query;
+        std::optional<MapCursor> cursor;
+    };
+    std::optional<Loading> m_loading;
+    int m_flags = 0; /**< For drawing the map when it is loaded */
     CoreTimer m_load_step{[this] { do_draw(0, m_flags); }};
     unsigned int seq = 0;
     std::unordered_map<enum item_type, std::vector<displayitem>> m_items;
@@ -101,8 +108,16 @@ class GraphicsDisplayList {
     std::vector<std::shared_ptr<const RouteResult>> m_other_routes;
     bool m_route_outdated = false;
 
+    /** Which items are drawn */
+    enum class Items {
+        All,
+        Below,    /**< The ones of maps that are below the packages, see MapGround */
+        NotBelow, /**< All others */
+    };
     void set_transform(const Transform &trans);
+    void xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout, Items which);
     void update_types();
+    void start_reading();
     void append_route_items();
     bool displayitem_within_dist(const displayitem &di, Point2i p, int dist);
 };

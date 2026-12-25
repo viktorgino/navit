@@ -131,6 +131,18 @@ void PmtilesArchive::report(const QString &problem) const {
     qCCritical(lcMap).noquote() << "Some parts of the map" << m_path << "are missing:" << problem;
 }
 
+std::vector<std::uint64_t> PmtilesArchive::damagedTiles() const {
+    if (!m_has_damaged) return {};
+    std::lock_guard lock(m_damaged_mutex);
+    return {m_damaged.begin(), m_damaged.end()};
+}
+
+void PmtilesArchive::addDamaged(std::uint64_t number) const {
+    std::lock_guard lock(m_damaged_mutex);
+    m_damaged.insert(number);
+    m_has_damaged = true;
+}
+
 std::span<const PmtilesArchive::Entry> PmtilesArchive::entries(const Directory &directory) {
     return {reinterpret_cast<const Entry *>(directory.bytes()), directory.size() / sizeof(Entry)};
 }
@@ -245,7 +257,13 @@ std::optional<VectorTile> PmtilesArchive::read(const TileAddress &tile) const {
             if (problem) report_tile(problem);
             return ret;
         });
-    if (data) return VectorTile(std::move(data));
+    if (data) {
+        VectorTile ret(std::move(data));
+        /* also if it comes from the cache, another tile or another map can have the same content */
+        if (ret.isDamaged()) addDamaged(number);
+        return ret;
+    }
     report_tile("it can't be read");
+    addDamaged(number);
     return std::nullopt;
 }

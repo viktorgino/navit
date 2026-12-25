@@ -42,6 +42,15 @@ void BinfileReader::startCountry(int country, const std::string &first_letters) 
     openTile(m_archive.index());
 }
 
+bool BinfileReader::hasTowns() {
+    clear();
+    if (!openTile(m_archive.index())) return false;
+    while (readItem(m_tiles.back())) {
+        if (m_item.type == type_countryindex) return true;
+    }
+    return false;
+}
+
 void BinfileReader::startTile(int tile, int offset, std::optional<int> size) {
     clear();
     if (offset < 0 || (size && *size < 0)) return;

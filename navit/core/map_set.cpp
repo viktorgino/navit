@@ -10,6 +10,7 @@
 #include "NavitRoutingPlugin.h"
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/map_ground.h"
 #include "core/plugin_registry.h"
 #include "core/region_package.h"
 #include "core/translations.h"
@@ -115,6 +116,13 @@ Map Map::open(const MapOptions &options, QString *problem) {
     }
     return {std::move(result.map), options};
 }
+
+Map::State::State(
+    std::shared_ptr<const MapDriver> driver, MapOptions options, std::shared_ptr<const RegionPackage> package)
+    : driver(std::move(driver)),
+      options(std::move(options)),
+      package(std::move(package)),
+      outlines(this->package ? outlines_of(*this->package) : PackageOutlines()) {}
 
 std::array<const MapDriver *, 3> Map::State::drivers() const {
     return {driver.get(), routing ? routing->streets() : nullptr, search_index.get()};
@@ -369,6 +377,8 @@ bool MapItem::has(enum attr_type type) {
 
 MapCursor::MapCursor(std::vector<Map> maps, const MapQuery &query, const std::atomic<bool> *canceled)
     : m_maps(std::move(maps)), m_query(query), m_canceled(canceled) {
+    if (m_query.ground && m_query.ground->is_complete)
+        std::erase_if(m_maps, [&](const Map &map) { return m_query.ground->isBelow(map.id()); });
     if (m_query.merge_sea && m_query.area) prepareSea();
 }
 
@@ -378,12 +388,15 @@ void MapCursor::prepareSea() {
     for (std::size_t i = 0; i < m_maps.size(); i++) {
         if (m_maps[i].driver().hasTiledSea() && m_maps[i].projection() == projection_mg) m_sea_maps.push_back(i);
     }
-    /* a single map has nothing to compare it with */
-    if (m_sea_maps.size() < 2) return;
+    /* A single map has nothing to compare it with. Beside a package its wrong squares can be seen, because the ones in
+     * the package are gone. */
+    const bool is_beside_package = m_query.ground && !m_query.ground->areas.empty();
+    if (m_sea_maps.size() < (is_beside_package ? 1 : 2)) return;
     std::vector<SeaMerger::Source> sources;
     for (std::size_t i : m_sea_maps) sources.push_back({&m_maps[i].driver(), &m_maps[i].land()});
     m_sea = std::make_unique<SeaMerger>(
-        std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order);
+        std::move(sources), convert_area(*m_query.area, m_query.pro, projection_mg), m_query.order,
+        is_beside_package ? m_query.ground : nullptr);
 }
 
 bool MapCursor::hasOtherCompletePackage(std::size_t index) const {
@@ -437,6 +450,18 @@ bool MapCursor::openNextMap() {
     return true;
 }
 
+/** Whether a package has the current item once more. Only a small part of a map has to be compared, everywhere else the
+ * other map is not read. */
+bool MapCursor::isHidden() const {
+    const MapId map = m_reader->item().map;
+    if (!m_query.ground || m_query.ground->areas.empty() || !m_query.ground->isBelow(map)) return false;
+    const std::span<const Point2i> coords = m_reader->coords();
+    if (coords.empty()) return false;
+    CoordRect bounds = CoordRect::at(coords.front());
+    for (const Point2i &c : coords) bounds.extend(c);
+    return m_query.ground->isHidden(map, convert_area(bounds, m_item->mapProjection(), projection_mg));
+}
+
 MapCursor::Step MapCursor::step() {
     for (;;) {
         if (m_canceled && *m_canceled) {
@@ -446,6 +471,7 @@ MapCursor::Step MapCursor::step() {
         }
         if (!m_reader && !openNextMap()) return Step::End;
         const Step step = m_reader->next();
+        if (step == Step::Item && isHidden()) continue;
         if (step == Step::Item && m_sea && m_reader->item().type == type_poly_water_tiled) {
             const auto source = std::ranges::find(m_sea_maps, m_next_map - 1);
             if (source == m_sea_maps.end()) return step;

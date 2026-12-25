@@ -428,12 +428,30 @@ class TestStreetDriver : public QObject {
             const double step = from < to ? 0.0004 : -0.0004;
             for (double lng = from; (lng < to) == (from < to); lng += step) {
                 car.drive(45.15, lng, from < to ? 90 : 270);
-                QCOMPARE(car.name(), lng < -30.025 ? "Other Street/" : lng < -30.02 ? "High Street/A48" : car.name());
+                /* the border is at -30.025, the package is used up to 30 m behind it */
+                const double border = from < to ? -30.025 : -30.02538;
+                QCOMPARE(car.name(), lng < border ? "Other Street/" : lng < -30.02 ? "High Street/A48" : car.name());
                 QVERIFY(car.tracking.current().matchedItem);
             }
         };
         drive(-30.0211, -30.045);
         drive(-30.0301, -30.0201);
+    }
+
+    /** The noise of the receiver is on both sides of it */
+    void doesNotJumpAtTheBorder() {
+        for (const bool from_package : {true, false}) {
+            Car car(m_profile, MapCollection({sea().all()[0], otherMap()}));
+            car.drive(45.15, from_package ? -30.0240 : -30.0260, 90);
+            QStringList names = {car.name()};
+            for (int i = 0; i < 100; i++) {
+                car.drive(45.15, -30.025 + 0.0002 * std::sin(i * 1.7), 90);
+                if (names.last() != car.name()) names << car.name();
+            }
+            QCOMPARE(
+                names,
+                from_package ? QStringList{"High Street/A48"} : QStringList({"Other Street/", "High Street/A48"}));
+        }
     }
 
     /** The data for cars has no paths. A bicycle would seem to be on the next street. */

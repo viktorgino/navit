@@ -188,6 +188,7 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     TrackingUpdate m_current;
 
+    bool isForVehicle(const Map &map) const;
     bool isBest(const Map &map, const GeoCoord &position) const;
     const RegionPackage *packageAt(const GeoCoord &position) const;
     bool isOutdated(Point2i center) const;
