@@ -51,6 +51,7 @@ class RouteEngine {
         std::vector<Coordinate> places;
         std::string costing;          /**< The profile, with the name that Valhalla has for it */
         std::string options = "{}";   /**< Of the costing, as JSON */
+        bool shortest = false;        /**< The options ask for the shortest way, not for the fastest */
         std::vector<Start> starts{};  /**< Instead of the streets near the first place, if there is a route */
         std::optional<int> heading{}; /**< At the first place in degrees, the other streets are the second choice */
         Avoid avoid{};                /**< Only for vehicles with an engine */
@@ -87,16 +88,23 @@ class RouteEngine {
     /**
      * @brief Calculate a route
      *
-     * Far away from the places, only the main roads are searched. If the route looks as if a small road would be
-     * better, it is calculated again with all roads, which takes several times longer.
+     * Far away from the places, only the main roads are searched. If the route looks as if a smaller road would be
+     * better, it is calculated again with more roads, which takes longer.
      *
      * @param canceled Is called every few milliseconds, the calculation ends when it returns `true`. Can be empty.
      */
     Result calculate(const Request &request, const std::function<bool()> &canceled);
 
+    /** Which roads are searched far away from the places, each one has the ones before it */
+    enum class Roads {
+        Main,      /**< Motorways and primary roads */
+        Secondary, /**< Also tertiary ones */
+        All,
+    };
+
    private:
     struct Workers;
     std::unique_ptr<Workers> m_workers;
 
-    Result calculateOnce(const Request &request, bool all_roads, const std::function<bool()> &canceled);
+    Result calculateOnce(const Request &request, Roads roads, const std::function<bool()> &canceled);
 };

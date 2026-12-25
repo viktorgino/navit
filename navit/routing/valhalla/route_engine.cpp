@@ -216,30 +216,38 @@ std::string make_request(const RouteEngine::Request &request) {
 }
 
 /**
- * @brief Use all roads everywhere
+ * @brief Search more roads than usual
  *
  * Usually Valhalla uses residential and unclassified roads (level 2) only up to 5 km from the places, and tertiary and
  * secondary ones (level 1) up to 20 km. Farther away the main roads are nearly always better.
  */
-void use_all_roads(valhalla::Options &options) {
+void use_more_roads(valhalla::Options &options, RouteEngine::Roads roads) {
+    if (roads == RouteEngine::Roads::Main) return;
     constexpr float everywhere = 1e8F;
+    /* In meters. Without a limit it takes twice as long for a short trip, and was never more than 3 minutes better. */
+    constexpr float all_roads = 60000;
     for (auto &[type, costing] : *options.mutable_costings()) {
         auto &levels = *costing.mutable_options()->mutable_hierarchy_limits();
-        for (const unsigned level : {1U, 2U}) {
-            levels[level].set_max_up_transitions(400);
-            levels[level].set_expand_within_dist(everywhere);
-        }
+        /* the first value is the usual one, but all values of a level have to be set */
+        levels[1].set_max_up_transitions(400);
+        levels[1].set_expand_within_dist(everywhere);
+        if (roads != RouteEngine::Roads::All) continue;
+        levels[2].set_max_up_transitions(100);
+        levels[2].set_expand_within_dist(all_roads);
     }
 }
 
 /**
- * @brief Whether a small road that is far away from the places could make a route much better
+ * @brief Whether a smaller road that is far away from the places could make a route much better
  *
  * At the border of a region the main roads often lead out of the data, and then a small one between them saves the way
- * round. The same is true for a road that the driver wants to avoid. A search with all roads takes up to half a second
- * on 200 km, so this has to be rare.
+ * round. The same is true for a road that the driver wants to avoid. Inside of a large region it nearly never happens,
+ * and there it takes three times as long to search all secondary roads.
+ *
+ * @param roads What would be searched now. All roads take several times longer than the secondary ones, so that has to
+ * look worse.
  */
-bool needs_all_roads(const RouteEngine::Request &request, const RouteEngine::Result &route) {
+bool needs_more_roads(const RouteEngine::Request &request, const RouteEngine::Result &route, RouteEngine::Roads roads) {
     if (route.status != RouteEngine::Status::Done) return false;
     /* bicycles and pedestrians have all roads anyway, and the others aren't expected to be as fast as this */
     if (request.costing != "auto" && request.costing != "taxi" && request.costing != "motorcycle") return false;
@@ -254,11 +262,19 @@ bool needs_all_roads(const RouteEngine::Request &request, const RouteEngine::Res
         };
         distance += place(i - 1).Distance(place(i));
     }
-    constexpr double min_distance = 20000, max_distance = 250000; /* in meters */
-    if (distance < min_distance || distance > max_distance) return false;
-    /* Of 80 trips in Wales 15 are slower. With main roads it is usually about one minute. */
-    constexpr double slow = 1.45 * 60 / 1000; /* seconds for each meter */
-    if (route.duration > distance * slow) return true;
+    constexpr double max_distance = 250000; /* in meters */
+    if (distance > max_distance) return false;
+    /* 20 minutes for each trip, and the rest for the distance: a short trip can be slow only because of a town. With
+     * these numbers, 4 of 759 trips in Wales take 3 to 5 minutes longer than with all roads, without them it is 46 and
+     * up to 25 minutes. The README has more about it. */
+    const bool is_last = roads == RouteEngine::Roads::All;
+    if (request.shortest) {
+        if (route.length > distance * (is_last ? 1.4 : 1.2) + (is_last ? 15000 : 10000)) return true;
+    }
+    else {
+        constexpr double hour = 3600;
+        if (route.duration > distance / (is_last ? 50000 : 60000) * hour + hour / 3) return true;
+    }
 
     constexpr double near = 5000; /* where all roads were used already */
     double done = 0;
@@ -502,15 +518,17 @@ RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
 RouteEngine::~RouteEngine() = default;
 
 RouteEngine::Result RouteEngine::calculate(const Request &request, const std::function<bool()> &canceled) {
-    Result ret = calculateOnce(request, false, canceled);
-    if (!needs_all_roads(request, ret)) return ret;
-    Result better = calculateOnce(request, true, canceled);
-    if (better.status == Status::Done || better.status == Status::Canceled) return better;
+    Result ret = calculateOnce(request, Roads::Main, canceled);
+    for (const Roads roads : {Roads::Secondary, Roads::All}) {
+        if (!needs_more_roads(request, ret, roads)) continue;
+        Result better = calculateOnce(request, roads, canceled);
+        if (better.status == Status::Done || better.status == Status::Canceled) ret = std::move(better);
+    }
     return ret;
 }
 
 RouteEngine::Result RouteEngine::calculateOnce(
-    const Request &request, bool all_roads, const std::function<bool()> &canceled) {
+    const Request &request, Roads roads, const std::function<bool()> &canceled) {
     const std::function<void()> interrupt = [&canceled] {
         if (canceled && canceled()) throw Canceled();
     };
@@ -521,7 +539,7 @@ RouteEngine::Result RouteEngine::calculateOnce(
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
         valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
-        if (all_roads) use_all_roads(*api.mutable_options());
+        use_more_roads(*api.mutable_options(), roads);
         RouteFinder &thor = m_workers->thor;
         thor.wishes = make_wishes(request, *m_workers->reader);
         m_workers->loki.route(api);

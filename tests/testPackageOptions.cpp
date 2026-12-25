@@ -196,6 +196,28 @@ class TestPackageOptions : public QObject {
         QVERIFY(PackageRouting(m_detour).calculate({.request = request}, &canceled).route.segments.empty());
     }
 
+    /** It is found again on the way, also when most of the detour is still ahead or the destination is near */
+    void findsTheLaneFromEverywhere() {
+        for (const double lat : {45.999, 46.02, 46.04, 46.06, 46.08, 46.1}) {
+            for (const double end : {46.17, 46.19, 46.21, 46.23, 46.25}) {
+                RouteRequest request = this->request({lat, -29.9}, {end, -29.9});
+                const RouteResult route = PackageRouting(m_detour).calculate({.request = request}, nullptr).route;
+                QCOMPARE(route.status, RouteStatus::Done);
+                QVERIFY2(
+                    names(route).contains("Lane"),
+                    qPrintable(QString("%1 - %2: %3 min").arg(lat).arg(end).arg(route.totalTime / 600)));
+            }
+        }
+    }
+
+    /** The shortest way isn't the fastest one, so it is seen by its length */
+    void findsALaneForTheShortestWay() {
+        RouteRequest request = this->request({46.0, -29.9}, {46.27, -29.9});
+        for (auto &[type, road] : request.profile.roads) road.route_weight = 50;
+        const RouteResult route = PackageRouting(m_detour).calculate({.request = request}, nullptr).route;
+        QCOMPARE(names(route), QStringList({"Main Street 1", "Lane", "Main Street 2"}));
+    }
+
     /** The data of the packages has no seasonal roads */
     void knowsWhatCanBeAvoided() {
         RoadKinds all;

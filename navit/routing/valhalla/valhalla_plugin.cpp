@@ -80,6 +80,7 @@ class ValhallaRoutingData : public NavitRoutingData {
             const bool has_engine = query.profile != "bicycle" && query.profile != "pedestrian";
             RouteEngine::Request request{
                 .costing = *costing,
+                .shortest = query.shortest,
                 .starts = starts(query),
                 .heading = query.heading,
                 .avoid = avoid(query),
