@@ -68,7 +68,7 @@
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
 - **Source:** `faster()` in `routing/make_town.py`, which has a drawing of a row
 - **Content:** Eleven rows with a main road and many lanes with different names. The lanes save a bit less or a bit more than 45 seconds or 5 % of the time, are the longer way, or are only for destinations. Other rows have a crossing in the middle, a turn that is forbidden at certain hours, a street that isn't connected, or a street for destinations that is the only way.
-- **Purpose:** `test_first_route`: when the lanes are the first route although Valhalla prefers the main road.
+- **Purpose:** `test_first_route`: when the lanes are the first route although Valhalla prefers the main road, and that a new calculation on the way stays on them.
 
 ### Real routing data
 

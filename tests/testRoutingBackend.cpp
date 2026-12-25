@@ -539,6 +539,38 @@ class TestRoutingBackend : public QObject {
         QCOMPARE(change(300), Route());
     }
 
+    /** The backend decides whether a new route is better enough, but not if the driver wants something else */
+    void tellsTheLastRoute() {
+        Car car(m_car, {.others = 1}, 1);
+        const auto last = [&] { return car.log->tasks.back().last; };
+        const auto change = [&](int delay) {
+            car.router.setTrafficPenalties({{.delay = delay}});
+            car.wait();
+        };
+        car.goTo({stop(11.65)});
+        QCOMPARE(last(), Route());
+        for (const int delay : {100, 200}) {
+            const Route current = car.router.result();
+            change(delay);
+            QCOMPARE(last(), current);
+            QVERIFY(car.router.result() != current);
+        }
+        /* a choice is more than that */
+        const Route other = car.router.routes().back();
+        QVERIFY(car.router.chooseRoute(other->number));
+        change(300);
+        QCOMPARE(car.log->tasks.back().chosen, other);
+        QCOMPARE(last(), Route());
+
+        car.router.setOptions({.avoid = RoadKind::Motorway});
+        car.wait();
+        QCOMPARE(last(), Route());
+        change(400);
+        QVERIFY(last());
+        car.goTo({stop(11.60)});
+        QCOMPARE(last(), Route());
+    }
+
     void hasNoOtherRoutes_data() {
         QTest::addColumn<int>("others");
         QTest::newRow("can't look for them") << -1;

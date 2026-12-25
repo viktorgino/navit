@@ -251,6 +251,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     uint64_t m_closingRoute = 0;      /**< The last route that was calculated again because of that */
     /** What the driver has chosen instead of the usual one */
     std::shared_ptr<const RouteResult> m_chosen;
+    /** The current route as long as the next one shouldn't differ without a reason, see RoutingBackend::Task::last */
+    std::shared_ptr<const RouteResult> m_last;
 
     mutable std::mutex m_mutex;
     std::shared_ptr<const RouteLocator> m_locator; /**< Has the current route, is never `nullptr` */
@@ -279,6 +281,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** @param startOver Without what the last calculation has kept */
     void triggerUpdate(Reason reason, bool startOver, bool async);
     bool wantsAlternatives() const { return m_wantsAlternatives && m_alternatives > 0; }
+    /** The next route is for something else: it needn't be like the current one, and the driver can choose again */
+    void forgetRoute();
     /** The current route is of no use any more, but the destinations are still the same */
     void startAgain();
     void changeDestinations(std::vector<RouteWaypoint> waypoints, bool async);

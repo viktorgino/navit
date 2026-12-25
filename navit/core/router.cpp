@@ -132,6 +132,7 @@ void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBack
             return m_maps.contains(segment.item.map);
         }))
         m_chosen.reset();
+    if (m_last && isOnOldMaps(*m_last)) m_last.reset();
     m_wantsAlternatives = true;
     m_others.clear();
     if (updateRoutes()) emit routesChanged();
@@ -175,9 +176,14 @@ void Router::setProfile(const VehicleProfile *profile) {
     startAgain();
 }
 
-void Router::startAgain() {
+void Router::forgetRoute() {
     m_chosen.reset();
+    m_last.reset();
     m_wantsAlternatives = true;
+}
+
+void Router::startAgain() {
+    forgetRoute();
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Request, true, true);
 }
 
@@ -185,8 +191,7 @@ void Router::setOptions(const RouteOptions &options, bool async) {
     if (m_options == options) return;
     const bool startOver = !m_kept || !m_kept->fits(m_options, options);
     m_options = options;
-    m_chosen.reset();
-    m_wantsAlternatives = true;
+    forgetRoute();
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Costs, startOver, async);
 }
 
@@ -377,8 +382,7 @@ void Router::setStatus(RouteStatus status) {
 }
 
 void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
-    m_chosen.reset();
-    m_wantsAlternatives = true;
+    forgetRoute();
     changeDestinations(std::move(waypoints), async);
 }
 
@@ -499,6 +503,8 @@ Router::Task Router::makeTask(bool startOver) {
         .kept = startOver ? nullptr : m_kept,
         .chosen = m_chosen,
         .stay = isPendingBecauseItLeft() ? kReturnToChosen : kStayOnChosen,
+        /* the driver can go on with a route while the one for his new options is calculated */
+        .last = !m_chosen && m_last && m_last->options == m_options ? m_last : nullptr,
         .wantsMore = wantsAlternatives(),
     };
     Task ret{
@@ -691,6 +697,7 @@ void Router::keepRoute(Reason reason, const QString &error) {
 bool Router::useRoute(std::shared_ptr<const RouteLocator> locator, RouteFollower follower) {
     const std::shared_ptr<const RouteResult> route = locator->route();
     const bool isOld = isOnOldMaps(*route);
+    if (!route->segments.empty()) m_last = route;
     m_follower = std::move(follower);
     {
         std::lock_guard lock(m_mutex);

@@ -30,6 +30,15 @@ constexpr int kStreetAngle = 60;
  * everybody now, in tenths of a second and in percent of the usual route */
 constexpr int kMinSaved = 1200, kMinSavedPercent = 10;
 
+/** How much faster another route has to be before a new calculation leaves the last one, in tenths of a second and in
+ * percent. The first route has the same limits: without this, the rest of one that was used because it is clearly
+ * faster would soon save less than that, and the vehicle would be sent back to the larger road. */
+constexpr int kClearlySaved = 450, kClearlySavedPercent = 5;
+/** How much more expensive all other streets are for the search that finds the last route again, in percent. A route
+ * that was only used because it is faster can cost a lot more than the usual one, because it isn't on large roads. The
+ * result is compared with the best route, so this needn't be exact. With 50, more of the last routes were missed. */
+constexpr int kStayOnLast = 100;
+
 /** Nothing is needed for the next route. It only says that nobody has to wait for a new graph. */
 struct NothingKept : RoutingBackend::Kept {
     bool fits(const RouteOptions &, const RouteOptions &) const override { return true; }
@@ -276,6 +285,44 @@ bool is_reverse(const RouteRequest &request, const DirectedStreet &start, const 
     const int angle = *vehicle.heading - bearing(first.coords[0], first.coords[1]);
     return std::abs(std::remainder(angle, 360)) >= 180 - kStreetAngle;
 }
+
+/** What a new calculation has to know about the route that was used until now, see RoutingBackend::Task::last */
+class LastRoute {
+   public:
+    explicit LastRoute(const RouteResult &route) {
+        for (const RouteSegment &segment : route.segments) m_streets[segment.item] |= bit(segment);
+    }
+
+    /** Whether a route is the rest of it */
+    bool isRest(const RouteResult &route) const {
+        return std::ranges::all_of(route.segments, [this](const RouteSegment &segment) { return has(segment); });
+    }
+
+    /** @param found The best route without looking at the last one
+     * @param back The best one that uses as much as possible of the last one */
+    bool shouldStay(const RouteResult &back, const RouteResult &found) const {
+        if (back.status != RouteStatus::Done) return false;
+        if (back.startReverse && !found.startReverse) return false;
+        if (back.activeClosure() && !found.activeClosure()) return false;
+        const int longer = back.totalTime - found.totalTime;
+        if (isRest(back)) return longer < std::max(kClearlySaved, back.totalTime / 100 * kClearlySavedPercent);
+        /* The vehicle has left it, or a street of it is closed now. Only a way back that saves time is useful. The cost
+         * tells whether it leads through a gate or something else that nobody wants. */
+        int shared = 0;
+        for (const RouteSegment &segment : back.segments) shared += has(segment) ? segment.length : 0;
+        return longer < 0 && shared >= back.totalDistance / 2 &&
+               back.cost <= found.cost + found.cost / 100 * KnownRoutes::max_longer;
+    }
+
+   private:
+    std::unordered_map<ItemRef, int, ItemRefHash> m_streets; /**< In which directions it uses them */
+
+    static int bit(const RouteSegment &segment) { return segment.direction < 0 ? 2 : 1; }
+    bool has(const RouteSegment &segment) const {
+        const auto found = m_streets.find(segment.item);
+        return found != m_streets.end() && (found->second & bit(segment));
+    }
+};
 
 /** Whether nobody can turn around on a street: a motorway, or one of the two sides of a similar road */
 bool has_other_side(ItemType type, int flags) {
@@ -647,6 +694,15 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
     PackageTrip::Wishes wishes;
     if (task.chosen) wishes = trip->stayOn(*task.chosen, task.stay);
     PackageTrip::Found found = trip->calculate(std::move(wishes), canceled);
+    if (!task.chosen && task.last && found.route.status == RouteStatus::Done) {
+        const LastRoute last(*task.last);
+        PackageTrip::Wishes stay = trip->stayOn(*task.last, kStayOnLast);
+        stay.accepted.clear(); /* the driver hasn't chosen it */
+        if (!stay.extra.streets.empty() && !last.isRest(found.route)) {
+            PackageTrip::Found back = trip->calculate(std::move(stay), canceled);
+            if (last.shouldStay(back.route, found.route)) found = std::move(back);
+        }
+    }
     if (task.wantsMore && found.route.status == RouteStatus::Done)
         ret.more = std::make_shared<MorePackageRoutes>(std::move(trip), found, !task.chosen);
     ret.route = std::move(found.route);

@@ -16,6 +16,7 @@
 #include "core/package_routing.h"
 #include "core/plugin_registry.h"
 #include "core/router.h"
+#include "core/tracking.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "package_folder.h"
@@ -43,8 +44,23 @@ GeoCoord east(double row) {
 }
 
 bool is_lane(const RouteSegment &segment) { return segment.names.name.startsWith(QStringLiteral("Lane")); }
+bool is_main(const RouteSegment &segment) { return segment.names.name == QStringLiteral("Main Road"); }
 bool is_on_lanes(const RouteResult &route) { return std::ranges::any_of(route.segments, is_lane); }
+bool is_on_main(const RouteResult &route) { return std::ranges::any_of(route.segments, is_main); }
 
+/** The vehicle is in the middle of a street, and drives in the direction of the route */
+TrackingUpdate on(const RouteSegment &segment) {
+    const Point2i a = segment.coords[0], b = segment.coords[1];
+    TrackingUpdate ret;
+    ret.pro = projection_mg;
+    ret.snappedMapCoord = {(a.x + b.x) / 2, (a.y + b.y) / 2};
+    ret.matchedItem = segment.item;
+    ret.streetDirection = segment.direction;
+    ret.matchedDirection = bearing(a, b) + (segment.direction < 0 ? 180 : 0);
+    ret.confidence = 100;
+    ret.speed = 50;
+    return ret;
+}
 double minutes(const RouteResult &route) { return route.totalTime / 600.; }
 
 }  // namespace
@@ -181,6 +197,68 @@ class TestFirstRoute : public QObject {
                 QVERIFY(route.totalTime <= first.totalTime);
             }
         }
+    }
+
+    /**
+     * The main road crosses the lanes in the middle, so there is a choice again on the way. From there on the lanes
+     * save less than 45 seconds, but that is no reason to change to the main road.
+     */
+    void newCalculationKeepsTheRoute_data() {
+        QTest::addColumn<bool>("isChosen");
+        QTest::newRow("nobody has chosen") << false;
+        QTest::newRow("the driver has tapped on the first route") << true;
+    }
+    void newCalculationKeepsTheRoute() {
+        QFETCH(bool, isChosen);
+        Router router;
+        use(router, west(crossing), east(crossing));
+        const std::shared_ptr<const RouteResult> first = router.result();
+        QVERIFY(is_on_lanes(*first) && !is_on_main(*first));
+        if (isChosen) QVERIFY(router.chooseRoute(first->number, false));
+
+        bool wouldChange = false;
+        int lanes = 0;
+        for (const RouteSegment &segment : first->segments) {
+            if (!is_lane(segment)) continue;
+            router.setPositionFromTracking(on(segment), false);
+            const uint64_t number = router.result()->number;
+            RouteRequest request = this->request(west(crossing), east(crossing));
+            request.start = {.point = on(segment).snappedMapCoord};
+            request.start.street = segment.item;
+            request.start.streetDirection = segment.direction;
+            wouldChange |= is_on_main(calculate(request));
+            /* it has nothing to do with the route, but the router doesn't know that */
+            router.setTrafficPenalties({{.item = first->segments[0].item, .delay = 100 + ++lanes}}, false);
+            QVERIFY(router.result()->number != number);
+            QVERIFY2(!is_on_main(*router.result()), qPrintable(segment.names.name));
+            QVERIFY(router.result()->isUsual);
+            QCOMPARE(router.routes().front(), router.result());
+        }
+        QCOMPARE(lanes, 24);
+        QVERIFY(wouldChange);
+        /* there is no route to keep for another trip */
+        router.setDestination(stop(place(crossing, 6600)), false);
+        QVERIFY(is_on_main(*router.result()) || router.result()->segments.front().names.name == "Lane 24");
+    }
+
+    /** The vehicle leaves the lanes, or the position is wrong for a moment. Where the ways meet it goes on there. */
+    void comesBackToTheRoute() {
+        Router router;
+        use(router, west(crossing), east(crossing));
+        const auto routes = router.routes();
+        QCOMPARE(routes.size(), 2);
+        QVERIFY(is_on_lanes(*routes[0]) && !is_on_main(*routes[0]));
+        const auto main = std::ranges::find_if(routes[1]->segments, is_main);
+        QVERIFY(main != routes[1]->segments.end());
+        router.setPositionFromTracking(on(*std::ranges::find_if(routes[0]->segments, is_lane)), false);
+        QCOMPARE(router.result(), routes[0]);
+
+        router.setPositionFromTracking(on(*main), false);
+        const std::shared_ptr<const RouteResult> next = router.result();
+        QVERIFY(next != routes[0]);
+        QVERIFY(is_main(next->segments.front()));
+        QCOMPARE(std::ranges::count_if(next->segments, is_main), 1);
+        QCOMPARE(std::ranges::count_if(next->segments, is_lane), 12);
     }
 
     /** The lanes are only faster with a turn that is forbidden during the day. The driver would never know about it. */
