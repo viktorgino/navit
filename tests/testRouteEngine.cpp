@@ -66,6 +66,7 @@ class TestRouteEngine : public QObject {
     void isAskedByValhalla();
     void cancelsAtEachQuestion();
     void waitsAtTrafficLights();
+    void searchesNotTooLong();
 };
 
 void TestRouteEngine::initTestCase() {
@@ -123,6 +124,30 @@ void TestRouteEngine::waitsAtTrafficLights() {
             QVERIFY(std::abs(with.edges[k].waiting - without.edges[k].waiting - (k == i ? light : 0)) < 0.1);
         }
     }
+}
+
+/** The lane in the middle of this place is only found with a second search. If there is no time left for that, the
+ * first route is the result and not an error. */
+void TestRouteEngine::searchesNotTooLong() {
+    QFile file(QStringLiteral(NAVIT_TEST_DATA_DIR "/routing/detour.tar"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray data = file.readAll();
+    const TileIndex index = read_tile_index(std::as_bytes(std::span(data.constData(), data.size())), std::nullopt);
+    QVERIFY(!index.error);
+    RouteEngine usual(index.tiles), hasty(index.tiles, 0);
+    const RouteEngine::Request request{.places = {{46.0, -29.9}, {46.27, -29.9}}, .costing = "auto"};
+    const RouteEngine::Result best = usual.calculate(request, {}), first = hasty.calculate(request, {});
+    QCOMPARE(best.status, Status::Done);
+    QCOMPARE(first.status, Status::Done);
+    QVERIFY(first.error.empty());
+    QVERIFY(first.length > best.length + 50000);
+    /* the steps are counted for each route */
+    QCOMPARE(hasty.calculate(request, {}).length, first.length);
+    /* and the first search always goes on to the end */
+    const Places nowhere{{46.0, -29.9}, {47.0, -29.9}};
+    QCOMPARE(
+        hasty.calculate({.places = nowhere, .costing = "auto"}, {}).status,
+        usual.calculate({.places = nowhere, .costing = "auto"}, {}).status);
 }
 
 QTEST_GUILESS_MAIN(TestRouteEngine)

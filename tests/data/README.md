@@ -61,7 +61,7 @@
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
 - **Source:** `detour()` in `routing/make_town.py`
 - **Content:** A main road with a detour of 60 km, a lane that saves it, and 230 short streets
-- **Purpose:** `test_package_options`: Valhalla itself doesn't use the lane, because it is too far away from both ends.
+- **Purpose:** `test_package_options`: Valhalla itself doesn't use the lane, because it is too far away from both ends. `test_route_engine` has it for searches that take too long.
 
 ### Real routing data
 

@@ -35,6 +35,9 @@ namespace {
  *    after a longer route. With the default of 1 million this is 140 MB, for each calculation at the same time.
  *  - max_reserved_labels_count_astar: the same for another search in only one direction, it is used if the start and
  * the destination are in the same street or in two that touch. The default of 2 million is 120 MB.
+ *  - threshold_delta: how much farther the search goes after it has found a way, in seconds, usually 420. With 180 the
+ *    result was the same for all of 1,900 trips, and the search took a quarter less time in towns. With 120 one of them
+ *    was a minute worse.
  *  - max_distance: 5,000 km for vehicles with an engine.
  *  - search_cutoff: how far away a street can be, in meters. Farther away the place is outside of the data. */
 constexpr const char *configuration = R"({
@@ -48,7 +51,8 @@ constexpr const char *configuration = R"({
             "mvt_min_zoom_road_class": [7, 7, 8, 11, 11, 12, 13, 14], "mvt_cache_min_zoom": 11
         }
     },
-    "thor": {"max_reserved_labels_count_bidir_astar": 200000, "max_reserved_labels_count_astar": 50000},
+    "thor": {"max_reserved_labels_count_bidir_astar": 200000, "max_reserved_labels_count_astar": 50000,
+        "bidirectional_astar": {"threshold_delta": 180}},
     "meili": {"default": {"breakage_distance": 2000}},
     "service_limits": {
         "isochrone": {
@@ -456,6 +460,8 @@ class HoursCheck {
 
 /** Not a std::exception, Valhalla would catch it */
 struct Canceled {};
+/** The same for a search that isn't needed any more, see RouteEngine::usual_steps */
+struct TooLong {};
 
 /* The numbers of the errors in src/exceptions.cc */
 constexpr unsigned too_far = 154, no_street = 171, no_route = 442;
@@ -480,12 +486,12 @@ std::string make_request(const RouteEngine::Request &request) {
  * Usually Valhalla uses residential and unclassified roads (level 2) only up to 5 km from the places, and tertiary and
  * secondary ones (level 1) up to 20 km. Farther away the main roads are nearly always better.
  */
-void use_more_roads(valhalla::Options &options, RouteEngine::Roads roads) {
+void use_more_roads(google::protobuf::Map<int, valhalla::Costing> &costings, RouteEngine::Roads roads) {
     if (roads == RouteEngine::Roads::Main) return;
     constexpr float everywhere = 1e8F;
     /* In meters. Without a limit it takes twice as long for a short trip, and was never more than 3 minutes better. */
     constexpr float all_roads = 60000;
-    for (auto &[type, costing] : *options.mutable_costings()) {
+    for (auto &[type, costing] : costings) {
         auto &levels = *costing.mutable_options()->mutable_hierarchy_limits();
         /* the first value is the usual one, but all values of a level have to be set */
         levels[1].set_max_up_transitions(400);
@@ -524,8 +530,13 @@ bool needs_more_roads(const RouteEngine::Request &request, const RouteEngine::Re
         if (route.length > distance * (is_last ? 1.4 : 1.2) + (is_last ? 15000 : 10000)) return true;
     }
     else {
-        constexpr double hour = 3600;
-        if (route.duration > distance / (is_last ? 50000 : 60000) * hour + hour / 3) return true;
+        constexpr double hour = 3600, usual_speed = 50000 / hour;
+        /* Slow streets in a town don't mean that there is a detour. All roads don't help there, but in London nearly
+         * each trip was searched three times, which took a second. */
+        double duration = route.duration;
+        for (const RouteEngine::Edge &edge : route.edges)
+            if (edge.inTown) duration -= std::max(edge.duration + edge.waiting - edge.length / usual_speed, 0.0);
+        if (duration > distance / (is_last ? 50000 : 60000) * hour + hour / 3) return true;
     }
 
     constexpr double near = 5000; /* where all roads were used already */
@@ -740,6 +751,7 @@ void read_trip(
                 .waiting = next.transition_cost().seconds(),
                 .cost = next.elapsed_cost().cost() - cost.elapsed_cost().cost(),
                 .avoided = road && wishes.factorOf(*road) > 1,
+                .inTown = road && road->density() > kRuralDensity,
                 .towards = towards(edge),
             });
             result.length += length;
@@ -764,8 +776,8 @@ struct RouteEngine::Workers {
     RouteFinder thor;
 };
 
-RouteEngine::RouteEngine(std::span<const RoutingTile> tiles)
-    : m_workers(std::make_unique<Workers>(make_configuration(), tiles)) {}
+RouteEngine::RouteEngine(std::span<const RoutingTile> tiles, int maxSteps)
+    : m_workers(std::make_unique<Workers>(make_configuration(), tiles)), m_maxSteps(maxSteps) {}
 
 RouteEngine::~RouteEngine() = default;
 
@@ -776,11 +788,16 @@ RouteEngine::Result RouteEngine::calculate(const Request &request, const std::fu
     } catch (const std::exception &error) {
         return {.error = error.what()};
     }
-    Result ret = calculateOnce(request, hours, Roads::Main, canceled);
-    for (const Roads roads : {Roads::Secondary, Roads::All}) {
+    int steps = 0;
+    Result ret = calculateOnce(request, hours, Roads::Main, steps, canceled);
+    /* all roads have the secondary ones too, these are only searched alone if the other search takes too long */
+    for (const Roads roads : {Roads::All, Roads::Secondary}) {
         if (!needs_more_roads(request, ret, roads)) continue;
-        Result better = calculateOnce(request, hours, roads, canceled);
-        if (better.status == Status::Done || better.status == Status::Canceled) ret = std::move(better);
+        Result better = calculateOnce(request, hours, roads, steps, canceled);
+        if (better.status == Status::Canceled) return better;
+        if (better.status != Status::Done) continue;
+        ret = std::move(better);
+        break;
     }
     return ret;
 }
@@ -809,9 +826,13 @@ void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Resu
 }
 
 RouteEngine::Result RouteEngine::calculateOnce(
-    const Request &request, TripHours &hours, Roads roads, const std::function<bool()> &canceled) {
-    const std::function<void()> interrupt = [&canceled] {
+    const Request &request, TripHours &hours, Roads roads, int &steps, const std::function<bool()> &canceled) {
+    /* the secondary roads come after all of them, and only take a few steps */
+    const int last_step = m_maxSteps + (roads == Roads::Secondary ? 20 : 0);
+    const std::function<void()> interrupt = [&] {
         if (canceled && canceled()) throw Canceled();
+        const bool is_needed = roads == Roads::Main;
+        if (++steps > last_step && !is_needed) throw TooLong();
     };
     Result ret;
     try {
@@ -820,7 +841,7 @@ RouteEngine::Result RouteEngine::calculateOnce(
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
         valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
-        use_more_roads(*api.mutable_options(), roads);
+        use_more_roads(*api.mutable_options()->mutable_costings(), roads);
         RouteFinder &thor = m_workers->thor;
         thor.wishes = make_wishes(request, *m_workers->reader);
         thor.hours = hours;
@@ -835,7 +856,9 @@ RouteEngine::Result RouteEngine::calculateOnce(
         if (thor.wishes.hasExtra()) thor.removeExtra(api, ret);
         ret.status = Status::Done;
     } catch (const Canceled &) {
-        ret.status = Status::Canceled;
+        ret = {.status = Status::Canceled};
+    } catch (const TooLong &) {
+        ret = {.error = "The search takes too long"};
     } catch (const valhalla::valhalla_exception_t &error) {
         ret.error = error.what();
         if (error.code == no_street)

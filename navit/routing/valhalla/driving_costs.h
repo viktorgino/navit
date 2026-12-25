@@ -16,6 +16,9 @@
  */
 float usual_speed(const valhalla::baldr::DirectedEdge &road);
 
+/** Where there are more streets, Valhalla sees it as a town. The density is between 0 and 15. */
+constexpr unsigned kRuralDensity = 8;
+
 /** @brief What the driver wants besides a short time. It changes the choice of the way, but not the arrival time. */
 struct RouteWishes {
     /** How many times longer the driver wants to drive instead of using such a road, at least 1. Valhalla's own options

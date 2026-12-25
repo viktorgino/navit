@@ -83,9 +83,6 @@ float turn_share(const baldr::NodeInfo &node) {
     return sif::kTransDensityFactor[0] / sif::kTransDensityFactor[node.density()];
 }
 
-/** Where there are more streets, Valhalla sees it as a town. The density is between 0 and 15. */
-constexpr unsigned kRuralDensity = 8;
-
 /**
  * How much time a small road has to save on it before it is used instead of a larger one. Drivers stay on the main road
  * for a minute, and the map rarely tells how narrow or steep a small one is. In a town that doesn't matter, and the
