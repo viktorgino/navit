@@ -129,7 +129,8 @@ class RouteEngine {
      * better, it is calculated again with more roads, which takes longer.
      *
      * Larger roads and fewer turns are preferred, but not at any price: if a route is clearly faster (45 seconds and
-     * 5 %) and not longer, that one is the result. Not for Request::shortest and Request::extra.
+     * 5 %) and not longer (5 % and at most 500 m don't matter), that one is the result. Not for Request::shortest and
+     * Request::extra.
      *
      * It is also calculated again if it comes to a road in the hours in which that is closed, or a minute before or
      * after them. Only a place that can't be reached in another way has a route over such a road, with
@@ -148,11 +149,12 @@ class RouteEngine {
 
    private:
     struct Workers;
+    struct Found;
     std::unique_ptr<Workers> m_workers;
     const int m_maxSteps;
 
-    void findOpenRoute(const Request &request, valhalla::Api &api, Result &result);
-    void findFasterRoute(const Request &request, const valhalla::Options &found, Result &result);
+    void findOpenRoute(const Request &request, valhalla::Api &api, Found &result);
+    void findFasterRoute(const Request &request, const valhalla::Options &places, Found &result);
     Result calculateOnce(
         const Request &request, TripHours &hours, Roads roads, int &steps, const std::function<bool()> &canceled);
 };

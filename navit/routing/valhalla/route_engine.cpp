@@ -295,7 +295,10 @@ class HoursCheck {
         bool ret = false;
         for (std::size_t i = 0; i < m_visits.size(); i++) {
             const Visit &visit = m_visits[i];
-            if (i && m_route.edges[i].leg == m_route.edges[i - 1].leg) ret |= isForbiddenTurn(i);
+            if (i && m_route.edges[i].leg == m_route.edges[i - 1].leg && isForbiddenTurn(i)) {
+                ret = true;
+                m_forbiddenTurns++;
+            }
             if (visit.isDestination || visit.hours.isEmpty()) continue;
             const GraphId id(m_route.edges[i].id);
             m_route.edges[i].closure = closure(i);
@@ -314,6 +317,8 @@ class HoursCheck {
         }
         return ret;
     }
+    /** Nothing in the route tells the driver about these */
+    int forbiddenTurns() const { return m_forbiddenTurns; }
 
    private:
     using GraphId = valhalla::baldr::GraphId;
@@ -330,6 +335,7 @@ class HoursCheck {
     TripHours &m_hours;
     valhalla::baldr::GraphReader &m_reader;
     std::vector<Visit> m_visits;
+    int m_forbiddenTurns = 0;
 
     void visit() {
         double elapsed = 0;
@@ -466,8 +472,8 @@ struct Canceled {};
 /** The same for a search that isn't needed any more, see RouteEngine::usual_steps */
 struct TooLong {};
 
-/* The numbers of the errors in src/exceptions.cc */
-constexpr unsigned too_far = 154, no_street = 171, no_route = 442;
+/* The numbers of the errors in src/exceptions.cc, and of a warning: there was no route, but the second try had one */
+constexpr unsigned too_far = 154, no_street = 171, no_route = 442, second_try = 401;
 
 std::string make_request(const RouteEngine::Request &request) {
     std::string locations;
@@ -675,8 +681,14 @@ class StartStreets {
     bool m_is_connected = false;
 };
 
-/** Find the way through all places, after loki has found the streets near them */
-void find_route(
+using Places = google::protobuf::RepeatedPtrField<valhalla::Location>;
+
+/**
+ * @brief Find the way through all places, after loki has found the streets near them
+ *
+ * @return The places with the streets that were used, before the search has changed the distances to them
+ */
+Places find_route(
     valhalla::thor::thor_worker_t &thor, valhalla::Api &api, const std::vector<RouteEngine::Start> &starts) {
     auto &locations = *api.mutable_options()->mutable_locations();
     StartStreets start_streets(*locations.Mutable(0), starts);
@@ -695,10 +707,10 @@ void find_route(
         return !connected && stops[number - 1].useNext(location);
     };
     while (true) {
-        const google::protobuf::RepeatedPtrField<valhalla::Location> found = locations;
+        const Places found = locations;
         try {
             thor.route(api);
-            return;
+            return found;
         } catch (const valhalla::valhalla_exception_t &error) {
             if (error.code != no_route) throw;
             /* it has changed the distances, and would do that again */
@@ -764,7 +776,38 @@ void read_trip(
     }
 }
 
+/**
+ * What Valhalla has added to the cost of a route because its ends aren't in the streets that are the nearest ones to
+ * the places, in seconds
+ *
+ * @param api After the search, which has made seconds from the distances
+ */
+double cost_of_places(const valhalla::Api &api, const std::vector<RouteEngine::Edge> &edges) {
+    double ret = 0;
+    const auto add = [&](int place, std::uint64_t street) {
+        const auto &found = api.options().locations(place).correlation().edges();
+        double cost = std::numeric_limits<double>::infinity();
+        for (const valhalla::PathEdge &edge : found)
+            if (edge.graph_id() == street) cost = std::min(cost, static_cast<double>(edge.distance()));
+        if (std::isfinite(cost)) ret += cost;
+    };
+    for (std::size_t i = 0; i < edges.size(); i++) {
+        if (i == 0 || edges[i - 1].leg != edges[i].leg) add(edges[i].leg, edges[i].id);
+        if (i + 1 == edges.size() || edges[i + 1].leg != edges[i].leg) add(edges[i].leg + 1, edges[i].id);
+    }
+    return ret;
+}
+
 }  // namespace
+
+/** What findOpenRoute() has found, and what the search for a faster route has to know about it */
+struct RouteEngine::Found {
+    Result route;
+    Places places;            /**< With the streets at which it could begin and end */
+    int forbiddenTurns = 0;   /**< At the time when the vehicle gets there, there was no other way */
+    double placesCost = 0;    /**< See cost_of_places() */
+    bool isSecondTry = false; /**< Valhalla has only found it with streets that it leaves out at first */
+};
 
 /** The two parts of Valhalla that are needed: loki finds the streets near the places, and thor the way between them.
  * Its instructions aren't used, so odin isn't there: it would load its texts in all languages for the first route. */
@@ -806,25 +849,36 @@ RouteEngine::Result RouteEngine::calculate(const Request &request, const std::fu
 }
 
 /** Finds the way, and again without the roads that are closed when the vehicle gets there */
-void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Result &result) {
+void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Found &result) {
     constexpr int max_searches = 10;
     RouteFinder &thor = m_workers->thor;
-    const valhalla::Options found = api.options();
+    /* it has to be a way between the same streets as the other route, if there is a limit */
+    const bool has_streets = std::isfinite(thor.wishes.limit);
+    const valhalla::Options places = api.options();
     for (int i = 1;; i++) {
+        Found next{.places = places.locations()};
         try {
-            find_route(thor, api, request.starts);
+            if (has_streets)
+                thor.route(api);
+            else
+                next.places = find_route(thor, api, request.starts);
         } catch (const valhalla::valhalla_exception_t &error) {
             /* better a route over a closed road that the driver is told about than none */
-            if (error.code == no_route && !result.edges.empty()) return;
+            if (error.code == no_route && !result.route.edges.empty()) return;
             throw;
         }
-        Result route;
-        read_trip(api.trip(), thor.wishes, *m_workers->reader, route);
-        result = std::move(route);
-        if (!HoursCheck(result, thor.hours, *m_workers->reader).run() || i == max_searches) return;
+        read_trip(api.trip(), thor.wishes, *m_workers->reader, next.route);
+        next.placesCost = cost_of_places(api, next.route.edges);
+        next.isSecondTry = std::ranges::any_of(
+            api.info().warnings(), [](const auto &warning) { return warning.code() == second_try; });
+        HoursCheck check(next.route, thor.hours, *m_workers->reader);
+        const bool is_open = !check.run();
+        next.forbiddenTurns = check.forbiddenTurns();
+        result = std::move(next);
+        if (is_open || i == max_searches) return;
         thor.cleanup();
         api.Clear();
-        *api.mutable_options() = found;
+        *api.mutable_options() = places;
     }
 }
 
@@ -833,42 +887,49 @@ void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Resu
  * search for it is a short one: it ends where the way can't be so much faster any more, and nearly always finds
  * nothing.
  */
-void RouteEngine::findFasterRoute(const Request &request, const valhalla::Options &found, Result &result) {
+void RouteEngine::findFasterRoute(const Request &request, const valhalla::Options &places, Found &result) {
     /* In seconds, and a part of the time. The overview shows whole minutes, so with 60 there still was "-1 min" and a
      * shorter way below many first routes. */
     constexpr double min_saved = 45, min_saved_part = 0.05;
+    /* As a part of the length, and in meters. Nobody drives two minutes longer to save 200 m. */
+    constexpr double max_longer_part = 0.05, max_longer = 500;
     RouteFinder &thor = m_workers->thor;
     const TripHours hours = thor.hours;
-    const auto cost = [&](std::vector<Edge> &edges) {
-        double ret = 0;
-        thor.price(found, edges, [&](const Edge &, double part) { ret += part; });
-        const auto start = std::ranges::find(request.starts, edges.front().id, &Start::edge);
-        return start == request.starts.end() ? ret : ret + start->cost;
+    const auto cost = [&](Found &found) {
+        double ret = found.placesCost;
+        thor.price(places, found.route.edges, [&](const Edge &, double part) { ret += part; });
+        return ret;
     };
-    const auto closed = [](const Result &route) {
-        return std::ranges::count_if(route.edges, [](const Edge &e) { return e.closure && e.closure->active; });
+    /* If there is no other way, a search returns one that isn't allowed at this time. With the limit that only means
+     * that the other ways aren't so much faster. */
+    const auto forbidden = [](const Found &found) {
+        const auto is_closed = [](const Edge &e) { return e.closure && e.closure->active; };
+        return found.forbiddenTurns + std::ranges::count_if(found.route.edges, is_closed);
     };
-    const double saved = std::max(min_saved, min_saved_part * result.duration);
+    const double saved = std::max(min_saved, min_saved_part * result.route.duration);
+    const double max_length = result.route.length + std::min(max_longer, max_longer_part * result.route.length);
     thor.wishes.onlyTime = true;
     /* The time alone isn't enough: a gate, turning around at the start or a road that the driver wants to avoid isn't a
      * matter of taste. That is in this cost, too. */
-    const double limit = cost(result.edges) - saved;
+    const double limit = cost(result) - saved;
     thor.wishes.limit = static_cast<float>(limit);
-    Result faster;
+    thor.wishes.secondTry = result.isSecondTry;
+    Found faster;
     thor.cleanup();
     valhalla::Api api;
-    *api.mutable_options() = found;
+    *api.mutable_options() = places;
+    *api.mutable_options()->mutable_locations() = result.places;
     try {
         if (limit > 0) findOpenRoute(request, api, faster);
     } catch (const valhalla::valhalla_exception_t &) {
-        faster.edges.clear(); /* there is none that is so much better */
+        faster.route.edges.clear(); /* there is none that is so much better */
     } catch (const TooLong &) {
-        faster.edges.clear();
+        faster.route.edges.clear();
     }
     thor.wishes.limit = std::numeric_limits<float>::infinity();
-    const bool is_better = !faster.edges.empty() && faster.length <= result.length &&
-                           faster.duration + saved <= result.duration && closed(faster) <= closed(result) &&
-                           cost(faster.edges) <= limit;
+    const bool is_better = !faster.route.edges.empty() && faster.route.length <= max_length &&
+                           faster.route.duration + saved <= result.route.duration &&
+                           forbidden(faster) <= forbidden(result) && cost(faster) <= limit;
     thor.wishes.onlyTime = false;
     if (!is_better) {
         /* what this search has found out about the hours isn't about the route that stays */
@@ -876,8 +937,7 @@ void RouteEngine::findFasterRoute(const Request &request, const valhalla::Option
         return;
     }
     /* so that it can be compared with others, the search has only used the time */
-    thor.price(found, faster.edges, [](Edge &edge, double part) { edge.cost = part; });
-    faster.status = result.status;
+    thor.price(places, faster.route.edges, [](Edge &edge, double part) { edge.cost = part; });
     result = std::move(faster);
 }
 
@@ -907,28 +967,32 @@ RouteEngine::Result RouteEngine::calculateOnce(
         avoid_at_destinations(m_workers->loki, api, request, thor.wishes, *m_workers->reader);
         interrupt();
         thor.findPlaces(api, request.starts);
-        const valhalla::Options found = api.options();
-        findOpenRoute(request, api, ret);
-        ret.status = Status::Done;
-        const bool is_last = roads != Roads::Main || !needs_more_roads(request, ret, Roads::Secondary);
+        const valhalla::Options places = api.options();
+        Found found;
+        findOpenRoute(request, api, found);
+        found.route.status = Status::Done;
+        const bool is_last = roads != Roads::Main || !needs_more_roads(request, found.route, Roads::Secondary);
         /* none of 770 longer trips had a clearly faster way, and it would take 0.1 seconds there */
         constexpr double max_length = 100000; /* in meters */
-        if (is_last && ret.length < max_length && thor.hours.mode && !request.shortest && !thor.wishes.hasExtra()) {
-            valhalla::Options options = found;
+        if (is_last && found.route.length < max_length && thor.hours.mode && !request.shortest &&
+            !thor.wishes.hasExtra()) {
+            valhalla::Options options = places;
             if (roads == Roads::All) {
                 /* the smallest roads far away hardly ever save time, but take as long as the first search */
                 use_more_roads(usual, Roads::Secondary);
                 options.mutable_costings()->swap(usual);
             }
-            findFasterRoute(request, options, ret);
+            findFasterRoute(request, options, found);
+            found.route.status = Status::Done;
         }
+        ret = std::move(found.route);
         ret.leftOut = thor.hours.leftOut;
         hours = thor.hours; /* the next search with more roads needn't find it out again */
         if (thor.wishes.hasExtra()) {
             /* the costs with them can't be compared, and not all of the edges have them */
             thor.wishes.extra.clear();
             thor.wishes.others = thor.wishes.leaving = 0;
-            thor.price(found, ret.edges, [](Edge &edge, double cost) { edge.cost = cost; });
+            thor.price(places, ret.edges, [](Edge &edge, double cost) { edge.cost = cost; });
         }
     } catch (const Canceled &) {
         ret = {.status = Status::Canceled};

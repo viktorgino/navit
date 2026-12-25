@@ -1,3 +1,4 @@
+#include <QDateTime>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -26,21 +27,24 @@ RouteWaypoint stop(const GeoCoord &place) { return {at(place), projection_mg, {}
 
 /* The rows of faster() in data/routing/make_town.py: a main road, and many lanes that are faster */
 constexpr double a_little = 47, clearly = 47.1, long_way = 47.2, long_and_clearly = 47.3, longer_lanes = 47.4,
-                 only_destinations = 47.5;
+                 only_destinations = 47.5, a_bit_longer = 47.6, crossing = 47.7, forbidden_turn = 47.8, island = 47.9,
+                 estate = 48;
 
 /** @param meters From the beginning of the main road and the lanes to the east */
 GeoCoord place(double row, double meters) { return {row, -30 + meters / (111195 * std::cos(row * M_PI / 180))}; }
 GeoCoord west(double row) { return place(row, -1000); }
 /** Behind the end of the main road and the lanes, which is where faster() has it for this row */
 GeoCoord east(double row) {
-    const double length = row == long_way || row == long_and_clearly ? 36000 : row == longer_lanes ? 5400 : 6000;
+    double length = 6000;
+    if (row == long_way || row == long_and_clearly) length = 36000;
+    if (row == longer_lanes) length = 5400;
+    if (row == a_bit_longer) length = 5800;
     return place(row, length + 500);
 }
 
-bool is_on_lanes(const RouteResult &route) {
-    return std::ranges::any_of(
-        route.segments, [](const RouteSegment &s) { return s.names.name.startsWith(QStringLiteral("Lane")); });
-}
+bool is_lane(const RouteSegment &segment) { return segment.names.name.startsWith(QStringLiteral("Lane")); }
+bool is_on_lanes(const RouteResult &route) { return std::ranges::any_of(route.segments, is_lane); }
+
 double minutes(const RouteResult &route) { return route.totalTime / 600.; }
 
 }  // namespace
@@ -76,7 +80,8 @@ class TestFirstRoute : public QObject {
         PackageFolder folder("xx-one", "faster");
         folder.routing = PackageFolder::dataOf("faster.tar");
         folder.set(
-            "area", PackageFolder::area({{-30.1, 46.9}, {-29.4, 46.9}, {-29.4, 47.6}, {-30.1, 47.6}, {-30.1, 46.9}}));
+            "area", PackageFolder::area({{-30.1, 46.9}, {-29.4, 46.9}, {-29.4, 48.1}, {-30.1, 48.1}, {-30.1, 46.9}}));
+        folder.set("timezones", QJsonArray{"Europe/London"});
         folder.describeFiles();
         const QString path = m_dir.filePath("faster");
         QVERIFY(folder.write(path));
@@ -103,6 +108,7 @@ class TestFirstRoute : public QObject {
         QTest::newRow("more than 45 seconds") << clearly << true << 0.76 << 0.99 << true;
         QTest::newRow("less than 5 %") << long_way << false << 1.1 << 1.9 << false;
         QTest::newRow("more than 5 %") << long_and_clearly << true << 1.9 << 2.7 << true;
+        QTest::newRow("3 % longer") << a_bit_longer << true << 0.9 << 1.1 << true;
         QTest::newRow("faster, but longer") << longer_lanes << false << 1.2 << 3. << true;
     }
     void clearlyFasterRouteIsTheFirst() {
@@ -128,7 +134,7 @@ class TestFirstRoute : public QObject {
         const double saved = minutes(main) - minutes(lanes);
         QVERIFY2(saved >= least && saved <= most, qPrintable(QString::number(saved)));
         QCOMPARE(saved >= 0.05 * minutes(main), enoughOfTheTime);
-        QCOMPARE(lanes.totalDistance < main.totalDistance, row != longer_lanes);
+        QCOMPARE(lanes.totalDistance < main.totalDistance, row != longer_lanes && row != a_bit_longer);
         /* otherwise there would be nothing to decide */
         QVERIFY(lanes.cost > main.cost);
     }
@@ -175,6 +181,34 @@ class TestFirstRoute : public QObject {
                 QVERIFY(route.totalTime <= first.totalTime);
             }
         }
+    }
+
+    /** The lanes are only faster with a turn that is forbidden during the day. The driver would never know about it. */
+    void forbiddenTurnIsNotUsed() {
+        for (const int hour : {3, 11}) {
+            RouteRequest request = this->request(place(forbidden_turn, -200), place(forbidden_turn, 3200));
+            request.departure = QDateTime(QDate(2027, 1, 13), QTime(hour, 0), QTimeZone::UTC);
+            const RouteResult route = calculate(request);
+            QCOMPARE(route.status, RouteStatus::Done);
+            QCOMPARE(is_on_lanes(route), hour == 3);
+        }
+    }
+
+    /** Valhalla adds a lot to the cost because there is a closer street, that is no reason against the lanes */
+    void nearestStreetIsNotConnected() {
+        GeoCoord beside = east(island);
+        beside.lat += 0.0026;
+        const RouteResult route = calculate(request(west(island), beside));
+        QCOMPARE(route.status, RouteStatus::Done);
+        QCOMPARE(route.segments.back().names.name, "East Road");
+        QVERIFY(is_on_lanes(route));
+    }
+
+    /** Valhalla only finds a way through such a street if there is no other one, and then it searches again */
+    void streetForDestinationsIsTheOnlyWay() {
+        const RouteResult route = calculate(request(west(estate), east(estate)));
+        QCOMPARE(route.status, RouteStatus::Done);
+        QVERIFY(is_on_lanes(route));
     }
 
     /** The driver wants the main road, so a new route doesn't change that */

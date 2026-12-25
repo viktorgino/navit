@@ -194,8 +194,11 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const baldr::TransitDeparture *departure, const uint32_t time) const override {
         return m_costs->EdgeCost(edge, departure, time);
     }
-    /** The second pass is there for places that can hardly be reached. With a limit there is a way to them already. */
-    bool AllowMultiPass() const override { return !std::isfinite(m_wishes.limit) && m_costs->AllowMultiPass(); }
+    /** The second pass is there for places that can hardly be reached. With a limit there is a way to them already, so
+     * it is only needed if that one was found by it. */
+    bool AllowMultiPass() const override {
+        return (!std::isfinite(m_wishes.limit) || m_wishes.secondTry) && m_costs->AllowMultiPass();
+    }
     uint32_t access_mode() const override { return m_costs->access_mode(); }
     bool Allowed(
         const baldr::DirectedEdge *edge, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,

@@ -31,6 +31,9 @@ struct RouteWishes {
     bool onlyTime = false;
     /** Only a way that costs less than this is wanted, so the search can end earlier. In seconds. */
     float limit = std::numeric_limits<float>::infinity();
+    /** With a limit: Valhalla may try it again with the streets that it leaves out at first, for example the ones for
+     * destinations between others. Without a limit it always does that if there is no way. */
+    bool secondTry = false;
 
     /** How much more single roads cost, 0.5 is half more. Both directions and the shortcuts over them are in it. */
     std::unordered_map<valhalla::baldr::GraphId, float> extra;

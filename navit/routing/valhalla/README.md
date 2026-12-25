@@ -99,10 +99,10 @@ Valhalla itself makes streets in a town up to 1.4 times as expensive, and turnin
 **The first route.** With these preferences the first route can still be clearly slower than another one. So `findFasterRoute()` in `route_engine.cpp` searches a second time with `RouteWishes::onlyTime`: only the time counts, and what isn't a matter of taste (gates, streets for destinations, roads that the driver wants to avoid, turning around). It is the result instead of the usual route if
 
 - it is at least 45 seconds and 5 % faster,
-- it isn't longer, and
-- it is also so much better if the gates and so on are counted.
+- it isn't longer, but 5 % and at most 500 m don't matter: nobody drives two minutes longer to save 200 m. On 14 of 3740 random trips there was a way like that, and none was between 5 and 7.5 % longer, and
+- it is also so much better if the gates and so on are counted, and it has no more roads or turns that are forbidden at this time. If the first search had to use one because there is no other way, the second one may do it too.
 
-So a larger road is still preferred if the other way is only a little faster, or if it is faster but longer. The usual one is offered as another route then. This is done for each route, also for a new one on the way, so the overview and the way home don't differ. It isn't done for the shortest way, for other routes, for the one that the driver has chosen, and not if the route is longer than 100 km: none of 770 such trips had a clearly faster way.
+So a larger road is still preferred if the other way is only a little faster, or if it is faster but longer. The usual one is offered as another route then. This is done for each route, so the overview and the way home don't differ. It isn't done for the shortest way, for other routes, for the one that the driver has chosen, and not if the route is longer than 100 km: none of 770 such trips had a clearly faster way.
 
 Measured on random trips, the vehicle is on a street and has a direction in most of them:
 
@@ -113,7 +113,9 @@ Measured on random trips, the vehicle is on a street and has a direction in most
 | 3 to 15 km between any two places | 856 | 2 % |
 | 15 to 60 km | 611 | 1.5 % |
 
-They save 45 seconds to 8 minutes, usually 5 to 15 %. The limit was one minute at first (1.5 % in the towns of Wales), but the overview has whole minutes, so it still had first routes with "-1 min" and a shorter way below them. An example is Rhayader to Devil's Bridge: 29.4 km and 31 minutes over the mountain instead of 38.5 km and 34 minutes on the main roads. The second search only goes on as long as it could find such a way. It makes the usual route 3 ms slower in a town (11 instead of 8 ms) and 10 ms for 15 to 60 km, on a PC that was doing other things too. The mean time stays the same because the slow searches are shorter now. What is left is on purpose: on 1 to 2 % of the trips in towns another route is clearly faster, but the vehicle has to turn around for it at once, or it uses a street that is only for destinations.
+That was before the 5 % for the length, which add 0.4 %. They save 45 seconds to 8 minutes, usually 5 to 15 %. The limit was one minute at first (1.5 % in the towns of Wales), but the overview has whole minutes, so it still had first routes with "-1 min" and a shorter way below them. An example is Rhayader to Devil's Bridge: 29.4 km and 31 minutes over the mountain instead of 38.5 km and 34 minutes on the main roads. The second search only goes on as long as it could find such a way. It isn't free: in towns of Wales a route takes 3 ms longer (median 10 instead of 7 ms, mean 13 instead of 10), in large towns and for 15 to 60 km 8 to 10 ms. There the mean is about the same as before, 40 to 48 ms, because the slow searches are shorter now. If each direction of the second search only goes half way, that saves hardly anything and loses some of the routes. What is left: on 7 of 986 trips in towns of Wales another route in the list is clearly faster. The vehicle has to turn around for it at once, or it uses streets that Valhalla avoids because they often aren't for everybody: streets for destinations, service roads and farm tracks.
+
+The second search has to know two things about the first one. Valhalla adds up to 12 hours to the cost if a route doesn't begin or end at the nearest street, for example because that one isn't connected (`cost_of_places()`). And if the first search only had a result with Valhalla's second try, the other one gets that too (`RouteWishes::secondTry`). It always uses the streets at the places that the first one has used.
 
 Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
 
