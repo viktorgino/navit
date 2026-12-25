@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QPolygonF>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -14,11 +15,13 @@
 
 #include "core/core_thread.h"
 #include "core/map_ground.h"
+#include "core/plugin_registry.h"
 #include "graphics.h"
 #include "graphics/graphics_qt.h"
 #include "graphics_displaylist.h"
 #include "navit_fixture.h"
 #include "offscreen_view.h"
+#include "package_folder.h"
 #include "region_map.h"
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_tile_manager.h"
@@ -208,6 +211,7 @@ class TestGroundPictures : public QObject {
     void initTestCase() {
         const QString error = m_navit.start(QByteArray("type=town_label\n11.5 48.5\n"));
         QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(PluginRegistry::instance().add("map_pmtiles"));
     }
 
     void placesWithoutAMapHaveTheirColor_data() { addViews(); }
@@ -262,6 +266,42 @@ class TestGroundPictures : public QObject {
         compare({region, Map(binfile(), {})}, {48.05, 11.06}, 9, {{48.05, 11.05}, {48.05, 11.13}}, "SL");
         if (QTest::currentTestFailed()) return;
         compare({region}, {48.05, 11.06}, 9, {{48.05, 11.05}, {48.05, 11.13}}, "L-");
+    }
+
+    /** Nobody knows that a tile is damaged before it is read. The first picture has to be right, too. */
+    void damagedTilesAreInTheOtherMap_data() { addViews(); }
+    void damagedTilesAreInTheOtherMap() {
+        const TileAddress tile{14, 8710, 5670};
+        const Point2i middle = VectorMap::toMap(tile, {2048, 2048});
+        const GeoCoord center = to_geo(projection_mg, middle);
+        const QTemporaryDir dir;
+        for (const bool is_damaged : {true, false}) {
+            PackageFolder folder;
+            folder.set(
+                "area", PackageFolder::area(
+                            {{center.lng - 0.1, center.lat - 0.1},
+                             {center.lng + 0.1, center.lat - 0.1},
+                             {center.lng + 0.1, center.lat + 0.1},
+                             {center.lng - 0.1, center.lat + 0.1},
+                             {center.lng - 0.1, center.lat - 0.1}}));
+            for (std::uint32_t i = 0; i < 25; i++) {
+                const TileAddress other{14, tile.x - 2 + i % 5, tile.y - 2 + i / 5};
+                folder.archive.tile(other) =
+                    VectorMap::layer({{VectorMap::Kind::Points, {{"type", "poi_fuel"}}, {{{9, 9}}}}});
+            }
+            if (is_damaged) folder.archive.tile(tile) = "damaged";
+            folder.describeFiles();
+            const QString path = dir.filePath(is_damaged ? "damaged" : "good");
+            QVERIFY(folder.write(path));
+            const Map region = Map::open({.type = "package", .path = path});
+            QVERIFY(region);
+            const auto below = std::make_shared<MemoryMap>();
+            below->add(
+                type_poly_water_tiled,
+                toMap(rectangle(center.lng - 0.05, center.lat - 0.05, center.lng + 0.05, center.lat + 0.05)));
+            compare({Map(below, {}), region}, center, 16, {center}, is_damaged ? "S" : "L");
+            if (QTest::currentTestFailed()) return;
+        }
     }
 
     /** An area as large as a country, with a lake that isn't part of it. Most of the lines are far outside of the view,

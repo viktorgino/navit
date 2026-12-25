@@ -252,7 +252,8 @@ class MapDriver {
     /**
      * @brief Whether no tile is missing for a selection, without the ones that are elsewhere
      *
-     * This only looks at the list of the tiles, so that it is fast. Always true for maps of another kind.
+     * This only looks at the list of the tiles, so that it is fast. A damaged tile isn't known before somebody has read
+     * it, afterwards it is missing, too. Always true for maps of another kind.
      */
     virtual bool hasTiles([[maybe_unused]] const MapSelection &selection) const { return true; }
 

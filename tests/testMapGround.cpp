@@ -82,6 +82,20 @@ class TestMapGround : public QObject {
         QCOMPARE(labels({maps[0]}, area(11.01, 48.01, 11.09, 48.09)), QStringList({"inside", "across"}));
     }
 
+    /** A map that isn't the one of a region adds something that the package doesn't have, like height lines */
+    void otherContentIsDrawnAbove() {
+        const auto lines = std::make_shared<MemoryMap>(projection_mg, false);
+        lines->add({.type = type_height_line_2, .points = toMap({{48.05, 11.02}, {48.05, 11.04}}), .label = "500 m"});
+        const Map heights(lines, {}), region = package({{rectangle(11, 48, 11.1, 48.1)}});
+        const CoordRect inside = area(11.01, 48.01, 11.09, 48.09), across = area(11.01, 48.01, 11.15, 48.09);
+        for (const CoordRect &place : {inside, across}) {
+            QCOMPARE(labels({heights, region}, place), QStringList("500 m"));
+            QVERIFY(!groundOf({heights, region}, place).isBelow(heights.id()));
+        }
+        /* it doesn't know what is around the package */
+        QVERIFY(groundOf({heights, region}, across).has_gaps);
+    }
+
     /** The other map is better than nothing, for example if a package has no tiles for a level */
     void missingTilesAreInTheOtherMap() {
         const auto tiles = std::make_shared<RegionMap::Tiles>();
@@ -92,6 +106,28 @@ class TestMapGround : public QObject {
         QVERIFY(groundOf({Map(binfile(), {}), region}, place).isPlain());
         /* without another one it is still not a place without a map */
         QVERIFY(groundOf({region}, place).is_complete);
+    }
+
+    /** A tile can be damaged. This is only known when somebody has read it, and then the other map is needed. */
+    void damageIsNoticedWhileReading() {
+        const auto tiles = std::make_shared<RegionMap::Tiles>();
+        const Map region = package({{rectangle(11, 48, 11.1, 48.1)}}, tiles), bin(binfile(), {});
+        const std::vector<Map> both{bin, region}, one{region};
+        const MapGround ground(both), alone(one);
+        const auto reads_enough = [](const MapGround &ground, const GroundPart &part) {
+            return !ground.isOutdated(part);
+        };
+        for (const CoordRect &place : {area(11.01, 48.01, 11.05, 48.09), area(11.05, 48.01, 11.15, 48.09)}) {
+            tiles->has_all = true;
+            const GroundPart before = ground.at(place, details, pixel), only = alone.at(place, details, pixel);
+            QVERIFY(reads_enough(ground, before));
+            tiles->has_all = false;
+            QVERIFY(!reads_enough(ground, before));
+            const GroundPart after = ground.at(place, details, pixel);
+            QVERIFY(after.isPlain() && !after.is_complete);
+            QVERIFY(reads_enough(ground, after));
+            QVERIFY(reads_enough(alone, only)); /* there is nothing else */
+        }
     }
 
     void areaCanHaveHolesAndIslands() {

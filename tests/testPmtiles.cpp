@@ -529,9 +529,50 @@ class TestPmtiles : public QObject {
         QVERIFY(has(in_left, below, 14, true)); /* the ones that somebody else has don't matter */
         QVERIFY(has(in_left, below, 12));
         QVERIFY(has(in_left, in_left, 13)); /* it is drawn with the next level */
-        /* tiles that are damaged are there, the package can't tell more without reading them */
+    }
+
+    /** They are only noticed when they are read, because looking for them takes too long */
+    void remembersDamagedTiles() {
+        const QRegularExpression missing("Some parts of the map.*are missing: tile 14/");
+        const Point2i in_left = toMap(left, {2000, 2000}), in_right = toMap(right, {2000, 2000});
+        const auto has = [](const Map &map, const Point2i &place, int margin = 0) {
+            return map.driver().hasTiles(
+                {.area = {place.x - margin, place.y - margin, place.x + margin, place.y + margin}, .order = 14});
+        };
+        const auto readAt = [](const Map &map, const Point2i &place) {
+            return read(map, MapSelection{CoordRect::at(place), 14}).size();
+        };
+        Archive archive = twoTiles();
         archive.tile(left) = "damaged";
-        QVERIFY(open(archive).driver().hasTiles({.area = CoordRect::at(in_left), .order = 14}));
+        QTest::ignoreMessage(QtCriticalMsg, missing);
+        const Map map = open(archive);
+        QVERIFY(has(map, in_left));
+        QCOMPARE(readAt(map, in_left), 0u);
+        QVERIFY(!has(map, in_left));
+        readAt(map, in_right);
+        QVERIFY(has(map, in_right));
+        /* so many aren't looked for, but the damaged ones are known */
+        QVERIFY(!has(map, in_left, 50000));
+        QVERIFY(map.driver().hasTiles(
+            {.area = {in_left.x - 50000, in_left.y - 50000, in_left.x + 50000, in_left.y + 50000},
+             .order = 14,
+             .is_elsewhere = [](std::uint64_t number, const CoordRect &) { return number == left.number(); }}));
+
+        /* both have the same content, and it is only decoded for the first one */
+        archive.tile(right) = "damaged";
+        QTest::ignoreMessage(QtCriticalMsg, missing);
+        const Map both = open(archive);
+        readAt(both, in_left);
+        QVERIFY(!has(both, in_left) && has(both, in_right));
+        readAt(both, in_right);
+        QVERIFY(!has(both, in_right));
+
+        /* a part of it can be used, but something is missing */
+        archive.tile(left) = VectorMap::layer({fuel({9, 9})}) + "damaged";
+        QTest::ignoreMessage(QtCriticalMsg, missing);
+        const Map part = open(archive);
+        QCOMPARE(readAt(part, toMap(left, {9, 9})), 1u);
+        QVERIFY(!has(part, in_left));
     }
 
     void readsOnlyTheArea() {

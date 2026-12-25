@@ -58,8 +58,8 @@ class VectorTile {
     /**
      * @brief Decode the content of a tile
      *
-     * @param[out] problem What is wrong with it, not changed if it is right. What isn't damaged can be used in any
-     * case, that may be nothing.
+     * @param[in,out] problem What is wrong with it, not changed if it is right or if there was already a problem when
+     * it was read. What isn't damaged can be used in any case, that may be nothing.
      */
     static CachedFile::Made decode(std::span<const unsigned char> data, const char *&problem);
 
@@ -68,6 +68,8 @@ class VectorTile {
     /** This keeps the data */
     explicit VectorTile(CachedFile::Data decoded) : VectorTile(decoded.bytes()) { m_data = std::move(decoded); }
 
+    /** Whether decode() has found a problem, so that something can be missing */
+    bool isDamaged() const { return m_is_damaged; }
     /** How much memory it needs */
     std::size_t bytes() const { return m_data.size(); }
     std::size_t size() const { return m_items.size() - 1; }
@@ -92,4 +94,5 @@ class VectorTile {
     std::span<const Property> m_properties;
     std::span<const Point> m_points;
     std::string_view m_texts;
+    bool m_is_damaged = false;
 };

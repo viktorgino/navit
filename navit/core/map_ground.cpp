@@ -214,6 +214,20 @@ MapGround::MapGround(std::span<const Map> maps) : m_has_maps(!maps.empty()) {
     m_below = std::make_shared<const std::vector<MapId>>(std::move(below));
 }
 
+/** Whether a package has all tiles in one part of its area. If one is missing the maps below are better than nothing.
+ */
+bool MapGround::hasTiles(const Map &map, const PackageOutline &outline, MapSelection selection) {
+    /* at the border there are tiles with only a corner of the area, nothing may be there */
+    selection.is_elsewhere = [&](std::uint64_t, const CoordRect &square) { return !outline.hasMuchOf(square); };
+    return map.driver().hasTiles(selection);
+}
+
+bool MapGround::isOutdated(const GroundPart &part) const {
+    return !std::ranges::all_of(part.m_used, [&](const GroundPart::Used &used) {
+        return hasTiles(m_packages[used.package], *used.outline, part.m_selection);
+    });
+}
+
 GroundPart MapGround::at(const CoordRect &area, int order, double pixel) const {
     GroundPart ret;
     ret.m_below = m_below;
@@ -223,16 +237,15 @@ GroundPart MapGround::at(const CoordRect &area, int order, double pixel) const {
     const double meter = units_per_meter(area.bottom / 2 + area.top / 2);
 
     const CoordRect around = enlarged(area, max_gap * meter);
-    for (const Map &map : m_packages) {
-        for (const auto &outline : map.outlines()) {
+    ret.m_selection = {.area = area, .order = order};
+    for (std::size_t i = 0; i < m_packages.size(); i++) {
+        for (const auto &outline : m_packages[i].outlines()) {
             if (!outline->bounds().intersects(around)) continue;
-            /* If a tile is missing the maps below are better than nothing. At the border there are tiles with only a
-             * corner of the area, nothing may be there. */
-            const MapSelection selection{
-                .area = area, .order = order, .is_elsewhere = [&](std::uint64_t, const CoordRect &square) {
-                    return !outline->hasMuchOf(square);
-                }};
-            if (!has_below || map.driver().hasTiles(selection)) ret.m_outlines.push_back(outline);
+            if (has_below) {
+                if (!hasTiles(m_packages[i], *outline, ret.m_selection)) continue;
+                ret.m_used.push_back({i, outline});
+            }
+            ret.m_outlines.push_back(outline);
         }
     }
     if (std::ranges::any_of(ret.m_outlines, [&](const auto &outline) { return outline->contains(area); })) {

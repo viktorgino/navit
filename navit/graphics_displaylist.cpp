@@ -192,6 +192,15 @@ void GraphicsDisplayList::append_route_items() {
     }
 }
 
+/** Begin with the first item of #m_loading */
+void GraphicsDisplayList::start_reading() {
+    xdisplay_free();
+    const MapQuery &query = m_loading->query;
+    m_ground = m_loading->ground.at(
+        convert_area(*query.area, query.pro, projection_mg), query.order, std::ldexp(1., 14 - query.order));
+    m_loading->cursor.emplace(m_loading->maps, query);
+}
+
 void GraphicsDisplayList::do_draw(int cancel, int flags) {
     int workload = 0;
 
@@ -200,23 +209,31 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         m_order_hashed = m_order;
         m_layout_hashed = m_layout;
     }
-    if (!cancel && !m_cursor && m_trans) {
-        const CoordRect area = m_trans->visibleArea();
-        std::vector<Map> maps = std::exchange(m_mapset, {}).maps();
-        m_ground = MapGround(maps).at(
-            convert_area(area, m_trans->pro(), projection_mg), m_order, std::ldexp(1., 14 - m_order));
-        const MapQuery query{
-            .area = area, .pro = m_trans->pro(), .order = m_order, .merge_sea = true, .ground = &m_ground};
-        m_cursor.emplace(std::move(maps), query);
+    if (!cancel && !m_loading && m_trans) {
+        m_loading.emplace();
+        m_loading->maps = std::exchange(m_mapset, {}).maps();
+        m_loading->ground = MapGround(m_loading->maps);
+        m_loading->query = {
+            .area = m_trans->visibleArea(),
+            .pro = m_trans->pro(),
+            .order = m_order,
+            .merge_sea = true,
+            .ground = &m_ground};
+        start_reading();
     }
-    while (!cancel && m_cursor) {
-        const MapCursor::Step step = m_cursor->step();
-        if (step == MapCursor::Step::End) break;
+    while (!cancel && m_loading) {
+        const MapCursor::Step step = m_loading->cursor->step();
+        if (step == MapCursor::Step::End) {
+            if (!m_loading->ground.isOutdated(m_ground)) break;
+            /* a tile of a package was damaged, another map may have this place */
+            start_reading();
+            continue;
+        }
         if (step == MapCursor::Step::Busy) {
             if (m_workload) return;
             continue;
         }
-        MapItem &item = m_cursor->item();
+        MapItem &item = m_loading->cursor->item();
         std::vector<displayitem> *items = get_items(item.type());
         if (!items) continue;
         const std::span<const Point2i> coords = item.coordsInArea();
@@ -226,7 +243,7 @@ void GraphicsDisplayList::do_draw(int cancel, int flags) {
         if (++workload == m_workload) return;
     }
     m_load_step.stop();
-    m_cursor.reset();
+    m_loading.reset();
     m_mapset = {};
     busy = 0;
     if (cancel) return;

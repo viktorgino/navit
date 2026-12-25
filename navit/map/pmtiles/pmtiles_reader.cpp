@@ -113,6 +113,11 @@ bool PmtilesReader::isElsewhere(const TileAddress &address) const {
 }
 
 bool PmtilesReader::hasAllTiles() const {
+    for (const std::uint64_t number : m_archive.damagedTiles()) {
+        const std::optional<TileAddress> address = TileAddress::fromNumber(number);
+        if (address && address->zoom == m_address.zoom && m_range.contains(*address) && !isElsewhere(*address))
+            return false;
+    }
     /* so many are only read if the map has none for this level */
     if (m_range.count() > max_small_range) return true;
     TileAddress address = m_address;

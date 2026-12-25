@@ -256,8 +256,8 @@ endif()
 if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_renderer testMapRenderer.cpp)
     target_link_libraries(test_map_renderer PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
-    navit_add_test(test_ground_pictures testGroundPictures.cpp)
-    target_link_libraries(test_ground_pictures PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
+    navit_add_test(test_ground_pictures testGroundPictures.cpp ../navit/map/pmtiles/tile_address.cpp)
+    target_link_libraries(test_ground_pictures PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick ZLIB::ZLIB)
 
     # It needs longer than all other tests together
     navit_add_test_executable(test_map_view testMapView.cpp)

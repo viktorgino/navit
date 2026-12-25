@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/coordinates.h"
+#include "core/map_driver.h"
 #include "core/map_set.h"
 #include "point2i.h"
 
@@ -44,6 +45,14 @@ struct GroundPart {
     friend class MapGround;
     std::shared_ptr<const std::vector<MapId>> m_below;
     PackageOutlines m_outlines; /**< Of the #areas */
+
+    /** An outline and the package that it belongs to, see MapGround::m_packages */
+    struct Used {
+        std::size_t package;
+        std::shared_ptr<const PackageOutline> outline;
+    };
+    std::vector<Used> m_used; /**< The packages that hide the maps below them here */
+    MapSelection m_selection; /**< What this was made for */
 };
 
 /**
@@ -73,10 +82,19 @@ class MapGround {
      */
     GroundPart at(const CoordRect &area, int order, double pixel) const;
 
+    /**
+     * @brief Whether a tile of a package turned out to be damaged after a part was made
+     *
+     * Nobody knows that before the tile is read. Ask when the maps were read: if it is so, the maps below the packages
+     * are needed, too. at() knows that then. This is quick, and it can only happen once for each package.
+     */
+    bool isOutdated(const GroundPart &part) const;
+
    private:
     bool m_has_maps = true;
     std::vector<Map> m_packages;
     std::shared_ptr<const std::vector<MapId>> m_below; /**< See GroundPart::isBelow() */
 
+    static bool hasTiles(const Map &map, const PackageOutline &outline, MapSelection selection);
     static bool addSeams(GroundPart &part, const CoordRect &area, double pixel, double meter);
 };

@@ -522,29 +522,36 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
         return ret;
     };
 
-    const GroundPart ground = m_ground.at(area, item_detail, key.resolution());
+    GroundPart ground;
     ItemMap items;
-    MapCursor cursor(m_maps, {.area = area, .order = item_detail, .merge_sea = true, .ground = &ground}, &canceled);
-    while (MapItem *item = cursor.next()) {
-        const ItemType type = item->type();
-        if (!types.contains(type)) continue;
-        const std::span<const Point2i> coords = item->coordsInArea();
-        if (coords.empty()) continue;
+    const auto read = [&] {
+        ground = m_ground.at(area, item_detail, key.resolution());
+        items.clear();
+        tile->items = 0;
+        MapCursor cursor(m_maps, {.area = area, .order = item_detail, .merge_sea = true, .ground = &ground}, &canceled);
+        while (MapItem *item = cursor.next()) {
+            const ItemType type = item->type();
+            if (!types.contains(type)) continue;
+            const std::span<const Point2i> coords = item->coordsInArea();
+            if (coords.empty()) continue;
 
-        BuildItem &build_item = items[type].emplace_back();
-        build_item.is_below = ground.isBelow(item->ref().map);
-        build_item.points = to_local(coords);
-        build_item.flags = item->number(attr_flags).value_or(0);
-        build_item.label = shorten(item->text(attr_label));
-        if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
-        if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
-        for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
-        if (const std::optional<CutBorder> border = item->cutBorder()) {
-            build_item.border.emplace();
-            for (const PointList &line : border->outline) build_item.border->push_back(to_local(line));
+            BuildItem &build_item = items[type].emplace_back();
+            build_item.is_below = ground.isBelow(item->ref().map);
+            build_item.points = to_local(coords);
+            build_item.flags = item->number(attr_flags).value_or(0);
+            build_item.label = shorten(item->text(attr_label));
+            if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
+            if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
+            for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
+            if (const std::optional<CutBorder> border = item->cutBorder()) {
+                build_item.border.emplace();
+                for (const PointList &line : border->outline) build_item.border->push_back(to_local(line));
+            }
+            tile->items++;
         }
-        tile->items++;
-    }
+    };
+    do read();
+    while (!canceled && m_ground.isOutdated(ground)); /* a tile was damaged, another map may have this place */
     if (canceled) return nullptr;
 
     TileMesher(*tile, canceled).run(items, ground);

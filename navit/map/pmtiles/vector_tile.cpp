@@ -122,7 +122,7 @@ struct LayerValue {
 
 /* The result consists of this and then the lists, ordered by their alignment */
 struct Header {
-    std::uint32_t items = 0, parts = 0, properties = 0, points = 0, text_size = 0;
+    std::uint32_t items = 0, parts = 0, properties = 0, points = 0, text_size = 0, is_damaged = 0;
 };
 static_assert(alignof(Header) == 4 && alignof(Item) == 4 && alignof(Property) == 4 && alignof(Point) == 2);
 
@@ -149,7 +149,8 @@ class Decoder {
         m_items.push_back(nextItem(type_none));
         m_parts.push_back(static_cast<std::uint32_t>(m_points.size()));
         const auto count = [](const auto &list) { return static_cast<std::uint32_t>(list.size()); };
-        const Header header{count(m_items), count(m_parts), count(m_properties), count(m_points), count(m_texts)};
+        const Header header{count(m_items),  count(m_parts), count(m_properties),
+                            count(m_points), count(m_texts), problem != nullptr};
         CachedFile::Made ret;
         ret.size = sizeof(header) + memory();
         ret.bytes = std::make_unique_for_overwrite<unsigned char[]>(ret.size);
@@ -754,6 +755,7 @@ class Decoder {
 
 CachedFile::Made VectorTile::decode(std::span<const unsigned char> data, const char *&problem) {
     Decoder decoder;
+    decoder.problem = problem;
     decoder.addTile(data);
     if (decoder.problem) problem = decoder.problem;
     return decoder.result();
@@ -771,4 +773,5 @@ VectorTile::VectorTile(const unsigned char *decoded) {
     m_properties = next(m_properties.data(), header.properties);
     m_points = next(m_points.data(), header.points);
     m_texts = {reinterpret_cast<const char *>(decoded), header.text_size};
+    m_is_damaged = header.is_damaged != 0;
 }
