@@ -63,7 +63,12 @@ class OnScreenKeyboard : public QObject {
 
     /** The user wants to type into the field that has the focus */
     Q_INVOKABLE void show();
-    /** Hide this keyboard, or the one of the system. It comes back when the field is touched. */
+    /**
+     * @brief Hide this keyboard, or the one of the system
+     *
+     * This one comes back when the field is touched, when another field gets the focus, or with show(). It doesn't if
+     * only the same field gets the focus back.
+     */
     Q_INVOKABLE void hide();
 
     /** @param text What is on the key, not only a single letter is possible */
@@ -83,8 +88,10 @@ class OnScreenKeyboard : public QObject {
    private:
     QPointer<QQuickWindow> m_window;
     QPointer<QQuickItem> m_field;
+    QPointer<QQuickItem> m_last_field; /**< Like #m_field, but it stays when the focus is somewhere else */
     QVariantList m_pages;
     bool m_is_shown = false;
+    bool m_is_hidden = false; /**< hide() was called for #m_last_field */
 
     /** QML would use a public one instead of create() */
     OnScreenKeyboard() = default;

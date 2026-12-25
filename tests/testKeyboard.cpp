@@ -625,6 +625,75 @@ class TestKeyboard : public QObject {
         QCOMPARE(text(), rest + "x");
     }
 
+    /** Somebody has hidden the keys to see more, so only he brings them back */
+    void staysHidden() {
+        const auto touch_again = [this] {
+            touchField();
+            if (QTest::currentTestFailed()) return;
+            /* the touch was in the middle of the text */
+            m_field->setProperty("cursorPosition", text().size());
+            tap("backspace");
+        };
+        search("neus");
+        if (QTest::currentTestFailed()) return;
+        tap("hide");
+        drive();
+        if (QTest::currentTestFailed()) return;
+        park();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        QVERIFY(!m_pad->isVisible());
+        touch_again();
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(text(), "neu");
+
+        waitForResults("neu");
+        if (QTest::currentTestFailed()) return;
+        moveList(list());
+        drive();
+        if (QTest::currentTestFailed()) return;
+        park();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        QVERIFY(!m_pad->isVisible());
+        touch_again();
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(text(), "ne");
+
+        /* the next search begins with the keys */
+        tap("hide");
+        clickButton("md-close.svg");
+        QTRY_VERIFY(!m_drawer->isVisible());
+        openField();
+    }
+
+    /** A menu is in front of everything, and the keys don't come back after it. The rows would move twice. */
+    void staysHiddenAfterAMenu_data() {
+        QTest::addColumn<bool>("hidden");
+        QTest::newRow("keys") << false;
+        QTest::newRow("no keys") << true;
+    }
+    void staysHiddenAfterAMenu() {
+        QFETCH(bool, hidden);
+        pcoord place = GuiFixture::place(48.1, 11.5);
+        m_navit->set_destination(&place, "Hill", 0);
+        m_navit->set_destination(nullptr, nullptr, 0);
+        openField();
+        if (QTest::currentTestFailed()) return;
+        if (hidden) tap("hide");
+        QTRY_VERIFY(findRow("Hill"));
+        m_gui.window->grabWindow();
+        QTRY_VERIFY(!m_gui.isSettling());
+        QTest::mouseClick(m_gui.window, Qt::RightButton, {}, rect(findRow("Hill")).center().toPoint());
+        QTRY_VERIFY(!m_field->hasActiveFocus());
+        QVERIFY(!m_pad->isVisible());
+        QTest::keyClick(m_gui.window, Qt::Key_Escape);
+        QTRY_VERIFY(m_field->hasActiveFocus());
+        QVERIFY(!m_pad->isVisible());
+        QCOMPARE(m_drawer->height(), 480);
+        touchField();
+    }
+
     void leavesSpace_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<double>("density");
@@ -739,6 +808,12 @@ class TestKeyboard : public QObject {
         QVERIFY(!m_pad->isVisible());
         fields[0]->forceActiveFocus();
         QVERIFY(m_pad->isVisible() && key("q"));
+        /* it was hidden for this one, and not for the other */
+        m_keyboard->hide();
+        fields[1]->forceActiveFocus();
+        QVERIFY(m_pad->isVisible());
+        fields[0]->forceActiveFocus();
+        QVERIFY(m_pad->isVisible());
         /* it doesn't exist any more */
         const QSignalSpy hidden(m_keyboard, SIGNAL(shownChanged()));
         column->setParentItem(nullptr);

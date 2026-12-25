@@ -71,16 +71,23 @@ void OnScreenKeyboard::followFocus() {
     /* all fields have this flag, unless they can only be read */
     if (item && !item->flags().testFlag(QQuickItem::ItemAcceptsInputMethod)) item = nullptr;
     if (item == m_field) return;
-    if (m_field) m_field->removeEventFilter(this);
     m_field = item;
-    if (item) item->installEventFilter(this);
+    if (item && item != m_last_field) {
+        if (m_last_field) m_last_field->removeEventFilter(this);
+        m_last_field = item;
+        item->installEventFilter(this);
+        m_is_hidden = false;
+    }
     emit fieldChanged();
-    setShown(item != nullptr);
+    /* the same field gets the focus back when the vehicle stops, or when a menu is closed */
+    setShown(item && !m_is_hidden);
 }
 
 bool OnScreenKeyboard::eventFilter(QObject *object, QEvent *event) {
-    /* the focus stays in the field while the keyboard is hidden, so this is the only sign that it is wanted again */
-    if (object == m_field && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin)) show();
+    /* The focus can be in the field already, so this is the only sign that the keyboard is wanted again. If it isn't,
+     * the field gets it after this. */
+    if (object == m_last_field && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin))
+        show();
     return QObject::eventFilter(object, event);
 }
 
@@ -91,9 +98,13 @@ void OnScreenKeyboard::setShown(bool shown) {
     emit shownChanged();
 }
 
-void OnScreenKeyboard::show() { setShown(m_field != nullptr); }
+void OnScreenKeyboard::show() {
+    m_is_hidden = false;
+    setShown(m_field != nullptr);
+}
 
 void OnScreenKeyboard::hide() {
+    m_is_hidden = true;
     setShown(false);
     QGuiApplication::inputMethod()->hide();
 }
