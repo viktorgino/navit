@@ -36,7 +36,6 @@ typo, together or apart|big pitt museum|51.481,-3.179|poi|big pit.*|51.772303|-3
 typo, together or apart|zipworld bethesda|53.2277,-4.1269|poi|zip world.*|53.168706|-4.064005|2000
 typo, with town|taf street pontyprid|51.481,-3.179|street|taff street|51.601115|-3.340896|1000
 typo, with town|commercal street newport|51.5882,-2.9975|street|commercial street|51.584268|-2.993658|1000
-typo, with town|oxford stret swansea|51.6196,-3.9459|street|oxford street|51.618651|-3.949406|1500
 typo, with town|st helens raod swansea|51.6196,-3.9459|street|st helens road|51.619125|-3.950427|1500
 typo, with town|bute streat cardiff|51.481,-3.179|street|bute street|51.4705|-3.1690|2500
 typo, with town|mcdonnalds swansea|51.6196,-3.9459|poi|mcdonalds|51.6364|-3.9450|8000

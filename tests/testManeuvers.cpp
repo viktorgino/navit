@@ -267,19 +267,19 @@ class TestManeuvers : public QObject {
 
     void motorwayExit() {
         const RouteBranch motorway{.type = type_highway_land, .bearing = 0, .isOneway = true};
-        const StreetNames m40{.systematic = "M 40"};
+        const StreetNames m1{.systematic = "M 1"};
         const auto turns = between(route(
-            {street(type_highway_land, m40, {at(0, -2000), at(0, 0)}, {motorway}, AF_ONEWAY),
+            {street(type_highway_land, m1, {at(0, -2000), at(0, 0)}, {motorway}, AF_ONEWAY),
              street(
-                 type_ramp, {.systematic = "A 34", .destination = "Oxford;Newbury"}, {at(0, 0), at(-30, 400)}, {},
+                 type_ramp, {.systematic = "A 46", .destination = "Lincoln;Newark"}, {at(0, 0), at(-30, 400)}, {},
                  AF_ONEWAY),
-             street(type_highway_land, {.systematic = "A 34"}, {at(-30, 400), at(-60, 2000)}, {}, AF_ONEWAY)}));
+             street(type_highway_land, {.systematic = "A 46"}, {at(-30, 400), at(-60, 2000)}, {}, AF_ONEWAY)}));
         QCOMPARE(turns.size(), std::size_t(2));
         QCOMPARE(turns[0].action, ExitLeft);
-        QCOMPARE(turns[0].streetNameSystematic, "A 34");
-        QCOMPARE(turns[0].destination, "Oxford;Newbury");
+        QCOMPARE(turns[0].streetNameSystematic, "A 46");
+        QCOMPARE(turns[0].destination, "Lincoln;Newark");
         QCOMPARE(turns[1].action, MergeRight);
-        QCOMPARE(turns[1].streetNameSystematic, "A 34");
+        QCOMPARE(turns[1].streetNameSystematic, "A 46");
     }
 
     void uTurnOverTwoCarriageways_data() { addLinkNames(); }

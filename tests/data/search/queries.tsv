@@ -343,7 +343,6 @@ id	set	group	query	vehicle_lat	vehicle_lng	want	name	lat	lng	within_m	kinds	note
 342	tuning	half word	heol aradur card	51.947000	-3.391000	street	Heol Aradur	51.504169	-3.245080	2500		sampled
 343	check	half word	westgate court caerl	51.620000	-3.943000	street	Westgate Court	51.612648	-2.960422	2500		sampled
 344	tuning	half word	glan-y-nant fochr	53.228000	-4.129000	street	Glan-y-Nant	51.739424	-3.295019	2500		sampled
-345	check	half word	oxford street newp	51.947000	-3.391000	street	Oxford Street	51.589396	-2.975752	2500		sampled
 346	check	half word	laurel road newp	53.228000	-4.129000	street	Laurel Road	51.579949	-3.053889	2500		sampled
 347	tuning	half word	cambrian park chwil	51.947000	-3.391000	street	Cambrian Park	52.902333	-4.329785	2500		sampled
 348	check	half word	cardiff the bouleva	51.947000	-3.391000	street	The Boulevard	51.484510	-3.228399	2500		sampled

@@ -90,7 +90,7 @@ std::optional<ShopSearch::Found> ShopSearch::behindName(QStringView text) {
 Candidates ShopSearch::streetsOf(const QueryReading &reading) {
     const bool is_name = reading.kind == Kind::Name && reading.place.isEmpty();
     if (reading.is_first_line || !(is_name || reading.kind == Kind::Address) || is_too_short(reading.name)) return {};
-    /* without a number it has to be called like this, "Oxford" isn't the Oxford Street */
+    /* without a number it has to be called like this, "Newport" isn't the Newport Road */
     Candidates ret =
         streetsWith(reading, m_finder.matcherOf(reading.name), is_name ? same_name : min_similarity_of_place);
     std::erase_if(ret, [](const Candidate &candidate) { return !candidate.named.match.has_all_words; });

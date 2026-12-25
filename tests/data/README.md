@@ -78,14 +78,14 @@
 
 - **License:** ODbL-1.0, © OpenStreetMap contributors. The names and positions are from an extract of Wales of 2026-11-01.
 - **Source:** Written for the plan of the search, partly by hand and partly taken from the data by chance and changed like people type. The addresses are the ones of shops and public places, nothing in it is about a person.
-- **Content:** 840 searches, one in each line: a number, the set (the 72 of `second` were written after the rules had been tuned with the others, which the program calls `first`), the group, the text, where the vehicle is, what has to be found (`place`, `street`, `house`, `poi`, `postcode`, `coordinate`, `category` or `any`), its names with `|` between them or the category, its position, how many meters away from it is still right, tags of OpenStreetMap if it has to have one of them, and a note.
+- **Content:** 839 searches, one in each line: a number, the set (the 72 of `second` were written after the rules had been tuned with the others, which the program calls `first`), the group, the text, where the vehicle is, what has to be found (`place`, `street`, `house`, `poi`, `postcode`, `coordinate`, `category` or `any`), its names with `|` between them or the category, its position, how many meters away from it is still right, tags of OpenStreetMap if it has to have one of them, and a note.
 - **Purpose:** `navit_search_quality` tries them in a real map package, see docs/development/building.rst. No test uses them, because the package is too large for the repository.
 - **Another format**, for lists that somebody writes by hand: `group|text|latitude,longitude of the vehicle|what|name|latitude|longitude|meters`. What is found has to have the name as a regular expression, `*` is any. A category is written like `category:fuel`, and `none` means that nothing must be found.
 
 ## `search/typing_errors.txt`
 
 - **License:** ODbL-1.0, © OpenStreetMap contributors. The names and positions are from the same extract as the ones of `queries.tsv`.
-- **Content:** 48 searches with typing errors in the other format: a missing or double letter, two that are swapped, one that is beside the right one on the keyboard, names that were only heard, and words that belong together or apart.
+- **Content:** 47 searches with typing errors in the other format: a missing or double letter, two that are swapped, one that is beside the right one on the keyboard, names that were only heard, and words that belong together or apart.
 - **Purpose:** They were written before the correction of typing errors was. Don't tune it with them, otherwise nothing tells how good it is for new texts.
 
 ## `search/right_words.txt`
