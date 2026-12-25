@@ -233,6 +233,15 @@ int compare_name(const PlaceIndex::Row &row, const std::vector<NameInLabel> &lab
     return is_same_place && (is_in_label(row.operated_by) || is_in_label(kind_title(row.tag))) ? 1 : 0;
 }
 
+/** In meters. The label of the map isn't exactly where the index has the place. */
+constexpr double max_name_distance = 50;
+
+/** The same for a symbol without a name. A map has a large car park at its middle and its index perhaps at the
+ * entrance, so it can be further away. But then nobody can tell it from the next car park, which has other prices. */
+constexpr double max_nameless_distance = 10;
+/** Two maps have rounded the position of the same thing */
+constexpr double max_same_spot = 2;
+
 /** Whether a row has the kind of a symbol. Another kind of map can have another symbol for the same thing. */
 bool has_kind(const PlaceIndex::Row &row, const MapSymbol &symbol) {
     return row.item == symbol.type || (!row.tag.isEmpty() && row.tag == tag_of_symbol(symbol.type));
@@ -244,6 +253,15 @@ bool has_name(const PlaceIndex::Row &row, const MapSymbol &symbol) {
     const QString words = words_of(symbol.name);
     return std::ranges::any_of(row.names, [&](const QString &name) {
         return name == symbol.name || (!words.isEmpty() && words_of(name) == words);
+    });
+}
+
+/** Whether a row is the place of another symbol, because that is closer to it */
+bool belongs_to_another(const PlaceIndex::Row &row, const PlaceDetailsRequest &request) {
+    const double distance = meters_between(request.position, row.position);
+    return std::ranges::any_of(request.symbol->others, [&](const Point2i &other) {
+        /* the same thing can also be in two maps, and both have drawn it */
+        return meters_between(to_geo(projection_mg, other), row.position) + max_same_spot < distance;
     });
 }
 
@@ -266,15 +284,6 @@ FoundPlace to_place(const PlaceIndex::Row &row, const PlaceRef &ref) {
     ret.position = row.position;
     return ret;
 }
-
-/** In meters. The label of the map isn't exactly where the index has the place. */
-constexpr double max_name_distance = 50;
-
-/** The same for a symbol without a name. A map has a large car park at its middle and its index perhaps at the
- * entrance, so it can be further away. But then nobody can tell it from the next car park, which has other prices. */
-constexpr double max_nameless_distance = 10;
-/** Two maps have rounded the position of the same thing */
-constexpr double max_same_spot = 2;
 
 /** The map shows the symbol. This is safer than the area of a package, whose border isn't that exact. */
 bool has_drawn(const Map &map, const PlaceDetailsRequest &request) {
@@ -528,7 +537,11 @@ PlaceDetails find_place_details(
     const SearchStop stop = SearchStop(canceled).within(request.time_limit);
     /* Only the index around a place has its row. That is fast, it is as if somebody looks for something nearby. */
     const auto rows_around = [&](const PlaceIndex &index, double distance = max_name_distance) {
-        return index.nearest({.center = request.position, .distance = distance, .limit = 200}, stop).rows;
+        /* Also the private ones. The map shows them like all others, and without them the closest one would be the
+         * public car park beside it. */
+        const PlaceIndex::Nearest query{
+            .center = request.position, .distance = distance, .limit = 200, .restricted = true};
+        return index.nearest(query, stop).rows;
     };
     const auto read = [&](const Map &map, const PlaceRef &ref, const PlaceIndex::Row *row) {
         const qint64 id = ref.row;
@@ -549,7 +562,9 @@ PlaceDetails find_place_details(
             for (const Map &map : maps) {
                 if (!can_search(map, request) || has_drawn(map, request) != drawn) continue;
                 std::vector<PlaceIndex::Row> rows = rows_around(*map.driver().placeIndex(), max_distance);
-                std::erase_if(rows, [&](const PlaceIndex::Row &row) { return !has_name(row, *request.symbol); });
+                std::erase_if(rows, [&](const PlaceIndex::Row &row) {
+                    return !has_name(row, *request.symbol) || belongs_to_another(row, request);
+                });
                 /* the closest one is the first */
                 auto found = std::ranges::find_if(
                     rows, [&](const PlaceIndex::Row &row) { return has_kind(row, *request.symbol); });

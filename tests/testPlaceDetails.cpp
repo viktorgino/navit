@@ -623,6 +623,42 @@ class TestPlaceDetails : public QObject {
         if (expected) QVERIFY(can_have_details(std::vector{map}, request));
     }
 
+    /** Car parks next to each other. The map draws all of them with the same symbol, and only some have a row. */
+    void findsTheRightCarPark() {
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](double lat, const char *key, const char *value, const QStringList &names = {}) {
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.item = type_poi_car_parking;
+            row.tag = "amenity=parking";
+            row.names = names;
+            row.position = {lat, 10.5};
+            index->add(std::move(row)).details = {{.poi = 0, .key = key, .value = value}};
+        };
+        constexpr double meter = 1 / 111195.;
+        add(50.5, "access", "permit");
+        add(50.5 + 9 * meter, "fee", "yes");
+        add(50.6, "access", "private", {"Alexander House"});
+        const std::vector<Map> maps{IndexedPackage::of(index, square)};
+        const auto find = [&](double lat, const char *name = "", const std::vector<double> &others = {}) {
+            MapSymbol symbol{.type = type_poi_car_parking, .name = name};
+            for (const double other : others) symbol.others.push_back(*from_geo(projection_mg, {other, 10.5}));
+            const PlaceDetails found =
+                find_place_details(maps, {.position = {lat, 10.5}, .name = {}, .symbol = symbol});
+            return found.place ? detail_summary(found.place->tag, found.details) : "nothing";
+        };
+        /* its own row is closer than the public one, which has a fee */
+        QCOMPARE(find(50.5 + 4 * meter), "Permit holders only");
+        QCOMPARE(find(50.5 + 6 * meter), "Fee");
+        QCOMPARE(find(50.6, "Alexander House"), "Private");
+        /* the index only has the one beside it, which has a symbol of its own */
+        QCOMPARE(find(50.5 + 16 * meter), "Fee");
+        QCOMPARE(find(50.5 + 16 * meter, "", {50.5 + 10 * meter}), "nothing");
+        QCOMPARE(find(50.5 + 10 * meter, "", {50.5 + 16 * meter}), "Fee");
+        /* two maps have drawn the same one */
+        QCOMPARE(find(50.5 + 10 * meter, "", {50.5 + 9 * meter}), "Fee");
+    }
+
     /** At a border both packages can have a place with this name, and the one that has drawn it knows which one it is
      */
     void symbolAtABorder() {

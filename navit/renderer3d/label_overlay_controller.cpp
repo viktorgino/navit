@@ -246,12 +246,21 @@ QVariantMap LabelOverlayController::poiAt(double x, double y) const {
         best_distance = distance;
     }
     if (!best) return {};
-    const QPointF coordinate = best->label.coordinate;
-    const MapSymbol symbol{
+    const auto position_of = [](const TileLabel &label) {
+        return Point2i{qRound(label.coordinate.x()), qRound(label.coordinate.y())};
+    };
+    MapSymbol symbol{
         .type = best->label.type,
         .name = best->label.name,
-        .position = {qRound(coordinate.x()), qRound(coordinate.y())},
+        .position = position_of(best->label),
         .map = best->label.map};
+    /* Also the ones that aren't shown because there is no space. In units of the map, far more than the index needs. */
+    constexpr double nearby = 200;
+    for (const TileLabel *label : m_tiles ? m_tiles->visibleLabels() : std::vector<const TileLabel *>()) {
+        const QPointF way = label->coordinate - best->label.coordinate;
+        if (!label->poi || label->type != symbol.type || label->name != symbol.name || way.isNull()) continue;
+        if (std::hypot(way.x(), way.y()) <= nearby) symbol.others.push_back(position_of(*label));
+    }
     return {
         {"symbol", QVariant::fromValue(symbol)},
         {"position", best->position.toPoint()},

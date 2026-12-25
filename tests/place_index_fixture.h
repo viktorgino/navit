@@ -68,7 +68,11 @@ class MemoryPlaceIndex : public PlaceIndex {
 
     Rows nearest(const Nearest &query, const SearchStop &stop) const override {
         asked();
+        const auto is_private = [](const Detail &detail) {
+            return detail.key == "access" && QStringList{"private", "permit", "no"}.contains(detail.value);
+        };
         Rows ret = collect(entries.size(), stop, [&](const Entry &entry) {
+            if (!query.restricted && std::ranges::any_of(entry.details, is_private)) return false;
             return entry.row.type == query.type && (query.tags.isEmpty() || query.tags.contains(entry.row.tag)) &&
                    distance(query.center, entry.row.position) <= query.distance;
         });
