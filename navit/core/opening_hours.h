@@ -32,6 +32,13 @@
  */
 class PlaceClock {
    public:
+    /** All times are in seconds since 1970. The local ones are what a clock shows, as if that were UTC. */
+    struct Offset {
+        qint64 from; /**< UTC */
+        qint64 seconds;
+    };
+
+    PlaceClock() = default; /**< Isn't known */
     /**
      * @param timezone Name of the zone of the places, see RegionPackage::timezone. An unknown one is never replaced by
      * the zone of the device.
@@ -46,15 +53,12 @@ class PlaceClock {
     bool isWrong() const { return m_wrong; }
     /** @return The date at the places, an invalid one if it isn't known */
     QDate today() const;
+    /** @return What is added to UTC from when on, for a bit more than a year. Empty if the local time isn't known. */
+    const std::vector<Offset> &offsets() const { return m_offsets; }
 
    private:
     friend class OpeningHours;
 
-    /** All times are in seconds since 1970. The local ones are what a clock shows, as if that were UTC. */
-    struct Offset {
-        qint64 from; /**< UTC */
-        qint64 seconds;
-    };
     struct Moment {
         qint64 utc;
         qint64 local; /**< Not the one that was asked for if the clock leaves that out */
@@ -62,7 +66,7 @@ class PlaceClock {
 
     Moment moment(qint64 local) const;
 
-    std::vector<Offset> m_offsets; /**< For a bit more than a year from now */
+    std::vector<Offset> m_offsets; /**< See offsets() */
     qint64 m_now = 0;
     qint64 m_local = 0;
     bool m_wrong = false;

@@ -34,6 +34,7 @@ add_library(
     navit_core
     ${NAVIT_LIBRARY_TYPE}
     core/cached_file.cpp
+    core/clock.cpp
     core/coordinates.cpp
     core/countries.cpp
     core/attribute_type.cpp
@@ -133,6 +134,7 @@ add_library(
     core/speed_monitor.cpp
     core/stop_position.h
     core/stop_position.cpp
+    core/street_closure.cpp
     core/sun.cpp
     core/text_normaliser.h
     core/text_normaliser.cpp

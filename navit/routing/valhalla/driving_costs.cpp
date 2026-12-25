@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <valhalla/baldr/graphconstants.h>
@@ -102,13 +103,16 @@ bool is_ferry(const baldr::DirectedEdge &road) {
 
 class DrivingCosts : public sif::DynamicCost {
    public:
-    DrivingCosts(sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes)
+    DrivingCosts(sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes, TripHours &hours)
         : DynamicCost(costing, costs->travel_mode(), costs->access_mode()),
           m_costs(std::move(costs)),
           m_wishes(wishes),
+          m_hours(hours),
           m_hasExtra(wishes.hasExtra()) {
         /* some functions of the base class aren't virtual */
         get_base_costs(costing);
+        m_hours.mode = access_mask_;
+        m_hours.isTruck = m_costs->is_hgv();
     }
 
     sif::Cost EdgeCost(
@@ -140,11 +144,15 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const baldr::NodeInfo *node, const sif::EdgeLabel &pred,
         const baldr::graph_tile_ptr &tile, const std::function<baldr::LimitedGraphReader()> &reader,
         const bool edge_destonly) const override {
-        const sif::Cost all = m_costs->TransitionCost(edge, node, pred, tile, reader, edge_destonly);
+        std::optional<baldr::DirectedEdge> copy;
+        /* it costs nothing to leave the start over the rest of the same street */
+        const bool is_first = isLocalPlace(pred), is_local = edge_destonly && !is_first;
+        const baldr::DirectedEdge *road = withMark(edge, is_local, is_first, copy);
+        const sif::Cost all = m_costs->TransitionCost(road, node, pred, tile, reader, is_local);
         const sif::Cost ret = withLight(
             withoutTown(
                 all, *node,
-                [&] { return base_transition_cost(node, edge, &pred, pred.opp_local_idx(), edge_destonly).cost; }),
+                [&] { return base_transition_cost(node, road, &pred, pred.opp_local_idx(), is_local).cost; }),
             *node, [&] { return hasLight(pred.edgeid(), tile, reader); });
         return withChange(ret, *edge, pred, tile);
     }
@@ -154,11 +162,15 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *opp_pred_edge, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,
         const std::function<baldr::LimitedGraphReader()> &reader, const bool has_measured_speed,
         const sif::InternalTurn internal_turn, const bool opp_edge_destonly) const override {
+        std::optional<baldr::DirectedEdge> copy, next_copy;
+        /* it has to cost the same to come to the destination from both sides of its street */
+        const bool is_first = isLocalPlace(pred);
+        const baldr::DirectedEdge *road = withMark(opp_edge, opp_edge_destonly, false, copy),
+                                  *next = withMark(opp_pred_edge, pred.destonly() || is_first, is_first, next_copy);
         const sif::Cost all = m_costs->TransitionCostReverse(
-            idx, node, opp_edge, opp_pred_edge, pred, tile, reader, has_measured_speed, internal_turn,
-            opp_edge_destonly);
+            idx, node, road, next, pred, tile, reader, has_measured_speed, internal_turn, opp_edge_destonly);
         const auto fixed = [&] {
-            return base_transition_cost(node, opp_pred_edge, opp_edge, idx, pred.destonly(), opp_edge_destonly).cost;
+            return base_transition_cost(node, next, road, idx, pred.destonly(), opp_edge_destonly).cost;
         };
         const sif::Cost ret =
             withLight(withoutTown(all, *node, fixed), *node, [&] { return opp_edge->traffic_signal(); });
@@ -176,14 +188,21 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,
         const baldr::GraphId &id, const uint64_t time, const uint32_t tz_index, uint8_t &restriction,
         uint8_t &destonly_mask, bool *edge_destonly) const override {
-        return m_costs->Allowed(edge, pred, tile, id, time, tz_index, restriction, destonly_mask, edge_destonly);
+        if (isBanned(id, pred.edgeid(), m_hours.turns)) return false;
+        return isAllowed(*edge, pred, tile, id, tz_index, restriction, destonly_mask, edge_destonly, [&](bool *local) {
+            return m_costs->Allowed(edge, pred, tile, id, time, tz_index, restriction, destonly_mask, local);
+        });
     }
     bool AllowedReverse(
         const baldr::DirectedEdge *edge, const sif::EdgeLabel &pred, const baldr::DirectedEdge *opp_edge,
         const baldr::graph_tile_ptr &tile, const baldr::GraphId &opp_id, const uint64_t time, const uint32_t tz_index,
         uint8_t &restriction, uint8_t &destonly_mask, bool *edge_destonly) const override {
-        return m_costs->AllowedReverse(
-            edge, pred, opp_edge, tile, opp_id, time, tz_index, restriction, destonly_mask, edge_destonly);
+        if (isBanned(opp_id, pred.edgeid(), m_hours.turnsBack)) return false;
+        return isAllowed(
+            *opp_edge, pred, tile, opp_id, tz_index, restriction, destonly_mask, edge_destonly, [&](bool *local) {
+                return m_costs->AllowedReverse(
+                    edge, pred, opp_edge, tile, opp_id, time, tz_index, restriction, destonly_mask, local);
+            });
     }
     bool Allowed(const baldr::NodeInfo *node) const override { return m_costs->Allowed(node); }
     bool Allowed(
@@ -207,7 +226,68 @@ class DrivingCosts : public sif::DynamicCost {
    private:
     const sif::cost_ptr_t m_costs;
     const RouteWishes &m_wishes;
+    TripHours &m_hours;
     const bool m_hasExtra;
+
+    bool isBanned(const baldr::GraphId &id, const baldr::GraphId &pred, const TripHours::Turns &turns) const {
+        if (!m_hours.banned.empty() && m_hours.banned.contains(id)) return true;
+        if (turns.empty()) return false;
+        const auto found = turns.find(pred);
+        return found != turns.end() && found->second.contains(id);
+    }
+
+    /**
+     * @brief Whether the hours of a road allow it, together with the rest that Valhalla checks
+     *
+     * @param allowed Asks Valhalla, which only looks at the mark for destinations
+     */
+    template <typename Allowed>
+    bool isAllowed(
+        const baldr::DirectedEdge &road, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,
+        const baldr::GraphId &id, const uint32_t tz_index, uint8_t &restriction, uint8_t &destonly_mask,
+        bool *edge_destonly, Allowed allowed) const {
+        if (!(road.access_restriction() & access_mask_)) return allowed(edge_destonly);
+        const RoadHours hours = m_hours.of(road, *tile, id);
+        if (hours.isEmpty()) return allowed(edge_destonly);
+
+        const RoadAccess access = m_hours.during(hours, id);
+        const bool is_local = access != RoadAccess::Open;
+        if (edge_destonly) *edge_destonly = is_local;
+        const uint8_t last_mask = destonly_mask;
+        bool unused = false;
+        m_costs->set_allow_destination_only(true);
+        const bool ret = allowed(&unused);
+        m_costs->set_allow_destination_only(allow_destination_only_);
+        if (!ret) return false;
+        /* the same again for a limit of the weight that isn't there for destinations */
+        destonly_mask = last_mask;
+        if (!EvaluateRestrictions(access_mask_, &road, tile, id, 0, tz_index, restriction, destonly_mask)) return false;
+        if (!is_local || allow_destination_only_ || pred.destonly()) return true;
+        if (isLocalPlace(pred)) return true;
+        m_hours.leftOut |= access == RoadAccess::LocalNow;
+        return false;
+    }
+
+    /** Whether a road is the one of the start or the destination, and isn't open. Valhalla doesn't tell its label. */
+    bool isLocalPlace(const sif::EdgeLabel &label) const {
+        return !m_hours.places.empty() && label.predecessor() == baldr::kInvalidLabel &&
+               m_hours.places.contains(label.edgeid());
+    }
+
+    /**
+     * @brief The costs look at the mark for destinations, but it can be another one because of the hours
+     *
+     * @param always Also for a road without hours
+     */
+    const baldr::DirectedEdge *withMark(
+        const baldr::DirectedEdge *road, bool is_local, bool always, std::optional<baldr::DirectedEdge> &copy) const {
+        if (!always && !(road->access_restriction() & access_mask_)) return road;
+        if (m_hours.isLocal(*road) == is_local) return road;
+        copy = *road;
+        copy->set_dest_only(is_local);
+        copy->set_dest_only_hgv(is_local);
+        return &*copy;
+    }
 
     /** @param pred The road before, or the one behind the junction if the search goes backwards */
     sif::Cost withChange(
@@ -292,6 +372,7 @@ float RouteWishes::factorOf(const baldr::DirectedEdge &road) const {
     return ret;
 }
 
-sif::cost_ptr_t with_usual_times(sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes) {
-    return std::make_shared<DrivingCosts>(std::move(costs), costing, wishes);
+sif::cost_ptr_t with_usual_times(
+    sif::cost_ptr_t costs, const valhalla::Costing &costing, const RouteWishes &wishes, TripHours &hours) {
+    return std::make_shared<DrivingCosts>(std::move(costs), costing, wishes, hours);
 }

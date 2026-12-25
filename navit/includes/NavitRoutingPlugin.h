@@ -37,6 +37,18 @@ struct DirectedStreet {
     bool operator==(const DirectedStreet &) const = default;
 };
 
+/** The clock beside the streets. All times are in seconds since 1970. */
+struct RoutingClock {
+    struct Offset {
+        qint64 from;    /**< UTC */
+        qint64 seconds; /**< Added to UTC since then */
+    };
+    qint64 departure = 0; /**< UTC */
+    /** The first one is before the departure. If nobody knows the time they are empty, and streets that are closed at
+     * certain hours count as closed then. */
+    std::vector<Offset> offsets = {};
+};
+
 struct RoutingQuery {
     struct Start {
         DirectedStreet street;
@@ -65,13 +77,24 @@ struct RoutingQuery {
     /** Only wishes, see RouteOptions::costFactor(). The data has no RoadKind::Seasonal. */
     RoadKinds avoid = {};
     ExtraCosts extra = {}; /**< To find another route than the best one */
-    bool shortest = false; /**< Instead of the fastest route, only for vehicles with an engine */
-    int top_speed = 0;     /**< The vehicle never drives faster, in km/h. 0 is the usual one of the profile. */
-    double height = 0;     /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
+    RoutingClock clock = {};
+    /** Also use streets that are only for destinations when the vehicle gets there, but for everybody at other hours.
+     * Streets that are closed or never open for everybody aren't meant. */
+    bool through = false;
+    std::vector<ItemId> accepted = {}; /**< The same, but only these streets */
+    bool shortest = false;             /**< Instead of the fastest route, only for vehicles with an engine */
+    int top_speed = 0; /**< The vehicle never drives faster, in km/h. 0 is the usual one of the profile. */
+    double height = 0; /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
     double width = 0;
     double length = 0;
     double weight = 0;      /**< In tons */
     double axle_weight = 0; /**< In tons */
+};
+
+/** The hours in which a street is closed, or only for destinations. UTC in seconds since 1970. */
+struct StreetHours {
+    bool active = true;             /**< When the vehicle gets there. If not, these are the next hours. */
+    std::optional<qint64> from, to; /**< Nothing if it is more than a day away, or if nobody knows the time */
 };
 
 /** A street of a route, or a part of it */
@@ -86,6 +109,8 @@ struct RoutedStreet {
      * at a junction have come to it at the same cost. */
     double cost = 0;
     QString destination; /**< What is on the signs, several places have a ';' between them */
+    /** Not for streets that are only used because the start, a stop or the destination is there */
+    std::optional<StreetHours> hours = std::nullopt;
 };
 
 struct RoutingAnswer {
@@ -101,6 +126,8 @@ struct RoutingAnswer {
     double duration = 0; /**< In seconds */
     /** In the order of the way. Each leg has at least one, and begins where the last one ends. */
     std::vector<RoutedStreet> streets;
+    /** There may be a better route with RoutingQuery::through, the search came to a street where that matters */
+    bool leftOut = false;
 };
 
 /** @brief An open file with routing data. Can be used by several threads at the same time. */
@@ -146,5 +173,5 @@ class NavitRoutingFactory {
      */
     virtual std::unique_ptr<NavitRoutingData> open(const RoutingDataOptions &options, QString *error) = 0;
 };
-#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/4"
+#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/5"
 Q_DECLARE_INTERFACE(NavitRoutingFactory, NavitRoutingFactory_iid)

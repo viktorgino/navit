@@ -10,7 +10,13 @@
 #include <utility>
 #include <vector>
 
+#include "road_clock.h"
 #include "tile_index.h"
+
+namespace valhalla {
+class Api;
+}
+struct TripHours;
 
 /** @brief Calculates routes with Valhalla. Can be used by any thread, but only by one at a time. */
 class RouteEngine {
@@ -56,6 +62,16 @@ class RouteEngine {
         std::optional<int> heading{}; /**< At the first place in degrees, the other streets are the second choice */
         Avoid avoid{};                /**< Only for vehicles with an engine */
         ExtraCosts extra{};           /**< The same */
+        RoadClock clock{};            /**< For roads that are closed at certain hours, only vehicles with an engine */
+        /** Also use roads that are only for destinations now, but for everybody at other hours */
+        bool through = false;
+        std::vector<std::uint64_t> accepted{}; /**< The same, but only these ones in both directions */
+    };
+
+    /** The hours in which a road is closed, or only for destinations. The route doesn't end there. */
+    struct Closure {
+        bool active;                          /**< When the vehicle gets there. If not, these are the next hours. */
+        std::optional<std::int64_t> from, to; /**< UTC, nothing if it is far away or not known */
     };
 
     /** A part of a road between two junctions, or a part of that */
@@ -69,6 +85,7 @@ class RouteEngine {
         double cost;         /**< To compare routes, in seconds. With the junction before it, without Request::extra */
         bool avoided;        /**< It is a kind of road that Request::avoid has */
         std::string towards; /**< What is on the signs in UTF-8, with a ';' between the places */
+        std::optional<Closure> closure{};
     };
 
     struct Result {
@@ -77,6 +94,9 @@ class RouteEngine {
         double length = 0;   /**< In meters */
         double duration = 0; /**< In seconds */
         std::vector<Edge> edges;
+        /** The search hasn't used a road because of its hours, Request::through would allow it. That doesn't mean that
+         * the route would be better. */
+        bool leftOut = false;
     };
 
     /** @param tiles What read_tile_index() has found, the data has to exist as long as the engine */
@@ -90,6 +110,10 @@ class RouteEngine {
      *
      * Far away from the places, only the main roads are searched. If the route looks as if a smaller road would be
      * better, it is calculated again with more roads, which takes longer.
+     *
+     * It is also calculated again if it comes to a road in the hours in which that is closed, or a minute before or
+     * after them. Only a place that can't be reached in another way has a route over such a road, with
+     * Closure::active.
      *
      * @param canceled Is called every few milliseconds, the calculation ends when it returns `true`. Can be empty.
      */
@@ -106,5 +130,6 @@ class RouteEngine {
     struct Workers;
     std::unique_ptr<Workers> m_workers;
 
-    Result calculateOnce(const Request &request, Roads roads, const std::function<bool()> &canceled);
+    void findOpenRoute(const Request &request, valhalla::Api &api, Result &result);
+    Result calculateOnce(const Request &request, TripHours &hours, Roads roads, const std::function<bool()> &canceled);
 };

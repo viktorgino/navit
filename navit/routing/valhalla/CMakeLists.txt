@@ -3,6 +3,9 @@ add_library(
     routing_valhalla_engine OBJECT
     driving_costs.cpp
     driving_costs.h
+    road_clock.h
+    road_hours.cpp
+    road_hours.h
     route_engine.cpp
     route_engine.h
     street_tiles.cpp
@@ -20,7 +23,8 @@ target_include_directories(routing_valhalla_engine PRIVATE ${CMAKE_SOURCE_DIR}/n
 if(NAVIT_ENABLE_SANITIZERS)
     # Valhalla itself is built without them. The linker takes any copy of an inline function, so these files must not
     # bring checked ones into the library.
-    set_source_files_properties(driving_costs.cpp route_engine.cpp PROPERTIES COMPILE_OPTIONS -fno-sanitize=all)
+    set_source_files_properties(driving_costs.cpp road_hours.cpp route_engine.cpp PROPERTIES COMPILE_OPTIONS
+                                                                                             -fno-sanitize=all)
 endif()
 
 navit_add_plugin(routing_valhalla ValhallaRoutingPlugin valhalla_plugin.cpp valhalla_plugin.h street_driver.cpp

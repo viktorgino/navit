@@ -191,7 +191,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "detour"):
+for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "hours", "detour"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

@@ -103,7 +103,8 @@ class TestDrivingCosts : public QObject {
         valhalla::Costing costing;
         costing.mutable_options()->set_top_speed(top_speed);
         costing.mutable_options()->set_use_distance(static_cast<float>(use_distance));
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
+        TripHours hours;
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes, hours);
         return costs->EdgeCost(&road, valhalla::baldr::GraphId(), valhalla::baldr::graph_tile_ptr());
     }
 
@@ -218,7 +219,8 @@ class TestDrivingCosts : public QObject {
         costing.mutable_options()->set_maneuver_penalty(5);
         costing.mutable_options()->set_destination_only_penalty(600);
         const RouteWishes wishes;
-        const auto costs = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, wishes);
+        TripHours hours;
+        const auto costs = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, wishes, hours);
         const DirectedEdge before = road(RoadClass::kSecondary, 48);
         for (const bool is_private : {false, true}) {
             DirectedEdge next = street;
@@ -292,7 +294,8 @@ class TestDrivingCosts : public QObject {
         const valhalla::Costing costing;
         const auto cost = [&](const valhalla::baldr::GraphId &id) {
             const DirectedEdge edge = road(RoadClass::kPrimary, 48);
-            const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
+            TripHours hours;
+            const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes, hours);
             return costs->EdgeCost(&edge, id, valhalla::baldr::graph_tile_ptr()).cost;
         };
         const float usual = cost(known);
@@ -313,7 +316,8 @@ class TestDrivingCosts : public QObject {
     void waitsAtTrafficLights() {
         const valhalla::Costing costing;
         const RouteWishes wishes;
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
+        TripHours hours;
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes, hours);
         const DirectedEdge next = road(RoadClass::kPrimary, 48);
         DirectedEdge before = road(RoadClass::kPrimary, 48);
         valhalla::baldr::NodeInfo node;
