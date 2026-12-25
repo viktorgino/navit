@@ -53,6 +53,21 @@ Item {
      * @param label name of the place, its address is searched if this is empty
      */
     function openPlace(coordinate, label) {
+        preparePlace();
+        placeController.select(coordinate, label);
+        showPlace();
+    }
+
+    //* The card of a symbol or a name on the map, see LabelOverlayController::poiAt()
+    function openSymbol(poi) {
+        preparePlace();
+        placeController.selectSymbol(poi.symbol);
+        showPlace();
+        // the second tap of a double tap isn't for the card
+        settlingEverywhere.restart();
+    }
+
+    function preparePlace() {
         if (state === "mapControlsVisible")
             state = prevState;
 
@@ -63,8 +78,6 @@ Item {
         movedFromPlace = false;
         placeMoves = 0;
         navit1.followVehicle = false;
-        placeController.select(coordinate, label);
-        showPlace();
     }
 
     /**
@@ -633,7 +646,13 @@ Item {
         }
 
         function onRightButtonClicked(position) {
-            __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
+            // a tap shows the route while driving, so this is the way to its other buttons
+            const poi = drivingState.reduced && navit1.poiAt ? navit1.poiAt(position) : {
+            };
+            if (poi.exact)
+                __root.openSymbol(poi);
+            else
+                __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
         }
 
         function onPositionChanged() {
@@ -647,13 +666,19 @@ Item {
             Qt.callLater(__root.showPlace);
         }
 
-        // only the 3D map knows what is selected
-        function onPoiClicked(label, coordinate, position) {
-            // it is behind the label of a route
-            if (routeTimes.rowAt(position) >= 0)
-                controls.chooseRouteAt(position);
-            else
-                __root.openPlace(coordinate, label);
+        // MapView2D doesn't know what is selected
+        function onPoiClicked(poi, position) {
+            // It is behind the label of a route. The routes can be anywhere, so nothing beside a symbol is for it.
+            if (__root.overview && (routeTimes.rowAt(position) >= 0 || !poi.exact)) {
+                onLeftButtonClicked(position);
+                return ;
+            }
+            __root.openSymbol(poi);
+            // Like in the search: the driver doesn't have to read a card. Nothing is lost, "Cancel" goes back to the
+            // trip that he has now.
+            if (drivingState.reduced && !__root.overview && __root.choosingOnMap === "")
+                placeSheet.start("navigate");
+
         }
 
         target: navit1

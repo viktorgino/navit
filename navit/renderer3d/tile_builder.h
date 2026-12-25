@@ -31,7 +31,10 @@ struct TileLabel {
     QColor halo;
     int priority = 0;  /**< Labels with a lower number are preferred */
     bool line = false; /**< This is the name of a street or similar. There may be more labels with the same text. */
-    bool poi = false;  /**< Can be selected */
+    bool poi = false;  /**< Can be selected, then it also has the next ones */
+    ItemType type;
+    QString name; /**< All of it, the #text can be shortened or not be there at all */
+    MapId map = MapId::None;
 
     bool operator==(const TileLabel &) const = default;
 };

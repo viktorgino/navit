@@ -518,6 +518,7 @@ class TestGui : public QObject {
             const QPoint selected = controller->coordinate();
             const QQuickItem *button = m_gui.findButton("Navigate");
             QVERIFY(button);
+            QTRY_VERIFY(!m_gui.isSettling());
             m_gui.click(button);
             if (is_slow) {
                 QVERIFY(controller->isSearching());
@@ -566,16 +567,18 @@ class TestGui : public QObject {
                 [&] {
                     QVariantMap poi;
                     QMetaObject::invokeMethod(labels, "poiAt", Q_RETURN_ARG(QVariantMap, poi), center.x(), center.y());
-                    return poi["text"] == "Zum Löwen";
+                    return poi["symbol"].value<MapSymbol>().name == "Zum Löwen";
                 }(),
                 30000);
             QTest::mouseClick(m_window, Qt::LeftButton, {}, center.toPoint());
             QVERIFY(sheet->isVisible());
-            QCOMPARE(controller->label(), "Zum Löwen");
+            QCOMPARE(controller->title(), "Zum Löwen");
             QVERIFY(QLineF(pin_position(), center).length() < 10); /* 8 pixels are one unit of the map */
             navigate(false);
             if (QTest::currentTestFailed()) return;
-            QCOMPARE(m_navit->getBookmarks().recents().first().label, "Zum Löwen");
+            /* with its address, like a place from the search */
+            const QString label = m_navit->getBookmarks().recents().first().label;
+            QVERIFY2(label.startsWith("Zum Löwen, "), qPrintable(label));
         }
         QCOMPARE(log.count(QThread::currentThreadId()), before);
     }

@@ -9,6 +9,8 @@
 #include <QHash>
 #include <QUrl>
 
+#include "core/place_details.h"
+
 /** Time between two updates of the selection in milliseconds */
 static constexpr int select_interval = 120;
 
@@ -227,16 +229,33 @@ void LabelOverlayController::updatePositions() {
 }
 
 QVariantMap LabelOverlayController::poiAt(double x, double y) const {
+    constexpr double margin = 6; /* also for the texts, which aren't high */
+    const Row *best = nullptr;
+    double best_distance = 0;
     for (const Row &row : m_rows) {
-        /* icons are small for a finger */
-        if (!row.label.poi || row.leaving || !row.box.translated(row.position).adjusted(-6, -6, 6, 6).contains(x, y))
-            continue;
-        return {
-            {"text", row.label.text},
-            {"coordinate", row.label.coordinate.toPoint()},
-            {"position", row.position.toPoint()}};
+        if (!row.label.poi || row.leaving) continue;
+        const QRectF box = row.box.translated(row.position);
+        const double beside = std::max({box.left() - x, x - box.right(), 0.});
+        const double above = std::max({box.top() - y, y - box.bottom(), 0.});
+        const bool is_near = std::hypot(x - row.position.x(), y - row.position.y()) <= m_reach;
+        if (!is_near && std::max(beside, above) > margin) continue;
+        /* the last rows are drawn above the others */
+        const double distance = std::hypot(beside, above);
+        if (best && distance > best_distance) continue;
+        best = &row;
+        best_distance = distance;
     }
-    return {};
+    if (!best) return {};
+    const QPointF coordinate = best->label.coordinate;
+    const MapSymbol symbol{
+        .type = best->label.type,
+        .name = best->label.name,
+        .position = {qRound(coordinate.x()), qRound(coordinate.y())},
+        .map = best->label.map};
+    return {
+        {"symbol", QVariant::fromValue(symbol)},
+        {"position", best->position.toPoint()},
+        {"exact", best_distance <= margin}};
 }
 
 int LabelOverlayController::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : count(); }

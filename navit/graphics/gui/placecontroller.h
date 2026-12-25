@@ -86,6 +86,13 @@ class PlaceController : public QObject {
      * that has details.
      */
     Q_INVOKABLE void select(QPoint coordinate, const QString &name = {});
+    /**
+     * @brief Select a place that the map shows with a symbol or a name
+     *
+     * What the map knows is there at once. The index of the search has the rest, but only if it has the same place. If
+     * not the address is the one of its position.
+     */
+    Q_INVOKABLE void selectSymbol(const MapSymbol &symbol);
     /** Tell what is known about the place that was just selected. If it is a point of interest its details are read. */
     Q_INVOKABLE void describe(const FoundPlace &place);
     /** What is known about the place, for NavitHousesModel::open() */
@@ -122,6 +129,7 @@ class PlaceController : public QObject {
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 
     std::optional<FoundPlace> m_found; /**< What is known about the place */
+    std::optional<MapSymbol> m_symbol; /**< See selectSymbol() */
     bool m_described_later = false;
     SearchService m_details_service;
     SearchService m_houses_service;
@@ -142,5 +150,6 @@ class PlaceController : public QObject {
     void showDetails(const PlaceDetails &details);
     void findPrograms();
     void search();
-    void showAddress(const QString &address);
+    void showAddress(const Address &address);
+    void endSearch();
 };

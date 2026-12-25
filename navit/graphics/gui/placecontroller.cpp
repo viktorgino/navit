@@ -26,9 +26,7 @@ PlaceController::PlaceController(QObject *parent) : QObject(parent) {
     m_label_timer.setSingleShot(true);
     m_label_timer.setInterval(max_label_time);
     connect(&m_label_timer, &QTimer::timeout, this, &PlaceController::labelReady);
-    connect(&m_service, &SearchService::addressFound, this, [this](const Address &address) {
-        showAddress(address.toString());
-    });
+    connect(&m_service, &SearchService::addressFound, this, &PlaceController::showAddress);
     connect(&m_details_service, &SearchService::detailsFound, this, &PlaceController::showDetails);
     connect(&m_houses_service, &SearchService::housesFound, this, &PlaceController::showHouses);
     m_distance_timer.setInterval(distance_interval);
@@ -43,9 +41,11 @@ void PlaceController::setNavit(NavitController *navit) {
     if (navit) {
         /* the last maps may not have the address, and shouldn't be used any longer */
         connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, [this] {
-            if (m_searching) search();
-            /* what is shown already stays */
-            if (m_details_service.isRunning()) findDetails();
+            const bool needs_details = m_details_service.isRunning();
+            /* a symbol may only need its address if there are no details */
+            if (m_searching && !needs_details) search();
+            /* what is shown already stays, also if its map is gone */
+            if (needs_details) findDetails();
             if (m_houses_service.isRunning()) findHouses();
         });
     }
@@ -53,6 +53,7 @@ void PlaceController::setNavit(NavitController *navit) {
 }
 
 QString PlaceController::label() const {
+    if (m_symbol && m_found) return clean_text(place_label(*m_found), max_text_length);
     if (!m_name.isEmpty()) return m_name;
     return m_address.isEmpty() ? m_position : m_address;
 }
@@ -72,6 +73,28 @@ void PlaceController::select(QPoint coordinate, const QString &name) {
     if (m_searching) search();
     findDetails();
     setDescribedLater(m_details_service.isRunning());
+}
+
+void PlaceController::selectSymbol(const MapSymbol &symbol) {
+    clear();
+    if (!m_navit) return;
+    m_place = {symbol.position, projection_mg};
+    const GeoCoord geo = to_geo(m_place.pro, m_place.point);
+    m_position = position_text(geo);
+    m_symbol = symbol;
+    m_found = FoundPlace{
+        .kind = FoundPlace::Kind::Poi,
+        .item = symbol.type,
+        .tag = tag_of_type(symbol.type),
+        .name = symbol.name,
+        .position = geo};
+    m_searching = true;
+    emit placeChanged();
+    emit addressChanged();
+    updateDistance();
+    m_distance_timer.start();
+    findDetails();
+    setDescribedLater(true);
 }
 
 void PlaceController::describe(const FoundPlace &place) {
@@ -119,6 +142,15 @@ void PlaceController::updateDistance() {
 /** A town, a street or a house has none. There can be something else with the same name at its position. */
 void PlaceController::findDetails() {
     m_details_service.cancel();
+    if (m_navit && m_symbol) {
+        std::vector<Map> maps = m_navit->getNavit().getMaps().maps(MapUse::Search);
+        PlaceDetailsRequest request{.position = to_geo(m_place.pro, m_place.point), .name = {}, .symbol = m_symbol};
+        if (can_have_details(maps, request))
+            m_details_service.findDetails(std::move(maps), std::move(request));
+        else
+            search();
+        return;
+    }
     const bool may_be_poi =
         !m_found || m_found->kind == FoundPlace::Kind::Poi || m_found->kind == FoundPlace::Kind::Saved;
     if (!m_navit || m_name.isEmpty() || !may_be_poi) return;
@@ -131,8 +163,16 @@ void PlaceController::findDetails() {
 }
 
 void PlaceController::showDetails(const PlaceDetails &details) {
+    if (m_symbol && !details.place) {
+        search();
+        return;
+    }
     /* the name was tapped on the map, or it is a favourite */
-    if (details.place && (!m_found || m_found->kind == FoundPlace::Kind::Saved)) {
+    if (m_symbol) {
+        m_found = details.place;
+        endSearch();
+    }
+    else if (details.place && (!m_found || m_found->kind == FoundPlace::Kind::Saved)) {
         m_found = details.place;
         emit addressChanged();
     }
@@ -227,6 +267,7 @@ void PlaceController::clear() {
     m_name.clear();
     m_address.clear();
     m_found.reset();
+    m_symbol.reset();
     m_has_no_houses = false;
     m_searching = false;
     setDescribedLater(false);
@@ -241,8 +282,21 @@ void PlaceController::clear() {
 
 void PlaceController::search() { m_service.findAddress(address_maps(m_navit->getNavit().getMaps()), m_place); }
 
-void PlaceController::showAddress(const QString &address) {
-    m_address = address;
+void PlaceController::showAddress(const Address &address) {
+    m_address = address.toString();
+    if (m_symbol && m_found) {
+        /* as for the other places without a row in an index, see NavitPOIModel::viewOnMap() */
+        m_found->address = address;
+        Address town;
+        town.district = address.district;
+        town.town = address.town;
+        m_found->context = town.toString();
+    }
+    endSearch();
+}
+
+/** The place has its final label */
+void PlaceController::endSearch() {
     m_searching = false;
     emit addressChanged();
     if (m_label_timer.isActive()) {

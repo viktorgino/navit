@@ -47,6 +47,9 @@ Item {
     //* The gestures of the map never begin on something in front of it. A list in a drawer couldn't be scrolled
     //* otherwise, and a finger that slips on a button would move the map.
     readonly property int gesturePermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
+    //* What was below the finger when it was pressed, the map can move before it is lifted
+    property var pressedPoi: ({
+    })
     //* The two fingers move up or down together
     property bool fingersTilt: false
     readonly property bool twoFingers: firstFinger.active && secondFinger.active
@@ -58,7 +61,8 @@ Item {
 
     signal leftButtonClicked(point position)
     signal rightButtonClicked(point position)
-    signal poiClicked(string label, point coordinate, point position)
+    //* A symbol or a name, see LabelOverlayController::poiAt()
+    signal poiClicked(var poi, point position)
     signal positionChanged()
     signal viewChanged()
 
@@ -99,10 +103,13 @@ Item {
         return cameraController.coordinateAt(x, y);
     }
 
+    function poiAt(position) {
+        return labels.poiAt(position.x, position.y);
+    }
+
     function select(position) {
-        const poi = labels.poiAt(position.x, position.y);
-        if (poi.text)
-            root.poiClicked(poi.text, poi.coordinate, poi.position);
+        if (pressedPoi.symbol)
+            root.poiClicked(pressedPoi, position);
         else
             root.leftButtonClicked(position);
     }
@@ -188,6 +195,8 @@ Item {
 
         camera: cameraController
         tiles: tiles
+        // a symbol is as easy to hit as a button
+        reach: Theme.touchSize / 2
     }
 
     FrameAnimation {
@@ -312,6 +321,11 @@ Item {
     TapHandler {
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
+        onPressedChanged: {
+            if (pressed)
+                root.pressedPoi = root.poiAt(point.position);
+
+        }
         onTapped: (eventPoint) => {
             root.select(eventPoint.position);
         }
