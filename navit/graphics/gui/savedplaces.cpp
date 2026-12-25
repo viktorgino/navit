@@ -36,8 +36,8 @@ void OwnPlace::change(const std::optional<SavedPlace> &place) {
     BookmarksStore *store = m_places.store();
     if (!store) return;
     if (m_running++ == 0) emit savingChanged();
-    m_places.m_pool.start([this, store, place] {
-        const bool success = (store->*m_set)(place);
+    m_places.m_pool.start([this, store, set = m_set, place] {
+        const bool success = (store->*set)(place);
         QMetaObject::invokeMethod(
             this, [this, is_removed = !place, success] { finish(is_removed, success); }, Qt::QueuedConnection);
     });
