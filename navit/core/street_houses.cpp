@@ -473,7 +473,7 @@ bool HouseFilter::matches(const House &house) const {
     if (house.key.startsWith(m_key) || fit_of_normalised_number(house.key, m_key) != NumberFit::No) return true;
     /* 15 can also become a part of 13 & 150 */
     const auto begins = [&](const HouseNumber &one) {
-        return (QString::number(one.number) + one.letters).startsWith(m_key);
+        return QString::number(one.number).append(one.letters).startsWith(m_key);
     };
     const bool is_plain = std::ranges::all_of(house.key, is_digit);
     return !is_plain && std::ranges::any_of(split_house_numbers(house.key), [&](const HouseNumbers &numbers) {
