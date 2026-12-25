@@ -105,6 +105,8 @@ class Navit : public QObject, public NavitInterface {
     int getCenterTimeout() const override { return m_config.getCenterTimeout(); }
     QString getRenderer() const override { return m_config.getRenderer(); }
     QMargins getScreenInsets() const override { return m_config.getScreenInsets(); }
+    QString getOnScreenKeyboard() const override { return m_config.getOnScreenKeyboard(); }
+    QString getKeyboardLayout() const override { return m_config.keyboard_layout; }
     bool isDeveloper() const override { return m_config.developer; }
     NavitSpeedWarningConfig getSpeedWarning() const override { return m_config.getSpeedWarning(); }
     NavitDrivingRestrictionsConfig getDrivingRestrictions() const override { return m_config.getDrivingRestrictions(); }

@@ -44,6 +44,8 @@ navit_add_plugin(
     gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
     gui/navitsearchmodel.cpp
+    gui/onscreenkeyboard.h
+    gui/onscreenkeyboard.cpp
     gui/placecategories.h
     gui/placecategories.cpp
     gui/placechoice.h
@@ -185,6 +187,7 @@ set(NAVIT_GUI_QML_FILES
     DrivingNotice.qml
     GlanceList.qml
     Instructions.qml
+    KeyPad.qml
     MainLayout.qml
     MapControls.qml
     MapHint.qml

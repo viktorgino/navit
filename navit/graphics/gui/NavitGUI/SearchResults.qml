@@ -183,7 +183,8 @@ Item {
             GlanceList {
                 id: list
 
-                margin: Theme.spacing
+                // only the corners need it, and there is no space for more than two rows above the keys of a small screen
+                margin: __root.boxRadius > 0 ? Theme.spacing : 0
                 visible: !__root.hasMessage
                 model: __root.results
                 reduced: __root.driving.reduced
@@ -192,7 +193,7 @@ Item {
                 // it comes above the first row, where nobody would see it
                 onHeaderItemChanged: Qt.callLater(positionViewAtBeginning)
                 // the keyboard would cover most of them
-                onMovementStarted: Qt.inputMethod.hide()
+                onMovementStarted: OnScreenKeyboard.hide()
 
                 delegate: PlaceRow {
                     required property int rowId
@@ -207,70 +208,83 @@ Item {
 
             }
 
-            ColumnLayout {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.spacing * 2
-                anchors.verticalCenter: parent.verticalCenter
+            // All of it doesn't always fit above the keyboard
+            Flickable {
+                id: messageArea
+
+                anchors.fill: parent
+                clip: true
                 visible: __root.hasMessage
-                spacing: Theme.spacing * 2
+                boundsBehavior: Flickable.StopAtBounds
+                contentHeight: message.height
+                onMovementStarted: OnScreenKeyboard.hide()
 
-                Line {
-                    horizontalAlignment: Text.AlignHCenter
-                    maximumLineCount: 3
-                    font.pixelSize: Theme.largeTextSize
-                    text: {
-                        if (!__root.hasMessage)
-                            return "";
+                ColumnLayout {
+                    id: message
 
-                        if (__root.failedText !== "")
-                            return __root.failedText;
+                    x: Theme.spacing * 2
+                    y: Math.max(0, (messageArea.height - height) / 2)
+                    width: messageArea.width - x * 2
+                    spacing: Theme.spacing * 2
 
-                        return __root.results.complete ? qsTr("Nothing found for \"%1\"").arg(__root.results.searchedText.trim()) : qsTr("Not everything could be searched in time");
-                    }
-                }
+                    Line {
+                        horizontalAlignment: Text.AlignHCenter
+                        maximumLineCount: 3
+                        font.pixelSize: Theme.largeTextSize
+                        text: {
+                            if (!__root.hasMessage)
+                                return "";
 
-                Line {
-                    horizontalAlignment: Text.AlignHCenter
-                    maximumLineCount: 2
-                    visible: __root.results.searchedRegions.length > 0
-                    text: qsTr("Searched in: %1").arg(__root.results.searchedRegions.join(", "))
-                }
+                            if (__root.failedText !== "")
+                                return __root.failedText;
 
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: __root.isNarrow ? 1 : 2
-                    columnSpacing: Theme.spacing
-                    rowSpacing: Theme.spacing
-
-                    MessageButton {
-                        visible: !__root.results.complete || __root.results.failedRegions.length > 0
-                        primary: true
-                        text: qsTr("Try again")
-                        onClicked: __root.results.search()
-                    }
-
-                    // The user didn't want this, but there is nothing else. A driver can't type another text.
-                    MessageButton {
-                        visible: __root.results.exact && __root.results.corrected
-                        primary: true
-                        text: __root.results.correctionTitle
-                        onClicked: {
-                            __root.entriesMoved();
-                            __root.results.searchCorrected();
+                            return __root.results.complete ? qsTr("Nothing found for \"%1\"").arg(__root.results.searchedText.trim()) : qsTr("Not everything could be searched in time");
                         }
                     }
 
-                    MessageButton {
-                        visible: __root.canUseSteps
-                        text: qsTr("Search step by step")
-                        onClicked: __root.stepsRequested()
+                    Line {
+                        horizontalAlignment: Text.AlignHCenter
+                        maximumLineCount: 2
+                        visible: __root.results.searchedRegions.length > 0
+                        text: qsTr("Searched in: %1").arg(__root.results.searchedRegions.join(", "))
                     }
 
-                    MessageButton {
-                        visible: __root.hasMap && !__root.driving.reduced
-                        text: qsTr("Choose on the map")
-                        onClicked: __root.mapRequested()
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: __root.isNarrow ? 1 : 2
+                        columnSpacing: Theme.spacing
+                        rowSpacing: Theme.spacing
+
+                        MessageButton {
+                            visible: !__root.results.complete || __root.results.failedRegions.length > 0
+                            primary: true
+                            text: qsTr("Try again")
+                            onClicked: __root.results.search()
+                        }
+
+                        // The user didn't want this, but there is nothing else. A driver can't type another text.
+                        MessageButton {
+                            visible: __root.results.exact && __root.results.corrected
+                            primary: true
+                            text: __root.results.correctionTitle
+                            onClicked: {
+                                __root.entriesMoved();
+                                __root.results.searchCorrected();
+                            }
+                        }
+
+                        MessageButton {
+                            visible: __root.canUseSteps
+                            text: qsTr("Search step by step")
+                            onClicked: __root.stepsRequested()
+                        }
+
+                        MessageButton {
+                            visible: __root.hasMap && !__root.driving.reduced
+                            text: qsTr("Choose on the map")
+                            onClicked: __root.mapRequested()
+                        }
+
                     }
 
                 }

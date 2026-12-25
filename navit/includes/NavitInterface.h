@@ -185,6 +185,10 @@ class NavitInterface {
     virtual QString getRenderer() const = 0;
     /** See NavitConfig::getScreenInsets() */
     virtual QMargins getScreenInsets() const = 0;
+    /** See NavitConfig::getOnScreenKeyboard() */
+    virtual QString getOnScreenKeyboard() const = 0;
+    /** See NavitConfig::keyboard_layout */
+    virtual QString getKeyboardLayout() const = 0;
     /** See NavitConfig::developer */
     virtual bool isDeveloper() const = 0;
     /** See NavitConfig::getSpeedWarning() */

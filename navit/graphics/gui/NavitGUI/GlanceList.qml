@@ -1,3 +1,4 @@
+import NavitGUI
 import QtQuick
 
 /**
@@ -24,6 +25,12 @@ ListView {
     anchors.margins: margin
     anchors.bottomMargin: margin + (reduced ? Math.max(0, space - shortCount * Theme.touchSize) : 0)
     interactive: !reduced
+    // the keys of Navit would cover most of the entries, the lists themselves decide about the keyboard of the system
+    onMovementStarted: {
+        if (OnScreenKeyboard.shown)
+            OnScreenKeyboard.hide();
+
+    }
     onReducedChanged: {
         if (reduced)
             positionViewAtBeginning();

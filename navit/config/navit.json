@@ -9,6 +9,8 @@
     "default_layout": "Car-Modern",
     "imperial": 0,
     "renderer": "gpu",
+    "on_screen_keyboard": "auto",
+    "keyboard_layout": "auto",
     "developer": false,
     "debug": [
         {

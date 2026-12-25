@@ -225,6 +225,8 @@ Item {
 
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.touchSize
+            // above the keys of a small screen a place is more useful, they come back without the keys
+            visible: !OnScreenKeyboard.shown || __root.height >= Theme.touchSize * 3.5
 
             Tab {
                 text: qsTr("Recent")

@@ -235,6 +235,11 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_search_field 3)
     set_target_properties(test_search_field PROPERTIES AUTORCC ON)
     target_link_libraries(test_search_field PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The keys on the screen, for devices without a keyboard
+    navit_add_test_executable(test_keyboard testKeyboard.cpp ../navit/navit.qrc)
+    navit_add_test_parts(test_keyboard 3)
+    set_target_properties(test_keyboard PROPERTIES AUTORCC ON)
+    target_link_libraries(test_keyboard PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The start page of the search with home and work
     navit_add_test_executable(test_home_and_work testHomeAndWork.cpp ../navit/navit.qrc)
     navit_add_test_parts(test_home_and_work 3)

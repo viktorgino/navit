@@ -113,7 +113,7 @@ Item {
             spacing: Theme.spacing
             model: __root.houses
             // the keyboard would cover most of them
-            onMovementStarted: Qt.inputMethod.hide()
+            onMovementStarted: OnScreenKeyboard.hide()
 
             PlaceDetails.ScrollMark {
                 view: list
