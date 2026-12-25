@@ -165,7 +165,7 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 
 ``NAVIT_ENABLE_DOWNLOADS``
   On by default: Navit can load files from the internet, for the maps. It uses Qt Network, which needs a library for TLS,
-  for example OpenSSL. Without the option there is nothing in Navit that connects to a server in the internet.
+  for example OpenSSL. Without the option the core library is built without Qt Network.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
