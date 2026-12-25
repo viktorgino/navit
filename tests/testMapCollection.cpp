@@ -760,11 +760,11 @@ class TestMapCollection : public QObject {
             int found = 0;
             connect(&search, &SearchService::resultsFound, this, [&] { ++found; });
             connect(&search, &SearchService::addressFound, this, [&] { ++found; });
+            std::atomic<int> read = 0; /* the threads write to it until stopTiles has waited for them */
             QThreadPool tiles;
             tiles.setMaxThreadCount(3);
             const auto stopTiles = qScopeGuard([&] { tiles.waitForDone(); });
             auto canceled = std::make_shared<std::atomic<bool>>(false);
-            std::atomic<int> read = 0;
 
             int swaps = 0, positions = 0, routes = 0;
             connect(&car.router, &Router::routeChanged, this, [&] { ++routes; });
