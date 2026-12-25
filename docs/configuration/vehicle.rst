@@ -107,7 +107,7 @@ The profiles are in the file ``navit_vehicleprofiles.json``:
 * **max_speed**: of the vehicle in km/h, for all streets. It isn't in the list ``roads`` but beside it, for example ``"max_speed": 90`` for a slow van.
 * **exclude**: streets that are never used, for example ``"toll,ford"``. Use the options of the route below if they are only to be avoided.
 
-Streets that aren't in the list aren't used. Routes on a map package only use the highest speed of the profile (or ``max_speed`` if that is lower). How fast the vehicle is on each street comes from the map there. Only the names "car", "bike" and "pedestrian" are translated in the user interface.
+Streets that aren't in the list aren't used. Routes on a map package only use the highest speed of the profile (or ``max_speed`` if that is lower). How fast the vehicle is on each street comes from the map there, and for bikes and pedestrians it is their speed where it is flat. Only the names "car", "bike" and "pedestrian" are translated in the user interface.
 
 Route options
 -------------

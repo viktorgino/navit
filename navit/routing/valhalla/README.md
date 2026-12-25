@@ -90,7 +90,7 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 
 The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. The driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
 
-**Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. Roads that the driver wants to avoid:
+**Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. For bicycles and pedestrians the speed is the one on a flat road (`cycling_speed`, `walking_speed`), their times aren't changed by `DrivingCosts`. Roads that the driver wants to avoid:
 
 | | In Valhalla |
 | --- | --- |
@@ -100,6 +100,6 @@ The shares are assumptions, not measurements: 85 % of 60 mph is about what cars 
 
 A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Only the highest speed of the profile is used, the other ones are low for the streets that our own router should avoid.
 
-If the size or weight of a vehicle is above the limit of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile.
+If the size, the weight or the speed of a vehicle is outside of the limits of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile. The lowest speed of a moped is 20 km/h.
 
 **Not there.** Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. `DrivingCosts` would be a place for jams, and for a way to avoid motorways but not trunk roads: `use_highways` is for both. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
