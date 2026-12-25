@@ -163,6 +163,10 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
   On by default: builds the plugin ``map_package`` for the search index of map packages, with the SQLite in
   ``navit/map/package/sqlite``. Without it a package is like one without an index, and no C compiler is needed.
 
+``NAVIT_ENABLE_DOWNLOADS``
+  On by default: Navit can load files from the internet, for the maps. It uses Qt Network, which needs a library for TLS,
+  for example OpenSSL. Without the option there is nothing in Navit that connects to a server in the internet.
+
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
 

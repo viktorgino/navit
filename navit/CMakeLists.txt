@@ -171,6 +171,11 @@ if(NAVIT_ENABLE_TRAFFIC)
     target_compile_definitions(navit_core PUBLIC NAVIT_ENABLE_TRAFFIC=1)
 endif()
 
+if(NAVIT_ENABLE_DOWNLOADS)
+    target_sources(navit_core PRIVATE core/downloader.h core/downloader.cpp)
+    target_link_libraries(navit_core Qt6::Network)
+endif()
+
 # For the packages that need a newer version
 set_property(
     SOURCE core/region_package.cpp
