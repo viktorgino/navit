@@ -508,6 +508,32 @@ class TestPmtiles : public QObject {
         }
     }
 
+    /** Nothing has to be read for that, only the directory */
+    void knowsWhichTilesAreMissing() {
+        Archive archive = twoTiles();
+        archive.min_zoom = 12;
+        archive.tile({12, left.x >> 2, left.y >> 2}) = VectorMap::layer({fuel({9, 9})});
+        const Map map = open(archive);
+        const auto has = [&](const Point2i &from, const Point2i &to, int order, bool is_elsewhere = false) {
+            CoordRect area = CoordRect::at(from);
+            area.extend(to);
+            const auto elsewhere = [&](std::uint64_t number, const CoordRect &) {
+                return is_elsewhere && number != left.number();
+            };
+            return map.driver().hasTiles({.area = area, .order = order, .is_elsewhere = elsewhere});
+        };
+        const Point2i in_left = toMap(left, {2000, 2000}), in_right = toMap(right, {2000, 2000}),
+                      below = toMap(left, {2000, 6000});
+        QVERIFY(has(in_left, in_right, 14));
+        QVERIFY(!has(in_left, below, 14));
+        QVERIFY(has(in_left, below, 14, true)); /* the ones that somebody else has don't matter */
+        QVERIFY(has(in_left, below, 12));
+        QVERIFY(has(in_left, in_left, 13)); /* it is drawn with the next level */
+        /* tiles that are damaged are there, the package can't tell more without reading them */
+        archive.tile(left) = "damaged";
+        QVERIFY(open(archive).driver().hasTiles({.area = CoordRect::at(in_left), .order = 14}));
+    }
+
     void readsOnlyTheArea() {
         const Map map = open(twoTiles());
         const Point2i place = toMap(left, {4090, 3000});

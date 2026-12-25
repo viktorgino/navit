@@ -29,6 +29,10 @@ class PmtilesMap : public MapDriver {
         /* who asks reads this map as well, then the tile is still in the cache */
         return tile && tile->size() > 0;
     }
+    bool hasTiles(const MapSelection &selection) const override {
+        return PmtilesReader(id(), *m_archive, selection).hasAllTiles();
+    }
+    bool hasGround() const override { return true; }
 
    private:
     std::unique_ptr<PmtilesArchive> m_archive;

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <utility>
 
+#include "core/map_ground.h"
+
 namespace {
 
 /** maptool doesn't look at the coast in smaller squares */
@@ -154,10 +156,11 @@ void LandCounter::read(const MapDriver &map, const SeaSquare &square, int limit)
     if (!known.is_all && (count.is_all || count.number > known.number)) known = count;
 }
 
-SeaMerger::SeaMerger(std::vector<Source> sources, const CoordRect &area, int order)
+SeaMerger::SeaMerger(std::vector<Source> sources, const CoordRect &area, int order, const GroundPart *ground)
     : ItemReader(MapId::None),
       m_sources(std::move(sources)),
       m_area(area),
+      m_ground(ground),
       m_land_level(std::clamp(order + 4, 0, max_land_level)),
       m_coast_level(std::clamp(order + 6, 0, max_land_level)) {
     m_item.type = type_poly_water_tiled;
@@ -206,6 +209,9 @@ ItemReader::Step SeaMerger::next() {
     return Step::Item;
 }
 
+/** Whether the border of a package is in a square. The maps of the neighbours have only a part of it. */
+bool SeaMerger::hasBorder(const SeaSquare &square) const { return m_ground && m_ground->hasBorder(square.area()); }
+
 SeaMerger::Sea SeaMerger::merge(const SeaSquare &square, const std::vector<const Polygon *> &polygons) {
     const CoordRect area = square.area();
     std::vector<const Polygon *> inside;
@@ -216,7 +222,8 @@ SeaMerger::Sea SeaMerger::merge(const SeaSquare &square, const std::vector<const
         has_smaller |= polygon->square ? polygon->square->level > square.level : true;
     }
     if (inside.empty()) return Sea::None;
-    if (square.level == max_level || (square.level >= m_land_level && !has_smaller)) return decide(square, inside);
+    const bool is_small_enough = square.level >= max_land_level || (square.level >= m_land_level && !hasBorder(square));
+    if (square.level == max_level || (is_small_enough && !has_smaller)) return decide(square, inside);
 
     std::array<Sea, 4> parts;
     for (int i = 0; i < 4; i++) {
@@ -265,7 +272,9 @@ SeaMerger::Sea SeaMerger::decide(const SeaSquare &square, const std::vector<cons
         /* small squares can really have a bridge or a pier with everything that is on it, and if a square is small on
          * the screen it isn't worth it */
         if (sea == polygons.end() || (*sea)->square->level > m_coast_level) continue;
-        add(isFullOfLand(source, square.ancestor(std::max(surroundings.level, (*sea)->square->level))));
+        int level = std::max(surroundings.level, (*sea)->square->level);
+        while (level < square.level && hasBorder(square.ancestor(level))) level++;
+        add(isFullOfLand(source, square.ancestor(level)));
     }
     return is_land || !is_known ? Sea::None : Sea::All;
 }

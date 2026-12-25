@@ -19,6 +19,9 @@ class PmtilesReader : public ItemReader {
    public:
     PmtilesReader(MapId map, const PmtilesArchive &archive, const std::optional<MapSelection> &selection);
 
+    /** @brief See MapDriver::hasTiles(). Can be called before the first item is read. */
+    bool hasAllTiles() const;
+
     Step next() override;
     bool find(ItemId id) override;
     std::span<const Point2i> coords() override;

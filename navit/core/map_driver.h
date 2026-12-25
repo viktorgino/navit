@@ -232,6 +232,14 @@ class MapDriver {
     virtual bool hasTiledSea() const { return false; }
 
     /**
+     * @brief Whether the map is one of a region, where a place without any item is land
+     *
+     * It isn't known where the region ends, so nobody can tell which places the map doesn't have. See MapGround. A map
+     * with a trip or with a few places only has what is in it.
+     */
+    virtual bool hasGround() const { return hasTiledSea(); }
+
+    /**
      * @brief Whether the map has something in a tile, only for maps that consist of vector tiles
      *
      * If several of them have the same one, all but the best can leave it out, see MapSelection::is_elsewhere. Because
@@ -240,6 +248,13 @@ class MapDriver {
      * @param number The number of the tile in a PMTiles archive
      */
     virtual bool hasTile([[maybe_unused]] std::uint64_t number) const { return false; }
+
+    /**
+     * @brief Whether no tile is missing for a selection, without the ones that are elsewhere
+     *
+     * This only looks at the list of the tiles, so that it is fast. Always true for maps of another kind.
+     */
+    virtual bool hasTiles([[maybe_unused]] const MapSelection &selection) const { return true; }
 
     /**
      * @brief Read items

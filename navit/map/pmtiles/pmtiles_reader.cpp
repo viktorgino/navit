@@ -112,6 +112,20 @@ bool PmtilesReader::isElsewhere(const TileAddress &address) const {
                            .top = grid.toMapY(address.y, 0)});
 }
 
+bool PmtilesReader::hasAllTiles() const {
+    /* so many are only read if the map has none for this level */
+    if (m_range.count() > max_small_range) return true;
+    TileAddress address = m_address;
+    for (std::int64_t y = m_range.y0; y <= m_range.y1; y++) {
+        for (std::int64_t x = m_range.x0; x <= m_range.x1; x++) {
+            address.x = static_cast<std::uint32_t>(x);
+            address.y = static_cast<std::uint32_t>(y);
+            if (!isElsewhere(address) && m_archive.nextTile(address.number()) != address.number()) return false;
+        }
+    }
+    return true;
+}
+
 void PmtilesReader::setTile(const TileAddress &address) {
     m_address = address;
     m_item.id_hi = static_cast<int>(address.number());
