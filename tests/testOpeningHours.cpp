@@ -354,8 +354,9 @@ class TestOpeningHours : public QObject {
     }
 
     /**
-     * Opening hours of places in Wales, with what the map compiler should make of them. Both and the results are
-     * written by hand. Empty: they can't be evaluated. 2026-11-16 and 2027-07-05 are a Monday.
+     * Opening hours of places in Wales, with what the map compiler should make of them. The results are written by hand
+     * from the text. Most values of `hours` come from a small script, the ones with seasons were made shorter by hand.
+     * Empty: they can't be evaluated. 2026-11-16 and 2027-07-05 are a Monday.
      */
     void realHours_data() {
         QTest::addColumn<QString>("hours");
