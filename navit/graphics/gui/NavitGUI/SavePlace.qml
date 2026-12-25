@@ -38,6 +38,10 @@ Item {
 
     //* @param kind "home" or "work"
     function save(kind, label, coordinate) {
+        // the question only has the name of the old place, nobody would see that it is about another new one now
+        if (waiting !== null)
+            return ;
+
         const place = places[kind];
         waiting = {
             "kind": kind,

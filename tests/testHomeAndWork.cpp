@@ -23,6 +23,17 @@ static const SavedPlace old_home{"Hafenweg 3, 80331 Alphastadt", {48.1020, 11.50
 /** So far away from both vehicles that no trip to it ends by itself */
 static const SavedPlace far_place{"Trip", {48.1036, 11.5010}};
 
+/** Has nothing, but it takes a moment to see that */
+struct SlowMap : MapDriver {
+    std::atomic<bool> is_slow = false;
+
+    bool supports(MapUse use) const override { return use == MapUse::Search; }
+    std::unique_ptr<ItemReader> read(const std::optional<MapSelection> &) const override {
+        if (is_slow) QThread::msleep(600);
+        return nullptr;
+    }
+};
+
 class TestHomeAndWork : public QObject {
     Q_OBJECT
 
@@ -511,6 +522,39 @@ class TestHomeAndWork : public QObject {
         QCOMPARE(m_places->home()->isSet(), button != "Delete");
         QCOMPARE(m_places->home()->label() == old_home.label, button == "Cancel" || button == "Delete recent");
         QVERIFY(!child("placeQuestion"));
+    }
+
+    /** It takes a moment to find the address of the vehicle. Until then the user can choose something else. */
+    void forgetsMyPosition_data() {
+        QTest::addColumn<bool>("is_set");
+        QTest::addColumn<bool>("other_place"); /**< or he begins to type */
+        QTest::newRow("another place") << true << true;
+        QTest::newRow("type, home isn't set") << false << false;
+        QTest::newRow("type, home is set") << true << false;
+    }
+    void forgetsMyPosition() {
+        QFETCH(bool, is_set);
+        QFETCH(bool, other_place);
+        const auto slow = std::make_shared<SlowMap>();
+        setMaps({package(), Map(slow, {})}, true);
+        if (is_set) QVERIFY(store().setHome(old_home));
+        QTRY_COMPARE(m_places->home()->isSet(), is_set);
+        chooseHome();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(m_gui.findButton("My position") && findRow("Recent place") && !m_gui.isSettling());
+        QTest::qWait(300);
+        slow->is_slow = true;
+        m_gui.click(m_gui.findButton("My position"));
+        m_gui.click(other_place ? findRow("Recent place") : m_field);
+        QCOMPARE(child("placeQuestion") != nullptr, other_place);
+        QTest::qWait(1200); /* it is found after 0.6 s, and nobody waits longer than 1 s */
+        QCOMPARE(child("placeQuestion") != nullptr, other_place);
+        QVERIFY(isChoosing());
+        QCOMPARE(savedHome(), is_set ? old_home.label : "");
+        if (!other_place) return;
+        clickButton("Replace");
+        QTRY_COMPARE(message(), "Home is saved");
+        QCOMPARE(savedHome(), "Recent place");
     }
 
     void deletesHome() {

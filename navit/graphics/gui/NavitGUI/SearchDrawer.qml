@@ -127,6 +127,7 @@ Item {
 
     //* Somebody wants to type
     function open() {
+        vehiclePlace.clear();
         chooseSearch();
         if (!oneField)
             state = "searchOpen";
@@ -136,6 +137,7 @@ Item {
     }
 
     function edit(text) {
+        vehiclePlace.clear();
         if (!oneField || state === "searchOpen") {
             searchController.addresses.searchQuery = text;
             return ;
@@ -348,12 +350,14 @@ Item {
         choosing: __root.choosing !== ""
         onPlaceChosen: (label, coordinate) => {
             field.release();
+            vehiclePlace.clear();
             __root.entriesMoved();
             __root.placeChosen(label, coordinate);
         }
     }
 
-    // The address of the vehicle, for somebody who is at home
+    // The address of the vehicle, for somebody who is at home. It can take a moment, and is cleared if he does something
+    // else until then.
     PlaceController {
         id: vehiclePlace
 
