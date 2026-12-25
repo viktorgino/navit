@@ -270,6 +270,44 @@ class TestTextSearch : public QObject {
         QCOMPARE(resultOf(found).places[0].ref.map, next.map().id());
     }
 
+    /** A package comes and goes while the other one is searched */
+    void otherPackageIsReplaced() {
+        const Region stays("Stayland", {"Westport"});
+        auto other = std::make_unique<Region>("Goland", QStringList{"Westport Bay"});
+        const std::shared_ptr<IndexMap::Closed> closed = other->closed;
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::placesFound), finished(&service, &SearchService::finished);
+        for (int question = 1; question <= 4; question++) {
+            /* the search is in the middle of one of the maps when the user removes the other one */
+            Barrier barrier;
+            const auto count = std::make_shared<std::atomic<int>>(0);
+            const Region &busy = question % 2 ? stays : *other;
+            busy.index().asked = [&barrier, count] {
+                if (++*count != 1) return;
+                barrier.reached.release();
+                barrier.go_on.acquire();
+            };
+            service.searchText({stays.map(), other->map()}, request("westport"));
+            QVERIFY(barrier.reached.tryAcquire(1, 10'000));
+            service.searchText({stays.map()}, request("westport"));
+            barrier.go_on.release();
+            QVERIFY(finished.wait(10'000));
+            QCOMPARE(found.size(), 1);
+            QCOMPARE(names(resultOf(found)), QStringList{"Westport"});
+            QCOMPARE(resultOf(found).searched, QStringList{"Stayland"});
+            busy.index().asked = [] {};
+            /* and installs it again */
+            found.clear();
+            service.searchText({stays.map(), other->map()}, request("westport"));
+            QVERIFY(finished.wait(10'000));
+            QCOMPARE(names(resultOf(found)), (QStringList{"Westport", "Westport Bay"}));
+            QCOMPARE(resultOf(found).searched, (QStringList{"Stayland", "Goland"}));
+            found.clear();
+        }
+        other.reset();
+        QTRY_COMPARE(closed->count.load(), 1);
+    }
+
     void endDuringASearch() {
         const Region region;
         Barrier barrier;
@@ -319,6 +357,34 @@ class TestTextSearch : public QObject {
             QCOMPARE(results->places.size(), 1u);
             QCOMPARE(results->places[0].kind, FoundPlace::Kind::Coordinates);
         }
+    }
+
+    /** The one with the vehicle is asked first, whatever is the order of the maps in the settings */
+    void closestMapFirst() {
+        const Region regions[] = {
+            Region("Farland", {"Port"}), Region("Nearland", {"Port"}), Region("Hereland", {"Port"}),
+            Region("Somewhere", {"Port"})};
+        for (int i = 0; i < 3; i++) {
+            const double east = harbour.lng + 0.5 * (2 - i);
+            regions[i].package->area = {
+                {{{0, east - 0.2}, {0, east + 0.2}, {20, east + 0.2}, {20, east - 0.2}, {0, east - 0.2}}}};
+        }
+        const std::vector<Map> maps{regions[0].map(), regions[1].map(), regions[3].map(), regions[2].map()};
+        TextSearch search;
+        const std::atomic<bool> canceled = false;
+        /* the area of the fourth one isn't known, so it can also be there */
+        QCOMPARE(
+            search.find(maps, request("port"), canceled).searched,
+            (QStringList{"Somewhere", "Hereland", "Nearland", "Farland"}));
+        TextRequest elsewhere = request("port");
+        elsewhere.center.lng += 1;
+        QCOMPARE(
+            search.find(maps, elsewhere, canceled).searched,
+            (QStringList{"Farland", "Somewhere", "Nearland", "Hereland"}));
+        /* the words of the languages are only loaded once, wherever the vehicle is */
+        const std::shared_ptr<const SearchWords> words = search.words(maps);
+        search.find(maps, request("port"), canceled);
+        QCOMPARE(search.words(maps), words);
     }
 
     /** People write it behind an address, but no town in the index has it */
@@ -580,6 +646,26 @@ class TestTextSearch : public QObject {
         }
         QCOMPARE(stopped.load(), 2);
         QCOMPARE(last.driver.use_count(), 1);
+    }
+
+    /** Each package needs up to 1 MB for them, so nothing may stay when the search is closed */
+    void wordsOfAllMapsAreReleased() {
+        const Region regions[] = {
+            Region("One", {"Westport"}), Region("Two", {"Eastport"}), Region("Three", {"Northport"})};
+        std::vector<Map> maps;
+        for (const Region &region : regions) maps.push_back(region.map());
+        SearchService service;
+        QSignalSpy finished(&service, &SearchService::finished);
+        for (int round = 1; round <= 2; round++) {
+            service.prepareText(maps);
+            QVERIFY(finished.wait(10'000));
+            for (const char *text : {"wesport", "easport", "nortport"})
+                QCOMPARE(search(service, maps, request(text)).value_or(PlaceResults()).places.size(), 1u);
+            for (const Region &region : regions) QTRY_COMPARE(region.index().listed.load(), round);
+            service.releaseText();
+        }
+        maps.clear();
+        for (const Region &region : regions) QTRY_COMPARE(region.driver.use_count(), 1);
     }
 
     /** The user closes the search in the last moment of the preparation, then nothing must be read again */

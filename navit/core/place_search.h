@@ -10,6 +10,7 @@
 #include "core/found_place.h"
 #include "core/item_type.h"
 #include "core/place_index.h"
+#include "core/region_package.h"
 #include "core/search_words.h"
 #include "core/vocabulary.h"
 
@@ -24,6 +25,13 @@ struct SearchedMap {
     /** Gets all words of the #index, or waits for them. It returns `nullptr` if it has to stop, or if they can't be
      * read. It is only called if a text has typing errors. Without it they are read for each of these searches. */
     std::function<std::shared_ptr<const Vocabulary>(const SearchStop &)> vocabulary = {};
+    /** For its area: a map that is too far away isn't asked for what is nearby, and at a border the map that has a
+     * place in its area knows more about it than the other one. Without it the map can be anywhere. Has to exist during
+     * the search. */
+    const RegionPackage *package = nullptr;
+
+    /** @return How far away the area of the map is in meters, 0 in it or if it isn't known */
+    double distanceTo(const GeoCoord &position) const { return package ? package->distanceTo(position) : 0; }
 };
 
 /**
@@ -46,7 +54,11 @@ struct SearchedMap {
  * It takes a while, so it isn't for the thread of the GUI or the core. It needs neither of them, and nothing that it
  * gets is changed. The text is never written to the log.
  *
- * @param maps What all of them have is in one list
+ * At a border two maps have the same places. They are only there once in the results, see is_double(), and the
+ * favourite of the user stays instead of the place that it is for.
+ *
+ * @param maps What all of them have is in one list. They are asked in this order, so the one that has the
+ * TextRequest::center should be the first: it still has an answer if there is no time for the others.
  * @param stop Is looked at between the questions, and by the maps. After a cancel there are no results, at the end of
  * the time there is what was found until then. The time to read the words of the maps doesn't count, but after some
  * seconds the search goes on without them.

@@ -108,6 +108,7 @@ class MemoryPlaceIndex : public PlaceIndex {
             ret->position.lng += postcode.position.lng;
             count++;
         }
+        if (ret) ret->count = count;
         if (ret) ret->position = {.lat = ret->position.lat / count, .lng = ret->position.lng / count};
         return ret;
     }

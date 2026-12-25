@@ -39,6 +39,9 @@ struct TextRequest {
      */
     std::chrono::milliseconds time_limit{1000};
     QList<SavedPlace> saved = {}; /**< Favourites and so on, which are searched as well. Best first. */
+    /** The regions whose maps can't even be asked, for PlaceResults::failed. See
+     * MapCollection::regionsWithoutSearch(). */
+    QStringList failed_regions = {};
 };
 
 /**

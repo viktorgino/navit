@@ -144,6 +144,9 @@ class MapCollection {
     std::vector<std::vector<Map>> streetSources() const;
     std::span<const Map> all() const { return m_maps; }
     bool contains(MapId id) const { return static_cast<bool>(find_map(m_maps, id)); }
+    /** The names of the packages that the user wants to search, but whose part for that is damaged, missing or too old.
+     * maps() doesn't have them. */
+    QStringList regionsWithoutSearch() const;
     /** What open() couldn't use of the packages, one text for the user for each of them */
     const QStringList &problems() const { return m_problems; }
 

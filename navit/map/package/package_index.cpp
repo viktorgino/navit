@@ -778,7 +778,13 @@ std::optional<PlaceIndex::Postcode> PackageIndex::postcode(
     const Entry &closest = *std::ranges::min_element(
         entries, {}, [&](const Entry &entry) { return std::hypot(double(entry.lat - lat), double(entry.lng - lng)); });
 
-    Postcode ret{.name = code, .position = *position, .district = {}, .town = {}, .county = {}};
+    Postcode ret{
+        .name = code,
+        .position = *position,
+        .district = {},
+        .town = {},
+        .county = {},
+        .count = static_cast<int>(entries.size())};
     /* as many letters as the code has, with the spaces between them */
     qsizetype size = 0;
     for (qsizetype letters = 0; size < closest.shown.size() && letters < code.size(); size++)

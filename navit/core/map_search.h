@@ -84,19 +84,22 @@ struct PoiRequest {
     MapCoord center;
     double distance = 1000;            /**< In meters */
     std::optional<ItemType> type = {}; /**< All if it isn't set, and there are no #categories */
-    /** Instead of the #type: the places of all of these, see SearchCategory::id. The list belongs to the results for a
-     * text, which are only from packages. So if the #center is outside of all packages the closest places in one of
-     * them are found, and the other maps are only used if there are none. */
+    /** Instead of the #type: the places of all of these, see SearchCategory::id */
     QStringList categories = {};
     size_t limit = 200; /**< Leave out the ones that are further away */
 
-    /* The same for a map with an index. It is so fast that it can look further, and the user can ask for more. */
+    /* The same if there is a package within this distance. Its index is so fast that it can look further, and the user
+     * can ask for more. */
     double index_distance = 50'000;
     size_t index_limit = 50;
-    /** With the time to open the file on a slow disk. If it takes longer the other maps are used. */
+    /** For all packages, with the time to open their files on a slow disk. If it takes longer the other maps are used.
+     */
     std::chrono::milliseconds index_time{3000};
-    /** Search only in the map with this id, to get more than the last time with a larger #index_limit */
-    MapId more_of = MapId::None;
+
+    /* to get more than the last time, with a larger #index_limit */
+    std::vector<MapId> more_of = {}; /**< PoiSummary::maps of the last time, only these packages are searched */
+    /** Where the places without a PlaceRef are that were already found. They are left out this time. */
+    std::vector<Point2i> known = {};
 };
 
 /** @brief What there is to know about a list of points of interest */
@@ -104,21 +107,24 @@ struct PoiSummary {
     double distance = 0; /**< How far was searched, in meters */
     /** A larger PoiRequest::index_limit may find more. If the disk is slow, perhaps only later. */
     bool has_more = false;
-    /** Whether the place is in a map that was searched. A map without an index doesn't tell its area, there this is
-     * whether it has a point of interest of any kind nearby. If not, an empty list doesn't mean that there is
-     * nothing. */
+    /** Whether the place is in a map that was searched, or something was found. A map without an index doesn't tell its
+     * area, there this is whether it has a point of interest of any kind nearby. If not, an empty list doesn't mean
+     * that there is nothing. */
     bool has_map = false;
-    /** The name of a package that has the place, but no index that can be read, or not now. The results are from other
-     * maps. */
-    QString failed;
+    /** The names of the packages nearby without an index that can be read, or not now. The results are from the others.
+     */
+    QStringList failed = {};
+    /** The packages that were searched, see PoiRequest::more_of */
+    std::vector<MapId> maps = {};
 };
 
 /**
  * @brief Get the points of interest around a position
  *
- * They come from one source: if the position is in the area of a package that can be searched, from the first one of
- * these. There the addresses are known. Otherwise all maps without an index are read, and finding the addresses takes
- * some time. That is also what happens if the index of the package can't be used.
+ * They come from all packages nearby, and what several of them have is only there once. If one of them can't be read
+ * any more when the user asks for more, the list goes on with the others. The maps without an index are read as well if
+ * a part of the PoiRequest::distance is in no package that can be searched, but not what they have in the area of one:
+ * there the package knows more. Reading them takes some time, so what is closer than anything of them is found before.
  *
  * What a package knows to be closed for good is left out. Most of its car parks have no name, and nobody has noted
  * whether they are for everybody. So the ones with a name, a fee or public access come before the others at a similar

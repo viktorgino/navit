@@ -43,8 +43,26 @@ PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, boo
 struct MapRow {
     const SearchedMap *map = nullptr;
     PlaceIndex::Row row;
+    /** The same street in other maps, with its PlaceIndex::Row::id there. Only if they have house numbers: each map
+     * only has the houses in its area and a bit more, so a street over the border has them in both. */
+    std::vector<std::pair<const SearchedMap *, qint64>> doubles_with_numbers = {};
+
+    /** Whether PlaceQuestions::houses() has something for the street */
+    bool hasNumbers() const { return row.has_numbers || !doubles_with_numbers.empty(); }
 };
 using MapRows = std::vector<MapRow>;
+
+/**
+ * @brief Whether two rows are the same object
+ *
+ * A map also has what is just outside of its area, so at a border two maps have the same places. These have the same
+ * number in OpenStreetMap. Streets have none: a whole street has the same position in both maps, and the pieces of a
+ * longer one stay different rows with their own house numbers.
+ */
+bool is_double(const MapRow &a, const MapRow &b);
+/** @brief Add a row, unless another map has the same object and knows more about it. That is the one with the object in
+ * its area: the other one may not even have its town. The house numbers of both are still there. */
+void add_row(MapRows &rows, MapRow row);
 
 /**
  * @brief Asks all maps, and nothing more after the search has stopped
@@ -52,8 +70,10 @@ using MapRows = std::vector<MapRow>;
  * The answers stay where they are until the end of the search. Several readings of a text often have the same words,
  * find() only asks for these once. For another center it only asks again if there was more than the maps have returned.
  *
- * The maps are asked one after the other. So that a slow one doesn't leave the others without any time, a question can
- * only take half of the time that is left. A map that is too slow isn't asked again.
+ * The maps are asked one after the other. If it is about a position the closest ones come first, and the ones that are
+ * too far away aren't asked. What several maps have is only there once, see add_row(). So that a slow one doesn't leave
+ * the others without any time, a question can only take half of the time that is left. A map that is too slow isn't
+ * asked again.
  */
 class PlaceQuestions {
    public:
@@ -80,10 +100,10 @@ class PlaceQuestions {
         std::size_t street = 0; /**< Its number in the list */
         PlaceIndex::House house;
     };
-    /** @return The houses of all these streets */
+    /** @return The houses of all these streets. What several maps have is there several times. */
     std::vector<House> houses(const std::vector<const MapRow *> &streets);
 
-    /** @return The one in the first map that has it */
+    /** @return The one of the map that has it in its area. A part of a code is where the most codes with it are. */
     std::optional<PlaceIndex::Postcode> postcode(const QString &code, int length);
 
    private:
@@ -97,6 +117,9 @@ class PlaceQuestions {
         std::deque<std::pair<GeoCoord, MapRows>> around = {}; /**< Together with the #rows */
     };
     Found &everywhere(const PlaceQuestion &question, std::optional<PlaceIndex::Type> type);
+    /** @param distance How far away from the center something can be, in meters
+     * @return The closest one first */
+    std::vector<const SearchedMap *> mapsAround(const GeoCoord &center, double distance);
 
     /** @brief How fast a map was in this search */
     struct State {
@@ -123,6 +146,8 @@ class PlaceQuestions {
     std::vector<State> m_states;              /**< In the order of the #m_maps */
     std::deque<Found> m_found;
     std::deque<MapRows> m_around;
+    /** How far away all maps are from some places, many questions are about the same one */
+    std::vector<std::pair<GeoCoord, std::vector<double>>> m_distances;
 };
 
 /** @return The distance in a straight line. For what is far away it is only roughly right, but there it doesn't matter.

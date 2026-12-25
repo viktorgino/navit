@@ -208,6 +208,23 @@ bool Task::isRight(const FoundPlace &place, const QStringList &all_names, const 
     });
 }
 
+/** Everything that the user would see of the first ones. Not the numbers of the rows, each package has its own. */
+static void write_results(QIODevice &file, const Task &task, const PlaceResults &results) {
+    constexpr std::size_t count = 10;
+    QTextStream stream(&file);
+    stream << task.id << '\t' << task.text << '\t' << results.corrected_text << '\t'
+           << (results.category ? results.category->ids.join(u',') + u' ' + results.category->place : QString())
+           << '\n';
+    for (const FoundPlace &place : results.places | std::views::take(count)) {
+        stream << '\t'
+               << QStringList{kind_of(place), place.name,    place.address.house_number, place.missing_number,
+                              place.tag,      place.context, place.address.street}
+                      .join(u'|')
+               << '|' << QString::number(place.position.lat, 'f', 5) << ','
+               << QString::number(place.position.lng, 'f', 5) << '\n';
+    }
+}
+
 /** @brief How many of some searches were right */
 struct Score {
     int count = 0, first = 0, first_three = 0, first_ten = 0;
@@ -247,25 +264,33 @@ static double memory() {
 #endif
 }
 
-/** @brief The map with the service that searches in it, like the program has them */
+/** @brief The maps with the service that searches in them, like the program has them */
 class Program {
    public:
-    Program(const QString &folder, std::shared_ptr<const RegionPackage> package)
-        : m_folder(folder), m_package(std::move(package)) {
+    using Packages = std::vector<std::shared_ptr<const RegionPackage>>;
+
+    explicit Program(Packages packages) : m_packages(std::move(packages)) {
         QObject::connect(&m_service, &SearchService::placesFound, [this](const PlaceResults &results) {
             m_results = results;
             m_elapsed = static_cast<double>(m_timer.nsecsElapsed()) / 1e6;
             m_answers++;
         });
         QObject::connect(&m_service, &SearchService::finished, &m_loop, &QEventLoop::quit);
-        openMap();
+        openMaps();
     }
 
-    /** Close the map and forget what is in the memory */
-    void openMap() {
+    /** Close the maps and forget what is in the memory */
+    void openMaps() {
         SlowDisk::forget();
-        m_driver = std::make_shared<ObservedMap>(m_package->search->path);
-        m_maps = {Map(m_driver, {.type = QStringLiteral("package"), .path = m_folder}, m_package)};
+        m_drivers.clear();
+        m_maps.clear();
+        for (const auto &package : m_packages) {
+            const QString &path = package->search->path;
+            m_drivers.push_back(std::make_shared<ObservedMap>(path));
+            m_maps.emplace_back(
+                m_drivers.back(), MapOptions{.type = QStringLiteral("package"), .path = QFileInfo(path).path()},
+                package);
+        }
     }
     /** @return How long it took, in ms */
     double prepare() {
@@ -275,8 +300,10 @@ class Program {
         return static_cast<double>(m_timer.nsecsElapsed()) / 1e6;
     }
     const PlaceResults &search(const TextRequest &request) {
-        index().questions = 0;
-        index().names.clear();
+        for (const auto &driver : m_drivers) {
+            driver->index.questions = 0;
+            driver->index.names.clear();
+        }
         begin(request);
         m_loop.exec();
         return m_results;
@@ -290,13 +317,28 @@ class Program {
     double elapsed() const { return m_elapsed; }
     int answers() const { return m_answers; }
     bool isRunning() const { return m_service.isRunning(); }
-    ObservedIndex &index() { return m_driver->index; }
+    const std::vector<std::shared_ptr<ObservedMap>> &drivers() const { return m_drivers; }
     std::span<const Map> maps() const { return m_maps; }
+    /** Of the last search, in all maps */
+    int questions() const {
+        int ret = 0;
+        for (const auto &driver : m_drivers) ret += driver->index.questions;
+        return ret;
+    }
+    /** When the first one of the maps was asked, see ObservedIndex::started */
+    qint64 started() const { return m_drivers.front()->index.started; }
+    /** All names of a place that was found by the last search */
+    QStringList namesOf(const FoundPlace &place) const {
+        for (const auto &driver : m_drivers) {
+            const auto found = driver->index.names.find(place.ref.row);
+            if (driver->id() == place.ref.map && found != driver->index.names.end()) return found->second;
+        }
+        return {};
+    }
 
    private:
-    const QString m_folder;
-    const std::shared_ptr<const RegionPackage> m_package;
-    std::shared_ptr<ObservedMap> m_driver;
+    const Packages m_packages;
+    std::vector<std::shared_ptr<ObservedMap>> m_drivers;
     std::vector<Map> m_maps;
     PlaceResults m_results;
     QElapsedTimer m_timer;
@@ -331,9 +373,8 @@ static void type_slowly(Program &program, const std::vector<Task> &tasks, const 
         for (qsizetype size = 1; size <= task.text.size(); size++) {
             const PlaceResults &results = program.search({.text = task.text.first(size), .center = task.vehicle});
             const auto best = results.places | std::views::take(3);
-            const bool is_right = std::ranges::any_of(best, [&](const FoundPlace &place) {
-                return task.isRight(place, program.index().names[place.ref.row], words);
-            });
+            const bool is_right = std::ranges::any_of(
+                best, [&](const FoundPlace &place) { return task.isRight(place, program.namesOf(place), words); });
             const bool is_changed = !results.corrected_text.isEmpty();
             letters.count++;
             letters.right += is_right;
@@ -381,7 +422,7 @@ static void type_texts(Program &program, const std::vector<Task> &tasks, int cou
                 answered++;
                 times.push_back(program.elapsed());
             }
-            const qint64 stopped = program.index().started;
+            const qint64 stopped = program.started();
             if (was_running && stopped >= start) stops.push_back(static_cast<double>(stopped - start) / 1e3);
         }
     }
@@ -405,7 +446,8 @@ int main(int argc, char **argv) {
         "take.");
     parser.addHelpOption();
     parser.addOptions({
-        {"package", "The folder of the map package.", "folder"},
+        {"package", "The folder of a map package. There can be several ones.", "folder"},
+        {"results", "Write the first results of each search to this file, to compare them with others.", "file"},
         {"show-texts", "Also show the texts and the results of the searches that are wrong."},
         {"minimum", "Fail if fewer searches without a typing error are right.", "percent", "0"},
         {"exact", "Don't correct typing errors, and don't leave out words of the text."},
@@ -420,13 +462,21 @@ int main(int argc, char **argv) {
     parser.process(app);
     if (!parser.isSet("package") || parser.positionalArguments().isEmpty()) parser.showHelp(1);
 
-    const QString folder = parser.value("package");
-    const RegionPackageResult package =
-        RegionPackage::open(folder, {.navit = {9999}, .normaliser = normaliser_version});
-    if (!package.package || !package.package->search) {
-        std::fprintf(
-            stderr, "The package has no index: %s\n",
-            qPrintable(package.package ? package.package->problem : package.error));
+    Program::Packages packages;
+    for (const QString &folder : parser.values("package")) {
+        const RegionPackageResult package =
+            RegionPackage::open(folder, {.navit = {9999}, .normaliser = normaliser_version});
+        if (!package.package || !package.package->search) {
+            std::fprintf(
+                stderr, "The package has no index: %s\n",
+                qPrintable(package.package ? package.package->problem : package.error));
+            return 1;
+        }
+        packages.push_back(package.package);
+    }
+    QFile results_file(parser.value("results"));
+    if (parser.isSet("results") && !results_file.open(QIODevice::WriteOnly)) {
+        std::fprintf(stderr, "%s: %s\n", qPrintable(results_file.fileName()), qPrintable(results_file.errorString()));
         return 1;
     }
     std::vector<Task> tasks;
@@ -446,7 +496,7 @@ int main(int argc, char **argv) {
     SlowDisk::set(std::chrono::microseconds(parser.value("read-delay").toInt()));
     const bool is_cold = parser.isSet("cold");
     const double memory_before = memory();
-    Program program(folder, package.package);
+    Program program(std::move(packages));
     TextSearch text_search;
     const std::shared_ptr<const SearchWords> words = text_search.words(program.maps());
     if (!is_cold) {
@@ -454,10 +504,10 @@ int main(int argc, char **argv) {
         std::printf("Prepared in %.1f ms, %.1f MB were read\n", time, double(SlowDisk::blocks()) * 4096 / 1e6);
     }
 
-    {
+    for (const auto &driver : program.drivers()) {
         QElapsedTimer timer;
         timer.start();
-        const auto vocabulary = Vocabulary::read(program.index(), SearchStop());
+        const auto vocabulary = Vocabulary::read(driver->index, SearchStop());
         const double time = static_cast<double>(timer.nsecsElapsed()) / 1e6;
         if (vocabulary)
             std::printf(
@@ -471,13 +521,13 @@ int main(int argc, char **argv) {
     int incomplete = 0;
     std::printf("The words are the ones of %s\n\n", qPrintable(words->languages.join(QStringLiteral(", "))));
     for (const Task &task : tasks) {
-        if (is_cold) program.openMap();
+        if (is_cold) program.openMaps();
         TextRequest request{.text = task.text, .center = task.vehicle, .exact = parser.isSet("exact")};
         if (parser.isSet("time-limit"))
             request.time_limit = std::chrono::milliseconds(parser.value("time-limit").toInt());
         const PlaceResults &results = program.search(request);
         times.push_back(program.elapsed());
-        questions.push_back(program.index().questions);
+        questions.push_back(program.questions());
         if (is_cold) blocks.push_back(static_cast<double>(SlowDisk::blocks()));
         incomplete += !results.is_complete;
         if (!results.failed.isEmpty()) {
@@ -485,8 +535,10 @@ int main(int argc, char **argv) {
             return 1;
         }
 
+        if (results_file.isOpen()) write_results(results_file, task, results);
+
         const auto right = std::ranges::find_if(results.places, [&](const FoundPlace &place) {
-            return task.isRight(place, program.index().names[place.ref.row], *words);
+            return task.isRight(place, program.namesOf(place), *words);
         });
         std::optional<std::size_t> place;
         if (right != results.places.end()) place = static_cast<std::size_t>(right - results.places.begin());

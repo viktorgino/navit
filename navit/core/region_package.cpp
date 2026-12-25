@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <numbers>
 #include <utility>
 
 #include <QDir>
@@ -464,6 +466,28 @@ bool RegionPackage::contains(const GeoCoord &position) const {
     return std::ranges::any_of(area, [&](const Polygon &polygon) { return touches(polygon, position, position); });
 }
 
+double RegionPackage::distanceToBorder(const GeoCoord &position) const {
+    constexpr double degree = earth_radius * std::numbers::pi / 180;
+    const double east = std::cos(position.lat * std::numbers::pi / 180);
+    /* It is only right for what isn't too far away. But then it is far away in any case. */
+    const auto relative = [&](const GeoCoord &point) {
+        return std::pair(std::remainder(point.lng - position.lng, 360) * east, point.lat - position.lat);
+    };
+    double ret = std::numeric_limits<double>::max();
+    for (const Polygon &polygon : area) {
+        for (const std::vector<GeoCoord> &line : polygon) {
+            for (std::size_t i = 1; i < line.size(); i++) {
+                const auto [ax, ay] = relative(line[i - 1]);
+                const auto [bx, by] = relative(line[i]);
+                const double dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+                const double part = length > 0 ? std::clamp(-(ax * dx + ay * dy) / length, 0., 1.) : 0;
+                ret = std::min(ret, std::hypot(ax + part * dx, ay + part * dy));
+            }
+        }
+    }
+    return ret == std::numeric_limits<double>::max() ? ret : ret * degree;
+}
+
 RegionPackageResult RegionPackage::open(const QString &folder, const RegionPackageReader &reader) {
     const QDir dir(QDir::cleanPath(folder));
     QJsonObject manifest;
@@ -552,6 +576,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     if (Entries &all = entries[QStringLiteral("search")]; !all.empty()) {
         if (!use(QStringLiteral("search"), translate("search"), findSearch(all, dir, reader), package->search))
             return refusePart();
+        package->lacks_search = !package->search;
     }
     if (const QString name = QStringLiteral("routing");
         !use(name, translate("routes"), findRouting(entries[name], dir, reader, required[name]), package->routing))

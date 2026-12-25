@@ -207,6 +207,8 @@ class PlaceIndex {
         QString district;
         QString town;
         QString county;
+        /** It is the middle of so many ones. Two maps can have different parts of them. */
+        int count = 1;
     };
     /**
      * @brief Find a postcode, or the middle of all that begin the same

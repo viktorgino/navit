@@ -76,6 +76,9 @@ constexpr double close_distance = 8'000;
 constexpr double far = 0.08;
 constexpr double far_distance = 60'000;
 
+/** A favourite or a recent place. Then one that is called like the text is before a town that is far away. */
+constexpr double saved = 0.20;
+
 /* --- the house number */
 constexpr double number_found = 0.25;
 constexpr double number_missing = -0.10;
@@ -477,6 +480,7 @@ NameMatch NameMatcher::match(const QStringList &names, const QStringList &contex
 int score_of(const QueryReading &reading, const NamedResult &result) {
     const double near = nearness(result.distance);
     double score = result.match.similarity + importance(result.type, result.tag) + near;
+    if (result.is_saved) score += weights::saved;
     if (result.number == NamedResult::Number::Found) score += weights::number_found;
     if (result.number == NamedResult::Number::Missing) score += weights::number_missing;
     if (reading.kind == QueryReading::Kind::Category) score += weights::brand_of_category;

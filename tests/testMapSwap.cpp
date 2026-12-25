@@ -591,14 +591,14 @@ class TestMapSwap : public QObject {
         for (int i = 0; i < 120; i++) QCOMPARE(pois->reference(i).row, i + 1);
         QVERIFY(!pois->canFetchMore({}));
 
-        /* the package has no hotels, the other map isn't asked */
+        /* The package has no hotels. Its border is close, so the other map was asked as well, but not that far. */
         const auto is_shown = [&](const QString &message) {
             return std::ranges::any_of(GuiFixture::findItems(drawer, "QQuickText"), [&](const QQuickItem *item) {
                 return item->isVisible() && item->property("text").toString() == message;
             });
         };
         QVERIFY(search("poi_hotel", "Hotel"));
-        QTRY_VERIFY(is_shown("Nothing found within 50 km"));
+        QTRY_VERIFY(is_shown("Nothing found within 15 km"));
         QCOMPARE(pois->rowCount(), 0);
         QVERIFY(!pois->reference(0));
 

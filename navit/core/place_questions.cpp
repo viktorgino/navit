@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <tuple>
 #include <unordered_map>
 
 #include "core/coordinates.h"
@@ -48,17 +49,61 @@ bool isInTown(const PlaceIndex::Row &row, const QStringList &words) {
     });
 }
 
-/** Add what isn't there yet */
-void add(MapRows &rows, const SearchedMap &map, std::vector<PlaceIndex::Row> found) {
-    const auto before = static_cast<std::ptrdiff_t>(rows.size());
-    for (PlaceIndex::Row &row : found) {
-        const auto isSame = [&](const MapRow &other) { return other.map == &map && other.row.id == row.id; };
-        if (std::any_of(rows.begin(), rows.begin() + before, isSame)) continue;
-        rows.push_back({&map, std::move(row)});
-    }
+/** @return Whether a map knows more about something than the map of its double */
+bool isBetter(const MapRow &a, const MapRow &b) {
+    const auto rank = [](const MapRow &found) {
+        const PlaceIndex::Row &row = found.row;
+        const int details = !row.town.isEmpty() + !row.street.isEmpty() + !row.house_number.isEmpty() +
+                            !row.brand.isEmpty() + row.has_numbers;
+        return std::tuple(
+            found.map->distanceTo(row.position) == 0, details, row.names.size(),
+            found.map->package ? found.map->package->build : 0);
+    };
+    return rank(a) > rank(b);
 }
 
+/** A map has everything in its area, but also what is up to 100 m outside of it. In meters. */
+constexpr double max_outside_of_area = 200;
+/** What is further away isn't better than anything else because of that, see search_ranking.cpp */
+constexpr double max_distance_around = 60'000;
+
 }  // namespace
+
+bool is_double(const MapRow &a, const MapRow &b) {
+    if (a.map == b.map) return a.row.id == b.row.id;
+    if (a.row.type != b.row.type) return false;
+    if (a.row.osm || b.row.osm) return a.row.osm == b.row.osm;
+    constexpr double same_position = 5;
+    return a.row.type == PlaceIndex::Type::Street && a.row.names.value(0) == b.row.names.value(0) &&
+           meters_between(a.row.position, b.row.position) <= same_position;
+}
+
+void add_row(MapRows &rows, MapRow row) {
+    const auto same = std::ranges::find_if(rows, [&](const MapRow &other) { return is_double(row, other); });
+    if (same == rows.end()) {
+        rows.push_back(std::move(row));
+        return;
+    }
+    if (same->map == row.map) return;
+    if (isBetter(row, *same)) std::swap(row, *same);
+    std::vector<std::pair<const SearchedMap *, qint64>> &doubles = same->doubles_with_numbers;
+    if (doubles.empty()) doubles = std::move(row.doubles_with_numbers);
+    /* a map is asked again for what is close */
+    const std::pair other(row.map, row.row.id);
+    if (row.row.has_numbers && std::ranges::find(doubles, other) == doubles.end()) doubles.push_back(other);
+}
+
+/** Add what isn't there yet. A map never has something twice in one answer. */
+static void add(MapRows &rows, const SearchedMap &map, std::vector<PlaceIndex::Row> found) {
+    const bool is_first = rows.empty();
+    rows.reserve(rows.size() + found.size());
+    for (PlaceIndex::Row &row : found) {
+        if (is_first)
+            rows.push_back({&map, std::move(row)});
+        else
+            add_row(rows, {&map, std::move(row)});
+    }
+}
 
 PlaceQuestion to_question(const QueryWords &query, const SearchWords &words, bool exact) {
     PlaceQuestion ret;
@@ -155,6 +200,25 @@ PlaceQuestions::Found &PlaceQuestions::everywhere(const PlaceQuestion &question,
     return ret;
 }
 
+std::vector<const SearchedMap *> PlaceQuestions::mapsAround(const GeoCoord &center, double distance) {
+    auto known = std::ranges::find(m_distances, center, &std::pair<GeoCoord, std::vector<double>>::first);
+    if (known == m_distances.end()) {
+        std::vector<double> distances;
+        for (const SearchedMap &map : m_maps) distances.push_back(map.distanceTo(center));
+        known = m_distances.emplace(m_distances.end(), center, std::move(distances));
+    }
+    const std::vector<double> &distances = known->second;
+    const auto distanceOf = [&](const SearchedMap *map) {
+        return distances[static_cast<std::size_t>(map - m_maps.data())];
+    };
+    std::vector<const SearchedMap *> ret;
+    for (const SearchedMap &map : m_maps) {
+        if (distanceOf(&map) <= distance + max_outside_of_area) ret.push_back(&map);
+    }
+    std::ranges::stable_sort(ret, {}, distanceOf);
+    return ret;
+}
+
 const MapRows &PlaceQuestions::find(
     const PlaceQuestion &question, std::optional<PlaceIndex::Type> type, const GeoCoord &center) {
     Found &found = everywhere(question, type);
@@ -162,7 +226,11 @@ const MapRows &PlaceQuestions::find(
     const auto same = std::ranges::find(found.around, center, &std::pair<GeoCoord, MapRows>::first);
     if (same != found.around.end()) return same->second;
     MapRows &ret = found.around.emplace_back(center, found.rows).second;
-    for (auto &[map, query] : found.incomplete) {
+    for (const SearchedMap *map : mapsAround(center, max_distance_around)) {
+        const auto incomplete =
+            std::ranges::find(found.incomplete, map, &std::pair<const SearchedMap *, PlaceIndex::Query>::first);
+        if (incomplete == found.incomplete.end()) continue;
+        PlaceIndex::Query &query = incomplete->second;
         query.around = center;
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.find(query, stop); };
         add(ret, *map, ask(*map, find).rows);
@@ -172,9 +240,9 @@ const MapRows &PlaceQuestions::find(
 
 const MapRows &PlaceQuestions::nearest(const PlaceIndex::Nearest &query) {
     MapRows &ret = m_around.emplace_back();
-    for (const SearchedMap &map : m_maps) {
+    for (const SearchedMap *map : mapsAround(query.center, query.distance)) {
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.nearest(query, stop); };
-        add(ret, map, ask(map, find).rows);
+        add(ret, *map, ask(*map, find).rows);
     }
     std::ranges::stable_sort(
         ret, {}, [&](const MapRow &found) { return meters_between(query.center, found.row.position); });
@@ -184,11 +252,11 @@ const MapRows &PlaceQuestions::nearest(const PlaceIndex::Nearest &query) {
 
 const MapRows &PlaceQuestions::streetsAround(const GeoCoord &center, double distance) {
     MapRows &ret = m_around.emplace_back();
-    for (const SearchedMap &map : m_maps) {
+    for (const SearchedMap *map : mapsAround(center, distance)) {
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) {
             return index.streetsAround(center, distance, stop);
         };
-        add(ret, map, ask(map, find).rows);
+        add(ret, *map, ask(*map, find).rows);
     }
     return ret;
 }
@@ -199,9 +267,13 @@ std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<cons
         std::vector<qint64> ids;
         std::unordered_map<qint64, std::size_t> numbers;
         for (std::size_t i = 0; i < streets.size(); i++) {
-            if (streets[i]->map != &map || !streets[i]->row.has_numbers) continue;
-            ids.push_back(streets[i]->row.id);
-            numbers[streets[i]->row.id] = i;
+            const auto add = [&](const SearchedMap *owner, qint64 id) {
+                if (owner != &map) return;
+                ids.push_back(id);
+                numbers[id] = i;
+            };
+            if (streets[i]->row.has_numbers) add(streets[i]->map, streets[i]->row.id);
+            for (const auto &[owner, id] : streets[i]->doubles_with_numbers) add(owner, id);
         }
         if (ids.empty()) continue;
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.houses(ids, stop); };
@@ -214,13 +286,20 @@ std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<cons
 }
 
 std::optional<PlaceIndex::Postcode> PlaceQuestions::postcode(const QString &code, int length) {
+    std::optional<PlaceIndex::Postcode> ret;
+    std::pair<int, bool> best;
     for (const SearchedMap &map : m_maps) {
         const auto find = [&](const PlaceIndex &index, const SearchStop &stop) {
             return index.postcode(code, length, stop);
         };
-        if (auto found = ask(map, find)) return found;
+        auto found = ask(map, find);
+        if (!found) continue;
+        const std::pair rank(found->count, map.distanceTo(found->position) == 0);
+        if (ret && rank <= best) continue;
+        ret = std::move(found);
+        best = rank;
     }
-    return std::nullopt;
+    return ret;
 }
 
 double meters_between(const GeoCoord &a, const GeoCoord &b) {

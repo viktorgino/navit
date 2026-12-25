@@ -152,10 +152,14 @@ bool NavitPOIModel::canFetchMore(const QModelIndex &parent) const {
     return !parent.isValid() && isValid(0) && m_summary.has_more && m_pause.hasExpired() && !m_service.isRunning();
 }
 
-/** The view asks for this at the end of the list. The package finds the first ones once more, that takes some ms. */
+/** The view asks for this at the end of the list. The packages find the first ones once more, that takes some ms. */
 void NavitPOIModel::fetchMore(const QModelIndex &parent) {
     if (!canFetchMore(parent)) return;
-    m_request.more_of = m_pois.first().ref.map;
+    m_request.more_of = m_summary.maps;
+    m_request.known.clear();
+    for (const PoiResult &poi : m_pois) {
+        if (!poi.ref) m_request.known.push_back(poi.position.point);
+    }
     m_request.index_limit = m_pois.size() + PoiRequest().index_limit;
     start();
 }
@@ -164,15 +168,15 @@ void NavitPOIModel::fetchMore(const QModelIndex &parent) {
 void NavitPOIModel::updateMaps() {
     if (!m_service.isRunning()) return;
     /* somebody is reading the first ones */
-    if (m_request.more_of != MapId::None) return m_service.cancel();
+    if (!m_request.more_of.empty()) return m_service.cancel();
     reset();
     start();
 }
 
 void NavitPOIModel::addResults(QList<PoiResult> results) {
-    if (m_request.more_of != MapId::None) {
+    if (!m_request.more_of.empty()) {
         results.removeIf([this](const PoiResult &poi) {
-            return std::ranges::find(m_pois, poi.ref, &PoiResult::ref) != m_pois.end();
+            return poi.ref && std::ranges::find(m_pois, poi.ref, &PoiResult::ref) != m_pois.end();
         });
     }
     if (results.isEmpty()) return;

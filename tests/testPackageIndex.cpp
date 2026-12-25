@@ -1208,7 +1208,7 @@ class TestPackageIndex : public QObject {
         return search_pois(
                    MapCollection({map}), {.center = {*from_geo(projection_mg, inside), projection_mg}},
                    [](const PoiResult &) {}, [] { return true; })
-            .failed;
+            .failed.join(u',');
     }
 
     /** Has to be the first one, nothing removes a plugin */
@@ -1269,6 +1269,46 @@ class TestPackageIndex : public QObject {
         /* the user doesn't want to search in it */
         Map(map).setActive(false, MapUse::Search);
         QCOMPARE(failedNearby(map), "");
+    }
+
+    /** A copy that was interrupted: the other package is searched, and the user sees why something is missing */
+    void damagedPackageBesideAnother() {
+        for (const char *plugin : {"map_pmtiles", "map_package"}) QVERIFY(PluginRegistry::instance().add(plugin));
+        PackageFolder folder = package("xx-damaged");
+        folder.set("name.en", "Brokenland");
+        const QString path = open(folder).options().path;
+        QFile file(path + "/search.sqlite");
+        const auto openAll = [&] {
+            const QString good = open(package()).options().path;
+            return MapCollection::open({{.type = "package", .path = good}, {.type = "package", .path = path}});
+        };
+        const auto find = [](const MapCollection &maps) {
+            TextSearch search;
+            TextRequest request{.text = "newport", .center = {50.5, 8.5}, .time_limit = 1h};
+            request.failed_regions = maps.regionsWithoutSearch();
+            return search.find(maps.maps(MapUse::Search), request, std::atomic<bool>(false));
+        };
+        PlaceResults results = find(openAll());
+        QCOMPARE(results.searched, (QStringList{"Testland", "Brokenland"}));
+        QCOMPARE(results.failed, QStringList());
+        for (const bool is_missing : {false, true}) {
+            QVERIFY(is_missing ? file.remove() : file.resize(file.size() / 2));
+            const MapCollection maps = openAll();
+            QCOMPARE(maps.maps(MapUse::Search).size(), 1u);
+            results = find(maps);
+            QVERIFY(!results.places.empty() && results.is_complete);
+            QCOMPARE(results.searched, QStringList{"Testland"});
+            QCOMPARE(results.failed, QStringList{"Brokenland"});
+            /* the user doesn't want to search in it */
+            Map(maps.all()[1]).setActive(false, MapUse::Search);
+            QCOMPARE(maps.regionsWithoutSearch(), QStringList());
+        }
+        /* a package that never had an index isn't damaged */
+        folder.set("parts.1", QJsonValue(QJsonValue::Undefined));
+        QVERIFY(VectorMap::Archive::writeFile(path + "/manifest.json", QJsonDocument(folder.manifest).toJson()));
+        const MapCollection maps = openAll();
+        QCOMPARE(maps.all().size(), 2u);
+        QCOMPARE(maps.regionsWithoutSearch(), QStringList());
     }
 
     /** The lists of the user interface with the real index, see also testPoiSearch.cpp */

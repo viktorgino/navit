@@ -249,6 +249,7 @@ class NavitResultsModel : public QAbstractListModel {
     bool m_released = false;               /**< release() was called, and nobody has come back since then */
     bool m_unfinished = false;             /**< The rows aren't the ones for the #text, release() has stopped it */
     std::vector<MapId> m_searched_maps;    /**< The ones of the last search */
+    QStringList m_failed_regions;          /**< Of the last search, see TextRequest::failed_regions */
     qsizetype m_favourites = 0;            /**< How many of its saved places are favourites, the others are recent */
     std::optional<PlaceResults> m_waiting; /**< Its result, while the rows are #held */
 

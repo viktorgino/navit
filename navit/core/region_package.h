@@ -97,6 +97,8 @@ struct RegionPackage {
 
     Part tiles;
     std::optional<Search> search;
+    /** It should have the #search, but that can't be used. The reason is in the #problem. */
+    bool lacks_search = false;
     std::optional<Routing> routing;
     /** The parts that can't be used although they should be there, for the user. Empty if everything is all right. */
     QString problem;
@@ -112,6 +114,12 @@ struct RegionPackage {
     bool isCompleteAt(const CoordRect &square) const;
     /** @brief Whether a position is in the #area. It takes a while, so not for each picture. */
     bool contains(const GeoCoord &position) const;
+    /** @return How far a position is away from the border of the #area, inside or outside. In meters. */
+    double distanceToBorder(const GeoCoord &position) const;
+    /** @return How far away the #area is in meters, 0 in it. Also 0 without one: then something can be anywhere. */
+    double distanceTo(const GeoCoord &position) const {
+        return area.empty() || contains(position) ? 0 : distanceToBorder(position);
+    }
 
     /** @return The name in the first of these languages that it has, otherwise the English one */
     QString name(const QStringList &languages) const;

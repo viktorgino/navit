@@ -168,12 +168,6 @@ Item {
 
         }
 
-        Line {
-            Layout.leftMargin: Theme.spacing
-            visible: text !== ""
-            text: __root.hasMessage ? "" : __root.failedText
-        }
-
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -281,6 +275,14 @@ Item {
 
             }
 
+        }
+
+        // The rows are right without these maps, so it isn't in front of them. It stays when the list is moved.
+        Line {
+            objectName: "failedText"
+            Layout.leftMargin: Theme.spacing
+            visible: text !== ""
+            text: __root.hasMessage ? "" : __root.failedText
         }
 
     }
