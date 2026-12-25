@@ -714,7 +714,8 @@ class TestStreetHouses : public QObject {
         const StreetHouses found = find(region, row);
         const auto time = SearchStop::Clock::now() - begin;
         qInfo() << "300,000 houses:" << std::chrono::duration_cast<std::chrono::milliseconds>(time).count() << "ms";
-        QVERIFY(time < 10s);
+        /* about 1 s, or 14 s with ASan. It must not look at each house for each other one. */
+        QVERIFY(time < 60s);
         QCOMPARE(found.streets.size(), 3u);
         for (const House &house : found.houses) {
             QVERIFY(house.number.size() < 1'000);
