@@ -653,8 +653,10 @@ class TestMapView : public QObject {
         const MapCamera usual = camera->camera();
         const auto vehicle = [&] { return *camera->camera().groundToScreen(camera->vehicleCoordinate()); };
 
-        /* on a high screen, there isn't enough space beside a drawer */
-        for (const QSize size : {QSize(480, 800), {800, 480}}) {
+        /* on a high screen, there isn't enough space beside a drawer. The monitor of a CI machine only has 768 lines,
+         * and Windows makes a window smaller that doesn't fit. */
+        static constexpr QSize high_size(400, 640);
+        for (const QSize size : {high_size, QSize(800, 480)}) {
             const bool high = size.width() < size.height();
             window->resize(size);
             QTRY_COMPARE(camera->viewport().toSize(), size);
@@ -693,10 +695,10 @@ class TestMapView : public QObject {
 
         /* the window can be turned while a drawer is open */
         for (const auto &[state, x] : {std::pair("menuDrawerOpen", 0.25), {"searchDrawerOpen", 0.75}}) {
-            window->resize(480, 800);
+            window->resize(high_size);
             layout->setProperty("state", state);
-            QTRY_COMPARE(camera->viewport().toSize(), QSize(480, 800));
-            QTRY_VERIFY_WITH_TIMEOUT(rests() && std::abs(vehicle().x() - 240) < 0.1, timeout);
+            QTRY_COMPARE(camera->viewport().toSize(), high_size);
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && std::abs(vehicle().x() - high_size.width() / 2.) < 0.1, timeout);
             window->resize(800, 480);
             QTRY_COMPARE(camera->viewport().toSize(), QSize(800, 480));
             QTRY_VERIFY2(
