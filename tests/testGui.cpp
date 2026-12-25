@@ -750,14 +750,17 @@ class TestGui : public QObject {
     void opensTheMenuOfAPlace() {
         QFETCH(QString, way);
         const bool finger = way.endsWith("finger"), holds = way.startsWith("long press");
-        const auto touch = [&](QPointF position, int time) {
+        const QObject *menu = nullptr;
+        const auto is_open = [&menu] { return menu->property("opened").toBool(); };
+        const auto touch = [&](QPointF position, bool hold) {
             m_window->grabWindow(); /* what has changed gets its place with the next picture */
             const QPoint p = position.toPoint();
             if (finger)
                 QTest::touchEvent(m_window, touchScreen()).press(0, p);
             else
                 QTest::mousePress(m_window, way == "right button" ? Qt::RightButton : Qt::LeftButton, {}, p);
-            QTest::qWait(time);
+            /* not a fixed time, on a busy computer it would be a tap that opens the place */
+            if (hold) (void)QTest::qWaitFor(is_open, 10000);
             if (finger)
                 QTest::touchEvent(m_window, touchScreen()).release(0, p);
             else
@@ -768,9 +771,8 @@ class TestGui : public QObject {
         QQuickItem *list = showRecents({"Zoo, Park Street 7, Alphastadt", "Museum", "Library, Alphastadt"});
         if (QTest::currentTestFailed()) return;
         QTRY_COMPARE(GuiFixture::findItems(list, "PlaceRow").size(), 3);
-        const QObject *menu = findMenu(list);
+        menu = findMenu(list);
         QVERIFY(menu);
-        const auto is_open = [&] { return menu->property("opened").toBool(); };
         const auto row = [&](const QString &name) -> QQuickItem * {
             for (QQuickItem *item : GuiFixture::findItems(list, "PlaceRow")) {
                 if (item->property("name").toString() == name) return item;
@@ -782,7 +784,7 @@ class TestGui : public QObject {
             const QQuickItem *button = GuiFixture::findItems(row("Museum"), "QQuickMouseArea").last();
             QVERIFY(button->width() >= 48 && button->height() >= 48);
             QTRY_VERIFY(!m_gui.isSettling()); /* the menu may have closed just now */
-            touch(middle(way.startsWith("button") ? button : row("Museum")), holds ? 1000 : 0);
+            touch(middle(way.startsWith("button") ? button : row("Museum")), holds);
             QTRY_VERIFY(is_open());
         };
 
@@ -796,7 +798,7 @@ class TestGui : public QObject {
             QTest::mouseClick(m_window, Qt::LeftButton, {}, other.toPoint());
         }
         else {
-            touch(other, 0);
+            touch(other, false);
         }
         QTRY_VERIFY(!is_open());
         QCOMPARE(m_gui.destinationCount(), 0);
@@ -810,7 +812,7 @@ class TestGui : public QObject {
         if (way == "right button")
             QTest::mouseClick(m_window, Qt::LeftButton, {}, middle(entry).toPoint());
         else
-            touch(middle(entry), 0);
+            touch(middle(entry), false);
         QTRY_COMPARE(store.recents().size(), 2);
         QCOMPARE(store.recents()[0].label, "Library, Alphastadt");
         QCOMPARE(store.recents()[1].label, "Zoo, Park Street 7, Alphastadt");
@@ -822,7 +824,7 @@ class TestGui : public QObject {
         QCOMPARE(row("Zoo")->property("detail").toString(), "Park Street 7, Alphastadt");
         QTRY_VERIFY(!m_gui.isSettling());
         if (way != "right button") {
-            touch(middle(row("Zoo")), 0);
+            touch(middle(row("Zoo")), false);
             QTRY_COMPARE(m_gui.destinationCount(), 1);
             QCOMPARE(m_navit->get_route()->destinationDescription(0), "Zoo, Park Street 7, Alphastadt");
             QTRY_COMPARE(m_layout->state(), "routeOverview");
@@ -1411,6 +1413,30 @@ class TestGui : public QObject {
         m_window->grabWindow();
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
+    }
+
+    /** The simulated vehicle is where the user has put it, also without a route. The search measures from there. */
+    void putsTheVehicleSomewhere() {
+        QCOMPARE(m_navit->getVehicleName(), "Demo");
+        QCOMPARE(m_gui.destinationCount(), 0);
+        for (const double lng : {11.5031, 11.4993}) {
+            struct pcoord c = place(48.1030, lng);
+            m_navit->set_position(&c);
+            QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lng - lng) < 0.0005);
+            QVERIFY(std::abs(m_navit->getVehicleState().position.lat - 48.1030) < 0.0005);
+            QVERIFY(m_navit->getVehicleState().valid);
+            QCOMPARE(m_navit->getVehicleState().speed, 0);
+        }
+
+        /* a receiver knows better where the vehicle is */
+        QVERIFY(m_navit->setVehicle("Parked"));
+        const GeoCoord parked = track()[10];
+        QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lng - parked.lng) < 0.0005);
+        struct pcoord c = place(48.1030, 11.5031);
+        m_navit->set_position(&c);
+        CoreThread::run([] {}, true);
+        QVERIFY(std::abs(m_navit->getVehicleState().position.lng - parked.lng) < 0.0005);
+        QVERIFY(m_navit->setVehicle("Demo"));
     }
 
     /** Replay a track, record it, and go back to the other vehicle */
