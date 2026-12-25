@@ -10,6 +10,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "core/found_place.h"
 #include "core/geo_coord.h"
 #include "core/place_index.h"
 #include "core/place_search.h"
@@ -95,6 +96,16 @@ class PlaceQuestions {
     /** @return The closest ones first */
     const MapRows &nearest(const PlaceIndex::Nearest &query);
     const MapRows &streetsAround(const GeoCoord &center, double distance);
+
+    /**
+     * @brief Find all rows of a street that somebody has chosen
+     *
+     * @param center The middle of the street. Only the maps that are at most `distance` meters away from it are asked.
+     * @param town In its map all streets of this town are found, wherever they are. Can be empty.
+     * @return Every row with the words that is around there, also what several maps have. The ones of the closest map
+     * are the first.
+     */
+    MapRows streets(const PlaceQuestion &question, const GeoCoord &center, double distance, const PlaceRef &town);
 
     struct House {
         std::size_t street = 0; /**< Its number in the list */

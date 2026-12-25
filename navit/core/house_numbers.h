@@ -5,8 +5,19 @@
 
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 
 #include "point2i.h"
+
+/**
+ * @brief Compare two house numbers like somebody who walks along the street: 2, 2a, 10, 10-12
+ *
+ * It is the same for other texts with numbers, so "flat 2" is before "flat 10". There is an order for any texts.
+ *
+ * @param a, b In the form of normalised_house_number(), so that `12A` and `12 a` are the same
+ * @return Negative if `a` comes first, 0 if they are the same
+ */
+int compare_house_numbers(QStringView a, QStringView b);
 
 /** @brief The house numbers along a line, of which only the ones at its ends are known */
 struct HouseNumberRange {

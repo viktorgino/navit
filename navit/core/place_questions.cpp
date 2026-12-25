@@ -261,6 +261,29 @@ const MapRows &PlaceQuestions::streetsAround(const GeoCoord &center, double dist
     return ret;
 }
 
+MapRows PlaceQuestions::streets(
+    const PlaceQuestion &question, const GeoCoord &center, double distance, const PlaceRef &town) {
+    /* many towns have a High Street */
+    constexpr int max_rows = 500;
+    MapRows ret;
+    for (const SearchedMap *map : mapsAround(center, distance)) {
+        const auto add = [&](PlaceIndex::Query query) {
+            query.words = question.words;
+            query.type = PlaceIndex::Type::Street;
+            query.limit = max_rows;
+            const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.find(query, stop); };
+            for (PlaceIndex::Row &row : ask(*map, find).rows) {
+                const bool is_known = std::ranges::any_of(
+                    ret, [&](const MapRow &other) { return other.map == map && other.row.id == row.id; });
+                if (!is_known) ret.push_back({map, std::move(row)});
+            }
+        };
+        if (map->map == town.map && town.row) add({.words = {}, .town = town.row});
+        add({.words = {}, .around = center});
+    }
+    return ret;
+}
+
 std::vector<PlaceQuestions::House> PlaceQuestions::houses(const std::vector<const MapRow *> &streets) {
     std::vector<House> ret;
     for (const SearchedMap &map : m_maps) {

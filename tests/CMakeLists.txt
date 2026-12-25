@@ -68,6 +68,7 @@ navit_add_test(test_poi_search testPoiSearch.cpp)
 navit_add_test(test_query_parser testQueryParser.cpp)
 navit_add_test(test_search_ranking testSearchRanking.cpp)
 navit_add_test(test_search_words testSearchWords.cpp)
+navit_add_test(test_street_houses testStreetHouses.cpp)
 navit_add_test(test_text_search testTextSearch.cpp)
 # If it is started in the build folder it finds the words there
 add_dependencies(test_text_search navit_search_words)

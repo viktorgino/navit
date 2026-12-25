@@ -14,6 +14,40 @@ static int to_number(const QString &text) {
     return QStringView(text).left(digits).toInt();
 }
 
+int compare_house_numbers(QStringView a, QStringView b) {
+    const auto is_digit = [](QChar c) { return c >= u'0' && c <= u'9'; };
+    /** Takes the digits at the beginning. They can be more than fit into a number. */
+    const auto take_number = [&](QStringView &text) {
+        qsizetype size = 0;
+        while (size < text.size() && is_digit(text[size])) size++;
+        QStringView ret = text.first(size);
+        text = text.sliced(size);
+        while (ret.size() > 1 && ret.front() == u'0') ret = ret.sliced(1);
+        return ret;
+    };
+    const QStringView whole_a = a, whole_b = b;
+    while (!a.isEmpty() && !b.isEmpty()) {
+        if (is_digit(a.front()) && is_digit(b.front())) {
+            const QStringView first = take_number(a), second = take_number(b);
+            if (first.size() != second.size()) return first.size() < second.size() ? -1 : 1;
+            if (const int ret = first.compare(second)) return ret;
+            continue;
+        }
+        if (a.front() != b.front()) {
+            /* 12a is one house, and 12-14 are several ones */
+            const auto rank = [&](QChar c) { return is_digit(c) ? 0 : c.isLetter() ? 1 : 2; };
+            const int first = rank(a.front()), second = rank(b.front());
+            if (first != second) return first - second;
+            return a.front() < b.front() ? -1 : 1;
+        }
+        a = a.sliced(1);
+        b = b.sliced(1);
+    }
+    if (a.isEmpty() != b.isEmpty()) return a.isEmpty() ? -1 : 1;
+    /* only the zeros at the beginning are different */
+    return whole_a.compare(whole_b);
+}
+
 std::optional<HouseNumberRange> HouseNumberRange::parse(const QString &text, int increment, bool with_ends) {
     if (text.isEmpty()) return std::nullopt;
     const qsizetype separator = text.indexOf(u'-');

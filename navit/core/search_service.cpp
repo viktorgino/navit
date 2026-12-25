@@ -126,6 +126,15 @@ void SearchService::findDetails(std::vector<Map> maps, PlaceDetailsRequest reque
         [this](const QList<PlaceDetails> &result) { emit detailsFound(result.first()); });
 }
 
+void SearchService::findHouses(std::vector<Map> maps, StreetHousesRequest request) {
+    start<StreetHouses>(
+        [search = m_text_search, maps = std::move(maps), request = std::move(request)](
+            const std::function<void(StreetHouses)> &found, const SearchProgress &, const std::atomic<bool> &canceled) {
+            found(search->findHouses(maps, request, canceled));
+        },
+        [this](const QList<StreetHouses> &result) { emit housesFound(result.first()); });
+}
+
 void SearchService::prepareText(std::vector<Map> maps) {
     start<PlaceResults>(
         [search = m_text_search, maps = std::move(maps)](

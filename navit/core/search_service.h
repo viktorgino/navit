@@ -12,6 +12,7 @@
 #include "core/found_place.h"
 #include "core/map_search.h"
 #include "core/place_details.h"
+#include "core/street_houses.h"
 #include "navit_core_export.h"
 
 class TextSearch;
@@ -51,6 +52,14 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** Get what the maps know about a point of interest, see find_place_details() */
     void findDetails(std::vector<Map> maps, PlaceDetailsRequest request);
     /**
+     * @brief Find all numbers of a street that searchText() has found, see find_street_houses()
+     *
+     * There is one housesFound() for it, unless another search or cancel() comes first.
+     *
+     * @param maps The current ones, as for searchText()
+     */
+    void findHouses(std::vector<Map> maps, StreetHousesRequest request);
+    /**
      * @brief Open the maps and read what the first searchText() needs, so that this one is faster
      *
      * It is for the moment when the user is about to type. The search does it as well, but it can take seconds if the
@@ -85,6 +94,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     void placesFound(const PlaceResults &results);
     /** The only result of findDetails(), everything is empty if nothing was found */
     void detailsFound(const PlaceDetails &details);
+    /** The only result of findHouses(), also if there are none */
+    void housesFound(const StreetHouses &houses);
     void finished();
 
    private:

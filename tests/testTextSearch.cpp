@@ -359,6 +359,77 @@ class TestTextSearch : public QObject {
         }
     }
 
+    /** The numbers of a street, in the same way as the other searches */
+    void housesOfAStreet() {
+        Region region("Sampleland", {"Westport", "Millford"}), broken("Brokenland");
+        const auto add_street = [](const Region &to, const QStringList &houses) {
+            PlaceIndex::Row row{
+                .type = PlaceIndex::Type::Street, .names = {"High Street"}, .town = "Westport", .town_id = 1};
+            row.position = harbour;
+            row.has_numbers = true;
+            auto &entry = to.index().add(std::move(row));
+            entry.towns = {1};
+            for (const QString &house : houses) entry.houses.push_back({.number = house, .position = harbour});
+        };
+        add_street(region, {"10", "2"});
+        SearchService service;
+        QSignalSpy found(&service, &SearchService::housesFound), finished(&service, &SearchService::finished);
+        const auto numbers_of = [&](qsizetype i) {
+            QStringList ret;
+            for (const auto &house : found.at(i).at(0).value<StreetHouses>().houses) ret += house.number;
+            return ret;
+        };
+        const auto results = search(service, {region.map()}, request("high street"));
+        QVERIFY(results && results->places.size() == 1);
+        finished.clear();
+        const FoundPlace street = results->places[0];
+        service.findHouses({region.map(), broken.map()}, {.street = street});
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(numbers_of(0), (QStringList{"2", "10"}));
+        QVERIFY(found.at(0).at(0).value<StreetHouses>().is_complete);
+        found.clear();
+
+        /* the map is replaced while it is searched: only the numbers of the new one arrive */
+        Barrier barrier;
+        barrier.addTo(region);
+        service.findHouses({region.map()}, {.street = street});
+        QVERIFY(barrier.reached.tryAcquire(1, 10'000));
+        const Region next("Sampleland");
+        add_street(next, {"4"});
+        service.findHouses({next.map()}, {.street = street});
+        barrier.go_on.release();
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(numbers_of(0), QStringList{"4"});
+        found.clear();
+
+        /* nothing at all after a cancel */
+        Barrier other;
+        other.addTo(next);
+        service.findHouses({next.map()}, {.street = street});
+        QVERIFY(other.reached.tryAcquire(1, 10'000));
+        service.cancel();
+        other.go_on.release();
+        QVERIFY(!finished.wait(50));
+        QCOMPARE(found.size(), 0);
+
+        /* the disk was too slow for a moment */
+        broken.index().is_broken = true;
+        service.findHouses({next.map(), broken.map()}, {.street = street});
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(numbers_of(0), QStringList{"4"});
+        QCOMPARE(found.at(0).at(0).value<StreetHouses>().failed, QStringList{"Brokenland"});
+        found.clear();
+        std::atomic<int> questions = 0;
+        broken.index().asked = [&] {
+            if (++questions == 1) broken.index().is_broken = false;
+        };
+        service.findHouses({next.map(), broken.map()}, {.street = street});
+        QVERIFY(finished.wait(10'000));
+        QVERIFY(found.at(0).at(0).value<StreetHouses>().is_complete);
+    }
+
     /** The one with the vehicle is asked first, whatever is the order of the maps in the settings */
     void closestMapFirst() {
         const Region regions[] = {
