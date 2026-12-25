@@ -99,6 +99,15 @@ void SearchService::findAddress(std::vector<Map> maps, MapCoord place) {
         [this](const QList<Address> &result) { emit addressFound(result.first()); });
 }
 
+void SearchService::findCategories(std::vector<Map> maps, std::size_t limit) {
+    start<QStringList>(
+        [maps = std::move(maps), limit](
+            const std::function<void(QStringList)> &found, const SearchProgress &, const std::atomic<bool> &canceled) {
+            found(find_categories(maps, limit, canceled));
+        },
+        [this](const QList<QStringList> &result) { emit categoriesFound(result.first()); });
+}
+
 void SearchService::searchText(std::vector<Map> maps, TextRequest request) {
     start<PlaceResults>(
         [search = m_text_search, maps = std::move(maps), request = std::move(request)](

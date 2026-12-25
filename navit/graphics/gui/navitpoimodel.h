@@ -8,6 +8,7 @@
 #include "core/search_service.h"
 #include "navithelper.h"
 #include "navitcontroller.h"
+#include "placechoice.h"
 
 /**
  * @brief Points of interest around a position, the closest ones are the first
@@ -35,7 +36,8 @@ class NavitPOIModel : public QAbstractListModel {
         TypeRole,
         DistanceRole, /**< Like "3.4 km" */
         MetersRole,
-        IconRole,
+        IconRole,        /**< The same as in the results for a text, see placeicons.h */
+        ColoredIconRole, /**< It is one of the map instead, with colours of its own */
         CoordinatesRole,
         DetailRole, /**< Where it is */
         LabelRole
@@ -53,6 +55,8 @@ class NavitPOIModel : public QAbstractListModel {
     QString searchedDistance() const;
     QString failedRegion() const { return m_summary.failed.join(QStringLiteral(", ")); }
     bool hasMap() const { return m_summary.has_map; }
+    /** @param choice Has to exist as long as this */
+    void setChoice(PlaceChoice *choice) { m_choice = choice; }
 
    public slots:
     /**
@@ -67,6 +71,12 @@ class NavitPOIModel : public QAbstractListModel {
      * @param ids See SearchCategory::id
      */
     void searchCategories(const QStringList &ids, QPoint center);
+    /**
+     * @brief Search around the place that the user thinks of, see NavitHelper::surroundings()
+     * @param ids See SearchCategory::id. All points of interest if there are none.
+     * @return The title for the list, like "Petrol stations nearby"
+     */
+    QString searchNearby(const QStringList &ids);
     /** Show the route. The list stays, somebody may come back to it. */
     void setAsDestination(int index);
     void setAsPosition(int index);
@@ -92,6 +102,7 @@ class NavitPOIModel : public QAbstractListModel {
 
    private:
     QPointer<NavitController> m_navit;
+    PlaceChoice *m_choice = nullptr;
     QList<PoiResult> m_pois;
     SearchService m_service{this};
     bool m_around_vehicle = false;
@@ -111,5 +122,6 @@ class NavitPOIModel : public QAbstractListModel {
     QString label(const PoiResult &poi) const;
     static QString address(const PoiResult &poi);
     QString detail(const PoiResult &poi) const;
-    static QUrl icon(Layout &layout, const PoiResult &poi);
+    bool isChosen(const PoiResult &poi) const;
+    QUrl mapIcon(const PoiResult &poi) const;
 };

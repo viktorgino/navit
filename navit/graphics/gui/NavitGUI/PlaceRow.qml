@@ -21,6 +21,8 @@ Rectangle {
     property bool hasMenu: false
     //* A long press does the same as the right button
     property bool menuOnHold: hasMenu
+    //* A name that is a bit too long gets smaller, for buttons
+    property bool fitsName: false
     //* Its menu is open
     property bool selected: false
     //* There is a finger on it
@@ -80,11 +82,14 @@ Rectangle {
                 elide: Text.ElideRight
                 text: __root.name
                 color: Theme.foreground
+                fontSizeMode: __root.fitsName ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: Theme.smallTextSize
                 font.pixelSize: Theme.textSize
                 font.bold: true
             }
 
             PlainText {
+                objectName: "detailLine"
                 width: parent.width
                 visible: text !== ""
                 horizontalAlignment: Text.AlignLeft

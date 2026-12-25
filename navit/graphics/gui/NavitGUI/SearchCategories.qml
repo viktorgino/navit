@@ -1,0 +1,63 @@
+import NavitGUI
+import QtQuick
+
+//* Large buttons for all kinds of places that the maps have, with their names. The last one is for places of any kind.
+Item {
+    id: __root
+
+    required property SearchController controller
+    required property DrivingState driving
+    //* Two columns fit beside the map
+    readonly property int columns: Math.max(1, Math.floor(width / (Theme.touchSize * 2.5)))
+    readonly property int count: controller.categories.list.length + 1
+    readonly property int shortCount: Math.floor((height + Theme.spacing) / (Theme.touchSize + Theme.spacing)) * columns
+    //* A driver can't scroll. He keeps the last button, and what is missing before it is less useful than the others.
+    readonly property bool isCut: driving.reduced && count > shortCount
+
+    //* An empty id is for all places
+    signal categoryRequested(string id)
+
+    GridView {
+        id: grid
+
+        // the space between the buttons is on their right and below them
+        width: parent.width + Theme.spacing
+        height: parent.height
+        clip: true
+        interactive: !__root.driving.reduced
+        cellWidth: Math.floor(width / __root.columns)
+        cellHeight: Theme.touchSize + Theme.spacing
+        model: {
+            const list = __root.controller.categories.list;
+            return list.slice(0, __root.isCut ? Math.max(0, __root.shortCount - 1) : list.length).concat({
+                "id": "",
+                "name": qsTr("Points of Interest"),
+                "icon": "assets/ionicons/md-more.svg"
+            });
+        }
+
+        delegate: Item {
+            id: cell
+
+            required property var modelData
+
+            width: grid.cellWidth
+            height: grid.cellHeight
+
+            PlaceRow {
+                index: -1
+                width: parent.width - Theme.spacing
+                radius: Theme.radius / 2
+                name: cell.modelData.name
+                fitsName: true
+                detail: ""
+                distance: ""
+                icon: cell.modelData.icon
+                onClicked: __root.categoryRequested(cell.modelData.id)
+            }
+
+        }
+
+    }
+
+}

@@ -218,6 +218,11 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_search_field 3)
     set_target_properties(test_search_field PROPERTIES AUTORCC ON)
     target_link_libraries(test_search_field PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The start page of the search with home and work
+    navit_add_test_executable(test_home_and_work testHomeAndWork.cpp ../navit/navit.qrc)
+    navit_add_test_parts(test_home_and_work 3)
+    set_target_properties(test_home_and_work PROPERTIES AUTORCC ON)
+    target_link_libraries(test_home_and_work PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The card of a place with its opening hours and so on
     navit_add_test(test_place_card testPlaceCard.cpp ../navit/navit.qrc)
     set_target_properties(test_place_card PROPERTIES AUTORCC ON)

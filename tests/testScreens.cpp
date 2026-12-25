@@ -238,8 +238,9 @@ class TestScreens : public QObject {
         if (is_text && !shown.isEmpty()) {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
-            /* what is in a list can have any length, and so can the opening hours: a tap shows all of them */
-            if (!isInList(item) && item->objectName() != "summaryLine")
+            /* what is in a list can have any length, and so can the address of the home. The opening hours can, too: a
+             * tap shows all of them. */
+            if (!isInList(item) && item->objectName() != "summaryLine" && item->objectName() != "detailLine")
                 QVERIFY2(!item->property("truncated").toBool(), describe(item));
         }
         if (is_text || is_icon) {
@@ -588,7 +589,7 @@ class TestScreens : public QObject {
         const std::pair<const char *, const char *> pages[] = {
             {"mapRules", "Map Rules"},      {"display", "Display Settings"}, {"layouts", "Layout"},
             {"layers", "Layers"},           {"settings", "Settings"},        {"maps", "Maps"},
-            {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"},
+            {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"}, {"ownPlaces", "Home and Work"},
         };
         for (const auto &[action, title] : pages) {
             QVERIFY(QMetaObject::invokeMethod(
@@ -619,16 +620,24 @@ class TestScreens : public QObject {
         openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
         show("place", sheet);
         if (QTest::currentTestFailed()) return;
+        const auto open_more = [&] {
+            const double height = sheet->height();
+            clickButton("More");
+            QCOMPARE(sheet->height(), height);
+            QTRY_VERIFY(!m_gui.isSettling());
+        };
         clickButton("Save");
-        clickButton("Copy coordinates");
         show("place-saved", sheet);
+        if (QTest::currentTestFailed()) return;
+        open_more();
+        clickButton("Copy coordinates");
+        show("place-more", sheet);
         if (QTest::currentTestFailed()) return;
 
         /* there is no address at this place */
         openPlace(0, 0, "");
         QTRY_VERIFY(!m_layout->findChild<PlaceController *>()->isSearching());
         QQuickItem *developer = findText("Set as position")->parentItem();
-        QVERIFY(!developer->isVisible());
         const auto texts = GuiFixture::findItems(sheet, "QQuickText");
         QCOMPARE(
             std::ranges::count_if(
@@ -639,6 +648,9 @@ class TestScreens : public QObject {
             1);
         show("place-position", sheet);
         if (QTest::currentTestFailed()) return;
+        open_more();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!developer->isVisible());
         developer->setVisible(true);
         show("place-developer", sheet);
         developer->setVisible(false);
@@ -1103,6 +1115,129 @@ class TestScreens : public QObject {
             QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("poi_hotel"), QVariant("Hotel")));
         QTRY_VERIFY(pois->property("complete").toBool() && pois->rowCount() == 0);
         show("pois-none", item("SearchDrawer"));
+    }
+
+    /** The start page and everything that somebody does to set his home, also with a very long address */
+    void homeAndWork_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    void homeAndWork() {
+        QFETCH(bool, german);
+        German translator({"SearchStart", "SearchCategories", "SearchDrawer", "SavePlace", "PlaceSheet"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+            m_gui.engine->retranslate();
+        }
+        BookmarksStore &places = m_gui.navit->getBookmarks();
+        auto *state = m_layout->findChild<DrivingState *>();
+        QQuickItem *drawer = item("SearchDrawer"), *save = item("SavePlace");
+        const auto finished = qScopeGuard([&] {
+            places.setHome({});
+            places.setWork({});
+            m_layout->setProperty("choosingOnMap", "");
+            QMetaObject::invokeMethod(save, "cancel");
+            state->setRestrictions({.enabled = false});
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            Translations::load(QStringLiteral("C"));
+            m_gui.engine->retranslate();
+        });
+        const auto show_page = [&](const char *name, QQuickItem *top) {
+            show(qPrintable(QString("home-") + name + (german ? "-german" : "")), top);
+        };
+        const auto choose = [&] {
+            m_layout->setState("searchDrawerOpen");
+            QVERIFY(QMetaObject::invokeMethod(drawer, "choose", QVariant("home")));
+            finishAnimations();
+            QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        };
+
+        QVERIFY(places.setHome({}) && places.setWork({}));
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        const auto *categories = searchController()->property("categories").value<QObject *>();
+        QTRY_VERIFY(!categories->property("list").toList().isEmpty());
+        show_page("unset", drawer);
+        if (QTest::currentTestFailed()) return;
+        const char *address =
+            "Bürgermeister-Wolfgang-Amadeus-Schwarzenbacher-Straße 127a, Obere Donaudampfschifffahrtssiedlung, "
+            "83454 Oberhinterniederkirchen an der Alphastädter Ache, Germany";
+        QVERIFY(places.setHome(SavedPlace{address, {48.1000, 11.5000}}));
+        QVERIFY(places.setWork(SavedPlace{"Hafenweg 3, 80331 Alphastadt", {48.1010, 11.5010}}));
+        finishAnimations();
+        show_page("set", drawer);
+        if (QTest::currentTestFailed()) return;
+
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openCategories"));
+        show_page("categories", drawer);
+        if (QTest::currentTestFailed()) return;
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        show_page("categories-driving", drawer);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(drawer, "goBack"));
+        places.setHome({});
+        finishAnimations();
+        show_page("driving", drawer);
+        if (QTest::currentTestFailed()) return;
+        places.setHome(SavedPlace{address, {48.1000, 11.5000}});
+        state->setRestrictions({.enabled = false});
+        reset();
+
+        choose();
+        if (QTest::currentTestFailed()) return;
+        show_page("choose", drawer);
+        if (QTest::currentTestFailed()) return;
+        const struct pcoord c = GuiFixture::place(48.1004, 11.502);
+        const auto save_home = [&] {
+            QVERIFY(QMetaObject::invokeMethod(
+                save, "save", QVariant("home"), QVariant("Hafenweg 3, 80331 Alphastadt"), QVariant(QPoint(c.x, c.y))));
+        };
+        save_home();
+        QVERIFY(m_layout->findChild<QQuickItem *>("placeQuestion")->isVisible());
+        show_page("question", save);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(save, "cancel"));
+
+        /* the time passes faster here, see finishAnimations() */
+        for (QQuickItem *hint : GuiFixture::findItems(m_layout, "MapHint")) {
+            for (QObject *timer : hint->findChildren<QObject *>()) {
+                if (!timer->inherits("QQmlTimer")) continue;
+                const QVariant interval = timer->property("interval");
+                QVERIFY(QQmlProperty::write(timer, "interval", 1'000'000'000));
+                QVERIFY(QMetaObject::invokeMethod(hint, "show"));
+                QVERIFY(!hint->findChildren<QQuickItem *>().isEmpty());
+                if (hint->objectName() == "placeMessage") {
+                    for (const char *text : {"saved", "failed", "notRemoved"}) {
+                        QVERIFY(QMetaObject::invokeMethod(
+                            save, "tell", QVariant("home"), QVariant(text), QVariant(QByteArray(text) != "saved")));
+                        show_page(text, save);
+                        if (QTest::currentTestFailed()) return;
+                    }
+                }
+                else if (hint->objectName() == "positionHint") {
+                    show_page("no-position", drawer);
+                    if (QTest::currentTestFailed()) return;
+                }
+                QVERIFY(QMetaObject::invokeMethod(timer, "stop"));
+                QVERIFY(QQmlProperty::write(timer, "interval", interval));
+            }
+        }
+
+        QVERIFY(QMetaObject::invokeMethod(drawer, "mapRequested"));
+        finishAnimations();
+        QCOMPARE(m_layout->property("choosingOnMap").toString(), "home");
+        show_page("map", nullptr);
+        if (QTest::currentTestFailed()) return;
+        openPlace(48.1004, 11.502, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        show_page("map-place", item("PlaceSheet"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        m_layout->setProperty("choosingOnMap", "");
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** What is left of the screens while the vehicle drives, the other functions show the complete ones */

@@ -13,7 +13,7 @@ import QtQuick.Layouts
  * there. If also the address comes later, it is shortened until the user opens the sheet, so that it never grows by
  * itself. It grows to the top, so the buttons below stay where they are.
  *
- * While driving there is only what can be used at a glance.
+ * While driving there is only what can be used at a glance. What is needed less often is on a page of its own.
  */
 Rectangle {
     id: __root
@@ -21,6 +21,9 @@ Rectangle {
     required property PlaceController place
     required property RouteController route
     required property DrivingState driving
+    required property SavedPlaces places
+    //* The user looks for "home" or "work" on the map, then nothing else can be done with the place. Empty otherwise.
+    property string choosing: ""
     //* For the opened form, there may be more details than space
     property real maximumHeight: Infinity
     //* What to do as soon as the name of the place is known, empty if there is nothing
@@ -28,6 +31,7 @@ Rectangle {
     property bool saved: false
     property bool copied: false
     property bool choosingStop: false
+    property bool showingMore: false
     //* The user wants to see all details
     property bool opened: false
     //* The whole address of a website, while the user decides if he wants to open it
@@ -52,12 +56,15 @@ Rectangle {
     signal aboutToNavigate()
     //* The place belongs to the route now
     signal navigated()
+    //* The place is the "home" or the "work" of the user
+    signal ownPlaceRequested(string kind, string label, point coordinate)
 
     function reset() {
         action = "";
         saved = false;
         copied = false;
         choosingStop = false;
+        showingMore = false;
         closeDetails();
     }
 
@@ -68,7 +75,8 @@ Rectangle {
 
     //* What is left between the texts at the top and the buttons, as long as it can be used
     function middleHeight(wanted) {
-        const buttons = website === "" ? actions.implicitHeight : Theme.touchSize;
+        const page = showingMore ? moreActions : actions;
+        const buttons = website === "" ? page.implicitHeight : Theme.touchSize;
         const others = header.implicitHeight + buttons + Theme.spacing * 6 + 2;
         return Math.min(wanted, Math.max(Theme.touchSize, maximumHeight - others));
     }
@@ -101,12 +109,18 @@ Rectangle {
             route.addBookmark(place.label, place.coordinate);
             saved = true;
             break;
+        case "home":
+        case "work":
+            showingMore = false;
+            ownPlaceRequested(name, place.label, place.coordinate);
+            break;
         }
     }
 
     // The second tap of a double tap doesn't call the number that has come under the finger
     onOpenedChanged: settling.restart()
     onWebsiteChanged: settling.restart()
+    onShowingMoreChanged: settling.restart()
     implicitWidth: Theme.touchSize * 6
     implicitHeight: content.implicitHeight + Theme.spacing * 2
     color: Theme.panel
@@ -151,6 +165,10 @@ Rectangle {
     Connections {
         function onReducedChanged() {
             __root.closeDetails();
+            __root.showingMore = false;
+            if (["home", "work"].includes(__root.action))
+                __root.action = "";
+
             settling.restart();
         }
 
@@ -385,13 +403,23 @@ Rectangle {
             id: actions
 
             Layout.fillWidth: true
-            visible: !__root.choosingStop && __root.website === ""
+            visible: !__root.choosingStop && !__root.showingMore && __root.website === ""
             columns: 2
             columnSpacing: Theme.spacing
             rowSpacing: Theme.spacing
 
             SheetButton {
+                Layout.columnSpan: 2
+                visible: __root.choosing !== ""
+                enabled: __root.action === "" && __root.choosing !== "" && !__root.places[__root.choosing].saving
+                primary: true
+                text: __root.choosing === "work" ? qsTr("Save as work") : qsTr("Save as home")
+                onClicked: __root.start(__root.choosing)
+            }
+
+            SheetButton {
                 Layout.columnSpan: stopButton.visible ? 1 : 2
+                visible: __root.choosing === ""
                 primary: true
                 text: qsTr("Navigate")
                 onClicked: __root.start("navigate")
@@ -400,7 +428,7 @@ Rectangle {
             SheetButton {
                 id: stopButton
 
-                visible: __root.destinations.length > 0
+                visible: __root.destinations.length > 0 && __root.choosing === ""
                 text: qsTr("Add stop")
                 onClicked: {
                     __root.suggestStop();
@@ -409,16 +437,51 @@ Rectangle {
             }
 
             SheetButton {
-                Layout.columnSpan: copyButton.visible ? 1 : 2
+                Layout.columnSpan: moreButton.visible ? 1 : 2
+                visible: __root.choosing === ""
                 enabled: __root.action === "" && !__root.saved
                 text: __root.saved ? qsTr("Saved") : qsTr("Save")
                 onClicked: __root.start("save")
             }
 
             SheetButton {
-                id: copyButton
+                id: moreButton
 
-                visible: !__root.driving.reduced
+                visible: !__root.driving.reduced && __root.choosing === ""
+                text: qsTr("More")
+                onClicked: __root.showingMore = true
+            }
+
+        }
+
+        // As high as the other ones, so that nothing moves
+        GridLayout {
+            id: moreActions
+
+            Layout.fillWidth: true
+            visible: __root.showingMore && !__root.choosingStop && __root.website === ""
+            columns: 2
+            columnSpacing: Theme.spacing
+            rowSpacing: Theme.spacing
+
+            SheetButton {
+                enabled: __root.action === "" && !__root.places.home.saving
+                text: qsTr("Save as home")
+                onClicked: __root.start("home")
+            }
+
+            SheetButton {
+                enabled: __root.action === "" && !__root.places.work.saving
+                text: qsTr("Save as work")
+                onClicked: __root.start("work")
+            }
+
+            SheetButton {
+                text: qsTr("Back")
+                onClicked: __root.showingMore = false
+            }
+
+            SheetButton {
                 text: __root.copied ? qsTr("Copied") : qsTr("Copy coordinates")
                 onClicked: {
                     __root.place.copyPosition();

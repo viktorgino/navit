@@ -26,6 +26,17 @@ class NavitHelper {
      * The map can show something else. Nothing if there never was a position.
      */
     static std::optional<MapCoord> vehiclePlace(NavitInterface &navit);
+    /** @brief Where to look for something nearby */
+    struct Surroundings {
+        std::optional<MapCoord> center; /**< Nothing if no place is known at all */
+        bool is_map = false;            /**< It is the middle of the map, and not the vehicle */
+    };
+    /**
+     * @brief Get the place that the user thinks of if he doesn't name one
+     *
+     * It is the vehicle. Somebody who has moved the map is interested in what is there, unless he drives.
+     */
+    static Surroundings surroundings(NavitController &navit, bool is_driving);
     static void setDestination(NavitInterface &navit, QString label, int x, int y);
     static void setPosition(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);

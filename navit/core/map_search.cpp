@@ -609,3 +609,17 @@ PoiSummary search_pois(
     const SearchProgress &progress, const std::atomic<bool> *canceled) {
     return PoiSearch(maps, request, found, progress, canceled).run();
 }
+
+QStringList find_categories(const std::vector<Map> &maps, std::size_t limit, const std::atomic<bool> &canceled) {
+    const SearchWords words = SearchWords::load({});
+    QStringList ret;
+    for (const SearchCategory &category : words.categories | std::views::take(limit)) {
+        const auto has_it = [&](const Map &map) {
+            const PlaceIndex *index = map.driver().placeIndex();
+            return index ? index->has(category.tags) || index->failed() : !category.items.empty();
+        };
+        if (canceled) return {};
+        if (std::ranges::any_of(maps, has_it)) ret += category.id;
+    }
+    return ret;
+}

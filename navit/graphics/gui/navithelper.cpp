@@ -17,6 +17,13 @@ std::optional<MapCoord> NavitHelper::vehiclePlace(NavitInterface &navit) {
     return point ? std::optional(MapCoord{*point, projection_mg}) : std::nullopt;
 }
 
+NavitHelper::Surroundings NavitHelper::surroundings(NavitController &navit, bool is_driving) {
+    const std::optional<MapCoord> vehicle = vehiclePlace(navit.getNavit());
+    const std::optional<MapCoord> map = navit.mapCenter();
+    if (vehicle && (!map || is_driving || !navit.isMapMoved())) return {.center = vehicle};
+    return {.center = map, .is_map = map.has_value()};
+}
+
 QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
     const Navigation *navigation = navit.get_navigation();
     return Navigation::formatDistance(static_cast<int>(meters), navigation && navigation->isImperial());

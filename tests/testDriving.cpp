@@ -56,6 +56,13 @@ class TestDriving : public QObject {
         return ret;
     }
 
+    /** While the list can be moved the last one can be cut */
+    QStringList completeRows(QQuickItem *drawer) const {
+        QStringList ret = rows(drawer);
+        ret.removeAll("(cut)");
+        return ret;
+    }
+
     /** No touch is ignored any more after a change */
     void waitForTheGuard() const { QTest::qWait(450); }
 
@@ -392,16 +399,17 @@ class TestDriving : public QObject {
     /** The list was somewhere else when the vehicle started */
     void beginsWithTheFirstEntry() {
         openSearch();
-        const QStringList before = rows(m_search);
-        wheel(findText(before.value(0)));
-        QVERIFY(rows(m_search) != before);
+        const QStringList before = completeRows(m_search);
+        QVERIFY(!before.isEmpty());
+        wheel(findText(before[0]));
+        QVERIFY(completeRows(m_search) != before);
         drive();
         if (QTest::currentTestFailed()) return;
         QCOMPARE(rows(m_search).value(0), before.value(0));
         park();
         QVERIFY(m_layout->state() == "searchDrawerOpen");
         wheel(findText(before.value(0)));
-        QVERIFY(rows(m_search).value(0) != before.value(0));
+        QVERIFY(completeRows(m_search).value(0) != before.value(0));
     }
 
     /** The map has another order, and the driver can't scroll */
@@ -822,10 +830,10 @@ class TestDriving : public QObject {
     void usesWhatWasTouchedBeforeAChange() {
         QSignalSpy added(m_layout->findChild<RouteController *>(), SIGNAL(destinationAdded(QString, QPoint)));
         openSearch();
-        const QStringList first = rows(m_search);
+        const QStringList first = completeRows(m_search);
         wheel(findText(first.value(0)));
         QTest::qWait(1000); /* it still scrolls */
-        const QString touched = rows(m_search).value(1);
+        const QString touched = completeRows(m_search).value(1);
         QVERIFY2(!touched.isEmpty() && !first.contains(touched), qPrintable(rows(m_search).join(", ")));
         const QPoint finger = rect(findText(touched)).center().toPoint();
         m_gui.window->grabWindow();

@@ -2764,6 +2764,117 @@ msgstr "Auf der Karte wählen"
 msgid "Hold a finger on the place on the map"
 msgstr "Finger auf den Ort auf der Karte halten"
 
+#. What is on the second page of the card of a place
+msgid "More"
+msgstr "Mehr"
+
+msgid "Save as home"
+msgstr "Als Zuhause speichern"
+
+msgid "Save as work"
+msgstr "Als Arbeit speichern"
+
+#. Home and work on the start page of the search
+msgid "Home"
+msgstr "Zuhause"
+
+msgid "Work"
+msgstr "Arbeit"
+
+msgid "Set home"
+msgstr "Zuhause festlegen"
+
+msgid "Set work"
+msgstr "Arbeit festlegen"
+
+msgid "Saving..."
+msgstr "Wird gespeichert..."
+
+msgid "My position"
+msgstr "Mein Standort"
+
+msgid "Change home"
+msgstr "Zuhause ändern"
+
+msgid "Change work"
+msgstr "Arbeit ändern"
+
+#. The user looks for one of them, and all kinds of places that the maps have
+msgid "Choose your home"
+msgstr "Zuhause wählen"
+
+msgid "Choose where you work"
+msgstr "Arbeitsort wählen"
+
+msgid "Address of your home"
+msgstr "Adresse von Zuhause"
+
+msgid "Address of your work"
+msgstr "Adresse der Arbeit"
+
+msgid "The position isn't known"
+msgstr "Der Standort ist nicht bekannt"
+
+msgid "Places nearby"
+msgstr "Orte in der Nähe"
+
+#. The same on the map
+msgid "Hold a finger on your home on the map"
+msgstr "Finger auf das Zuhause auf der Karte halten"
+
+msgid "Hold a finger on your work on the map"
+msgstr "Finger auf den Arbeitsort auf der Karte halten"
+
+#. The question before another place is replaced, and what tells the user whether it is saved
+msgid "Replace home, %1?"
+msgstr "Zuhause ersetzen, %1?"
+
+msgid "Replace work, %1?"
+msgstr "Arbeit ersetzen, %1?"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+msgid "Home is saved"
+msgstr "Zuhause ist gespeichert"
+
+msgid "Work is saved"
+msgstr "Arbeit ist gespeichert"
+
+msgid "Home is deleted"
+msgstr "Zuhause ist gelöscht"
+
+msgid "Work is deleted"
+msgstr "Arbeit ist gelöscht"
+
+msgid "Home couldn't be saved"
+msgstr "Zuhause konnte nicht gespeichert werden"
+
+msgid "Work couldn't be saved"
+msgstr "Arbeit konnte nicht gespeichert werden"
+
+msgid "Home couldn't be deleted"
+msgstr "Zuhause konnte nicht gelöscht werden"
+
+msgid "Work couldn't be deleted"
+msgstr "Arbeit konnte nicht gelöscht werden"
+
+#. The same in the settings
+msgid "Home and Work"
+msgstr "Zuhause und Arbeit"
+
+msgid "Choose home"
+msgstr "Zuhause wählen"
+
+msgid "Choose work"
+msgstr "Arbeit wählen"
+
+msgid "Delete home"
+msgstr "Zuhause löschen"
+
+msgid "Delete work"
+msgstr "Arbeit löschen"
+
 msgid "Nothing found for \"%1\""
 msgstr "Nichts gefunden für „%1“"
 

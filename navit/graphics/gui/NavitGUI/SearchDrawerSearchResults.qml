@@ -10,8 +10,12 @@ Item {
     readonly property alias count: listView.count
     //* Shown instead of an empty list
     property string emptyText
+    //* Which maps can't be searched. The entries are right without them, so it is below the list.
+    property string failedText
     //* There is an arrow in each row that shows the route at once. A driver doesn't need it, a tap does the same.
     property bool hasRoutes: false
+    //* A place can be shown on the map, see viewRequested()
+    property bool canView: true
 
     signal itemClicked(var index)
     signal routeRequested(var index)
@@ -20,29 +24,61 @@ Item {
 
     clip: true
 
-    Rectangle {
-        color: Theme.surface
-        anchors.fill: parent
-        radius: __root.boxRadius
-    }
+    Item {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: failedLine.visible ? failedLine.top : parent.bottom
+        anchors.bottomMargin: failedLine.visible ? failedLine.anchors.margins : 0
 
-    GlanceList {
-        id: listView
-
-        margin: Theme.spacing
-
-        delegate: PlaceRow {
-            width: ListView.view.width
-            iconColor: "transparent"
-            hasMenu: !listView.reduced
-            buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
-            // nothing tells the user about it, and a slow tap is still a tap
-            menuOnHold: false
-            onClicked: __root.itemClicked(index)
-            onMenuRequested: __root.viewRequested(index)
-            onButtonClicked: __root.routeRequested(index)
+        Rectangle {
+            color: Theme.surface
+            anchors.fill: parent
+            radius: __root.boxRadius
         }
 
+        GlanceList {
+            id: listView
+
+            margin: Theme.spacing
+
+            delegate: PlaceRow {
+                id: row
+
+                required property var model
+
+                width: ListView.view.width
+                iconColor: row.model.coloredIcon ? "transparent" : Theme.foreground
+                hasMenu: __root.canView && !listView.reduced
+                buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
+                // nothing tells the user about it, and a slow tap is still a tap
+                menuOnHold: false
+                onClicked: __root.itemClicked(index)
+                onMenuRequested: __root.viewRequested(index)
+                onButtonClicked: __root.routeRequested(index)
+            }
+
+        }
+
+    }
+
+    // It stays when the list is moved
+    PlainText {
+        id: failedLine
+
+        objectName: "failedText"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.spacing / 2
+        anchors.leftMargin: Theme.spacing
+        visible: text !== "" && listView.count > 0
+        maximumLineCount: 2
+        wrapMode: Text.Wrap
+        elide: Text.ElideRight
+        text: __root.failedText
+        color: Theme.foreground
+        font.pixelSize: Theme.textSize
     }
 
     PlainText {

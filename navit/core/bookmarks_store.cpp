@@ -121,8 +121,7 @@ void BookmarksStore::load() {
     m_unknown = root;
 }
 
-void BookmarksStore::save() const {
-    if (m_read_only) return;
+QJsonObject BookmarksStore::toJson() const {
     QJsonObject root = m_unknown;
     root["favourites"] = to_json(m_favourites);
     root["recents"] = to_json(m_recents);
@@ -133,7 +132,11 @@ void BookmarksStore::save() const {
     if (m_destination)
         root["destination"] = QJsonObject{
             {"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->waypoints.last().label}};
+    return root;
+}
 
+bool BookmarksStore::write(const QJsonObject &root) const {
+    if (m_read_only) return false;
     /* replaces the old file when everything is on the disk */
     QDir().mkpath(QFileInfo(m_file).path());
     const QByteArray data = QJsonDocument(root).toJson();
@@ -142,24 +145,29 @@ void BookmarksStore::save() const {
     constexpr int attempts = 10;
     for (int i = 1;; i++) {
         QSaveFile file(m_file);
-        if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()) return;
+        if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()) return true;
         if (i == attempts) {
             qCWarning(lcCore) << "Can't save" << m_file << file.errorString();
-            return;
+            return false;
         }
         QThread::msleep(5 * i);
     }
 }
 
+void BookmarksStore::save() const { write(toJson()); }
+
 void BookmarksStore::import(
     const QList<SavedPlace> &favourites, const QList<SavedPlace> &recents,
     const std::optional<SavedDestination> &destination) {
     {
-        std::lock_guard lock(m_mutex);
-        m_favourites << favourites;
-        m_recents << recents;
-        limitRecents();
-        if (destination) m_destination = destination;
+        std::lock_guard change(m_change);
+        {
+            std::lock_guard lock(m_mutex);
+            m_favourites << favourites;
+            m_recents << recents;
+            limitRecents();
+            if (destination) m_destination = destination;
+        }
         save();
     }
     if (!favourites.isEmpty()) emit bookmarksChanged();
@@ -176,12 +184,15 @@ QList<SavedPlace> BookmarksStore::favourites() const {
 
 bool BookmarksStore::addFavourite(const SavedPlace &place) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
         const auto is_same = [&](const SavedPlace &other) {
             return other.label == place.label && other.isAt(place.geo);
         };
         if (std::ranges::any_of(m_favourites, is_same)) return false;
-        m_favourites << place;
+        {
+            std::lock_guard lock(m_mutex);
+            m_favourites << place;
+        }
         save();
     }
     emit bookmarksChanged();
@@ -190,9 +201,12 @@ bool BookmarksStore::addFavourite(const SavedPlace &place) {
 
 bool BookmarksStore::renameFavourite(int index, const QString &label) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
         if (index < 0 || index >= m_favourites.size()) return false;
-        m_favourites[index].label = label;
+        {
+            std::lock_guard lock(m_mutex);
+            m_favourites[index].label = label;
+        }
         save();
     }
     emit bookmarksChanged();
@@ -201,9 +215,12 @@ bool BookmarksStore::renameFavourite(int index, const QString &label) {
 
 bool BookmarksStore::removeFavourite(int index) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
         if (index < 0 || index >= m_favourites.size()) return false;
-        m_favourites.removeAt(index);
+        {
+            std::lock_guard lock(m_mutex);
+            m_favourites.removeAt(index);
+        }
         save();
     }
     emit bookmarksChanged();
@@ -212,12 +229,30 @@ bool BookmarksStore::removeFavourite(int index) {
 
 bool BookmarksStore::moveFavourite(int from, int to) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
         const auto is_valid = [&](int index) { return index >= 0 && index < m_favourites.size(); };
         if (!is_valid(from) || !is_valid(to)) return false;
         if (from == to) return true;
-        m_favourites.move(from, to);
+        {
+            std::lock_guard lock(m_mutex);
+            m_favourites.move(from, to);
+        }
         save();
+    }
+    emit bookmarksChanged();
+    return true;
+}
+
+bool BookmarksStore::replace(
+    std::optional<SavedPlace> &place, const QString &key, const std::optional<SavedPlace> &value) {
+    {
+        std::lock_guard change(m_change);
+        QJsonObject root = toJson();
+        root.remove(key);
+        if (value) root[key] = to_json(*value);
+        if (!write(root)) return false;
+        std::lock_guard lock(m_mutex);
+        place = value;
     }
     emit bookmarksChanged();
     return true;
@@ -228,28 +263,14 @@ std::optional<SavedPlace> BookmarksStore::home() const {
     return m_home;
 }
 
-void BookmarksStore::setHome(const std::optional<SavedPlace> &place) {
-    {
-        std::lock_guard lock(m_mutex);
-        m_home = place;
-        save();
-    }
-    emit bookmarksChanged();
-}
+bool BookmarksStore::setHome(const std::optional<SavedPlace> &place) { return replace(m_home, "home", place); }
 
 std::optional<SavedPlace> BookmarksStore::work() const {
     std::lock_guard lock(m_mutex);
     return m_work;
 }
 
-void BookmarksStore::setWork(const std::optional<SavedPlace> &place) {
-    {
-        std::lock_guard lock(m_mutex);
-        m_work = place;
-        save();
-    }
-    emit bookmarksChanged();
-}
+bool BookmarksStore::setWork(const std::optional<SavedPlace> &place) { return replace(m_work, "work", place); }
 
 #pragma endregion
 #pragma region Destinations
@@ -265,7 +286,8 @@ void BookmarksStore::limitRecents() {
 
 void BookmarksStore::addRecent(const SavedPlace &place) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
+        std::unique_lock lock(m_mutex);
         SavedPlace recent = place;
         const auto known = std::ranges::find_if(m_recents, [&](const SavedPlace &other) {
             return other.isAt(place.geo) && (place.label.isEmpty() || other.label == place.label);
@@ -277,6 +299,7 @@ void BookmarksStore::addRecent(const SavedPlace &place) {
         if (recent.label.isEmpty()) recent.label = Translations::translate("Map Point");
         m_recents.prepend(recent);
         limitRecents();
+        lock.unlock();
         save();
     }
     emit recentsChanged();
@@ -284,9 +307,12 @@ void BookmarksStore::addRecent(const SavedPlace &place) {
 
 bool BookmarksStore::removeRecent(int index) {
     {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard change(m_change);
         if (index < 0 || index >= m_recents.size()) return false;
-        m_recents.removeAt(index);
+        {
+            std::lock_guard lock(m_mutex);
+            m_recents.removeAt(index);
+        }
         save();
     }
     emit recentsChanged();
@@ -295,14 +321,18 @@ bool BookmarksStore::removeRecent(int index) {
 
 void BookmarksStore::clearRecents() {
     {
-        std::lock_guard lock(m_mutex);
-        m_recents.clear();
+        std::lock_guard change(m_change);
+        {
+            std::lock_guard lock(m_mutex);
+            m_recents.clear();
+        }
         save();
     }
     emit recentsChanged();
 }
 
 void BookmarksStore::setRecentsLimit(int limit) {
+    std::lock_guard change(m_change);
     std::lock_guard lock(m_mutex);
     m_recents_limit = limit;
 }
@@ -313,10 +343,13 @@ std::optional<SavedDestination> BookmarksStore::destination() const {
 }
 
 void BookmarksStore::setDestination(const std::optional<SavedDestination> &destination) {
-    std::lock_guard lock(m_mutex);
+    std::lock_guard change(m_change);
     const bool has_destination = destination && !destination->waypoints.isEmpty();
     if (!has_destination && !m_destination) return;
-    m_destination = has_destination ? destination : std::nullopt;
+    {
+        std::lock_guard lock(m_mutex);
+        m_destination = has_destination ? destination : std::nullopt;
+    }
     save();
 }
 
@@ -326,8 +359,11 @@ std::optional<GeoCoord> BookmarksStore::center() const {
 }
 
 void BookmarksStore::setCenter(const GeoCoord &center) {
-    std::lock_guard lock(m_mutex);
-    m_center = center;
+    std::lock_guard change(m_change);
+    {
+        std::lock_guard lock(m_mutex);
+        m_center = center;
+    }
     save();
 }
 
@@ -337,9 +373,12 @@ std::optional<RouteOptions> BookmarksStore::routeOptions() const {
 }
 
 void BookmarksStore::setRouteOptions(const RouteOptions &options) {
-    std::lock_guard lock(m_mutex);
+    std::lock_guard change(m_change);
     if (m_route_options == options) return;
-    m_route_options = options;
+    {
+        std::lock_guard lock(m_mutex);
+        m_route_options = options;
+    }
     save();
 }
 

@@ -17,6 +17,8 @@ Item {
     property bool oneField: false
     //* There are buttons to go back and to close the drawer
     property bool open: false
+    //* What to type, if it isn't the usual thing
+    property string hint: ""
     //* The driver sees why there is no field, unless there is a text that he can go on with later
     readonly property bool hasNotice: driving.reduced && !open
 
@@ -78,7 +80,7 @@ Item {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.leftMargin: parent.height / 4
-            placeholderText: __root.oneField ? qsTr("Address, place or postcode") : qsTr("Enter destination")
+            placeholderText: __root.hint !== "" ? __root.hint : __root.oneField ? qsTr("Address, place or postcode") : qsTr("Enter destination")
             color: enabled ? Theme.foreground : Theme.disabled
             placeholderTextColor: enabled ? Theme.secondary : Theme.disabled
             selectionColor: Theme.accent

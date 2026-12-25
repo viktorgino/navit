@@ -12,6 +12,7 @@
 #include "core/search_service.h"
 #include "navithelper.h"
 #include "navitcontroller.h"
+#include "placechoice.h"
 
 /**
  * @brief Searches for an address step by step
@@ -56,6 +57,8 @@ class NavitSearchModel : public QAbstractListModel {
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navitController);
+    /** @param choice Has to exist as long as this */
+    void setChoice(PlaceChoice *choice) { m_choice = choice; }
     SearchType getSearchType() const { return m_type; }
     /** Go back to a step, to select something else */
     void setSearchType(SearchType type);
@@ -85,7 +88,8 @@ class NavitSearchModel : public QAbstractListModel {
     void addAddressStop();
     void viewAddressOnMap();
     void viewResultOnMap(int index);
-    /** Go to the next step with a result. The last step sets the destination. */
+    /** Go to the next step with a result. The last step sets the destination, or the place is chosen: then the step
+     * stays, because the user may not want it after all. */
     void select(int index);
     void reset();
     /**
@@ -114,6 +118,7 @@ class NavitSearchModel : public QAbstractListModel {
     };
 
     QPointer<NavitController> m_navit;
+    PlaceChoice *m_choice = nullptr;
     SearchType m_type = SearchCountry;
     std::array<QString, 4> m_queries;
     std::array<std::optional<SearchResult>, 4> m_selected;
@@ -136,6 +141,7 @@ class NavitSearchModel : public QAbstractListModel {
     std::vector<SearchResult> pathTo(const SearchResult &result) const;
     std::optional<Place> resultPlace(int index) const;
     std::optional<Place> selectedPlace() const;
+    bool isChosen(const std::optional<Place> &place) const;
     void setDestination(const std::optional<Place> &place);
     void setPosition(const std::optional<Place> &place);
     void addBookmark(const std::optional<Place> &place);

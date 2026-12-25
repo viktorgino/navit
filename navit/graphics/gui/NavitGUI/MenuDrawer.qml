@@ -8,10 +8,14 @@ Item {
     //* Where the instructions come from
     required property NavigationState route
     required property DrivingState driving
+    required property SavedPlaces places
 
     signal closeMenu()
     signal routeOverview()
     signal cancelRoute()
+    //* The user wants to tell where "home" or "work" is
+    signal choiceRequested(string kind)
+    signal removeRequested(string kind)
 
     function close() {
         while (menuStack.depth > 1)menuStack.pop()
@@ -30,6 +34,10 @@ Item {
         case "settings":
         case "layers":
             return !driving.reduced;
+        case "deleteHome":
+            return places.home.isSet && !places.home.saving;
+        case "deleteWork":
+            return places.work.isSet && !places.work.saving;
         default:
             return true;
         }
@@ -73,6 +81,25 @@ Item {
                 "model": menuSettingsModel,
                 "onlyParked": true
             });
+            break;
+        case "ownPlaces":
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": ownPlacesModel,
+                "onlyParked": true
+            });
+            break;
+        case "chooseHome":
+            __root.choiceRequested("home");
+            break;
+        case "chooseWork":
+            __root.choiceRequested("work");
+            break;
+        case "deleteHome":
+            __root.removeRequested("home");
+            break;
+        case "deleteWork":
+            __root.removeRequested("work");
             break;
         case "layouts":
             layoutsModel.sort();
@@ -418,6 +445,41 @@ Item {
             name: qsTr("Position Source")
             action: "vehicles"
             imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("Home and Work")
+            action: "ownPlaces"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-home.svg"
+        }
+
+    }
+
+    ListModel {
+        id: ownPlacesModel
+
+        ListElement {
+            name: qsTr("Choose home")
+            action: "chooseHome"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-home.svg"
+        }
+
+        ListElement {
+            name: qsTr("Choose work")
+            action: "chooseWork"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-briefcase.svg"
+        }
+
+        ListElement {
+            name: qsTr("Delete home")
+            action: "deleteHome"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-trash.svg"
+        }
+
+        ListElement {
+            name: qsTr("Delete work")
+            action: "deleteWork"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-trash.svg"
         }
 
     }

@@ -10,9 +10,12 @@ Rectangle {
     property alias textSize: label.font.pixelSize
     //* What most people want to do here
     property bool primary: false
+    //* A long press and the right button of the mouse do something else than a tap
+    property bool hasMenu: false
     readonly property bool highlighted: primary && enabled && !mouseArea.pressed
 
     signal clicked()
+    signal menuRequested(point position)
 
     implicitWidth: Theme.touchSize
     implicitHeight: Theme.touchSize
@@ -48,7 +51,20 @@ Rectangle {
         id: mouseArea
 
         anchors.fill: parent
-        onClicked: root.clicked()
+        acceptedButtons: root.hasMenu ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton)
+                root.menuRequested(Qt.point(mouse.x, mouse.y));
+            else
+                root.clicked();
+        }
+        onPressAndHold: (mouse) => {
+            // it is still a tap otherwise
+            mouse.accepted = root.hasMenu;
+            if (root.hasMenu)
+                root.menuRequested(Qt.point(mouse.x, mouse.y));
+
+        }
     }
 
 }

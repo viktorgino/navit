@@ -6,6 +6,7 @@
 
 #include "core/bookmarks_store.h"
 #include "navitcontroller.h"
+#include "placechoice.h"
 
 /**
  * @brief The base of the models that show places of the BookmarksStore, and always have its current state
@@ -27,6 +28,8 @@ class NavitPlacesModel : public QAbstractListModel {
 
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
+    /** @param choice Has to exist as long as this */
+    void setChoice(PlaceChoice *choice) { m_choice = choice; }
 
     Q_INVOKABLE void setAsDestination(int index);
     Q_INVOKABLE void setAsPosition(int index);
@@ -50,8 +53,10 @@ class NavitPlacesModel : public QAbstractListModel {
    private:
     QList<SavedPlace> m_places;
     QPointer<NavitController> m_navit;
+    PlaceChoice *m_choice = nullptr;
     std::optional<MapCoord> m_vehicle; /**< Where it was, to show the distances */
 
     QPoint coordinate(int index) const;
+    bool isChosen(int index) const { return m_choice && m_choice->take(m_places[index].label, coordinate(index)); }
     QString distance(int index) const;
 };

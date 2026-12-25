@@ -95,7 +95,7 @@ class TestSearchField : public QObject {
         QTRY_VERIFY(pois()->isComplete() && fullList());
     }
 
-    static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
+    static QRectF rect(const QQuickItem *item) { return GuiFixture::rect(item); }
 
     QQuickItem *findText(const QString &text) const {
         for (QQuickItem *item : GuiFixture::findItems(m_layout, "QQuickText")) {
@@ -128,20 +128,7 @@ class TestSearchField : public QObject {
     /** Click something as soon as it is there and doesn't move any more */
     template <class Find>
     void click(Find find, const char *name) {
-        QRectF last;
-        QElapsedTimer rests;
-        const auto is_ready = [&] {
-            const QQuickItem *item = find();
-            const QRectF now = item ? rect(item) : QRectF();
-            const bool is_moving = m_drawer->isVisible() && m_drawer->x() != 0;
-            if (!item || is_moving || m_gui.isSettling() || now != last || !rect(m_layout).intersects(now))
-                rests.start();
-            last = now;
-            m_gui.window->update();
-            return rests.elapsed() > 100;
-        };
-        QTRY_VERIFY2(is_ready(), name);
-        m_gui.click(find());
+        m_gui.clickSettled(find, name);
     }
     void clickButton(const char *name) {
         click([&] { return m_gui.findButton(name); }, name);
@@ -296,13 +283,13 @@ class TestSearchField : public QObject {
         /* the start page is still there */
         QCOMPARE(m_drawer->state(), "textOpen");
         QTRY_VERIFY(findRow("Recent place"));
-        QVERIFY(m_gui.findItem("POIs")->isVisible());
+        QVERIFY(m_gui.findItem("SearchStart")->isVisible());
 
         find("neu");
         if (QTest::currentTestFailed()) return;
         QCOMPARE(m_drawer->state(), "resultsOpen");
         QTRY_COMPARE(rows().value(0), "Neustadt");
-        QVERIFY(!m_gui.findItem("POIs")->isVisible());
+        QTRY_VERIFY(!m_gui.findItem("SearchStart")->isVisible());
         QCOMPARE(m_results->rowCount(), 14);
         QVERIFY(!findRow("Other maps: search step by step"));
         /* the list isn't at its beginning */
@@ -696,6 +683,35 @@ class TestSearchField : public QObject {
         QVERIFY(m_gui.findButton("Search step by step"));
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(findRow("Recent place"));
+    }
+
+    /** A list that isn't empty also tells about the package beside it, below the entries */
+    void tellsWhatTheListDoesNotHave() {
+        const auto broken = manyStations();
+        broken->index.is_broken = true;
+        const Map good = IndexMap::package(manyStations(), "Sampleland", {.lat = 47.6, .lng = 11}, 1);
+        const Map other = IndexMap::package(broken, "Westland", {.lat = 47.6, .lng = 11}, 1);
+        setMaps({good, other});
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("petrol station near neustadt");
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        QTRY_VERIFY(findText("The map of Westland can't be searched"));
+        const QQuickItem *line = findText("The map of Westland can't be searched");
+        QTRY_VERIFY(rect(fullList()).bottom() <= rect(line).top());
+        QVERIFY(rect(line).bottom() <= rect(m_drawer).bottom());
+        /* the whole space is for the entries without it */
+        const double height = fullList()->height();
+        clickButton("md-arrow-back.svg");
+        setMaps({good});
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        openFullList();
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        QVERIFY(!findText("The map of Westland can't be searched"));
+        QTRY_VERIFY(fullList()->height() > height);
     }
 
     /** The buttons above the recent places work like before with only a binfile map, but a tap opens the card */

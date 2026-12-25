@@ -11,6 +11,7 @@
 #include "core/region_package.h"
 #include "core/translations.h"
 #include "navithelper.h"
+#include "placeicons.h"
 
 /* In ms. There is no search for every letter while the user is typing, and nobody has to know that there is one if it
  * is as fast as usual. */
@@ -129,11 +130,8 @@ static std::optional<GeoCoord> geo_of(const std::optional<MapCoord> &place) {
 
 NavitResultsModel::Here NavitResultsModel::here() const {
     if (!m_navit) return {};
-    const std::optional<GeoCoord> vehicle = geo_of(NavitHelper::vehiclePlace(m_navit->getNavit()));
-    const std::optional<GeoCoord> map = geo_of(m_navit->mapCenter());
-    /* somebody who has moved the map is interested in what is there */
-    if (vehicle && (!map || m_reduced || !m_navit->isMapMoved())) return {.place = vehicle};
-    return {.place = map, .is_map = map.has_value()};
+    const NavitHelper::Surroundings around = NavitHelper::surroundings(*m_navit, m_reduced);
+    return {.place = geo_of(around.center), .is_map = around.is_map};
 }
 
 /** Whether the vehicle is somewhere else than at the last search. The map doesn't count: it moves to show a result, and
@@ -257,115 +255,20 @@ void NavitResultsModel::setSearching(bool searching) {
 
 #pragma region Results
 
-static QUrl asset(const char *name) {
-    return QUrl(QStringLiteral("qrc:/NavitGUI/assets/%1.svg").arg(QLatin1StringView(name)));
-}
-
-/** @return The one for all other places if there is none */
-static QUrl icon_of_tag(const QString &tag) {
-    struct Icon {
-        QLatin1StringView tag;
-        const char *file;
-    };
-    static constexpr std::array icons = {
-        Icon{QLatin1StringView("aeroway=aerodrome"), "osmic/transport/airport-14"},
-        Icon{QLatin1StringView("amenity=atm"), "osmic/money/atm-14"},
-        Icon{QLatin1StringView("amenity=bank"), "osmic/money/bank-14"},
-        Icon{QLatin1StringView("amenity=bar"), "osmic/eat-drink/bar-14"},
-        Icon{QLatin1StringView("amenity=bus_station"), "osmic/transport/bus-station-14"},
-        Icon{QLatin1StringView("amenity=cafe"), "osmic/eat-drink/cafe-14"},
-        Icon{QLatin1StringView("amenity=car_rental"), "osmic/transport/rental-car-14"},
-        Icon{QLatin1StringView("amenity=charging_station"), "osmic/transport/charging-station-14"},
-        Icon{QLatin1StringView("amenity=cinema"), "osmic/amenity/cinema-14"},
-        Icon{QLatin1StringView("amenity=clinic"), "osmic/health/hospital-14"},
-        Icon{QLatin1StringView("amenity=dentist"), "osmic/health/dentist-14"},
-        Icon{QLatin1StringView("amenity=doctors"), "osmic/health/doctor-14"},
-        Icon{QLatin1StringView("amenity=fast_food"), "osmic/eat-drink/fast-food-14"},
-        Icon{QLatin1StringView("amenity=ferry_terminal"), "osmic/transport/ferry-14"},
-        Icon{QLatin1StringView("amenity=fire_station"), "osmic/emergency/fire-station-14"},
-        Icon{QLatin1StringView("amenity=food_court"), "osmic/eat-drink/restaurant-14"},
-        Icon{QLatin1StringView("amenity=fuel"), "osmic/transport/fuel-14"},
-        Icon{QLatin1StringView("amenity=grave_yard"), "osmic/amenity/cemetery-14"},
-        Icon{QLatin1StringView("amenity=hospital"), "osmic/health/hospital-14"},
-        Icon{QLatin1StringView("amenity=ice_cream"), "osmic/shop/ice-cream-14"},
-        Icon{QLatin1StringView("amenity=library"), "osmic/amenity/library-14"},
-        Icon{QLatin1StringView("amenity=nightclub"), "osmic/amenity/nightclub-14"},
-        Icon{QLatin1StringView("amenity=parking"), "osmic/transport/parking-car-14"},
-        Icon{QLatin1StringView("amenity=pharmacy"), "osmic/health/pharmacy-14"},
-        Icon{QLatin1StringView("amenity=place_of_worship"), "osmic/religious/place-of-worship-14"},
-        Icon{QLatin1StringView("amenity=police"), "osmic/emergency/police-14"},
-        Icon{QLatin1StringView("amenity=post_office"), "osmic/amenity/post-office-14"},
-        Icon{QLatin1StringView("amenity=pub"), "osmic/eat-drink/pub-14"},
-        Icon{QLatin1StringView("amenity=recycling"), "osmic/amenity/recycling-14"},
-        Icon{QLatin1StringView("amenity=restaurant"), "osmic/eat-drink/restaurant-14"},
-        Icon{QLatin1StringView("amenity=taxi"), "osmic/transport/taxi-14"},
-        Icon{QLatin1StringView("amenity=theatre"), "osmic/tourism/theatre-14"},
-        Icon{QLatin1StringView("amenity=toilets"), "osmic/amenity/toilets-14"},
-        Icon{QLatin1StringView("amenity=townhall"), "osmic/administration/town-hall-14"},
-        Icon{QLatin1StringView("amenity=veterinary"), "osmic/health/veterinary-14"},
-        Icon{QLatin1StringView("highway=motorway_junction"), "osmic/amenity/exit-14"},
-        Icon{QLatin1StringView("historic=archaeological_site"), "osmic/tourism/archaeological-site-14"},
-        Icon{QLatin1StringView("historic=castle"), "osmic/tourism/castle-palace-14"},
-        Icon{QLatin1StringView("historic=memorial"), "osmic/tourism/memorial-14"},
-        Icon{QLatin1StringView("historic=monument"), "osmic/tourism/monument-14"},
-        Icon{QLatin1StringView("landuse=cemetery"), "osmic/amenity/cemetery-14"},
-        Icon{QLatin1StringView("leisure=playground"), "osmic/amenity/playground-14"},
-        Icon{QLatin1StringView("leisure=swimming_pool"), "osmic/sports/swimming-14"},
-        Icon{QLatin1StringView("natural=peak"), "osmic/nature/peak-14"},
-        Icon{QLatin1StringView("railway=halt"), "osmic/transport/railway-halt-14"},
-        Icon{QLatin1StringView("railway=station"), "osmic/transport/railway-station-14"},
-        Icon{QLatin1StringView("shop=bakery"), "osmic/shop/bakery-14"},
-        Icon{QLatin1StringView("shop=beauty"), "osmic/shop/beauty-14"},
-        Icon{QLatin1StringView("shop=bicycle"), "osmic/shop/bicycle-14"},
-        Icon{QLatin1StringView("shop=books"), "osmic/shop/books-14"},
-        Icon{QLatin1StringView("shop=butcher"), "osmic/shop/butcher-14"},
-        Icon{QLatin1StringView("shop=car"), "osmic/shop/car-14"},
-        Icon{QLatin1StringView("shop=car_repair"), "osmic/shop/repair-car-14"},
-        Icon{QLatin1StringView("shop=chemist"), "osmic/shop/chemist-14"},
-        Icon{QLatin1StringView("shop=clothes"), "osmic/shop/clothes-14"},
-        Icon{QLatin1StringView("shop=coffee"), "osmic/eat-drink/cafe-14"},
-        Icon{QLatin1StringView("shop=convenience"), "osmic/shop/convenience-14"},
-        Icon{QLatin1StringView("shop=department_store"), "osmic/shop/supermarket-14"},
-        Icon{QLatin1StringView("shop=doityourself"), "osmic/shop/doityourself-14"},
-        Icon{QLatin1StringView("shop=florist"), "osmic/shop/florist-14"},
-        Icon{QLatin1StringView("shop=furniture"), "osmic/shop/furniture-14"},
-        Icon{QLatin1StringView("shop=garden_centre"), "osmic/shop/garden-centre-14"},
-        Icon{QLatin1StringView("shop=gift"), "osmic/shop/gift-14"},
-        Icon{QLatin1StringView("shop=hairdresser"), "osmic/shop/hairdresser-14"},
-        Icon{QLatin1StringView("shop=laundry"), "osmic/shop/laundry-14"},
-        Icon{QLatin1StringView("shop=mall"), "osmic/shop/supermarket-14"},
-        Icon{QLatin1StringView("shop=optician"), "osmic/shop/optician-14"},
-        Icon{QLatin1StringView("shop=shoes"), "osmic/shop/shoes-14"},
-        Icon{QLatin1StringView("shop=supermarket"), "osmic/shop/supermarket-14"},
-        Icon{QLatin1StringView("tourism=attraction"), "osmic/tourism/monument-14"},
-        Icon{QLatin1StringView("tourism=camp_site"), "osmic/outdoor/camping-14"},
-        Icon{QLatin1StringView("tourism=caravan_site"), "osmic/outdoor/caravan-14"},
-        Icon{QLatin1StringView("tourism=guest_house"), "osmic/accommodation/hostel-14"},
-        Icon{QLatin1StringView("tourism=hostel"), "osmic/accommodation/hostel-14"},
-        Icon{QLatin1StringView("tourism=hotel"), "osmic/accommodation/hotel-14"},
-        Icon{QLatin1StringView("tourism=information"), "osmic/tourism/information-14"},
-        Icon{QLatin1StringView("tourism=motel"), "osmic/accommodation/motel-14"},
-        Icon{QLatin1StringView("tourism=museum"), "osmic/tourism/museum-14"},
-        Icon{QLatin1StringView("tourism=viewpoint"), "osmic/tourism/viewpoint-14"},
-    };
-    const auto found = std::ranges::find(icons, tag, &Icon::tag);
-    return asset(found == icons.end() ? "ionicons/md-pin" : found->file);
-}
-
 QUrl NavitResultsModel::iconOf(const FoundPlace &place) const {
     switch (place.kind) {
         case FoundPlace::Kind::Town:
-            return asset("ionicons/md-business");
+            return icon_asset("ionicons/md-business");
         case FoundPlace::Kind::Street:
-            return asset("ionicons/md-map");
+            return icon_asset("ionicons/md-map");
         case FoundPlace::Kind::House:
-            return asset("ionicons/md-home");
+            return icon_asset("ionicons/md-home");
         case FoundPlace::Kind::Postcode:
-            return asset("ionicons/md-mail");
+            return icon_asset("ionicons/md-mail");
         case FoundPlace::Kind::Coordinates:
-            return asset("ionicons/md-locate");
+            return icon_asset("ionicons/md-locate");
         case FoundPlace::Kind::Saved:
-            return asset(place.saved.value_or(0) < m_favourites ? "ionicons/md-bookmark" : "ionicons/md-time");
+            return icon_asset(place.saved.value_or(0) < m_favourites ? "ionicons/md-bookmark" : "ionicons/md-time");
         case FoundPlace::Kind::Poi:
             break;
     }
@@ -637,6 +540,10 @@ std::optional<NavitResultsModel::Row> NavitResultsModel::find(int id) const {
     return row == m_rows.end() || !m_navit ? std::nullopt : std::optional(*row);
 }
 
+bool NavitResultsModel::isChosen(const FoundPlace &place, QPoint point) const {
+    return m_choice && m_choice->take(place_label(place), point);
+}
+
 void NavitResultsModel::open(int id) {
     forgetBest();
     const std::optional<Row> row = find(id);
@@ -647,7 +554,7 @@ void NavitResultsModel::open(int id) {
     }
     if (!row->place) return openCategory();
     const std::optional<QPoint> point = point_of(row->place->position);
-    if (!point) return;
+    if (!point || isChosen(*row->place, *point)) return;
     if (row->place->kind == FoundPlace::Kind::Coordinates)
         emit placeRequested(*point, {}, *row->place); /* the card looks for the address then */
     else
@@ -690,7 +597,7 @@ void NavitResultsModel::navigate(int id) {
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
     const std::optional<QPoint> point = point_of(row->place->position);
-    if (!point) return;
+    if (!point || isChosen(*row->place, *point)) return;
     emit aboutToNavigate();
     NavitHelper::setDestination(m_navit->getNavit(), place_label(*row->place), point->x(), point->y());
 }
@@ -700,7 +607,7 @@ void NavitResultsModel::addStop(int id) {
     const std::optional<Row> row = find(id);
     if (!row || !row->place) return;
     const std::optional<QPoint> point = point_of(row->place->position);
-    if (!point) return;
+    if (!point || isChosen(*row->place, *point)) return;
     emit aboutToNavigate();
     NavitHelper::addStop(m_navit->getNavit(), place_label(*row->place), *point);
 }

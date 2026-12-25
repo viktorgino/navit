@@ -80,13 +80,14 @@ QPoint NavitPlacesModel::coordinate(int index) const {
 }
 
 void NavitPlacesModel::setAsDestination(int index) {
-    if (!isValid(index)) return;
+    if (!isValid(index) || isChosen(index)) return;
     const QPoint c = coordinate(index);
     NavitHelper::setDestination(m_navit->getNavit(), m_places[index].label, c.x(), c.y());
 }
 
 void NavitPlacesModel::addStop(int index) {
-    if (isValid(index)) NavitHelper::addStop(m_navit->getNavit(), m_places[index].label, coordinate(index));
+    if (!isValid(index) || isChosen(index)) return;
+    NavitHelper::addStop(m_navit->getNavit(), m_places[index].label, coordinate(index));
 }
 
 void NavitPlacesModel::setAsPosition(int index) {

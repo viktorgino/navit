@@ -9,17 +9,25 @@ Rectangle {
     //* There is something more important now
     property bool covered: false
     property alias text: label.text
+    property alias interval: timer.interval
+    //* Something went wrong
+    property bool warning: false
+    //* It stays until the user has done it, or doesn't want to any more
+    property bool stays: false
+
+    //* The user doesn't want to do it, only if it #stays
+    signal canceled()
 
     function show() {
         timer.restart();
     }
 
-    width: Math.min(Math.ceil(label.implicitWidth) + 2 * radius, maximumWidth)
-    height: label.implicitHeight + Theme.spacing * 2
-    visible: timer.running
+    width: Math.min(Math.ceil(label.implicitWidth) + 2 * radius + (stays ? Theme.touchSize : 0), maximumWidth)
+    height: Math.max(label.implicitHeight + Theme.spacing * 2, stays ? Theme.touchSize : 0)
+    visible: timer.running || (stays && !covered)
     color: Theme.surface
     radius: metrics.height / 2 + Theme.spacing
-    border.color: Theme.border
+    border.color: warning ? Theme.warning : Theme.border
     border.width: 1
     onCoveredChanged: {
         if (covered)
@@ -38,7 +46,7 @@ Rectangle {
 
         anchors.fill: parent
         anchors.leftMargin: parent.radius
-        anchors.rightMargin: parent.radius
+        anchors.rightMargin: __root.stays ? Theme.touchSize : parent.radius
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         color: Theme.foreground
@@ -46,6 +54,24 @@ Rectangle {
         wrapMode: Text.Wrap
         maximumLineCount: 3
         elide: Text.ElideRight
+    }
+
+    MouseArea {
+        objectName: "cancelHint"
+        anchors.right: parent.right
+        width: Theme.touchSize
+        height: parent.height
+        visible: __root.stays
+        onClicked: __root.canceled()
+
+        Icon {
+            anchors.centerIn: parent
+            width: Theme.touchSize * 0.4
+            height: width
+            source: "assets/ionicons/md-close.svg"
+            color: Theme.foreground
+        }
+
     }
 
     FontMetrics {
