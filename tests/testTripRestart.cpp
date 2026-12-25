@@ -43,7 +43,24 @@ class Car {
                     {"source", "file:" + gui.dir.filePath(QString(name).toLower() + ".nmea")},
                     {"interval", 1000}});
             }
+            record.fix.valid = true;
+            record.fix.speed = 70;
+            record.fix.direction = 90;
+            std::vector<PositionRecord> track;
+            for (int i = 0; i < 400; i++) {
+                record.fix.coord = {51.5, 2.001 + 0.0002 * i};
+                record.fix.timestampSecs++;
+                track.push_back(record);
+            }
+            gui.writeTrack("moving.nmea", track);
+            vehicles.append(QJsonObject{
+                {"name", "Moving"},
+                {"enabled", true},
+                {"profilename", "car"},
+                {"source", "file:" + gui.dir.filePath("moving.nmea")},
+                {"interval", 50}});
             config["vehicle"] = vehicles;
+            gui.addRoads(config);
             if (!folder.isEmpty()) qputenv("NAVIT_USER_DATADIR", folder.toLocal8Bit());
         });
     }
@@ -56,8 +73,21 @@ class Car {
     bool hasRoute() const {
         return gui.layout->findChild<NavigationState *>()->status() == NavigationState::Navigating;
     }
-    void openCard(const QString &name, double lat) const {
-        const struct pcoord c = GuiFixture::place(lat, 11.501);
+    /** In meters, 0 if there is no route to this destination yet */
+    int routeLength(const QString &destination) const {
+        int ret = 0;
+        CoreThread::run(
+            [&] {
+                const RouteState state = gui.navit->get_route()->state();
+                const std::vector<RouteWaypoint> &waypoints = state.route->waypoints;
+                if (state.status == RouteStatus::Done && waypoints.back().description == destination)
+                    ret = state.route->totalDistance;
+            },
+            true);
+        return ret;
+    }
+    void openCard(const QString &name, double lat, double lng = 11.501) const {
+        const struct pcoord c = GuiFixture::place(lat, lng);
         QVERIFY(QMetaObject::invokeMethod(gui.layout, "openPlace", QVariant(QPoint(c.x, c.y)), QVariant(name)));
         QTRY_VERIFY(gui.findItem("PlaceSheet")->isVisible());
     }
@@ -65,8 +95,8 @@ class Car {
         gui.clickSettled([&] { return gui.findButton(button); }, button);
     }
     /** Open the page with the route to a place, which isn't started yet */
-    void choose(const QString &name, double lat) const {
-        openCard(name, lat);
+    void choose(const QString &name, double lat, double lng = 11.501) const {
+        openCard(name, lat, lng);
         click("Navigate");
         QTRY_COMPARE(destinations(), QStringList{name});
         QTRY_COMPARE(gui.layout->state(), "routeOverview");
@@ -129,6 +159,7 @@ class TestTripRestart : public QObject {
     void initTestCase() { m_car.start(); }
 
     void init() {
+        QVERIFY(m_car.gui.navit->setVehicle("Parked"));
         m_car.gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_car.destinations(), QStringList());
         QTRY_COMPARE(m_car.gui.layout->state(), "");
@@ -218,6 +249,93 @@ class TestTripRestart : public QObject {
         QCOMPARE(saved(), m_trip);
         m_car.click("Close");
         QCOMPARE(m_car.destinations(), m_trip);
+    }
+
+    /** One of the three roads that isn't the usual one. It isn't lost if he looks at another place. */
+    void anotherWay() {
+        const auto choose_other = [&] {
+            uint64_t number = 0;
+            CoreThread::run(
+                [&] {
+                    const Router &router = *m_car.gui.navit->get_route();
+                    const uint64_t current = router.result()->number;
+                    for (const auto &route : router.routes()) {
+                        if (route->number != current) number = route->number;
+                    }
+                },
+                true);
+            if (number) m_car.gui.navit->chooseRoute(number);
+            return number != 0;
+        };
+        QVERIFY(m_car.gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(m_car.gui.navit->getVehicleState().valid && m_car.gui.navit->getVehicleState().position.lng < 3);
+        m_car.choose("East", 51.5, 2.109);
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(m_car.routeLength("East") > 0);
+        const int usual = m_car.routeLength("East");
+        QTRY_VERIFY(choose_other());
+        QTRY_VERIFY(m_car.routeLength("East") != usual);
+        const int chosen = m_car.routeLength("East");
+        m_car.click("Start");
+        QTRY_COMPARE(m_car.gui.layout->state(), "");
+        for (int i = 0; i < 2; i++) {
+            /* with and without a route to it, and the second time perhaps before the way was found again */
+            m_car.choose("Shop", 51.5, 2.05);
+            if (QTest::currentTestFailed()) return;
+            if (i == 0) QTRY_VERIFY(m_car.routeLength("Shop") > 0);
+            m_car.click("Cancel");
+            QTRY_COMPARE(m_car.destinations(), QStringList{"East"});
+            QVERIFY(m_car.route().isStarted());
+            if (i == 0) QTRY_COMPARE(m_car.gui.layout->state(), "");
+        }
+        QTRY_COMPARE(m_car.routeLength("East"), chosen);
+        /* he can go back to the usual one, and nothing changes that */
+        CoreThread::run(
+            [&] {
+                Router &router = *m_car.gui.navit->get_route();
+                for (const auto &route : router.routes()) {
+                    if (route->isUsual) m_car.gui.navit->chooseRoute(route->number);
+                }
+            },
+            true);
+        QTest::qWait(200);
+        QCOMPARE(m_car.routeLength("East"), usual);
+    }
+
+    /** The vehicle doesn't wait while the driver looks at another place */
+    void passedAStop() {
+        const auto waypoint = [](const char *name, double lng) {
+            const struct pcoord c = GuiFixture::place(51.5, lng);
+            return RouteWaypoint{{c.x, c.y}, c.pro, name};
+        };
+        QVERIFY(m_car.gui.navit->setVehicle("Moving"));
+        QTRY_VERIFY(m_car.gui.navit->getVehicleState().valid);
+        QTRY_VERIFY(std::abs(m_car.gui.navit->getVehicleState().position.lng - 2.004) < 0.003);
+        m_car.gui.navit->setDestinations({waypoint("Stop", 2.03), waypoint("Bend", 2.05), waypoint("East", 2.109)});
+        m_car.gui.navit->startTrip();
+        QTRY_VERIFY(m_car.routeLength("East") > 0);
+        QCOMPARE(saved(), (QStringList{"Stop", "Bend", "East"}));
+        const struct pcoord shop = GuiFixture::place(51.5, 2.1);
+        m_car.route().setDestination("Shop", {shop.x, shop.y});
+        QTRY_COMPARE(m_car.destinations(), QStringList{"Shop"});
+        QCOMPARE(saved(), (QStringList{"Stop", "Bend", "East"}));
+        /* also in the file, so it isn't there again after a crash either */
+        QTRY_COMPARE_WITH_TIMEOUT(saved(), (QStringList{"Bend", "East"}), 20000);
+        const double lng = m_car.gui.navit->getVehicleState().position.lng;
+        QVERIFY2(std::abs(lng - 2.03) < 0.002, qPrintable(QString::number(lng)));
+        m_car.route().restoreTrip();
+        QTRY_COMPARE(m_car.destinations(), (QStringList{"Bend", "East"}));
+        QVERIFY(m_car.route().isStarted());
+
+        /* the trip is over if its last destination was reached */
+        m_car.gui.navit->setDestinations({waypoint("Near", 2.055)});
+        QTRY_COMPARE(saved(), QStringList{"Near"});
+        m_car.route().setDestination("Shop", {shop.x, shop.y});
+        QTRY_COMPARE_WITH_TIMEOUT(saved(), QStringList(), 20000);
+        QCOMPARE(m_car.destinations(), QStringList{"Shop"});
+        m_car.route().restoreTrip();
+        QTRY_COMPARE(m_car.destinations(), QStringList());
+        QVERIFY(!m_car.route().isStarted());
     }
 
     void afterACrash_data() {

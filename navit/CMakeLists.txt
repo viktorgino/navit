@@ -65,6 +65,8 @@ add_library(
     core/opening_hours.cpp
     core/place_finder.h
     core/place_finder.cpp
+    core/paused_trip.h
+    core/paused_trip.cpp
     core/place_details.h
     core/place_details.cpp
     core/place_index.h

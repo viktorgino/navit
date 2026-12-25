@@ -20,6 +20,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -34,6 +35,7 @@
 #include "plugin_loader.h"
 #include "core/bookmarks_store.h"
 #include "core/map_transform.h"
+#include "core/paused_trip.h"
 #include "graphics_displaylist.h"
 
 #include "coord.h"
@@ -68,6 +70,7 @@ class Navit : public QObject, public NavitInterface {
     SpeechService *get_speech() override;
     void zoom_level(int level, struct point *p) override;
     void set_destination(struct pcoord *c, const char *description, int async) override;
+    void lookAtDestination(const RouteWaypoint &place) override;
     void startTrip() override;
     void restoreTrip() override;
     bool isTripStarted() const override { return m_trip_started; }
@@ -183,8 +186,15 @@ class Navit : public QObject, public NavitInterface {
     std::atomic<int> m_pitch = 0; /**< The one that was set, m_trans has one that depends on the size of the map */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
     /* only for the core thread */
-    std::vector<RouteWaypoint> m_trip; /**< The one that was started last, its destination may be replaced by now */
-    bool m_trip_started = false;       /**< The destinations of the route are the ones of #m_trip */
+    bool m_trip_started = false;               /**< See startTrip() */
+    std::optional<PausedTrip> m_paused_trip;   /**< The last one that was started, if other destinations replaced it */
+    std::optional<RouteWaypoint> m_new_recent; /**< Becomes a recent place when the trip to it begins */
+    /** The way that the driver had chosen for his trip, until the router has found it again */
+    struct ChosenWay {
+        std::shared_ptr<const RouteResult> route;
+        std::chrono::steady_clock::time_point end; /**< It isn't looked for any longer */
+    };
+    std::optional<ChosenWay> m_chosen_way;
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
     std::atomic<RouteOptions> m_route_options;
@@ -237,8 +247,13 @@ class Navit : public QObject, public NavitInterface {
 
     void scale(long scale, struct point *p, int draw_);
     void autozoom(struct coord *center, int speed);
+    void replaceDestination(const std::optional<RouteWaypoint> &destination, bool async);
+    void pauseTrip();
+    void followPausedTrip(const TrackingUpdate &position);
     void save_destinations();
+    void save_destinations(const std::vector<RouteWaypoint> &destinations);
     void endTrip();
+    void chooseSameWay();
     void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
 

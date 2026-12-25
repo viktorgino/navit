@@ -434,31 +434,44 @@ void Navit::predraw() {
  * @return nothing
  */
 void Navit::set_destination(struct pcoord *c, const char *description, int async) {
-    CoreThread::run([this, destination = c ? std::make_optional(*c) : std::nullopt, label = QByteArray(description),
-                     async]() mutable {
-        struct pcoord *c = destination ? &*destination : nullptr;
-        const QString text = QString::fromUtf8(label);
-        if (c) m_bookmarks.addRecent({text, to_geo(c->pro, {c->x, c->y})});
-
-        if (Router *router = m_plugins.getRoute()) {
-            if (!c) {
-                router->setDestinations({}, async != 0);
-                endTrip();
-            }
-            else if (m_config.waypoints_flag == 0 || router->destinationCount() == 0) {
-                m_trip_started = false;
-                router->setDestination({{c->x, c->y}, c->pro, text}, async != 0);
-            }
-            else {
-                router->appendDestination({{c->x, c->y}, c->pro, text}, async != 0);
-            }
-        }
-        save_destinations();
-
-        emit m_signals.destinationChanged();
-
-        if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) requestDraw();
+    std::optional<RouteWaypoint> destination;
+    if (c) destination = {{c->x, c->y}, c->pro, QString::fromUtf8(description)};
+    CoreThread::run([this, destination, async] {
+        if (destination)
+            m_bookmarks.addRecent({destination->description, to_geo(destination->pro, destination->point)});
+        replaceDestination(destination, async != 0);
     });
+}
+
+void Navit::lookAtDestination(const RouteWaypoint &place) {
+    CoreThread::run([this, place] {
+        replaceDestination(place, true);
+        m_new_recent = place;
+    });
+}
+
+/** @param destination Nothing to end the trip */
+void Navit::replaceDestination(const std::optional<RouteWaypoint> &destination, bool async) {
+    m_new_recent.reset();
+    if (Router *router = m_plugins.getRoute()) {
+        if (!destination) {
+            router->setDestinations({}, async);
+            endTrip();
+        }
+        else if (m_config.waypoints_flag == 0 || router->destinationCount() == 0) {
+            pauseTrip();
+            router->setDestination(*destination, async);
+        }
+        else {
+            router->appendDestination(*destination, async);
+        }
+    }
+    m_chosen_way.reset();
+    save_destinations();
+
+    emit m_signals.destinationChanged();
+
+    if (m_plugins.getRoute() && m_ready == 3 && !(m_config.flags & 4)) requestDraw();
 }
 
 void Navit::add_stop(const MapCoord &place, const QString &name, std::optional<int> position) {
@@ -478,7 +491,8 @@ void Navit::setDestinations(const std::vector<RouteWaypoint> &destinations) {
     CoreThread::run([this, destinations] {
         Router *router = m_plugins.getRoute();
         if (!router) return;
-        if (destinations.empty()) m_trip_started = false;
+        if (destinations.empty()) pauseTrip();
+        m_chosen_way.reset();
         router->setDestinations(destinations);
         save_destinations();
 
@@ -491,7 +505,13 @@ void Navit::startTrip() {
     CoreThread::run([this] {
         const Router *router = m_plugins.getRoute();
         if (!router || router->destinationCount() == 0 || m_trip_started) return;
+        const std::vector<RouteWaypoint> destinations = router->destinations();
         m_trip_started = true;
+        m_paused_trip.reset();
+        /* he may have gone back to another one since then */
+        if (const auto recent = std::exchange(m_new_recent, std::nullopt);
+            recent && std::ranges::count(destinations, *recent))
+            m_bookmarks.addRecent({recent->description, to_geo(recent->pro, recent->point)});
         save_destinations();
         emit m_signals.destinationChanged();
     });
@@ -501,17 +521,57 @@ void Navit::restoreTrip() {
     CoreThread::run([this] {
         Router *router = m_plugins.getRoute();
         if (!router || m_trip_started) return;
-        m_trip_started = !m_trip.empty();
-        router->setDestinations(m_trip);
+        const std::optional<PausedTrip> trip = std::exchange(m_paused_trip, std::nullopt);
+        m_new_recent.reset();
+        m_trip_started = trip && !trip->destinations().empty();
+        router->setDestinations(m_trip_started ? trip->destinations() : std::vector<RouteWaypoint>());
+        /* The router only knows the usual route after that. The other ones follow, the calculation takes some seconds
+         * on a slow board. */
+        constexpr std::chrono::minutes max_time(1);
+        const std::shared_ptr<const RouteResult> chosen = m_trip_started ? trip->chosenRoute() : nullptr;
+        m_chosen_way.reset();
+        if (chosen && chosen->options == router->options())
+            m_chosen_way = {.route = chosen, .end = std::chrono::steady_clock::now() + max_time};
         emit m_signals.destinationChanged();
         if (m_ready == 3) requestDraw();
     });
 }
 
+/** Has to be called before other destinations replace the ones of the trip */
+void Navit::pauseTrip() {
+    if (!std::exchange(m_trip_started, false)) return;
+    const Router *router = m_plugins.getRoute();
+    m_paused_trip.emplace(
+        router->destinations(), router->state(), router->destinationDistance(),
+        m_chosen_way ? m_chosen_way->route : nullptr);
+}
+
+/** The driver looks at the route to another place, but he still drives */
+void Navit::followPausedTrip(const TrackingUpdate &position) {
+    if (!m_paused_trip || !m_paused_trip->update(position)) return;
+    /* it would lead him back to a stop where he has already been, also after the next start */
+    if (m_paused_trip->destinations().empty())
+        endTrip();
+    else
+        save_destinations(m_paused_trip->destinations());
+}
+
 void Navit::endTrip() {
     m_trip_started = false;
-    m_trip.clear();
+    m_paused_trip.reset();
     m_bookmarks.setDestination(std::nullopt);
+}
+
+/** Use the way that the driver had chosen before, if it is one of the routes. They come one after the other. */
+void Navit::chooseSameWay() {
+    Router *router = m_plugins.getRoute();
+    if (!router || !m_chosen_way) return;
+    if (std::chrono::steady_clock::now() > m_chosen_way->end) {
+        m_chosen_way.reset();
+        return;
+    }
+    if (const auto number = find_same_way(router->routes(), router->result()->number, *m_chosen_way->route))
+        router->chooseRoute(*number);
 }
 
 /**
@@ -598,10 +658,12 @@ int Navit::check_route() {
  * another destination the last trip stays in the file, so it is also there after the power was turned off. */
 void Navit::save_destinations() {
     const Router *router = m_plugins.getRoute();
-    if (!router || !m_trip_started) return;
-    m_trip = router->destinations();
+    if (router && m_trip_started) save_destinations(router->destinations());
+}
+
+void Navit::save_destinations(const std::vector<RouteWaypoint> &destinations) {
     SavedDestination saved;
-    for (const RouteWaypoint &stop : m_trip)
+    for (const RouteWaypoint &stop : destinations)
         saved.waypoints << SavedPlace{stop.description, to_geo(stop.pro, stop.point)};
     m_bookmarks.setDestination(saved);
 }
@@ -618,7 +680,6 @@ void Navit::resume_navigation() {
     }
     if (wps.empty()) return;
     qCInfo(lcCore) << "Resuming the navigation to" << wps.back().description;
-    m_trip = wps;
     m_trip_started = true;
     m_plugins.getRoute()->setDestinations(std::move(wps), true);
 }
@@ -661,6 +722,8 @@ int Navit::init() {
             },
             Qt::DirectConnection);
         connect(router, &Router::routesChanged, this, &Navit::updateOtherRoutes, Qt::DirectConnection);
+        /* not before the router is ready with what it does */
+        connect(router, &Router::routesChanged, router, [this] { chooseSameWay(); }, Qt::QueuedConnection);
         connect(router, &Router::progressChanged, this, &Navit::onRouteProgressChanged, Qt::DirectConnection);
         connect(router, &Router::routesChanged, &m_signals, &NavitSignals::routesChanged, Qt::DirectConnection);
     }
@@ -1200,12 +1263,9 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     cursor_pc.x = cursorCoord.x;
     cursor_pc.y = cursorCoord.y;
     cursor_pc.pro = pro;
-    if (Router *router = m_plugins.getRoute()) {
-        if (tracking)
-            router->setPositionFromTracking(tracking->current(), true);
-        else
-            router->setPositionFromTracking(untracked_position(fix, cursor_pc), true);
-    }
+    const TrackingUpdate position = tracking ? tracking->current() : untracked_position(fix, cursor_pc);
+    if (Router *router = m_plugins.getRoute()) router->setPositionFromTracking(position, true);
+    followPausedTrip(position);
     if (m_ready == 3) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
@@ -1329,6 +1389,7 @@ bool Navit::setVehicleProfile(const QString &name) {
 void Navit::useRouteOptions(const RouteOptions &options) {
     if (getRouteOptions() == options) return;
     m_route_options = options;
+    m_chosen_way.reset();
     if (Router *router = m_plugins.getRoute()) router->setOptions(options);
     emit m_signals.routeOptionsChanged();
 }
@@ -1336,6 +1397,7 @@ void Navit::useRouteOptions(const RouteOptions &options) {
 void Navit::chooseRoute(quint64 number) {
     CoreThread::run([this, number] {
         Router *router = m_plugins.getRoute();
+        m_chosen_way.reset();
         if (router && !router->chooseRoute(number)) qCInfo(lcCore) << "The chosen route isn't available any more";
     });
 }
