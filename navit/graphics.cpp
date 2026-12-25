@@ -624,6 +624,9 @@ void Graphics::draw_land(const Transform &trans, Layout *layout, std::span<const
     for (const PointList &line : area) {
         const bool is_outline = &line == &area.front();
         graphics_clip_polygon(around, line, clipped);
+        /* The line is open now if its first point was outside. What is behind the viewer is only cut off between
+         * points that follow each other. */
+        if (!clipped.empty() && clipped.front() != clipped.back()) clipped.push_back(clipped.front());
         PointList &result = is_outline ? outline : holes.emplace_back();
         trans.toScreen(projection_mg, clipped, result);
         if (result.empty() && is_outline) return;

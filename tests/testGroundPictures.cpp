@@ -1,12 +1,15 @@
 #include <QGuiApplication>
 #include <QImage>
+#include <QPolygonF>
 #include <QTest>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "core/core_thread.h"
@@ -35,6 +38,7 @@ struct Place {
     GeoCoord center;
     int zoom;
     double pitch = 0, yaw = 0;
+    int distance = 400; /**< Of the viewer, only for the CPU view. Navit uses 100, that is nearly on the ground. */
 };
 
 /** A picture of the map, and where the places are in it */
@@ -114,15 +118,20 @@ class TestGroundPictures : public QObject {
         MapTileManager &tiles() const { return *m_view->item()->property("tileManager").value<MapTileManager *>(); }
     };
 
-    Picture drawOnCpu(const std::vector<Map> &maps, Layout &layout, const Place &place) const {
+    static Transform cpuView(const Place &place) {
         Transform view(
             {*from_geo(projection_mg, place.center), projection_mg}, std::lround(std::ldexp(16., 14 - place.zoom)),
             static_cast<int>(place.yaw));
         view.setScreenSize(view_size.width(), view_size.height());
         if (place.pitch > 0) {
             view.setPitch(static_cast<int>(place.pitch));
-            view.setDistance(400);
+            view.setDistance(place.distance);
         }
+        return view;
+    }
+
+    Picture drawOnCpu(const std::vector<Map> &maps, Layout &layout, const Place &place) const {
+        Transform view = cpuView(place);
         QImage image;
         CoreThread::run(
             [&] {
@@ -253,6 +262,72 @@ class TestGroundPictures : public QObject {
         compare({region, Map(binfile(), {})}, {48.05, 11.06}, 9, {{48.05, 11.05}, {48.05, 11.13}}, "SL");
         if (QTest::currentTestFailed()) return;
         compare({region}, {48.05, 11.06}, 9, {{48.05, 11.05}, {48.05, 11.13}}, "L-");
+    }
+
+    /** An area as large as a country, with a lake that isn't part of it. Most of the lines are far outside of the view,
+     * or behind it. */
+    void largeAreaInTiltedViews_data() {
+        QTest::addColumn<int>("pitch");
+        for (const int pitch : {0, 30, 45, 70}) QTest::addRow("%d degrees", pitch) << pitch;
+    }
+    void largeAreaInTiltedViews() {
+        QFETCH(int, pitch);
+        const GeoCoord center{52, -3.5};
+        const auto ring = [&](double radius, int count) {
+            RegionMap::Line ret;
+            for (int i = 0; i < count; i++) {
+                const double angle = 2 * std::numbers::pi * i / count;
+                const double r = radius * (1 + 0.15 * std::sin(7 * angle) + 0.05 * std::sin(31 * angle + 1));
+                ret.push_back({center.lat + 0.62 * r * std::sin(angle), center.lng + r * std::cos(angle)});
+            }
+            ret.push_back(ret.front());
+            return ret;
+        };
+        const RegionMap::Line outline = ring(1, 700), lake = ring(0.2, 90);
+        const std::vector<Map> maps = {package({{outline, lake}})};
+        const auto polygon = [](const RegionMap::Line &line) {
+            QPolygonF ret;
+            for (const Point2i &p : toMap(line)) ret << QPointF(p.x, p.y);
+            return ret;
+        };
+        const QPolygonF outside = polygon(outline), inside = polygon(lake);
+        const auto distance = [](const QPolygonF &line, const QPointF &p) {
+            double ret = 1e9;
+            for (qsizetype i = 1; i < line.size(); i++) {
+                const QPointF d = line[i] - line[i - 1], v = p - line[i - 1];
+                const double t = std::clamp(QPointF::dotProduct(v, d) / QPointF::dotProduct(d, d), 0., 1.);
+                ret = std::min(ret, std::hypot(v.x() - t * d.x(), v.y() - t * d.y()));
+            }
+            return ret;
+        };
+        Layout &style = layout("Car-Modern");
+        int points = 0;
+        for (int i = 0; i < 48; i++) {
+            const RegionMap::Line &line = i % 4 ? outline : lake;
+            const Place place{
+                line[static_cast<std::size_t>(i) * 397 % line.size()], 11 + i % 6, double(pitch), double(i * 67 % 360),
+                100};
+            const Picture picture = drawOnCpu(maps, style, place);
+            const Transform view = cpuView(place);
+            for (int y = 10; y < view_size.height(); y += 40) {
+                for (int x = 10; x < view_size.width(); x += 40) {
+                    /* not at the border */
+                    const std::optional<Point2i> p = view.toMap({x, y}), next = view.toMap({x, y + 3});
+                    if (!p || !next) continue;
+                    const double pixels = std::hypot(p->x - next->x, p->y - next->y); /* of 3 pixels */
+                    const QPointF at(p->x, p->y);
+                    if (std::min(distance(outside, at), distance(inside, at)) < 60 + 4 * pixels) continue;
+                    const bool is_known =
+                        outside.containsPoint(at, Qt::OddEvenFill) && !inside.containsPoint(at, Qt::OddEvenFill);
+                    const QColor expected = is_known ? style.getColor() : style.noMapColor();
+                    points++;
+                    const QByteArray text = "at " + QByteArray::number(x) + ", " + QByteArray::number(y) + " of " +
+                                            QByteArray::number(i) + (is_known ? ", in the area" : ", outside");
+                    QVERIFY2(picture.image.pixelColor(x, y) == expected, text.constData());
+                }
+            }
+        }
+        QVERIFY2(points > 1000, qPrintable(QString::number(points)));
     }
 
     void areaIsSplitAtTheDateLine_data() { addViews(); }
