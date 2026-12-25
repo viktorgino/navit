@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/countries.h"
 #include "core/place_finder.h"
 #include "core/place_questions.h"
 #include "core/place_texts.h"
@@ -35,8 +34,6 @@ using Kind = QueryReading::Kind;
 constexpr double max_distance_of_category = 60'000;
 /** The houses with a postcode, around its middle */
 constexpr double max_distance_of_postcode = 500;
-/** The pieces of a street are the same one if they are that close, wherever it is */
-constexpr double same_street = 200;
 /** The entrances of a shop, or its building and what is in it. Also a favourite that somebody has put on it. */
 constexpr double same_poi = 60;
 /** A favourite that was made from a result. Its position went through the one of the map, which is in whole meters. */
@@ -625,7 +622,7 @@ class Search {
         candidate.place.address.district = postcode.place.district;
         candidate.place.address.town = postcode.place.town;
         if (!postcode.is_part) candidate.place.address.postal = postcode.place.name;
-        candidate.place.context = contextOf(postcode.place.district, postcode.place.town, postcode.place.county);
+        candidate.place.context = context_of(postcode.place.district, postcode.place.town, postcode.place.county);
         PlaceFinder::rank(candidate, reading);
         candidate.rank.score = score_of_postcode(reading);
         m_found.push_back(std::move(candidate));
@@ -987,25 +984,11 @@ class Search {
 
     /* --- what the user gets */
 
-    static QString contextOf(const QString &district, const QString &town, const QString &county) {
-        QStringList ret = {district, town};
-        /* a village can be anywhere */
-        if (district.isEmpty()) ret += county;
-        ret.removeAll(QString());
-        ret.removeDuplicates();
-        return ret.join(QStringLiteral(", "));
-    }
-
-    /** @return The words of all names. They come from the map, so there can be any number of them. */
+    /** @return The words of all names */
     static std::vector<QStringList> wordsOfNames(const Candidate &candidate) {
-        constexpr qsizetype max_names = 30, max_letters = 200;
         std::vector<QStringList> ret = {normalised_words(candidate.place.name)};
         if (candidate.row->row.type != Type::Street) return ret;
-        for (const QString &name :
-             candidate.row->row.names.first(std::min(candidate.row->row.names.size(), max_names))) {
-            /* "Y Stryd Fawr / Great Darkgate Street" */
-            for (const QString &part : name.left(max_letters).split(u'/')) ret.push_back(normalised_words(part));
-        }
+        std::ranges::move(words_of_names(candidate.row->row.names), std::back_inserter(ret));
         return ret;
     }
     /** @brief Whether the user would take two results for the same place */
@@ -1131,39 +1114,9 @@ class Search {
         ret.distance = static_cast<int>(std::lround(meters_between(from, ret.position)));
         if (!candidate.row) return ret;
 
-        const Row &row = candidate.row->row;
         if (ret.saved) return ret;
-        ret.ref = {candidate.row->map->map, row.id};
-        ret.item = row.item;
-        ret.tag = row.tag;
-        if (!row.names.isEmpty() && row.names.front() != ret.name) ret.other_name = row.names.front();
-        ret.town_row = row.town_id;
-        ret.address.district = row.district;
-        ret.address.town = row.town;
-        if (ret.address.postal.isEmpty()) ret.address.postal = row.postcode;
-        if (const Country *country = find_country(row.country.toStdString()))
-            ret.address.country = country->localName();
-        ret.context = contextOf(row.district, row.town, row.county);
-        /* "Newport" doesn't help for the town */
-        if (row.type == Type::Place && (ret.context.isEmpty() || ret.context == ret.name))
-            ret.context = ret.address.country;
-        switch (row.type) {
-            case Type::Place:
-                ret.kind = FoundPlace::Kind::Town;
-                break;
-            case Type::Street:
-                if (ret.kind != FoundPlace::Kind::House) ret.kind = FoundPlace::Kind::Street;
-                ret.address.street = ret.name;
-                ret.has_numbers = candidate.has_numbers;
-                break;
-            case Type::Poi:
-                ret.kind = FoundPlace::Kind::Poi;
-                ret.address.street = row.street;
-                ret.address.house_number = row.house_number;
-                /* without a number it is only the closest one */
-                ret.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
-                break;
-        }
+        describe_row(ret, *candidate.row);
+        if (candidate.row->row.type == Type::Street) ret.has_numbers = candidate.has_numbers;
         return ret;
     }
 };

@@ -5,6 +5,7 @@
 #include <set>
 #include <tuple>
 
+#include "core/countries.h"
 #include "core/text_normaliser.h"
 
 using Row = PlaceIndex::Row;
@@ -23,7 +24,10 @@ bool is_too_short(const QueryWords &query) {
 }
 
 NumberFit fit_of_number(const QString &number, const QString &typed) {
-    const QString house = normalised_house_number(number);
+    return fit_of_normalised_number(normalised_house_number(number), typed);
+}
+
+NumberFit fit_of_normalised_number(const QString &house, const QString &typed) {
     if (house == typed) return NumberFit::Exact;
     const auto range = [](QStringView text) -> std::optional<std::pair<int, int>> {
         const auto sign = std::ranges::find_if(text, [](QChar c) { return c == u'-' || c == QChar(0x2013); });
@@ -62,6 +66,66 @@ QStringList names_of(const Row &row) { return row.brand.isEmpty() ? row.names : 
 QString name_of(const Row &row, int index) {
     if (row.names.isEmpty()) return row.brand.isEmpty() ? row.operated_by : row.brand;
     return row.names.value(index, row.names.front());
+}
+
+std::vector<QStringList> words_of_names(const QStringList &names) {
+    constexpr qsizetype max_names = 30, max_letters = 200;
+    std::vector<QStringList> ret;
+    for (const QString &name : names.first(std::min(names.size(), max_names))) {
+        for (const QString &part : name.left(max_letters).split(u'/')) ret.push_back(normalised_words(part));
+    }
+    return ret;
+}
+
+bool is_same_name(const QStringList &a, const QStringList &b, const SearchWords &words) {
+    return !a.isEmpty() && std::ranges::equal(a, b, [&](const QString &word, const QString &other) {
+        if (word == other) return true;
+        const std::vector<PlaceIndex::Word> alternatives = words.alternatives(word);
+        return std::ranges::find(alternatives, other, &PlaceIndex::Word::text) != alternatives.end();
+    });
+}
+
+QString context_of(const QString &district, const QString &town, const QString &county) {
+    QStringList ret = {district, town};
+    /* a village can be anywhere */
+    if (district.isEmpty()) ret += county;
+    ret.removeAll(QString());
+    ret.removeDuplicates();
+    return ret.join(QStringLiteral(", "));
+}
+
+void describe_row(FoundPlace &place, const MapRow &found) {
+    const Row &row = found.row;
+    place.ref = {found.map->map, row.id};
+    place.item = row.item;
+    place.tag = row.tag;
+    if (!row.names.isEmpty() && row.names.front() != place.name) place.other_name = row.names.front();
+    place.town_row = row.town_id;
+    place.address.district = row.district;
+    place.address.town = row.town;
+    if (place.address.postal.isEmpty()) place.address.postal = row.postcode;
+    if (const Country *country = find_country(row.country.toStdString())) place.address.country = country->localName();
+    place.context = context_of(row.district, row.town, row.county);
+    /* "Newport" doesn't help for the town */
+    if (row.type == Type::Place && (place.context.isEmpty() || place.context == place.name))
+        place.context = place.address.country;
+    switch (row.type) {
+        case Type::Place:
+            place.kind = FoundPlace::Kind::Town;
+            break;
+        case Type::Street:
+            if (place.kind != FoundPlace::Kind::House) place.kind = FoundPlace::Kind::Street;
+            place.address.street = place.name;
+            place.has_numbers = found.hasNumbers();
+            break;
+        case Type::Poi:
+            place.kind = FoundPlace::Kind::Poi;
+            place.address.street = row.street;
+            place.address.house_number = row.house_number;
+            /* without a number it is only the closest one */
+            place.address.near_street = !row.street.isEmpty() && row.house_number.isEmpty();
+            break;
+    }
 }
 
 QStringList PlaceFinder::tagsOf(const QStringList &categories) const {
@@ -201,12 +265,4 @@ Candidates PlaceFinder::near(
                (own.size() != reading.postcode->length || !own.startsWith(postcode->code, Qt::CaseInsensitive));
     });
     return found;
-}
-
-bool PlaceFinder::isSameName(const QStringList &a, const QStringList &b) const {
-    return !a.isEmpty() && std::ranges::equal(a, b, [&](const QString &word, const QString &other) {
-        if (word == other) return true;
-        const std::vector<PlaceIndex::Word> alternatives = m_words.alternatives(word);
-        return std::ranges::find(alternatives, other, &PlaceIndex::Word::text) != alternatives.end();
-    });
 }
