@@ -8,9 +8,12 @@
 #include <unordered_set>
 #include <utility>
 
+#include <QTimeZone>
+
 #include "NavitRoutingPlugin.h"
 #include "core/geometry.h"
 #include "core/known_routes.h"
+#include "core/opening_hours.h"
 #include "core/region_package.h"
 #include "core/street_flags.h"
 #include "core/translations.h"
@@ -22,6 +25,10 @@ namespace {
 constexpr double kTurnAround = 120;
 /** From this angle between the vehicle and a street in degrees it drives along it, like RouteSolver */
 constexpr int kStreetAngle = 60;
+
+/** How much faster a route has to be before the driver is asked whether he may use a street that isn't open for
+ * everybody now, in tenths of a second and in percent of the usual route */
+constexpr int kMinSaved = 1200, kMinSavedPercent = 10;
 
 /** Nothing is needed for the next route. It only says that nobody has to wait for a new graph. */
 struct NothingKept : RoutingBackend::Kept {
@@ -59,10 +66,13 @@ PointList part_of(projection pro, const PointList &line, double from, double to)
 /** Makes the segments of a route */
 class RouteBuilder {
    public:
-    RouteBuilder(const Map &map, const NavitRoutingData &data, const RouteRequest &request, RouteResult &route)
+    RouteBuilder(
+        const Map &map, const NavitRoutingData &data, const RouteRequest &request, const PlaceClock &clock,
+        RouteResult &route)
         : m_map(map),
           m_data(data),
           m_request(request),
+          m_clock(clock),
           m_route(route),
           m_reader(data.streets()->read(std::nullopt)),
           m_item(*m_reader, data.streets()->projection(), request.pro) {}
@@ -81,8 +91,10 @@ class RouteBuilder {
             m_cost += street.cost;
             if (!addSegment(street, is_only_one)) return false;
             m_time += street.waiting;
-            if (m_route.segments.size() > used.size())
+            if (m_route.segments.size() > used.size()) {
                 used.push_back({street.street, street.begin <= 0, street.end >= 1});
+                if (street.hours) m_route.closures.push_back({used.size() - 1, closure(*street.hours)});
+            }
         }
         if (m_route.segments.empty()) return false;
         std::vector<RouteSegment> &segments = m_route.segments;
@@ -110,6 +122,7 @@ class RouteBuilder {
     const Map &m_map;
     const NavitRoutingData &m_data;
     const RouteRequest &m_request;
+    const PlaceClock &m_clock;
     RouteResult &m_route;
     std::unique_ptr<ItemReader> m_reader;
     MapItem m_item;
@@ -119,6 +132,21 @@ class RouteBuilder {
     double m_cost = 0;       /**< The same */
     int m_assigned_time = 0; /**< RouteSegment::duration of all segments */
     int64_t m_assigned_cost = 0;
+
+    StreetClosure closure(const StreetHours &hours) const {
+        StreetClosure ret{.active = hours.active};
+        const std::vector<PlaceClock::Offset> &offsets = m_clock.offsets();
+        const auto read = [&](const std::optional<qint64> &time, QDateTime &utc, QTime &local) {
+            if (!time || offsets.empty()) return;
+            const auto next = std::ranges::upper_bound(offsets, *time, {}, &PlaceClock::Offset::from);
+            const qint64 seconds = (next == offsets.begin() ? *next : *(next - 1)).seconds;
+            utc = QDateTime::fromSecsSinceEpoch(*time, QTimeZone::UTC);
+            local = utc.addSecs(seconds).time();
+        };
+        read(hours.from, ret.from, ret.local_from);
+        read(hours.to, ret.to, ret.local_to);
+        return ret;
+    }
 
     bool open(const DirectedStreet &street) { return m_reader->find(street.street) && m_item.coords().size() > 1; }
 
@@ -257,29 +285,69 @@ bool has_other_side(ItemType type, int flags) {
 /** Calculates routes between the same places, all of them have the same conditions. Never changes. */
 class PackageTrip {
    public:
-    PackageTrip(Map map, RouteRequest request) : m_map(std::move(map)), m_request(std::move(request)) {
+    /** What the driver has chosen, or what is needed to find another way */
+    struct Wishes {
+        RoutingQuery::ExtraCosts extra = {};
+        std::vector<ItemId> accepted = {}; /**< See RoutingQuery, like the next one */
+        bool through = false;
+    };
+    struct Found {
+        RouteResult route;    /**< With the status `NotFound` if there is no route or if it was canceled */
+        bool leftOut = false; /**< See RoutingAnswer */
+    };
+
+    PackageTrip(Map map, RouteRequest request)
+        : m_map(std::move(map)),
+          m_request(std::move(request)),
+          m_clock(m_map.package()->timezone, m_map.package()->build, m_request.departure) {
         for (const Point2i &point : m_request.points()) m_query.places.push_back(to_geo(m_request.pro, point));
+        m_query.clock.departure = m_request.departure.isValid() ? m_request.departure.toSecsSinceEpoch() : 0;
+        for (const PlaceClock::Offset &offset : m_clock.offsets())
+            m_query.clock.offsets.push_back({offset.from, offset.seconds});
         describeVehicle();
         findStart();
     }
 
     const RouteRequest &request() const { return m_request; }
 
-    /** @brief The costs for a route that stays on a known one if it isn't much worse, see RouteAlternatives::stayOn()
+    /**
+     * @brief For a route that stays on a known one if it isn't much worse, see RouteAlternatives::stayOn()
+     *
+     * It can also use the streets of it that aren't open for everybody now, because the driver has chosen them.
      */
-    RoutingQuery::ExtraCosts stayOn(const RouteResult &route, int percent) const {
-        RoutingQuery::ExtraCosts ret;
+    Wishes stayOn(const RouteResult &route, int percent) const {
+        Wishes ret;
+        /* it may be one of other maps */
+        const auto isHere = [&](const RouteSegment &segment) {
+            return segment.item.map == m_map.routing()->streets()->id();
+        };
         for (const RouteSegment &segment : route.segments) {
-            /* it may be one of other maps */
-            if (segment.item.map == m_map.routing()->streets()->id())
-                ret.streets.push_back({.street = {.street = {segment.item.id_hi, segment.item.id_lo}}});
+            if (isHere(segment))
+                ret.extra.streets.push_back({.street = {.street = {segment.item.id_hi, segment.item.id_lo}}});
         }
-        if (!ret.streets.empty()) ret.others = percent;
+        if (!ret.extra.streets.empty()) ret.extra.others = percent;
+        for (const RouteClosure &closure : route.closures) {
+            const RouteSegment &segment = route.segments[closure.segment];
+            if (closure.closure.active && isHere(segment))
+                ret.accepted.push_back({segment.item.id_hi, segment.item.id_lo});
+        }
         return ret;
     }
 
-    /** @return With the status `NotFound` if there is no route or if it was canceled */
-    RouteResult calculate(RoutingQuery::ExtraCosts extra, const std::atomic<bool> *canceled) const {
+    Found calculate(Wishes wishes, const std::atomic<bool> *canceled) const {
+        Found ret;
+        ret.route = calculate(std::move(wishes), canceled, ret.leftOut);
+        return ret;
+    }
+
+   private:
+    const Map m_map;
+    const RouteRequest m_request;
+    const PlaceClock m_clock;
+    RoutingQuery m_query;
+    bool m_cannotTurn = false;
+
+    RouteResult calculate(Wishes wishes, const std::atomic<bool> *canceled, bool &leftOut) const {
         RouteResult route;
         route.maps = {m_map};
         route.pro = m_request.pro;
@@ -291,8 +359,11 @@ class PackageTrip {
 
         NavitRoutingData &data = *m_map.routing();
         RoutingQuery query = m_query;
-        query.extra = std::move(extra);
+        query.extra = std::move(wishes.extra);
+        query.accepted = std::move(wishes.accepted);
+        query.through = wishes.through;
         const RoutingAnswer answer = data.calculate(query, canceled);
+        leftOut = answer.leftOut;
         if (answer.status == RoutingAnswer::Status::Canceled) return route;
         if (answer.status != RoutingAnswer::Status::Done) {
             route.error = answer.error;
@@ -301,12 +372,13 @@ class PackageTrip {
         const auto fail = [&](const QString &error) {
             route.segments.clear();
             route.roundabouts.clear();
+            route.closures.clear();
             route.cost = 0;
             route.startReverse = false;
             route.error = error;
             return std::move(route);
         };
-        if (!RouteBuilder(m_map, data, m_request, route).add(answer.streets, canceled)) {
+        if (!RouteBuilder(m_map, data, m_request, m_clock, route).add(answer.streets, canceled)) {
             const bool is_canceled = canceled && canceled->load(std::memory_order_relaxed);
             return fail(is_canceled ? QString() : Translations::translate("The route can't be calculated."));
         }
@@ -322,12 +394,6 @@ class PackageTrip {
         route.status = RouteStatus::Done;
         return route;
     }
-
-   private:
-    const Map m_map;
-    const RouteRequest m_request;
-    RoutingQuery m_query;
-    bool m_cannotTurn = false;
 
     void describeVehicle() {
         const VehicleProfile &profile = m_request.profile;
@@ -374,25 +440,39 @@ class PackageTrip {
 class MorePackageRoutes : public RoutingBackend::MoreRoutes {
    public:
     /** @param isBest There is no better one than `first`, so it needn't be searched for */
-    MorePackageRoutes(std::shared_ptr<const PackageTrip> trip, const RouteResult &first, bool isBest)
-        : m_trip(std::move(trip)), m_known(m_trip->request().options.avoid, describe(first)) {
+    MorePackageRoutes(std::shared_ptr<const PackageTrip> trip, const PackageTrip::Found &found, bool isBest)
+        : m_trip(std::move(trip)),
+          m_known(m_trip->request().options.avoid, describe(found.route)),
+          m_time(found.route.totalTime),
+          m_cost(found.route.cost),
+          m_isClosed(found.route.activeClosure()),
+          m_triesThrough(found.leftOut && !m_isClosed) {
+        const RouteResult &first = found.route;
         for (const RouteSegment &segment : first.segments) m_first.insert(segment.item);
         if (isBest) makeExpensive(m_first);
     }
 
     std::optional<RouteResult> next(const std::atomic<bool> *canceled) override {
+        if (std::exchange(m_triesThrough, false)) {
+            RouteResult route = m_trip->calculate({.through = true}, canceled).route;
+            if (canceled && canceled->load(std::memory_order_relaxed)) return std::nullopt;
+            /* the next ones aren't compared with it, nobody knows whether the driver can use it */
+            if (isWorthAsking(route)) return route;
+        }
         while (m_attempts < KnownRoutes::max_attempts) {
             ++m_attempts;
             RoutingQuery::ExtraCosts extra;
             for (const auto &[street, percent] : m_percents)
                 extra.streets.push_back({.street = {.street = {street.id_hi, street.id_lo}}, .percent = percent});
             if (!m_percents.empty()) extra.leaving = static_cast<double>(m_known.leaving()) / 10;
-            RouteResult route = m_trip->calculate(std::move(extra), canceled);
+            RouteResult route = m_trip->calculate({.extra = std::move(extra)}, canceled).route;
             if (route.status != RouteStatus::Done) return std::nullopt;
             route.isUsual = m_percents.empty();
 
             const RouteWay way = describe(route);
-            const bool isUseful = m_known.isUseful(way);
+            /* whoever has chosen a closed street must be able to change his mind, also if the other way is much longer
+             */
+            const bool isUseful = m_known.isUseful(way) || (m_isClosed && route.isUsual && !route.activeClosure());
             if (m_percents.empty()) makeExpensive(m_first);
             Streets streets;
             for (const RouteSegment &segment : route.segments) streets.insert(segment.item);
@@ -412,6 +492,17 @@ class MorePackageRoutes : public RoutingBackend::MoreRoutes {
     Streets m_first;
     std::unordered_map<ItemRef, int, ItemRefHash> m_percents; /**< How much more expensive the streets are now */
     int m_attempts = 0;
+    int m_time; /**< Of the first route, like the next one */
+    int64_t m_cost;
+    bool m_isClosed;     /**< The first route has a street that isn't open for everybody, the driver has chosen it */
+    bool m_triesThrough; /**< Look for a way through streets that aren't open for everybody now */
+
+    /** Some drivers have a permit, but the others have to be warned. So it has to save a lot of time. */
+    bool isWorthAsking(const RouteResult &route) const {
+        const int saved = m_time - route.totalTime;
+        return route.status == RouteStatus::Done && route.activeClosure() && route.cost < m_cost &&
+               saved >= kMinSaved && saved >= m_time / 100 * kMinSavedPercent;
+    }
 
     static RouteWay describe(const RouteResult &route) {
         const auto join = [](int high, int low) {
@@ -552,10 +643,11 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
     Answer ret;
     ret.kept = std::make_shared<const NothingKept>();
     auto trip = std::make_shared<const PackageTrip>(m_map, task.request);
-    RoutingQuery::ExtraCosts extra;
-    if (task.chosen) extra = trip->stayOn(*task.chosen, task.stay);
-    ret.route = trip->calculate(std::move(extra), canceled);
-    if (task.wantsMore && ret.route.status == RouteStatus::Done)
-        ret.more = std::make_shared<MorePackageRoutes>(std::move(trip), ret.route, !task.chosen);
+    PackageTrip::Wishes wishes;
+    if (task.chosen) wishes = trip->stayOn(*task.chosen, task.stay);
+    PackageTrip::Found found = trip->calculate(std::move(wishes), canceled);
+    if (task.wantsMore && found.route.status == RouteStatus::Done)
+        ret.more = std::make_shared<MorePackageRoutes>(std::move(trip), found, !task.chosen);
+    ret.route = std::move(found.route);
     return ret;
 }

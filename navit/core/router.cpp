@@ -1,6 +1,7 @@
 #include "core/router.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -10,6 +11,7 @@
 
 #include <QMetaObject>
 
+#include "core/clock.h"
 #include "core/geometry.h"
 #include "core/graph_routing.h"
 #include "core/maneuver.h"
@@ -34,6 +36,10 @@ constexpr int kReturnToChosen = 20;
 /** How much farther a route on new maps may be from the vehicle or from a destination than the last one, in meters.
  * There is always a closest street, but it can be in the next town if the right one isn't on these maps. */
 constexpr double kMaxFarther = 200;
+
+/** How much earlier than a street is closed the vehicle has to be there. A new route needs more than this, so that the
+ * next position doesn't change it again. */
+constexpr std::chrono::seconds kBeforeClosing(30);
 
 /** Farther away than this in meters a route on our own streets doesn't lead to a place. It is only used if the place is
  * in the region of somebody else, who has a better one. Like RouteSolver::max_other_distance. */
@@ -78,7 +84,8 @@ struct Router::Task {
     /** How far away from each of the places a route of `own` can be, in meters. Without a limit it isn't in the region
      * of one of the backends of setMaps(). */
     std::vector<double> limits;
-    std::shared_ptr<RoutingBackend> own; /**< The one of the backends that uses the streets of all maps, or null */
+    std::shared_ptr<RoutingBackend> own;  /**< The one of the backends that uses the streets of all maps, or null */
+    std::optional<StreetClosure> closing; /**< For RouteResult::closedAhead */
 
     bool hasLimit(std::size_t place) const { return std::isfinite(limits[place]); }
 };
@@ -263,6 +270,8 @@ void Router::updatePosition(const RoutePosition &position, bool async) {
             }
             if (follows == OnRoute || (follows == Beside && !m_lost)) {
                 setProgress(m_follower.progress());
+                /* who was told about the position may have changed something */
+                if (m_position == position && !m_waypoints.empty() && !m_pending) avoidClosing(async);
                 return;
             }
         }
@@ -306,6 +315,26 @@ bool Router::shouldLookAhead(const RoutePosition &position) const {
     /* the other routes of the last calculation would have to start again */
     if (!is_sure(position) || m_alternativesCanceled) return false;
     return map_distance(m_pro, m_start.point, position.point) >= kLookAheadDistance;
+}
+
+void Router::avoidClosing(bool async) {
+    const RouteState last = state();
+    const RouteResult &route = *last.route;
+    if (route.closures.empty() || m_closingRoute == route.number) return;
+    const QDateTime now = Clock::now();
+    const int done = route.totalTime - last.progress.remainingTime;
+    for (const RouteClosure &next : route.closures) {
+        if (next.closure.active || next.segment <= last.progress.segment || !next.closure.from.isValid()) continue;
+        const std::chrono::milliseconds left(std::max(route.segments[next.segment].durationTo - done, 0) * 100LL);
+        const QDateTime arrival = now.addDuration(left);
+        if (arrival.addDuration(kBeforeClosing) < next.closure.from) continue;
+        /* it is open again, for example after a long break */
+        if (next.closure.to.isValid() && arrival >= next.closure.to) continue;
+        m_closingRoute = route.number;
+        m_closing = next.closure;
+        triggerUpdate(Reason::Costs, !m_kept, async);
+        return;
+    }
 }
 
 void Router::returnToRoute() {
@@ -452,13 +481,21 @@ Router::Task Router::makeTask(bool startOver) {
              .waypoints = m_waypoints,
              .profile = *m_profile,
              .options = m_options,
-             .penalties = m_penalties},
+             .penalties = m_penalties,
+             .departure = Clock::now()},
         .kept = startOver ? nullptr : m_kept,
         .chosen = m_chosen,
         .stay = isPendingBecauseItLeft() ? kReturnToChosen : kStayOnChosen,
         .wantsMore = wantsAlternatives(),
     };
-    Task ret{.backends = {}, .task = std::move(task), .maps = m_maps, .places = {}, .limits = {}, .own = {}};
+    Task ret{
+        .backends = {},
+        .task = std::move(task),
+        .maps = m_maps,
+        .places = {},
+        .limits = {},
+        .own = {},
+        .closing = m_closing};
     for (const Point2i &point : ret.task.request.points()) ret.places.push_back(to_geo(m_pro, point));
     ret.backends = chooseBackends(ret.task.request, ret.places);
     for (const GeoCoord &place : ret.places) {
@@ -487,6 +524,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         /* also without a route, the next calculation may only need it for another start */
         if (!ret.kept) ret.kept = std::move(answer.kept);
         answer.route.isUsual = !task.task.chosen;
+        answer.route.closedAhead = task.closing;
         const RouteResult &route = answer.route;
         QString reason = route.error;
         if (route.status == RouteStatus::Done) {
@@ -531,6 +569,7 @@ void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
     /* the driver hasn't seen them yet, or he can still choose one */
     if (m_alternativesCanceled || (reason == Reason::Costs && !m_others.empty())) m_wantsAlternatives = true;
     if (reason == Reason::Request) {
+        m_closing.reset();
         m_others.clear();
         if (updateRoutes()) emit routesChanged();
     }
@@ -580,6 +619,7 @@ void Router::applyRoute(Calculated calculated, bool async) {
     const std::shared_ptr<const RouteResult> route = calculated.route->route();
     m_keptOutdated = false;
     const std::optional<Reason> reason = std::exchange(m_pending, std::nullopt);
+    m_closing.reset();
     m_kept.swap(calculated.kept);
     const bool isNothing = route->status == RouteStatus::NotFound;
     RouteFollower follower(calculated.route, m_start);
@@ -714,7 +754,9 @@ bool Router::updateRoutes() {
     if (m_pending != Reason::Request && !current->segments.empty()) {
         routes.push_back(current);
         for (const Alternative &alternative : m_others) routes.push_back(alternative.locator->route());
-        std::ranges::stable_sort(routes, {}, &RouteResult::cost);
+        std::ranges::stable_sort(routes, {}, [](const std::shared_ptr<const RouteResult> &route) {
+            return std::pair(route->activeClosure().has_value(), route->cost);
+        });
     }
     std::lock_guard lock(m_mutex);
     if (m_routes == routes) return false;

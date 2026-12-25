@@ -391,6 +391,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     m_wasOnRoute = false;
     m_next = {};
     if (changed) emit maneuversChanged();
+    if (route->closedAhead) say(route->closedAhead->changeText(!route->activeClosure()));
 }
 
 /**

@@ -68,6 +68,18 @@ void RouteResult::finalize() {
     }
 }
 
+std::optional<StreetClosure> RouteResult::activeClosure(std::size_t segment) const {
+    std::optional<StreetClosure> ret;
+    for (const RouteClosure &next : closures) {
+        if (next.segment < segment || !next.closure.active) continue;
+        if (!ret)
+            ret = next.closure;
+        else if (ret->text() != next.closure.text())
+            ret = StreetClosure{.reason = ret->reason == next.closure.reason ? ret->reason : StreetClosure::Reason{}};
+    }
+    return ret;
+}
+
 RouteProgress RouteResult::start() const {
     RouteProgress ret{
         .route = number,

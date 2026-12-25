@@ -65,6 +65,11 @@ struct RouteState {
  * long as his street is known, it is checked often whether going on has become the better way. Nobody is told about a
  * calculation that only finds the same again.
  *
+ * Some streets are closed at certain hours, or only open for destinations. A route avoids them if the vehicle would
+ * come at the wrong time, but a much faster one through them is one of the routes(). It comes after the other ones, and
+ * is only used if the driver chooses it: see RouteResult::activeClosure(). If the hours begin before the vehicle is
+ * there, one new route is calculated and has RouteResult::closedAhead.
+ *
  * A new route is published at once. If setAlternatives() was used, other ways follow while the driver can already use
  * the first one, see routes(). They are only calculated for something that the user has asked for (another destination,
  * profile, map or option) but not each time the vehicle has left the route. An alternative disappears when the vehicle
@@ -144,6 +149,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     /**
      * @brief The routes that the driver can choose from, the one with the lowest cost first
+     *
+     * Those with streets that aren't open for everybody come last.
      *
      * The current one is always part of it. It is empty while there is no route for the current destinations. Can be
      * called from any thread, see routesChanged().
@@ -227,9 +234,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool m_keptOutdated = false; /**< It mustn't be used any more, but the new calculation hasn't finished yet */
     /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
     bool m_wantsAlternatives = false;
-    bool m_isOnOldCosts = false;       /**< There was no route for the last change of the costs */
-    int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
-    std::vector<Alternative> m_others; /**< Without the current route */
+    bool m_isOnOldCosts = false;            /**< There was no route for the last change of the costs */
+    int m_unused = 0;                       /**< How many new routes in a row the vehicle hasn't followed at all */
+    std::vector<Alternative> m_others;      /**< Without the current route */
+    std::optional<StreetClosure> m_closing; /**< Why there will be a new route, see RouteResult::closedAhead */
+    uint64_t m_closingRoute = 0;            /**< The last route that was calculated again because of that */
     /** What the driver has chosen instead of the usual one */
     std::shared_ptr<const RouteResult> m_chosen;
 
@@ -252,6 +261,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool waitsForNextRoute(const RoutePosition &position, const std::optional<RoutePosition> &last);
     /** Whether going on in the same street may be better by now than the current route, which the driver doesn't use */
     bool shouldLookAhead(const RoutePosition &position) const;
+    /** Calculate a new route if a street will be closed before the vehicle gets there */
+    void avoidClosing(bool async);
     /** The vehicle is on the current route again, so that no other one is needed */
     void returnToRoute();
     void setStatus(RouteStatus status);
