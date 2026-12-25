@@ -120,6 +120,15 @@ class TestGraphicsQt : public QObject {
                   true }},
 #endif
         };
+        /* The names of the vehicles are needed, but none of them drives. With NAVIT_STATIC_PLUGINS the one for
+         * demonstrations would, although it isn't in this list. */
+        QJsonArray vehicles = config["vehicle"].toArray();
+        for (QJsonValueRef vehicle : vehicles) {
+            QJsonObject object = vehicle.toObject();
+            object["active"] = 0;
+            vehicle = object;
+        }
+        config["vehicle"] = vehicles;
         config["traffic"] = QJsonArray{QJsonObject{{"type", "mock"}, {"data", "traffic.json"}}};
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "textfile"}, {"data", "map.txt"}}}}},

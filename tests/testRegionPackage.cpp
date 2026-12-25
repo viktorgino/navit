@@ -742,10 +742,14 @@ class TestRegionPackage : public QObject {
         const MapOptions options = write(PackageFolder());
         Map map = Map::open(options);
         QVERIFY(map);
-        for (const char *name : {"manifest.json", "search.sqlite", "routing.tar"})
-            QVERIFY(QFile::remove(options.path + '/' + name));
+        for (const char *name : {"manifest.json", "search.sqlite"})
+            QVERIFY2(QFile::remove(options.path + '/' + name), name);
 #ifdef Q_OS_WIN
         QVERIFY(!QFile::remove(options.path + "/tiles.pmtiles"));
+        /* also in use if the plugin for the routes is part of the program (NAVIT_STATIC_PLUGINS) */
+        QCOMPARE(QFile::remove(options.path + "/routing.tar"), !map.routing());
+#else
+        QVERIFY(QFile::remove(options.path + "/routing.tar"));
 #endif
         std::optional<MapCursor> job(std::in_place, std::vector{map});
         map = {};

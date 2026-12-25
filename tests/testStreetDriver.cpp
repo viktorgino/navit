@@ -232,7 +232,9 @@ class TestStreetDriver : public QObject {
 
     /** The user has one map, and one switch for it */
     void isOneMapWithTheTiles() {
-        const MapCollection maps = sea();
+        /* If the search is part of the program (NAVIT_STATIC_PLUGINS) the package can be used for it, but here nothing
+         * else may be. So it is a package without the part for the search. */
+        const MapCollection maps = open(folder().set("parts.1", QJsonValue::Undefined), "without_search");
         QCOMPARE(maps.all().size(), std::size_t(1));
         QCOMPARE(maps.problems(), QStringList());
         Map package = maps.all()[0];
