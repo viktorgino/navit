@@ -673,10 +673,10 @@ Item {
                 return ;
             }
             __root.openSymbol(poi);
-            // Like in the search: the driver doesn't have to read a card. Nothing is lost, "Cancel" goes back to the
-            // trip that he has now.
+            // Like in the search: the driver doesn't have to read a card. "Cancel" goes back to the trip that he has
+            // now, see NavitInterface::restoreTrip().
             if (drivingState.reduced && !__root.overview && __root.choosingOnMap === "")
-                placeSheet.start("navigate");
+                placeSheet.start("look");
 
         }
 

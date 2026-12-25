@@ -41,6 +41,8 @@ class NavitHelper {
      */
     static Surroundings surroundings(NavitController &navit, bool is_driving);
     static void setDestination(NavitInterface &navit, QString label, int x, int y);
+    /** See NavitInterface::lookAtDestination() */
+    static void lookAtDestination(NavitInterface &navit, const QString &label, QPoint coordinate);
     static void setPosition(NavitInterface &navit, int x, int y);
     static void addBookmark(NavitInterface &navit, QString label, int x, int y);
     /** @param position See NavitInterface::add_stop() */

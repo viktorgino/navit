@@ -338,6 +338,29 @@ class TestTripRestart : public QObject {
         QVERIFY(!m_car.route().isStarted());
     }
 
+    /** A place that was touched on the map by mistake isn't a recent one */
+    void recentPlaces() {
+        const auto recents = [&] {
+            CoreThread::run([] {}, true);
+            QStringList ret;
+            for (const SavedPlace &place : m_car.gui.navit->getBookmarks().recents()) ret << place.label;
+            return ret;
+        };
+        const struct pcoord c = GuiFixture::place(48.103, 11.503);
+        const QStringList before = recents();
+        m_car.route().lookAtDestination("Kiosk", {c.x, c.y});
+        QTRY_COMPARE(m_car.destinations(), QStringList{"Kiosk"});
+        QTRY_COMPARE(m_car.gui.layout->state(), "routeOverview");
+        QCOMPARE(recents(), before);
+        m_car.route().restoreTrip();
+        QTRY_COMPARE(m_car.destinations(), QStringList());
+        m_car.route().lookAtDestination("Kiosk", {c.x, c.y});
+        QTRY_COMPARE(m_car.destinations(), QStringList{"Kiosk"});
+        m_car.route().startTrip();
+        QTRY_COMPARE(recents().value(0), "Kiosk");
+        QCOMPARE(recents().count("Kiosk"), 1);
+    }
+
     void afterACrash_data() {
         QTest::addColumn<QStringList>("steps");
         QTest::addColumn<QString>("expected");
