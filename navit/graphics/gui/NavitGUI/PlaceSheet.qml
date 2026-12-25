@@ -219,7 +219,7 @@ Rectangle {
                 objectName: "placeTexts"
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing
-                Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + positionLine.implicitHeight * 2
+                Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + kindLine.implicitHeight * 2
                 // some fonts have higher lines
                 Layout.maximumHeight: __root.compact ? Layout.minimumHeight : Infinity
 
@@ -266,8 +266,8 @@ Rectangle {
 
                     // a point on the map is only its address
                     readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
-                    // there is no line for the address if the title needs two of them
-                    readonly property bool hasWhere: __root.compact && titleLine.lineCount > 1 && !__root.driving.reduced
+                    // there is no line for the address if the title or the text about the house numbers needs two of them
+                    readonly property bool hasWhere: __root.compact && (titleLine.lineCount > 1 || __root.place.withoutNumbers) && !__root.driving.reduced
 
                     visible: !__root.choosingStop && text !== ""
                     text: [__root.place.kind, distance, hasWhere ? __root.place.where : ""].filter((part) => {
@@ -298,6 +298,8 @@ Rectangle {
 
                         objectName: "summaryLine"
                         width: parent.width - (arrow.visible ? arrow.width : 0)
+                        wrapMode: Text.Wrap
+                        maximumLineCount: __root.place.withoutNumbers && titleLine.lineCount === 1 ? 2 : 1
                         text: {
                             if (__root.hasNumbers)
                                 return qsTr("House number...");

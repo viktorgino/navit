@@ -226,12 +226,15 @@ Item {
     }
 
     component WideButton: ThemeButton {
-        // a long number is shortened, so that the button never leaves the screen
-        Layout.preferredWidth: Math.min(Math.ceil(buttonMetrics.advanceWidth(text)) + Theme.touchSize / 2 + Theme.spacing, __root.width / 2)
+        id: wideButton
 
-        FontMetrics {
+        // a long number is shortened, so that the button never leaves the screen
+        Layout.preferredWidth: Math.min(Math.ceil(buttonMetrics.advanceWidth) + Theme.touchSize / 2 + Theme.spacing, __root.width / 2)
+
+        TextMetrics {
             id: buttonMetrics
 
+            text: wideButton.text
             font.pixelSize: Theme.textSize
         }
 

@@ -1371,6 +1371,7 @@ class TestScreens : public QObject {
         QTRY_VERIFY(place->isWithoutNumbers());
         show_page("card-without", item("PlaceSheet"));
         if (QTest::currentTestFailed()) return;
+        QVERIFY(!item("PlaceSheet")->findChild<QQuickItem *>("summaryLine")->property("truncated").toBool());
 
         reset();
         set_maps(true);
