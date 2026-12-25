@@ -103,6 +103,19 @@ std::optional<double> read_power(const QString &value);
 
 #pragma endregion
 
+/** @brief A place that the map shows with a symbol or a name, for somebody who has tapped it */
+struct MapSymbol {
+    ItemType type;
+    QString name;            /**< All of it, also if the map only shows a part. Can be empty. */
+    Point2i position;        /**< `projection_mg` */
+    MapId map = MapId::None; /**< The one that it was read from. It can be gone by now. */
+    /** The other ones nearby with the same type and the same name, usually without any. An index may only have the
+     * place of one of them. Positions like the one above. */
+    std::vector<Point2i> others = {};
+
+    bool operator==(const MapSymbol &) const = default;
+};
+
 /** @brief The place that somebody wants to know more about */
 struct PlaceDetailsRequest {
     PlaceRef ref; /**< If it is known */
@@ -110,6 +123,10 @@ struct PlaceDetailsRequest {
     /** The name or the whole label. Without a #ref it has to be a point of interest with this name near the position.
      */
     QString name;
+    /** Only this symbol: the place needs the same type and the same name, or neither of both has a name. The other
+     * places nearby are never meant, and nothing is found if the place belongs to one of MapSymbol::others. Used
+     * instead of the #name. */
+    std::optional<MapSymbol> symbol = {};
     /** With the time to open the file on a slow disk */
     std::chrono::milliseconds time_limit{3000};
 };
@@ -117,7 +134,7 @@ struct PlaceDetailsRequest {
 /** @brief What the maps know about a place. Everything is empty if they don't have it. */
 struct PlaceDetails {
     PlaceRef ref;
-    /** What it is and where, to be shown. A place that isn't for everybody doesn't have this. */
+    /** What it is and where, to be shown. The #details say if it isn't for everybody. */
     std::optional<FoundPlace> place;
     std::vector<PlaceIndex::Detail> details;
 };

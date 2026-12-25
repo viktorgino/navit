@@ -25,6 +25,7 @@
 
 #include "core/attribute_type.h"
 #include "core/logging.h"
+#include "core/place_texts.h"
 #include "core/street_flags.h"
 #include "coord.h"
 #include "core/item_type.h"
@@ -49,7 +50,9 @@ struct BuildItem {
     int flags = 0;
     int height = 0; /**< In meters, 0 if it isn't known */
     QString label;
+    QString name; /**< Only of a point, the whole #label */
     QString icon;
+    MapId map = MapId::None;
     Ring points;
     std::vector<Ring> holes;
     std::optional<std::vector<Ring>> border; /**< Where the border of an area is if this is only a part of it */
@@ -367,8 +370,14 @@ class TileMesher {
         if (!isInside(item.points.front())) return;
         TileLabel &label = m_point_labels[&item];
         label.coordinate = toMercator(item.points.front());
-        label.poi = type < type_line && !(type >= type_town_label && type <= type_district_label_1e7) &&
-                    type != type_house_number;
+        /* a symbol without a name has to say what it is: nobody wants to go to a bollard or a tree */
+        label.poi = type < type_line && !ItemType(type).isTown() && type != type_house_number &&
+                    (!item.name.isEmpty() || !tag_of_type(type).isEmpty());
+        if (label.poi) {
+            label.type = type;
+            label.name = item.name;
+            label.map = item.map;
+        }
         if (element.type == LayoutElementType::Icon) {
             QString icon = element.icon.isEmpty() ? QString("%s") : element.icon;
             label.icon = MapStyle::iconFile(icon.replace("%s", item.icon));
@@ -539,7 +548,10 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
             build_item.is_below = ground.isBelow(item->ref().map);
             build_item.points = to_local(coords);
             build_item.flags = item->number(attr_flags).value_or(0);
-            build_item.label = shorten(item->text(attr_label));
+            build_item.label = item->text(attr_label);
+            build_item.map = item->ref().map;
+            if (type.isPoint()) build_item.name = build_item.label;
+            build_item.label = shorten(build_item.label);
             if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
             if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
             for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));

@@ -36,8 +36,13 @@ QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
 
 void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {
     struct pcoord c = {projection_mg, x, y};
-    navit.set_destination(nullptr, nullptr, 0);
+    navit.setDestinations({});
     navit.set_destination(&c, label.toUtf8().constData(), 1);
+}
+
+void NavitHelper::lookAtDestination(NavitInterface &navit, const QString &label, QPoint coordinate) {
+    navit.setDestinations({});
+    navit.lookAtDestination({{coordinate.x(), coordinate.y()}, projection_mg, label});
 }
 
 void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {

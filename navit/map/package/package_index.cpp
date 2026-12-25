@@ -644,7 +644,8 @@ PlaceIndex::Rows PackageIndex::nearest(const Nearest &query, const SearchStop &s
         rows.bind(9, tags).bind(10, toUnits(query.center.lat)).bind(11, toUnits(query.center.lng));
         rows.bind(12, toUnits(std::cos(query.center.lat * std::numbers::pi / 180)));
         rows.bind(13, std::llround(units * units)).bind(14, limit + 1);
-        rows.bind(15, is_poi ? database.keys().access : 0);
+        /* no detail has the key 0 */
+        rows.bind(15, is_poi && !query.restricted ? database.keys().access : 0);
         Rows ret = read(rows, database.keys());
         if (!ret.complete) return {.rows = std::move(closer.rows), .complete = false};
         cut(ret, limit);

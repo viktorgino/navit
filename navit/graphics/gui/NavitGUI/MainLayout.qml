@@ -53,6 +53,21 @@ Item {
      * @param label name of the place, its address is searched if this is empty
      */
     function openPlace(coordinate, label) {
+        preparePlace();
+        placeController.select(coordinate, label);
+        showPlace();
+    }
+
+    //* The card of a symbol or a name on the map, see LabelOverlayController::poiAt()
+    function openSymbol(poi) {
+        preparePlace();
+        placeController.selectSymbol(poi.symbol);
+        showPlace();
+        // the second tap of a double tap isn't for the card
+        settlingEverywhere.restart();
+    }
+
+    function preparePlace() {
         if (state === "mapControlsVisible")
             state = prevState;
 
@@ -63,8 +78,6 @@ Item {
         movedFromPlace = false;
         placeMoves = 0;
         navit1.followVehicle = false;
-        placeController.select(coordinate, label);
-        showPlace();
     }
 
     /**
@@ -389,9 +402,7 @@ Item {
         id: navigation
 
         //* The driver has chosen a destination and not started yet
-        property bool newTrip: false
-        //* What it was before the driver has chosen something else
-        property bool newTripBefore: false
+        readonly property bool newTrip: routeController.destinations.length > 0 && !routeController.started
         //* There will be another destination or stop in a moment
         property bool changing: false
 
@@ -404,7 +415,6 @@ Item {
                 return ;
 
             changing = true;
-            newTripBefore = newTrip;
             routeController.rememberDestinations();
         }
 
@@ -416,7 +426,7 @@ Item {
         }
 
         function startNavigation() {
-            newTrip = false;
+            routeController.startTrip();
             mapNavigationBar.setNavigationState();
             navit1.pitch = 45;
             navit1.orientation = -1;
@@ -429,14 +439,14 @@ Item {
             navit1.centerOnPosition();
         }
 
-        //* A trip that has started goes on
+        //* A trip that has started goes on, also if the driver has looked at the route to another destination since then
         function closeOverview() {
             // before the state, like in startNavigation()
             navit1.followVehicle = true;
             __root.state = "";
             __root.prevState = "";
             if (newTrip)
-                routeController.cancelNavigation();
+                routeController.restoreTrip();
 
         }
 
@@ -447,11 +457,9 @@ Item {
             if (!hasTrip || __root.drawerBehind !== "routeOverviewPOIs")
                 navit1.followVehicle = true;
 
-            newTrip = hasTrip && newTripBefore;
             if (!hasTrip)
                 __root.stateBehind = "";
-            else if (!newTrip)
-                mapNavigationBar.setNavigationState();
+
             __root.backToResults();
         }
 
@@ -521,9 +529,6 @@ Item {
         navit: NavitController
         onDestinationAdded: {
             navigation.changing = false;
-            if (destinations.length === 1)
-                navigation.newTrip = true;
-
             if (["searchDrawerOpen", "searchDrawerSearchActive", "routeOverviewPOIs"].includes(__root.state) && ["resultsOpen", "poiView"].includes(searchDrawer.state)) {
                 __root.stateBehind = __root.prevState;
                 __root.drawerBehind = __root.state;
@@ -541,8 +546,13 @@ Item {
 
             navigation.routeOverview();
         }
+        // it goes on, perhaps without a route: only that one would show it otherwise
+        onStartedChanged: {
+            if (started)
+                mapNavigationBar.setNavigationState();
+
+        }
         onNavigationFinished: {
-            navigation.newTrip = false;
             mapNavigationBar.setNormalState();
             Qt.callLater(navigation.closeWithoutDestination);
         }
@@ -636,7 +646,12 @@ Item {
         }
 
         function onRightButtonClicked(position) {
-            __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
+            // a tap shows the route while driving, so this is the way to its other buttons
+            const poi = navit1.pressedPoi;
+            if (drivingState.reduced && poi && poi.exact)
+                __root.openSymbol(poi);
+            else
+                __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
         }
 
         function onPositionChanged() {
@@ -650,13 +665,19 @@ Item {
             Qt.callLater(__root.showPlace);
         }
 
-        // only the 3D map knows what is selected
-        function onPoiClicked(label, coordinate, position) {
-            // it is behind the label of a route
-            if (routeTimes.rowAt(position) >= 0)
-                controls.chooseRouteAt(position);
-            else
-                __root.openPlace(coordinate, label);
+        // MapView2D doesn't know what is selected
+        function onPoiClicked(poi, position) {
+            // It is behind the label of a route. The routes can be anywhere, so nothing beside a symbol is for it.
+            if (__root.overview && (routeTimes.rowAt(position) >= 0 || !poi.exact)) {
+                onLeftButtonClicked(position);
+                return ;
+            }
+            __root.openSymbol(poi);
+            // Like in the search: the driver doesn't have to read a card. "Cancel" goes back to the trip that he has
+            // now, see NavitInterface::restoreTrip().
+            if (drivingState.reduced && !__root.overview && __root.choosingOnMap === "")
+                placeSheet.start("look");
+
         }
 
         target: navit1
@@ -1015,12 +1036,16 @@ Item {
         Rectangle {
             id: routeCalculating
 
+            //* The trip has started without a position, and goes on by itself as soon as there is one
+            readonly property bool waiting: routeController.started && navigationState.status === NavigationState.WaitingForPosition
+
+            objectName: "routeCalculating"
             width: calculatingText.width + height
             height: Math.max(parent.height * 0.05, calculatingText.height * 1.2)
             anchors.topMargin: parent.height * 0.05
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            visible: navigationState.status === NavigationState.Calculating && !__root.overview
+            visible: (waiting || navigationState.status === NavigationState.Calculating) && !__root.overview
             color: Theme.surface
             radius: height / 2
             border.color: Theme.border
@@ -1029,8 +1054,12 @@ Item {
             PlainText {
                 id: calculatingText
 
-                text: qsTr("Calculating Route...")
+                width: Math.min(Math.ceil(implicitWidth), controls.width * 0.9)
+                text: parent.waiting ? qsTr("Waiting for the position of the vehicle") : qsTr("Calculating Route...")
                 color: Theme.foreground
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.smallTextSize
+                elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter

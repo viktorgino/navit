@@ -1402,6 +1402,7 @@ class TestGraphicsQt : public QObject {
         QVERIFY(!state.nextTurn().isEmpty());
         QVERIFY(progress.size() > 0);
 
+        route.startTrip();
         route.addStop("Stop", point(place(51.5000, 0)), 0);
         QTRY_COMPARE(route.destinations(), (QStringList{"Stop", "End"}));
         QCOMPARE(added.size(), 2);

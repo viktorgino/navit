@@ -95,7 +95,23 @@ class NavitInterface {
     virtual Router *get_route() = 0;
     virtual SpeechService *get_speech() = 0;
     virtual void zoom_level(int level, struct point *p) = 0;
+    /** @brief Choose a destination, or end the trip if there is none. The driver only looks at the route to a new one
+     * until startTrip(). */
     virtual void set_destination(struct pcoord *c, const char *description, int async) = 0;
+    /** @brief The same for a place on the map that the driver may have touched by mistake: it only becomes a recent
+     * place when he starts the trip. */
+    virtual void lookAtDestination(const RouteWaypoint &place) = 0;
+    /** @brief The driver goes to the current destinations. Only such a trip is there again after the next start, also
+     * if he looks at the route to another destination at that moment. */
+    virtual void startTrip() = 0;
+    /** @brief The driver doesn't want to go to a new destination: the trip that he had started before goes on, or there
+     * is no destination any more. Nothing changes if the current one was started.
+     *
+     * The stops that the vehicle has passed since then aren't part of it any more. If the driver had chosen another
+     * route than the usual one, that one is used again as soon as the router has found it. */
+    virtual void restoreTrip() = 0;
+    /** @brief Whether somebody has called startTrip() for the current destinations. Only for the core thread. */
+    virtual bool isTripStarted() const = 0;
     virtual int get_width() = 0;
     virtual int get_height() = 0;
     /**
@@ -110,7 +126,9 @@ class NavitInterface {
     virtual const Transform &getDrawnView() const = 0;
     virtual void draw() = 0;
     virtual void set_position(struct pcoord *c) = 0;
-    /** @brief Replace all destinations at once, the next one is the first. They don't become recent places. */
+    /** @brief Replace all destinations at once, the next one is the first. They don't become recent places. A trip that
+     * was started goes on with them. If there are none it doesn't end like with set_destination(): another destination
+     * follows, and restoreTrip() still goes back to the trip. */
     virtual void setDestinations(const std::vector<RouteWaypoint> &destinations) = 0;
     virtual int get_destination_count() = 0;
     virtual int get_destinations(struct pcoord *pc, int count) = 0;

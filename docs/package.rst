@@ -154,6 +154,30 @@ when a map is switched on or off. Traffic information is looked up in all of the
 
 A street can have a European number like "E 30" beside its own one. Only the own one is shown then.
 
+A place on the map
+~~~~~~~~~~~~~~~~~~
+**Tap on the symbol or the name of a place** to open its card, the same one as from the search: what it is, its address, the
+opening hours, phone, website, the price of a car park and the plugs of a charging station. A pin marks it. The finger can be
+up to 6 mm away from the middle of the symbol on a 7-inch screen with 800x480 pixels. A tap beside all symbols shows the
+buttons of the map, and closes a card that is open.
+
+* **While driving a tap shows the route to the place at once.** "Start" goes there. "Cancel" goes back to your trip with all of
+  its stops, but without the ones that you have passed in the meantime. If you had chosen another route than the usual one,
+  Navit looks for that way again, which takes a moment: you see the usual route until then, and it stays if the way isn't one
+  of the routes any more.
+* **Hold a finger on the symbol while driving** for its card, for example to add the place as a stop. If you hold it anywhere
+  else, or while you are parked, the card has the address of that position.
+* On the page with the routes only a tap right on a symbol opens its card. Beside it, the tap chooses a route.
+* A symbol without a name only has a card if somebody would go there, like a car park or toilets.
+
+The details come from ``search.sqlite``, with the plugin ``map_package``. The place in it needs the same name and the same
+kind, and is at most 50 m away. A place without a name, like many car parks, is at most 10 m away and belongs to no other
+symbol. If there is none, or if you only have a binfile, the card has the name, the kind and the closest street. So it never
+shows the opening hours or the price of another place. A car park that isn't for everybody says so if ``search.sqlite`` has it.
+
+This works with the renderers that draw with the graphics card. The other one doesn't know what is below the finger: a tap
+always shows the buttons of the map, and holding a finger shows the address.
+
 The address of a place
 ~~~~~~~~~~~~~~~~~~~~~~
 The address of a place that was touched on the map comes from ``search.sqlite``, with the plugin ``map_package``, and

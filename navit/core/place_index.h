@@ -171,8 +171,10 @@ class PlaceIndex {
         Type type = Type::Poi;
         QStringList tags = {}; /**< Any of these, all if it is empty. See SearchCategory::tags */
         int limit = 50;
+        /** Also what isn't for everybody, like a private car park. Its details say so. */
+        bool restricted = false;
     };
-    /** @return The closest ones first. What isn't for everybody, like a private car park, is left out. */
+    /** @return The closest ones first */
     virtual Rows nearest(const Nearest &query, const SearchStop &stop) const = 0;
     /**
      * @brief Get the streets that have a house around a position, to look for that house

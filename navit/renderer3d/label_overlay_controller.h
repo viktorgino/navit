@@ -28,6 +28,8 @@ class LabelOverlayController : public QAbstractListModel {
     Q_PROPERTY(MapTileManager *tiles READ tiles WRITE setTiles NOTIFY tilesChanged)
     Q_PROPERTY(int maxLabels MEMBER m_max_labels NOTIFY maxLabelsChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    /** How far a finger can be from the middle of a symbol to select it, in pixels */
+    Q_PROPERTY(double reach MEMBER m_reach NOTIFY reachChanged)
 
    public:
     enum Role {
@@ -59,8 +61,12 @@ class LabelOverlayController : public QAbstractListModel {
     /**
      * @brief Get the point of interest that is shown at a position
      *
-     * @return A map with its `text`, its `coordinate` on the map and its `position` on the screen, empty if there is
-     * none
+     * A finger on its symbol or its text is always right. A symbol is much smaller than a finger, so everything that is
+     * not further away than the #reach from its middle counts as well. Of several ones it is the closest one, and the
+     * one that is drawn above the others if the finger is on all of them.
+     *
+     * @return A map with its `symbol` for PlaceController::selectSymbol(), its `position` on the screen, and `exact`
+     * if the finger is on what is drawn. Empty if there is none.
      */
     Q_INVOKABLE QVariantMap poiAt(double x, double y) const;
 
@@ -85,6 +91,7 @@ class LabelOverlayController : public QAbstractListModel {
     void tilesChanged();
     void maxLabelsChanged();
     void countChanged();
+    void reachChanged();
 
    private:
     struct Row {
@@ -100,6 +107,7 @@ class LabelOverlayController : public QAbstractListModel {
     QPointer<MapCameraController> m_camera;
     QPointer<MapTileManager> m_tiles;
     int m_max_labels = 150;
+    double m_reach = 0;
     std::vector<Row> m_rows;
     QTimer m_select_timer;
 

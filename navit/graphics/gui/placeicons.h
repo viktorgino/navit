@@ -18,6 +18,3 @@ QUrl icon_asset(const char *name);
 /** @param tag What the place is, like `amenity=fuel`
  * @return The one for all other places if there is none */
 QUrl icon_of_tag(const QString &tag);
-
-/** @brief The tag for a place of a map without tags. Empty if none of them has the same icon. */
-QString tag_of_type(ItemType type);

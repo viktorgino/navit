@@ -104,6 +104,12 @@ Rectangle {
             route.setDestination(place.label, place.coordinate);
             navigated();
             break;
+        case "look":
+            // a tap on the map can be a mistake
+            aboutToNavigate();
+            route.lookAtDestination(place.label, place.coordinate);
+            navigated();
+            break;
         case "addStop":
             aboutToNavigate();
             route.addStop(place.label, place.coordinate, stopPosition);
