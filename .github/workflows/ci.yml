@@ -107,7 +107,7 @@ jobs:
           -DNAVIT_ENABLE_QUICK3D=${{ matrix.quick3d }} ${{ matrix.options }}
           ${{ matrix.valhalla && env.VALHALLA_OPTIONS || '' }}
       - name: Build
-        run: cmake --build build 2>&1 | tee build.log
+        run: cmake --build build -- -k 0 2>&1 | tee build.log
       - name: Test
         env:
           # Leaks aren't checked: fonts and graphics drivers have some, which hide the ones of Navit
@@ -130,6 +130,7 @@ jobs:
           set +e
           touch build.log test.log
           { grep -hE -A2 'error( [A-Z]+[0-9]+)?:|undefined reference|LNK[0-9]+' build.log | head -n 40
+            grep -hE -A30 '^The following tests FAILED' test.log | head -n 40
             grep -hE -B6 -A4 '^FAIL!|^QFATAL|runtime error:|ERROR: AddressSanitizer|SUMMARY:|\*\*\*' test.log | head -n 120
           } | cut -c1-300 | split -l 20 - errors.
           for file in errors.*; do
@@ -182,7 +183,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON ${{ env.VALHALLA_OPTIONS }}
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
-        run: cmake --build build 2>&1 | tee build.log
+        run: cmake --build build -- -k 0 2>&1 | tee build.log
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300 2>&1 | tee test.log
       # Windows has a software renderer for Direct3D, but Qt Quick can't use it without a screen
@@ -202,6 +203,7 @@ jobs:
           set +e
           touch build.log test.log
           { grep -hE -A2 'error( [A-Z]+[0-9]+)?:|undefined reference|LNK[0-9]+' build.log | head -n 40
+            grep -hE -A30 '^The following tests FAILED' test.log | head -n 40
             grep -hE -B6 -A4 '^FAIL!|^QFATAL|runtime error:|ERROR: AddressSanitizer|SUMMARY:|\*\*\*' test.log | head -n 120
           } | cut -c1-300 | split -l 20 - errors.
           for file in errors.*; do
@@ -242,7 +244,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNAVIT_STATIC_PLUGINS=ON
           ${{ env.VALHALLA_OPTIONS }} -DNAVIT_USE_SYSTEM_PROTOBUF=ON
       - name: Build
-        run: cmake --build build 2>&1 | tee build.log
+        run: cmake --build build -- -k 0 2>&1 | tee build.log
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300 2>&1 | tee test.log
       # The logs are only shown to people who are signed in, these lines to everybody
@@ -252,6 +254,7 @@ jobs:
           set +e
           touch build.log test.log
           { grep -hE -A2 'error( [A-Z]+[0-9]+)?:|undefined reference|LNK[0-9]+' build.log | head -n 40
+            grep -hE -A30 '^The following tests FAILED' test.log | head -n 40
             grep -hE -B6 -A4 '^FAIL!|^QFATAL|runtime error:|ERROR: AddressSanitizer|SUMMARY:|\*\*\*' test.log | head -n 120
           } | cut -c1-300 | split -l 20 - errors.
           for file in errors.*; do
