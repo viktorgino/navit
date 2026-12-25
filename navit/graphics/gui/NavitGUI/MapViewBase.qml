@@ -335,6 +335,11 @@ Item {
     TapHandler {
         acceptedButtons: Qt.RightButton
         gesturePolicy: TapHandler.DragThreshold
+        onPressedChanged: {
+            if (pressed)
+                root.pressedPoi = root.poiAt(point.position);
+
+        }
         onTapped: (eventPoint) => {
             root.openMenu(eventPoint.position);
         }

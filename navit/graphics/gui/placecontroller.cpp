@@ -287,6 +287,9 @@ void PlaceController::showAddress(const Address &address) {
     if (m_symbol && m_found) {
         /* as for the other places without a row in an index, see NavitPOIModel::viewOnMap() */
         m_found->address = address;
+        /* the closest house can be the one of somebody else */
+        m_found->address.house_number.clear();
+        m_found->address.near_street = !address.street.isEmpty();
         Address town;
         town.district = address.district;
         town.town = address.town;

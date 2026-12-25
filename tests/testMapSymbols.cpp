@@ -341,7 +341,7 @@ class TestMapSymbols : public QObject {
         QTRY_VERIFY(!m_place->isSearching());
         QCOMPARE(m_place->title(), "Lonely");
         QCOMPARE(m_place->kind(), "Restaurant");
-        QVERIFY2(m_place->where().contains("Hafenweg"), qPrintable(m_place->where()));
+        QVERIFY2(m_place->where().startsWith("Near Hafenweg"), qPrintable(m_place->where()));
         QVERIFY2(m_place->label().startsWith("Lonely, "), qPrintable(m_place->label()));
         QTest::qWait(50);
         QVERIFY(m_place->details().isEmpty());
@@ -435,8 +435,10 @@ class TestMapSymbols : public QObject {
         showCloseUp();
         show(Fuel);
         if (QTest::currentTestFailed()) return;
-        QTest::mouseClick(m_gui.window, Qt::RightButton, {}, middle);
-        QVERIFY(m_sheet->isVisible());
+        QTest::mousePress(m_gui.window, Qt::LeftButton, {}, middle);
+        showAt(coordinate(Fuel, 0.0005)); /* it moves while the finger is held */
+        QTRY_VERIFY(m_sheet->isVisible());
+        QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, middle);
         QCOMPARE(m_place->title(), "Alpha Fuel");
         QVERIFY(m_gui.findButton("Add stop"));
         QCOMPARE(destinations(), trip);

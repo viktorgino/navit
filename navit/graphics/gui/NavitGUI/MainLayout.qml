@@ -647,9 +647,8 @@ Item {
 
         function onRightButtonClicked(position) {
             // a tap shows the route while driving, so this is the way to its other buttons
-            const poi = drivingState.reduced && navit1.poiAt ? navit1.poiAt(position) : {
-            };
-            if (poi.exact)
+            const poi = navit1.pressedPoi;
+            if (drivingState.reduced && poi && poi.exact)
                 __root.openSymbol(poi);
             else
                 __root.openPlace(navit1.coordinateAt(position.x, position.y), "");
