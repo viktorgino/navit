@@ -13,8 +13,11 @@
  *
  * It works in the background, and there is only one search at a time. The functions and the signal belong to the thread
  * of the user interface, and nothing of it waits for a search.
+ *
+ * The core has a class PlaceFinder. No class here may have the same name: the linker takes one destructor for both of
+ * them, also if they are in different libraries.
  */
-class PlaceFinder : public QObject {
+class ResultsFinder : public QObject {
     Q_OBJECT
 
    public:

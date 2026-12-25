@@ -23,7 +23,7 @@ using Kind = FoundPlace::Kind;
 namespace {
 
 /** An invented search. It never has a result by itself, the test decides when it comes. */
-class FakeFinder : public PlaceFinder {
+class FakeFinder : public ResultsFinder {
     Q_OBJECT
 
    public:
@@ -50,9 +50,9 @@ class FakeFinder : public PlaceFinder {
 };
 
 /** Looks for an index in the maps, like the real one */
-class PlaceFinderForMaps : public FakeFinder {
+class ResultsFinderForMaps : public FakeFinder {
    public:
-    bool canSearch(const std::vector<Map> &maps) const override { return PlaceFinder::canSearch(maps); }
+    bool canSearch(const std::vector<Map> &maps) const override { return ResultsFinder::canSearch(maps); }
 };
 
 FoundPlace shop(const QString &name, qint64 row, const QString &tag = "shop=supermarket") {
@@ -323,7 +323,7 @@ class TestResultsModel : public QObject {
         QVERIFY(controller);
         QVERIFY(controller->results()->navit());
         QVERIFY(!controller->results()->isAvailable()); /* a map without an index */
-        QCOMPARE(PlaceFinderForMaps().canSearch(maps.maps(MapUse::Search)), false);
+        QCOMPARE(ResultsFinderForMaps().canSearch(maps.maps(MapUse::Search)), false);
     }
 
     void waitsForTheLastLetter() {

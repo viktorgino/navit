@@ -48,10 +48,10 @@ void NavitResultsModel::setNavit(NavitController *navit) {
     emit navitChanged();
 }
 
-void NavitResultsModel::setFinder(std::unique_ptr<PlaceFinder> finder) {
+void NavitResultsModel::setFinder(std::unique_ptr<ResultsFinder> finder) {
     reset();
     m_finder = std::move(finder);
-    if (m_finder) connect(m_finder.get(), &PlaceFinder::found, this, &NavitResultsModel::addResults);
+    if (m_finder) connect(m_finder.get(), &ResultsFinder::found, this, &NavitResultsModel::addResults);
     updateMaps();
 }
 

@@ -3,14 +3,14 @@
 #include <utility>
 
 #include "core/search_service.h"
-#include "placefinder.h"
+#include "resultsfinder.h"
 
 /** @brief The search in the maps that have an index of all names */
-class SearchServiceFinder : public PlaceFinder {
+class SearchServiceFinder : public ResultsFinder {
     Q_OBJECT
 
    public:
-    explicit SearchServiceFinder(QObject *parent = nullptr) : PlaceFinder(parent) {
+    explicit SearchServiceFinder(QObject *parent = nullptr) : ResultsFinder(parent) {
         connect(&m_service, &SearchService::placesFound, this, [this](const PlaceResults &results) {
             emit found(m_number, results);
         });

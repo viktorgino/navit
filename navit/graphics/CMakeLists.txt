@@ -47,9 +47,9 @@ navit_add_plugin(
     gui/placechoice.h
     gui/placecontroller.h
     gui/placecontroller.cpp
-    gui/placefinder.h
     gui/placeicons.h
     gui/placeicons.cpp
+    gui/resultsfinder.h
     gui/returntimer.h
     gui/returntimer.cpp
     gui/routecontroller.h

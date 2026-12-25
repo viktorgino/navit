@@ -19,7 +19,7 @@
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitresultsmodel.h"
 #include "graphics/gui/placecontroller.h"
-#include "graphics/gui/placefinder.h"
+#include "graphics/gui/resultsfinder.h"
 #include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
@@ -65,7 +65,7 @@ class German : public QTranslator {
 };
 
 /** The results for the one search field, as the test wants them */
-class InventedFinder : public PlaceFinder {
+class InventedFinder : public ResultsFinder {
     int m_number = 0;
 
    public:

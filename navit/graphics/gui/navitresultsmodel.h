@@ -13,7 +13,7 @@
 
 #include "navitcontroller.h"
 #include "placechoice.h"
-#include "placefinder.h"
+#include "resultsfinder.h"
 
 /**
  * @brief Everything that is found for the text in the search field, the best one is the first
@@ -92,7 +92,7 @@ class NavitResultsModel : public QAbstractListModel {
     /** @param choice Has to exist as long as this */
     void setChoice(PlaceChoice *choice) { m_choice = choice; }
     /** Without one nothing is #available */
-    void setFinder(std::unique_ptr<PlaceFinder> finder);
+    void setFinder(std::unique_ptr<ResultsFinder> finder);
 
     bool isAvailable() const { return m_available; }
     bool hasOtherMaps() const { return m_other_maps; }
@@ -232,7 +232,7 @@ class NavitResultsModel : public QAbstractListModel {
 
     QPointer<NavitController> m_navit;
     PlaceChoice *m_choice = nullptr;
-    std::unique_ptr<PlaceFinder> m_finder;
+    std::unique_ptr<ResultsFinder> m_finder;
     QString m_text;
     Results m_results;
     std::vector<Row> m_rows; /**< What is shown of the #m_results */
