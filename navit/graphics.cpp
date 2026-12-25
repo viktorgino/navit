@@ -44,6 +44,7 @@
 #include "projection.h"
 #include "core/item_type.h"
 #include "coord.h"
+#include "place_pins.h"
 #include "runtime_paths.h"
 
 constexpr QColor COLOR_WHITE_ = QColor(0xff, 0xff, 0xff, 0xff);
@@ -555,6 +556,22 @@ void Graphics::overlay_disable(int disable) {
 }
 
 int Graphics::is_disabled() { return m_disabled || (m_parent.has_value() && m_parent.value()->is_disabled()); }
+
+/**
+ * @brief Get the image of a pin, which stays in the cache for images
+ *
+ * @param size The diameter
+ */
+const graphics_image *Graphics::pin_image(const PlacePin &pin, int size) {
+    std::unique_ptr<graphics_image> &image = (*m_image_cache)[QString("%1*%2").arg(pin.url()).arg(size)];
+    if (!image) {
+        image = std::make_unique<graphics_image>();
+        image->width = image->height = size;
+        image->hot = {size / 2, size / 2};
+        image->priv = m_graphicsInterface->image_from(pin.image(dpi_scale(size)));
+    }
+    return image.get();
+}
 
 /**
  * FIXME
@@ -1242,6 +1259,11 @@ void Graphics::displayitem_draw_circle(displayitem *di, display_context *dc, Lay
             /* Set p to the center of the circle */
             p.x = center.x + (element->getRadius() / 2);
             p.y = center.y + (element->getRadius() / 2);
+            /* The name would be on the pin otherwise. It is beside the middle of the pin, like in the GPU map. */
+            if (const auto pin = dc->pin_radius.find(di->item.type); pin != dc->pin_radius.end()) {
+                p.x = std::max(p.x, center.x + pin->second + 1);
+                p.y += element->getTextSize() + 1;
+            }
             multiline_label_draw(dc->gc.get(), gc_background, font, p, di->label, element->getTextSize() + 1);
         }
         else
@@ -1297,6 +1319,21 @@ void Graphics::displayitem_draw_icon(
         }
         draw_image(&m_gcBackground, &p, img);
     }
+}
+
+/** @brief Draw the pin for a kind of place, see place_pins.h */
+void Graphics::displayitem_draw_pin(
+    displayitem *di, display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout) {
+    if (!dc->img) {
+        if (!layout) return;
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const std::optional<PlacePin> pin = icons.pin(di->item.type, icons.colors(*layout));
+        if (!pin) return;
+        dc->img = pin_image(*pin, pin->size(layout->iconSize(*element)));
+        dc->pin_radius[di->item.type] = dc->img->width / 2;
+    }
+    struct point p = {pos.x - dc->img->hot.x, pos.y - dc->img->hot.y};
+    draw_image(&m_gcBackground, &p, dc->img);
 }
 
 void Graphics::displayitem_draw_image(displayitem *di, display_context *dc, Point2i pos) {
@@ -1402,9 +1439,14 @@ void Graphics::displayitems_draw(std::span<displayitem> items, Layout *layout, d
                 case LayoutElementType::Text:
                     displayitem_draw_text(di, dc, static_cast<LayoutText *>(element), t_coords);
                     break;
-                case LayoutElementType::Icon:
-                    displayitem_draw_icon(di, dc, static_cast<LayoutIcon *>(element), t_coords.front(), layout);
+                case LayoutElementType::Icon: {
+                    auto *icon = static_cast<LayoutIcon *>(element);
+                    if (icon->isPin(di->item.type))
+                        displayitem_draw_pin(di, dc, icon, t_coords.front(), layout);
+                    else
+                        displayitem_draw_icon(di, dc, icon, t_coords.front(), layout);
                     break;
+                }
                 case LayoutElementType::Image:
                     displayitem_draw_image(di, dc, t_coords.front());
                     break;

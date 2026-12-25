@@ -6,6 +6,7 @@
 
 #include "core/core_thread.h"
 #include "core/navigation.h"
+#include "place_pins.h"
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
@@ -64,7 +65,14 @@ QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &cust
             if (!itemgra.getItemTypes().contains(type)) continue;
             for (const auto &element : itemgra.getElements()) {
                 if (element->getType() != LayoutElementType::Icon) continue;
-                QString icon = static_cast<LayoutIcon *>(element.get())->getSrc();
+                auto *layout_icon = static_cast<LayoutIcon *>(element.get());
+                if (layout_icon->isPin(type)) {
+                    const PlaceIcons &icons = PlaceIcons::instance();
+                    const std::optional<PlacePin> pin = icons.pin(type, icons.colors(layout));
+                    if (pin) return pin->url();
+                    continue;
+                }
+                QString icon = layout_icon->getSrc();
                 if (type.isCustomPoi() && !custom_icon.isEmpty())
                     icon = icon.isEmpty() ? custom_icon : icon.replace("%s", custom_icon);
                 if (icon.isEmpty() || icon.contains("%s")) continue;

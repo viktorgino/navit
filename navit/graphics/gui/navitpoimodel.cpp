@@ -83,7 +83,9 @@ QUrl NavitPOIModel::mapIcon(const PoiResult &poi) const {
     if (!layout || !poi.tag.isEmpty() || !tag_of_type(poi.type).isEmpty()) return {};
     static const QRegularExpression path(R"([/\\:$])");
     const QString custom = poi.icon.contains(path) ? QString() : poi.icon;
-    const QString file = Graphics::icon_path(NavitHelper::get_icon(*layout, poi.type, custom));
+    const QString icon = NavitHelper::get_icon(*layout, poi.type, custom);
+    if (icon.startsWith(QLatin1StringView("image:"))) return QUrl(icon);
+    const QString file = Graphics::icon_path(icon);
     return QFile::exists(file) ? QUrl::fromLocalFile(file) : QUrl();
 }
 

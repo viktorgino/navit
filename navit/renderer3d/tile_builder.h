@@ -23,7 +23,7 @@
 struct TileLabel {
     QPointF coordinate; /**< Mercator */
     QString text;
-    QString icon; /**< File of the icon, empty if there is none */
+    QString icon; /**< File of the icon or PlacePin::url(), empty if there is none */
     int iconSize = 0;
     int textSize = 0; /**< In pixels */
     int radius = 0;   /**< Of the circle marking the position, 0 if there is none */

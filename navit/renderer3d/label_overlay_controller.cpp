@@ -132,8 +132,10 @@ std::vector<int> LabelOverlayController::selectLabels(
 }
 
 /** Everything else can change while a label is shown, for example if there is another layout */
-static bool is_same(const TileLabel &a, const TileLabel &b) {
-    return a.coordinate == b.coordinate && a.text == b.text && a.icon == b.icon;
+static bool is_same(const TileLabel &a, const TileLabel &b) { return a.coordinate == b.coordinate && a.text == b.text; }
+
+static std::size_t place_hash(const TileLabel &label) {
+    return qHashMulti(0, label.coordinate.x(), label.coordinate.y());
 }
 
 /** The labels of the next picture replace the current ones now, but it can only be seen step by step */
@@ -150,14 +152,17 @@ void LabelOverlayController::updateSelection() {
     if (!m_camera || !m_tiles) return;
     const std::vector<const TileLabel *> available = m_tiles->visibleLabels();
 
-    QMultiHash<QString, int> rows;
-    for (int row = 0; row < count(); row++) rows.insert(m_rows[row].label.text + m_rows[row].label.icon, row);
+    QMultiHash<std::size_t, int> rows;
+    for (int row = 0; row < count(); row++) rows.insert(place_hash(m_rows[row].label), row);
     const auto find_row = [&](const TileLabel &label) {
-        const auto [begin, end] = rows.equal_range(label.text + label.icon);
+        int ret = -1;
+        const auto [begin, end] = rows.equal_range(place_hash(label));
         for (auto it = begin; it != end; ++it) {
-            if (is_same(m_rows[*it].label, label)) return *it;
+            if (!is_same(m_rows[*it].label, label)) continue;
+            ret = *it;
+            if (m_rows[ret].label.icon == label.icon) break;
         }
-        return -1;
+        return ret;
     };
 
     struct Entry {
@@ -176,11 +181,13 @@ void LabelOverlayController::updateSelection() {
     std::vector<const TileLabel *> labels(entries.size());
     std::ranges::transform(entries, labels.begin(), &Entry::label);
 
+    const bool fading = m_tiles->isFading();
     std::vector<bool> keep(m_rows.size());
     std::vector<const TileLabel *> added;
     for (int i : selectLabels(labels, m_camera->camera(), m_max_labels)) {
         const int row = entries[i].row;
-        if (row < 0) {
+        /* a pin has other colours at night, the new one appears above the old one */
+        if (row < 0 || (fading && m_rows[row].label.icon != labels[i]->icon)) {
             added.push_back(labels[i]);
             continue;
         }
@@ -194,7 +201,6 @@ void LabelOverlayController::updateSelection() {
     }
 
     const int previous_count = count();
-    const bool fading = m_tiles->isFading();
     for (int row = previous_count - 1; row >= 0; row--) {
         if (keep[row]) continue;
         if (fading) {
@@ -283,6 +289,11 @@ QColor LabelOverlayController::mixColor(const QColor &from, const QColor &to) co
         mix(from.alphaF(), to.alphaF()));
 }
 
+static QUrl icon_url(const QString &icon) {
+    if (icon.isEmpty()) return {};
+    return icon.startsWith(QLatin1StringView("image:")) ? QUrl(icon) : QUrl::fromLocalFile(icon);
+}
+
 QVariant LabelOverlayController::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() >= count()) return {};
     const Row &row = m_rows[index.row()];
@@ -294,7 +305,7 @@ QVariant LabelOverlayController::data(const QModelIndex &index, int role) const 
         case TextRole:
             return row.label.text;
         case IconRole:
-            return row.label.icon.isEmpty() ? QUrl() : QUrl::fromLocalFile(row.label.icon);
+            return icon_url(row.label.icon);
         case IconSizeRole:
             return row.label.icon.isEmpty() ? 0 : row.label.iconSize;
         case TextSizeRole:

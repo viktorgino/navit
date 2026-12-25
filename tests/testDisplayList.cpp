@@ -201,6 +201,7 @@ class TestDisplayList : public QObject {
             std::unique_ptr<Image> image_new(const QString &, int *, int *, struct point *, int) override {
                 return nullptr;
             }
+            std::unique_ptr<Image> image_from(const QImage &) override { return nullptr; }
             void get_text_bbox(const Font *, QString &, int, int, struct point *, int) override {}
             int show_native_keyboard(struct graphics_keyboard *) override { return 0; }
             void hide_native_keyboard(struct graphics_keyboard *) override {}

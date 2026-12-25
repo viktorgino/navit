@@ -102,6 +102,7 @@ void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Lay
 
 void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
     m_graphics.set_z_order(0);
+    m_display_context.pin_radius.clear();
     std::vector<LayoutItemGraph *> visible;
     std::size_t sea = 0; /* how many there are up to the last one with the sea */
     for (LayoutLayer &layer : layout->getLayers()) {

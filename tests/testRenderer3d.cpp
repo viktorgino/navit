@@ -5,6 +5,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtMath>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <thread>
 #include <tuple>
 
+#include "config_loader.h"
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 #include "core/route_follower.h"
@@ -21,6 +23,7 @@
 #include "core/way_ahead.h"
 #include "memory_map.h"
 #include "navit_fixture.h"
+#include "place_pins.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
 #include "renderer3d/map_camera_controller.h"
@@ -2759,6 +2762,45 @@ class TestRenderer3d : public QObject {
         QCOMPARE(color(LabelOverlayController::HaloRole), QColor(Qt::blue));
         QCOMPARE(labels.count(), count);
         QVERIFY(removed.isEmpty());
+    }
+
+    /** The usual ones are pins, but a layout can still name a file */
+    void symbolsOfLayouts() {
+        QTemporaryDir dir;
+        const QString picture = dir.filePath("own.svg");
+        QFile file(picture);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("<svg/>") > 0);
+        file.close();
+        const std::atomic<bool> canceled = false;
+        for (const bool is_own : {false, true}) {
+            QFile config(dir.filePath("layout.json"));
+            QVERIFY(config.open(QIODevice::WriteOnly));
+            const QString src = is_own ? QString(R"(, "src": "%1", "w": 30)").arg(picture) : QString();
+            const QString json =
+                R"({"name": "a", "color": "#ffffff", "icon_w": 22, "layers": [{"itemgraphs": [{"order": "0-",
+                "item_types": "poi_rail_station", "elements": [{"type": "icon"%1}, {"type": "circle", "radius": 0, "text_size": 8}
+                ]}]}]})";
+            config.write(json.arg(src).toUtf8());
+            config.close();
+            Layout layout;
+            QString error;
+            QVERIFY2(ConfigLoader::loadLayout(config.fileName(), layout, &error), qPrintable(error));
+            const std::unique_ptr<TileMeshData> tile = m_builder->build(
+                TileKey::at(mercator_from_geo({51.5004, 0.0008}), 16), MapStyle::fromLayout(layout), canceled);
+            QVERIFY(tile);
+            const auto label = std::ranges::find(tile->labels, "Station", &TileLabel::text);
+            QVERIFY(label != tile->labels.end());
+            if (is_own) {
+                QCOMPARE(label->icon, picture);
+                QCOMPARE(label->iconSize, 30);
+                continue;
+            }
+            const PlaceIcons &icons = PlaceIcons::instance();
+            const std::optional<PlacePin> pin = icons.pin(type_poi_rail_station, icons.colors(layout));
+            QVERIFY(pin);
+            QCOMPARE(label->icon, pin->url());
+            QCOMPARE(label->iconSize, 24);
+        }
     }
 
     void labelsCanBeDifferentInTheNextPicture_data() {

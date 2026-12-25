@@ -1,7 +1,10 @@
 #include "navitcontroller.h"
 
 #include <QJSEngine>
+#include <QQmlEngine>
 #include <QQuickWindow>
+
+#include "gui/pinimages.h"
 
 /** There is only one core per process */
 static NavitController *instance = nullptr;
@@ -18,7 +21,9 @@ NavitController::~NavitController() {
     if (instance == this) instance = nullptr;
 }
 
-NavitController *NavitController::create(QQmlEngine *, QJSEngine *) {
+NavitController *NavitController::create(QQmlEngine *engine, QJSEngine *) {
+    /* everything that shows places needs this object, so they are there in time */
+    if (engine) PinImages::addTo(*engine);
     if (instance) QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

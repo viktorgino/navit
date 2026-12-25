@@ -49,7 +49,7 @@ class NavitHelper {
     static void addStop(
         NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
     /**
-     * @brief Get the file of the icon that a layout has for an item
+     * @brief Get the file of the icon that a layout has for an item, or PlacePin::url()
      *
      * @param custom_icon The one of the item itself, see ItemType::isCustomPoi()
      */

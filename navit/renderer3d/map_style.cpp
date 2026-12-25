@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QMutex>
 
+#include "place_pins.h"
+
 /** The layouts use the units of the CPU renderer, see GraphicsQt::font_new */
 static int text_pixels(int text_size) { return text_size * 20 * 400 / 72 / 64; }
 
@@ -55,7 +57,7 @@ static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &
         case LayoutElementType::Icon: {
             auto &icon = static_cast<LayoutIcon &>(element);
             ret.icon = icon.getSrc();
-            ret.iconSize = icon.getW() > 0 ? icon.getW() : std::max(layout.getIconW(), 16);
+            ret.iconSize = layout.iconSize(icon);
             break;
         }
         default:
@@ -64,11 +66,21 @@ static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &
     return ret;
 }
 
+static void add_pins(
+    MapStyle &style, const std::vector<item_type> &types, const LayoutIcon &icon, const PinColors &colors) {
+    for (const item_type type : types) {
+        if (!icon.isPin(type)) continue;
+        if (const std::optional<PlacePin> pin = PlaceIcons::instance().pin(type, colors))
+            style.pins[type] = {.url = pin->url(), .small = pin->small};
+    }
+}
+
 std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
     auto style = std::make_shared<MapStyle>();
     style->background = layout.getColor();
     style->noMap = layout.noMapColor();
     if (layout.getUndergroundAlpha() > 0) style->undergroundAlpha = layout.getUndergroundAlpha();
+    const PinColors pin_colors = PlaceIcons::instance().colors(layout);
     for (LayoutLayer &layer : layout.getLayers()) {
         if (!layer.getActive()) continue;
         for (LayoutItemGraph &graph : layer.getItemgraphs()) {
@@ -76,8 +88,11 @@ std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
             group.orderMin = graph.getOrder()->getMin();
             group.orderMax = graph.getOrder()->getMax();
             group.types.assign(graph.getItemTypes().begin(), graph.getItemTypes().end());
-            for (const std::unique_ptr<LayoutItemGraphElement> &element : graph.getElements())
+            for (const std::unique_ptr<LayoutItemGraphElement> &element : graph.getElements()) {
                 group.elements.push_back(style_element(*element, layout));
+                if (element->getType() == LayoutElementType::Icon)
+                    add_pins(*style, group.types, static_cast<const LayoutIcon &>(*element), pin_colors);
+            }
         }
     }
     return style;

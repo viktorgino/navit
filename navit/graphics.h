@@ -143,6 +143,7 @@ struct point;
 struct point_rect;
 
 class Graphics;
+struct PlacePin;
 
 /**
  * @brief Colours and styles to draw with
@@ -175,6 +176,8 @@ struct display_context {
     int mindist = 0;
     const Transform *trans = nullptr;
     enum item_type type {};
+    /** Of the kinds of places that have a pin in this picture. Their names are beside it. */
+    std::unordered_map<int, int> pin_radius;
 };
 
 /**
@@ -209,6 +212,7 @@ class Graphics : public QObject {
     const graphics_image *image_new_scaled(QString &path, int w, int h);
     const graphics_image *image_new_scaled_rotated(QString &path, int w, int h, int rotate);
     const graphics_image *image_new(QString &path);
+    const graphics_image *pin_image(const PlacePin &pin, int size);
     /** @param is_map Whether the map is drawn, so that predraw() has to be emitted */
     void draw_mode(DrawMode mode, bool is_map = false);
     void draw_lines(GraphicsContext *gc, std::span<const Point2i> p);
@@ -316,5 +320,6 @@ class Graphics : public QObject {
     void display_draw_spike(Point2i p, navit_float dx, navit_float dy, navit_float width, display_context *dc);
     void display_draw_spikes(
         display_context *dc, std::span<const Point2i> pnt, std::span<const int> widths, int distance);
+    void displayitem_draw_pin(displayitem *di, display_context *dc, LayoutIcon *element, Point2i pos, Layout *layout);
     void displayitem_draw_image(displayitem *di, display_context *dc, Point2i pos);
 };

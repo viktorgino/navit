@@ -29,6 +29,7 @@
 #include "core/street_flags.h"
 #include "coord.h"
 #include "core/item_type.h"
+#include "place_pins.h"
 #include "projection.h"
 
 namespace {
@@ -379,9 +380,18 @@ class TileMesher {
             label.map = item.map;
         }
         if (element.type == LayoutElementType::Icon) {
-            QString icon = element.icon.isEmpty() ? QString("%s") : element.icon;
-            label.icon = MapStyle::iconFile(icon.replace("%s", item.icon));
-            label.iconSize = element.iconSize;
+            if (element.icon.isEmpty() && !ItemType(type).isCustomPoi()) {
+                /* a kind of place without a picture only has its name */
+                const auto pin = m_style.pins.find(type);
+                if (pin == m_style.pins.end()) return;
+                label.icon = pin->second.url;
+                label.iconSize = PlacePin::size(element.iconSize, pin->second.small);
+            }
+            else {
+                QString icon = element.icon.isEmpty() ? QString("%s") : element.icon;
+                label.icon = MapStyle::iconFile(icon.replace("%s", item.icon));
+                label.iconSize = element.iconSize;
+            }
         }
         else {
             if (element.radius > 0) label.radius = element.radius;
