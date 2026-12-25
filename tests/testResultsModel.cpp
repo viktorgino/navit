@@ -279,6 +279,8 @@ class TestResultsModel : public QObject {
         m_model->setNavit(m_controller);
     }
     void cleanup() {
+        /* not while the core thread is telling the model about new maps */
+        CoreThread::run([] {}, true);
         m_tester.reset();
         m_model.reset();
     }

@@ -5,7 +5,6 @@
  * Which numbers a street has and in which order is in testStreetHouses.cpp.
  */
 
-#include <QSignalSpy>
 #include <algorithm>
 
 #include "core/core_thread.h"
@@ -17,9 +16,17 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "limited_map.h"
+#include "signal_counter.h"
 #include "test_parts.h"
 
 using Entry = MemoryPlaceIndex::Entry;
+
+/** The tools that check memory and threads make everything slower */
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+static constexpr int slower = 10;
+#else
+static constexpr int slower = 1;
+#endif
 
 class TestHouseNumbers : public QObject {
     Q_OBJECT
@@ -69,9 +76,9 @@ class TestHouseNumbers : public QObject {
         return IndexMap::package(map, "Sampleland", {.lat = 47.6, .lng = 11}, 1);
     }
     void setMaps(std::vector<Map> maps) {
-        QSignalSpy changed(&m_navit->getSignals(), &NavitSignals::mapsChanged);
+        SignalCounter changes(&m_navit->getSignals(), &NavitSignals::mapsChanged);
         m_navit->setMaps(MapCollection(std::move(maps)));
-        QTRY_VERIFY(!changed.isEmpty());
+        QTRY_VERIFY(changes.count() > 0);
     }
 
     QQuickItem *child(const char *name) const {
@@ -505,6 +512,7 @@ class TestHouseNumbers : public QObject {
         QCOMPARE(m_drawer->state(), "numbersOpen");
         QCOMPARE(textOf("choiceTitle"), "Choose your home");
         clickTwice([&] { return findNumber("12a"); }, "12a");
+        if (QTest::currentTestResolved()) return;
         QTRY_VERIFY(m_places->home()->isSet() && !m_places->home()->isSaving());
         QCOMPARE(m_places->home()->label(), "Lange Straße 12a, 80331 Neustadt");
         QTRY_VERIFY(!m_controller->isChoosing());
@@ -531,18 +539,21 @@ class TestHouseNumbers : public QObject {
         openSearch();
         find("lange strasse");
         clickTwice([&] { return findRow("Lange Straße"); }, "street");
-        if (QTest::currentTestFailed()) return;
+        if (QTest::currentTestResolved()) return;
         QCOMPARE(m_drawer->state(), "numbersOpen");
         QTest::qWait(100);
         QVERIFY(!m_sheet->isVisible() && m_drawer->isVisible());
         clickTwice([&] { return findNumber("1"); }, "house");
+        if (QTest::currentTestResolved()) return;
         QTRY_VERIFY(hasCard());
         QCOMPARE(m_place->title(), "Lange Straße 1");
         QCOMPARE(destinations(), QStringList());
         clickTwice([&] { return m_gui.findButton("md-arrow-back.svg"); }, "back");
+        if (QTest::currentTestResolved()) return;
         QTRY_COMPARE(m_drawer->x(), 0);
         QCOMPARE(m_drawer->state(), "numbersOpen");
         clickTwice([&] { return m_gui.findButton("md-arrow-back.svg"); }, "back");
+        if (QTest::currentTestResolved()) return;
         QTest::qWait(100);
         QCOMPARE(m_drawer->state(), "resultsOpen");
     }
@@ -826,7 +837,7 @@ class TestHouseNumbers : public QObject {
             m_gui.window->grabWindow();
         }
         qInfo() << "20,000 houses: at most" << longest << "ms for a letter";
-        QVERIFY(longest < 200);
+        QVERIFY(longest < 200 * slower);
         /* only the buttons that can be seen are made */
         qsizetype count = 0;
         for (const QQuickItem *item : GuiFixture::findItems(m_drawer, "")) count += item->objectName() == "houseNumber";
