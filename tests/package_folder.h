@@ -71,7 +71,8 @@ struct PackageFolder {
     static QJsonObject area(const std::vector<std::pair<double, double>> &line) {
         QJsonArray points;
         for (const auto &[lng, lat] : line) points.append(QJsonArray{lng, lat});
-        return {{"type", "MultiPolygon"}, {"coordinates", QJsonArray{QJsonArray{points}}}};
+        /* the lists are values here, because Clang copies a list in a list instead of nesting it */
+        return {{"type", "MultiPolygon"}, {"coordinates", QJsonArray{QJsonValue(QJsonArray{QJsonValue(points)})}}};
     }
 
     /**

@@ -229,7 +229,7 @@ class TestRegionPackage : public QObject {
         damaged("latitude outside of the world", "area.coordinates.0.0.1.1", -90.5, "area");
         damaged("text in the area", "area.coordinates.0.0.1.1", "48", "area");
         damaged("number instead of a point", "area.coordinates.0.0.1", 48, "area");
-        damaged("line instead of a polygon", "area.coordinates.0.0", QJsonArray{QJsonArray{1, 2}}, "area");
+        damaged("line instead of a polygon", "area.coordinates.0.0", QJsonArray{QJsonValue(QJsonArray{1, 2})}, "area");
         QJsonArray points;
         for (int i = 0; i < 2001; i++) points.append(QJsonArray{0.05 * i, 0});
         damaged("too many points", "area.coordinates.0.0", points, "area");
